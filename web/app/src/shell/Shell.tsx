@@ -24,6 +24,7 @@ const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files"
 export function Shell() {
   const theme = useApp((state) => state.theme);
   const engine = useApp((state) => state.engine);
+  const importing = useApp((state) => state.loadingFile);
   const wizard = useApp((state) => state.wizard);
   const stlImport = useApp((state) => state.stlImport);
   const [dragging, setDragging] = useState(false);
@@ -90,6 +91,7 @@ export function Shell() {
       <main
         className="workspace"
         data-testid="workspace"
+        inert={importing}
         onDragOver={(event) => {
           if (!hasFiles(event) || engine !== "ready") return;
           event.preventDefault();
