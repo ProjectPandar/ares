@@ -340,6 +340,14 @@ pub(in crate::project_slice) fn emit_to_sink(
         (&nozzle_groups, (record_moves, tower_statistics)),
         sink,
     )?;
-    result.archive = archive_facts.map(archive::sliced_archive).transpose()?;
+    result.archive = archive_facts
+        .map(|facts| {
+            archive::sliced_archive(
+                facts,
+                &result.result.print_statistics,
+                &traversal.resolved.views.full,
+            )
+        })
+        .transpose()?;
     Ok(result)
 }
