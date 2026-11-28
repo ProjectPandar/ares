@@ -106,10 +106,13 @@ fn selected_project_writes_into_existing_output_directory() {
 
 #[test]
 fn selected_all_plates_creates_absent_single_output_directory() {
+    let Some(native) = crate::native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
     let native_root = tempfile::tempdir().expect("native tempdir");
     let ares_root = tempfile::tempdir().expect("ares tempdir");
     let native = run_engine(
-        &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
+        native.as_path(),
         RunSpec {
             outputdir: "missing",
             selection: "0",
@@ -118,7 +121,7 @@ fn selected_all_plates_creates_absent_single_output_directory() {
         native_root.path(),
     );
     let ares = run_engine(
-        env!("CARGO_BIN_EXE_ares"),
+        Path::new(env!("CARGO_BIN_EXE_ares")),
         RunSpec {
             outputdir: "missing",
             selection: "0",
@@ -137,10 +140,13 @@ fn selected_all_plates_creates_absent_single_output_directory() {
 
 #[test]
 fn selected_all_plates_rejects_missing_output_grandparent() {
+    let Some(native) = crate::native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
     let native_root = tempfile::tempdir().expect("native tempdir");
     let ares_root = tempfile::tempdir().expect("ares tempdir");
     let native = run_engine(
-        &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
+        native.as_path(),
         RunSpec {
             outputdir: "missing/inner",
             selection: "0",
@@ -149,7 +155,7 @@ fn selected_all_plates_rejects_missing_output_grandparent() {
         native_root.path(),
     );
     let ares = run_engine(
-        env!("CARGO_BIN_EXE_ares"),
+        Path::new(env!("CARGO_BIN_EXE_ares")),
         RunSpec {
             outputdir: "missing/inner",
             selection: "0",
