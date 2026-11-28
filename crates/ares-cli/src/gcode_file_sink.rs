@@ -30,10 +30,16 @@ enum SinkState {
 /// create or overwrite the target path. Regular-file destinations stage to a
 /// sibling `.tmp` file (`GCode.cpp:2911-2965`) and atomically rename on
 /// [`Self::commit`]; dropping without committing removes the staged file.
+#[derive(Clone, Copy)]
+enum ParentDir {
+    Keep,
+    CreateOne,
+    CreateAll,
+}
+
 pub(crate) struct AtomicFileSink {
     target: PathBuf,
-    create_parent: bool,
-    create_parent_recursively: bool,
+    parent_dir: ParentDir,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
@@ -43,8 +49,17 @@ impl AtomicFileSink {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            create_parent: true,
-            create_parent_recursively: false,
+            parent_dir: ParentDir::Keep,
+            state: SinkState::Unopened,
+            error_slot: None,
+            last_error: None,
+        }
+    }
+
+    pub(crate) fn new_with_parent(target: PathBuf) -> Self {
+        Self {
+            target,
+            parent_dir: ParentDir::CreateOne,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
@@ -57,8 +72,7 @@ impl AtomicFileSink {
     ) -> Self {
         Self {
             target,
-            create_parent: true,
-            create_parent_recursively: true,
+            parent_dir: ParentDir::CreateAll,
             state: SinkState::Unopened,
             error_slot: Some(error_slot),
             last_error: None,
@@ -72,14 +86,14 @@ impl AtomicFileSink {
     pub(crate) fn commit(mut self) -> io::Result<()> {
         match std::mem::replace(&mut self.state, SinkState::Failed) {
             SinkState::Unopened => {
-                if self.create_parent
-                    && let Some(parent) = self.target.parent()
+                if let Some(parent) = self.target.parent()
                     && !parent.as_os_str().is_empty()
                 {
-                    if self.create_parent_recursively {
-                        fs::create_dir_all(parent)?;
-                    } else {
-                        fs::create_dir(parent)?;
+                    match self.parent_dir {
+                        ParentDir::Keep => {}
+                        ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
+                        ParentDir::CreateOne => {}
+                        ParentDir::CreateAll => fs::create_dir_all(parent)?,
                     }
                 }
                 File::create(&self.target)?;
@@ -113,14 +127,14 @@ impl AtomicFileSink {
         if !matches!(self.state, SinkState::Unopened) {
             return Ok(());
         }
-        if self.create_parent
-            && let Some(parent) = self.target.parent()
+        if let Some(parent) = self.target.parent()
             && !parent.as_os_str().is_empty()
         {
-            if self.create_parent_recursively {
-                fs::create_dir_all(parent)?;
-            } else {
-                fs::create_dir(parent)?;
+            match self.parent_dir {
+                ParentDir::Keep => {}
+                ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
+                ParentDir::CreateOne => {}
+                ParentDir::CreateAll => fs::create_dir_all(parent)?,
             }
         }
         let direct = match fs::symlink_metadata(&self.target) {

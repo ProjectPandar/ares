@@ -179,7 +179,7 @@ pub(super) async fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
             catalog,
         } => {
             let substitutions = project.substitutions().to_vec();
-            let mut sink = crate::gcode_file_sink::AtomicFileSink::new(output.clone());
+            let mut sink = crate::gcode_file_sink::AtomicFileSink::new_with_parent(output.clone());
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
                     plate: Some(plate),
