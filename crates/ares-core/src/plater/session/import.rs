@@ -23,7 +23,11 @@ impl PlaterSession {
         self.import_info.as_ref()
     }
 
-    pub(in crate::plater) fn imported_model(&self) -> Option<&crate::Project> {
-        self.import_info.as_ref().map(|_| &self.project)
+    pub(in crate::plater) fn imported_model(
+        &self,
+    ) -> Option<(&crate::Project, crate::ThreeMfImportDecision)> {
+        self.import_info
+            .as_ref()
+            .map(|info| (&self.project, info.effective_strategy))
     }
 }

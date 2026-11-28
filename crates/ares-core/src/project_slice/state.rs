@@ -109,7 +109,9 @@ pub(super) fn load_project_source(
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(
         source.input,
-        ProjectInput::Bytes(_) | ProjectInput::SavedCliBytes(_)
+        ProjectInput::Bytes(_)
+            | ProjectInput::SavedCliBytes(_)
+            | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project)
     ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
     {
         let filament_count = project.cli_filament_count();

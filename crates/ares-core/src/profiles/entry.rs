@@ -252,20 +252,6 @@ fn slice_profile_source<'a>(
 #[derive(serde::Serialize)]
 pub struct ProfileSettings(pub(crate) crate::project::raw_settings::ProjectSettingsRaw);
 
-/// Composes the selected profiles and returns their effective settings
-/// view for `input` — the identical data `slice_with_profiles` slices with.
-pub async fn profile_settings(
-    input: impl AsRef<[u8]>,
-    request: ProfileSliceRequest<'_>,
-) -> Result<ProfileSettings, SliceError> {
-    with_profile_source(input.as_ref(), request, Composition::Gui, |source| {
-        let project = crate::project_slice::load_profile_project(&source)?;
-        Ok(ProfileSettings(
-            project.documents().project_settings_raw.clone(),
-        ))
-    })
-}
-
 /// Composes the request and runs `body` on the resulting source; both the
 /// slice entries and the settings view share this single compose path.
 pub(crate) fn with_profile_source<T>(

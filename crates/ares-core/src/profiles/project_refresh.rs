@@ -267,10 +267,20 @@ impl<'a> ProjectPresetRefresh<'a> {
                 "project-derived selection requires a 3MF project".to_owned(),
             ));
         }
-        let (mut project, preparation) = match loaded {
+        let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
             None => crate::project::load_project_for_profiles(input)?,
         };
+        self.apply_to_project(project, preparation, overrides, validate_post_process)
+    }
+
+    pub(crate) fn apply_to_project(
+        self,
+        mut project: Project,
+        preparation: crate::options::flush_matrix::PreparationContext,
+        overrides: &ConfigOverrides,
+        validate_post_process: bool,
+    ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
         }
