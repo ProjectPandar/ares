@@ -61,9 +61,6 @@ pub(super) async fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         .as_deref()
         .expect("--outputdir is required without a subcommand");
     let output = directory.join(format!("plate_{}.gcode", plate.max(1)));
-    if !directory.exists() {
-        std::fs::create_dir(directory)?;
-    }
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -258,6 +255,9 @@ pub(super) async fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
     match outcome {
         DirectOutcome::Buffered(processed) => {
+            if !directory.exists() {
+                std::fs::create_dir(directory)?;
+            }
             crate::statistics::write(&output, processed, args.export_statistics, plate)?;
         }
         DirectOutcome::Streamed(streamed, sink) => {

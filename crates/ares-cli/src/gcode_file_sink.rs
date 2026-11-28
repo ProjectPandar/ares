@@ -33,6 +33,7 @@ enum SinkState {
 pub(crate) struct AtomicFileSink {
     target: PathBuf,
     create_parent: bool,
+    create_parent_recursively: bool,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
@@ -42,7 +43,8 @@ impl AtomicFileSink {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            create_parent: false,
+            create_parent: true,
+            create_parent_recursively: false,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
@@ -56,6 +58,7 @@ impl AtomicFileSink {
         Self {
             target,
             create_parent: true,
+            create_parent_recursively: true,
             state: SinkState::Unopened,
             error_slot: Some(error_slot),
             last_error: None,
@@ -73,7 +76,11 @@ impl AtomicFileSink {
                     && let Some(parent) = self.target.parent()
                     && !parent.as_os_str().is_empty()
                 {
-                    fs::create_dir_all(parent)?;
+                    if self.create_parent_recursively {
+                        fs::create_dir_all(parent)?;
+                    } else {
+                        fs::create_dir(parent)?;
+                    }
                 }
                 File::create(&self.target)?;
                 Ok(())
@@ -110,7 +117,11 @@ impl AtomicFileSink {
             && let Some(parent) = self.target.parent()
             && !parent.as_os_str().is_empty()
         {
-            fs::create_dir_all(parent)?;
+            if self.create_parent_recursively {
+                fs::create_dir_all(parent)?;
+            } else {
+                fs::create_dir(parent)?;
+            }
         }
         let direct = match fs::symlink_metadata(&self.target) {
             Ok(meta) => !meta.is_file(),
