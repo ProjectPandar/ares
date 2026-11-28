@@ -6,10 +6,14 @@ mod active_purge;
 mod brim;
 #[path = "belt_print/instances.rs"]
 mod instances;
+#[path = "belt_print/model_landing.rs"]
+mod model_landing;
 #[path = "belt_print/multi_filament.rs"]
 mod multi_filament;
 #[path = "belt_print/normal_support.rs"]
 mod normal_support;
+#[path = "belt_print/organic_support.rs"]
+mod organic_support;
 #[path = "belt_print/purge.rs"]
 mod purge;
 #[path = "belt_print/seam_visibility.rs"]
@@ -18,6 +22,8 @@ mod seam_visibility;
 mod skirt;
 #[path = "belt_print/spiral.rs"]
 mod spiral;
+#[path = "belt_print/tree_styles.rs"]
+mod tree_styles;
 #[path = "belt_print/volumes.rs"]
 mod volumes;
 
