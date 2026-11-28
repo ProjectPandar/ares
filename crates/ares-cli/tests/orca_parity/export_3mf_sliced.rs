@@ -40,6 +40,8 @@ mod saved_mesh_stat;
 mod saved_part_extruder;
 #[path = "export_3mf_sliced/saved_part_provenance.rs"]
 mod saved_part_provenance;
+#[path = "export_3mf_sliced/two_slot_archive.rs"]
+mod two_slot_archive;
 
 use comparator::{compare_members, read_members};
 
