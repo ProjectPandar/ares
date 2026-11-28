@@ -1,10 +1,10 @@
 use std::{fs, io, io::Write, path::Path};
 
-use ares_core::{CliPresetProject, ConfigSubstitution, LoadSettingsRequest};
+use ares_core::{CliPresetProject, ConfigSubstitution, LoadSettingsRequest, SliceError};
 
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, substitution_warnings},
+    failure::{CliFailure, slice_error_to_failure, substitution_warnings},
     preset_sources::{self, as_load_settings_files},
     split_native_list,
 };
@@ -80,7 +80,18 @@ fn export_explicit(
             },
             args.enable_timelapse,
         )
-        .map_err(|error| io::Error::other(error).into())
+        .map_err(|error| match error {
+            SliceError::ProcessNotCompatible if settings.is_empty() => {
+                let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+                slice_error_to_failure(
+                    error,
+                    &dir.join("plate_1.gcode"),
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
+            other => io::Error::other(other).into(),
+        })
 }
 
 fn report_and_write(
