@@ -114,6 +114,40 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
+    #[wasm_bindgen(js_name = processConfig)]
+    pub fn process_config(&self, name: &str) -> Result<String, JsValue> {
+        let config = ares_core::process_config(self.catalog_json(), name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = processDirtyOptions)]
+    pub fn process_dirty_options(&self, name: &str, edits: &str) -> Result<String, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let keys = ares_core::process_dirty_options(self.catalog_json(), name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&keys).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = processSaveAs)]
+    pub fn process_save_as(
+        &self,
+        source: &str,
+        name: &str,
+        edits: &str,
+    ) -> Result<Vec<u8>, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        ares_core::process_save_as(self.catalog_json(), source, name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = processNameTaken)]
+    pub fn process_name_taken(&self, name: &str) -> bool {
+        self.handle.process_name_taken(name)
+    }
+
     /// Vendor, bed type, default material and nozzle data of a
     /// `printer_model`, as JSON `{vendor, not_support_bed_types,
     /// default_materials, nozzle_diameters}`.

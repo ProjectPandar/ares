@@ -61,7 +61,8 @@
   .layer-slider-track::before {
     inset: -8px -20px;
   }
-  .process-tab {
+  .process-tab,
+  .process > .link-button {
     min-width: 44px;
     min-height: 44px;
   }

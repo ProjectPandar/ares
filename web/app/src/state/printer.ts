@@ -1,7 +1,7 @@
 /** The plater printer panel: plate type and nozzle (Sidebar::update_presets printer branch). */
 import { firstString } from "../sidebar/options";
 import { setOverride } from "./actions";
-import { saveSelection, presetCatalog, selectPrinter } from "./presets";
+import { saveSelection, presetCatalog, selectPrinterModel } from "./presets";
 import {
   accordBedType,
   bedTypeOptions,
@@ -15,15 +15,19 @@ import { invalidatedSlices, useApp } from "./store";
 import { slicer } from "./slicer";
 
 /** The panel of the selected preset printer, or of the project's printer without a selection. */
-export async function updatePrinterPanel() {
+export async function updatePrinterPanel(stillSelected = () => true) {
   const { presetSelection: selection, scene } = useApp.getState();
+  const panelStillSelected = () => {
+    const { presetSelection, scene: current } = useApp.getState();
+    return stillSelected() && presetSelection?.printer === selection?.printer && (!!selection || current === scene);
+  };
   const catalog = await presetCatalog();
   // A printer whose parent is not loaded has no values (the compatible filter reports why).
   const values = selection
     ? (await catalog.presetValues("machine", [selection.printer], PANEL_KEYS).catch(() => null))?.[0]
     : scene?.settings && { ...scene.settings.project, ...scene.settings.printer };
   if (!values) {
-    useApp.setState({ printerPanel: null });
+    if (panelStillSelected()) useApp.setState({ printerPanel: null });
     return;
   }
   const info = await catalog.printerModelInfo(firstString(values, "printer_model") ?? "");
@@ -33,8 +37,7 @@ export async function updatePrinterPanel() {
   );
   // PresetBundle::is_bbl_vendor: the model's vendor is the one installed from BBL.json.
   const bbl = info.vendor === "BBL";
-  const { presetSelection, scene: current } = useApp.getState();
-  if (presetSelection?.printer !== selection?.printer || (!selection && current !== scene)) return;
+  if (!panelStillSelected()) return;
   useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType) });
 }
 
@@ -87,7 +90,5 @@ export async function selectDiameter(panel: PrinterPanel, diameter: string) {
       "",
     printer_variant: panel.printerVariant,
   };
-  const printer = await (await presetCatalog()).similarPrinterPreset(panel.printerModel, diameter, current);
-  if (printer === null) useApp.setState({ compatible: { status: "error", error: "Configuration incompatible" } });
-  else await selectPrinter(printer);
+  await selectPrinterModel(panel.printerModel, current, diameter);
 }

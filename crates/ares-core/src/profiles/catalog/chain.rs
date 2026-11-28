@@ -15,7 +15,34 @@ pub(in crate::profiles) struct MissingParentLink {
     pub(in crate::profiles) parent: String,
 }
 
+// PresetBundle.cpp:7940-7947: derive the alias from the part before '@' when not explicit.
+fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
+    let alias = super::document_text(document, "alias");
+    if alias.is_empty() {
+        document
+            .name
+            .split_once('@')
+            .is_some_and(|(alias, _)| alias.trim_end() == name)
+    } else {
+        alias == name
+    }
+}
+
 impl Catalog {
+    /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
+    /// even if absent from the current printer's compatibility list.
+    pub(in crate::profiles) fn process_name_taken(&self, name: &str) -> bool {
+        self.records
+            .iter()
+            .filter(|record| record.kind == ProfileKind::Process)
+            .any(|record| {
+                let document = &record.document;
+                document.name == name
+                    || matches!(record.scope, Scope::Vendor(_))
+                        && system_alias_matches(document, name)
+            })
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,
@@ -68,6 +95,13 @@ impl Catalog {
         match self.records[position].scope {
             Scope::Vendor(index) => &self.vendor_names[index],
             Scope::Default | Scope::User => "",
+        }
+    }
+
+    pub(in crate::profiles) fn vendor_version(&self, position: usize) -> Option<&str> {
+        match self.records[position].scope {
+            Scope::Vendor(index) => Some(&self.vendor_versions[index]),
+            Scope::Default | Scope::User => None,
         }
     }
 

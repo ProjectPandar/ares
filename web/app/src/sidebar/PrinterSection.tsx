@@ -8,8 +8,8 @@ import { PresetCombo } from "./PresetCombo";
 import { EditButton, type OpenTab, project, Section } from "./Section";
 import { firstString } from "./options";
 
-function CompatibleStatus({ compatible }: { compatible: CompatibleState | null }) {
-  if (compatible?.status === "filtering")
+function CompatibleStatus({ compatible, pending }: { compatible: CompatibleState | null; pending: boolean }) {
+  if (pending || compatible?.status === "filtering")
     return (
       <div className="side-empty" data-testid="preset-filtering">
         Filtering compatible presets…
@@ -60,6 +60,7 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
   const compatible = useApp((state) => state.compatible);
+  const pending = useApp((state) => state.printerSelectionPending);
   const systemPrinters = useApp((state) => state.systemPrinters);
   const printerModels = useApp((state) => state.printerModels);
   const printer =
@@ -102,7 +103,7 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
         />
         {settings && <EditButton label="Edit printer settings" onClick={() => openTab({ kind: "printer" })} />}
       </div>
-      <CompatibleStatus compatible={compatible} />
+      <CompatibleStatus compatible={compatible} pending={pending} />
       <PlateNozzle settings={settings} />
       <ExtruderGroups />
     </Section>

@@ -87,6 +87,7 @@ impl Catalog {
             selectable: BTreeMap::new(),
             vendor_names: Vec::new(),
             vendor_ids: Vec::new(),
+            vendor_versions: Vec::new(),
             vendor_models: Vec::new(),
             installed_printers: None,
             direct_imports: false,
@@ -109,6 +110,7 @@ impl Catalog {
         let scope = Scope::Vendor(self.vendor_names.len());
         self.vendor_names.push(vendor.index.name.clone());
         self.vendor_ids.push(vendor.id.clone());
+        self.vendor_versions.push(vendor.index.version.clone());
         self.insert_vendor(scope, vendor)
     }
 

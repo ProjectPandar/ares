@@ -129,6 +129,21 @@ test("U1 machine variants and plate type reach the selected preset slice", async
     ["0.8", "0.8,0.8,0.8,0.8", "High Temp Plate"],
   ]) {
     await choosePrinterOption(variant, `${value} mm`);
+    if (value === "0.8") {
+      const discard = page.getByRole("dialog", { name: "Discard unsaved process changes?", exact: true });
+      await expect(discard).toBeVisible();
+      await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(discard).toHaveCount(0);
+      await expect(page.getByTestId("preset-filtering")).toHaveCount(0);
+      await expect(printer(page)).toHaveAttribute("title", "Snapmaker U1 (0.4+0.6 nozzle)");
+      await expect(variant).toHaveText("0.4+0.6 mm");
+      await expect(page.getByText("1 modified option", { exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "Quality", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "bridge_line_width", exact: true })).toHaveValue("0.4");
+      await choosePrinterOption(variant, `${value} mm`);
+      await expect(discard).toBeVisible();
+      await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    }
     await expect(printer(page)).toHaveAttribute("title", `Snapmaker U1 (${value} nozzle)`, { timeout: 60_000 });
     await expect(variant).toHaveText(`${value} mm`);
     await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
