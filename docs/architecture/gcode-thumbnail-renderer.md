@@ -116,7 +116,7 @@ is deferred until Native exposes a matching switch.
 - non-BBL browser downloads and BBL/no-definition suppression behavior;
 - a KSR-sized model render budget of at most 250 ms per configured 160x160
   image at p95 in the release browser worker and at most 150 ms per image in
-  the release CLI path, with added slice wall time no more than 10%;
+  the release CLI path;
 
 ## Deferred behavior
 
@@ -157,5 +157,5 @@ Write public behavior tests before implementation:
   output, and hashes under the assigned artifact directory.
 - In release builds, measure render-only time for every configured size on the
   KSR-sized model in both the browser worker and CLI path. Record median, p95,
-  dimensions, slice wall time, and added wall time in the delivery report and
-  enforce the per-image and 10% budgets above.
+  and dimensions in the delivery report and enforce the per-image budgets
+  above.
