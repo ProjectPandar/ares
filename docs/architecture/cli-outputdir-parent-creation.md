@@ -14,9 +14,11 @@ Orca's direct project path builds `outfile` as `outfile_dir + "/plate_" + std::t
 
 `GCode::do_export` derives the parent from the target path and checks it in `src/libslic3r/GCode.cpp:2904-2908`. When the parent is absent, it calls `fs::create_directory(folder)`, which creates one level. The subsequent temporary output path and file open begin at `src/libslic3r/GCode.cpp:2911-2928`.
 
-## Multi-plate `--slice 0` route
+## All `slice_plates::run` routes
 
-The `--slice 0` path enters `crates/ares-cli/src/slice_plates.rs` from `main.rs:128-131`. It creates one `PlateSink` per completed plate at `slice_plates.rs:201-206`; the route now uses `AtomicFileSink::new_with_parent`, which creates at most one missing parent level. Native treats `plate_to_slice == 0` as all plates at `src/OrcaSlicer.cpp:7297-7299`, constructs each `outfile_dir + "/plate_<n>.gcode"` at `:7185-7190`, and calls `print_fff->export_gcode` at `:7192-7194`. That reaches `GCode::do_export`, whose parent handling is `src/libslic3r/GCode.cpp:2904-2908`: `fs::create_directory(folder)` creates one level and fails when the grandparent is absent.
+`slice_plates::run` has two CLI entry routes. A direct invocation with `DirectSliceArgs.selection` (including direct saved-project `--slice 0`) reaches the selection branch in `crates/ares-cli/src/main.rs:143-151`. The `slice` subcommand has its own `SliceArgs.selection`; it reaches the same branch for every selected plate value, not only `0`. Thus the `slice_plates.rs:201-206` sink construction covers direct `--slice 0`, direct positive `--slice`, and the subcommand's positive or all-plates `--slice` forms. It creates one `PlateSink` per completed plate and now uses `AtomicFileSink::new_with_parent`, which creates at most one missing parent level.
+
+Native uses the same one-level publication policy for all of these selected-plate routes. `plate_to_slice == 0` selects all plates at `src/OrcaSlicer.cpp:7297-7299`; each selected plate constructs `outfile_dir + "/plate_<n>.gcode"` at `:7185-7190` and exports through `:7192-7194`. `Print::export_gcode` forwards the target at `src/libslic3r/Print.cpp:4012-4017`, and `GCode::do_export` checks its parent at `src/libslic3r/GCode.cpp:2904-2908`, using non-recursive `fs::create_directory(folder)`. Therefore a missing immediate output directory is created for every route, while a missing grandparent fails without recursive creation.
 
 The existing Ares export-failure mapping can match Native's observed POSIX exit status: `CliFailure::slice_export_error` assigns return code `-100` at `crates/ares-cli/src/failure/report.rs:245-259`, and `FamilyFailure::flush_and_exit` exits with that code at `:327-335`, producing shell status 156. It cannot match Native's exact Boost stderr through the existing mapping: the Ares detail is the Rust `io::Error` display (`No such file or directory (os error 2)`), while Native emits `boost::filesystem::create_directory: No such file or directory [system:2]: "missing/inner"`. The exit-code parity is therefore expected; the exact stderr wording remains a documented deferred difference unless a later slice explicitly changes failure text mapping.
 
@@ -32,6 +34,7 @@ The one-level `std::fs::create_dir` behavior is implemented in the CLI adapter a
 
 - A saved 3MF entered through the direct positional CLI form with a positive `--slice` selection.
 - A saved 3MF entered through the all-plates `--slice 0` route.
+- A saved 3MF entered through the `slice` subcommand with any positive or all-plates `--slice` selection.
 - An absent final `--outputdir` component is created at the first G-code output open/publication, after input loading, preset resolution, validation, and processing have succeeded, before `plate_<n>.gcode` is committed.
 - An already existing output directory continues through the current path.
 - A missing grandparent remains an error, and no recursive directory tree is created. The verification compares the Native and Ares exit codes as well as the absence of the output file and both directory levels. Both engines return shell status 156 through the slice-export family mapping; the exact Native Boost stderr wording remains deferred.
@@ -41,7 +44,7 @@ Verification order is strict: add the test-only failing-first cases in both lane
 
 ## Deferred behavior
 
-- The multi-plate `--slice 0` route now uses the same one-level parent policy as Native. Exact Native Boost stderr wording remains deferred even though the existing `-100` mapping matches POSIX status 156.
+- Exact Native Boost stderr wording remains deferred even though the existing `-100` mapping matches POSIX status 156.
 - STL input and its direct adapter route.
 - Exact Native Boost filesystem-error wording for the multi-plate output failure.
 - 3MF export destinations, settings export, and other output files.
