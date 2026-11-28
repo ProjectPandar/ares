@@ -29,17 +29,20 @@ test("loadScene exposes the option default and keeps later saved-project setting
   );
   await page.goto(origin);
 
-  const settings = await page.evaluate(async (modulePath) => {
+  const { settings, substitutedSettings } = await page.evaluate(async (modulePath) => {
     const wasm: typeof import("../packages/ares-wasm-js/src/wasm/ares_wasm") = await import(modulePath);
     await wasm.default({ module_or_path: "/ares_wasm_bg.wasm" });
     const input = await fetch("/input.3mf").then((response) => response.arrayBuffer());
     const scene = wasm.loadScene(new Uint8Array(input));
     try {
-      return JSON.parse(scene.metadata).settings;
+      return JSON.parse(scene.metadata);
     } finally {
       scene.free();
     }
   }, "/ares_wasm.js");
   expect(settings.printer.upward_compatible_machine).toEqual([]);
   expect(settings.process.wall_loops).toBe("7");
+  expect(substitutedSettings, "public loadScene should report the replaced setting key").toContain(
+    "upward_compatible_machine",
+  );
 });
