@@ -1,5 +1,6 @@
 import type { ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
-import { overrideTokens, FILAMENT_LIBRARY } from "./presets";
+import { overrideTokens } from "./presetSlice";
+import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
 
