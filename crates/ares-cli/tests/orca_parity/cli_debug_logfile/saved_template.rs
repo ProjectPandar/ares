@@ -1,4 +1,9 @@
-use std::{fs, io::Cursor, os::unix::fs::symlink};
+use std::{
+    fs,
+    io::Cursor,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
 
 use serde_json::Value;
 
@@ -37,14 +42,31 @@ fn successful_selected_plate_at_default_verbosity_creates_no_log() {
 }
 
 fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
+    compare_single_plate_project("1", invalid, flags, logfile);
+}
+
+pub(super) fn artifact_dir(prefix: &str) -> PathBuf {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep()
+}
+
+pub(super) fn compare_single_plate_project(
+    selection: &str,
+    invalid: bool,
+    flags: &[&str],
+    logfile: Option<&str>,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = tempfile::Builder::new()
-        .prefix("saved-template-log-")
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
+    let root = artifact_dir(if selection == "0" {
+        "all-plates-template-log-"
+    } else {
+        "saved-template-log-"
+    });
     let source = root.join("source/cwd");
     fs::create_dir_all(&source).unwrap();
     write_saved_input(&runner, &source);
@@ -54,7 +76,43 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
     } else {
         input
     };
+    compare_project(
+        &runner,
+        &root,
+        &input,
+        (selection, flags),
+        Expected {
+            invalid,
+            report_plate: if invalid {
+                1
+            } else {
+                selection.parse().unwrap()
+            },
+            publishes_plate_one: !invalid,
+            logfile,
+        },
+    );
+}
 
+pub(super) struct Expected<'a> {
+    pub invalid: bool,
+    pub report_plate: u32,
+    pub publishes_plate_one: bool,
+    pub logfile: Option<&'a str>,
+}
+
+pub(super) fn compare_project(
+    runner: &OrcaRunner,
+    root: &Path,
+    input: &[u8],
+    (selection, flags): (&str, &[&str]),
+    Expected {
+        invalid,
+        report_plate,
+        publishes_plate_one,
+        logfile,
+    }: Expected<'_>,
+) {
     let install = root.join("install");
     fs::create_dir_all(install.join("bin")).unwrap();
     symlink(
@@ -64,7 +122,7 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
     .unwrap();
     let installed = install.join("bin/ares");
     fs::copy(env!("CARGO_BIN_EXE_ares"), &installed).unwrap();
-    let mut argv = vec!["--slice", "1", "--outputdir", "out"];
+    let mut argv = vec!["--slice", selection, "--outputdir", "out"];
     argv.extend_from_slice(flags);
     argv.push("inputs/input.3mf");
     let exit = if invalid { 156 } else { 0 };
@@ -74,7 +132,7 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
         let cwd = run.join("cwd");
         fs::create_dir_all(cwd.join("inputs")).unwrap();
         fs::create_dir(cwd.join("out")).unwrap();
-        fs::write(cwd.join("inputs/input.3mf"), &input).unwrap();
+        fs::write(cwd.join("inputs/input.3mf"), input).unwrap();
         assert_eq!(invoke(bin, &cwd, &argv), Some(exit), "{run:?}");
         assert_eq!(fs::read(cwd.join("inputs/input.3mf")).unwrap(), input);
     }
@@ -89,7 +147,7 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
     let ares_cwd = ares.join("cwd");
     let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
     let report: Value = serde_json::from_slice(&native_report).unwrap();
-    assert_eq!(report["plate_index"], 1, "{root:?}");
+    assert_eq!(report["plate_index"], report_plate, "{root:?}");
     assert_eq!(report["return_code"], if invalid { -100 } else { 0 });
     assert_eq!(
         result_comparison_bytes(&fs::read(ares_cwd.join("out/result.json")).unwrap()),
@@ -105,7 +163,13 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
                 .contains("layer_change_gcode Parsing error"),
             "{root:?}"
         );
-    } else {
+    }
+    if publishes_plate_one {
+        if invalid {
+            let completed = report["sliced_plates"].as_array().unwrap();
+            assert_eq!(completed.len(), 1, "{root:?}");
+            assert_eq!(completed[0]["id"], 1, "{root:?}");
+        }
         expected.push("out/plate_1.gcode");
         compare_ordered_bytes_generator_only(
             &fs::read(native_cwd.join("out/plate_1.gcode")).unwrap(),
@@ -128,7 +192,8 @@ fn compare(invalid: bool, flags: &[&str], logfile: Option<&str>) {
     if let Some(path) = logfile {
         let native_log = fs::read(native_cwd.join(path)).unwrap();
         assert_eq!(
-            native_log, b"found slicing or export error for partplate 1\n",
+            native_log,
+            format!("found slicing or export error for partplate {report_plate}\n").as_bytes(),
             "Native log bytes: {root:?}"
         );
         assert_eq!(
