@@ -6,7 +6,18 @@ use serde::{
     },
 };
 
-use super::RawConfigValue;
+use super::{ProjectSettingsRaw, RawConfigValue};
+
+impl ProjectSettingsRaw {
+    pub(crate) fn from_embedded_json(
+        bytes: &[u8],
+    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
+        let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        let substitutions =
+            crate::options::json_deserialize::reset_malformed_embedded_values(&mut raw.0)?;
+        Ok((raw, substitutions))
+    }
+}
 
 pub(crate) enum RawValueRef<'a> {
     Borrowed(&'a RawConfigValue),

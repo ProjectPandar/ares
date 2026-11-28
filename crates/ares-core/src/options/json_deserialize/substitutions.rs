@@ -1,9 +1,50 @@
 use std::collections::BTreeMap;
 
-use super::{encode_array, is_string_array};
+use super::{decode, encode_array, is_string_array};
 use crate::ConfigSubstitution;
 use crate::options::registry::{OptionValueKind, option_definition, option_metadata};
 use crate::project::raw_settings::RawConfigValue;
+
+/// Unlike `Config.cpp:1052-1058`, keep loading the remaining embedded options.
+pub(crate) fn reset_malformed_embedded_values(
+    values: &mut BTreeMap<String, RawConfigValue>,
+) -> Result<Vec<ConfigSubstitution>, String> {
+    let mut substitutions = Vec::new();
+    for (key, value) in values {
+        let Some(definition) = option_definition(key) else {
+            continue;
+        };
+        let old_wire = match value {
+            RawConfigValue::List(items) if has_mixed_element_types(items) => {
+                serde_json::to_string(value).map_err(|error| error.to_string())?
+            }
+            RawConfigValue::Text(text)
+                if definition.kind == OptionValueKind::Strings
+                    && decode(definition.kind, text).is_err() =>
+            {
+                std::mem::take(text)
+            }
+            _ => continue,
+        };
+        let default_wire = definition.default_wire_value;
+        *value = decode(definition.kind, default_wire)
+            .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
+        substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
+    }
+    Ok(substitutions)
+}
+
+/// Check JSON types before the array wire encoder, which also rejects some
+/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
+fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
+    let Some(first) = values.first().map(std::mem::discriminant) else {
+        return false;
+    };
+    values.iter().any(|value| {
+        std::mem::discriminant(value) != first
+            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
+    })
+}
 
 /// `Config.cpp:654-672` substitution under the 3MF load's substitution
 /// rule (the CLI passes `Enable`, `OrcaSlicer.cpp:1380, 1737`): a
