@@ -17,12 +17,7 @@ pub(in crate::project_slice::support_material) fn is_support_necessary(
         SmartOverhangs::new(object, layers, (extrusion_width, scale), cancel, error)?;
     // The effective TreeAuto override is invocation-local, not a config mutation.
     overhangs.automatic = true;
-    let start = web_time::Instant::now();
-    for layer in 0..layers.len() {
-        overhangs
-            .detect_layer(layer, None, || start.elapsed().as_secs_f64())
-            .map_err(error)?;
-    }
+    overhangs.detect_first_pass(|_| None, cancel, error)?;
     let feature = if overhangs.has_sharp_tails {
         "floating regions"
     } else if overhangs.has_cantilever
