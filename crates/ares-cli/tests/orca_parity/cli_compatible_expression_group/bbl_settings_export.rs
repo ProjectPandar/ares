@@ -47,6 +47,73 @@ fn saved_settings_without_explicit_presets_keep_the_tower_and_both_slots() {
     compare(None, PLA, "1", "");
 }
 
+#[test]
+fn filament_only_export_disables_the_tower_for_a_repeated_filament() {
+    compare_export_bytes(
+        &["--load-filaments", REPEATED_PLA],
+        [PLA, PLA],
+        ["1", "1"],
+        "0",
+    );
+}
+
+#[test]
+fn filament_only_export_uses_the_explicit_flow_for_both_slots() {
+    compare_export_bytes(
+        &["--load-filaments", "flow.json;flow.json"],
+        [PLA, PLA],
+        ["0.97", "0.97"],
+        "0",
+    );
+}
+
+#[test]
+fn filament_only_export_preserves_the_tower_with_distinct_filaments() {
+    compare_export_bytes(
+        &["--load-filaments", "flow.json;petg.json"],
+        [PLA, PETG],
+        ["0.97", "1"],
+        "1",
+    );
+}
+
+#[test]
+fn settings_export_preserves_retained_and_full_explicit_controls() {
+    compare_export_bytes(&[], [PLA, PLA], ["1", "1"], "1");
+    for (files, flow) in [(REPEATED_PLA, "1"), ("flow.json;flow.json", "0.97")] {
+        compare_export_bytes(
+            &[
+                "--load-settings",
+                MACHINE_PROCESS,
+                "--load-filaments",
+                files,
+            ],
+            [PLA, PLA],
+            [flow, flow],
+            "0",
+        );
+    }
+}
+
+fn compare_export_bytes(presets: &[&str], filaments: [&str; 2], flow: [&str; 2], tower: &str) {
+    let mut argv = vec!["--export-settings", "settings.json"];
+    argv.extend_from_slice(presets);
+    argv.push("input.3mf");
+    let prepare = |root: &Path, runner: &OrcaRunner| {
+        export_cube(root, runner);
+        let original = fs::read(root.join("pla.json")).unwrap();
+        let mut edited: Value = serde_json::from_slice(&original).unwrap();
+        edited["filament_flow_ratio"] = json!(["0.97"]);
+        fs::write(root.join("flow.json"), serde_json::to_vec(&edited).unwrap()).unwrap();
+    };
+    let (root, native, ares) = run_installed_pair(prepare, &argv, Stage::Export, "settings.json");
+    let native_settings: Value = serde_json::from_slice(&native).unwrap();
+    assert_eq!(native_settings["filament_settings_id"], json!(filaments));
+    assert_eq!(native_settings["filament_flow_ratio"], json!(flow));
+    assert_eq!(native_settings["enable_prime_tower"], tower);
+    assert!(native == ares, "settings bytes differ: {root:?}");
+}
+
 fn export_cube(root: &Path, runner: &OrcaRunner) {
     fs::write(root.join("cube.stl"), CUBE).unwrap();
     for (name, bytes) in PRESETS {

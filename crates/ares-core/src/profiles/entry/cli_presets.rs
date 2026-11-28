@@ -85,6 +85,14 @@ impl<'a> CliPresetProject<'a> {
             .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
     }
 
+    /// Number of saved filament slots, or `None` for a non-BBL input.
+    pub fn bbl_embedded_filament_count(&self) -> Option<usize> {
+        self.loaded
+            .as_deref()
+            .filter(|loaded| loaded.is_bbl_family_3mf())
+            .map(|loaded| loaded.project().cli_filament_count())
+    }
+
     /// Export saved project settings using the already-loaded 3MF and an
     /// installation preset catalog, without reopening the archive.
     pub fn export_settings_with_catalog(
