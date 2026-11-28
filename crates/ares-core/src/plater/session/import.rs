@@ -19,7 +19,7 @@ impl PlaterSession {
         Ok(crate::profiles::project_profile_bundle(&project))
     }
 
-        pub fn import_info(&self) -> Option<&ThreeMfImportInfo> {
+    pub fn import_info(&self) -> Option<&ThreeMfImportInfo> {
         self.import_info.as_ref()
     }
 

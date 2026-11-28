@@ -1,6 +1,6 @@
+mod archive_import;
 pub(crate) mod assembly;
 mod auto_orient;
-mod archive_import;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;

@@ -139,15 +139,15 @@ pub use profiles::{
     slice_with_profiles_validated,
 };
 pub use project::{
-    CliSavedSlicedProject, StlExport, export_3mf, export_arranged_sliced_3mf,
-    export_imported_stl_3mf, export_project_3mf, export_saved_sliced_3mf, export_sliced_3mf,
-    export_stl, export_stls, print_object_id,
-    ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange,
-    LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel,
-    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, ThreeMfImport,
-    ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
-    UpwardMachineSource, export_project_settings, export_project_settings_with_catalog,
-    import_three_mf, load_project, project_config_substitutions, validate_project_version,
+    CliSavedSlicedProject, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode, ImportedStl,
+    LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh,
+    ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlExport, StlUnit,
+    ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d,
+    UpwardMachineInput, UpwardMachineSource, export_3mf, export_arranged_sliced_3mf,
+    export_imported_stl_3mf, export_project_3mf, export_project_settings,
+    export_project_settings_with_catalog, export_saved_sliced_3mf, export_sliced_3mf, export_stl,
+    export_stls, import_three_mf, load_project, print_object_id, project_config_substitutions,
+    validate_project_version,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

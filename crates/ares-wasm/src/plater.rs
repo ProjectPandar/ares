@@ -14,9 +14,9 @@ use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
 mod filament;
+mod import;
 mod layout;
 mod save;
-mod import;
 mod snapshot;
 mod stl_files;
 mod transform;
