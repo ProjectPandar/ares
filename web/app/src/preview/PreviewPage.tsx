@@ -15,7 +15,7 @@ import type { LayerSteps, MovesState } from "./MovesSlider";
 const Legend = lazy(() => import("./Legend").then((module) => ({ default: module.Legend })));
 const LAYER_STEPS: LayerSteps = { stepLayers, stepTopLayer };
 const MovesSlider = lazy(() => import("./MovesSlider").then((module) => ({ default: module.MovesSlider })));
-const GCodeWindow = lazy(() => import("./GCodeWindow").then((module) => ({ default: module.GCodeWindow })));
+const GCodeWindow = lazy(() => import("./MovesSlider").then((module) => ({ default: module.GCodeWindow })));
 
 /**
  * Preview keys: C toggles the G-code window (GLCanvas3D::on_char), L one layer

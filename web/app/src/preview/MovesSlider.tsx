@@ -12,6 +12,9 @@ import { type PreviewView, useApp } from "../state/store";
 import type { ToolpathFilter } from "../viewport/toolpathMesh";
 import { ToolPosition } from "./ToolPosition";
 
+// The G-code window follows the slider's current move; load both in the same chunk.
+export { GCodeWindow } from "./GCodeWindow";
+
 const ALL_ROLES = (1 << EXTRUSION_ROLES.length) - 1;
 
 type SliderState = { toolpaths: Toolpaths; stops: Stops; high: number; request: number; filter: ToolpathFilter };
