@@ -21,6 +21,7 @@ pub(super) struct Mesh {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Object {
     pub name: String,
+    pub(super) backup_id: Option<i32>,
     pub(super) instances: Vec<Instance>,
     pub(super) parts: Vec<Part>,
     pub(super) metadata: Vec<Metadata>,
@@ -110,6 +111,7 @@ impl Object {
         });
         Ok(Self {
             name: name.to_owned(),
+            backup_id: None,
             instances: vec![Instance::at([
                 instance_placement[12],
                 instance_placement[13],
@@ -133,6 +135,7 @@ impl Object {
     pub(super) fn unsliced(mesh: Mesh, filename: &str) -> Self {
         Self {
             name: mesh.name.clone(),
+            backup_id: None,
             instances: vec![Instance::at(mesh.placement)],
             metadata: cli_object_metadata(),
             auto_drop: true,
