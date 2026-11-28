@@ -366,6 +366,8 @@ mod smooth_type2_tower;
 mod stock_presets;
 #[path = "orca_parity/sync_time.rs"]
 mod sync_time;
+#[path = "orca_parity/three_mf_import.rs"]
+mod three_mf_import;
 #[path = "orca_parity/vg1_flush_state.rs"]
 mod vg1_flush_state;
 
