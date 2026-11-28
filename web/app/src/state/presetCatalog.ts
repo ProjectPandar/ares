@@ -49,7 +49,16 @@ export function addImportFiles(files: readonly { input: Uint8Array; filename: st
  * (PresetBundle::load_installed_printers). Syncs run one at a time.
  */
 export function presetCatalog(): Promise<PresetCatalog> {
-  return catalogOperation(syncCatalog);
+  return catalogOperation(() => syncCatalog(true));
+}
+
+/** Load the selector's catalog before warming the project loader's preset bundle. */
+export function startupPresetCatalog(): Promise<PresetCatalog> {
+  return catalogOperation(() => syncCatalog(false));
+}
+
+export function warmProjectPresetBundle(): Promise<void> {
+  return catalogOperation(async () => (await syncCatalog(false)).loadPresetBundle());
 }
 
 function catalogOperation<T>(operation: () => Promise<T>): Promise<T> {
@@ -67,7 +76,7 @@ export function publishProcess(
   return catalogOperation(async () => {
     savingProcess = name;
     try {
-      const catalog = await syncCatalog();
+      const catalog = await syncCatalog(true);
       if (savedProcesses.some((entry) => entry.name === name)) throw new Error("This preset name is unavailable.");
       const input = await catalog.processSaveAs(source, name, edits);
       const parsed = await slicer.parsePresetBundle(input, PROCESS_FILENAME);
@@ -104,7 +113,7 @@ function publishSavedProcessImports(admitted: ParsedPresetBundle[]) {
   }));
 }
 
-async function syncCatalog(): Promise<PresetCatalog> {
+async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
   const { vendors, installedPrinters } = useApp.getState();
   const rebuild = synced?.vendors !== vendors;
   const changed = rebuild || synced?.imports !== importFiles.length;
@@ -145,7 +154,7 @@ async function syncCatalog(): Promise<PresetCatalog> {
   }
   // PresetBundle::load_presets at startup (GUI_App.cpp:3723) and after the wizard (ConfigWizard.cpp:2597):
   // the project load that follows selects from these presets instead of loading them again.
-  if (changed) await synced.catalog.loadPresetBundle();
+  if (changed && warmBundle) await synced.catalog.loadPresetBundle();
   return synced.catalog;
 }
 
@@ -158,16 +167,17 @@ export async function installVendors(plater: PlaterSession) {
 }
 
 /** The installed printers and the printer models of the printer combo's "System presets" group. */
-export async function updateSystemPrinters() {
+export async function updateSystemPrinters(loadedCatalog?: PresetCatalog) {
   const { installedPrinters } = useApp.getState();
   try {
-    const catalog = await presetCatalog();
+    const catalog = loadedCatalog ?? (await presetCatalog());
     const [printers, models] = await Promise.all([catalog.printers(), catalog.printerModels()]);
     if (useApp.getState().installedPrinters === installedPrinters) {
       useApp.setState({
         systemPrinters: printers.filter((printer) => printer.vendor !== "user"),
         printerModels: models.map(({ model }) => model),
       });
+      return printers;
     }
   } catch (error) {
     useApp.setState({ loadError: (error as Error).message });

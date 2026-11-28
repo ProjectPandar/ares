@@ -9,8 +9,10 @@ import {
   presetCatalog,
   publishProcess,
   restoreSavedProcesses,
+  startupPresetCatalog,
   updateInstalledFilaments,
   updateSystemPrinters,
+  warmProjectPresetBundle,
 } from "./presetCatalog";
 import { projectFilamentState, rememberedSelection, saveSelection } from "./presetPersistence";
 import { overrideTokens } from "./presetSlice";
@@ -47,8 +49,8 @@ async function restoreSession() {
     }
   }
   await restoreSavedProcesses();
-  await updateSystemPrinters();
-  await updateInstalledFilaments();
+  const catalog = await startupPresetCatalog();
+  const [printers] = await Promise.all([updateSystemPrinters(catalog), updateInstalledFilaments()]);
   // GUI_App::config_wizard_startup (GUI_App.cpp:10129-10135): no app config, or only default
   // printers (Preset.cpp:4599-4606), where imported printers count as visible.
   const { systemPrinters, presetImports } = useApp.getState();
@@ -56,11 +58,12 @@ async function restoreSession() {
     useApp.setState({ wizard: "first-run" });
   }
   const { printer } = storedConfig;
-  if (printer === null) return;
-  // select_preset_by_name_strict: a printer that is no longer loaded is not selected.
-  const printers = await (await presetCatalog()).printers();
-  if (printers.some(({ name }) => name === printer)) await selectPrinter(printer);
-  else saveConfig({ printer: null });
+  // select_preset_by_name_strict: use the already loaded printer list, including user presets.
+  if (printer !== null && printers) {
+    if (printers.some(({ name }) => name === printer)) await selectPrinter(printer);
+    else saveConfig({ printer: null });
+  }
+  await warmProjectPresetBundle();
 }
 
 /** The startup selection; a file load waits for it, as the plater only takes files after GUI_App init. */
