@@ -33,18 +33,18 @@ pub(super) fn run(
             io::Error::other(error).into()
         }
     })?;
+    let settings = args.load_settings.as_deref().map(split_native_list);
     let filaments = args.load_filaments.as_deref().map(split_native_list);
-    let settings = args
-        .load_settings
-        .as_deref()
-        .filter(|_| destination != Path::new("-"))
-        .map(split_native_list)
-        .filter(|labels| labels.len() == 2 && labels.iter().all(|label| !label.is_empty()))
-        .filter(|_| {
-            filaments.as_ref().is_none_or(|labels| {
-                labels.len() == 2 && labels.iter().all(|label| !label.is_empty())
-            })
-        });
+    let is_pair =
+        |labels: &[&str]| labels.len() == 2 && labels.iter().all(|label| !label.is_empty());
+    let explicit = destination != Path::new("-")
+        && match (settings.as_deref(), filaments.as_deref()) {
+            (Some(settings), filaments) => is_pair(settings) && filaments.is_none_or(is_pair),
+            (None, Some(filaments)) => {
+                is_pair(filaments) && opened.bbl_embedded_filament_count() == Some(filaments.len())
+            }
+            (None, None) => false,
+        };
     let context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0));
@@ -54,13 +54,16 @@ pub(super) fn run(
     if post_process.is_ok() {
         warnings.record(input, &report, opened.substitutions());
     }
-    if settings.is_some() {
+    if explicit {
         post_process?;
     }
-    let json = if let Some(settings) = settings.filter(|_| opened.is_bbl_family_3mf()) {
+    let json = if explicit && opened.is_bbl_family_3mf() {
         export_explicit(
             opened,
-            (&settings, filaments.as_deref().unwrap_or_default()),
+            (
+                settings.as_deref().unwrap_or_default(),
+                filaments.as_deref().unwrap_or_default(),
+            ),
             args,
         )?
     } else {
