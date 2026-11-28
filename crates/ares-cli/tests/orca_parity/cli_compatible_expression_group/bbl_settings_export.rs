@@ -1,7 +1,13 @@
 use serde_json::{Map, Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{Read, Write},
+    path::Path,
+    process::Command,
+};
 
-use super::{OrcaRunner, Stage, run_installed_pair, stages};
+use super::{OrcaRunner, Stage, run_installed_pair, stage_installed_cli, stages};
 
 const CUBE: &[u8] = include_bytes!("../../../../../tests/parity/cube10.stl");
 const MACHINE_PROCESS: &str = "machine.json;process.json";
@@ -95,18 +101,150 @@ fn settings_export_preserves_retained_and_full_explicit_controls() {
     }
 }
 
+#[test]
+fn filament_only_export_accepts_compatible_scalar_id() {
+    compare_retained_compatibility(true, false);
+}
+
+#[test]
+fn filament_only_export_accepts_compatible_array_id() {
+    compare_retained_compatibility(true, true);
+}
+
+#[test]
+fn filament_only_export_rejects_incompatible_scalar_id() {
+    compare_retained_compatibility(false, false);
+}
+
+#[test]
+fn filament_only_export_rejects_incompatible_array_id() {
+    compare_retained_compatibility(false, true);
+}
+
+fn compare_retained_compatibility(compatible: bool, array: bool) {
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("bbl-export-compatibility-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    prepare_export_cube(&root, &runner);
+    let native = root.join("native");
+    let ares = root.join("ares");
+    fs::create_dir(&native).unwrap();
+    fs::create_dir(&ares).unwrap();
+    write_printer_id_variant(
+        &root.join("input.3mf"),
+        &native.join("input.3mf"),
+        compatible,
+        array,
+    );
+    fs::copy(native.join("input.3mf"), ares.join("input.3mf")).unwrap();
+    for name in ["flow.json", "petg.json"] {
+        fs::copy(root.join(name), native.join(name)).unwrap();
+        fs::copy(root.join(name), ares.join(name)).unwrap();
+    }
+    let argv = [
+        "--export-settings",
+        "settings.json",
+        "--load-filaments",
+        "flow.json;petg.json",
+        "input.3mf",
+    ];
+    let expected = if compatible { 0 } else { 239 };
+    let native_exit = match stages::run_live(
+        runner.bin(),
+        argv.map(str::to_owned),
+        Stage::Export,
+        &native,
+    ) {
+        Ok(()) => Some(0),
+        Err(error) if error.kind == stages::FailureKind::Process => error.captured.unwrap().code,
+        Err(error) => panic!("Native export: {error}; {root:?}"),
+    };
+    assert_eq!(native_exit, Some(expected), "Native exit: {root:?}");
+    assert_eq!(
+        native.join("settings.json").is_file(),
+        compatible,
+        "Native settings: {root:?}"
+    );
+
+    let result = Command::new(stage_installed_cli(&root))
+        .args(argv)
+        .current_dir(&ares)
+        .output()
+        .unwrap();
+    fs::write(ares.join("stdout"), result.stdout).unwrap();
+    fs::write(ares.join("stderr"), result.stderr).unwrap();
+    assert_eq!(result.status.code(), native_exit, "Ares exit: {root:?}");
+    assert_eq!(
+        ares.join("settings.json").is_file(),
+        compatible,
+        "Ares settings: {root:?}"
+    );
+
+    #[cfg(target_os = "linux")]
+    if !compatible {
+        let report = |path: &Path| -> Value {
+            serde_json::from_slice(&fs::read(path.join("result.json")).unwrap()).unwrap()
+        };
+        let reference = report(&native);
+        assert_eq!(reference["return_code"], -17);
+        assert_eq!(
+            reference["error_string"],
+            "The selected printer is not compatible with the process preset in the 3mf."
+        );
+        let actual = report(&ares);
+        for key in ["return_code", "error_string"] {
+            assert_eq!(actual[key], reference[key], "result.json {key}: {root:?}");
+        }
+    }
+}
+
+fn write_printer_id_variant(source: &Path, dest: &Path, compatible: bool, array: bool) {
+    let mut input = zip::ZipArchive::new(fs::File::open(source).unwrap()).unwrap();
+    let mut output = zip::ZipWriter::new(fs::File::create(dest).unwrap());
+    let mut edited = false;
+    for index in 0..input.len() {
+        let mut entry = input.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            let printer = settings["printer_settings_id"].as_str().unwrap();
+            assert_eq!(settings["print_compatible_printers"], json!([printer]));
+            assert_eq!(settings["inherits_group"], json!(["", "", "", ""]));
+            let name = if compatible { printer } else { "synthetic" };
+            settings["printer_settings_id"] = if array { json!([name]) } else { json!(name) };
+            bytes = serde_json::to_vec(&settings).unwrap();
+            edited = true;
+        }
+        output
+            .start_file(
+                entry.name(),
+                zip::write::SimpleFileOptions::DEFAULT.compression_method(entry.compression()),
+            )
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap();
+    assert!(edited);
+}
+
+fn prepare_export_cube(root: &Path, runner: &OrcaRunner) {
+    export_cube(root, runner);
+    let original = fs::read(root.join("pla.json")).unwrap();
+    let mut edited: Value = serde_json::from_slice(&original).unwrap();
+    edited["filament_flow_ratio"] = json!(["0.97"]);
+    fs::write(root.join("flow.json"), serde_json::to_vec(&edited).unwrap()).unwrap();
+}
+
 fn compare_export_bytes(presets: &[&str], filaments: [&str; 2], flow: [&str; 2], tower: &str) {
     let mut argv = vec!["--export-settings", "settings.json"];
     argv.extend_from_slice(presets);
     argv.push("input.3mf");
-    let prepare = |root: &Path, runner: &OrcaRunner| {
-        export_cube(root, runner);
-        let original = fs::read(root.join("pla.json")).unwrap();
-        let mut edited: Value = serde_json::from_slice(&original).unwrap();
-        edited["filament_flow_ratio"] = json!(["0.97"]);
-        fs::write(root.join("flow.json"), serde_json::to_vec(&edited).unwrap()).unwrap();
-    };
-    let (root, native, ares) = run_installed_pair(prepare, &argv, Stage::Export, "settings.json");
+    let (root, native, ares) =
+        run_installed_pair(prepare_export_cube, &argv, Stage::Export, "settings.json");
     let native_settings: Value = serde_json::from_slice(&native).unwrap();
     assert_eq!(native_settings["filament_settings_id"], json!(filaments));
     assert_eq!(native_settings["filament_flow_ratio"], json!(flow));
