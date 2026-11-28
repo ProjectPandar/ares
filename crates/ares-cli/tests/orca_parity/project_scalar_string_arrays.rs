@@ -42,10 +42,10 @@ fn notes_string_array_complete_parity() {
 }
 
 #[test]
-fn mixed_thumbnail_array_native_outcome_recorded_without_coercion() {
+fn mixed_thumbnail_array_resets_to_default() {
     let project = with_option("thumbnails", serde_json::json!(["32x32/PNG", 64]));
     let root = tempfile::Builder::new()
-        .prefix("project-scalar-string-mixed-control-")
+        .prefix("project-settings-mixed-thumbnail-reset-")
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
@@ -66,10 +66,27 @@ fn mixed_thumbnail_array_native_outcome_recorded_without_coercion() {
         stages::Stage::Slice,
         &root,
     );
-    if let Err(error) = &native {
-        assert_eq!(error.kind, stages::FailureKind::Process, "{error}");
-    }
-    let error = ares_core::load_project(&project).unwrap_err().to_string();
+    let native_error = native.as_ref().err().map(ToString::to_string);
+    assert!(
+        native_error.is_none(),
+        "Native slice failed: {native_error:?}"
+    );
+
+    let loaded = ares_core::load_project(&project).unwrap();
+    assert_eq!(
+        loaded.settings().printer.remaining.thumbnails.as_str(),
+        "48x48/PNG, 300x300/PNG"
+    );
+    let substitutions = ares_core::project_config_substitutions(&project).unwrap();
+    assert_eq!(
+        substitutions,
+        vec![ares_core::ConfigSubstitution {
+            key: "thumbnails".to_owned(),
+            old_value: "[\"32x32/PNG\",64]".to_owned(),
+            new_value: "48x48/PNG,300x300/PNG".to_owned(),
+        }]
+    );
+
     let cli = application::cli_command()
         .args(["slice", "-o"])
         .arg(root.join("ares.cli.gcode"))
@@ -78,24 +95,27 @@ fn mixed_thumbnail_array_native_outcome_recorded_without_coercion() {
         .unwrap();
     fs::write(root.join("ares.cli.stdout"), &cli.stdout).unwrap();
     fs::write(root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    let native_gcode_exists = output.join("plate_1.gcode").is_file();
+    let ares_gcode_exists = root.join("ares.cli.gcode").is_file();
     fs::write(
-        root.join("mixed-control.json"),
+        root.join("mixed-thumbnail-reset.json"),
         serde_json::to_vec_pretty(&serde_json::json!({
             "input_sha256": sha(&project), "upstream": UPSTREAM,
-            "native_stage_success": native.is_ok(),
-            "native_error": native.as_ref().err().map(ToString::to_string),
-            "native_gcode_exists": output.join("plate_1.gcode").is_file(),
-            "ares_api_error": error, "ares_cli_code": cli.status.code(),
-            "slice_parity_gate": false,
-            "control": "Native mixed-array partial load versus Ares admission rejection",
+            "native_stage_success": native_error.is_none(),
+            "native_error": native_error,
+            "native_gcode_exists": native_gcode_exists,
+            "ares_api_success": true,
+            "ares_thumbnails": loaded.settings().printer.remaining.thumbnails.as_str(),
+            "substitution_count": substitutions.len(),
+            "ares_cli_code": cli.status.code(),
+            "ares_gcode_exists": ares_gcode_exists,
             "native_command_status_and_diagnostics": "command-*/status.json and stdout/stderr snapshots",
         }))
         .unwrap(),
     )
     .unwrap();
-    assert!(error.contains("invalid Orca option thumbnails"));
-    assert!(!cli.status.success());
-    assert!(!root.join("ares.cli.gcode").exists());
+    assert!(cli.status.success());
+    assert!(ares_gcode_exists);
     for value in [serde_json::json!([true]), serde_json::json!([null])] {
         assert!(ares_core::load_project(with_option("thumbnails", value)).is_err());
     }
