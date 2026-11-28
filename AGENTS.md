@@ -20,6 +20,7 @@ Active workspace members:
 - `crates/ares-wasm`: Browser WASM adapter crate. It owns wasm-bindgen byte-oriented bindings around `ares-core` and rendering-neutral data exposure, but must not contain filesystem access, terminal behavior, OpenGL/viewer runtime, or independent slicing pipeline logic.
 
 Candidate crates are not workspace members until a milestone creates them:
+- `crates/ares-plugin-host`: Loads WebAssembly and JavaScript plugins, adapts them to the public `ares-core` plugin interface and owns hot reload ([ARD-0112](docs/architecture/ard-0112-plugin-host.md)).
 - Optional geometry/config split crates: Create only if `ares-core` module size, compile boundaries, or reuse pressure makes extraction simpler than keeping modules inside core.
 
 Do not add candidate crates to `Cargo.toml` or this active list before the milestone that creates them.
@@ -31,6 +32,8 @@ All future milestones must be planned as source-cited Rust rewrite slices of `Or
 For future milestones, the rewrite boundary stays with `libslic3r` and `libvgcode` port slices only; do not invent a new Ares pipeline as the milestone goal. If a milestone spec or plan cannot cite an upstream file/class/function/data structure and the exact Ares destination boundary, it is incomplete and must be rewritten before implementation starts. Future milestone docs must also state which upstream behavior is included, which adjacent behavior is deferred, and that existing Ares scaffolding is only a temporary compatibility shell when it does not yet match the cited `libslic3r`/`libvgcode` source boundary.
 
 This rewrite-gate requirement applies to the continuing `PrintConfig.hpp` and `PrintConfig.cpp` milestone chain as well as later `libslic3r` / `libvgcode` slices: keep milestones source-cited, upstream-boundary-first, and free of self-designed Ares pipeline goals.
+
+Plugin exception ([ARD-0112](docs/architecture/ard-0112-plugin-host.md), tracked in [docs/plugin-system.md](docs/plugin-system.md)): plugin modules are exempt from the rewrite gate. Core changes for plugins are limited to porting the upstream plugin seam plus the extensions recorded in ARD-0112. With no plugin attached, output must stay byte-identical; plugin output makes no OrcaSlicer parity claim.
 
 ## Document
 
