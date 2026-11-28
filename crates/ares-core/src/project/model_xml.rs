@@ -218,7 +218,7 @@ pub(crate) struct Components {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct Component {
-    #[serde(rename = "@path", default)]
+    #[serde(rename = "@xml:path", default)]
     pub path: Option<String>,
     #[serde(rename = "@objectid")]
     pub object_id: u32,
@@ -238,7 +238,7 @@ pub(crate) struct Build {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct BuildItem {
-    #[serde(rename = "@path", default)]
+    #[serde(rename = "@xml:path", default)]
     pub path: Option<String>,
     #[serde(rename = "@objectid")]
     pub object_id: u32,

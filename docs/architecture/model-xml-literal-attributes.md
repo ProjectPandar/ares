@@ -2,7 +2,7 @@
 
 ## Status and boundary
 
-Planned source-cited rewrite slice, based on Ares `de07bfa9e` and Orca
+Implemented source-cited rewrite slice, based on Ares `de07bfa9e` and Orca
 `345efec64c7b95a05ce5cf96df0dde66a158835c`. The reported browser import error
 is reproduced only with synthetic archives; the user's archive is neither
 requested nor used.
