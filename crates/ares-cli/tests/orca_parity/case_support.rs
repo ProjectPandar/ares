@@ -21,6 +21,8 @@ mod arachne_top_wall_split;
 mod cli_compatible_expression_group;
 #[path = "cli_normative_check.rs"]
 mod cli_normative_check;
+#[path = "cli_outputdir_parent.rs"]
+mod cli_outputdir_parent;
 #[path = "cli_project_plate_action_flags.rs"]
 mod cli_project_plate_action_flags;
 #[path = "cli_retained_preset_thumbnails.rs"]
