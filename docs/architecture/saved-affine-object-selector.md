@@ -34,31 +34,31 @@ instance before either slicing or archive writing, although Native
 preserves both the selector and the affine transform.
 
 Extend only the object-option clause of `supports_build_transform` for
-this saved Bambu route. Admit a sole positive nondefault object
-`extruder` that was in range on saved import and is retained on the loaded
-object. Use the existing imported selector and existing validated object
-option record to distinguish a retained selection from a defaulted one.
-The import boundary in `project/load.rs`, `project/load/settings.rs`, and
-`project/load/assemble.rs` already applies the saved slot bound and
-zero/above-range defaulting before later configuration overlays; the
-sole-volume erase is already in `project/load/assemble/volumes.rs`.
-Do not add a second selector resolver, infer selector validity from the
-nozzle count, or read the raw selector again in the archive writer.
-Keep the current output of the live selector and instance matrix; leave
-single-filament archive projection and G-code emission unchanged.
+this saved Bambu route. Keep the current output of the live selector and
+instance matrix; leave single-filament archive projection and G-code
+emission unchanged.
+
+### Addendum: admit on the normalized selector
+
+Use the loaded object's positive selector when the sole retained object
+option is `extruder`. The import boundary in `project/load.rs`,
+`project/load/settings.rs`, and `project/load/assemble.rs` already applies
+the saved slot bound and zero/above-range defaulting before later
+configuration overlays; the sole-volume erase is already in
+`project/load/assemble/volumes.rs`. A selector defaulted to `1` is eligible
+just like an explicit `1`. Do not parse the option again, add a second
+selector resolver, or infer selector validity from the nozzle count.
+Keep downstream selector validation unchanged.
 
 All other affine gates remain: one printable auto-drop build instance per
 object, a single admitted ordinary volume with identity prepared and
 source transforms, safe names and supported provenance, no extra retained
 object or part options, no module or parametric part, and the existing
 finite and invertible affine check. Retain existing default-selector
-acceptance. This change does not admit affine inputs with an explicit
-zero, above-range or negative selector: Native's import normalization is
-unchanged, but normalization to `1` must not grant new affine admission
-in this slice. Defer that admission case, duplicate selector entries,
-non-Bambu and other export modes, multi-volume/part selector behavior,
-and any expansion of transform, provenance, or multi-filament archive
-metadata support.
+acceptance. Do not extend admission to negative selectors or new
+combinations of duplicate selector entries. Defer non-Bambu and other
+export modes, multi-volume/part selector behavior, and any expansion of
+transform, provenance, or multi-filament archive metadata support.
 
 ## Verification
 
@@ -75,13 +75,14 @@ external project bytes into the fixtures.
   The test-only commit must fail because Ares refuses with status `243`
   and no archive. After admission, require the same transform and selector
   from Ares and use the unchanged strict whole-archive comparator.
-- Above-range negative control (`3`): Native writes an archive with the
-  affine transform and selector `1` after import defaulting. Ares still
-  refuses with status `243` and no archive on the scoped affine route.
+- Above-range control (`3`): both engines must write an archive with the
+  affine transform and selector `1` after import defaulting; compare the
+  complete archive strictly. The test-only commit is expected to expose
+  the same Ares admission gap as for `2`, not to assert a refusal.
   Existing translated-route normalization tests remain unchanged.
 
 Run the test-only and final focused cases in Official and Seeded modes.
-Stop on a focused difference other than the expected admission failure
+Stop on a focused difference other than the expected admission failures
 on the test-only commit. At the final tip require all three cases to pass,
 static gates, and exact-ID paired saved load/export/transform and sliced
 archive coverage with no new failures or selected skips. Do not relax the
