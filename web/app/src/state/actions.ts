@@ -72,9 +72,9 @@ export async function importFile(file: File) {
     useApp.setState({ loadError: `${file.name} is not a 3MF or STL file` });
     return;
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
     // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
     await sessionRestored;
     // A project loads into an editable plater with its plates (PartPlateList::load_from_3mf_structure)
