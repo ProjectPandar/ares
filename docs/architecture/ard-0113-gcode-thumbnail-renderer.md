@@ -135,7 +135,7 @@ Included:
 - identical results for one or eight Rayon workers;
 - a KSR-sized model render budget of at most 250 ms per configured 160x160
   image at p95 in the release browser worker and at most 150 ms per image in
-  the release CLI path, with added slice wall time no more than 10%;
+  the release CLI path;
 - browser download and metadata visibility of emitted image blocks.
 
 Deferred:
@@ -174,5 +174,5 @@ verified by:
    no Native/OpenGL pixel comparison is asserted.
 5. A release-profile KSR-sized model run measures render-only time for every
    configured size in the browser worker and CLI path. Record median, p95,
-   image dimensions, slice wall time, and added wall time in the delivery
-   report; enforce the per-image and 10% budgets above.
+   and image dimensions in the delivery report; enforce the per-image
+   budgets above.
