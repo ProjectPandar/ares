@@ -60,6 +60,35 @@ fn selected_project_creates_absent_single_output_directory() {
 }
 
 #[test]
+fn selected_project_writes_into_existing_output_directory() {
+    let native_root = tempfile::tempdir().expect("native tempdir");
+    let ares_root = tempfile::tempdir().expect("ares tempdir");
+    fs::create_dir(native_root.path().join("out")).expect("native outputdir");
+    fs::create_dir(ares_root.path().join("out")).expect("ares outputdir");
+    let native = run_engine(
+        &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
+        "out",
+        "1",
+        "input.3mf",
+        true,
+        native_root.path(),
+    );
+    let ares = run_engine(
+        env!("CARGO_BIN_EXE_ares"),
+        "out",
+        "1",
+        "input.3mf",
+        true,
+        ares_root.path(),
+    );
+
+    assert!(native.status.success(), "Native failed: {native:?}");
+    assert!(ares.status.success(), "Ares failed: {ares:?}");
+    assert!(native_root.path().join("out/plate_1.gcode").is_file());
+    assert!(ares_root.path().join("out/plate_1.gcode").is_file());
+}
+
+#[test]
 fn selected_project_rejects_missing_output_grandparent() {
     let native_root = tempfile::tempdir().expect("native tempdir");
     let ares_root = tempfile::tempdir().expect("ares tempdir");
