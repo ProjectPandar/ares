@@ -6,7 +6,7 @@ use quick_xml::{
 use super::XmlRole;
 
 pub(super) fn literal_view<'a>(role: XmlRole, element: &'a BytesStart<'_>) -> BytesStart<'a> {
-    if role != XmlRole::LayerConfigRanges && !element.contains(&b':') {
+    if !element.contains(&b':') {
         return element.borrow();
     }
     let mut selected = element.to_owned();
@@ -14,15 +14,6 @@ pub(super) fn literal_view<'a>(role: XmlRole, element: &'a BytesStart<'_>) -> By
     for attribute in element.attributes() {
         let attribute = attribute.expect("attributes were validated before field selection");
         let name = attribute.key.as_ref();
-        // Strict layer-range wires reject unknown elements, not unconsumed attributes.
-        if role == XmlRole::LayerConfigRanges
-            && !matches!(
-                (element.name().as_ref(), name),
-                (b"object", b"id") | (b"range", b"min_z" | b"max_z") | (b"option", b"opt_key")
-            )
-        {
-            continue;
-        }
         if role == XmlRole::Model
             && matches!(element.name().as_ref(), b"component" | b"item")
             && name == b"p:path"
