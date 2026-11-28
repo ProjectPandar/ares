@@ -1,4 +1,6 @@
-use crate::{project_slice::seam_candidates::PaintState, scalar_math::sincosf};
+use crate::{
+    CancelToken, SliceError, project_slice::seam_candidates::PaintState, scalar_math::sincosf,
+};
 
 use super::{LayerPlan, SeamPerimeter, Vec3, is_not_much_worse};
 
@@ -9,14 +11,18 @@ struct Edge {
     length: f32,
 }
 
-pub(super) fn apply(layers: &mut [LayerPlan]) {
-    for layer in layers {
+pub(super) fn apply(layers: &mut [LayerPlan], cancel: &CancelToken) -> Result<(), SliceError> {
+    // SeamPlacer.cpp:2181-2194 selects each layer's seam independently;
+    // pick_random_seam_point is defined at :1367-1435.
+    crate::parallel::par_for_each_mut_try(layers, cancel, |_, layer| {
         for perimeter_index in 0..layer.candidates.perimeters.len() {
+            cancel.check()?;
             let (seam_index, position) = select(layer, perimeter_index);
             layer.choices[perimeter_index].seam_index = seam_index;
             layer.choices[perimeter_index].final_position = Some(position);
         }
-    }
+        Ok(())
+    })
 }
 
 fn select(layer: &LayerPlan, perimeter_index: usize) -> (usize, Vec3) {
