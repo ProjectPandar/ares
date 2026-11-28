@@ -27,8 +27,21 @@ mod comparison_tests;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/retained_catalog.rs"]
 mod retained_catalog;
+#[path = "export_3mf_sliced/saved_affine_source_provenance.rs"]
+mod saved_affine_source_provenance;
 #[path = "export_3mf_sliced/saved_archive_assets.rs"]
 mod saved_archive_assets;
+#[path = "export_3mf_sliced/saved_build_transforms.rs"]
+mod saved_build_transforms;
+#[path = "export_3mf_sliced/saved_mesh_stat.rs"]
+mod saved_mesh_stat;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_part_extruder.rs"]
+mod saved_part_extruder;
+#[path = "export_3mf_sliced/saved_part_provenance.rs"]
+mod saved_part_provenance;
+#[path = "export_3mf_sliced/two_slot_archive.rs"]
+mod two_slot_archive;
 
 use comparator::{compare_members, read_members};
 
