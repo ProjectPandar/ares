@@ -49,9 +49,8 @@ pub fn export_sliced_3mf(
         model,
         processed,
         first_print_object_id,
-        min_save,
+        (min_save, false),
         SavedArchiveExtras::default(),
-        false,
     )
 }
 
@@ -59,9 +58,8 @@ fn write_sliced_3mf_package(
     model: SavedModel,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    min_save: bool,
+    (min_save, full_saved_cli_slice): (bool, bool),
     extras: SavedArchiveExtras,
-    full_saved_cli_slice: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let archive = processed
         .archive
@@ -245,9 +243,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             model,
             processed,
             first_id,
-            min_save,
+            (min_save, full_saved_cli_slice),
             extras,
-            full_saved_cli_slice,
         )
     }
 }
