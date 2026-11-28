@@ -72,6 +72,12 @@ at 4142–4152 requests only `name`. Unknown names are not XML import errors.
    names such as `1noise` or `future:?noise` which Expat rejects. Validate the
    complete XML `Name`, not namespace-aware QName parts: a Unicode name and
    `future:1noise` are valid with upstream's non-namespace-aware parser.
+   Keep layer-range wire `deny_unknown_fields` checks: the private view selects
+   only upstream-consumed literal attributes on each element (`object`/`id`,
+   `range`/`min_z` and `max_z`, `option`/`opt_key`). Unknown attributes and unused
+   namespace declarations are omitted after original XML validation; the role
+   admits only unnamespaced elements. This selection never rejects an attribute
+   and must not turn unrelated unknown child elements into accepted input.
 
 ## Failure modes and tests before production changes
 
