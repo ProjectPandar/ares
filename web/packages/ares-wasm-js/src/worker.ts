@@ -20,7 +20,7 @@ import init, {
   type SceneData,
   slice_stl,
 } from "./wasm/ares_wasm.js";
-import { importArchive, importedSettings } from "./archiveImport.js";
+import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { applyEdit } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -152,12 +152,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "importThreeMf":
       return [await importArchive(request, sessions), []];
     case "platerCurrentProfiles":
-    case "platerProfileSettings":
-      return [await importedSettings(request, sessions, catalogs), []];
+      return [currentProfiles(request, sessions), []];
     case "platerCreate":
     case "platerCreateWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
+    case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerScene":
       return sceneResult(sessions.get(request.sessionId)!.scene());

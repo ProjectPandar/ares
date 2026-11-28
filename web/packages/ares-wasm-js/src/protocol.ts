@@ -145,14 +145,6 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
-  | {
-      id: number;
-      kind: "platerProfileSettings";
-      sessionId: number;
-      catalog: string;
-      selection: string;
-      options: string;
-    }
   | { id: number; kind: "platerCurrentProfiles"; sessionId: number; overrides: string }
   | { id: number; kind: "platerCreate"; sessionId: number; input: Uint8Array; filename: string }
   | {

@@ -49,30 +49,6 @@ impl PlaterSession {
         serde_json::to_string(&self.session.import_info()).expect("import information serializes")
     }
 
-    #[wasm_bindgen(js_name = importedProfileSettings)]
-    pub async fn imported_profile_settings(
-        &self,
-        catalog_json: String,
-        selection_json: String,
-        options_json: String,
-    ) -> Result<String, JsValue> {
-        let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
-        let overrides = options.overrides();
-        let settings = self
-            .session
-            .profile_settings(ProfileSliceRequest {
-                filename: &self.filename,
-                catalog_json: &catalog_json,
-                selection_json: &selection_json,
-                plate: options.plate,
-                overrides: &overrides,
-                placement: options.placement(),
-            })
-            .await
-            .map_err(js_error)?;
-        serde_json::to_string(&settings).map_err(js_error)
-    }
-
     #[wasm_bindgen(js_name = currentProfilesJson)]
     pub fn current_profiles_json(&self, overrides_json: String) -> Result<String, JsValue> {
         let overrides = ConfigOverrides::from_json(overrides_json.as_bytes()).map_err(js_error)?;
