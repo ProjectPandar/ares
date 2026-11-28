@@ -62,10 +62,9 @@ pub fn project_config_substitutions(
     input: impl AsRef<[u8]>,
 ) -> Result<Vec<ConfigSubstitution>, SliceError> {
     let mut archive = ProjectArchive::open(input.as_ref(), ArchiveLimits::PROJECT)?;
-    let mut raw = read_project_settings(&mut archive)?;
-    raw.drop_invalid_wire_scalars();
-    raw.handle_legacy();
-    Ok(raw.normalize_embedded_wire_substitutions())
+    let (mut raw, mut substitutions) = read_project_settings(&mut archive)?.unwrap_or_default();
+    settings::normalize_embedded(&mut raw, &mut substitutions);
+    Ok(substitutions)
 }
 
 pub fn load_project(input: impl AsRef<[u8]>) -> Result<Project, SliceError> {
@@ -192,7 +191,9 @@ fn load_project_from_archive(
             plate_documents.push(document);
         }
     }
-    let (project_settings_present, mut project_settings_raw) = read_project_settings_opt(archive)?;
+    let embedded = read_project_settings(archive)?;
+    let project_settings_present = embedded.is_some();
+    let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
     let embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     let root_is_bbl_family = graph.root().document.metadata.iter().any(|entry| {
@@ -211,18 +212,7 @@ fn load_project_from_archive(
             .map(Some)
             .map_err(|error| error.to_string())
     };
-    // `load_from_json`'s type dispatch runs before any per-key
-    // deserialization: non-string/non-array JSON scalars never reach
-    // `set_deserialize` and the key keeps its default (`Config.cpp:905-990`).
-    project_settings_raw.drop_invalid_wire_scalars();
-    // `Config.cpp:596-617` (345efec64c7b): legacy rewriting precedes
-    // `set_deserialize_raw`'s substitution at 680-695.
-    project_settings_raw.handle_legacy();
-    // The 3MF load substitutes unknown enum/bool wires on the legacy-normalized
-    // EMBEDDED config (the CLI passes `Enable`, `OrcaSlicer.cpp:1380, 1737`, and
-    // `project_config_substitutions` reports them). Caller overrides below merge
-    // through their own deserialization rule and are not substituted.
-    let substitutions = project_settings_raw.normalize_embedded_wire_substitutions();
+    settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
     // `handle_legacy_composite` (`PrintConfig.cpp:10094-10096`) ends the same `load_from_json`.
     project_settings_raw.normalize_filament_values_to_variants();
     project_settings_raw
@@ -316,21 +306,14 @@ fn load_project_from_archive(
 
 fn read_project_settings(
     archive: &mut ProjectArchive<'_>,
-) -> Result<ProjectSettingsRaw, SliceError> {
-    read_project_settings_opt(archive).map(|(_, raw)| raw)
-}
-
-fn read_project_settings_opt(
-    archive: &mut ProjectArchive<'_>,
-) -> Result<(bool, ProjectSettingsRaw), SliceError> {
-    match read_optional(archive, PROJECT_SETTINGS_PATH)? {
-        Some(bytes) => serde_json::from_slice(&bytes)
-            .map(|raw| (true, raw))
-            .map_err(|error| {
+) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
+    read_optional(archive, PROJECT_SETTINGS_PATH)?
+        .map(|bytes| {
+            ProjectSettingsRaw::from_embedded_json(&bytes).map_err(|error| {
                 SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
-            }),
-        None => Ok((false, ProjectSettingsRaw::default())),
-    }
+            })
+        })
+        .transpose()
 }
 
 fn read_optional(

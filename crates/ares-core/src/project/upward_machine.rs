@@ -52,8 +52,13 @@ impl UpwardMachineSource {
             return Ok(None);
         }
         let root = PackagePath::root();
-        let fields = fields(&archive.read(&root.resolve("Metadata/project_settings.config")?)?)?;
-        Ok(Some(Self::from_fields(fields)))
+        let bytes = archive.read(&root.resolve("Metadata/project_settings.config")?)?;
+        let (raw, _) =
+            ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
+                .map_err(|error| {
+                    SliceError::InvalidInput(format!("invalid machine source JSON: {error}"))
+                })?;
+        Self::from_raw_settings(&raw).map(Some)
     }
 
     pub(super) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
