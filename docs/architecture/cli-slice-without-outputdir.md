@@ -31,9 +31,12 @@ number, accept omission of both `--outputdir` and `--export-3mf`.
 `crates/ares-cli/src/args.rs` currently requires the `slice_destination` group;
 `crates/ares-cli/src/direct_project.rs::run` assumes an output directory and
 publishes the G-code to it. Let the selected-plate route complete its normal
-slicing and validation without publishing G-code or a sidecar. Reuse the
-existing Linux slice report, directed to the invocation directory when there
-is no output destination. A successfully sliced plate is still recorded in
+slicing and validation without publishing G-code or a sidecar. Run the full
+G-code generation and post-processing path, streamed or buffered as usual,
+and discard only the output bytes; export-time failures still surface with
+Native's exit codes, and no temporary files remain after the command exits.
+Reuse the existing Linux slice report, directed to the invocation directory
+when there is no output destination. A successfully sliced plate is still recorded in
 `sliced_plates`; do not emit a synthetic success before slicing completes.
 
 Do not change explicit `--outputdir`, including an explicitly supplied
@@ -45,10 +48,12 @@ and no requirement to match the internal temporary filename or layout.
 ## Verification
 
 Use a synthetic saved BBL 3MF in a nested `inputs/` directory and run the
-same `--slice 1 inputs/input.3mf` argv in separate working directories. In
-Official and Seeded, compare successful exits, the exact persistent artifact
-set, and Linux result reports against Native, allowing only the established
-elapsed-time normalization. Require plate 1 in the report, no G-code or
-sidecar in either directory, and an unchanged input. Keep an explicit
+same `--slice 1 inputs/input.3mf` argv in separate working and private
+temporary directories. In Official and Seeded, compare successful exits,
+the exact file set in each working directory, and the whole Linux result
+report against Native, allowing only the established elapsed-time
+normalization. Require plate 1 in the report, no G-code or sidecar in the
+working directories, no files left in either temporary directory, and an
+unchanged input. Keep an explicit
 `--outputdir` control that produces `out/plate_1.gcode` and `out/result.json`
 with `out/` precreated, and preserve the existing sliced archive coverage.
