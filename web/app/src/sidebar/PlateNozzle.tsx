@@ -14,7 +14,9 @@ export function PlateNozzle({ settings }: { settings: ProjectSettings | null }) 
   const selection = useApp((state) => state.presetSelection);
   const edited = useApp((state) => state.overrides.curr_bed_type);
   const def = useApp((state) => state.configDefs.get("curr_bed_type"));
-  if (!panel || !def) return null;
+  const restoring = useApp((state) => state.engine === "loading");
+  // Startup is still applying and saving the remembered printer's plate and nozzle.
+  if (restoring || !panel || !def) return null;
   const options = bedTypeOptions(def, panel);
   const bedType = selection
     ? selection.bedType
