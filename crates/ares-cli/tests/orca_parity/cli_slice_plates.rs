@@ -18,6 +18,9 @@ mod direct;
 mod filament_slots;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
+#[cfg(target_os = "linux")]
+#[path = "cli_slice_plates/without_destination.rs"]
+mod without_destination;
 
 const PROJECT: &[u8] =
     include_bytes!("../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
