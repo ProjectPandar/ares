@@ -1,5 +1,17 @@
 use super::ProjectSettingsRaw;
-use crate::{ConfigOverrides, ProjectSettings, SliceError};
+use crate::{ConfigOverrides, ConfigSubstitution, ProjectSettings, SliceError};
+
+pub(super) fn normalize_embedded(
+    raw: &mut ProjectSettingsRaw,
+    substitutions: &mut Vec<ConfigSubstitution>,
+) {
+    // Config.cpp:905-990 ignores non-string/non-array values. Legacy rewriting
+    // precedes `set_deserialize_raw` substitutions (Config.cpp:596-617,654-676).
+    raw.drop_invalid_wire_scalars();
+    raw.handle_legacy();
+    substitutions.extend(raw.normalize_embedded_wire_substitutions());
+    substitutions.sort_by(|left, right| left.key.cmp(&right.key));
+}
 
 pub(super) fn resolve(
     mut project_settings_raw: ProjectSettingsRaw,
