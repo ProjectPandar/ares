@@ -22,6 +22,51 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, serde::Serialize)]
 #[serde(transparent)]
 pub(crate) struct ProjectSettingsRaw(BTreeMap<String, RawConfigValue>);
+type RawEntry = (String, RawConfigValue);
+
+fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
+    let mut wire = String::new();
+    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
+    if key.is_empty() {
+        return None;
+    }
+    let Some(definition) = crate::options::registry::option_definition(&key) else {
+        return Some((key, RawConfigValue::List(values)));
+    };
+    let Ok(array_wire) = crate::options::json_deserialize::encode_array(definition.kind, &values)
+    else {
+        return Some((key, RawConfigValue::List(values)));
+    };
+    wire.push_str(&array_wire);
+    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
+    if key.is_empty() {
+        return None;
+    }
+    let value = if crate::options::json_deserialize::is_vector(definition.kind) {
+        crate::options::json_deserialize::decode(definition.kind, &wire)
+            .unwrap_or(RawConfigValue::Text(wire))
+    } else {
+        RawConfigValue::Text(wire)
+    };
+    Some((key, value))
+}
+
+fn normalize_legacy_scalar(mut key: String, mut token: String) -> Option<RawEntry> {
+    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
+    (!key.is_empty()).then_some((key, RawConfigValue::Text(token)))
+}
+
+fn normalize_legacy_non_string(mut key: String, value: RawConfigValue) -> Option<RawEntry> {
+    let mut token = value.token().unwrap_or_default();
+    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
+    (!key.is_empty()).then_some((key, RawConfigValue::Text(token)))
+}
+
+fn normalize_legacy_non_wire(mut key: String, value: RawConfigValue) -> Option<RawEntry> {
+    let mut token = String::new();
+    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
+    (!key.is_empty()).then_some((key, value))
+}
 
 impl ProjectSettingsRaw {
     pub(crate) fn extend(&mut self, values: impl IntoIterator<Item = (String, RawConfigValue)>) {
@@ -126,78 +171,55 @@ impl ProjectSettingsRaw {
         crate::options::json_deserialize::normalize_scalar_vector_strings(&mut self.0)
     }
 
-    /// `Config.cpp:945-1001` array branch for the embedded raw: a
-    /// homogeneous string array on a scalar-kind option joins
-    /// (`parse_str_arr`) and decodes through the option's own deserializer
-    /// — the second `handle_legacy` pass over the joined value inside
-    /// `set_deserialize` (`Config.cpp:577-579`) — so the flat map
-    /// `Slic3r::validate` checks and the export view carry the bound scalar,
-    /// not the array. Runs after `handle_legacy` (the branch's first pass
-    /// renames the key with an empty value).
+    /// `Config.cpp:945-1001` binds homogeneous string arrays on scalar options.
+    /// After the first `handle_legacy` pass renames the key with an empty wire,
+    /// `parse_str_arr` joins the array for `set_deserialize` (`Config.cpp:577-579`).
+    /// `Slic3r::validate` and export then see the bound scalar, not the array.
     pub(crate) fn normalize_scalar_arrays(&mut self) -> Result<(), String> {
         crate::options::json_deserialize::normalize_scalar_arrays(&mut self.0)
     }
 
-    /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs inside
-    /// `set_deserialize` (`Config.cpp:577-579`) on each `key/value` token
-    /// before the option is stored, so the loaded config — and the flat map
-    /// `Slic3r::validate` checks — is post-legacy. Applies the shared
-    /// string-token `handle_legacy` core to every entry: the value's
-    /// `token()` is the `value` string upstream sees, the normalized token is
-    /// re-decoded by the (possibly renamed) key's option kind, and a cleared
-    /// key drops the entry.
-    /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs inside
-    /// `set_deserialize` (`Config.cpp:577-579`) on each `key/value` token
-    /// before the option is stored, so the loaded config — and the flat map
-    /// `Slic3r::validate` checks — is post-legacy.
-    ///
-    /// Upstream `load_from_json` (`Config.cpp:945-962`) hands `handle_legacy`
-    /// the raw string for scalar values but an *empty* `value_str` for array
-    /// elements (the array is element-processed later), so non-scalar
-    /// `RawConfigValue`s only ever get a key rename — their elements are
-    /// preserved untouched. Scalars carry their `token()` through the rewrite
-    /// and are re-decoded by the (possibly renamed) key's option kind. A
-    /// cleared key drops the entry; keys with no option definition are kept
-    /// (matching `SliceOptions`' normalization, which does not drop them).
+    /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs within
+    /// `set_deserialize` (`Config.cpp:577-579`) before binding each key and wire.
+    /// String arrays run it with an empty wire, then with the joined members
+    /// before substitution and decoding (`Config.cpp:1008-1058`).
+    /// Cleared keys drop; arrays without a definition keep their original value.
     pub(crate) fn handle_legacy(&mut self) {
+        self.handle_legacy_entries(true);
+    }
+
+    /// `OrcaSlicer.cpp:3202-3223` edits bound bookkeeping without rebinding it.
+    pub(crate) fn handle_legacy_after_merge(&mut self, overrides: &crate::ConfigOverrides) {
+        self.handle_legacy_entries(overrides.contains_key("different_settings_to_system"));
+    }
+
+    fn handle_legacy_entries(&mut self, normalize_bookkeeping: bool) {
         let mut normalized = BTreeMap::new();
         let mut derived = Vec::new();
-        for (mut key, value) in std::mem::take(&mut self.0) {
-            let (scalar, mut token, rest) = match value {
-                // handle_legacy receives the deserialize input, not the export
-                // view: Config.hpp:946-950 distinguishes "nil" from "" (zero).
-                RawConfigValue::Text(text) => (true, text, None),
-                other @ (RawConfigValue::Number(_) | RawConfigValue::Flag(_)) => {
-                    (true, other.token().unwrap_or_default(), None)
-                }
-                other => (false, String::new(), Some(other)),
-            };
-            // Read the source pair before it is rewritten. Config.cpp:996–1005,
-            // 1072–1075 applies the derived value after the document's explicit fields.
-            if scalar
-                && let Some(assignment) =
-                    crate::options::legacy::handle_legacy_derived(&key, &token)
+        for (key, value) in std::mem::take(&mut self.0) {
+            if let RawConfigValue::Text(token) = &value
+                && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
             {
                 derived.push(assignment);
             }
-            if scalar {
-                crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
-            } else {
-                crate::options::handle_legacy(&mut key, &mut token);
-            }
-            if key.is_empty() {
-                continue;
-            }
-            // Upstream `handle_legacy` only rewrites the `value` string; the
-            // option's own `deserialize` (run later by the typed builder) is
-            // what parses/validates it, so the normalized token is stored back
-            // as a plain text scalar — not re-decoded here (which would
-            // pre-empt the typed builder's diagnostics).
-            let stored = match rest {
-                None => RawConfigValue::Text(token),
-                Some(value) => value,
+            let normalized_entry = match value {
+                value if !normalize_bookkeeping && key == "different_settings_to_system" => {
+                    Some((key, value))
+                }
+                RawConfigValue::List(values)
+                    if crate::options::json_deserialize::is_string_array(&values) =>
+                {
+                    normalize_legacy_array(key, values)
+                }
+                RawConfigValue::Text(token) => normalize_legacy_scalar(key, token),
+                other @ (RawConfigValue::Number(_) | RawConfigValue::Flag(_)) => {
+                    normalize_legacy_non_string(key, other)
+                }
+                other => normalize_legacy_non_wire(key, other),
             };
-            normalized.insert(key, stored);
+            if let Some((key, value)) = normalized_entry {
+                normalized.insert(key, value);
+            }
         }
         normalized.extend(derived.into_iter().map(|(key, value)| {
             (
