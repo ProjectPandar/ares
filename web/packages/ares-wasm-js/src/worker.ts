@@ -152,14 +152,13 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "importThreeMf":
       return [await importArchive(request, sessions), []];
     case "platerCurrentProfiles":
-      return [await importedSettings(request, sessions), []];
+    case "platerProfileSettings":
+      return [await importedSettings(request, sessions, catalogs), []];
     case "platerCreate":
     case "platerCreateWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
       return [handlePlaterSource(request, sessions, catalogs), []];
-    case "platerProfileSettings":
-      return [await importedSettings(request, sessions), []];
     case "platerScene":
       return sceneResult(sessions.get(request.sessionId)!.scene());
     case "platerInvalidValues":
