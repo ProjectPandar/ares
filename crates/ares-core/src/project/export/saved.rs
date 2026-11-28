@@ -57,6 +57,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     full_cli_source_filename: Option<&str>,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
     let full_cli_slice = full_cli_source_filename.is_some();
+    let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
     let paths: std::collections::BTreeSet<_> = project
         .objects()
         .iter()
@@ -125,7 +126,9 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                 let offset = transform.to_column_major();
                 Instance::at([offset[12], offset[13], offset[14]])
             } else {
-                if !instance.auto_drop() || !supports_build_transform(object, settings, transform) {
+                if !instance.auto_drop()
+                    || !supports_build_transform(object, settings, transform, full_bambu_cli_slice)
+                {
                     return Err(deferred("saved model metadata or transforms"));
                 }
                 Instance {
@@ -138,7 +141,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
             Ok(Object {
                 name: object.name().to_owned(),
                 instances: vec![saved_instance],
-                metadata: if full_cli_slice && project.documents().bbl_family_3mf {
+                metadata: if full_bambu_cli_slice {
                     vec![Metadata {
                         key: "extruder".into(),
                         value: object
@@ -213,10 +216,21 @@ fn supports_build_transform(
     object: &crate::ProjectObject,
     settings: &ObjectSettings,
     transform: Transform3d,
+    full_bambu_cli_slice: bool,
 ) -> bool {
     let ([volume], [part]) = (object.volumes(), settings.parts.as_slice()) else {
         return false;
     };
+    let supported_options = settings
+        .options
+        .iter()
+        .all(|entry| entry.key == "extruder" && entry.value == "1")
+        || (full_bambu_cli_slice
+            && matches!(settings.options.as_slice(), [entry] if entry.key == "extruder")
+            && object
+                .region_overrides()
+                .extruder
+                .is_some_and(|selector| selector.0 > 0));
     // A nonzero volume offset can be folded into the build matrix by the importer
     // (bbs_3mf.cpp:2337–2358). Keep that case out of this projection.
     volume.transform() == Transform3d::IDENTITY
@@ -226,10 +240,7 @@ fn supports_build_transform(
             .as_deref()
             .is_none_or(|value| value == "1")
         && settings.module.is_empty()
-        && settings
-            .options
-            .iter()
-            .all(|entry| entry.key == "extruder" && entry.value == "1")
+        && supported_options
         && safe_name(volume.name())
         && part.id == volume.id()
         && part.options.is_empty()
