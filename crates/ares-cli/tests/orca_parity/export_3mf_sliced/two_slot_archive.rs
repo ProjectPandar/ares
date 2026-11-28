@@ -13,6 +13,7 @@ const EXPORT: &str = "sliced.3mf";
 const SETTINGS: &str = "Metadata/model_settings.config";
 const TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 128 128 1";
 const SECOND_TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 176 128 1";
+const TILT: &str = "1 0 0 0 0 1 0 -1 0 128 128 5";
 const TWO_FILAMENTS: &str = "filament.json;filament.json";
 
 #[test]
@@ -27,35 +28,58 @@ fn saved_two_slots_keep_unused_slot_in_both_vectors() {
 
 #[test]
 fn saved_slot_projection_preserves_slot_one_control() {
-    compare_slot_projection(1, 1);
+    compare_translated_slot(1, 1);
 }
 
 #[test]
 fn saved_slot_projection_reports_slot_two_usage_and_order() {
-    compare_slot_projection(2, 1);
+    compare_translated_slot(2, 1);
 }
 
 #[test]
 fn saved_slot_projection_reports_slot_three_usage_and_order() {
-    compare_slot_projection(3, 1);
+    compare_translated_slot(3, 1);
 }
 
 #[test]
 fn saved_slot_projection_reports_slot_two_for_two_objects() {
-    compare_slot_projection(2, 2);
+    compare_translated_slot(2, 2);
 }
 
-fn compare_slot_projection(slot: u32, objects: usize) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = runner.work_dir();
+#[test]
+fn affine_object_selector_preserves_default_slot() {
+    compare_slot_projection((1, 1), (1, TILT), TWO_FILAMENTS);
+}
+
+#[test]
+fn affine_object_selector_preserves_in_range_slot() {
+    compare_slot_projection((2, 2), (1, TILT), TWO_FILAMENTS);
+}
+
+#[test]
+fn affine_object_selector_defaults_above_range_slot() {
+    compare_slot_projection((3, 1), (1, TILT), TWO_FILAMENTS);
+}
+
+fn compare_translated_slot(slot: u32, objects: usize) {
     let filaments = if slot == 3 {
         "filament.json;filament.json;filament.json"
     } else {
         TWO_FILAMENTS
     };
-    let source = saved_project(runner.bin(), &root.join("source/cwd"), filaments);
+    compare_slot_projection((slot, slot), (objects, TRANSLATION), filaments);
+}
+
+fn compare_slot_projection(
+    (saved_slot, slot): (u32, u32),
+    shape @ (objects, transform): (usize, &str),
+    filaments: &str,
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let source = saved_project(runner.bin(), &root.join("source/cwd"), filaments, transform);
     let source = if objects == 2 {
         multiobject_project(&source, false)
     } else {
@@ -66,7 +90,7 @@ fn compare_slot_projection(slot: u32, objects: usize) {
             let entry = "key=\"extruder\" value=\"1\"";
             assert_eq!(text.matches(entry).count(), objects);
             assert_eq!(text.matches("key=\"extruder\"").count(), objects);
-            text.replace(entry, &format!("key=\"extruder\" value=\"{slot}\""))
+            text.replace(entry, &format!("key=\"extruder\" value=\"{saved_slot}\""))
         }
         MODEL if objects == 2 => {
             let second = text
@@ -84,7 +108,7 @@ fn compare_slot_projection(slot: u32, objects: usize) {
         &root.join("native/cwd"),
         &project,
         "Native",
-        objects,
+        shape,
     );
     let expected = slot_projection(&native, slot, objects);
     assert_eq!(expected.first_extruder, slot - 1);
@@ -101,7 +125,7 @@ fn compare_slot_projection(slot: u32, objects: usize) {
         &root.join("ares/cwd"),
         &project,
         "Ares",
-        objects,
+        shape,
     );
     assert_eq!(
         slot_projection(&ares, slot, objects),
@@ -116,13 +140,18 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
         return;
     };
     let root = runner.work_dir();
-    let project = saved_project(runner.bin(), &root.join("source/cwd"), filaments);
+    let project = saved_project(
+        runner.bin(),
+        &root.join("source/cwd"),
+        filaments,
+        TRANSLATION,
+    );
     let native = export(
         runner.bin(),
         &root.join("native/cwd"),
         &project,
         "Native",
-        1,
+        (1, TRANSLATION),
     );
     let native_metadata = String::from_utf8_lossy(member(&native, SETTINGS));
     assert_eq!(
@@ -143,7 +172,7 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
         &root.join("ares/cwd"),
         &project,
         "Ares",
-        1,
+        (1, TRANSLATION),
     );
     assert_eq!(
         plate_vectors(&ares),
@@ -153,7 +182,7 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
     comparator::compare_members(native, ares);
 }
 
-fn saved_project(native: &Path, cwd: &Path, filaments: &str) -> Vec<u8> {
+fn saved_project(native: &Path, cwd: &Path, filaments: &str, transform: &str) -> Vec<u8> {
     fs::create_dir_all(cwd).unwrap();
     write_inputs(cwd);
     fs::write(cwd.join(STL), prism_stl()).unwrap();
@@ -179,7 +208,7 @@ fn saved_project(native: &Path, cwd: &Path, filaments: &str) -> Vec<u8> {
                 let item = text.lines().find(|line| line.contains("<item ")).unwrap();
                 let (_, attr) = item.split_once("transform=\"").unwrap();
                 let (old, _) = attr.split_once('"').unwrap();
-                text.replace(item, &item.replace(old, TRANSLATION))
+                text.replace(item, &item.replace(old, transform))
             }
             "Metadata/project_settings.config" => {
                 let config: Value = serde_json::from_str(text).unwrap();
@@ -198,7 +227,7 @@ fn export(
     cwd: &Path,
     project: &[u8],
     engine: &str,
-    objects: usize,
+    (objects, transform): (usize, &str),
 ) -> Vec<comparator::Member> {
     fs::create_dir_all(cwd).unwrap();
     fs::write(cwd.join(PROJECT), project).unwrap();
@@ -211,7 +240,7 @@ fn export(
     let members = comparator::read_members(&cwd.join(EXPORT));
     let model = member(&members, MODEL);
     if objects == 1 {
-        assert_build_item(model, TRANSLATION);
+        assert_build_item(model, transform);
     } else {
         let model = std::str::from_utf8(model).unwrap();
         let items = model
