@@ -94,22 +94,32 @@ fn check_reset(key: &str, old_wire: &str, malformed: Value) {
         differences.is_empty(),
         "settings differ from Native valid counterpart: {differences:?}; {root:?}"
     );
-    assert_reset_warning(&ares, key, old_wire);
+    assert_reset_warning(&ares, &ares, key, old_wire);
 
-    let slice = root.join("ares-slice");
-    fs::create_dir(&slice).unwrap();
-    fs::copy(ares.join("input.3mf"), slice.join("input.3mf")).unwrap();
-    run_ares(&bin, &slice, ["--slice", "1", "input.3mf"]);
-    let gcode = fs::read_to_string(slice.join("plate_1.gcode")).unwrap();
-    for name in ["bottom_shell_layers", "wall_loops"] {
-        let value = expected[name].as_str().unwrap();
-        let line = format!("; {name} = {value}");
-        assert!(
-            gcode.lines().any(|entry| entry == line),
-            "{line}: {slice:?}"
-        );
+    let native_slice = root.join("native-slice");
+    let ares_slice = root.join("ares-slice");
+    for (source, dir) in [(&valid, &native_slice), (&ares, &ares_slice)] {
+        fs::create_dir_all(dir.join("output")).unwrap();
+        fs::copy(source.join("input.3mf"), dir.join("input.3mf")).unwrap();
     }
-    assert_reset_warning(&slice, key, old_wire);
+    let argv = ["--slice", "1", "--outputdir", "output", "input.3mf"];
+    stages::run_live(
+        runner.bin(),
+        argv.map(str::to_owned),
+        Stage::Slice,
+        &native_slice,
+    )
+    .unwrap_or_else(|error| panic!("Native valid counterpart slice: {error}; {native_slice:?}"));
+    run_ares(&bin, &ares_slice, argv);
+    for dir in [&native_slice, &ares_slice] {
+        let gcode = fs::read_to_string(dir.join("output/plate_1.gcode")).unwrap();
+        for name in ["bottom_shell_layers", "wall_loops"] {
+            let value = expected[name].as_str().unwrap();
+            let line = format!("; {name} = {value}");
+            assert!(gcode.lines().any(|entry| entry == line), "{line}: {dir:?}");
+        }
+    }
+    assert_reset_warning(&ares_slice, &ares_slice.join("output"), key, old_wire);
 }
 
 fn run_ares(bin: &Path, dir: &Path, argv: impl IntoIterator<Item = &'static str>) {
@@ -123,13 +133,13 @@ fn run_ares(bin: &Path, dir: &Path, argv: impl IntoIterator<Item = &'static str>
     assert_eq!(output.status.code(), Some(0), "Ares exit: {dir:?}");
 }
 
-fn assert_reset_warning(dir: &Path, key: &str, old_wire: &str) {
+fn assert_reset_warning(dir: &Path, _report_dir: &Path, key: &str, old_wire: &str) {
     let diagnostic = format!(r#"value "{old_wire}" for {key} is not valid, using "" instead"#);
     let stderr = fs::read_to_string(dir.join("stderr")).unwrap();
     assert_eq!(stderr.matches(&diagnostic).count(), 1, "{stderr}; {dir:?}");
     #[cfg(target_os = "linux")]
     {
-        let report = read_json(&dir.join("result.json"));
+        let report = read_json(&_report_dir.join("result.json"));
         let warnings: Vec<_> = report["warnings"]
             .as_array()
             .unwrap()
