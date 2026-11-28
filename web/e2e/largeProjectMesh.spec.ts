@@ -27,6 +27,8 @@ for (const [size, description] of [
     await expect(status).not.toHaveText("Loading model…");
     expect(await status.innerText()).not.toContain("Import failed:");
     await expect(loaded).toBeVisible();
-    await expect(page.getByTestId("object-list").getByRole("treeitem").nth(1)).toBeVisible();
+    await expect(
+      page.getByTestId("object-list").getByRole("treeitem", { name: "Finely tessellated tile", exact: true }),
+    ).toBeVisible();
   });
 }
