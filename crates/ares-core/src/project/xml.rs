@@ -124,7 +124,7 @@ fn validate_xml(
                 let ids = backup_ids
                     .as_deref_mut()
                     .filter(|_| capture_backup_id(in_resources, depth, &element));
-                validate_attributes(role, &reader, &element, version, &mut decoded_text, ids)?;
+                validate_attributes(role, (&reader, &element), version, &mut decoded_text, ids)?;
                 if depth == 1 {
                     in_resources = element.name().as_ref() == b"resources";
                 }
@@ -148,7 +148,7 @@ fn validate_xml(
                 let ids = backup_ids
                     .as_deref_mut()
                     .filter(|_| capture_backup_id(in_resources, depth, &element));
-                validate_attributes(role, &reader, &element, version, &mut decoded_text, ids)?;
+                validate_attributes(role, (&reader, &element), version, &mut decoded_text, ids)?;
             }
             Event::End(_) => {
                 depth = depth
@@ -236,8 +236,7 @@ fn begin_root(
 
 fn validate_attributes(
     role: XmlRole,
-    reader: &NsReader<&[u8]>,
-    element: &BytesStart<'_>,
+    (reader, element): (&NsReader<&[u8]>, &BytesStart<'_>),
     version: XmlVersion,
     decoded_text: &mut DecodedText,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
