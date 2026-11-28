@@ -1,7 +1,7 @@
 use super::{brim, footprint, layers};
 use crate::gcode_processor::SavedSlotProjection;
 use crate::project_slice::{ArchivePlate, ArchiveSource};
-use crate::{PrintEstimatedStatistics, Project, ProjectSettings, SliceError, Transform3d};
+use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
 
 pub(super) fn facts(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -61,24 +61,25 @@ pub(super) fn facts(
             .unwrap_or_default()
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
+    let saved_single_nozzle = matches!(source, ArchiveSource::Saved)
+        && traversal.project.documents().bbl_family_3mf
+        && settings.project.print.nozzle_diameter.0.len() == 1;
     // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
-    let saved_single_nozzle_filament_map: Option<Vec<i32>> =
-        (matches!(source, ArchiveSource::Saved)
-            && traversal.project.documents().bbl_family_3mf
-            && settings.project.print.nozzle_diameter.0.len() == 1)
-            .then(|| {
-                settings
-                    .project
-                    .gcode
-                    .filament_map
-                    .0
-                    .iter()
-                    .map(|id| id.0)
-                    .collect()
-            });
-    let saved_logical_filament = saved_single_nozzle_filament_map
-        .as_deref()
-        .and_then(|map| saved_nondefault_filament(&traversal.project, schedule, map));
+    let saved_single_nozzle_filament_map = saved_single_nozzle.then(|| {
+        settings
+            .project
+            .gcode
+            .filament_map
+            .0
+            .iter()
+            .map(|id| id.0)
+            .collect()
+    });
+    let saved_logical_filament = if saved_single_nozzle {
+        single_layer_filament(schedule)
+    } else {
+        None
+    };
     let (project_settings, stl_model) = match source {
         ArchiveSource::Saved => (saved_settings(raw), None),
         ArchiveSource::DirectStl => (
@@ -103,26 +104,11 @@ pub(super) fn facts(
     })
 }
 
-fn saved_nondefault_filament(
-    project: &Project,
-    schedule: &layers::Schedule,
-    map: &[i32],
-) -> Option<u32> {
-    let [_, 1] = map else {
-        return None;
-    };
-    let [object] = project.objects() else {
-        return None;
-    };
-    let [instance] = object.instances() else {
-        return None;
-    };
+fn single_layer_filament(schedule: &layers::Schedule) -> Option<u32> {
     let ordering = &schedule.tool_ordering;
     let first = ordering.first_extruder?;
-    (first == 1
-        && object.volumes().len() == 1
-        && instance.transform().without_translation() == Transform3d::IDENTITY
-        && schedule.tower.is_none()
+    // GCode.cpp:4996–5028 collapses this case to one layer set and one sequence entry.
+    (schedule.tower.is_none()
         && !ordering.layers.is_empty()
         && ordering
             .layers
@@ -136,9 +122,9 @@ fn slot_projection(
     statistics: &PrintEstimatedStatistics,
     settings: &ProjectSettings,
 ) -> Option<SavedSlotProjection> {
-    // The saved filament record is processor record zero, not the logical layer tool.
+    // The existing saved filament record is processor record zero, not the logical layer tool.
     let (&volume, other_records) = statistics.total_volumes_per_extruder.split_first()?;
-    if volume <= 0.0 || other_records.iter().any(|&volume| volume != 0.0) {
+    if other_records.iter().any(|&volume| volume != 0.0) {
         return None;
     }
     // PlateData::parse_filament_info (bbs_3mf.cpp:729–750) uses processor floats.

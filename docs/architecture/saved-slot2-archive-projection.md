@@ -1,4 +1,4 @@
-# Single-nozzle slot-2 projection in saved sliced 3MF
+# Single-filament projection in saved sliced 3MF
 
 A saved Bambu project with one ordinary translated object, two logical
 filament slots, and one physical nozzle can select logical slot 2 and still
@@ -26,8 +26,8 @@ The stored `<filament id="1">` and empty plate `weight` already match.
 The object selector, source provenance, per-slot `limit_filament_maps` and
 `optimal_assignment`, all other archive members, and the G-code with its
 verified checksum also match under the existing comparator. An affine
-slot-2 instance is refused before an archive can be written. This change
-covers only projection for the already-admitted translated shape.
+slot-2 instance is refused before an archive can be written; admission
+is unchanged by this projection.
 
 ## Native field sources
 
@@ -83,22 +83,31 @@ layer ranges, nozzle sequence, and assignment/restriction vectors alone.
 No raw `extruder` reread, second selector resolver, second archive writer,
 archive reopen, or public API is needed.
 
-Scope is the full saved Bambu selected-plate CLI sliced route with an
-otherwise-admitted ordinary translated object, static single-nozzle
-mapping, and one logical filament actually used. Preserve slot-1 export,
-existing admission, preparation, and G-code. Defer affine nondefault
-selector admission, multiple used filaments, tool-change/dynamic mapping,
-multiple nozzles, general material statistics, and other export routes.
+For the full saved Bambu selected-plate CLI slice with a single nozzle,
+no wipe tower, and every printed layer using the same logical filament
+`f`, the projected values are `f`, `f`, and `[f+1]` for `first_extruder`,
+layer `filament_list`, and `sequence`, respectively. This applies to any
+`f`, regardless of slot count, object/instance/volume count, or admitted
+transform. Compute usage for the existing processor record zero. If
+another processor record has nonzero volume, the one-record writer keeps
+its existing output instead of folding usage into record zero.
+
+Deferred plates keep their previous output: multiple logical filaments
+across or within layers (multi-filament sets, layer ranges, and change
+sequences in `GCode.cpp:4996–5028`), wipe towers, multiple nozzles,
+dynamic mapping, and other export routes. Preparation, G-code, and the
+admission rules—including for affine nondefault selectors—are unchanged.
 
 ## Verification
 
-Generate independent translation-only two-slot fixtures that differ only
-in the object selector (`1` or `2`), with the same single-nozzle assumptions.
-In both reference modes verify that both engines write the archive, verify
-the five fields and the unchanged record identity/plate weight for the
-slot-2 case, and compare both whole archives using the unchanged strict
-comparator. The initial slot-1 comparison must pass and the slot-2 field
-comparison must fail only on the five recorded differences. After the port,
-require both passes in both lanes and exact-ID paired saved load, export,
-transform, and sliced archive coverage against the merged parent scope.
-Report and stop if another focused archive difference appears.
+Use translation-only single-nozzle fixtures: one object with either
+slot 1 or slot 2, one object with slot 3, and two objects both with slot 2.
+Verify that both engines write the archive, check the five projected
+fields and the unchanged record identity and plate weight, and compare
+the whole archives with the unchanged strict comparator. The initial port
+passed the two one-object controls for slots 1 and 2; failing-first for
+the generalization must show the slot-3 and two-object cases diverging
+on the projection only. Require all four passes in both reference modes
+and exact-ID paired saved load, export, transform, and sliced archive
+coverage against the merged parent scope. Report and stop if another
+focused archive difference appears.
