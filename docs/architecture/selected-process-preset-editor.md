@@ -48,6 +48,14 @@ All line references are under `src/` at OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e
   process (including opening a bare STL) keep the draft. Direct 3MF settings retain their
   own overrides. Reuse the sidebar-edit input and slice invalidation for a dirty explicit
   process. A slice in progress must not install a result from a superseded config.
+- **Invalidate slices on accepted printer selections.** Orca's
+  `Plater::priv::on_select_preset` selects the printer and applies the full config
+  (`slic3r/GUI/Plater.cpp:13027–13032`), then marks every plate's slice result invalid
+  (`Plater.cpp:13143–13147`). In `web/app/src/state/presets.ts`, clear completed slice
+  results for every accepted printer selection, including a return to the embedded
+  project printer. Cancel leaves the selection and results intact. Before this change,
+  returning to the embedded printer in a 3MF left the previous printer's stale slice
+  visible in Preview instead of showing an unsliced plate.
 - **Save As.** In the Process tab, open the name dialog with the existing dialog and field
   conventions. Commit the active field before saving. Reject empty names, leading or
   trailing spaces, the native invalid symbols and control characters, reserved names,
