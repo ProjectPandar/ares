@@ -5,15 +5,15 @@ use crate::runner::stages;
 
 #[test]
 fn invalid_attribute_name_start_matches_native_rejection() {
-    native_rejects_name("invalid-name-start", "1noise=\"ignored\"");
+    native_rejects("invalid-name-start", "1noise=\"ignored\"");
 }
 
 #[test]
 fn invalid_qualified_attribute_name_matches_native_rejection() {
-    native_rejects_name("invalid-qualified-name", "future:?noise=\"ignored\"");
+    native_rejects("invalid-qualified-name", "future:?noise=\"ignored\"");
 }
 
-fn native_rejects_name(label: &str, attributes: &str) {
+fn native_rejects(label: &str, attributes: &str) {
     let project = with_attributes(&[(MODEL, "triangle", attributes)]);
     let root = tempfile::Builder::new()
         .prefix(&format!("model-xml-native-guard-{label}-"))
@@ -61,24 +61,24 @@ fn native_rejects_name(label: &str, attributes: &str) {
 
 #[test]
 fn ignored_attribute_cannot_hide_general_entity_reference() {
-    rejects("general-entity", "future:noise=\"&undefined;\"");
+    native_rejects("general-entity", "future:noise=\"&undefined;\"");
 }
 
 #[test]
 fn ignored_attribute_cannot_hide_illegal_literal_character() {
-    rejects("illegal-character", "future:noise=\"\u{1}\"");
+    native_rejects("illegal-character", "future:noise=\"\u{1}\"");
 }
 
 #[test]
 fn ignored_attribute_cannot_hide_duplicate_raw_attribute() {
-    rejects(
+    native_rejects(
         "duplicate-attribute",
         "future:noise=\"a\" future:noise=\"b\"",
     );
 }
 
 #[test]
-fn ignored_attributes_cannot_bypass_count_limit() {
+fn ares_attribute_count_input_bound_is_enforced() {
     let attributes = (0..1_025)
         .map(|index| format!("future:noise{index}=\"ignored\""))
         .collect::<Vec<_>>()
@@ -88,7 +88,7 @@ fn ignored_attributes_cannot_bypass_count_limit() {
 
 #[test]
 fn ignored_attribute_cannot_hide_unescaped_ampersand() {
-    rejects("unescaped-ampersand", "future:noise=\"a&b\"");
+    native_rejects("unescaped-ampersand", "future:noise=\"a&b\"");
 }
 
 fn rejects(label: &str, attributes: &str) {
@@ -126,7 +126,7 @@ pub(super) fn check_rejection(
         root.join("rejection.json"),
         serde_json::to_vec_pretty(&serde_json::json!({
             "case": label, "api_error": api_error, "cli_exit": cli.status.code(),
-            "native_comparison": false, "preserved_ares_xml_safety_policy": true,
+            "ares_only_input_bound": label == "attribute-count",
         }))
         .unwrap(),
     )
