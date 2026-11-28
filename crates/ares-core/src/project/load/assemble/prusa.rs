@@ -189,8 +189,7 @@ fn make_object(
         }
     }
     let instance = ProjectInstance::unassigned(
-        id,
-        0,
+        [id, 0, 0],
         printable,
         true,
         if version == 0 {
@@ -198,6 +197,7 @@ fn make_object(
         } else {
             transform
         },
+        None,
     );
     Ok(ProjectObject::new(
         path.as_str().to_owned(),
@@ -278,6 +278,7 @@ fn make_volume(
             paint_supports: triangle.paint_supports.clone(),
             paint_color: triangle.paint_color.clone(),
             paint_fuzzy_skin: triangle.paint_fuzzy_skin.clone(),
+            paint_seam: triangle.paint_seam.clone(),
             face_property: triangle.face_property.clone(),
         })
         .collect();

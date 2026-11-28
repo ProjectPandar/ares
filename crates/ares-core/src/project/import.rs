@@ -53,10 +53,10 @@ pub async fn import_three_mf(
 ) -> Result<ThreeMfImport, SliceError> {
     let filename = request.filename;
     let placement = request.placement;
-    crate::profiles::with_edited_profile_source(
+    crate::profiles::entry::with_profile_source(
         input.as_ref(),
         request,
-        &crate::plater::NO_EDITS,
+        crate::profiles::Composition::Gui,
         |source| {
             let mut imported = super::load::import_archive(source, strategy, filename)?;
             if placement == crate::Placement::Center {

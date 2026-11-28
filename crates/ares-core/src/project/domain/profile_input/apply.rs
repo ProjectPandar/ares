@@ -1,9 +1,10 @@
 //! Existing selected-profile overlay over an already loaded Model.
 
 use super::{
-    OverlayContext, Project, ProjectSettingsBuilder, SelectedProfile, SliceError, machine_switch,
-    mapped_prime_tower, merged_profile_raw, shift_wipe_tower, shrink_to_new_bed_offset,
+    OverlayContext, Project, SelectedProfile, SliceError, machine_switch, mapped_prime_tower,
+    merged_profile_raw, shift_wipe_tower, shrink_to_new_bed_offset,
 };
+use crate::options::ProjectSettingsBuilder;
 
 impl Project {
     pub(crate) fn apply_profiles_for_slice(
@@ -18,13 +19,17 @@ impl Project {
             settings,
             profile_raw,
             filament_raws,
-            validate_print,
+            validate_post_process,
+            enable_timelapse,
+            load_names,
+            retained_refresh,
+            full_fff_config,
         } = profile;
         let preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();
         // O5: the CLI composite entry checks the **embedded**
         // post_process before the profile overlay (`OrcaSlicer.cpp:1682-1690`).
-        if profile.validate_print {
+        if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
         }
 
@@ -63,17 +68,29 @@ impl Project {
                 settings,
                 profile_raw,
                 filament_raws,
-                validate_print,
+                validate_post_process,
+                enable_timelapse,
+                load_names,
+                retained_refresh,
+                full_fff_config,
             },
             OverlayContext {
-                selected,
+                slots: super::overlay::FilamentSlots {
+                    selected,
+                    filament_indices: &[],
+                },
                 embedded_count: filament_count,
                 machine_switch: switch,
             },
         )?;
         // M854 edit order: user overrides apply last (`Config.cpp:461`).
         overrides.apply(&mut merged)?;
-        mapped_prime_tower::disable_after_mapping(&mut merged, settings, overrides);
+        mapped_prime_tower::disable_after_mapping(
+            &mut merged,
+            settings,
+            overrides,
+            enable_timelapse,
+        );
         // `set_deserialize`/`handle_legacy` runs on every option token the
         // merged config carries — embedded base and profile overlay alike
         // (`Config.cpp:577-579`) — so the raw view is post-legacy before the
@@ -119,7 +136,10 @@ impl Project {
 
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
-        project.initialize_cli_loaded_project_config(filament_count);
+        project.initialize_cli_loaded_project_config(
+            filament_count,
+            full_fff_config.is_some() || project.documents.bbl_family_3mf,
+        );
         Ok((project, preparation))
     }
 }

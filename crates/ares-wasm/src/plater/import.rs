@@ -49,8 +49,8 @@ impl PlaterSession {
         serde_json::to_string(&self.session.import_info()).expect("import information serializes")
     }
 
-    #[wasm_bindgen(js_name = profileSettings)]
-    pub async fn profile_settings(
+    #[wasm_bindgen(js_name = importedProfileSettings)]
+    pub async fn imported_profile_settings(
         &self,
         catalog_json: String,
         selection_json: String,

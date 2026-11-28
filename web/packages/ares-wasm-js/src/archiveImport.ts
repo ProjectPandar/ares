@@ -13,6 +13,6 @@ export async function importArchive(request: Extract<WorkerRequest, { kind: "imp
 export async function importedSettings(request: Extract<WorkerRequest, { kind: "platerProfileSettings" | "platerCurrentProfiles" }>, sessions: Map<number, PlaterSession>): Promise<unknown> {
   const session = sessions.get(request.sessionId)!;
   return JSON.parse(request.kind === "platerProfileSettings"
-    ? await session.profileSettings(request.catalog, request.selection, request.options)
+    ? await session.importedProfileSettings(request.catalog, request.selection, request.options)
     : session.currentProfilesJson(request.overrides));
 }
