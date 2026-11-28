@@ -54,6 +54,13 @@ the exact file set in each working directory, and the whole Linux result
 report against Native, allowing only the established elapsed-time
 normalization. Require plate 1 in the report, no G-code or sidecar in the
 working directories, no files left in either temporary directory, and an
-unchanged input. Keep an explicit
-`--outputdir` control that produces `out/plate_1.gcode` and `out/result.json`
-with `out/` precreated, and preserve the existing sliced archive coverage.
+unchanged input. Keep an explicit `--outputdir` control that produces
+`out/plate_1.gcode` and `out/result.json` with `out/` precreated, and preserve
+existing sliced archive coverage.
+
+For the export-time failure, use an undefined variable in `layer_change_gcode`
+and require exit 156 (`-100` in the report). Pass `--debug 0` to both engines
+for this case only, as in `cli_debug_logfile::cli_debug_zero_creates_no_default_log`.
+At default verbosity Orca's export exception logs to `00000.log`
+(`OrcaSlicer.cpp:7282–7287`); Ares does not currently log this exception.
+Leave default verbosity unchanged for the success and explicit controls.
