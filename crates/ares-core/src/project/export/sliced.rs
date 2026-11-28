@@ -86,6 +86,10 @@ fn write_sliced_3mf_package(
     } else {
         DEFAULT_SLICED_FILAMENT_MAP
     };
+    let slot = archive
+        .saved_slot_projection
+        .filter(|_| full_saved_cli_slice);
+    let logical_filament = slot.map_or(0, |slot| slot.logical_filament);
     let sliced = SlicedMembers {
         plate: 1,
         object_ids: archive
@@ -93,9 +97,10 @@ fn write_sliced_3mf_package(
             .iter()
             .map(|object| (object.model_index, object.identify_id))
             .collect(),
-        plate_json: xml::plate_json(&archive, first_print_object_id),
-        slice_info: xml::slice_info(&archive, &processed, 1, filament_map).into_bytes(),
+        plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
+        slice_info: xml::slice_info(&archive, &processed, 1, filament_map, slot).into_bytes(),
         filament_map: filament_map.to_vec(),
+        logical_filament,
         gcode: processed.gcode,
         previews: extras.previews,
     };

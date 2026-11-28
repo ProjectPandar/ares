@@ -56,6 +56,7 @@ struct SlicedMembers {
     gcode: Vec<u8>,
     slice_info: Vec<u8>,
     filament_map: Vec<i32>,
+    logical_filament: u32,
     previews: Option<PlatePreviews>,
 }
 
@@ -162,15 +163,17 @@ pub fn export_arranged_sliced_3mf(
                     (model_index, object.identify_id)
                 })
                 .collect(),
-            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1),
+            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0),
             slice_info: xml::slice_info(
                 archive,
                 &source.processed,
                 *plate,
                 DEFAULT_SLICED_FILAMENT_MAP,
+                None,
             )
             .into_bytes(),
             filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
+            logical_filament: 0,
             gcode: source.processed.gcode.clone(),
             previews: None,
         })

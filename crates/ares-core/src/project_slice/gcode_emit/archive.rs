@@ -1,6 +1,7 @@
 use super::{brim, footprint, layers};
-use crate::SliceError;
+use crate::gcode_processor::SavedSlotProjection;
 use crate::project_slice::{ArchivePlate, ArchiveSource};
+use crate::{PrintEstimatedStatistics, Project, ProjectSettings, SliceError, Transform3d};
 
 pub(super) fn facts(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -61,19 +62,23 @@ pub(super) fn facts(
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
     // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
-    let saved_single_nozzle_filament_map = (matches!(source, ArchiveSource::Saved)
-        && traversal.project.documents().bbl_family_3mf
-        && settings.project.print.nozzle_diameter.0.len() == 1)
-        .then(|| {
-            settings
-                .project
-                .gcode
-                .filament_map
-                .0
-                .iter()
-                .map(|id| id.0)
-                .collect()
-        });
+    let saved_single_nozzle_filament_map: Option<Vec<i32>> =
+        (matches!(source, ArchiveSource::Saved)
+            && traversal.project.documents().bbl_family_3mf
+            && settings.project.print.nozzle_diameter.0.len() == 1)
+            .then(|| {
+                settings
+                    .project
+                    .gcode
+                    .filament_map
+                    .0
+                    .iter()
+                    .map(|id| id.0)
+                    .collect()
+            });
+    let saved_logical_filament = saved_single_nozzle_filament_map
+        .as_deref()
+        .and_then(|map| saved_nondefault_filament(&traversal.project, schedule, map));
     let (project_settings, stl_model) = match source {
         ArchiveSource::Saved => (saved_settings(raw), None),
         ArchiveSource::DirectStl => (
@@ -92,12 +97,71 @@ pub(super) fn facts(
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
         saved_single_nozzle_filament_map,
+        saved_logical_filament,
         project_settings,
         stl_model,
     })
 }
 
-pub(super) fn sliced_archive(facts: ArchivePlate) -> Result<crate::SlicedArchive, SliceError> {
+fn saved_nondefault_filament(
+    project: &Project,
+    schedule: &layers::Schedule,
+    map: &[i32],
+) -> Option<u32> {
+    let [_, 1] = map else {
+        return None;
+    };
+    let [object] = project.objects() else {
+        return None;
+    };
+    let [instance] = object.instances() else {
+        return None;
+    };
+    let ordering = &schedule.tool_ordering;
+    let first = ordering.first_extruder?;
+    (first == 1
+        && object.volumes().len() == 1
+        && instance.transform().without_translation() == Transform3d::IDENTITY
+        && schedule.tower.is_none()
+        && !ordering.layers.is_empty()
+        && ordering
+            .layers
+            .iter()
+            .all(|layer| layer.extruders == [first]))
+    .then_some(first as u32)
+}
+
+fn slot_projection(
+    logical_filament: u32,
+    statistics: &PrintEstimatedStatistics,
+    settings: &ProjectSettings,
+) -> Option<SavedSlotProjection> {
+    // The saved filament record is processor record zero, not the logical layer tool.
+    let (&volume, other_records) = statistics.total_volumes_per_extruder.split_first()?;
+    if volume <= 0.0 || other_records.iter().any(|&volume| volume != 0.0) {
+        return None;
+    }
+    // PlateData::parse_filament_info (bbs_3mf.cpp:729–750) uses processor floats.
+    let filament = &settings.filament.gcode;
+    let diameter = f64::from(filament.filament_diameter.0.first()?.0 as f32);
+    let density = f64::from(filament.filament_density.0.first()?.0 as f32);
+    let section = std::f64::consts::PI * (0.5 * diameter).powi(2);
+    Some(SavedSlotProjection {
+        logical_filament,
+        used_m: if section < 1e-4 {
+            0.0
+        } else {
+            0.001 * volume / section
+        },
+        used_g: volume * density * 0.001,
+    })
+}
+
+pub(super) fn sliced_archive(
+    facts: ArchivePlate,
+    statistics: &PrintEstimatedStatistics,
+    settings: &ProjectSettings,
+) -> Result<crate::SlicedArchive, SliceError> {
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         layer_count: facts.layer_count,
@@ -107,6 +171,9 @@ pub(super) fn sliced_archive(facts: ArchivePlate) -> Result<crate::SlicedArchive
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
+        saved_slot_projection: facts
+            .saved_logical_filament
+            .and_then(|filament| slot_projection(filament, statistics, settings)),
         project_settings: crate::project::export::write_project_settings_raw(
             &facts.project_settings,
             facts.stl_model.is_none(),

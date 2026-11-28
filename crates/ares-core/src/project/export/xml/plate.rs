@@ -5,6 +5,7 @@ use crate::SlicedArchive;
 pub(in crate::project::export) fn plate_json(
     archive: &SlicedArchive,
     first_print_object_id: u32,
+    logical_filament: u32,
 ) -> Vec<u8> {
     #[derive(Serialize)]
     struct Object<'a> {
@@ -59,7 +60,7 @@ pub(in crate::project::export) fn plate_json(
         bed_type: "cool_plate",
         filament_colors: [archive.filament_color.clone()],
         filament_ids: [0],
-        first_extruder: 0,
+        first_extruder: logical_filament,
         first_layer_time: 0.0,
         is_seq_print: false,
         nozzle_diameter: f64::from(archive.nozzle_diameter),

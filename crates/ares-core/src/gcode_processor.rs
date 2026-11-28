@@ -240,6 +240,13 @@ pub struct SlicedArchiveObject {
     pub layer_height: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SavedSlotProjection {
+    pub(crate) logical_filament: u32,
+    pub(crate) used_m: f64,
+    pub(crate) used_g: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
@@ -252,6 +259,7 @@ pub struct SlicedArchive {
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
     pub(crate) label_object_enabled: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
+    pub(crate) saved_slot_projection: Option<SavedSlotProjection>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
