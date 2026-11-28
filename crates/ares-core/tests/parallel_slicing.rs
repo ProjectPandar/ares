@@ -1,8 +1,11 @@
+#[path = "parallel_slicing/support_first_pass.rs"]
+mod support_first_pass;
+
 use std::{fmt::Write as _, process::Command};
 
 use ares_core::{
-    CancelToken, ConfigOverrides, DirectProjectSliceRequest, GenerationMetadata, SliceError,
-    SlicerContext, slice_project_plate_to_sink,
+    CancelToken, ConfigOverrides, DirectProjectSliceRequest, GenerationMetadata, PrintWarning,
+    SliceError, SlicerContext, slice_project_plate_to_sink,
 };
 use sha2::{Digest, Sha256};
 
@@ -24,7 +27,7 @@ async fn slice(
     overrides: &ConfigOverrides,
     context: SlicerContext<'_>,
     output: &mut Vec<u8>,
-) -> Result<(), SliceError> {
+) -> Result<Vec<PrintWarning>, SliceError> {
     slice_project_plate_to_sink(
         project,
         DirectProjectSliceRequest {
@@ -37,7 +40,15 @@ async fn slice(
         output,
     )
     .await
-    .map(|_| ())
+    .map(|result| result.warnings)
+}
+
+fn write_hash(hashes: &mut String, label: &str, bytes: impl AsRef<[u8]>) {
+    write!(hashes, "{label}: ").unwrap();
+    for byte in Sha256::digest(bytes) {
+        write!(hashes, "{byte:02x}").unwrap();
+    }
+    hashes.push('\n');
 }
 
 async fn fixture_hashes() -> String {
@@ -65,12 +76,9 @@ async fn fixture_hashes() -> String {
             .await
             .unwrap_or_else(|error| panic!("{label}: {error}"));
         assert!(!output.is_empty(), "{label}: no G-code");
-        write!(hashes, "{label}: ").unwrap();
-        for byte in Sha256::digest(output) {
-            write!(hashes, "{byte:02x}").unwrap();
-        }
-        hashes.push('\n');
+        write_hash(&mut hashes, label, output);
     }
+    support_first_pass::append_witness_hashes(&mut hashes).await;
     hashes
 }
 
@@ -108,7 +116,10 @@ async fn changing_thread_count_preserves_complete_gcode_bytes() {
         );
         let hashes = std::fs::read_to_string(file).unwrap();
         if let Some(reference) = &reference {
-            assert_eq!(&hashes, reference, "{threads} threads changed G-code bytes");
+            assert_eq!(
+                &hashes, reference,
+                "{threads} threads changed G-code bytes or warnings"
+            );
         } else {
             reference = Some(hashes);
         }
@@ -116,7 +127,7 @@ async fn changing_thread_count_preserves_complete_gcode_bytes() {
     print!("{}", reference.unwrap());
 }
 
-async fn assert_cancel_before_phase(phase: &str, overrides: &ConfigOverrides) {
+async fn assert_cancel_before_phase(project: &[u8], phase: &str, overrides: &ConfigOverrides) {
     let token = CancelToken::new();
     let mut reached_phase = false;
     let mut cancel_at_phase = |status: &ares_core::SlicingStatus<'_>| {
@@ -128,7 +139,7 @@ async fn assert_cancel_before_phase(phase: &str, overrides: &ConfigOverrides) {
     let mut context = SlicerContext::new(0).with_cancel_token(token.clone());
     context.set_status_callback(&mut cancel_at_phase);
     let mut canceled = Vec::new();
-    let result = slice(ARACHNE, overrides, context, &mut canceled).await;
+    let result = slice(project, overrides, context, &mut canceled).await;
     assert!(reached_phase, "did not reach {phase}");
     assert_eq!(result, Err(SliceError::Canceled), "cancel at {phase}");
     assert!(canceled.is_empty(), "cancel at {phase} wrote G-code");
@@ -144,7 +155,7 @@ async fn canceling_before_mesh_or_infill_work_leaves_sink_empty_and_allows_a_fre
     assert!(!original.is_empty());
 
     for phase in ["Slicing mesh", "Generating infill regions"] {
-        assert_cancel_before_phase(phase, &overrides).await;
+        assert_cancel_before_phase(ARACHNE, phase, &overrides).await;
     }
 
     let mut recovered = Vec::new();
