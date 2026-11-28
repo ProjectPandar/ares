@@ -244,7 +244,7 @@ pub(super) fn project(
     zip.finish().unwrap().into_inner()
 }
 
-fn extrudes(line: &str) -> bool {
+pub(super) fn extrudes(line: &str) -> bool {
     let Some(parameters) = line.strip_prefix("G1 ") else {
         return false;
     };

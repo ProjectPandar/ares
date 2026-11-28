@@ -81,15 +81,9 @@ pub(super) fn admit(
         .filter(|object| object.object.belt_purge_tower_object.0)
         .count();
     let active_purge = printer.enable_belt_purge_tower.0 && slots > 1 && marked_count == 1;
-    if active_purge
-        && (placements != 2
-            || objects.clone().count() != 2
-            || objects
-                .clone()
-                .filter(|object| !object.object.belt_purge_tower_object.0)
-                .count()
-                != 1)
-    {
+    let lone_prism = active_purge && placements == 1;
+    let paired_purge = active_purge && !lone_prism;
+    if paired_purge && (placements != 2 || objects.clone().count() != 2) {
         return Err(unsupported("active_purge"));
     }
     if slots > 1 {
@@ -98,10 +92,20 @@ pub(super) fn admit(
         }
         let object = objects
             .clone()
-            .find(|object| !active_purge || !object.object.belt_purge_tower_object.0)
-            .expect("multi-filament print has an ordinary object");
+            .find(|object| !paired_purge || !object.object.belt_purge_tower_object.0)
+            .expect("admitted belt print has a material object");
         let source = &project.objects()[object.source_object_index];
-        if !admits_multiple_filaments(project, resolved, source, &object.object) {
+        // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
+        if lone_prism
+            && (resolved.usage.supported_used_filaments.len() != 1
+                || !project.curr_plate_custom_gcodes().gcodes.is_empty()
+                || object.object.enable_support.0
+                || !source.layer_height_profile().is_empty()
+                || !source.layer_config_ranges().is_empty())
+        {
+            return Err(unsupported("active_purge"));
+        }
+        if !admits_multiple_filaments(project, resolved, source) {
             return Err(unsupported("materials"));
         }
     }
