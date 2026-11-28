@@ -338,7 +338,7 @@ impl Collection {
     }
 }
 
-fn load_config(
+pub(super) fn load_config(
     catalog: &Catalog,
     kind: ProfileKind,
     position: usize,

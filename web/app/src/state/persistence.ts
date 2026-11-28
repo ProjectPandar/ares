@@ -168,8 +168,52 @@ export const storedConfigExists = loaded !== null;
 export const storedConfig: StoredConfig = loaded ?? DEFAULTS;
 
 export function saveConfig(patch: Partial<StoredConfig>) {
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig, ...patch }));
   Object.assign(storedConfig, patch);
-  localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig }));
+}
+
+const PROCESS_PRESETS_KEY = "ares.processPresets";
+
+/** Browser-only store of native Process documents, separate from selections and imported files. */
+export function loadSavedProcesses(): string[] {
+  const raw = localStorage.getItem(PROCESS_PRESETS_KEY);
+  if (raw === null) return [];
+  try {
+    const record: unknown = JSON.parse(raw);
+    if (isRecord(record) && record.version === VERSION && isStrings(record.documents)) {
+      const names = new Set<string>();
+      for (const text of record.documents) {
+        const document: unknown = JSON.parse(text);
+        if (
+          !isRecord(document) ||
+          document.type !== "process" ||
+          document.from !== "User" ||
+          typeof document.name !== "string" ||
+          document.name === "" ||
+          names.has(document.name) ||
+          document.name !== document.print_settings_id ||
+          typeof document.inherits !== "string" ||
+          document.inherits === "" ||
+          document.inherits === document.name ||
+          typeof document.version !== "string" ||
+          !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
+          !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
+        ) {
+          throw new Error("Malformed saved Process preset");
+        }
+        names.add(document.name);
+      }
+      return record.documents;
+    }
+  } catch {
+    // Only the saved Process store is discarded, not app preferences or imports.
+  }
+  localStorage.removeItem(PROCESS_PRESETS_KEY);
+  return [];
+}
+
+export function saveProcessDocuments(documents: readonly string[]) {
+  localStorage.setItem(PROCESS_PRESETS_KEY, JSON.stringify({ version: VERSION, documents }));
 }
 
 /** An imported preset file (MainFrame::load_config_file, MainFrame.cpp:3723-3745). */

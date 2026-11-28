@@ -146,7 +146,7 @@ pub(super) fn typed(key: &str, raw: &RawConfigValue) -> Result<Typed, SliceError
         .map_err(|error| SliceError::InvalidInput(format!("{key}: {error}")))
 }
 
-fn scalar(value: &RawConfigValue) -> Result<String, SliceError> {
+pub(super) fn scalar(value: &RawConfigValue) -> Result<String, SliceError> {
     match value {
         RawConfigValue::Text(value) => Ok(value.clone()),
         RawConfigValue::Number(value) => Ok(value.to_string()),

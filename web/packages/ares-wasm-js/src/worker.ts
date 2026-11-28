@@ -134,6 +134,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogPrinterModels":
     case "catalogSimilarPrinter":
     case "catalogPresetValues":
+    case "catalogProcessConfig":
+    case "catalogProcessNameTaken":
+    case "catalogProcessDirtyOptions":
+    case "catalogProcessSaveAs":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
     case "catalogSelectCompatibleFilaments":

@@ -4,6 +4,7 @@ import { loadArrangeSettings } from "./arrange";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import { presetSliceBlocker, selectPrinter, sessionRestored, updateCompatible } from "./presets";
+import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -91,13 +92,16 @@ export async function importFile(file: File) {
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
     const loadWarning = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const typedSettings = scene.settings && (await decodeSettings(await configDefs, scene.settings));
-    const previous = useApp.getState().plater;
-    const selection = useApp.getState().presetSelection;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = plater && scene.settings;
+    if (projectPresets && !(await mayReplaceProcess(undefined))) {
+      void plater?.free();
+      return;
+    }
+    const { plater: previous, presetSelection: selection } = useApp.getState();
     useApp.setState({
       presetSelection: !projectPresets && selection ? { ...selection, filamentProject: undefined } : null,
-      ...(projectPresets ? { compatible: null, printerPanel: null } : {}),
+      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -198,11 +202,19 @@ async function slicePlates(indices: number[]) {
   });
   const opened = stlSessionOpened();
   await opened;
-  const { file, scene, overrides, presetSelection, plater } = useApp.getState();
+  const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
   if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
     useApp.setState({ slice: { status: "idle" } });
     return;
   }
+  const superseded = () => {
+    const current = useApp.getState();
+    return (
+      current.file !== file ||
+      stlSessionOpened() !== opened ||
+      (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
+    );
+  };
   for (const [pos, index] of indices.entries()) {
     const startedAt = pos === 0 ? firstStartedAt : performance.now();
     if (pos > 0) {
@@ -211,12 +223,14 @@ async function slicePlates(indices: number[]) {
     const plate = scene.plates[index]?.id;
     const onStatus = (progress: SlicingStatus) =>
       useApp.setState(({ slice: running }) =>
-        running.status === "slicing" ? { slice: { ...running, progress } } : {},
+        running.status === "slicing" && running.startedAt === startedAt && !superseded()
+          ? { slice: { ...running, progress } }
+          : {},
       );
     try {
       let result: SliceResult;
       if (presetSelection) {
-        result = await sliceWithPresets(file, scene, presetSelection, overrides, plate, onStatus);
+        result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch") {
         result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
@@ -231,9 +245,8 @@ async function slicePlates(indices: number[]) {
         result = await slicer.sliceStl(file.bytes);
       }
       if (useApp.getState().file !== file) return;
-      // A preset switch opened another STL session and freed this one: upstream applies the new config to
-      // the one current print, stops the slice and invalidates the plate (Plater.cpp:11402-11466).
-      if (stlSessionOpened() !== opened) {
+      // Plater.cpp:11402-11466: applying a new config invalidates a running slice.
+      if (superseded()) {
         useApp.setState({ slice: { status: "idle" } });
         return;
       }
@@ -242,7 +255,11 @@ async function slicePlates(indices: number[]) {
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
       }));
     } catch (error) {
-      useApp.setState({ slice: { status: "error", error: (error as Error).message } });
+      if (useApp.getState().file === file) {
+        useApp.setState({
+          slice: superseded() ? { status: "idle" } : { status: "error", error: (error as Error).message },
+        });
+      }
       return;
     }
   }
@@ -342,6 +359,11 @@ export function setPreview(patch: Partial<PreviewView>) {
  * `Plater::on_config_change`.
  */
 export function setOverride(key: string, value: OptionValue | undefined, original: unknown) {
+  const process = useApp.getState().presetSelection?.process;
+  if (process) {
+    setProcessOverride(process, key, value, original);
+    return;
+  }
   useApp.setState(({ overrides, slice }) => {
     const next = { ...overrides };
     if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
@@ -351,5 +373,8 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 }
 
 export function resetOverrides() {
-  useApp.setState(({ slice }) => ({ overrides: {}, ...invalidatedSlices(slice) }));
+  useApp.setState(({ presetSelection, slice }) => ({
+    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
+    ...invalidatedSlices(slice),
+  }));
 }

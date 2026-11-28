@@ -26,6 +26,10 @@ export type CatalogRequest = Extract<
       | "catalogPrinterModels"
       | "catalogSimilarPrinter"
       | "catalogPresetValues"
+      | "catalogProcessConfig"
+      | "catalogProcessNameTaken"
+      | "catalogProcessDirtyOptions"
+      | "catalogProcessSaveAs"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
       | "catalogSelectCompatibleFilaments"
@@ -73,6 +77,16 @@ export function handleCatalog(
         JSON.parse(catalogs.get(catalogId)!.presetValues(presetKind, JSON.stringify(names), JSON.stringify(keys))),
         [],
       ];
+    }
+    case "catalogProcessConfig":
+      return [JSON.parse(catalogs.get(request.catalogId)!.processConfig(request.name)), []];
+    case "catalogProcessNameTaken":
+      return [catalogs.get(request.catalogId)!.processNameTaken(request.name), []];
+    case "catalogProcessDirtyOptions":
+      return [JSON.parse(catalogs.get(request.catalogId)!.processDirtyOptions(request.name, request.edits)), []];
+    case "catalogProcessSaveAs": {
+      const bytes = catalogs.get(request.catalogId)!.processSaveAs(request.source, request.name, request.edits);
+      return [bytes, [bytes.buffer]];
     }
     case "catalogPrinterModelInfo":
       return [JSON.parse(catalogs.get(request.catalogId)!.printerModelInfo(request.model)), []];

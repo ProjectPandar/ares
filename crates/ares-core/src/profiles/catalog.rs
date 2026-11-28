@@ -70,6 +70,7 @@ pub(super) struct Catalog {
     vendor_names: Vec<String>,
     /// Vendor id per vendor scope (`VendorProfile::id`, the `PresetBundle::vendors` key).
     vendor_ids: Vec<String>,
+    vendor_versions: Vec<String>,
     /// `VendorProfile::models` per vendor scope.
     vendor_models: Vec<Vec<vendor_models::PrinterModelProfile>>,
     /// The `AppConfig` vendors section; `None` until the caller sets one.
@@ -229,6 +230,10 @@ impl PresetCatalogHandle {
                 }
             })
             .collect()
+    }
+
+    pub fn process_name_taken(&self, name: &str) -> bool {
+        self.catalog.process_name_taken(name)
     }
 
     pub fn filter_compatible(
