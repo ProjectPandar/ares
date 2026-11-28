@@ -307,12 +307,22 @@ test("normal import opens a generated configless 3MF with selected presets", asy
   await choose("Process preset", "current-process");
   await choose("Filament 1 preset", "current-filament");
   const source = unzipSync(readFileSync(`${root}tests/parity/three-mf-geometry-import/other-absent.3mf`));
-  const modelOnly = Buffer.from(zipSync({ "3D/3dmodel.model": source["3D/3dmodel.model"] }));
+  const contentTypes = Buffer.from(source["[Content_Types].xml"]).toString("utf8");
+  const configless = Buffer.from(
+    zipSync({
+      "[Content_Types].xml": Buffer.from(
+        contentTypes.replace("</Types>", '<Default Extension="png" ContentType="image/png"/></Types>'),
+      ),
+      "_rels/.rels": source["_rels/.rels"],
+      "3D/3dmodel.model": source["3D/3dmodel.model"],
+    }),
+  );
   await page.getByTestId("import-input").setInputFiles({
     name: "runtime-configless.3mf",
     mimeType: "model/3mf",
-    buffer: modelOnly,
+    buffer: configless,
   });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText("current-machine");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("current-process");
