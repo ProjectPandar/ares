@@ -92,6 +92,14 @@ at 4142–4152 requests only `name`. Unknown names are not XML import errors.
    limit is instead an Ares-only boundary for untrusted browser/API input: it
    bounds validation work and allocation for attribute-dense XML. Its rejection
    test does not claim Native parity.
+8. Do not port upstream crashes or undefined behavior. An empty range config,
+   with or without an ignored child, reaches
+   `Slicing.cpp:243–258::layer_height_profile_from_ranges`, where
+   `option("layer_height")->getFloat()` dereferences a missing option. Synthetic
+   controls reproduce this downstream crash in both Native modes; it is not an
+   XML rejection. Range-child acceptance witnesses therefore include a known
+   `layer_height` option and compare complete output. Do not reproduce the crash
+   or invent an Ares rejection for it.
 
 ## Failure modes and tests before production changes
 
