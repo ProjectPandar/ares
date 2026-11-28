@@ -8,17 +8,26 @@ fn fixture() -> PathBuf {
         .join("tests/parity/adaptive-cubic-bodies/k1-stock.3mf")
 }
 
-fn run_engine(executable: &str, outputdir: &str, root: &Path) -> Output {
+fn run_engine(
+    executable: &str,
+    outputdir: &str,
+    selection: &str,
+    input_name: &str,
+    copy_input: bool,
+    root: &Path,
+) -> Output {
     let appdir = root.join("appdir");
     let tmpdir = root.join("tmp");
     fs::create_dir_all(&appdir).expect("create appdir");
     fs::create_dir_all(&tmpdir).expect("create tmpdir");
-    fs::copy(fixture(), root.join("input.3mf")).expect("copy fixture");
+    if copy_input {
+        fs::copy(fixture(), root.join(input_name)).expect("copy fixture");
+    }
     Command::new(executable)
         .current_dir(root)
         .env("ORCA_JOB_APPDIR", appdir)
         .env("TMPDIR", tmpdir)
-        .args(["--slice", "1", "--outputdir", outputdir, "input.3mf"])
+        .args(["--slice", selection, "--outputdir", outputdir, input_name])
         .output()
         .expect("run CLI")
 }
@@ -30,9 +39,19 @@ fn selected_project_creates_absent_single_output_directory() {
     let native = run_engine(
         &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
         "out",
+        "1",
+        "input.3mf",
+        true,
         native_root.path(),
     );
-    let ares = run_engine(env!("CARGO_BIN_EXE_ares"), "out", ares_root.path());
+    let ares = run_engine(
+        env!("CARGO_BIN_EXE_ares"),
+        "out",
+        "1",
+        "input.3mf",
+        true,
+        ares_root.path(),
+    );
 
     assert!(native.status.success(), "Native failed: {native:?}");
     assert!(ares.status.success(), "Ares failed: {ares:?}");
@@ -47,11 +66,17 @@ fn selected_project_rejects_missing_output_grandparent() {
     let native = run_engine(
         &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
         "missing/inner",
+        "1",
+        "input.3mf",
+        true,
         native_root.path(),
     );
     let ares = run_engine(
         env!("CARGO_BIN_EXE_ares"),
         "missing/inner",
+        "1",
+        "input.3mf",
+        true,
         ares_root.path(),
     );
 
@@ -68,4 +93,58 @@ fn selected_project_rejects_missing_output_grandparent() {
         assert!(!root.join("missing").exists());
         assert!(!root.join("missing/inner/plate_1.gcode").exists());
     }
+}
+
+#[test]
+fn missing_input_does_not_create_output_directory() {
+    let native_root = tempfile::tempdir().expect("native tempdir");
+    let ares_root = tempfile::tempdir().expect("ares tempdir");
+    let native = run_engine(
+        &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
+        "out",
+        "1",
+        "missing.3mf",
+        false,
+        native_root.path(),
+    );
+    let ares = run_engine(
+        env!("CARGO_BIN_EXE_ares"),
+        "out",
+        "1",
+        "missing.3mf",
+        false,
+        ares_root.path(),
+    );
+
+    assert_eq!(native.status.success(), ares.status.success());
+    assert!(!native.status.success());
+    assert!(!native_root.path().join("out").exists());
+    assert!(!ares_root.path().join("out").exists());
+}
+
+#[test]
+fn rejected_plate_does_not_create_output_directory() {
+    let native_root = tempfile::tempdir().expect("native tempdir");
+    let ares_root = tempfile::tempdir().expect("ares tempdir");
+    let native = run_engine(
+        &std::env::var("ARES_ORCA_BIN").expect("ARES_ORCA_BIN"),
+        "out",
+        "99",
+        "input.3mf",
+        true,
+        native_root.path(),
+    );
+    let ares = run_engine(
+        env!("CARGO_BIN_EXE_ares"),
+        "out",
+        "99",
+        "input.3mf",
+        true,
+        ares_root.path(),
+    );
+
+    assert_eq!(native.status.success(), ares.status.success());
+    assert!(!native.status.success());
+    assert!(!native_root.path().join("out").exists());
+    assert!(!ares_root.path().join("out").exists());
 }
