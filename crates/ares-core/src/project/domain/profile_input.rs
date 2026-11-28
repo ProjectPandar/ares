@@ -1,5 +1,6 @@
 //! STL Model import (`Format/STL.cpp:17-40`, `Model.cpp:485-500,1254-1264,2600-2615`).
 
+mod apply;
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod stl;
@@ -102,6 +103,21 @@ impl Project {
     pub(crate) fn initialize_non_bbl_saved_cli_project_config(&mut self) {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
         resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2, true);
+    }
+
+    /// 3MF selected-profile entry (`OrcaSlicer.cpp:1624-1640` loads the
+    /// embedded config as the full-config base; `:2750-2812 update_full_config`
+    /// overlays every key the loaded presets supply and keeps the rest).
+    pub(crate) fn from_3mf_with_profiles(
+        input: &[u8],
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+        plate: Option<u32>,
+        edits: &crate::plater::PlaterEdits,
+    ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let (mut project, preparation) = crate::project::load_project_for_profiles(input)?;
+        project.apply_plater_edits(edits);
+        project.apply_profiles_for_slice(profile, overrides, plate, preparation)
     }
 }
 

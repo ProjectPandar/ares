@@ -210,6 +210,17 @@ export interface PresetBundleMetadata {
   updated_time: number;
 }
 
+/** Native archive-load metadata; raw/deferred masks retain every requested bit. */
+export interface ThreeMfImportInfo {
+  origin: "From_Orca" | "From_BBS" | "From_Prusa" | "From_Other";
+  file_version: string;
+  config_loaded: Record<string, string>;
+  strategy_mask: number;
+  deferred_strategy_mask: number;
+  effective_strategy: "project" | "geometry";
+  message: string | null;
+}
+
 /** `parsePresetBundle` result: one entry of the catalog's `imports`. */
 export interface ParsedPresetBundle {
   profiles: ImportedPreset[];

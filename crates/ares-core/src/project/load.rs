@@ -1,4 +1,6 @@
+mod archive;
 mod assemble;
+pub(super) use archive::import_archive;
 mod colors;
 mod graph;
 mod mesh_prepare;

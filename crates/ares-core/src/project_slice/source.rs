@@ -195,10 +195,10 @@ impl ProjectInput<'_> {
                     ));
                 }
                 let preparation = crate::options::flush_matrix::PreparationContext::capture(
-                    &crate::project::raw_settings::ProjectSettingsRaw::default(),
+                    &model.documents().project_settings_raw,
                     overrides,
                 )?;
-                let mut project = model.copy_stl_model();
+                let mut project = model.copy_for_slice();
                 if !overrides.is_empty() {
                     project.apply_project_preset_refresh(
                         model.documents().project_settings_raw.clone(),

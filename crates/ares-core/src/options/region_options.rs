@@ -16,7 +16,7 @@ pub(crate) use metadata::unescape_strings_cstyle;
 mod normalization;
 mod overrides;
 
-pub(crate) use overrides::RegionOptionOverrides;
+pub use overrides::RegionOptionOverrides;
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum RegionBase<'a> {

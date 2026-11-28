@@ -9,6 +9,7 @@ use super::{eigen, selection};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
+mod import;
 mod plates;
 use super::arrange_job;
 
@@ -17,6 +18,7 @@ pub(super) use input::SessionInput;
 
 pub struct PlaterSession {
     input: SessionInput,
+    import_info: Option<crate::ThreeMfImportInfo>,
     pub(super) project: Project,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) slot_changes: Vec<super::SlotChange>,
@@ -145,6 +147,7 @@ impl PlaterSession {
         }
         Self {
             input,
+            import_info: None,
             project,
             plates,
             arrange_orders: BTreeMap::new(),
