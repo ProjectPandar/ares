@@ -193,13 +193,20 @@ impl Drop for AtomicFileSink {
     }
 }
 
-/// Plate output sink for multi-plate runs where `--outputdir` is optional.
+/// Plate output sink for runs where `--outputdir` is optional.
 pub(crate) enum PlateSink {
     File(AtomicFileSink),
     Discard,
 }
 
 impl PlateSink {
+    pub(crate) fn take_error(&mut self) -> Option<io::Error> {
+        match self {
+            Self::File(sink) => sink.take_error(),
+            Self::Discard => None,
+        }
+    }
+
     pub(crate) fn commit(self) -> io::Result<()> {
         match self {
             Self::File(sink) => sink.commit(),

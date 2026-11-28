@@ -5,6 +5,12 @@ use clap::{ArgGroup, CommandFactory, FromArgMatches, Parser, Subcommand};
 pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    if cli.command.is_none() && cli.direct.needs_slice_destination() {
+        // Keep clap's missing-argument diagnostic for the other direct slice routes.
+        Cli::command()
+            .mut_arg("selection", |arg| arg.requires("slice_destination"))
+            .get_matches();
+    }
     // OrcaSlicer.cpp:6297,6394–6395: actions take effect in argument order.
     if matches
         .index_of("mtcpp")
@@ -72,7 +78,6 @@ pub(crate) struct DirectSliceArgs {
     #[arg(
         long = "slice",
         required_unless_present_any = ["export_settings", "export_3mf"],
-        requires = "slice_destination",
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -148,6 +153,24 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) arrange: crate::direct_stl::arrange::DirectArrangeArgs,
     #[arg(required = true)]
     pub(crate) inputs: Vec<PathBuf>,
+}
+
+impl DirectSliceArgs {
+    fn needs_slice_destination(&self) -> bool {
+        let Some(plate) = self.selection else {
+            return false;
+        };
+        if self.outputdir.is_some() || self.export_3mf.is_some() {
+            return false;
+        }
+        let selected_project = plate > 0
+            && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
+        !selected_project
+            || self.export_settings.is_some()
+            || self.convert_unit
+            || self.mtcpp.is_some()
+            || self.arrange.arrange.is_some()
+    }
 }
 
 #[derive(Parser)]
