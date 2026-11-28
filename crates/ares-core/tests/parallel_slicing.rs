@@ -1,3 +1,6 @@
+#[path = "parallel_slicing/support_first_pass.rs"]
+mod support_first_pass;
+
 use std::{fmt::Write as _, process::Command};
 
 use ares_core::{
@@ -132,6 +135,7 @@ async fn fixture_hashes() -> String {
             format!("{warnings:?}"),
         );
     }
+    support_first_pass::append_witness_hashes(&mut hashes).await;
     hashes
 }
 
