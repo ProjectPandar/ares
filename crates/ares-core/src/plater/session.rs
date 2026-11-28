@@ -337,9 +337,7 @@ impl PlaterSession {
                     .filter_map(|&(object, instance)| {
                         let item = &self.project.objects()[object];
                         match item.instances().get(instance) {
-                            Some(placed) => placed
-                                .saved_identify_id()
-                                .map(|label| [placed.object_id(), placed.instance_id(), label]),
+                            Some(placed) => self.edited_plate_identity(placed),
                             None => Some([item.id(), instance as u32, 0]),
                         }
                     })

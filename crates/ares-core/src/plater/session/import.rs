@@ -23,6 +23,18 @@ impl PlaterSession {
         self.import_info.as_ref()
     }
 
+    pub(super) fn edited_plate_identity(
+        &self,
+        instance: &crate::ProjectInstance,
+    ) -> Option<[u32; 3]> {
+        // PartPlateList::reload_all_objects adds live instances without saved identify IDs
+        // (PartPlate.cpp:7490–7515). Preserve the saved label when there is one.
+        let label = instance
+            .saved_identify_id()
+            .or_else(|| self.import_info.as_ref().map(|_| instance.labeled_id()))?;
+        Some([instance.object_id(), instance.instance_id(), label])
+    }
+
     pub(in crate::plater) fn imported_model(
         &self,
     ) -> Option<(&crate::Project, crate::ThreeMfImportDecision)> {
