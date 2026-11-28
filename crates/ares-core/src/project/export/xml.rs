@@ -262,6 +262,7 @@ pub(super) fn slice_info(
     archive: &SlicedArchive,
     processed: &ProcessedGCode,
     plate: u32,
+    filament_map: &[i32],
 ) -> String {
     // PartPlate.cpp:8470–8481: integer seconds and std::to_string(float).
     let prediction = processed.result.print_statistics.normal_time as u32;
@@ -276,6 +277,9 @@ pub(super) fn slice_info(
     let used_m = processed.print_statistics.total_used_filament / 1000.0;
     let used_g = processed.print_statistics.total_weight;
     let last_layer = archive.layer_count.saturating_sub(1);
+    let limit_filament_maps = std::iter::repeat_n("0", filament_map.len())
+        .collect::<Vec<_>>()
+        .join(" ");
     let mut objects = archive.objects.iter().collect::<Vec<_>>();
     objects.sort_by_key(|object| object.model_index);
     let mut object_entries = String::new();
@@ -289,7 +293,7 @@ pub(super) fn slice_info(
         .unwrap();
     }
     format!(
-        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"0\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"false\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"1\"/>\n    <metadata key=\"limit_filament_maps\" value=\"0\"/>\n{object_entries}    <filament id=\"1\" tray_info_idx=\"{}\" type=\"{}\" color=\"{}\" used_m=\"{used_m:.2}\" used_g=\"{used_g:.2}\" group_id=\"0\" nozzle_diameter=\"{:.2}\" volume_type=\"Standard\" used_for_object=\"true\" used_for_support=\"false\"/>\n    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n    <layer_filament_lists>\n      <layer_filament_list filament_list=\"0\" layer_ranges=\"0 {last_layer}\" />\n    </layer_filament_lists>\n  </plate>\n</config>\n",
+        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"0\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"false\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"1\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}    <filament id=\"1\" tray_info_idx=\"{}\" type=\"{}\" color=\"{}\" used_m=\"{used_m:.2}\" used_g=\"{used_g:.2}\" group_id=\"0\" nozzle_diameter=\"{:.2}\" volume_type=\"Standard\" used_for_object=\"true\" used_for_support=\"false\"/>\n    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n    <layer_filament_lists>\n      <layer_filament_list filament_list=\"0\" layer_ranges=\"0 {last_layer}\" />\n    </layer_filament_lists>\n  </plate>\n</config>\n",
         archive.nozzle_diameter,
         archive.filament_id,
         archive.filament_type,
@@ -299,17 +303,25 @@ pub(super) fn slice_info(
     )
 }
 
-pub(super) fn filament_sequence(plate_count: usize) -> Vec<u8> {
+pub(super) fn filament_sequence(members: &[SlicedMembers]) -> Vec<u8> {
     let mut result = String::from("{");
-    for plate in 1..=plate_count {
-        if plate > 1 {
+    for (index, member) in members.iter().enumerate() {
+        if index > 0 {
             result.push(',');
         }
         write!(
             result,
-            "\"plate_{plate}\":{{\"nozzle_sequence\":[0],\"optimal_assignment\":[0],\"sequence\":[1]}}"
+            "\"plate_{}\":{{\"nozzle_sequence\":[0],\"optimal_assignment\":[",
+            index + 1
         )
         .unwrap();
+        for (slot, id) in member.filament_map.iter().enumerate() {
+            if slot > 0 {
+                result.push(',');
+            }
+            write!(result, "{}", id.saturating_sub(1).max(0)).unwrap();
+        }
+        result.push_str("],\"sequence\":[1]}");
     }
     result.push('}');
     result.into_bytes()
