@@ -125,6 +125,16 @@ attribute_case!(
     (MAIN, "component", "path=\"/3D/missing.model\"")
 );
 attribute_case!(
+    unicode_unknown_attribute_is_ignored,
+    "unicode-unknown-attribute",
+    (MODEL, "triangle", "未来属性=\"ignored\"")
+);
+attribute_case!(
+    non_namespace_aware_numeric_local_name_is_ignored,
+    "numeric-local-name",
+    (MODEL, "triangle", "future:1noise=\"ignored\"")
+);
+attribute_case!(
     xml_path_is_not_a_production_path,
     "xml-path-lookalike",
     (MAIN, "component", "xml:path=\"/3D/missing.model\"")

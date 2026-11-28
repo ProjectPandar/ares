@@ -1,6 +1,63 @@
 //! Ignored attributes still cross the public XML validation boundary.
 
-use super::{MODEL, fs, with_attributes};
+use super::{MODEL, OrcaRunner, fs, sha, with_attributes};
+use crate::runner::stages;
+
+#[test]
+fn invalid_attribute_name_start_matches_native_rejection() {
+    native_rejects_name("invalid-name-start", "1noise=\"ignored\"");
+}
+
+#[test]
+fn invalid_qualified_attribute_name_matches_native_rejection() {
+    native_rejects_name("invalid-qualified-name", "future:?noise=\"ignored\"");
+}
+
+fn native_rejects_name(label: &str, attributes: &str) {
+    let project = with_attributes(&[(MODEL, "triangle", attributes)]);
+    let root = tempfile::Builder::new()
+        .prefix(&format!("model-xml-native-guard-{label}-"))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("input.3mf");
+    let output = root.join("native");
+    fs::write(&input, &project).unwrap();
+    fs::create_dir(&output).unwrap();
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    let failure = stages::run(
+        runner.bin(),
+        [
+            "--slice".to_owned(),
+            "0".to_owned(),
+            "--outputdir".to_owned(),
+            output.to_str().unwrap().to_owned(),
+            input.to_str().unwrap().to_owned(),
+        ],
+        stages::Stage::Slice,
+        &root,
+    )
+    .unwrap_err();
+    assert_eq!(failure.kind, stages::FailureKind::Process);
+    let captured = failure.captured.unwrap();
+    assert_eq!(captured.code.map(|code| code.rem_euclid(256)), Some(250));
+    assert!(String::from_utf8_lossy(&captured.stderr).contains("Loading of a model file failed."));
+    fs::write(
+        root.join("native-rejection.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "case": label, "input_sha256": sha(&project), "native_exit": captured.code,
+            "native_first": true,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let ares_root = check_rejection(label, project);
+    fs::write(
+        root.join("ares-root.json"),
+        serde_json::to_vec(&ares_root).unwrap(),
+    )
+    .unwrap();
+}
 
 #[test]
 fn ignored_attribute_cannot_hide_general_entity_reference() {
@@ -35,7 +92,10 @@ fn ignored_attribute_cannot_hide_unescaped_ampersand() {
 }
 
 fn rejects(label: &str, attributes: &str) {
-    let project = with_attributes(&[(MODEL, "triangle", attributes)]);
+    check_rejection(label, with_attributes(&[(MODEL, "triangle", attributes)]));
+}
+
+fn check_rejection(label: &str, project: Vec<u8>) -> std::path::PathBuf {
     let root = tempfile::Builder::new()
         .prefix(&format!("model-xml-guard-{label}-"))
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
@@ -68,4 +128,5 @@ fn rejects(label: &str, attributes: &str) {
         "API guard at {root:?}"
     );
     assert!(!cli.status.success(), "CLI guard at {root:?}");
+    root
 }
