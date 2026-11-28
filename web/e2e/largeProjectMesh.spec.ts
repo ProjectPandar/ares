@@ -6,6 +6,7 @@ import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 
 const generator = fileURLToPath(new URL("../../tests/parity/large-project-mesh/prepare.py", import.meta.url));
+const template = fileURLToPath(new URL("../../tests/parity/orca_cli_ender3.3mf", import.meta.url));
 const filename = "finely-tessellated-tile.3mf";
 
 for (const [size, description] of [
@@ -15,7 +16,7 @@ for (const [size, description] of [
   test(`opens a project with ${description}`, async ({ page }, testInfo) => {
     const project = testInfo.outputPath(filename);
     mkdirSync(dirname(project), { recursive: true });
-    execFileSync(process.env.ARES_PYTHON_BIN ?? "python3", ["-I", generator, size, project]);
+    execFileSync(process.env.ARES_PYTHON_BIN ?? "python3", ["-I", generator, size, project, template]);
 
     await page.goto("/");
     await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });

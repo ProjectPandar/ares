@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-size, target = sys.argv[1:]
+size, target, *template = sys.argv[1:]
 side, lower, upper = {"dense": (540, 70, 100), "large": (1050, 256, 300)}[size]
 core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'
 production = 'http://schemas.microsoft.com/3dmanufacturing/production/2015/06'
@@ -38,6 +38,11 @@ with ZipFile(archive_path, 'w') as archive:
 </components></object></resources>
 <build p:UUID="00000000-3c63-482d-9431-d8c23d7d7908"><item objectid="2" p:UUID="00020000-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 42 42 0" printable="1"/></build>
 </model>''')
+    if template:
+        (project_template,) = template
+        settings = 'Metadata/project_settings.config'
+        with ZipFile(project_template) as project:
+            archive.writestr(member(settings), project.read(settings))
     with archive.open(member(mesh_path), 'w') as mesh:
         def write(value):
             mesh.write(value.encode('ascii'))
