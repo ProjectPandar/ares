@@ -1,0 +1,53 @@
+use std::{fs, path::Path};
+
+use super::{compare_sliced_archives, invoke, write_saved_input};
+use crate::{
+    OrcaRunner,
+    case_support::export_3mf_sliced_rejection::{multiobject_project, rewrite_project},
+};
+
+#[test]
+fn cli_saved_sliced_3mf_preserves_nonsequential_object_backup_ids() {
+    compare_with_backup_ids([Some(42), Some(17)]);
+}
+
+#[test]
+fn cli_saved_sliced_3mf_allocates_missing_object_backup_id_after_restored_ids() {
+    compare_with_backup_ids([None, Some(42)]);
+}
+
+fn compare_with_backup_ids(ids: [Option<u32>; 2]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let source = root.join("source/cwd");
+    fs::create_dir_all(source.join("out")).unwrap();
+    write_saved_input(&runner, &source);
+    let input = multiobject_project(&fs::read(source.join("saved.3mf")).unwrap(), false);
+    let input = rewrite_project(&input, |member, xml| {
+        if member != "3D/3dmodel.model" {
+            return xml.to_owned();
+        }
+        let mut xml = xml.to_owned();
+        for (old, new) in [1, 2].into_iter().zip(ids) {
+            let attr = |id: u32| format!(r#" p:UUID="{id:08x}-61cb-4c03-9d28-80fed5dfa1dc""#);
+            let old = attr(old);
+            assert_eq!(xml.matches(&old).count(), 1);
+            xml = xml.replace(&old, &new.map(attr).unwrap_or_default());
+        }
+        xml
+    });
+    let native = root.join("native/cwd");
+    let ares = root.join("ares/cwd");
+    let argv = ["--slice", "1", "--export-3mf", "export.3mf", "saved.3mf"];
+    for (bin, cwd) in [
+        (runner.bin().as_path(), &native),
+        (Path::new(env!("CARGO_BIN_EXE_ares")), &ares),
+    ] {
+        fs::create_dir_all(cwd.join("out")).unwrap();
+        fs::write(cwd.join("saved.3mf"), &input).unwrap();
+        assert_eq!(invoke(bin, cwd, &argv), Some(0), "{}", cwd.display());
+    }
+    compare_sliced_archives(&native.join("export.3mf"), &ares.join("export.3mf"));
+}
