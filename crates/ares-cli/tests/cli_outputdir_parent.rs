@@ -20,7 +20,7 @@ fn run_engine(executable: &str, spec: RunSpec<'_>, root: &Path) -> Output {
     let input_name = spec.input.unwrap_or("missing.3mf");
     fs::create_dir_all(&appdir).expect("create appdir");
     fs::create_dir_all(&tmpdir).expect("create tmpdir");
-    if input.is_some() {
+    if spec.input.is_some() {
         fs::copy(fixture(), root.join(input_name)).expect("copy fixture");
     }
     Command::new(executable)
