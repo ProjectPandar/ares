@@ -215,16 +215,15 @@ fn detect(
         cancel,
         error,
     )?;
-    let start = web_time::Instant::now();
-    for layer in 0..input.layers.len() {
-        cancel.check()?;
-        let floor = input
-            .floor
-            .map(|floor| (floor, input.planned[layer].print_z));
-        smart
-            .detect_layer(layer, floor, || start.elapsed().as_secs_f64())
-            .map_err(error)?;
-    }
+    smart.detect_first_pass(
+        |layer| {
+            input
+                .floor
+                .map(|floor| (floor, input.planned[layer].print_z))
+        },
+        cancel,
+        error,
+    )?;
     smart.propagate_sharp_tails().map_err(error)?;
     smart.collect_cluster_overhangs().map_err(error)?;
     for layer in 0..input.layers.len() {

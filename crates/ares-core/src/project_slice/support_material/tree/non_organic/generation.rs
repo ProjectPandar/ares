@@ -59,17 +59,15 @@ pub(in crate::project_slice::support_material) fn generate(
         error,
     )?;
     if object.enable_support.0 {
-        let start = web_time::Instant::now();
-        for layer in 0..tree.layers.len() {
-            context.check_canceled()?;
-            // Support/TreeSupport.cpp:925–986 uses the belt at the object layer bottom.
-            let floor = tree
-                .floor
-                .map(|floor| (floor, input.planned[layer].print_z));
-            overhangs
-                .detect_layer(layer, floor, || start.elapsed().as_secs_f64())
-                .map_err(error)?;
-        }
+        // Support/TreeSupport.cpp:925–986 uses the belt at the object layer bottom.
+        overhangs.detect_first_pass(
+            |layer| {
+                tree.floor
+                    .map(|floor| (floor, input.planned[layer].print_z))
+            },
+            context.cancel_ref(),
+            error,
+        )?;
         overhangs.propagate_sharp_tails().map_err(error)?;
         overhangs.collect_cluster_overhangs().map_err(error)?;
         for layer in 0..tree.layers.len() {
