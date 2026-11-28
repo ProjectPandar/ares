@@ -134,7 +134,7 @@ test("imported printer presets list the compatible processes and filaments", asy
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/orca_cli_ender3.3mf`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   const projectPrinter = await page.getByRole("button", { name: "Printer preset", exact: true }).textContent();
-  const sliceButton = page.getByRole("button", { name: "Slice plate" });
+  const sliceButton = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
   await expect(sliceButton).toBeEnabled();
 
   // MainFrame::load_config_file: File > Import > Import Configs.
