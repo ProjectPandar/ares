@@ -9,7 +9,7 @@ fn unknown_root_child_policy_is_retained() {
 fn unknown_object_child_policy_is_retained() {
     rejects(
         "layer-object-child",
-        "<objects><object id=\"2\"><future/></object></objects>",
+        "<objects><object id=\"1\"><future/></object></objects>",
     );
 }
 
@@ -17,7 +17,7 @@ fn unknown_object_child_policy_is_retained() {
 fn unknown_range_child_policy_is_retained() {
     rejects(
         "layer-range-child",
-        "<objects><object id=\"2\"><range min_z=\"0\" max_z=\"1\"><future/></range></object></objects>",
+        "<objects><object id=\"1\"><range min_z=\"0\" max_z=\"1\"><future/></range></object></objects>",
     );
 }
 
@@ -25,7 +25,7 @@ fn unknown_range_child_policy_is_retained() {
 fn unknown_option_child_policy_is_retained() {
     rejects(
         "layer-option-child",
-        "<objects><object id=\"2\"><range min_z=\"0\" max_z=\"1\"><option opt_key=\"layer_height\">0.2<future/></option></range></object></objects>",
+        "<objects><object id=\"1\"><range min_z=\"0\" max_z=\"1\"><option opt_key=\"layer_height\">0.2<future/></option></range></object></objects>",
     );
 }
 
@@ -41,6 +41,6 @@ fn rejects(label: &str, xml: &str) {
     security::check_rejection(
         label,
         writer.finish().unwrap().into_inner(),
-        "layer configuration ranges",
+        "invalid project layer configuration ranges XML: unknown field",
     );
 }
