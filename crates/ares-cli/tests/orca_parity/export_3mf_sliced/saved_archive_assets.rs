@@ -63,7 +63,21 @@ fn saved_plate_previews_and_profile_picture_match_native() {
     check("Auxiliaries/Profile Pictures/swatch.webp", WEBP);
 }
 
+#[test]
+fn saved_solid_primary_and_small_png_match_native() {
+    let primary = rgba_png(512, |_, _| [55, 147, 64, 255]);
+    check_with_primary(
+        &primary,
+        "Auxiliaries/.thumbnails/thumbnail_3mf.png",
+        &patterned_png(2, 17),
+    );
+}
+
 fn check(auxiliary: &str, auxiliary_bytes: &[u8]) {
+    check_with_primary(&patterned_png(256, 0), auxiliary, auxiliary_bytes);
+}
+
+fn check_with_primary(primary: &[u8], auxiliary: &str, auxiliary_bytes: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -72,13 +86,12 @@ fn check(auxiliary: &str, auxiliary_bytes: &[u8]) {
     fs::create_dir_all(source.join("out")).unwrap();
     write_saved_input(&runner, &source);
     let original = fs::read(source.join("saved.3mf")).unwrap();
-    let primary = patterned_png(256, 0);
     let secondary = [
         patterned_png(4, 21),
         patterned_png(4, 22),
         patterned_png(4, 23),
     ];
-    let project = with_saved_assets(&original, &primary, &secondary, auxiliary, auxiliary_bytes);
+    let project = with_saved_assets(&original, primary, &secondary, auxiliary, auxiliary_bytes);
 
     let native_cwd = root.join("native/cwd");
     let ares_cwd = root.join("ares/cwd");
@@ -99,7 +112,7 @@ fn check(auxiliary: &str, auxiliary_bytes: &[u8]) {
     };
     let native = export(runner.bin(), &native_cwd);
     let member = |name| native.iter().find(|entry| entry.name == name).unwrap();
-    assert_ne!(member(PREVIEWS[0].1).bytes, primary);
+    assert_ne!(member(PREVIEWS[0].1).bytes.as_slice(), primary);
     assert_eq!(&member(SMALL).bytes[16..24], &[0, 0, 0, 128, 0, 0, 0, 128]);
     for ((_, name), expected) in PREVIEWS[1..].iter().zip(&secondary) {
         assert_eq!(&member(name).bytes, expected, "{name}");
@@ -148,16 +161,22 @@ fn with_saved_assets(
 }
 
 fn patterned_png(edge: u16, phase: u8) -> Vec<u8> {
+    rgba_png(edge, |x, y| {
+        [
+            (x * 5 + y * 3) as u8,
+            (y * 7 + x % 2) as u8,
+            ((x ^ (y * 11)) as u8).wrapping_add(phase),
+            255 - (x * 3 + y * 5 + x % 2) as u8,
+        ]
+    })
+}
+
+fn rgba_png(edge: u16, rgba: impl Fn(u16, u16) -> [u8; 4]) -> Vec<u8> {
     let mut pixels = Vec::new();
     for y in 0..edge {
         pixels.push(0); // no row filter
         for x in 0..edge {
-            pixels.extend_from_slice(&[
-                (x * 5 + y * 3) as u8,
-                (y * 7 + x % 2) as u8,
-                ((x ^ (y * 11)) as u8).wrapping_add(phase),
-                255 - (x * 3 + y * 5 + x % 2) as u8,
-            ]);
+            pixels.extend_from_slice(&rgba(x, y));
         }
     }
     // Stored DEFLATE blocks deliberately differ from the exporter's PNG encoding.
