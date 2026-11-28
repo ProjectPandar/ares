@@ -9,6 +9,8 @@ const MODEL: &str = "3D/Objects/cube10.stl_1.model";
 const MAIN: &str = "3D/3dmodel.model";
 const FOREIGN: &str = "xmlns:f=\"urn:ares:synthetic-foreign\"";
 
+#[path = "attributes/layers.rs"]
+mod layers;
 #[path = "attributes/security.rs"]
 mod security;
 const UPSTREAM: &[&str] = &[
@@ -194,7 +196,7 @@ fn layer_range_unknown_attribute_is_ignored() {
             zip::write::SimpleFileOptions::default(),
         )
         .unwrap();
-    writer.write_all(b"<objects future=\"ignored\"/>").unwrap();
+    writer.write_all(b"<objects xmlns:f=\"urn:ares:synthetic-foreign\" future=\"ignored\" f:id=\"not-an-id\"/>").unwrap();
     check(
         "layer-range-unknown",
         &writer.finish().unwrap().into_inner(),
@@ -249,33 +251,33 @@ fn with_attributes(edits: &[(&str, &str, impl AsRef<str>)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).unwrap();
-        if edits.iter().any(|(member, _, _)| *member == entry.name()) {
-            let mut xml = String::new();
-            entry.read_to_string(&mut xml).unwrap();
-            for (_, element, attributes) in edits
-                .iter()
-                .filter(|(member, _, _)| *member == entry.name())
-            {
-                let needle = format!("<{element}");
-                let index = xml
-                    .match_indices(&needle)
-                    .find_map(|(index, _)| {
-                        matches!(
-                            xml.as_bytes()[index + needle.len()],
-                            b' ' | b'>' | b'/' | b'\n'
-                        )
-                        .then_some(index + needle.len())
-                    })
-                    .unwrap();
-                xml.insert_str(index, &format!(" {}", attributes.as_ref()));
-            }
-            writer
-                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
-                .unwrap();
-            writer.write_all(xml.as_bytes()).unwrap();
-        } else {
+        if !edits.iter().any(|(member, _, _)| *member == entry.name()) {
             writer.raw_copy_file(entry).unwrap();
+            continue;
         }
+        let mut xml = String::new();
+        entry.read_to_string(&mut xml).unwrap();
+        for (_, element, attributes) in edits
+            .iter()
+            .filter(|(member, _, _)| *member == entry.name())
+        {
+            let needle = format!("<{element}");
+            let index = xml
+                .match_indices(&needle)
+                .find_map(|(index, _)| {
+                    matches!(
+                        xml.as_bytes()[index + needle.len()],
+                        b' ' | b'>' | b'/' | b'\n'
+                    )
+                    .then_some(index + needle.len())
+                })
+                .unwrap();
+            xml.insert_str(index, &format!(" {}", attributes.as_ref()));
+        }
+        writer
+            .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(xml.as_bytes()).unwrap();
     }
     writer.finish().unwrap().into_inner()
 }
