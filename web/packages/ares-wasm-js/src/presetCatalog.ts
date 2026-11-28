@@ -135,6 +135,37 @@ export class PresetCatalog {
     })) as OptionMap[];
   }
 
+  async processConfig(name: string): Promise<OptionMap> {
+    return (await this.#call({ kind: "catalogProcessConfig", catalogId: this.#catalogId, name })) as OptionMap;
+  }
+
+  async processNameTaken(name: string): Promise<boolean> {
+    return (await this.#call({ kind: "catalogProcessNameTaken", catalogId: this.#catalogId, name })) as boolean;
+  }
+
+  async processDirtyOptions(name: string, edits: Record<string, string | string[]>): Promise<string[]> {
+    return (await this.#call({
+      kind: "catalogProcessDirtyOptions",
+      catalogId: this.#catalogId,
+      name,
+      edits: JSON.stringify(edits),
+    })) as string[];
+  }
+
+  async processSaveAs(
+    source: string,
+    name: string,
+    edits: Record<string, string | string[]>,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    return (await this.#call({
+      kind: "catalogProcessSaveAs",
+      catalogId: this.#catalogId,
+      source,
+      name,
+      edits: JSON.stringify(edits),
+    })) as Uint8Array<ArrayBuffer>;
+  }
+
   /** Vendor, unsupported bed types, default materials and nozzle diameters of a `printer_model`. */
   async printerModelInfo(model: string): Promise<PrinterModelInfo> {
     return (await this.#call({

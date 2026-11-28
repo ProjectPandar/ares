@@ -145,11 +145,8 @@ impl ConfigOverrides {
         self.values.get(key).map(|value| value.tokens.as_slice())
     }
 
-    /// Applies the overrides onto the raw project-settings view
-    /// (`ConfigBase::apply_only`, `Config.cpp:461`: later values win).
-    pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
-        let mut changed = Vec::new();
-        for (key, override_value) in &self.values {
+    pub(crate) fn raw_entries(&self) -> impl Iterator<Item = (&String, RawConfigValue)> {
+        self.values.iter().map(|(key, override_value)| {
             let tokens = &override_value.tokens;
             let definition = option_definition(key).expect("validated override key");
             let value = if is_scalar(definition.kind) {
@@ -162,6 +159,15 @@ impl ConfigOverrides {
                         .collect(),
                 )
             };
+            (key, value)
+        })
+    }
+
+    /// Applies the overrides onto the raw project-settings view
+    /// (`ConfigBase::apply_only`, `Config.cpp:461`: later values win).
+    pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+        let mut changed = Vec::new();
+        for (key, value) in self.raw_entries() {
             if !dirty_columns::same_value(key, raw.get(key), &value)? {
                 changed.push(key.as_str());
             }

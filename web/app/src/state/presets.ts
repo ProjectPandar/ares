@@ -4,15 +4,20 @@ import { selectionExtruders } from "./extruders";
 import { deleteImport, loadImports, saveConfig, saveImports, storedConfig, storedConfigExists } from "./persistence";
 import {
   addImportFiles,
+  collidingSavedProcess,
   importedNames,
   presetCatalog,
+  publishProcess,
+  restoreSavedProcesses,
   updateInstalledFilaments,
   updateSystemPrinters,
 } from "./presetCatalog";
 import { projectFilamentState, rememberedSelection, saveSelection } from "./presetPersistence";
+import { overrideTokens } from "./presetSlice";
 import { printerBedType, updatePrinterPanel } from "./printer";
+import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
-import { type PresetSelection, useApp } from "./store";
+import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 
 export { FILAMENT_LIBRARY } from "./projectPresets";
 export {
@@ -41,6 +46,7 @@ async function restoreSession() {
       await deleteImport(key);
     }
   }
+  await restoreSavedProcesses();
   await updateSystemPrinters();
   await updateInstalledFilaments();
   // GUI_App::config_wizard_startup (GUI_App.cpp:10129-10135): no app config, or only default
@@ -129,6 +135,8 @@ export async function importPresetFiles(files: File[]) {
   try {
     const inputs = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
     const parsed = await Promise.all(files.map((file, index) => slicer.parsePresetBundle(inputs[index], file.name)));
+    const collision = collidingSavedProcess(parsed);
+    if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
     addImportFiles(files.map((file, index) => ({ input: inputs[index], filename: file.name })));
     useApp.setState(({ presetImports }) => ({ presetImports: [...presetImports, ...parsed], loadError: undefined }));
     await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
@@ -138,6 +146,8 @@ export async function importPresetFiles(files: File[]) {
   }
   await updateCompatible();
 }
+
+let printerSelectionRequest = 0;
 
 /**
  * Selects a user or system printer with the selection `remembered` for it (`rememberedSelection`), by default its
@@ -150,19 +160,22 @@ export async function selectPrinter(
 ) {
   const saved = printer === null ? undefined : storedConfig.printers[printer];
   const remembered = printer === null ? null : rememberedSelection(stored);
-  if (printer === null || remembered === null) useApp.setState({ presetSelection: null, compatible: null });
-  else {
-    // The combo shows the printer and the filtering state while the print is chosen.
-    useApp.setState({
-      presetSelection: { printer, filaments: remembered.filaments },
-      compatible: { status: "filtering" },
-    });
-    // A printer the catalog cannot resolve has no print; updateCompatible shows the engine's error.
-    const process = await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null);
-    const chosen = useApp.getState().presetSelection;
-    if (chosen?.printer !== printer) return;
-    if (process) useApp.setState({ presetSelection: { ...chosen, process } });
-  }
+  // Resolve before replacing the selected tab so Cancel leaves its preset and draft in place.
+  const request = ++printerSelectionRequest;
+  const previousPrinter = useApp.getState().presetSelection?.printer;
+  const superseded = () =>
+    request !== printerSelectionRequest || useApp.getState().presetSelection?.printer !== previousPrinter;
+  const process =
+    printer && remembered
+      ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
+      : undefined;
+  if (superseded() || !(await mayReplaceProcess(process)) || superseded()) return;
+  useApp.setState(({ presetSelection, slice }) => ({
+    presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
+    compatible: printer && remembered ? { status: "filtering" } : null,
+    ...(presetSelection?.process === process ? {} : { processDraft: {} }),
+    ...invalidatedSlices(slice),
+  }));
   // Keep filtering visible until the selected printer has its effective plate type.
   await updatePrinterPanel();
   const { presetSelection: selection, printerPanel } = useApp.getState();
@@ -186,7 +199,6 @@ export async function selectPrinter(
  */
 export async function selectPrinterModel(model: string, current: CurrentPrinter) {
   // Plater::priv::on_select_preset resolves the model and selects its preset in the selection event (Plater.cpp:13016-13031).
-  useApp.setState({ compatible: { status: "filtering" } });
   try {
     const printer = await (await presetCatalog()).similarPrinterPreset(model, "", current);
     if (printer === null) {
@@ -203,10 +215,35 @@ export async function selectPrinterModel(model: string, current: CurrentPrinter)
 
 /** Selects a process of the compatible list; filaments are filtered against it. */
 export async function selectProcess(process: string) {
-  const selection = useApp.getState().presetSelection!;
-  useApp.setState({ presetSelection: { ...selection, process } });
+  if (useApp.getState().presetSelection?.process === process || !(await mayReplaceProcess(process))) return;
+  await activateProcess(process);
+}
+
+async function activateProcess(process: string, remember = true) {
+  const { presetSelection, slice } = useApp.getState();
+  if (!presetSelection) return;
+  useApp.setState({ presetSelection: { ...presetSelection, process }, processDraft: {}, ...invalidatedSlices(slice) });
   await updateCompatible();
-  saveSelection();
+  if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
+}
+
+export async function saveProcessAs(source: string, name: string) {
+  const { presetSelection, processDraft, vendors } = useApp.getState();
+  const current = () => {
+    const state = useApp.getState();
+    return (
+      presetSelection?.process === source &&
+      state.presetSelection?.process === source &&
+      state.presetSelection.printer === presetSelection.printer &&
+      state.vendors === vendors &&
+      state.processDraft === processDraft
+    );
+  };
+  await publishProcess(source, name, await overrideTokens(processDraft), () => {
+    if (!current()) throw new Error("The process selection or edits changed. Try again.");
+    saveSelection({ ...useApp.getState().presetSelection!, process: name });
+  });
+  if (current()) await activateProcess(name, false);
 }
 
 export function selectFilament(slot: number, filament: string) {

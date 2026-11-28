@@ -23,6 +23,8 @@ pub(in crate::profiles) struct VendorInput {
 pub(in crate::profiles) struct VendorIndex {
     pub name: String,
     #[serde(default)]
+    pub version: String,
+    #[serde(default)]
     pub machine_model_list: Vec<VendorModelEntry>,
     #[serde(default)]
     pub machine_list: Vec<VendorEntry>,

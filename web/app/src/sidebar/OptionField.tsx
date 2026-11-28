@@ -208,7 +208,7 @@ export const OptionField = memo(function OptionField({ full, ...field }: FieldPr
       {edited !== undefined && !readOnly && (
         <button
           className="option-reset"
-          title="Revert to project value"
+          title="Revert to original value"
           aria-label={`Revert ${def.key}`}
           onClick={() => setOverride(def.key, undefined, original)}
         >

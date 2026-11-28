@@ -41,7 +41,7 @@ async function downloadConfig(page: Page, info: TestInfo, filename: string) {
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export G-code", exact: true }).click(),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
   const path = info.outputPath(filename);
   await download.saveAs(path);

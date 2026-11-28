@@ -131,6 +131,8 @@ export interface AppState {
   selectedInstance: number | null;
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
+  processDraft: ConfigOverrides;
+  confirmProcessDiscard: ((discard: boolean) => void) | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -201,6 +203,8 @@ export const useApp = create<AppState>(() => ({
   selectedInstance: null,
   filamentSelection: [],
   overrides: {},
+  processDraft: {},
+  confirmProcessDiscard: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

@@ -4,7 +4,9 @@ mod explicit;
 mod external;
 mod groups;
 mod loaded;
+mod process_editor;
 mod project_options;
+pub use process_editor::{process_config, process_dirty_options, process_save_as};
 mod typed;
 mod variants;
 

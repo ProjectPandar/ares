@@ -30,8 +30,8 @@ export function projectFilamentState(settings: ProjectSettings | null): Partial<
  * PresetBundle::export_selections (PresetBundle.cpp:4232-4292): the selection, also under its printer with the
  * project palette and flush data.
  */
-export function saveSelection() {
-  const { presetSelection: selection, scene } = useApp.getState();
+export function saveSelection(selection = useApp.getState().presetSelection) {
+  const { scene } = useApp.getState();
   if (!selection) {
     saveConfig({ printer: null });
     return;
