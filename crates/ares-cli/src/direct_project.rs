@@ -88,6 +88,7 @@ pub(super) async fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
                 uptodate_filaments: None,
                 orient: false,
                 allow_newer_file: args.allow_newer_file,
+                diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
             },
