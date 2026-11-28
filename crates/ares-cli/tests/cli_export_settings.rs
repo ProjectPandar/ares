@@ -115,10 +115,42 @@ fn compare(destination: &str, spiral: bool) {
         diff.iter().take(25).collect::<Vec<_>>()
     );
     assert!(actual_bytes == expected_bytes, "settings bytes differ");
-    assert_eq!(
-        fs::read_dir(ares_dir).unwrap().count(),
-        if destination == "-" { 3 } else { 4 }
-    );
+    let mut expected_files = vec!["exit", "stderr", "stdout"];
+    if destination != "-" {
+        expected_files.push(destination);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        expected_files.push("result.json");
+        assert_eq!(
+            result_json(&ares_dir),
+            result_json(&native_dir),
+            "result report"
+        );
+    }
+    expected_files.sort_unstable();
+    let mut actual_files: Vec<_> = fs::read_dir(&ares_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    actual_files.sort_unstable();
+    assert_eq!(actual_files, expected_files, "export artifacts");
+}
+
+#[cfg(target_os = "linux")]
+fn result_json(dir: &Path) -> String {
+    let mut report = fs::read_to_string(dir.join("result.json")).unwrap();
+    // OrcaSlicer.cpp:6293–6294,8126–8127: only elapsed wall-clock seconds may differ.
+    for field in ["\"prepare_time\": ", "\"export_time\": "] {
+        let start = report.find(field).unwrap() + field.len();
+        let digits = report[start..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        assert!(digits > 0, "missing elapsed seconds for {field}");
+        report.replace_range(start..start + digits, "0");
+    }
+    report
 }
 
 fn enable_spiral_vase(input: &Path, output: &Path) {
