@@ -21,11 +21,13 @@ pub(super) fn plan(
     copy_filter: Option<usize>,
 ) -> InstanceTour {
     let print = &traversal.resolved.views.full.process.print;
+    // GCode.cpp:7268–7293 selects whole-instance visits by print order,
+    // not by how the tool changes are purged.
     if print.print_sequence == crate::ProcessPrintSequence::ByObject
         || copy_filter.is_some()
         || print.print_order == crate::ProcessPrintOrder::AsObjectList
     {
-        let instances = super::instances::order(instances, traversal);
+        instances = super::instances::order(instances, traversal);
         let visits = (0..instances.len())
             .map(|instance_idx| InstanceVisit {
                 instance_idx,

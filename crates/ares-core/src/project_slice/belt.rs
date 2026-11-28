@@ -14,7 +14,11 @@ use crate::{
 
 pub(super) const EPSILON: f64 = 1e-4;
 
+mod active_purge;
 pub(super) mod brim;
+pub(super) use active_purge::align_active_purge_plans;
+mod filament_admission;
+use filament_admission::admits_multiple_filaments;
 pub(super) mod floor_context;
 
 fn unsupported(feature: &str) -> SliceError {
@@ -72,14 +76,30 @@ pub(super) fn admit(
     {
         return Err(unsupported("materials"));
     }
+    let marked_count = objects
+        .clone()
+        .filter(|object| object.object.belt_purge_tower_object.0)
+        .count();
+    let active_purge = printer.enable_belt_purge_tower.0 && slots > 1 && marked_count == 1;
+    if active_purge
+        && (placements != 2
+            || objects.clone().count() != 2
+            || objects
+                .clone()
+                .filter(|object| !object.object.belt_purge_tower_object.0)
+                .count()
+                != 1)
+    {
+        return Err(unsupported("active_purge"));
+    }
     if slots > 1 {
-        if placements != 1 {
+        if !active_purge && placements != 1 {
             return Err(unsupported("multi_placement_materials"));
         }
         let object = objects
             .clone()
-            .next()
-            .expect("one placement has one object");
+            .find(|object| !active_purge || !object.object.belt_purge_tower_object.0)
+            .expect("multi-filament print has an ordinary object");
         let source = &project.objects()[object.source_object_index];
         if !admits_multiple_filaments(project, resolved, source, &object.object) {
             return Err(unsupported("materials"));
@@ -145,10 +165,11 @@ pub(super) fn admit(
         {
             return Err(unsupported("multi_placement_brim"));
         }
-        if printer.enable_belt_purge_tower.0
-            || objects
-                .clone()
-                .any(|object| object.object.belt_purge_tower_object.0)
+        if !active_purge
+            && (printer.enable_belt_purge_tower.0
+                || objects
+                    .clone()
+                    .any(|object| object.object.belt_purge_tower_object.0))
         {
             return Err(unsupported("instances: multi_placement_purge"));
         }
@@ -200,39 +221,6 @@ fn normal_grid_support(
             .mapping
             .is_empty()
         && !brim::enabled(settings, object)
-}
-
-fn admits_multiple_filaments(
-    project: &Project,
-    resolved: &BoundedResolvedProjectConfig,
-    source: &crate::ProjectObject,
-    object: &crate::ObjectOptions,
-) -> bool {
-    let settings = &resolved.views.full;
-    // BeltPurge.cpp:48–61, Print.cpp:3614–3615: activation precedes the tool-change scan.
-    if settings.printer.remaining.enable_belt_purge_tower.0 && object.belt_purge_tower_object.0 {
-        return false;
-    }
-    if settings.project.print.nozzle_diameter.0.len() != 1
-        || source.is_mm_painted(resolved.logical_filament_count)
-    {
-        return false;
-    }
-    let raw = &project.documents().project_settings_raw;
-    let any_value = |key: &str, matches: fn(&str) -> bool| {
-        raw.get(key).is_some_and(|values| {
-            (0..values.len()).any(|index| {
-                values
-                    .element(index)
-                    .and_then(|value| value.token())
-                    .is_some_and(|value| value.split([';', ',']).any(matches))
-            })
-        })
-    };
-    !any_value("filament_is_mixed", |flag| matches!(flag, "1" | "true"))
-        && !any_value("extruder_max_nozzle_count", |count| {
-            count.parse::<i32>().is_ok_and(|count| count > 1)
-        })
 }
 
 #[derive(Clone, Copy)]
