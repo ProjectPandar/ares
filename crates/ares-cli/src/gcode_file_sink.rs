@@ -23,13 +23,6 @@ enum SinkState {
     Failed,
 }
 
-/// Streams finalized G-code chunks into a 64 KiB `BufWriter<File>`.
-///
-/// The destination file is opened lazily on the first non-empty chunk, so
-/// validation, slicing, conflict, template, or printable-area errors never
-/// create or overwrite the target path. Regular-file destinations stage to a
-/// sibling `.tmp` file (`GCode.cpp:2911-2965`) and atomically rename on
-/// [`Self::commit`]; dropping without committing removes the staged file.
 #[derive(Clone, Copy)]
 enum ParentDir {
     Keep,
@@ -37,6 +30,13 @@ enum ParentDir {
     CreateAll,
 }
 
+/// Streams finalized G-code chunks into a 64 KiB `BufWriter<File>`.
+///
+/// The destination file is opened lazily on the first non-empty chunk, so
+/// validation, slicing, conflict, template, or printable-area errors never
+/// create or overwrite the target path. Regular-file destinations stage to a
+/// sibling `.tmp` file (`GCode.cpp:2911-2965`) and atomically rename on
+/// [`Self::commit`]; dropping without committing removes the staged file.
 pub(crate) struct AtomicFileSink {
     target: PathBuf,
     parent_dir: ParentDir,
