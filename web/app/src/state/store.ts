@@ -131,6 +131,8 @@ export interface AppState {
   selectedInstance: number | null;
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
+  processDraft: ConfigOverrides;
+  confirmProcessDiscard: ((discard: boolean) => void) | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -145,6 +147,8 @@ export interface AppState {
   /** Imported user preset files (MainFrame::load_config_file). */
   presetImports: readonly ParsedPresetBundle[];
   presetSelection: PresetSelection | null;
+  /** A printer choice is being resolved or awaiting confirmation. */
+  printerSelectionPending: boolean;
   /** Compatible processes and filaments of `presetSelection`. */
   compatible: CompatibleState | null;
   /** The printer panel of the selected or project printer. */
@@ -201,6 +205,8 @@ export const useApp = create<AppState>(() => ({
   selectedInstance: null,
   filamentSelection: [],
   overrides: {},
+  processDraft: {},
+  confirmProcessDiscard: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),
@@ -209,6 +215,7 @@ export const useApp = create<AppState>(() => ({
   printerModels: [],
   presetImports: [],
   presetSelection: null,
+  printerSelectionPending: false,
   compatible: null,
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,

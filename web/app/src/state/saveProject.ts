@@ -37,13 +37,13 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
-  const { file, scene, overrides, plater, presetSelection } = state;
+  const { file, scene, overrides, processDraft, plater, presetSelection } = state;
   if (file !== selectedFile || saveProjectBlocker(state)) return;
   const stillOpen = () =>
     useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
   let bytes: Uint8Array<ArrayBuffer>;
   if (presetSelection) {
-    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, overrides);
+    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
     if (!stillOpen()) return;
     bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request);
   } else {

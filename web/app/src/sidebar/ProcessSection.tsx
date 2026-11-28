@@ -1,11 +1,11 @@
 import type { ProjectSettings } from "@ares-slicer/wasm";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetSliceBlocker, selectProcess } from "../state/presets";
-import { type CompatibleState, type PresetSelection, useApp } from "../state/store";
+import { type CompatibleState, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { ModeSwitch } from "./ModeSwitch";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
-import { ProcessSettings, usePresetValues } from "./ProcessSettings";
+import { ProcessSettings, SelectedProcessSettings } from "./ProcessSettings";
 import { project, Section } from "./Section";
 import { firstString } from "./options";
 
@@ -21,12 +21,6 @@ function compatibleGroups(
     { title: "User presets", presets: all.filter((name) => user.has(name)).map((name) => ({ name })) },
     { title: "System presets", presets: all.filter((name) => !user.has(name)).map((name) => ({ name })) },
   ];
-}
-
-/** Process tab of the selected presets, editable like the project's (Tab::update after a preset select). */
-function PresetProcessSettings({ selection }: { selection: PresetSelection }) {
-  const { values, error } = usePresetValues(selection);
-  return <ProcessSettings values={values} empty={error ?? "Settings appear once the presets are selected"} />;
 }
 
 export function ProcessSection({ settings }: { settings: ProjectSettings | null }) {
@@ -54,7 +48,11 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
               {presetSliceBlocker(selection, scene)}.
             </div>
           )}
-          <PresetProcessSettings selection={selection} />
+          {selection.process ? (
+            <SelectedProcessSettings key={selection.process} name={selection.process} />
+          ) : (
+            <ProcessSettings values={null} empty="Select a process preset to edit its settings" />
+          )}
         </>
       ) : (
         <>

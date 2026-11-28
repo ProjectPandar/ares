@@ -286,6 +286,8 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   // An STL loaded on the empty plate is centered on the bed and dropped to it
   // (Plater.cpp:7056-7058, 7111-7112, 7149-7160): the presets stay selected.
   await page.getByRole("link", { name: "Prepare" }).click();
+  // Opening a bare STL retains the Process draft. Slice the STL with the unedited preset.
+  await page.getByRole("button", { name: "Reset all", exact: true }).click();
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/cube10.stl`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   // The sidebar always has the first filament combo (Plater.cpp:2188-2191); without project filaments it
