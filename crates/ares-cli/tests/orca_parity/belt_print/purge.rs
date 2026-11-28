@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
+
 #[test]
 fn enabled_purge_without_marked_object_matches_native() {
     let project = super::project(
@@ -107,19 +109,45 @@ fn enabling_belt_purge_still_rejects_support_without_gcode() {
 }
 
 #[test]
+fn lone_marked_prism_without_tool_changes_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("lone belt purge prism requires Native OrcaSlicer");
+        return;
+    };
+    let input =
+        super::multi_filament::project(2, 1, true, &[], &[("enable_belt_purge_tower", json!("1"))]);
+    super::compare_project_with_native("lone-marked-prism", input.clone(), |native| {
+        assert_prints_without_purge(native);
+        assert!(!native.contains(";TYPE:Brim\n"));
+        assert!(native.lines().any(super::multi_filament::extrudes));
+        let tools = native
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix('T')?
+                    .split_ascii_whitespace()
+                    .next()?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(tools, [0]);
+        assert!(!native.lines().any(|line| line.starts_with("; swap ")));
+    });
+    NativeCase::slice_live(&runner, &input, "belt-lone-prism-")
+        .compare(ares_core::GenerationMetadata::default());
+}
+
+#[test]
 fn rejects_a_marked_multi_slot_purge_prism_without_gcode() {
-    // Native continues without a reference grid (BeltPurge.cpp:109–121,160–183).
-    // Ares defers a lone prism in the slice order of belt-active-purge.md.
-    for switches in [&[][..], super::multi_filament::SWITCHES] {
-        let input = super::multi_filament::project(
-            2,
-            1,
-            true,
-            switches,
-            &[("enable_belt_purge_tower", json!("1"))],
-        );
-        super::rejects_project(None, input);
-    }
+    // The event-bearing prism is not part of the no-tool-change slice.
+    let input = super::multi_filament::project(
+        2,
+        1,
+        true,
+        super::multi_filament::SWITCHES,
+        &[("enable_belt_purge_tower", json!("1"))],
+    );
+    super::rejects_project(None, input);
 }
 
 #[test]
