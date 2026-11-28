@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::export_3mf_sliced_rejection::rewrite_project;
+use super::super::export_3mf_sliced_rejection::{multiobject_project, rewrite_project};
 use super::saved_build_transforms::{MODEL, assert_build_item, prism_stl};
 use super::{STL, comparator, invoke, write_inputs};
 use crate::OrcaRunner;
@@ -12,6 +12,7 @@ const PROJECT: &str = "saved.3mf";
 const EXPORT: &str = "sliced.3mf";
 const SETTINGS: &str = "Metadata/model_settings.config";
 const TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 128 128 1";
+const SECOND_TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 176 128 1";
 const TWO_FILAMENTS: &str = "filament.json;filament.json";
 
 #[test]
@@ -26,32 +27,66 @@ fn saved_two_slots_keep_unused_slot_in_both_vectors() {
 
 #[test]
 fn saved_slot_projection_preserves_slot_one_control() {
-    compare_slot_projection(1);
+    compare_slot_projection(1, 1);
 }
 
 #[test]
 fn saved_slot_projection_reports_slot_two_usage_and_order() {
-    compare_slot_projection(2);
+    compare_slot_projection(2, 1);
 }
 
-fn compare_slot_projection(slot: u32) {
+#[test]
+fn saved_slot_projection_reports_slot_three_usage_and_order() {
+    compare_slot_projection(3, 1);
+}
+
+#[test]
+fn saved_slot_projection_reports_slot_two_for_two_objects() {
+    compare_slot_projection(2, 2);
+}
+
+fn compare_slot_projection(slot: u32, objects: usize) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
-    let source = saved_project(runner.bin(), &root.join("source/cwd"), TWO_FILAMENTS);
-    let project = rewrite_project(&source, |name, text| {
-        if name != SETTINGS {
-            return text.to_owned();
+    let filaments = if slot == 3 {
+        "filament.json;filament.json;filament.json"
+    } else {
+        TWO_FILAMENTS
+    };
+    let source = saved_project(runner.bin(), &root.join("source/cwd"), filaments);
+    let source = if objects == 2 {
+        multiobject_project(&source, false)
+    } else {
+        source
+    };
+    let project = rewrite_project(&source, |name, text| match name {
+        SETTINGS => {
+            let entry = "key=\"extruder\" value=\"1\"";
+            assert_eq!(text.matches(entry).count(), objects);
+            assert_eq!(text.matches("key=\"extruder\"").count(), objects);
+            text.replace(entry, &format!("key=\"extruder\" value=\"{slot}\""))
         }
-        let entry = "key=\"extruder\" value=\"1\"";
-        assert_eq!(text.matches(entry).count(), 1);
-        assert_eq!(text.matches("key=\"extruder\"").count(), 1);
-        text.replace(entry, &format!("key=\"extruder\" value=\"{slot}\""))
+        MODEL if objects == 2 => {
+            let second = text
+                .lines()
+                .find(|line| line.contains("<item ") && line.contains("objectid=\"3\""))
+                .unwrap();
+            assert!(second.contains(TRANSLATION));
+            text.replace(second, &second.replace(TRANSLATION, SECOND_TRANSLATION))
+        }
+        _ => text.to_owned(),
     });
 
-    let native = export(runner.bin(), &root.join("native/cwd"), &project, "Native");
-    let expected = slot_projection(&native, slot);
+    let native = export(
+        runner.bin(),
+        &root.join("native/cwd"),
+        &project,
+        "Native",
+        objects,
+    );
+    let expected = slot_projection(&native, slot, objects);
     assert_eq!(expected.first_extruder, slot - 1);
     assert_eq!(expected.filament_list, (slot - 1).to_string());
     assert_eq!(expected.sequence, [slot]);
@@ -66,9 +101,10 @@ fn compare_slot_projection(slot: u32) {
         &root.join("ares/cwd"),
         &project,
         "Ares",
+        objects,
     );
     assert_eq!(
-        slot_projection(&ares, slot),
+        slot_projection(&ares, slot, objects),
         expected,
         "admitted Ares saved slot archive projection"
     );
@@ -81,7 +117,13 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
     };
     let root = runner.work_dir();
     let project = saved_project(runner.bin(), &root.join("source/cwd"), filaments);
-    let native = export(runner.bin(), &root.join("native/cwd"), &project, "Native");
+    let native = export(
+        runner.bin(),
+        &root.join("native/cwd"),
+        &project,
+        "Native",
+        1,
+    );
     let native_metadata = String::from_utf8_lossy(member(&native, SETTINGS));
     assert_eq!(
         native_metadata
@@ -101,6 +143,7 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
         &root.join("ares/cwd"),
         &project,
         "Ares",
+        1,
     );
     assert_eq!(
         plate_vectors(&ares),
@@ -150,7 +193,13 @@ fn saved_project(native: &Path, cwd: &Path, filaments: &str) -> Vec<u8> {
     )
 }
 
-fn export(bin: &Path, cwd: &Path, project: &[u8], engine: &str) -> Vec<comparator::Member> {
+fn export(
+    bin: &Path,
+    cwd: &Path,
+    project: &[u8],
+    engine: &str,
+    objects: usize,
+) -> Vec<comparator::Member> {
     fs::create_dir_all(cwd).unwrap();
     fs::write(cwd.join(PROJECT), project).unwrap();
     let argv = ["--slice", "1", "--export-3mf", EXPORT, PROJECT];
@@ -160,7 +209,21 @@ fn export(bin: &Path, cwd: &Path, project: &[u8], engine: &str) -> Vec<comparato
         "{engine} export in {cwd:?}"
     );
     let members = comparator::read_members(&cwd.join(EXPORT));
-    assert_build_item(member(&members, MODEL), TRANSLATION);
+    let model = member(&members, MODEL);
+    if objects == 1 {
+        assert_build_item(model, TRANSLATION);
+    } else {
+        let model = std::str::from_utf8(model).unwrap();
+        let items = model
+            .lines()
+            .filter(|line| line.contains("<item "))
+            .collect::<Vec<_>>();
+        assert_eq!(items.len(), objects);
+        for transform in [TRANSLATION, SECOND_TRANSLATION] {
+            let attr = format!("transform=\"{transform}\"");
+            assert!(items.iter().any(|item| item.contains(&attr)));
+        }
+    }
     members
 }
 
@@ -222,20 +285,20 @@ struct SlotProjection {
     sequence: Vec<u32>,
 }
 
-fn slot_projection(members: &[comparator::Member], slot: u32) -> SlotProjection {
+fn slot_projection(members: &[comparator::Member], slot: u32, objects: usize) -> SlotProjection {
     let metadata = String::from_utf8_lossy(member(members, SETTINGS));
     assert_eq!(
         metadata
             .matches(&format!("key=\"extruder\" value=\"{slot}\""))
             .count(),
-        1
+        objects
     );
-    assert_eq!(metadata.matches("key=\"extruder\"").count(), 1);
+    assert_eq!(metadata.matches("key=\"extruder\"").count(), objects);
     let info: SliceInfo =
         quick_xml::de::from_reader(member(members, "Metadata/slice_info.config")).unwrap();
     let [used]: [Filament; 1] = info.plate.filament.try_into().unwrap();
     assert_eq!(used.id, 1);
-    if slot == 2 {
+    if slot != 1 {
         let weight = info
             .plate
             .metadata
