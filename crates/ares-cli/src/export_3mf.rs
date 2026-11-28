@@ -86,6 +86,7 @@ pub(super) async fn run_direct(args: &DirectSliceArgs, output: &Path) -> Result<
         settings: &settings,
         filaments: &filaments,
     };
+    let mut upward_report = Vec::new();
     let archive = if stl {
         export_stl(
             models,
@@ -96,26 +97,59 @@ pub(super) async fn run_direct(args: &DirectSliceArgs, output: &Path) -> Result<
     } else {
         let (input, filename) = &models[0];
         if sliced {
-            ares_core::export_saved_sliced_3mf_for_cli(
-                input,
-                filename,
-                args.min_save,
-                args.allow_newer_file,
-                SlicerContext::new(0),
-            )
+            let admitted = ares_core::CliSavedSlicedProject::admit(input, args.allow_newer_file)
+                .and_then(|mut project| Ok((project.take_upward_source()?, project)));
+            match admitted {
+                Ok((source, project)) => {
+                    let resources = crate::installed_resources::resolve(None)?;
+                    let original =
+                        crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
+                    let catalog = crate::project_presets::retained_printer_catalog(
+                        &resources,
+                        source.as_ref(),
+                        false,
+                    )?;
+                    project.export(
+                        filename,
+                        args.min_save,
+                        (
+                            catalog.as_ref(),
+                            ares_core::CliUpwardMachine {
+                                source,
+                                input: ares_core::UpwardMachineInput::FetchOriginal(
+                                    original.as_deref(),
+                                ),
+                                report: &mut upward_report,
+                            },
+                        ),
+                        SlicerContext::new(0),
+                    )
+                }
+                Err(error) => Err(error),
+            }
         } else {
             ares_core::export_3mf(input, filename, presets)
         }
     }
-    .map_err(|err| match err {
-        ares_core::SliceError::ProcessNotCompatible
-        | ares_core::SliceError::FileVersionNotSupported => crate::failure::slice_error_to_failure(
-            err,
-            &output,
-            #[cfg(target_os = "linux")]
-            0,
-        ),
-        other => failed(other.to_string()),
+    .map_err(|err| {
+        use ares_core::SliceError;
+        let slice_failure = |error| {
+            crate::failure::slice_error_to_failure(
+                error,
+                &output,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        };
+        match err {
+            SliceError::InvalidValuesInProject(_) if sliced && !stl => {
+                slice_failure(err).with_upward_report(upward_report)
+            }
+            SliceError::ProcessNotCompatible | SliceError::FileVersionNotSupported => {
+                slice_failure(err)
+            }
+            other => failed(other.to_string()),
+        }
     })?;
     fs::write(&output, archive).map_err(|err| failed(err.to_string()))
 }
