@@ -207,6 +207,11 @@ pub(super) async fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         }
     };
     let outcome = outcome.map_err(|error| {
+        if matches!(&error, SliceError::CustomGCode { .. }) {
+            args.diagnostics.error(format_args!(
+                "found slicing or export error for partplate {plate}"
+            ));
+        }
         if let Some(failure) = crate::failure::slicing::path_conflict(
             &error,
             &mut args.diagnostics,
