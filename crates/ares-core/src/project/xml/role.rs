@@ -17,6 +17,13 @@ pub(crate) enum XmlRole {
 }
 
 impl XmlRole {
+    pub(super) fn uses_expat_buffer(self) -> bool {
+        matches!(
+            self,
+            Self::Relationships | Self::ModelSettings | Self::SliceInfo
+        )
+    }
+
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::ContentTypes => "content types",

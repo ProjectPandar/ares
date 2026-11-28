@@ -69,7 +69,10 @@ impl<'a> ProjectArchive<'a> {
             .ok_or_else(|| invalid_entry(path, "has an overflowing size"))?;
         let capacity = usize::try_from(declared_size)
             .map_err(|_| invalid_entry(path, "is too large for this platform"))?;
-        let mut bytes = Vec::with_capacity(capacity);
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(capacity).map_err(|error| {
+            invalid_entry(path, &format!("cannot allocate entry buffer: {error}"))
+        })?;
         file.take(limit).read_to_end(&mut bytes).map_err(|error| {
             invalid_entry(path, &format!("failed CRC-checked expansion: {error}"))
         })?;

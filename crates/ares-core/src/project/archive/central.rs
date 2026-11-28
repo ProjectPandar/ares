@@ -12,6 +12,7 @@ use super::{
 };
 
 const CENTRAL_HEADER: &[u8; 4] = b"PK\x01\x02";
+const CENTRAL_HEADER_SIZE: usize = 46;
 const EOCD: &[u8; 4] = b"PK\x05\x06";
 const ZIP64_EOCD: &[u8; 4] = b"PK\x06\x06";
 const ZIP64_LOCATOR: &[u8; 4] = b"PK\x06\x07";
@@ -36,8 +37,19 @@ pub(super) fn preflight(
         )));
     }
 
+    let directory_size = directory.end - directory.start;
+    if directory_size > limits.max_directory_size {
+        return Err(invalid_archive(
+            "central directory exceeds the ZIP reader size limit",
+        ));
+    }
+    if directory.count > directory_size / CENTRAL_HEADER_SIZE {
+        return Err(invalid_archive(
+            "central directory is too small for its entry count",
+        ));
+    }
+
     let mut cursor = directory.start;
-    let mut total_size = 0u64;
     let mut raw_names = BTreeSet::new();
     let mut paths = BTreeSet::new();
     let mut entries = Vec::with_capacity(directory.count);
@@ -55,7 +67,7 @@ pub(super) fn preflight(
             return Err(invalid_archive("multi-disk ZIP entries are unsupported"));
         }
         let offset32 = read_u32(input, cursor, 42)?;
-        let name_start = checked_offset(cursor, 46)?;
+        let name_start = checked_offset(cursor, CENTRAL_HEADER_SIZE)?;
         let extra_start = checked_offset(name_start, name_len)?;
         let comment_start = checked_offset(extra_start, extra_len)?;
         let end = checked_offset(comment_start, comment_len)?;
@@ -81,7 +93,12 @@ pub(super) fn preflight(
             zip64_values(size32, compressed32, offset32, extra_fields.zip64).map_err(|error| {
                 invalid_entry_metadata(&path, "central-directory ZIP64 field", error)
             })?;
-        validate_limits(&path, size, compressed_size, limits, &mut total_size)?;
+        if compressed_size == 0 && size != 0 {
+            return Err(invalid_entry(
+                &path,
+                "has zero compressed bytes for non-empty output",
+            ));
+        }
         if flags & 1 != 0 {
             return Err(invalid_entry(&path, "is encrypted"));
         }
@@ -287,36 +304,6 @@ fn validate_unicode_alias(
         return Err(invalid_archive(format!(
             "entry {index} has a conflicting Unicode path alias"
         )));
-    }
-    Ok(())
-}
-
-fn validate_limits(
-    path: &PackagePath,
-    size: u64,
-    compressed: u64,
-    limits: ArchiveLimits,
-    total: &mut u64,
-) -> Result<(), SliceError> {
-    if size > limits.max_entry_size {
-        return Err(invalid_entry(path, "exceeds the expanded entry-size limit"));
-    }
-    *total = total
-        .checked_add(size)
-        .ok_or_else(|| invalid_archive("expanded-size total overflows"))?;
-    if *total > limits.max_total_size {
-        return Err(invalid_entry(path, "exceeds the total expanded-size limit"));
-    }
-    if compressed == 0 && size != 0 {
-        return Err(invalid_entry(
-            path,
-            "has zero compressed bytes for non-empty output",
-        ));
-    }
-    if compressed != 0
-        && u128::from(size) > u128::from(compressed) * u128::from(limits.max_expansion_ratio)
-    {
-        return Err(invalid_entry(path, "exceeds the expansion-ratio limit"));
     }
     Ok(())
 }

@@ -16,29 +16,15 @@ mod role;
 
 pub(crate) use role::{JsonRole, XmlRole};
 
-const MAX_DOCUMENT_SIZE: usize = 64 * 1024 * 1024;
+const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
 const MAX_DEPTH: usize = 256;
 const MAX_ATTRIBUTES: usize = 1_024;
-const MAX_DECODED_TEXT: usize = 64 * 1024 * 1024;
-
-#[derive(Clone, Copy)]
-struct XmlLimits {
-    document_size: usize,
-    decoded_text: usize,
-}
-
-impl XmlLimits {
-    const PROJECT: Self = Self {
-        document_size: MAX_DOCUMENT_SIZE,
-        decoded_text: MAX_DECODED_TEXT,
-    };
-}
 
 pub(crate) fn deserialize_xml<T: DeserializeOwned>(
     input: &[u8],
     role: XmlRole,
 ) -> Result<T, SliceError> {
-    validate_xml(input, role, XmlLimits::PROJECT)?;
+    validate_xml(input, role)?;
     let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(input));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
@@ -47,12 +33,6 @@ pub(crate) fn deserialize_json<T: DeserializeOwned>(
     input: &[u8],
     role: JsonRole,
 ) -> Result<T, SliceError> {
-    if input.len() > MAX_DOCUMENT_SIZE {
-        return Err(SliceError::InvalidInput(format!(
-            "invalid project {} JSON: document exceeds {MAX_DOCUMENT_SIZE} bytes",
-            role.name()
-        )));
-    }
     serde_json::from_slice(input).map_err(|error| {
         SliceError::InvalidInput(format!("invalid project {} JSON: {error}", role.name()))
     })
@@ -67,17 +47,16 @@ pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     reader
 }
 
-fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), SliceError> {
-    if input.len() > limits.document_size {
+fn validate_xml(input: &[u8], role: XmlRole) -> Result<(), SliceError> {
+    if role.uses_expat_buffer() && input.len() > EXPAT_BUFFER_LIMIT {
         return Err(invalid_xml(
             role,
-            format_args!("document exceeds {} bytes", limits.document_size),
+            format_args!("document exceeds {EXPAT_BUFFER_LIMIT} bytes"),
         ));
     }
 
     let mut reader = configured_reader(input);
     let mut depth = 0usize;
-    let mut decoded_text = DecodedText::new(limits.decoded_text);
     let mut root_seen = false;
     let mut root_closed = false;
     let mut declaration_seen = false;
@@ -94,7 +73,7 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
                 } else {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                validate_attributes(role, &reader, &element, version, &mut decoded_text)?;
+                validate_attributes(role, &reader, &element, version)?;
                 depth = depth
                     .checked_add(1)
                     .ok_or_else(|| invalid_xml(role, "element depth overflows"))?;
@@ -112,7 +91,7 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
                 } else {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                validate_attributes(role, &reader, &element, version, &mut decoded_text)?;
+                validate_attributes(role, &reader, &element, version)?;
             }
             Event::End(_) => {
                 depth = depth
@@ -125,32 +104,20 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
             Event::Text(text) => {
                 let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
                 validate_literal_characters(role, &literal, version)?;
-                let text = text
-                    .xml_content(version)
-                    .map_err(|error| invalid_xml(role, error))?;
-                decoded_text.add(role, text.len())?;
             }
             Event::CData(text) => {
                 let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
                 validate_literal_characters(role, &literal, version)?;
-                let text = text
-                    .xml_content(version)
-                    .map_err(|error| invalid_xml(role, error))?;
-                decoded_text.add(role, text.len())?;
             }
             Event::GeneralRef(reference) => {
-                let len = match reference
+                match reference
                     .resolve_char_ref()
                     .map_err(|error| invalid_xml(role, error))?
                 {
-                    Some(character) => {
-                        validate_referenced_character(role, character, version)?;
-                        character.len_utf8()
-                    }
-                    None if is_predefined_reference(&reference) => 1,
+                    Some(character) => validate_referenced_character(role, character, version)?,
+                    None if is_predefined_reference(&reference) => {}
                     None => return Err(invalid_xml(role, "general entity reference is forbidden")),
-                };
-                decoded_text.add(role, len)?;
+                }
             }
             Event::DocType(_) => {
                 return Err(invalid_xml(
@@ -201,7 +168,6 @@ fn validate_attributes(
     reader: &NsReader<&[u8]>,
     element: &BytesStart<'_>,
     version: XmlVersion,
-    decoded_text: &mut DecodedText,
 ) -> Result<(), SliceError> {
     let mut required_extensions = None;
     let mut namespace_bindings = Vec::new();
@@ -233,7 +199,6 @@ fn validate_attributes(
             .decoded_and_normalized_value(version, reader.decoder())
             .map_err(|error| invalid_xml(role, error))?;
         validate_legal_characters(role, &value, version)?;
-        decoded_text.add(role, value.len())?;
         if role == XmlRole::Model && attribute.key.as_ref() == b"requiredextensions" {
             required_extensions = Some(value.into_owned());
         } else if role == XmlRole::Model
@@ -246,31 +211,6 @@ fn validate_attributes(
         model::validate_required_extensions(required_extensions.as_deref(), &namespace_bindings)?;
     }
     Ok(())
-}
-
-struct DecodedText {
-    total: usize,
-    limit: usize,
-}
-
-impl DecodedText {
-    fn new(limit: usize) -> Self {
-        Self { total: 0, limit }
-    }
-
-    fn add(&mut self, role: XmlRole, len: usize) -> Result<(), SliceError> {
-        self.total = self
-            .total
-            .checked_add(len)
-            .ok_or_else(|| invalid_xml(role, "decoded text length overflows"))?;
-        if self.total > self.limit {
-            return Err(invalid_xml(
-                role,
-                format_args!("decoded text exceeds {} bytes", self.limit),
-            ));
-        }
-        Ok(())
-    }
 }
 
 fn is_predefined_reference(reference: &[u8]) -> bool {
