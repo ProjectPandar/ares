@@ -17,17 +17,19 @@ pub(super) fn run(
     let project = fs::read(input)?;
     let opened = CliPresetProject::open(&project, true).map_err(io::Error::other)?;
     let substitutions = opened.substitutions().to_vec();
-    if destination != Path::new("-")
-        && let Some(settings) = args.load_settings.as_deref()
-    {
-        let settings = split_native_list(settings);
+    if destination != Path::new("-") {
+        let settings = args.load_settings.as_deref().map(split_native_list);
         let filaments = args.load_filaments.as_deref().map(split_native_list);
-        if settings.len() == 2
-            && settings.iter().all(|label| !label.is_empty())
-            && filaments.as_ref().is_none_or(|labels| {
-                labels.len() == 2 && labels.iter().all(|label| !label.is_empty())
-            })
-        {
+        let is_pair =
+            |labels: &[&str]| labels.len() == 2 && labels.iter().all(|label| !label.is_empty());
+        let explicit = match (settings.as_deref(), filaments.as_deref()) {
+            (Some(settings), filaments) => is_pair(settings) && filaments.is_none_or(is_pair),
+            (None, Some(filaments)) => {
+                is_pair(filaments) && opened.bbl_embedded_filament_count() == Some(filaments.len())
+            }
+            (None, None) => false,
+        };
+        if explicit {
             let context = args
                 .project_actions
                 .context(ares_core::SlicerContext::new(0));
@@ -37,7 +39,10 @@ pub(super) fn run(
             if opened.is_bbl_family_3mf() {
                 let json = export_explicit(
                     opened,
-                    (&settings, filaments.as_deref().unwrap_or_default()),
+                    (
+                        settings.as_deref().unwrap_or_default(),
+                        filaments.as_deref().unwrap_or_default(),
+                    ),
                     args,
                 )?;
                 return report_and_write(input, &substitutions, destination, &json);

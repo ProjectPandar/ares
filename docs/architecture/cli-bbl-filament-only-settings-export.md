@@ -35,7 +35,8 @@ in `crates/ares-core/src/profiles/entry/cli_presets.rs` and the saved-project
 compositor in `crates/ares-core/src/profiles/load_settings.rs`. With no machine
 or process files, use the embedded configuration for those selections.
 Do not substitute installed retained filament presets for the explicit slots
-or introduce a separate composition path or public API.
+or introduce a separate composition API. Read the embedded slot count from
+`CliPresetProject` without decoding unrelated upward-machine metadata.
 
 Outside this slice: stdout settings export, non-BBL or STL input, sparse lists
 or other slot counts, slicing, 3MF archive export, and output directory creation.
