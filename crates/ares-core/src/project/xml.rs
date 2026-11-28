@@ -1,5 +1,5 @@
 use quick_xml::{
-    NsReader, XmlVersion,
+    NsReader, Writer, XmlVersion,
     events::{BytesStart, Event},
     name::ResolveResult,
 };
@@ -38,8 +38,8 @@ pub(crate) fn deserialize_xml<T: DeserializeOwned>(
     input: &[u8],
     role: XmlRole,
 ) -> Result<T, SliceError> {
-    validate_xml(input, role, XmlLimits::PROJECT)?;
-    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(input));
+    let input = validate_xml(input, role, XmlLimits::PROJECT)?;
+    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&input));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
 
@@ -67,7 +67,7 @@ pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     reader
 }
 
-fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), SliceError> {
+fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<Vec<u8>, SliceError> {
     if input.len() > limits.document_size {
         return Err(invalid_xml(
             role,
@@ -76,6 +76,7 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
     }
 
     let mut reader = configured_reader(input);
+    let mut writer = Writer::new(Vec::with_capacity(input.len()));
     let mut depth = 0usize;
     let mut decoded_text = DecodedText::new(limits.decoded_text);
     let mut root_seen = false;
@@ -87,7 +88,7 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
         let (namespace, event) = reader
             .read_resolved_event()
             .map_err(|error| invalid_xml(role, error))?;
-        match event {
+        match event.borrow() {
             Event::Start(element) => {
                 if depth == 0 {
                     begin_root(role, &namespace, &element, &mut root_seen, root_closed)?;
@@ -170,12 +171,20 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
             Event::Eof => break,
             Event::Comment(_) | Event::PI(_) => {}
         }
+        let view = match &event {
+            Event::Start(element) => Event::Start(attribute::literal_view(role, element)),
+            Event::Empty(element) => Event::Empty(attribute::literal_view(role, element)),
+            _ => event.borrow(),
+        };
+        writer
+            .write_event(view)
+            .expect("writing XML into a Vec cannot fail");
     }
 
     if !root_seen || !root_closed || depth != 0 {
         return Err(invalid_xml(role, "missing or unclosed root element"));
     }
-    Ok(())
+    Ok(writer.into_inner())
 }
 
 fn begin_root(
@@ -213,17 +222,13 @@ fn validate_attributes(
             ));
         }
         let attribute = attribute.map_err(|error| invalid_xml(role, error))?;
-        let (namespace, local_name) = reader.resolver().resolve_attribute(attribute.key);
-        if matches!(namespace, ResolveResult::Unknown(_)) {
-            return Err(invalid_xml(role, "attribute uses an unresolved namespace"));
+        let name = reader
+            .decoder()
+            .decode(attribute.key.as_ref())
+            .map_err(|error| invalid_xml(role, error))?;
+        if !attribute::is_xml_name(&name) {
+            return Err(invalid_xml(role, "invalid attribute name"));
         }
-        attribute::validate(
-            role,
-            element.local_name().as_ref(),
-            attribute.key.as_ref(),
-            local_name.as_ref(),
-            &namespace,
-        )?;
         let literal = reader
             .decoder()
             .decode(attribute.value.as_ref())
