@@ -77,7 +77,9 @@ at 4142–4152 requests only `name`. Unknown names are not XML import errors.
    serde `deny_unknown_fields` as a separate element policy. Every child of
    `<objects>` is visited as an object, irrespective of its element name. Its
    literal `id` selects the object; an absent or invalid/nonpositive integer
-   records `Found invalid object id` and continues. `_BBS_3MF_Base::add_error`
+   records `Found invalid object id` and continues before reading its ranges.
+   Missing consumed fields inside that skipped entry must not cause an import
+   error. `_BBS_3MF_Base::add_error`
    at 816 only appends to the error collection; `load_bbs_3mf` at 9578–9582 logs
    that collection and returns the importer's result without changing it.
    Actual Native exit, diagnostic and complete output determine the observable
