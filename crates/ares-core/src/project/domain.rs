@@ -137,6 +137,11 @@ impl Project {
         &self.settings
     }
 
+    /// Replacements recorded while loading the embedded 3MF settings, before preset composition or edits.
+    pub fn config_substitutions(&self) -> &[crate::ConfigSubstitution] {
+        &self.documents.config_substitutions
+    }
+
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }

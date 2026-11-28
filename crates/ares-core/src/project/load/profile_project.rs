@@ -10,7 +10,6 @@ pub(super) struct LoadedProjectData {
     pub preparation: crate::options::flush_matrix::PreparationContext,
     pub sparse_settings: ProjectSettingsRaw,
     pub embedded_raw: Option<ProjectSettingsRaw>,
-    pub substitutions: Vec<ConfigSubstitution>,
     pub upward_source: Result<Option<UpwardMachineSource>, String>,
 }
 
@@ -50,7 +49,6 @@ pub(crate) struct LoadedProfileProject {
     project: Project,
     sparse_settings: ProjectSettingsRaw,
     embedded_raw: Option<ProjectSettingsRaw>,
-    substitutions: Vec<ConfigSubstitution>,
     upward_source: Result<Option<UpwardMachineSource>, String>,
     preparation: crate::options::flush_matrix::PreparationContext,
 }
@@ -65,7 +63,7 @@ impl LoadedProfileProject {
     }
 
     pub(crate) fn substitutions(&self) -> &[ConfigSubstitution] {
-        &self.substitutions
+        self.project.config_substitutions()
     }
 
     pub(crate) fn embedded_raw(&self) -> Option<&ProjectSettingsRaw> {
@@ -132,7 +130,6 @@ impl LoadedProfileProject {
             project: data.project,
             sparse_settings: data.sparse_settings,
             embedded_raw: data.embedded_raw,
-            substitutions: data.substitutions,
             upward_source: data.upward_source,
             preparation: data.preparation,
         }

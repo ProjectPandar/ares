@@ -131,6 +131,8 @@ export interface Scene {
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */
   wipeTower?: [number[], number[]];
   settings: ProjectSettings | null;
+  /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
+  substitutedSettings?: string[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */

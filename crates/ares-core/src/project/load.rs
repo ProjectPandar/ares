@@ -282,6 +282,7 @@ fn load_project_from_archive(
         settings,
         ProjectDocuments {
             project_settings_raw,
+            config_substitutions: substitutions,
             model_settings,
             slice_info,
             filament_sequences,
@@ -299,7 +300,6 @@ fn load_project_from_archive(
         preparation,
         sparse_settings,
         embedded_raw,
-        substitutions,
         upward_source,
     })
 }

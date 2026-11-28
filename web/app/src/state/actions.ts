@@ -89,7 +89,10 @@ export async function importFile(file: File) {
       await plater.setInstalledVendors(catalog);
     }
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
-    const loadWarning = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
+    const loadWarning =
+      [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
+        .filter(Boolean)
+        .join("\n\n") || undefined;
     const typedSettings = scene.settings && (await decodeSettings(await configDefs, scene.settings));
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
@@ -154,6 +157,11 @@ export async function newProject() {
   });
   void plater?.free();
   if (selection) await updateCompatible();
+}
+
+function substitutionsWarning(keys: readonly string[] | undefined) {
+  if (!keys?.length) return undefined;
+  return `Some 3MF settings were replaced while opening this project:\n${keys.map((key) => `- ${key}`).join("\n")}`;
 }
 
 /** Plater.cpp:9474-9479: the warning text of a project's invalid values, if any. */

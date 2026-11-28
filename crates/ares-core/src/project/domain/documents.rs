@@ -29,6 +29,7 @@ pub(crate) struct ProjectDocuments {
     /// Raw `Metadata/project_settings.config` key/values, used to drive the
     /// config block key set (`GCode::append_full_config`).
     pub project_settings_raw: ProjectSettingsRaw,
+    pub config_substitutions: Vec<crate::ConfigSubstitution>,
     pub slice_info: SliceInfo,
     pub filament_sequences: FilamentSequences,
     pub plate_documents: Vec<PlateJson>,
@@ -56,6 +57,7 @@ impl ProjectDocuments {
         Self {
             model_settings: self.model_settings.clone(),
             project_settings_raw: self.project_settings_raw.clone(),
+            config_substitutions: self.config_substitutions.clone(),
             slice_info: self.slice_info.clone(),
             filament_sequences: self.filament_sequences.clone(),
             plate_documents: self.plate_documents.clone(),

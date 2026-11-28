@@ -308,6 +308,7 @@ fn model(objects: Vec<ProjectObject>, membership: Vec<Vec<u32>>, names: Vec<Stri
                 assemble: None,
             },
             project_settings_raw: Default::default(),
+            config_substitutions: Vec::new(),
             slice_info: SliceInfo {
                 header: SliceInfoHeader { items: Vec::new() },
             },
