@@ -32,6 +32,7 @@ export function TitleBar({
 }) {
   const { theme, file } = useApp();
   const presetInput = useRef<HTMLInputElement>(null);
+  const geometryInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
       <div className="titlebar-left">
@@ -39,7 +40,12 @@ export function TitleBar({
           <span className="brand-mark">A</span>
           Ares
         </span>
-        <FileMenu importInput={input} projectInput={projectInput} presetInput={presetInput} />
+        <FileMenu
+          importInput={input}
+          projectInput={projectInput}
+          presetInput={presetInput}
+          geometryInput={geometryInput}
+        />
         <CloudMenu onSignIn={onSignIn} />
         <input
           ref={input}
@@ -63,6 +69,18 @@ export function TitleBar({
           onChange={(event) => {
             const picked = event.target.files?.[0];
             if (picked) void importFile(picked);
+            event.target.value = "";
+          }}
+        />
+        <input
+          ref={geometryInput}
+          type="file"
+          accept=".3mf,.stl"
+          hidden
+          data-testid="geometry-import-input"
+          onChange={(event) => {
+            const picked = event.target.files?.[0];
+            if (picked) void importFile(picked, 4);
             event.target.value = "";
           }}
         />

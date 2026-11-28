@@ -40,10 +40,12 @@ export function FileMenu({
   importInput,
   projectInput,
   presetInput,
+  geometryInput,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   presetInput: RefObject<HTMLInputElement | null>;
+  geometryInput: RefObject<HTMLInputElement | null>;
 }) {
   const state = useApp();
   const { engine, file, loadingFile, slice } = state;
@@ -86,6 +88,10 @@ export function FileMenu({
           label: "Import 3MF/STL…",
           key: "I",
           run: ready && !loadingFile ? () => importInput.current!.click() : undefined,
+        },
+        {
+          label: "Import geometry…",
+          run: ready && !loadingFile ? () => geometryInput.current!.click() : undefined,
         },
         { label: "Import ZIP Archive…", reason: "ZIP archives cannot be imported yet." },
         { label: "Import Configs…", run: ready ? () => presetInput.current!.click() : undefined },

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -258,4 +259,64 @@ test("File import geometry requires sidebar presets in a blank session", async (
   );
   await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+});
+
+test("normal import opens a generated configless 3MF with selected presets", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  const profiles = [
+    {
+      type: "machine",
+      name: "current-machine",
+      from: "user",
+      instantiation: "true",
+      printer_model: "SyntheticCube",
+      printer_variant: "0.4",
+      nozzle_diameter: [0.4],
+      layer_change_gcode: "G92 E0",
+      printable_area: ["0x0", "256x0", "256x256", "0x256"],
+    },
+    {
+      type: "process",
+      name: "current-process",
+      from: "user",
+      instantiation: "true",
+      layer_height: "0.27",
+    },
+    {
+      type: "filament",
+      name: "current-filament",
+      from: "user",
+      instantiation: "true",
+      filament_type: ["PLA"],
+      filament_diameter: [1.75],
+    },
+  ].map((profile) => ({ ...profile, version: "2.5.0.0" }));
+  await page.getByTestId("preset-import-input").setInputFiles(
+    profiles.map((profile) => ({
+      name: `${profile.name}.json`,
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(profile)),
+    })),
+  );
+  const choose = async (combo: string, name: string) => {
+    await page.getByRole("button", { name: combo, exact: true }).click();
+    await page.getByRole("listbox", { name: combo, exact: true }).getByRole("option", { name, exact: true }).click();
+  };
+  await choose("Printer preset", "current-machine");
+  await choose("Process preset", "current-process");
+  await choose("Filament 1 preset", "current-filament");
+  const source = unzipSync(readFileSync(`${root}tests/parity/three-mf-geometry-import/other-absent.3mf`));
+  const modelOnly = Buffer.from(zipSync({ "3D/3dmodel.model": source["3D/3dmodel.model"] }));
+  await page.getByTestId("import-input").setInputFiles({
+    name: "runtime-configless.3mf",
+    mimeType: "model/3mf",
+    buffer: modelOnly,
+  });
+  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText("current-machine");
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("current-process");
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("current-filament");
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
 });
