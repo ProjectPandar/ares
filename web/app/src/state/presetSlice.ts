@@ -91,6 +91,21 @@ export async function sliceWithPresets(
 }
 
 /**
+ * Values of the selected presets as the preset slice composes them (`PresetBundle::full_config`),
+ * typed where decoded, for the process tab to show and edit.
+ */
+export async function presetValues(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<OptionMap> {
+  const { selection: profiles, options } = await profileRequest(scene, selection);
+  const catalog = await presetCatalog();
+  const { plater } = useApp.getState();
+  const settings =
+    plater && (file.kind === "stl-batch" || scene.format === "3mf")
+      ? await plater.profileSettings(catalog, profiles, options)
+      : await catalog.profileSettings(file.bytes, file.name, profiles, options);
+  return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
+}
+
+/**
  * The scene as the preset slice places it on the selected printer's bed: an STL centered like
  * one model loaded on an empty plate (Plater.cpp:7149-7160), with the composed config's bed.
  */

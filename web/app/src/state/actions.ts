@@ -97,8 +97,14 @@ export async function importFile(file: File, strategy = 30) {
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
+    // Plater.cpp:9451–9622 only loads the project presets when config was loaded.
+    const projectPresets = imported?.info.effective_strategy === "project";
     useApp.setState({
-      presetSelection: !projectPresets && selection ? { ...selection, filamentProject: undefined } : null,
+      presetSelection: geometry
+        ? selection
+        : !projectPresets && selection
+          ? { ...selection, filamentProject: undefined }
+          : null,
       ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
@@ -106,7 +112,6 @@ export async function importFile(file: File, strategy = 30) {
       currentPlate: 0,
       arrange,
       importMessage: imported ? importMessage(imported.info) : undefined,
-      ...(imported && !geometry ? { presetSelection: null, compatible: null } : {}),
       arrangeError: undefined,
       plateSlices: {},
       typedSettings,
@@ -122,8 +127,8 @@ export async function importFile(file: File, strategy = 30) {
     if (plater) await loadArrangeSettings(plater);
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) await selectPrinter(null);
-    else if (useApp.getState().presetSelection) await updateCompatible();
-    else await updatePrinterPanel();
+    else if (!geometry && selection) await updateCompatible();
+    else if (!selection) await updatePrinterPanel();
   } catch (error) {
     void pending?.free();
     const message = (error as Error).message;
