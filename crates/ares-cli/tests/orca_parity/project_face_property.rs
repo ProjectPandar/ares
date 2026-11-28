@@ -14,6 +14,9 @@ use crate::{
     },
 };
 
+#[path = "project_face_property/attributes.rs"]
+mod attributes;
+
 const CONTROL: &[u8] = include_bytes!(
     "../../../../tests/parity/machine-acceleration-cache-rounding/stock-control.3mf"
 );
