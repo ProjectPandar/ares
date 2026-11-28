@@ -65,19 +65,33 @@ at 4142–4152 requests only `name`. Unknown names are not XML import errors.
    attribute checks, attribute-count limits, legal-character and entity checks,
    decoded-text accounting, document size/depth limits, DTD restrictions, and
    element/root validation. Attribute namespace admission is the behavior being
-   removed; unrelated XML/package/required-extension policies are not relaxed.
+   removed; package and required-extension policies remain unchanged. The
+   layer-range traversal below replaces its unsupported child-element rejection.
    In particular, keep XML `Name` well-formedness before field selection:
    quick-xml's attribute tokenizer scans names up to whitespace or `=` without
    enforcing the XML name grammar. Removing the model allowlist must not admit
    names such as `1noise` or `future:?noise` which Expat rejects. Validate the
    complete XML `Name`, not namespace-aware QName parts: a Unicode name and
    `future:1noise` are valid with upstream's non-namespace-aware parser.
-   Keep layer-range wire `deny_unknown_fields` checks: the private view selects
-   only upstream-consumed literal attributes on each element (`object`/`id`,
-   `range`/`min_z` and `max_z`, `option`/`opt_key`). Unknown attributes and unused
-   namespace declarations are omitted after original XML validation; the role
-   admits only unnamespaced elements. This selection never rejects an attribute
-   and must not turn unrelated unknown child elements into accepted input.
+6. Port the layer-range traversal at `bbs_3mf.cpp:3067–3105`, rather than keeping
+   serde `deny_unknown_fields` as a separate element policy. Every child of
+   `<objects>` is visited as an object, irrespective of its element name. Its
+   literal `id` selects the object; an absent or invalid/nonpositive integer
+   records `Found invalid object id` and continues. `_BBS_3MF_Base::add_error`
+   at 816 only appends to the error collection; `load_bbs_3mf` at 9578–9582 logs
+   that collection and returns the importer's result without changing it.
+   Actual Native exit, diagnostic and complete output determine the observable
+   result of this recoverable input. Under an object, ignore children other
+   than `range`; under a range, ignore children other than `option`; inside an
+   option, consume its direct text and ignore child elements. Do not promote
+   descendants inside ignored subtrees into ranges/options. Preserve literal
+   `min_z`, `max_z` and `opt_key` selection and existing range association.
+7. Undefined general entities, illegal literal characters, duplicate raw
+   attributes and unescaped ampersands remain XML errors, backed by actual
+   Native load rejection before checking Ares. The 1,024-attribute per-element
+   limit is instead an Ares-only boundary for untrusted browser/API input: it
+   bounds validation work and allocation for attribute-dense XML. Its rejection
+   test does not claim Native parity.
 
 ## Failure modes and tests before production changes
 
@@ -108,9 +122,12 @@ The Native-first matrix, in both official and seeded modes, covers:
 
 For each acceptance target, preserve successful live Native load/slice commands
 and raw outputs before invoking the public Ares import/slice path. Establish
-Ares RED before implementation. GREEN requires the unchanged whole-output,
-generator-line-only comparator, public core and CLI import, and an unchanged
-control. Registered or skipped tests alone do not establish Native execution.
+that the valid input fails in Ares before the change. After the change, require
+the unchanged whole-output, generator-line-only comparator, public core and CLI
+import, and an unchanged control. Registered or skipped tests alone do not
+establish Native execution. Layer-range child variants cover all four nesting
+positions; successful Native imports must match complete output, while rejected
+imports must bind the captured Native failure.
 
 Replace the unsupported rejection in
 `ares-core/tests/painted_attribute_in_wrong_namespace_is_rejected.rs` and the
@@ -119,16 +136,12 @@ with Native-backed acceptance/ignore coverage; do not preserve those assertions
 as a second policy. Browser-specific automation is optional: public byte API,
 CLI, and a `wasm32-unknown-unknown` check cover the shared import boundary.
 
-## Deferred behavior and exit evidence
+## Deferred behavior
 
 New paint-seam/texture interpretation, geometry-only import, model element
 namespace policy, broader required-extension admission, numeric coercion, and
 legacy-reader vocabulary expansion are outside this slice. Neutral paint
 attributes establish acceptance without claiming new painting parity.
 
-Submit an RR with the spec-first commit, synthetic provenance, dual-mode RED
-and GREEN exits/artifacts, actual Native execution evidence, focused retained
-controls, `cargo +1.99.0 fmt`, workspace/all-targets Clippy, WASM check, and LOC
-and source-scope audit. Use CPUs 60–63 and nextest with four test threads.
-Only after this RR is submitted may the separate geometry-only import slice
-start; parse failures in that later slice must still be errors, as in Orca.
+Geometry-only import must preserve Orca's hard parse failures as errors; a
+failed XML parse does not authorize retrying the input as geometry.
