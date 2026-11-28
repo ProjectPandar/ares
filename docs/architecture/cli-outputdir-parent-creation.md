@@ -20,18 +20,21 @@ The behavior belongs in the CLI adapter because the output path is selected and 
 
 `crates/ares-cli/src/gcode_file_sink.rs:37-70` owns the file sink's destination state. Its existing directory-enabled constructor and `create_dir_all` calls at `:50-70` and `:90-108` are recursive and are used by the multi-plate adapter. The selected saved-project route currently uses `AtomicFileSink::new` at `direct_project.rs:173`, so the destination parent is never created.
 
-The implementation should add a CLI-local one-level parent creation step for this selected saved-project destination. It should use the standard filesystem operation that creates one directory and preserve the existing error path when an ancestor is absent or the parent is not creatable. The core slicing and sink interfaces remain free of filesystem policy changes.
+The implementation should add one direct `std::fs::create_dir` call in the CLI adapter for this selected saved-project destination. It must run only when the final parent is absent, must not recreate an existing directory, and must preserve the existing error path when an ancestor is absent or the parent is not creatable. Do not add a helper abstraction or change the core slicing and sink interfaces; they remain free of filesystem policy changes.
 
 ## Included behavior
 
 - A saved 3MF entered through the direct positional CLI form with a positive `--slice` selection.
 - An absent final `--outputdir` component is created before the selected plate writes `plate_<n>.gcode`.
 - An already existing output directory continues through the current path.
-- A missing grandparent remains an error, and no recursive directory tree is created.
+- A missing grandparent remains an error, and no recursive directory tree is created. The verification compares the Native and Ares exit codes as well as the absence of the output file and both directory levels. Native currently returns its directory-creation error while Ares returns its existing `ENOENT` mapping; that exit-code difference is recorded as a known deferred mismatch unless this slice explicitly aligns the mapping.
 - Existing result reporting, atomic G-code publication, statistics, and failure mapping continue through their current adapter paths.
+
+Verification order is strict: add the test-only failing-first cases in both lanes, implement the one-level creation, then run paired base/tip direct-project and outputdir suites with zero PASS-to-FAIL transitions.
 
 ## Deferred behavior
 
+- **Known divergence:** the multi-plate adapter's `create_dir_all` calls in `crates/ares-cli/src/gcode_file_sink.rs:50-70,90-108` are recursive, while Native's `GCode::do_export` creates only one level on every G-code export route. That separate gap is not fixed here.
 - STL input and its direct adapter route.
 - The `slice` subcommand's multi-plate and all-plate output handling.
 - 3MF export destinations, settings export, and other output files.
