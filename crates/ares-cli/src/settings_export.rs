@@ -108,7 +108,18 @@ fn export_explicit(
             },
             args.enable_timelapse,
         )
-        .map_err(|error| io::Error::other(error).into())
+        .map_err(|error| match error {
+            SliceError::ProcessNotCompatible if settings.is_empty() => {
+                let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+                slice_error_to_failure(
+                    error,
+                    &dir.join("plate_1.gcode"),
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
+            other => io::Error::other(other).into(),
+        })
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
