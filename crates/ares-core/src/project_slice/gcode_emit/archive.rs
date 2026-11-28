@@ -60,6 +60,20 @@ pub(super) fn facts(
             .unwrap_or_default()
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
+    // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
+    let saved_single_nozzle_filament_map = (matches!(source, ArchiveSource::Saved)
+        && traversal.project.documents().bbl_family_3mf
+        && settings.project.print.nozzle_diameter.0.len() == 1)
+        .then(|| {
+            settings
+                .project
+                .gcode
+                .filament_map
+                .0
+                .iter()
+                .map(|id| id.0)
+                .collect()
+        });
     let (project_settings, stl_model) = match source {
         ArchiveSource::Saved => (saved_settings(raw), None),
         ArchiveSource::DirectStl => (
@@ -77,6 +91,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        saved_single_nozzle_filament_map,
         project_settings,
         stl_model,
     })
@@ -91,6 +106,7 @@ pub(super) fn sliced_archive(facts: ArchivePlate) -> Result<crate::SlicedArchive
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
+        saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         project_settings: crate::project::export::write_project_settings_raw(
             &facts.project_settings,
             facts.stl_model.is_none(),

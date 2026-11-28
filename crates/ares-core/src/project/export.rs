@@ -31,6 +31,7 @@ use saved_assets::{PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW};
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
 const BAMBU_VERSION: &str = "02.08.01.55";
+const DEFAULT_SLICED_FILAMENT_MAP: &[i32] = &[1];
 
 pub(crate) fn write_project_settings_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
@@ -54,6 +55,7 @@ struct SlicedMembers {
     plate_json: Vec<u8>,
     gcode: Vec<u8>,
     slice_info: Vec<u8>,
+    filament_map: Vec<i32>,
     previews: Option<PlatePreviews>,
 }
 
@@ -161,7 +163,14 @@ pub fn export_arranged_sliced_3mf(
                 })
                 .collect(),
             plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1),
-            slice_info: xml::slice_info(archive, &source.processed, *plate).into_bytes(),
+            slice_info: xml::slice_info(
+                archive,
+                &source.processed,
+                *plate,
+                DEFAULT_SLICED_FILAMENT_MAP,
+            )
+            .into_bytes(),
+            filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
             gcode: source.processed.gcode.clone(),
             previews: None,
         })
@@ -266,7 +275,7 @@ fn write_package(
     entries.push((SETTINGS.to_owned(), settings));
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
         let slice_info = xml::slice_info_many(&sliced).into_bytes();
-        let filament_sequence = xml::filament_sequence(sliced.len());
+        let filament_sequence = xml::filament_sequence(&sliced);
         // bbs_3mf.cpp:6789-6822 writes all checksums before any G-code.
         for member in &sliced {
             entries.push((

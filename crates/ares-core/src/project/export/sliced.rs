@@ -4,7 +4,10 @@
 
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
-use super::{SavedModel, Sliced, SlicedMembers, deferred, geometry, invalid, write_package, xml};
+use super::{
+    DEFAULT_SLICED_FILAMENT_MAP, SavedModel, Sliced, SlicedMembers, deferred, geometry, invalid,
+    write_package, xml,
+};
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
     GenerationMetadata, PresetCatalogHandle, ProcessedGCode, Project, SliceError, SlicedPlate,
@@ -48,6 +51,7 @@ pub fn export_sliced_3mf(
         first_print_object_id,
         min_save,
         SavedArchiveExtras::default(),
+        false,
     )
 }
 
@@ -57,6 +61,7 @@ fn write_sliced_3mf_package(
     first_print_object_id: u32,
     min_save: bool,
     extras: SavedArchiveExtras,
+    full_saved_cli_slice: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let archive = processed
         .archive
@@ -75,6 +80,14 @@ fn write_sliced_3mf_package(
     if identify_ids.iter().any(Option::is_none) {
         return Err(mismatch());
     }
+    let filament_map = if full_saved_cli_slice {
+        archive
+            .saved_single_nozzle_filament_map
+            .as_deref()
+            .unwrap_or(DEFAULT_SLICED_FILAMENT_MAP)
+    } else {
+        DEFAULT_SLICED_FILAMENT_MAP
+    };
     let sliced = SlicedMembers {
         plate: 1,
         object_ids: archive
@@ -83,7 +96,8 @@ fn write_sliced_3mf_package(
             .map(|object| (object.model_index, object.identify_id))
             .collect(),
         plate_json: xml::plate_json(&archive, first_print_object_id),
-        slice_info: xml::slice_info(&archive, &processed, 1).into_bytes(),
+        slice_info: xml::slice_info(&archive, &processed, 1, filament_map).into_bytes(),
+        filament_map: filament_map.to_vec(),
         gcode: processed.gcode,
         previews: extras.previews,
     };
@@ -199,10 +213,11 @@ impl<'a> CliSavedSlicedProject<'a> {
         } = self;
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
+        let full_saved_cli_slice = upward.is_some() && !min_save;
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             loaded.project(),
-            (upward.is_some() && !min_save).then_some(filename),
+            full_saved_cli_slice.then_some(filename),
         );
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded)),
@@ -226,7 +241,14 @@ impl<'a> CliSavedSlicedProject<'a> {
             ));
         }
         let (model, extras) = saved_model?;
-        write_sliced_3mf_package(model, processed, first_id, min_save, extras)
+        write_sliced_3mf_package(
+            model,
+            processed,
+            first_id,
+            min_save,
+            extras,
+            full_saved_cli_slice,
+        )
     }
 }
 
