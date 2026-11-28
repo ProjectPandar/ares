@@ -14,6 +14,12 @@ Orca's direct project path builds `outfile` as `outfile_dir + "/plate_" + std::t
 
 `GCode::do_export` derives the parent from the target path and checks it in `src/libslic3r/GCode.cpp:2904-2908`. When the parent is absent, it calls `fs::create_directory(folder)`, which creates one level. The subsequent temporary output path and file open begin at `src/libslic3r/GCode.cpp:2911-2928`.
 
+## Multi-plate `--slice 0` route
+
+The `--slice 0` path enters `crates/ares-cli/src/slice_plates.rs` from `main.rs:128-131`. It creates one `PlateSink` per completed plate at `slice_plates.rs:201-206`; the current `AtomicFileSink::in_directory` constructor selects recursive `ParentDir::CreateAll` behavior. Native treats `plate_to_slice == 0` as all plates at `src/OrcaSlicer.cpp:7297-7299`, constructs each `outfile_dir + "/plate_<n>.gcode"` at `:7185-7190`, and calls `print_fff->export_gcode` at `:7192-7194`. That reaches `GCode::do_export`, whose parent handling is `src/libslic3r/GCode.cpp:2904-2908`: `fs::create_directory(folder)` creates one level and fails when the grandparent is absent.
+
+The existing Ares export-failure mapping can match Native's observed POSIX exit status: `CliFailure::slice_export_error` assigns return code `-100` at `crates/ares-cli/src/failure/report.rs:245-259`, and `FamilyFailure::flush_and_exit` exits with that code at `:327-335`, producing shell status 156. It cannot match Native's exact Boost stderr through the existing mapping: the Ares detail is the Rust `io::Error` display (`No such file or directory (os error 2)`), while Native emits `boost::filesystem::create_directory: No such file or directory [system:2]: "missing/inner"`. The exit-code parity is therefore expected; the exact stderr wording remains a documented deferred difference unless a later slice explicitly changes failure text mapping.
+
 ## Ares destination
 
 The behavior belongs in the CLI adapter because the output path is selected and opened there. The direct saved-project route is `crates/ares-cli/src/direct_project.rs:54-64`, which derives `plate_<n>.gcode` from `--outputdir`, and `crates/ares-cli/src/direct_project.rs:160-205`, which constructs `AtomicFileSink` for that destination.
@@ -34,8 +40,8 @@ Verification order is strict: add the test-only failing-first cases in both lane
 
 ## Deferred behavior
 
-- **Known divergence:** the multi-plate adapter's `create_dir_all` calls in `crates/ares-cli/src/gcode_file_sink.rs:50-70,90-108` are recursive, while Native's `GCode::do_export` creates only one level on every G-code export route. That separate gap is not fixed here.
+- **Known divergence:** the multi-plate adapter's `ParentDir::CreateAll` path is recursive while Native's `GCode::do_export` creates only one level. The follow-up slice covers `--slice 0`; exact Native Boost stderr wording remains deferred even though the existing `-100` mapping can match POSIX status 156.
 - STL input and its direct adapter route.
-- The `slice` subcommand's multi-plate and all-plate output handling.
+- Exact Native Boost filesystem-error wording for the multi-plate output failure.
 - 3MF export destinations, settings export, and other output files.
 - Changes to `ares-core` or the public G-code sink contract.
