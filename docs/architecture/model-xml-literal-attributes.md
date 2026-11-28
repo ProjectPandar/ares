@@ -66,6 +66,12 @@ at 4142–4152 requests only `name`. Unknown names are not XML import errors.
    decoded-text accounting, document size/depth limits, DTD restrictions, and
    element/root validation. Attribute namespace admission is the behavior being
    removed; unrelated XML/package/required-extension policies are not relaxed.
+   In particular, keep XML `Name` well-formedness before field selection:
+   quick-xml's attribute tokenizer scans names up to whitespace or `=` without
+   enforcing the XML name grammar. Removing the model allowlist must not admit
+   names such as `1noise` or `future:?noise` which Expat rejects. Validate the
+   complete XML `Name`, not namespace-aware QName parts: a Unicode name and
+   `future:1noise` are valid with upstream's non-namespace-aware parser.
 
 ## Failure modes and tests before production changes
 
