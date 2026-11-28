@@ -1,7 +1,3 @@
-use std::collections::BTreeMap;
-
-use quick_xml::{Reader, XmlVersion, events::Event};
-
 use super::super::super::{
     ArchiveLimits, PackagePath, ProjectArchive, Transform3d, model_settings::PartSettings,
     model_xml::ModelDocument,
@@ -12,7 +8,9 @@ use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
 
 fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
-    let mut reader = Reader::from_reader(model);
+    use quick_xml::events::Event;
+
+    let mut reader = quick_xml::Reader::from_reader(model);
     loop {
         let element = match reader
             .read_event()
@@ -35,44 +33,6 @@ fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
             }
         }
     }
-}
-
-fn restored_backup_ids(model: &[u8]) -> BTreeMap<u32, i32> {
-    const OBJECT_UUID_SUFFIX: &str = "-61cb-4c03-9d28-80fed5dfa1dc";
-    let mut ids = BTreeMap::new();
-    let mut reader = Reader::from_reader(model);
-    let mut version = XmlVersion::Implicit1_0;
-    // The model was already parsed. Read the qualified attributes in Native's
-    // order (`bbs_3mf.cpp:3812–3815,4401–4406`), not by local name alone.
-    while let Ok(event) = reader.read_event() {
-        match event {
-            Event::Decl(declaration) => version = declaration.xml_version().unwrap_or(version),
-            Event::Start(element) | Event::Empty(element)
-                if element.name().as_ref() == b"object" =>
-            {
-                let attribute = |key: &[u8]| {
-                    element
-                        .try_get_attribute(key)
-                        .ok()?
-                        .and_then(|attr| {
-                            attr.decoded_and_normalized_value(version, reader.decoder())
-                                .ok()
-                        })
-                        .filter(|value| !value.is_empty())
-                };
-                if let Some(id) = attribute(b"id").and_then(|value| value.parse().ok())
-                    && let Some(uuid) = attribute(b"p:UUID").or_else(|| attribute(b"p:uuid"))
-                    && let Some(prefix) = uuid.strip_suffix(OBJECT_UUID_SUFFIX)
-                    && let Ok(backup_id) = i32::from_str_radix(prefix, 16)
-                {
-                    ids.insert(id, backup_id);
-                }
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    ids
 }
 
 pub(crate) fn load_saved(input: &[u8]) -> Result<SavedModel, SliceError> {
@@ -138,12 +98,8 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
     let doc: ModelDocument = quick_xml::de::from_reader(model_bytes.as_slice())
         .map_err(|err| invalid(err.to_string()))?;
-    let backup_ids = if project.documents().bbl_family_3mf {
-        restored_backup_ids(&model_bytes)
-    } else {
-        BTreeMap::new()
-    };
-    let settings = &project.documents().model_settings.objects;
+    let documents = project.documents();
+    let settings = &documents.model_settings.objects;
     let objects = project
         .objects()
         .iter()
@@ -164,11 +120,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
             let offset = instance.transform().to_column_major();
             Ok(Object {
                 name: object.name().to_owned(),
-                backup_id: if object.source_model_path() == MODEL {
-                    backup_ids.get(&object.id()).copied()
-                } else {
-                    None
-                },
+                backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
                 instances: vec![Instance {
                     assemble: instance.assemble(),
                     ..Instance::at([offset[12], offset[13], offset[14]])

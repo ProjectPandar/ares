@@ -8,7 +8,7 @@
 
 ## Rust destination and scope
 
-In the saved sliced export path, associate the optional restored UUID-prefix ID with the loaded object's identity using the existing generator-family classification and root model resources. Carry it from `crates/ares-core/src/project/export/saved.rs` through the saved geometry into `export.rs::write_package`. Determine the next ID from restored IDs before assigning missing IDs in model order. Use the resolved ID for the existing `ObjectEntry` path and UUID writers in `export/xml.rs`. Leave ordinary object/part/build IDs, `model_settings.config` references, fresh STL behavior, archive admission rules, GUI backup files, unrelated slice metadata, and mesh-sharing behavior unchanged.
+Capture the qualified UUID attributes during the existing root model XML validation in `crates/ares-core/src/project/xml.rs` and associate the extracted backup ID with the loaded object identity. Use the existing generator-family classification in `project/export/saved.rs` before carrying the ID through saved geometry into `export.rs::write_package`. Both sliced and unsliced saved exports use the shared writer: `bbs_3mf.cpp:7352–7363` requests the ID independently of slice state. Determine the next ID from restored IDs before assigning missing IDs in model order. Use the resolved ID for the existing `ObjectEntry` path and UUID writers in `export/xml.rs`. Leave ordinary object/part/build IDs, `model_settings.config` references, fresh STL behavior, archive admission rules, GUI backup files, unrelated slice metadata, and mesh-sharing behavior unchanged.
 
 ## Verification
 

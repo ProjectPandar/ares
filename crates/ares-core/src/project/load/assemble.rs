@@ -201,13 +201,17 @@ fn project_domain_with_budget(
         .into_iter()
         .map(|identity| {
             let builder = builders.remove(&identity).unwrap();
-            ProjectObject::new(
+            let mut object = ProjectObject::new(
                 identity.0.as_str().to_owned(),
                 identity.1,
                 builder.metadata,
                 builder.volumes,
                 builder.instances,
-            )
+            );
+            if identity.0 == root.path {
+                object.backup_id = graph.root_backup_ids.get(&identity.1).copied();
+            }
+            object
         })
         .collect();
     Ok((models, objects))

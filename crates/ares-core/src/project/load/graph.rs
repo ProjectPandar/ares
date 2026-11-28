@@ -7,11 +7,12 @@ use super::super::{
     content_types::{ContentTypes, MODEL_CONTENT_TYPE, RELATIONSHIPS_CONTENT_TYPE},
     model_xml::{ModelDocument, ModelObject},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-    xml::{XmlRole, deserialize_xml},
+    xml::{XmlRole, deserialize_root_model, deserialize_xml},
 };
 
 pub(super) struct ModelGraph {
     pub models: Vec<LoadedModel>,
+    pub root_backup_ids: BTreeMap<u32, i32>,
     identities: BTreeMap<(PackagePath, u32), (usize, usize)>,
     import_paths: BTreeMap<String, PackagePath>,
 }
@@ -104,6 +105,7 @@ pub(super) fn load(
     let mut queue = VecDeque::from([root.clone()]);
     let mut loaded_paths = BTreeSet::new();
     let mut models = Vec::new();
+    let mut root_backup_ids = BTreeMap::new();
 
     while let Some(path) = queue.pop_front() {
         if !loaded_paths.insert(path.clone()) {
@@ -118,7 +120,7 @@ pub(super) fn load(
             None => archive.read(&path)?,
         };
         let document = if path == root {
-            deserialize_xml::<ModelDocument>(&bytes, XmlRole::Model)?
+            deserialize_root_model(&bytes, &mut root_backup_ids)?
         } else {
             deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
                 .into_resource_document()
@@ -175,6 +177,7 @@ pub(super) fn load(
     }
     let graph = ModelGraph {
         models,
+        root_backup_ids,
         identities,
         import_paths,
     };

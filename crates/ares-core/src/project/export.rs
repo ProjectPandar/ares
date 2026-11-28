@@ -202,8 +202,7 @@ fn write_package(
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let mut next_id = 1;
-    let restored_id =
-        |object: &geometry::Object| object.backup_id.filter(|_| sliced.is_some()).map(i64::from);
+    let restored_id = |object: &geometry::Object| object.backup_id.map(i64::from);
     let mut next_backup_id = objects
         .iter()
         .filter_map(restored_id)

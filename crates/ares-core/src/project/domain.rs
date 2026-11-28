@@ -166,6 +166,7 @@ impl ProjectModel {
 pub struct ProjectObject {
     source_model_path: String,
     id: u32,
+    pub(in crate::project) backup_id: Option<i32>,
     name: String,
     module: String,
     object_overrides: ObjectOptionOverrides,
@@ -189,6 +190,7 @@ impl ProjectObject {
         Self {
             source_model_path,
             id,
+            backup_id: None,
             name: metadata.0,
             module: metadata.1,
             object_overrides: metadata.2,

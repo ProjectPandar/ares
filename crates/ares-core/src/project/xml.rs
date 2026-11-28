@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use quick_xml::{
     NsReader, XmlVersion,
     events::{BytesStart, Event},
@@ -7,6 +9,7 @@ use serde::de::DeserializeOwned;
 
 use crate::SliceError;
 
+use super::model_xml::ModelDocument;
 use super::xml_characters::{is_legal_character, is_xml11_restricted};
 
 mod attribute;
@@ -38,7 +41,22 @@ pub(crate) fn deserialize_xml<T: DeserializeOwned>(
     input: &[u8],
     role: XmlRole,
 ) -> Result<T, SliceError> {
-    validate_xml(input, role, XmlLimits::PROJECT)?;
+    deserialize_with_backup_ids(input, role, None)
+}
+
+pub(super) fn deserialize_root_model(
+    input: &[u8],
+    backup_ids: &mut BTreeMap<u32, i32>,
+) -> Result<ModelDocument, SliceError> {
+    deserialize_with_backup_ids(input, XmlRole::Model, Some(backup_ids))
+}
+
+fn deserialize_with_backup_ids<T: DeserializeOwned>(
+    input: &[u8],
+    role: XmlRole,
+    backup_ids: Option<&mut BTreeMap<u32, i32>>,
+) -> Result<T, SliceError> {
+    validate_xml(input, role, XmlLimits::PROJECT, backup_ids)?;
     let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(input));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
@@ -67,7 +85,12 @@ pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     reader
 }
 
-fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), SliceError> {
+fn validate_xml(
+    input: &[u8],
+    role: XmlRole,
+    limits: XmlLimits,
+    mut backup_ids: Option<&mut BTreeMap<u32, i32>>,
+) -> Result<(), SliceError> {
     if input.len() > limits.document_size {
         return Err(invalid_xml(
             role,
@@ -82,6 +105,10 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
     let mut root_closed = false;
     let mut declaration_seen = false;
     let mut version = XmlVersion::Implicit1_0;
+    let mut in_resources = false;
+    let capture_backup_id = |in_resources, depth, element: &BytesStart<'_>| {
+        in_resources && depth == 2 && element.name().as_ref() == b"object"
+    };
 
     loop {
         let (namespace, event) = reader
@@ -94,7 +121,13 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
                 } else {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                validate_attributes(role, &reader, &element, version, &mut decoded_text)?;
+                let ids = backup_ids
+                    .as_deref_mut()
+                    .filter(|_| capture_backup_id(in_resources, depth, &element));
+                validate_attributes(role, &reader, &element, version, &mut decoded_text, ids)?;
+                if depth == 1 {
+                    in_resources = element.name().as_ref() == b"resources";
+                }
                 depth = depth
                     .checked_add(1)
                     .ok_or_else(|| invalid_xml(role, "element depth overflows"))?;
@@ -112,7 +145,10 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
                 } else {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                validate_attributes(role, &reader, &element, version, &mut decoded_text)?;
+                let ids = backup_ids
+                    .as_deref_mut()
+                    .filter(|_| capture_backup_id(in_resources, depth, &element));
+                validate_attributes(role, &reader, &element, version, &mut decoded_text, ids)?;
             }
             Event::End(_) => {
                 depth = depth
@@ -120,6 +156,8 @@ fn validate_xml(input: &[u8], role: XmlRole, limits: XmlLimits) -> Result<(), Sl
                     .ok_or_else(|| invalid_xml(role, "unmatched closing element"))?;
                 if depth == 0 {
                     root_closed = true;
+                } else if depth == 1 {
+                    in_resources = false;
                 }
             }
             Event::Text(text) => {
@@ -202,9 +240,11 @@ fn validate_attributes(
     element: &BytesStart<'_>,
     version: XmlVersion,
     decoded_text: &mut DecodedText,
+    backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<(), SliceError> {
     let mut required_extensions = None;
     let mut namespace_bindings = Vec::new();
+    let mut object_backup = backup_ids.is_some().then(model::ObjectBackup::default);
     for (index, attribute) in element.attributes().enumerate() {
         if index >= MAX_ATTRIBUTES {
             return Err(invalid_xml(
@@ -234,6 +274,9 @@ fn validate_attributes(
             .map_err(|error| invalid_xml(role, error))?;
         validate_legal_characters(role, &value, version)?;
         decoded_text.add(role, value.len())?;
+        if let Some(object_backup) = &mut object_backup {
+            object_backup.attribute(attribute.key.as_ref(), &value);
+        }
         if role == XmlRole::Model && attribute.key.as_ref() == b"requiredextensions" {
             required_extensions = Some(value.into_owned());
         } else if role == XmlRole::Model
@@ -244,6 +287,11 @@ fn validate_attributes(
     }
     if role == XmlRole::Model && element.local_name().as_ref() == b"model" {
         model::validate_required_extensions(required_extensions.as_deref(), &namespace_bindings)?;
+    }
+    if let Some(ids) = backup_ids
+        && let Some((id, backup_id)) = object_backup.and_then(model::ObjectBackup::finish)
+    {
+        ids.insert(id, backup_id);
     }
     Ok(())
 }
