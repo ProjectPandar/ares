@@ -199,9 +199,9 @@ pub(super) fn run(
     let make_sink = |plate, _report: &ares_core::SlicedPlate| {
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
-                crate::gcode_file_sink::AtomicFileSink::in_directory(
+                crate::gcode_file_sink::AtomicFileSink::new_with_parent(
                     directory.join(format!("plate_{plate}.gcode")),
-                    Rc::clone(&sink_error),
+                    Some(Rc::clone(&sink_error)),
                 ),
             ),
             None => crate::gcode_file_sink::PlateSink::Discard,
