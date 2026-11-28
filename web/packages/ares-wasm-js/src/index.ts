@@ -1,7 +1,7 @@
 import type { PrintConfigDef } from "./configDef.js";
 import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
-import type { RequestBody } from "./protocol.js";
+import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { MovesSlider, MovesView, SliceResult, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
@@ -17,6 +17,7 @@ import type {
   Scene,
   StlFile,
   StlImportOptions,
+  ThreeMfImportInfo,
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 
@@ -169,6 +170,19 @@ export class AresSlicer {
     const catalogId = this.#nextCatalogId++;
     await this.#client.send({ kind: "catalogCreate", catalogId });
     return new PresetCatalog((body) => this.#client.send(body), catalogId);
+  }
+
+  /** Imports archive bytes with Native LoadStrategy bits; null current selection uses project presets. */
+  async importThreeMf(
+    input: Uint8Array, filename: string, strategy: number, catalogJson: string,
+    selection: ProfileSelection | null, options: ProfileSliceOptions = { seed: 0 },
+  ): Promise<{ session: PlaterSession; info: ThreeMfImportInfo }> {
+    await this.#ready;
+    const sessionId = this.#nextSessionId++;
+    const info = await this.#call({ kind: "importThreeMf", sessionId, input: input.slice(), filename, strategy,
+      catalog: catalogJson, selection: JSON.stringify(selection ?? { from_project: true }), options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+    }) as ThreeMfImportInfo;
+    return { session: new PlaterSession((body) => this.#call(body), sessionId), info };
   }
 
   /**

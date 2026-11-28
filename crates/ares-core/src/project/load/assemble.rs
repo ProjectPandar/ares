@@ -13,6 +13,8 @@ use crate::project::{
 };
 
 mod component_graph;
+mod prusa;
+pub(super) use prusa::prusa_domain;
 mod volumes;
 use component_graph::{validate_bare_metadata_identity, validate_component_cycles};
 use volumes::collect_volumes;

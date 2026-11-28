@@ -61,10 +61,11 @@ pub use options::{
     ConfigOverrides, CsvTable, DefaultBedType, DifferentExtrudersSupport, ExtruderIndexIdMapLookup,
     ExtruderType, ExtruderTypes, ExtruderVariantLists, FilamentGCodeSourceOptions, FilamentOptions,
     FilamentPrintSourceOptions, FilamentRegionSourceOptions, FilamentRetractOverrideOptions,
-    FilamentTypeDisplay, FlatMatrix, FloatOrPercent, GCodeFlavor, GCodeOptions, ImexToolLayout,
-    InputShaperType, MachineEnvelopeOptions, Millimeters, MultiToMulti2Update, MultiToMultiUpdate,
-    NozzleType, NozzleVolumeType, NozzleVolumeTypes, Nullable, NullableFloats, NullableInts,
-    NullableNozzleTypes, NullablePrinterTechnologies, ObjectOptions, OrcaBool, OrcaBools,
+    FilamentTypeDisplay, FlatMatrix, FloatOrPercent, GCodeFlavor, GCodeOptions, HardwareOptions,
+    ImexToolLayout, InfillOptions, InfillPattern, InputShaperType, MachineEnvelopeOptions,
+    Millimeters, MultiToMulti2Update, MultiToMultiUpdate, NozzleType, NozzleVolumeType,
+    NozzleVolumeTypes, Nullable, NullableFloats, NullableInts, NullableNozzleTypes,
+    NullablePrinterTechnologies, ObjectOptionOverrides, ObjectOptions, OrcaBool, OrcaBools,
     OrcaFloat, OrcaFloatOrPercents, OrcaFloats, OrcaInt, OrcaInts, OrcaPercents, OrcaString,
     OrcaStrings, OrcaUInt, Percent, Point2d, Point2dGroups, Point2dList, PowerLossRecoveryMode,
     PresetMetadata, PrintHostType, PrinterExtruderMultipleFilamentUpdate, PrinterExtruderUpdate,
@@ -81,9 +82,9 @@ pub use options::{
     ProcessWallDirection, ProcessWallSequence, ProcessWipeTowerWallType, ProjectBedType,
     ProjectFilamentMapMode, ProjectGCodeSourceOptions, ProjectPresetSourceOptions,
     ProjectPrimeVolumeMode, ProjectPrintSourceOptions, ProjectRuntimeOptions, ProjectSettings,
-    RammingParameters, RawOverhangFanThreshold, RegionOptions, RetractLiftEnforce,
-    RetractLiftEnforces, SliceOptions, SpaceTuple, ThumbnailDefinitions, VariantStride,
-    WipeTowerType, ZHopType, ZHopTypes,
+    RammingParameters, RawOverhangFanThreshold, RegionOptionOverrides, RegionOptions,
+    RetractLiftEnforce, RetractLiftEnforces, SliceOptions, SpaceTuple, ThumbnailDefinitions,
+    VariantStride, WipeTowerType, ZHopType, ZHopTypes,
 };
 pub use options::{
     BeltRotationAxis, FanDirection, FilamentPresetSourceOptions, ImexVizTheme,
@@ -141,13 +142,12 @@ pub use project::{
     CliSavedSlicedProject, StlExport, export_3mf, export_arranged_sliced_3mf,
     export_imported_stl_3mf, export_project_3mf, export_saved_sliced_3mf, export_sliced_3mf,
     export_stl, export_stls, print_object_id,
-};
-pub use project::{
     ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange,
-    PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
-    ProjectVolume, ProjectVolumeType, StlUnit, Transform3d, UpwardMachineInput,
+    LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel,
+    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, ThreeMfImport,
+    ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
     UpwardMachineSource, export_project_settings, export_project_settings_with_catalog,
-    load_project, project_config_substitutions, validate_project_version,
+    import_three_mf, load_project, project_config_substitutions, validate_project_version,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

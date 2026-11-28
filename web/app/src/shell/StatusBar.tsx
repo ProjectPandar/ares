@@ -18,6 +18,7 @@ export function StatusBar() {
     slice,
     currentPlate,
     loadError,
+    importMessage,
     loadingFile,
     openingStlSession,
     arranging,
@@ -41,7 +42,7 @@ export function StatusBar() {
   else if (arrangeError) message = `Arrange failed: ${arrangeError}`;
   else if (slice.status === "done")
     message = `Slice complete — ${formatBytes(slice.gcode.length)} G-code in ${(slice.elapsedMs / 1000).toFixed(2)} s`;
-  else if (file) message = blocker ?? "Ready to slice";
+  else if (file) message = blocker ?? importMessage ?? "Ready to slice";
   else message = "Import a 3MF project or STL model to begin";
   const error =
     engine === "error" || !!loadError || !!saveError || (!arranging && !!arrangeError) || slice.status === "error";

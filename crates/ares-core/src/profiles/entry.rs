@@ -252,6 +252,101 @@ fn slice_profile_source<'a>(
 #[derive(serde::Serialize)]
 pub struct ProfileSettings(pub(crate) crate::project::raw_settings::ProjectSettingsRaw);
 
+/// Composes the selected profiles and returns their effective settings
+/// view for `input` — the identical data `slice_with_profiles` slices with.
+pub async fn profile_settings(
+    input: impl AsRef<[u8]>,
+    request: ProfileSliceRequest<'_>,
+) -> Result<ProfileSettings, SliceError> {
+    with_profile_source(input.as_ref(), request, |source| {
+        let project = crate::project_slice::load_profile_project(&source)?;
+        Ok(ProfileSettings(
+            project.documents().project_settings_raw.clone(),
+        ))
+    })
+}
+
+/// Model identity and preset files supplied by the native
+/// `--load-settings`/`--load-filaments` CLI lists.
+#[derive(Debug)]
+pub struct LoadSettingsSliceRequest<'a> {
+    pub filename: &'a str,
+    pub settings: &'a [LoadSettingsFile<'a>],
+    pub filaments: &'a [LoadSettingsFile<'a>],
+    pub plate: Option<u32>,
+    pub overrides: &'a crate::ConfigOverrides,
+    pub placement: Placement,
+    /// Filled with the plate's success report values (`crate::SlicedPlate`).
+    pub sliced_plate: &'a mut crate::SlicedPlate,
+}
+
+/// Slices through the project Print lifecycle with the loaded preset
+/// files composed by the same single merge as the profile entry
+/// (`OrcaSlicer.cpp:1953-3495`).
+pub async fn slice_with_load_settings(
+    input: impl AsRef<[u8]>,
+    request: LoadSettingsSliceRequest<'_>,
+    metadata: GenerationMetadata,
+    context: SlicerContext,
+) -> Result<Vec<u8>, SliceError> {
+    with_load_settings_source(input.as_ref(), request, |source| {
+        slice_source(source, metadata, false, context)
+    })
+    .map(|processed| processed.gcode)
+}
+
+fn with_load_settings_source<T>(
+    input: &[u8],
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    let LoadSettingsSliceRequest {
+        filename,
+        settings,
+        filaments,
+        plate,
+        overrides,
+        placement,
+        sliced_plate,
+    } = request;
+    if filename.is_empty() {
+        return Err(SliceError::InvalidInput(
+            "model filename is required".to_owned(),
+        ));
+    }
+    let request = LoadSettingsRequest {
+        settings,
+        filaments,
+    };
+    let load_names = super::load_settings::load_settings_preset_names(&request)?;
+    let composed = compose_load_settings(&request)?;
+    // `OrcaSlicer.cpp:1682-1690`: the embedded `post_process` check lives
+    // in the 3MF load block, so the composite entry validates 3MF inputs
+    // only — `from_3mf_with_profiles` checks the pre-overlay embedded raw.
+    let validate_print = crate::InputFormat::detect(input) == crate::InputFormat::ThreeMf;
+    body(ProjectSource {
+        bytes: input,
+        loaded: None,
+        plate,
+        profile: Some(ProfileInput {
+            filename,
+            composed: &composed.profile,
+            raw: &composed.raw,
+            filament_raws: &composed.filament_raws,
+            load_names: Some(&load_names),
+            placement,
+            validate_print,
+        }),
+        refresh: None,
+        overrides,
+        validate_print,
+        validate_config: true,
+        upward: None,
+        sliced_plate: Some(sliced_plate),
+        edits: &crate::plater::NO_EDITS,
+    })
+}
+
 /// Composes the request and runs `body` on the resulting source; both the
 /// slice entries and the settings view share this single compose path.
 pub(crate) fn with_profile_source<T>(

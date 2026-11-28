@@ -1,0 +1,85 @@
+//! PresetBundle::load_config_file_config (PresetBundle.cpp:6260–6360): current preset option ownership.
+
+use super::{ParsedPresetBundle, RawConfigValue};
+use crate::{Project, profiles::ProfileKind, project::raw_settings::ProjectSettingsRaw};
+use std::collections::BTreeMap;
+
+pub(crate) fn project_profile_bundle(project: &Project) -> ParsedPresetBundle {
+    let raw = &project.documents().project_settings_raw;
+    let preset = &project.settings().project.preset;
+    let mut profiles = vec![
+        record(
+            raw,
+            ProfileKind::Machine,
+            &preset.printer_settings_id.0,
+            None,
+        ),
+        record(raw, ProfileKind::Process, &preset.print_settings_id.0, None),
+    ];
+    profiles.extend(
+        preset
+            .filament_settings_id
+            .0
+            .iter()
+            .enumerate()
+            .map(|(slot, name)| {
+                record(
+                    raw,
+                    ProfileKind::Filament,
+                    name,
+                    (preset.filament_settings_id.0.len() > 1).then_some(slot),
+                )
+            }),
+    );
+    ParsedPresetBundle {
+        profiles,
+        bundle: None,
+    }
+}
+
+fn record(
+    raw: &ProjectSettingsRaw,
+    kind: ProfileKind,
+    name: &str,
+    slot: Option<usize>,
+) -> BTreeMap<String, RawConfigValue> {
+    let mut fields = raw
+        .entries()
+        .filter(|(key, _)| crate::profiles::project_refresh::preset_owns_option(kind, key))
+        .map(|(key, value)| {
+            let value = match (slot, value) {
+                (Some(slot), RawConfigValue::List(values))
+                    if !values.is_empty()
+                        && key != "compatible_printers"
+                        && key != "compatible_prints" =>
+                {
+                    RawConfigValue::List(vec![values.get(slot).unwrap_or(&values[0]).clone()])
+                }
+                _ => value.clone(),
+            };
+            (key.clone(), value)
+        })
+        .collect::<BTreeMap<_, _>>();
+    let kind = match kind {
+        ProfileKind::Machine => "machine",
+        ProfileKind::Process => "process",
+        ProfileKind::Filament => "filament",
+    };
+    // This is the edited, resolved preset, not a new link to an optional installed parent.
+    for (key, value) in [
+        ("type", kind),
+        ("name", name),
+        ("from", "user"),
+        ("instantiation", "true"),
+        ("inherits", ""),
+    ] {
+        fields.insert(key.to_owned(), RawConfigValue::Text(value.to_owned()));
+    }
+    if kind != "machine" {
+        fields.insert(
+            "compatible_printers".to_owned(),
+            RawConfigValue::List(Vec::new()),
+        );
+    }
+    fields
+}

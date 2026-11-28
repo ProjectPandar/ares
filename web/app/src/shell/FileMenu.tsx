@@ -307,5 +307,3 @@ function NewProjectDialog({ onClose }: { onClose: (discard: boolean) => void }) 
         </button>
       </footer>
     </dialog>
-  );
-}

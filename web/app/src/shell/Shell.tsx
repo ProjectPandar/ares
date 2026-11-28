@@ -1,6 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFiles, selectObject, slicePlate } from "../state/actions";
+import { exportGcode, importFile, importFiles, selectObject, slicePlate } from "../state/actions";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -15,6 +15,7 @@ import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StatusBar } from "./StatusBar";
+import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -27,6 +28,7 @@ export function Shell() {
   const wizard = useApp((state) => state.wizard);
   const stlImport = useApp((state) => state.stlImport);
   const [dragging, setDragging] = useState(false);
+  const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
@@ -102,7 +104,9 @@ export function Shell() {
           if (!hasFiles(event) || engine !== "ready") return;
           event.preventDefault();
           setDragging(false);
-          importFiles([...event.dataTransfer.files]);
+          const files = [...event.dataTransfer.files];
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) setDropFile(files[0]);
+          else importFiles(files);
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
@@ -118,6 +122,10 @@ export function Shell() {
           </div>
         )}
       </main>
+      {dropFile && <ThreeMfImportDialog filename={dropFile.name} onClose={() => setDropFile(null)} onPick={(strategy) => {
+        setDropFile(null);
+        void importFile(dropFile, strategy);
+      }} />}
       <StatusBar />
       {stlImport && (
         // A replaced dialog's late close event must not clear the import that replaced it.

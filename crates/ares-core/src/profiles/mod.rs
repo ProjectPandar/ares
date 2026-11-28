@@ -8,6 +8,7 @@ pub use settings::{ProfileSettings, profile_settings};
 pub use source_identity::SourceIdentity;
 mod full_fff_config;
 mod import;
+pub(crate) use import::project_profile_bundle;
 mod load_settings;
 mod preset_normalization;
 mod project_refresh;

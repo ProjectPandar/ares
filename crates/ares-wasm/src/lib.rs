@@ -26,6 +26,7 @@ pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use plater::{
     PlaterSession, PlaterSnapshot, create_plater_session_from_stl_files,
     create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
+    import_three_mf,
 };
 pub use raw_moves::MoveBuffers;
 

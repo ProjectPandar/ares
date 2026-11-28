@@ -9,6 +9,7 @@ pub(crate) mod export;
 mod export_stl;
 pub(crate) mod facets_annotation;
 mod filament_sequence;
+mod import;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
@@ -47,6 +48,10 @@ pub use export::{
     export_project_3mf, export_saved_sliced_3mf, export_sliced_3mf, print_object_id,
 };
 pub use export_stl::{StlExport, export_stl, export_stls};
+pub use import::{
+    LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
+    import_three_mf,
+};
 pub use layer_config_ranges::LayerConfigRange;
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{

@@ -73,7 +73,7 @@ pub(crate) use legacy::handle_legacy;
 pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };
-pub(crate) use object_options::ObjectOptionOverrides;
+pub use object_options::ObjectOptionOverrides;
 pub use overrides::ConfigOverrides;
 use parsing::parse_numeric_vector;
 pub(crate) use part_cooling_fan::{
@@ -85,10 +85,9 @@ pub(crate) use project_variants::{
     process_nozzle_config_index, refresh_filament_map, refresh_filament_variants,
     update_static_filament_maps,
 };
+pub use region_options::RegionOptionOverrides;
 #[cfg_attr(not(test), allow(unused_imports))]
-pub(crate) use region_options::{
-    RegionBase, RegionOptionOverrides, RegionOverrideSources, unescape_strings_cstyle,
-};
+pub(crate) use region_options::{RegionBase, RegionOverrideSources, unescape_strings_cstyle};
 pub use support_different_extruders::DifferentExtrudersSupport;
 pub use update_multi_to_multi::{MultiToMulti2Update, MultiToMultiUpdate};
 pub use update_printer_extruders::{PrinterExtruderMultipleFilamentUpdate, PrinterExtruderUpdate};

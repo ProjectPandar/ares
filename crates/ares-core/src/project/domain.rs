@@ -1,5 +1,8 @@
 pub(crate) mod assembly;
 mod auto_orient;
+mod archive_import;
+mod import_slice;
+pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod filament;
 mod layer_height_profile;
@@ -233,11 +236,11 @@ impl ProjectObject {
             .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
     }
 
-    pub(crate) fn object_overrides(&self) -> &ObjectOptionOverrides {
+    pub fn object_overrides(&self) -> &ObjectOptionOverrides {
         &self.object_overrides
     }
 
-    pub(crate) fn region_overrides(&self) -> &RegionOptionOverrides {
+    pub fn region_overrides(&self) -> &RegionOptionOverrides {
         &self.region_overrides
     }
 
@@ -332,7 +335,7 @@ impl ProjectVolume {
         self.volume_type
     }
 
-    pub(crate) fn region_overrides(&self) -> &RegionOptionOverrides {
+    pub fn region_overrides(&self) -> &RegionOptionOverrides {
         &self.region_overrides
     }
 
