@@ -86,16 +86,7 @@ impl AtomicFileSink {
     pub(crate) fn commit(mut self) -> io::Result<()> {
         match std::mem::replace(&mut self.state, SinkState::Failed) {
             SinkState::Unopened => {
-                if let Some(parent) = self.target.parent()
-                    && !parent.as_os_str().is_empty()
-                {
-                    match self.parent_dir {
-                        ParentDir::Keep => {}
-                        ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
-                        ParentDir::CreateOne => {}
-                        ParentDir::CreateAll => fs::create_dir_all(parent)?,
-                    }
-                }
+                self.prepare_parent()?;
                 File::create(&self.target)?;
                 Ok(())
             }
@@ -123,20 +114,27 @@ impl AtomicFileSink {
         }
     }
 
+    fn prepare_parent(&self) -> io::Result<()> {
+        let Some(parent) = self.target.parent() else {
+            return Ok(());
+        };
+        if parent.as_os_str().is_empty() {
+            return Ok(());
+        }
+        match self.parent_dir {
+            ParentDir::Keep => {}
+            ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
+            ParentDir::CreateOne => {}
+            ParentDir::CreateAll => fs::create_dir_all(parent)?,
+        }
+        Ok(())
+    }
+
     fn open_if_needed(&mut self) -> io::Result<()> {
         if !matches!(self.state, SinkState::Unopened) {
             return Ok(());
         }
-        if let Some(parent) = self.target.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            match self.parent_dir {
-                ParentDir::Keep => {}
-                ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
-                ParentDir::CreateOne => {}
-                ParentDir::CreateAll => fs::create_dir_all(parent)?,
-            }
-        }
+        self.prepare_parent()?;
         let direct = match fs::symlink_metadata(&self.target) {
             Ok(meta) => !meta.is_file(),
             Err(_) => false,
