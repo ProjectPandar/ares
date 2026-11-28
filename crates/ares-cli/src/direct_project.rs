@@ -185,7 +185,7 @@ pub(super) async fn run(
             machine,
             catalog,
         } => {
-            let mut sink = crate::gcode_file_sink::AtomicFileSink::new(output.clone());
+            let mut sink = crate::gcode_file_sink::AtomicFileSink::new_with_parent(output.clone());
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
                     plate: Some(plate),
