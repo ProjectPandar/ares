@@ -115,7 +115,7 @@ pub(super) fn admit(
         if options.raft_layers.0 != 0
             || options.enforce_support_layers.0 != 0
             || (options.enable_support.0
-                && (source.volumes().len() != 1 || !normal_grid_support(settings, options, source)))
+                && (source.volumes().len() != 1 || !automatic_support(settings, options, source)))
         {
             return Err(unsupported("support"));
         }
@@ -201,20 +201,34 @@ pub(super) fn admit(
     Ok(())
 }
 
-fn normal_grid_support(
+fn automatic_support(
     settings: &crate::ProjectSettings,
     object: &crate::ObjectOptions,
     source: &crate::ProjectObject,
 ) -> bool {
+    let supported_style = match (object.support_type, object.support_style) {
+        (
+            ProcessSupportType::NormalAuto,
+            ProcessSupportStyle::Grid | ProcessSupportStyle::Default,
+        ) => true,
+        // Support/TreeSupport.cpp:1901–1955 dispatches both tree generators on belts.
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Organic
+            | ProcessSupportStyle::Default
+            | ProcessSupportStyle::TreeStrong
+            | ProcessSupportStyle::TreeHybrid,
+        ) => object.support_on_build_plate_only.0,
+        // Support/TreeSupport.cpp:2980–3029,2408–2524 retains model groups and
+        // derives their contact bands when build-plate-only is disabled.
+        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
+        _ => false,
+    };
     let printer = &settings.printer.remaining;
     let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
-    cos.abs() > EPSILON
+    supported_style
+        && cos.abs() > EPSILON
         && (sin / cos).abs() >= EPSILON
-        && object.support_type == ProcessSupportType::NormalAuto
-        && matches!(
-            object.support_style,
-            ProcessSupportStyle::Grid | ProcessSupportStyle::Default
-        )
         && source.volumes()[0]
             .mesh()
             .supported_facets
