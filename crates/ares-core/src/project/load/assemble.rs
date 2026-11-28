@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use crate::{OrcaInt, SliceError};
 
@@ -17,49 +17,7 @@ mod volumes;
 use component_graph::{validate_bare_metadata_identity, validate_component_cycles};
 use volumes::collect_volumes;
 
-const EXPANDED_MODEL_LIMIT: usize = 1_000_000;
 type ObjectIdentity = (PackagePath, u32);
-
-#[derive(Default)]
-struct ExpandedModelBudget {
-    used: usize,
-}
-
-impl ExpandedModelBudget {
-    fn claim(&mut self, count: usize) -> Result<(), SliceError> {
-        let used = self
-            .used
-            .checked_add(count)
-            .filter(|used| *used <= EXPANDED_MODEL_LIMIT)
-            .ok_or_else(expanded_model_limit_error)?;
-        self.used = used;
-        Ok(())
-    }
-
-    fn claim_mesh(&mut self, vertices: usize, triangles: usize) -> Result<(), SliceError> {
-        self.claim(
-            vertices
-                .checked_add(triangles)
-                .ok_or_else(expanded_model_limit_error)?,
-        )
-    }
-}
-
-fn expanded_model_limit_error() -> SliceError {
-    SliceError::InvalidInput(
-        "project expanded model item count exceeds supported limit of 1000000".to_owned(),
-    )
-}
-
-fn enqueue_occurrence<T>(
-    pending: &mut VecDeque<T>,
-    budget: &mut ExpandedModelBudget,
-    occurrence: T,
-) -> Result<(), SliceError> {
-    budget.claim(1)?;
-    pending.push_back(occurrence);
-    Ok(())
-}
 
 struct ObjectBuilder {
     metadata: (String, String, ObjectOptionOverrides, RegionOptionOverrides),
@@ -71,16 +29,6 @@ pub(super) fn project_domain(
     graph: &ModelGraph,
     metadata: &MetadataIndex,
     settings: &ModelSettings,
-) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
-    let mut budget = ExpandedModelBudget::default();
-    project_domain_with_budget(graph, metadata, settings, &mut budget)
-}
-
-fn project_domain_with_budget(
-    graph: &ModelGraph,
-    metadata: &MetadataIndex,
-    settings: &ModelSettings,
-    expanded_model_budget: &mut ExpandedModelBudget,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
     let models = graph
         .models
@@ -137,7 +85,6 @@ fn project_domain_with_budget(
                     &identity,
                     source_settings.map_or(&[], |object| object.parts.as_slice()),
                     &object_metadata.0,
-                    expanded_model_budget,
                 )?,
                 metadata: object_metadata,
                 instances: Vec::new(),

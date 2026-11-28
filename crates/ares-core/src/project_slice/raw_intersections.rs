@@ -16,8 +16,6 @@ use super::{
 #[path = "raw_intersections/ranges.rs"]
 mod ranges;
 
-const DENSE_SLOT_LIMIT: usize = 1_000_000;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct VolumeOrdinal(NonZeroU32);
 
@@ -54,20 +52,14 @@ pub(super) fn prepare_projected_objects(
 ) -> Result<Vec<ProjectedPrintObject>, SliceError> {
     validate_layer_ranges(source_objects, resolved_objects)?;
 
-    let projected_objects = planned_objects
+    Ok(planned_objects
         .into_iter()
         .map(|plan| {
             let source = &source_objects[plan.source_object_index];
             let volumes = project_volumes(source);
             ProjectedPrintObject { plan, volumes }
         })
-        .collect::<Vec<_>>();
-    let counts = projected_objects
-        .iter()
-        .map(|object| (object.plan.layers.len(), object.volumes.len()))
-        .collect::<Vec<_>>();
-    validate_dense_slot_counts(&counts)?;
-    Ok(projected_objects)
+        .collect())
 }
 
 pub(super) fn slice_projected_objects(
@@ -313,7 +305,7 @@ fn project_volumes(source: &ProjectObject) -> Vec<ProjectedVolume> {
                 .ok()
                 .and_then(|index| index.checked_add(1))
                 .and_then(NonZeroU32::new)
-                .expect("expanded model budget bounds nonempty volume ordinals");
+                .expect("component expansion bounds nonempty volume ordinals");
             matches!(
                 volume.volume_type(),
                 ProjectVolumeType::ModelPart
@@ -326,22 +318,6 @@ fn project_volumes(source: &ProjectObject) -> Vec<ProjectedVolume> {
             })
         })
         .collect()
-}
-
-pub(super) fn validate_dense_slot_counts(counts: &[(usize, usize)]) -> Result<usize, SliceError> {
-    counts.iter().try_fold(0_usize, |used, &(layers, volumes)| {
-        layers
-            .checked_mul(volumes)
-            .and_then(|slots| used.checked_add(slots))
-            .filter(|total| *total <= DENSE_SLOT_LIMIT)
-            .ok_or_else(dense_slot_limit_error)
-    })
-}
-
-fn dense_slot_limit_error() -> SliceError {
-    SliceError::InvalidInput(
-        "project raw intersection layer slot count exceeds supported limit of 1000000".to_owned(),
-    )
 }
 
 fn unsupported<T>(feature: &str) -> Result<T, SliceError> {

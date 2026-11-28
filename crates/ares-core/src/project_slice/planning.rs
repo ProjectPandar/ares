@@ -21,7 +21,6 @@ pub(super) fn plan_project(
         resolved.logical_filament_count,
     );
     let rotation = BeltRotation::from_printer(&resolved.views.full.printer.remaining);
-    let mut budget = layers::LayerBudget::default();
     let mut planned_objects = Vec::new();
     for (object_index, resolved_object) in resolved.objects.iter().enumerate() {
         if resolved_object.print_objects.is_empty() {
@@ -64,7 +63,6 @@ pub(super) fn plan_project(
                     zaa_min_z: zaa_min_z(resolved_object),
                     belt_slice,
                 },
-                &mut budget,
             )?);
         }
     }
