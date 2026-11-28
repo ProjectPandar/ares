@@ -99,8 +99,8 @@ export async function presetValues(file: ModelFile, scene: Scene, selection: Pre
   const catalog = await presetCatalog();
   const { plater } = useApp.getState();
   const settings =
-    plater && (file.kind === "stl-batch" || scene.format === "3mf")
-      ? await plater.profileSettings(catalog, profiles, options)
+    file.kind === "stl-batch" || (plater && scene.format === "3mf")
+      ? await plater!.profileSettings(catalog, profiles, options)
       : await catalog.profileSettings(file.bytes, file.name, profiles, options);
   return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
 }
