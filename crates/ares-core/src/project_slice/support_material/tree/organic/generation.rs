@@ -205,13 +205,7 @@ fn detect(
         input.scale,
     )
     .map_err(error)?;
-    let start = web_time::Instant::now();
-    for layer in 0..input.layers.len() {
-        cancel.check()?;
-        smart
-            .detect_layer(layer, || start.elapsed().as_secs_f64())
-            .map_err(error)?;
-    }
+    smart.detect_first_pass(cancel, error)?;
     smart.propagate_sharp_tails().map_err(error)?;
     smart.collect_cluster_overhangs().map_err(error)?;
     for layer in 0..input.layers.len() {

@@ -54,13 +54,7 @@ pub(in crate::project_slice::support_material) fn generate(
     let mut overhangs = SmartOverhangs::new(object, tree.layers, tree.extrusion_width, tree.scale)
         .map_err(error)?;
     if object.enable_support.0 {
-        let start = web_time::Instant::now();
-        for layer in 0..tree.layers.len() {
-            context.check_canceled()?;
-            overhangs
-                .detect_layer(layer, || start.elapsed().as_secs_f64())
-                .map_err(error)?;
-        }
+        overhangs.detect_first_pass(context.cancel_ref(), error)?;
         overhangs.propagate_sharp_tails().map_err(error)?;
         overhangs.collect_cluster_overhangs().map_err(error)?;
         for layer in 0..tree.layers.len() {
