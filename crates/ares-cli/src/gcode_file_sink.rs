@@ -23,6 +23,13 @@ enum SinkState {
     Failed,
 }
 
+#[derive(Clone, Copy)]
+enum ParentDir {
+    Keep,
+    CreateOne,
+    CreateAll,
+}
+
 /// Streams finalized G-code chunks into a 64 KiB `BufWriter<File>`.
 ///
 /// The destination file is opened lazily on the first non-empty chunk, so
@@ -32,7 +39,7 @@ enum SinkState {
 /// [`Self::commit`]; dropping without committing removes the staged file.
 pub(crate) struct AtomicFileSink {
     target: PathBuf,
-    create_parent: bool,
+    parent_dir: ParentDir,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
@@ -42,7 +49,17 @@ impl AtomicFileSink {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            create_parent: false,
+            parent_dir: ParentDir::Keep,
+            state: SinkState::Unopened,
+            error_slot: None,
+            last_error: None,
+        }
+    }
+
+    pub(crate) fn new_with_parent(target: PathBuf) -> Self {
+        Self {
+            target,
+            parent_dir: ParentDir::CreateOne,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
@@ -55,7 +72,7 @@ impl AtomicFileSink {
     ) -> Self {
         Self {
             target,
-            create_parent: true,
+            parent_dir: ParentDir::CreateAll,
             state: SinkState::Unopened,
             error_slot: Some(error_slot),
             last_error: None,
@@ -69,12 +86,7 @@ impl AtomicFileSink {
     pub(crate) fn commit(mut self) -> io::Result<()> {
         match std::mem::replace(&mut self.state, SinkState::Failed) {
             SinkState::Unopened => {
-                if self.create_parent
-                    && let Some(parent) = self.target.parent()
-                    && !parent.as_os_str().is_empty()
-                {
-                    fs::create_dir_all(parent)?;
-                }
+                self.prepare_parent()?;
                 File::create(&self.target)?;
                 Ok(())
             }
@@ -102,16 +114,27 @@ impl AtomicFileSink {
         }
     }
 
+    fn prepare_parent(&self) -> io::Result<()> {
+        let Some(parent) = self.target.parent() else {
+            return Ok(());
+        };
+        if parent.as_os_str().is_empty() {
+            return Ok(());
+        }
+        match self.parent_dir {
+            ParentDir::Keep => {}
+            ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
+            ParentDir::CreateOne => {}
+            ParentDir::CreateAll => fs::create_dir_all(parent)?,
+        }
+        Ok(())
+    }
+
     fn open_if_needed(&mut self) -> io::Result<()> {
         if !matches!(self.state, SinkState::Unopened) {
             return Ok(());
         }
-        if self.create_parent
-            && let Some(parent) = self.target.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)?;
-        }
+        self.prepare_parent()?;
         let direct = match fs::symlink_metadata(&self.target) {
             Ok(meta) => !meta.is_file(),
             Err(_) => false,
