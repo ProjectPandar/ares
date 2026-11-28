@@ -124,9 +124,11 @@ pub(super) fn retained_config(
 fn read_embedded_config(input: &[u8]) -> Result<ProjectSettingsRaw, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     let path = PackagePath::root().resolve("Metadata/project_settings.config")?;
-    serde_json::from_slice(&archive.read(&path)?).map_err(|error| {
-        SliceError::InvalidInput(format!("invalid embedded project settings: {error}"))
-    })
+    ProjectSettingsRaw::from_embedded_json(&archive.read(&path)?)
+        .map(|(raw, _)| raw)
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("invalid embedded project settings: {error}"))
+        })
 }
 
 /// CLI preset strings pass through `set_deserialize` (Config.cpp:987,

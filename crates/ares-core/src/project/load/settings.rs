@@ -1,6 +1,6 @@
 use super::ProjectSettingsRaw;
 use crate::{
-    ConfigOverrides, ProjectSettings, SliceError,
+    ConfigOverrides, ConfigSubstitution, ProjectSettings, SliceError,
     options::{json_deserialize, registry::OptionValueKind},
     project::raw_settings::RawConfigValue,
 };
@@ -19,6 +19,18 @@ pub(super) fn saved_filament_limit(raw: &ProjectSettingsRaw) -> i32 {
     count
         .and_then(|count| i32::try_from(count).ok())
         .unwrap_or(i32::MAX)
+}
+
+pub(super) fn normalize_embedded(
+    raw: &mut ProjectSettingsRaw,
+    substitutions: &mut Vec<ConfigSubstitution>,
+) {
+    // Config.cpp:905-990 ignores non-string/non-array values. Legacy rewriting
+    // precedes `set_deserialize_raw` substitutions (Config.cpp:596-617,654-676).
+    raw.drop_invalid_wire_scalars();
+    raw.handle_legacy();
+    substitutions.extend(raw.normalize_embedded_wire_substitutions());
+    substitutions.sort_by(|left, right| left.key.cmp(&right.key));
 }
 
 pub(super) fn resolve(
