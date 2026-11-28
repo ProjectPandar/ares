@@ -51,7 +51,7 @@ fn native_rejects_name(label: &str, attributes: &str) {
         .unwrap(),
     )
     .unwrap();
-    let ares_root = check_rejection(label, project);
+    let ares_root = check_rejection(label, project, "model");
     fs::write(
         root.join("ares-root.json"),
         serde_json::to_vec(&ares_root).unwrap(),
@@ -92,10 +92,14 @@ fn ignored_attribute_cannot_hide_unescaped_ampersand() {
 }
 
 fn rejects(label: &str, attributes: &str) {
-    check_rejection(label, with_attributes(&[(MODEL, "triangle", attributes)]));
+    check_rejection(
+        label,
+        with_attributes(&[(MODEL, "triangle", attributes)]),
+        "model",
+    );
 }
 
-fn check_rejection(label: &str, project: Vec<u8>) -> std::path::PathBuf {
+pub(super) fn check_rejection(label: &str, project: Vec<u8>, role: &str) -> std::path::PathBuf {
     let root = tempfile::Builder::new()
         .prefix(&format!("model-xml-guard-{label}-"))
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
@@ -124,7 +128,7 @@ fn check_rejection(label: &str, project: Vec<u8>) -> std::path::PathBuf {
     )
     .unwrap();
     assert!(
-        api_error.is_some_and(|error| error.starts_with("invalid project model XML:")),
+        api_error.is_some_and(|error| error.starts_with(&format!("invalid project {role} XML:"))),
         "API guard at {root:?}"
     );
     assert!(!cli.status.success(), "CLI guard at {root:?}");
