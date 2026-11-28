@@ -26,7 +26,7 @@ export async function importedSettings(
   const session = sessions.get(request.sessionId)!;
   return JSON.parse(
     request.kind === "platerProfileSettings"
-      ? await session.profileSettings(request.catalog, request.selection, request.options)
+      ? await session.importedProfileSettings(request.catalog, request.selection, request.options)
       : session.currentProfilesJson(request.overrides),
   );
 }

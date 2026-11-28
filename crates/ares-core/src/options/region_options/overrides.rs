@@ -26,7 +26,7 @@ where
 macro_rules! declare_region_option_overrides {
     ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
         #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
-        pub(crate) struct RegionOptionOverrides {
+        pub struct RegionOptionOverrides {
             $(#[serde(rename = $key, skip_serializing_if = "Option::is_none")]
             pub(crate) $field: Option<$ty>),*,
             #[serde(rename = "top_surface_fill_order", skip_serializing_if = "Option::is_none")]

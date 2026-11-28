@@ -17,7 +17,7 @@ impl Project {
                     [
                         object.id,
                         instance.instance_id,
-                        instance.loaded_label_id.unwrap_or(0),
+                        instance.loaded_label_id().unwrap_or(0),
                     ]
                 })
             })

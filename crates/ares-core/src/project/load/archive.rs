@@ -7,6 +7,7 @@ use super::{
     read, read_xml,
 };
 use crate::project::{
+    domain::ConfigComposer,
     filament_sequence::FilamentSequences,
     import::{ArchiveIdentity, ThreeMfImport, ThreeMfImportDecision, ThreeMfOrigin},
     raw_settings::RawConfigValue,
@@ -21,11 +22,20 @@ pub(in crate::project) fn import_archive(
     filename: &str,
 ) -> Result<ThreeMfImport, SliceError> {
     let ProjectSource {
-        bytes: input,
+        input,
         profile,
         overrides,
         ..
     } = source;
+    let input = match input {
+        crate::project_slice::ProjectInput::Bytes(input)
+        | crate::project_slice::ProjectInput::SavedCliBytes(input) => input,
+        _ => {
+            return Err(SliceError::InvalidInput(
+                "3MF import requires archive bytes".to_owned(),
+            ));
+        }
+    };
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
     let content_types: ContentTypes =
@@ -36,8 +46,8 @@ pub(in crate::project) fn import_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph =
-        graph::load(&mut archive, &content_types, &paths, root).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, &content_types, &paths, root, None)
+        .map_err(|_| model_failure())?;
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
@@ -154,13 +164,10 @@ pub(in crate::project) fn import_archive(
         filament_sequences: if paths.contains(&PackagePath::entry(
             super::FILAMENT_SEQUENCE_PATH.as_bytes(),
         )?) {
-            super::read_json(
-                &mut archive,
-                super::FILAMENT_SEQUENCE_PATH,
-                super::JsonRole::FilamentSequences,
-            )?
+            let bytes = read(&mut archive, super::FILAMENT_SEQUENCE_PATH)?;
+            FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
         } else {
-            FilamentSequences(Default::default())
+            FilamentSequences::default()
         },
         plate_documents: Vec::new(),
         has_painted_layer_height_profile: paths.iter().any(|path| {
@@ -168,6 +175,9 @@ pub(in crate::project) fn import_archive(
                 .eq_ignore_ascii_case(super::LAYER_HEIGHT_PROFILE_PATH)
         }),
         bbl_family_3mf: matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
+        preset_file_version: None,
+        preset_selection: None,
+        config_composer: ConfigComposer::CliRun,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
