@@ -325,7 +325,7 @@ fn with_load_settings_source<T>(
     // only — `from_3mf_with_profiles` checks the pre-overlay embedded raw.
     let validate_print = crate::InputFormat::detect(input) == crate::InputFormat::ThreeMf;
     body(ProjectSource {
-        bytes: input,
+        input: crate::project_slice::ProjectInput::Bytes(input),
         loaded: None,
         plate,
         profile: Some(ProfileInput {
@@ -334,15 +334,26 @@ fn with_load_settings_source<T>(
             raw: &composed.raw,
             filament_raws: &composed.filament_raws,
             load_names: Some(&load_names),
+            retained_refresh: None,
+            full_fff_config: None,
             placement,
+            enable_timelapse: false,
             validate_print,
         }),
         refresh: None,
+        system_catalog: None,
         overrides,
         validate_print,
+        normative_check: true,
         validate_config: true,
+        skip_modified_gcodes: false,
+        allow_mix_temp: false,
+        orient: false,
         upward: None,
         sliced_plate: Some(sliced_plate),
+        max_triangle_count: 0,
+        custom_gcodes: None,
+        downward: None,
         edits: &crate::plater::NO_EDITS,
     })
 }
