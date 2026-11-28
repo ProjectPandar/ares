@@ -25,8 +25,7 @@ impl SmartOverhangs<'_> {
         for layer in 0..self.layers.len() {
             cancel.check()?;
             self.detect_layer(
-                layer,
-                floor_at(layer),
+                (layer, floor_at(layer)),
                 || start.elapsed().as_secs_f64(),
                 cancel,
                 map_error,
@@ -37,8 +36,7 @@ impl SmartOverhangs<'_> {
 
     fn detect_layer(
         &mut self,
-        layer_index: usize,
-        floor: Option<(BeltFloorContext, f64)>,
+        (layer_index, floor): (usize, Option<(BeltFloorContext, f64)>),
         elapsed_seconds: impl FnOnce() -> f64,
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
