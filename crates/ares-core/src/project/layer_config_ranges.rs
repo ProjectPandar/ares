@@ -44,39 +44,45 @@ impl LayerConfigRange {
 }
 
 #[derive(Deserialize)]
-#[serde(rename = "objects", deny_unknown_fields)]
+#[serde(rename = "objects")]
 struct LayerConfigDocument {
-    #[serde(rename = "object", default)]
+    #[serde(rename = "$value", default)]
     objects: Vec<LayerObject>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct LayerObject {
-    #[serde(rename = "@id")]
-    id: String,
+    #[serde(rename = "@id", default)]
+    id: Option<String>,
     #[serde(rename = "range", default)]
     ranges: Vec<LayerRange>,
 }
 
+// Required payload fields are interpreted only after the containing id is accepted.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct LayerRange {
-    #[serde(rename = "@min_z")]
+    #[serde(rename = "@min_z", default)]
     min_z: String,
-    #[serde(rename = "@max_z")]
+    #[serde(rename = "@max_z", default)]
     max_z: String,
     #[serde(rename = "option", default)]
     options: Vec<LayerOption>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct LayerOption {
-    #[serde(rename = "@opt_key")]
+    #[serde(rename = "@opt_key", default)]
     key: String,
-    #[serde(rename = "$text", default)]
-    value: String,
+    #[serde(rename = "$value", default)]
+    contents: Vec<LayerOptionContent>,
+}
+
+#[derive(Deserialize)]
+enum LayerOptionContent {
+    #[serde(rename = "$text")]
+    Text(String),
+    #[serde(other)]
+    Ignored,
 }
 
 pub(crate) fn load(
@@ -112,12 +118,17 @@ fn associate(
 ) -> Result<(), SliceError> {
     let mut ordinals = BTreeSet::new();
     for object in document.objects {
-        let ordinal = parse_ordinal(&object.id)?;
-        if ordinal == 0 || ordinal > objects.len() {
-            return Err(invalid(format!(
-                "object ordinal {} is out of range",
-                bounded(&object.id, 96)
-            )));
+        let Some(ordinal) = object
+            .id
+            .as_deref()
+            .and_then(|id| id.parse::<i32>().ok())
+            .filter(|ordinal| *ordinal > 0)
+        else {
+            continue;
+        };
+        let ordinal = ordinal as usize;
+        if ordinal > objects.len() {
+            return Err(invalid(format!("object ordinal {ordinal} is out of range")));
         }
         if !ordinals.insert(ordinal) {
             return Err(invalid(format!("duplicate object ordinal {ordinal}")));
@@ -131,12 +142,6 @@ fn associate(
     Ok(())
 }
 
-fn parse_ordinal(value: &str) -> Result<usize, SliceError> {
-    value
-        .parse()
-        .map_err(|_| invalid(format!("object ordinal {} is invalid", bounded(value, 96))))
-}
-
 fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceError> {
     let mut ranges = Vec::<LayerConfigRange>::with_capacity(source.len());
     for range in source {
@@ -145,11 +150,19 @@ fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceE
         let mut layer_height = None;
         let mut region_overrides = RegionOptionOverrides::default();
         for option in range.options {
+            let value = option
+                .contents
+                .into_iter()
+                .filter_map(|content| match content {
+                    LayerOptionContent::Text(text) => Some(text),
+                    LayerOptionContent::Ignored => None,
+                })
+                .collect();
             if option.key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
                 super::super::options::deserialize_object_model_field(
                     option.key,
-                    option.value,
+                    value,
                     &mut object_overrides,
                     &mut region_overrides,
                 )
@@ -158,7 +171,7 @@ fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceE
             } else {
                 super::super::options::deserialize_region_model_field(
                     option.key,
-                    option.value,
+                    value,
                     &mut region_overrides,
                 )
                 .map_err(|error| invalid(bounded(&error.to_string(), 416)))?;
