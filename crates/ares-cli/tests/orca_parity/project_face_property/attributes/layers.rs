@@ -6,6 +6,14 @@ fn unknown_root_child_matches_native_whole_output() {
 }
 
 #[test]
+fn invalid_root_id_does_not_read_range_payload() {
+    accepts(
+        "layer-invalid-root-skips-payload",
+        "<objects><future><range><option/></range></future></objects>",
+    );
+}
+
+#[test]
 fn unknown_object_child_matches_native_whole_output() {
     accepts(
         "layer-object-child",
