@@ -1,7 +1,7 @@
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
 use super::super::{deferred, invalid};
-use crate::{SliceError, ThumbnailData, gcode_thumbnails::encode_png};
+use crate::{SliceError, ThumbnailData, gcode_thumbnails::encode_saved_preview};
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const SMALL_EDGE: u32 = 128;
@@ -10,7 +10,7 @@ const MAX_EDGE: u32 = 4096;
 pub(super) fn regenerate(input: &[u8]) -> Result<(Vec<u8>, Vec<u8>), SliceError> {
     let image = decode(input)?;
     let small = downsample(&image)?;
-    Ok((encode_png(&image), encode_png(&small)))
+    Ok((encode_saved_preview(&image), encode_saved_preview(&small)))
 }
 
 fn decode(input: &[u8]) -> Result<ThumbnailData, SliceError> {
