@@ -1,9 +1,30 @@
 //! Plater holds the `Model::read_from_archive` result rather than reopening a project.
 
-use super::PlaterSession;
+use super::{PlaterSession, SessionInput};
 use crate::{ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, project_slice::bed_center};
 
 impl PlaterSession {
+    /// Select the opened project's presets before publishing its live plater model.
+    pub fn from_import_with_presets(
+        mut imported: ThreeMfImport,
+        filename: &str,
+        catalog_json: &str,
+    ) -> Result<Self, crate::SliceError> {
+        if imported.info.effective_strategy != ThreeMfImportDecision::Project {
+            return Ok(Self::from_import(imported));
+        }
+        imported.model.initialize_import_plate();
+        // Slice the original config with the actual request overrides and plater edits.
+        let original = Box::new(imported.model.copy_for_slice());
+        crate::profiles::select_imported_project_presets(
+            &mut imported.model,
+            filename,
+            catalog_json,
+            &imported.info.file_version,
+        )?;
+        Ok(Self::hold_import(imported, SessionInput::Model(original)))
+    }
+
     pub fn from_import(mut imported: ThreeMfImport) -> Self {
         if imported.info.effective_strategy == ThreeMfImportDecision::Geometry {
             // Plater.cpp:9998–9999, 10011–10015: ground and center single-file
@@ -14,7 +35,11 @@ impl PlaterSession {
             project.center_instances_around_point(center);
         }
         imported.model.initialize_import_plate();
-        let mut session = Self::with_project(Vec::new(), imported.model);
+        Self::hold_import(imported, SessionInput::Bytes(Vec::new()))
+    }
+
+    fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
+        let mut session = Self::from_source(input, imported.model);
         session.import_info = Some(imported.info);
         session
     }
@@ -46,8 +71,11 @@ impl PlaterSession {
     pub(in crate::plater) fn imported_model(
         &self,
     ) -> Option<(&crate::Project, crate::ThreeMfImportDecision)> {
-        self.import_info
-            .as_ref()
-            .map(|info| (&self.project, info.effective_strategy))
+        let info = self.import_info.as_ref()?;
+        let model = match &self.input {
+            SessionInput::Model(original) => original.as_ref(),
+            SessionInput::Bytes(_) => &self.project,
+        };
+        Some((model, info.effective_strategy))
     }
 }

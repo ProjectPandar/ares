@@ -36,10 +36,10 @@ pub async fn import_three_mf(
     )
     .await
     .map_err(js_error)?;
-    Ok(PlaterSession {
-        session: ares_core::PlaterSession::from_import(imported),
-        filename,
-    })
+    let session =
+        ares_core::PlaterSession::from_import_with_presets(imported, &filename, &catalog_json)
+            .map_err(js_error)?;
+    Ok(PlaterSession { session, filename })
 }
 
 #[wasm_bindgen]

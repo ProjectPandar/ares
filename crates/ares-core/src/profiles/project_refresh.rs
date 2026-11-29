@@ -79,6 +79,19 @@ pub(crate) fn apply_retained_preset_defaults(
     Ok(())
 }
 
+/// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
+pub(crate) fn select_imported_project_presets(
+    project: &mut Project,
+    filename: &str,
+    catalog_json: &str,
+    file_version: &str,
+) -> Result<(), SliceError> {
+    let catalog = super::project_selection::loaded_catalog(catalog_json)?;
+    let (raw, selection) =
+        super::project_selection::refresh(&catalog, project, filename, Some(file_version))?;
+    project.apply_project_preset_selection(raw, selection, &ConfigOverrides::default())
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectPresetPolicy {
     Cli { uptodate: bool },
@@ -290,7 +303,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                     unreachable!("plater selection has a catalog")
                 };
                 let (raw, selection) =
-                    super::project_selection::refresh(catalog, &project, self.filename)?;
+                    super::project_selection::refresh(catalog, &project, self.filename, None)?;
                 project.apply_project_preset_selection(raw, selection, overrides)?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {

@@ -65,6 +65,7 @@ pub(super) fn refresh(
     catalog: &LoadedCatalog,
     project: &Project,
     filename: &str,
+    file_version: Option<&str>,
 ) -> Result<(ProjectSettingsRaw, PresetSelection), SliceError> {
     let raw = &project.documents().project_settings_raw;
     let filament_count = strings(raw, "filament_colour").len();
@@ -97,10 +98,8 @@ pub(super) fn refresh(
             &["Direct Drive Standard".to_owned()],
         );
     }
-    let version = project
-        .documents()
-        .preset_file_version
-        .as_deref()
+    let version = file_version
+        .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
