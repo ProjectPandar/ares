@@ -1,20 +1,26 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { unzipSync, zipSync } from "fflate";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/three-mf-import/`;
 
-// Each test starts in a fresh browser context: no selected or stored current presets.
+async function openBlankSession(page: Page) {
+  // Keep installed presets without restoring the default fixture's selected printer.
+  await page.addInitScript(
+    (config) => localStorage.setItem("ares.config", config),
+    JSON.stringify({ ...FIRST_RUN_CONFIG, printer: null }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+}
+
 test("blank session opens a normal 3MF project and uses its embedded presets", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 30_000,
-  });
+  await openBlankSession(page);
   await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("object-count")).toHaveText("3");
@@ -52,10 +58,7 @@ test("blank session opens a normal 3MF project and uses its embedded presets", a
 
 test("blank session asks for sidebar presets before geometry-only import", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 30_000,
-  });
+  await openBlankSession(page);
   await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/three-mf-geometry-import/other-absent.3mf`);
   const message = "Import failed: Select a printer, process and filament in the sidebar, then import again.";
   await expect(page.getByTestId("status")).toHaveText(message);
@@ -247,13 +250,17 @@ test("explicit presets remain editable on held geometry without reopening the ar
 });
 
 test("File import geometry requires sidebar presets in a blank session", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 30_000,
-  });
+  await openBlankSession(page);
   await page.getByRole("button", { name: "File", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Import geometry…", exact: true }).click();
-  await page.getByTestId("geometry-import-input").setInputFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
+  await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page
+      .getByRole("menu", { name: "Import", exact: true })
+      .getByRole("menuitem", { name: "Import geometry…", exact: true })
+      .click(),
+  ]);
+  await chooser.setFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
   await expect(page.getByTestId("status")).toHaveText(
     "Import failed: Select a printer, process and filament in the sidebar, then import again.",
   );
