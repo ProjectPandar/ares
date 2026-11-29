@@ -7,12 +7,19 @@ use serde_json::json;
 pub async fn imported_model_slices_without_project_reload() {
     let catalog = super::catalog();
     let overrides = ConfigOverrides::default();
-    for (name, mask, layer_height) in [
-        ("other-absent.3mf", 30, 0.27),
-        ("bambu-modern-absent.3mf", 30, 0.27),
-        ("bambu-modern-nonempty.3mf", 4, 0.27),
-        ("bambu-modern-nonempty.3mf", 30, 0.2),
-        ("prusa-absent.3mf", 30, 0.27),
+    for (name, mask, layer_height, expected_error) in [
+        ("other-absent.3mf", 30, 0.27, None),
+        ("bambu-modern-absent.3mf", 30, 0.27, None),
+        ("bambu-modern-nonempty.3mf", 4, 0.27, None),
+        (
+            "bambu-modern-nonempty.3mf",
+            30,
+            0.2,
+            Some(
+                "Relative extruder addressing requires resetting the extruder position at each layer to prevent loss of floating point accuracy. Add \"G92 E0\" to layer_gcode.",
+            ),
+        ),
+        ("prusa-absent.3mf", 30, 0.27, None),
     ] {
         let input = std::fs::read(
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -45,14 +52,28 @@ pub async fn imported_model_slices_without_project_reload() {
             overrides: &overrides,
             validate_print: true,
         };
-        let initial = ares_core::slice_plater_plate(
+        let initial_result = ares_core::slice_plater_plate(
             &session,
             slice,
             GenerationMetadata::default(),
             SlicerContext::new(0),
         )
-        .await
-        .unwrap();
+        .await;
+        if let Some(expected_error) = expected_error {
+            match initial_result {
+                Err(ares_core::SliceError::Validate {
+                    kind: ares_core::PrintValidationKind::Generic,
+                    message,
+                    ..
+                }) => {
+                    assert_eq!(message, expected_error);
+                }
+                Err(error) => panic!("unexpected Native validation error: {error}"),
+                Ok(_) => panic!("Native accepted sparse project config without layer reset"),
+            }
+            continue;
+        }
+        let initial = initial_result.unwrap();
         assert!(!initial.gcode.is_empty());
         assert!(initial.gcode.windows(3).any(|line| line == b"G1 "));
         session.translate_instance(0, 0, [5.0, 7.0, 0.0]).unwrap();
