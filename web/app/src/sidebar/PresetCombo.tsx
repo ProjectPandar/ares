@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 
 export interface PresetEntry {
   name: string;
@@ -48,6 +48,24 @@ function layout(presets: PresetEntry[]): Row[] {
   return rows;
 }
 
+/** Keep the options reachable without scrolling the sidebar behind the popup. */
+function sidebarPopupStyle(trigger: HTMLButtonElement): CSSProperties | undefined {
+  const sidebar = trigger.closest(".sidebar");
+  if (!sidebar) return;
+  const bounds = sidebar.getBoundingClientRect();
+  const anchor = trigger.getBoundingClientRect();
+  const gap = 2;
+  const maxHeight = 320;
+  const below = bounds.bottom - anchor.bottom - gap;
+  if (below >= maxHeight) return;
+  const above = anchor.top - bounds.top - gap;
+  const opensAbove = above > below;
+  return {
+    ...(opensAbove && { top: "auto", bottom: `calc(100% + ${gap}px)` }),
+    maxHeight: Math.max(0, Math.min(maxHeight, opensAbove ? above : below)),
+  };
+}
+
 export function PresetCombo({
   label,
   value,
@@ -71,6 +89,7 @@ export function PresetCombo({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [popupStyle, setPopupStyle] = useState<CSSProperties>();
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
   const query = search.trim().toLowerCase();
@@ -124,7 +143,8 @@ export function PresetCombo({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         disabled={groups.every((group) => group.presets.length === 0) && actions.length === 0}
-        onClick={() => {
+        onClick={(event) => {
+          if (!open) setPopupStyle(sidebarPopupStyle(event.currentTarget));
           setSearch("");
           setOpen(!open);
         }}
@@ -133,7 +153,7 @@ export function PresetCombo({
         <span className="combo-caret" />
       </button>
       {open && (
-        <div className="combo-popup" role="listbox" id={listId} aria-label={label}>
+        <div className="combo-popup" role="listbox" id={listId} aria-label={label} style={popupStyle}>
           {searchable && (
             <input
               className="combo-search"
