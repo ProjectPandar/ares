@@ -43,7 +43,7 @@ fn compare_slice(name: &str, project: &[u8]) {
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let native = run(&runner.bin(), &root, name, "native", project);
+    let native = run(runner.bin(), &root, name, "native", project);
     assert_eq!(native.status.code(), Some(0), "Native {name}: {root:?}");
     let ares = run(
         Path::new(env!("CARGO_BIN_EXE_ares")),
@@ -97,7 +97,7 @@ fn variant(missing_png: bool, omit_slice_info: bool) -> Vec<u8> {
             let bytes = bytes
                 .split(|byte| *byte == b'\n')
                 .filter(|line| !line.windows(3).any(|part| part == b"png"))
-                .flat_map(|line| line.iter().copied().chain([b'\n']))
+                .flat_map(|line| line.iter().copied().chain(*b"\n"))
                 .collect::<Vec<_>>();
             output
                 .start_file(
