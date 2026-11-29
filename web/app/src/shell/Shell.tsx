@@ -131,6 +131,8 @@ export function Shell() {
           onClose={() => setDropFile(null)}
           onPick={(strategy) => {
             setDropFile(null);
+            // Plater.cpp:18936–18942 selects Prepare after confirmation, before loading.
+            void router.navigate({ to: "/prepare" });
             void importFile(dropFile, strategy);
           }}
         />
