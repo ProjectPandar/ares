@@ -124,7 +124,23 @@ pub(in crate::project) fn import_archive(
     let mut raw = match info.effective_strategy {
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
         ThreeMfImportDecision::Project => {
-            let mut raw = loaded_raw;
+            // Plater::load_files composes the sparse project settings over the
+            // current full preset config before publishing the held model. This
+            // matters for geometry-only slicing: a project archive may carry
+            // only model-specific values (for example, layer_height), while
+            // printer-owned G-code still comes from the current selection.
+            let mut raw = profile.map_or_else(
+                || loaded_raw.clone(),
+                |profile| {
+                    let mut composed = profile.raw.clone();
+                    composed.extend(
+                        loaded_raw
+                            .entries()
+                            .map(|(key, value)| (key.clone(), value.clone())),
+                    );
+                    composed
+                },
+            );
             if profile.is_none() {
                 // Plain project slices do not run the plater's preset selection.
                 crate::profiles::apply_retained_preset_defaults(&mut raw, None)?;
