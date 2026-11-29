@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 export interface PresetEntry {
   name: string;
@@ -49,21 +49,22 @@ function layout(presets: PresetEntry[]): Row[] {
 }
 
 /** Keep the options reachable without scrolling the sidebar behind the popup. */
-function sidebarPopupStyle(trigger: HTMLButtonElement): CSSProperties | undefined {
+function fitSidebarPopup(trigger: HTMLButtonElement, popup: HTMLDivElement) {
   const sidebar = trigger.closest(".sidebar");
   if (!sidebar) return;
   const bounds = sidebar.getBoundingClientRect();
   const anchor = trigger.getBoundingClientRect();
-  const gap = 2;
-  const maxHeight = 320;
+  const gap = popup.getBoundingClientRect().top - anchor.bottom;
+  const maxHeight = Number.parseFloat(getComputedStyle(popup).maxHeight);
   const below = bounds.bottom - anchor.bottom - gap;
   if (below >= maxHeight) return;
   const above = anchor.top - bounds.top - gap;
   const opensAbove = above > below;
-  return {
-    ...(opensAbove && { top: "auto", bottom: `calc(100% + ${gap}px)` }),
-    maxHeight: Math.max(0, Math.min(maxHeight, opensAbove ? above : below)),
-  };
+  if (opensAbove) {
+    popup.style.top = "auto";
+    popup.style.bottom = `calc(100% + ${gap}px)`;
+  }
+  popup.style.maxHeight = `${Math.max(0, Math.min(maxHeight, opensAbove ? above : below))}px`;
 }
 
 export function PresetCombo({
@@ -89,8 +90,10 @@ export function PresetCombo({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [popupStyle, setPopupStyle] = useState<CSSProperties>();
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const listId = useId();
   const query = search.trim().toLowerCase();
   const shown = groups
@@ -116,6 +119,12 @@ export function PresetCombo({
     </div>
   );
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    fitSidebarPopup(trigger.current!, popup.current!);
+    searchField.current?.focus({ preventScroll: true });
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => {
@@ -136,6 +145,7 @@ export function PresetCombo({
     <div className="combo-root" ref={root}>
       <button
         type="button"
+        ref={trigger}
         className={value ? "combo" : "combo empty"}
         title={tooltip ?? value ?? placeholder}
         aria-label={label}
@@ -143,8 +153,7 @@ export function PresetCombo({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         disabled={groups.every((group) => group.presets.length === 0) && actions.length === 0}
-        onClick={(event) => {
-          if (!open) setPopupStyle(sidebarPopupStyle(event.currentTarget));
+        onClick={() => {
           setSearch("");
           setOpen(!open);
         }}
@@ -153,14 +162,14 @@ export function PresetCombo({
         <span className="combo-caret" />
       </button>
       {open && (
-        <div className="combo-popup" role="listbox" id={listId} aria-label={label} style={popupStyle}>
+        <div className="combo-popup" role="listbox" id={listId} aria-label={label} ref={popup}>
           {searchable && (
             <input
               className="combo-search"
               type="search"
               aria-label={`Search ${label}`}
               placeholder="Search"
-              autoFocus
+              ref={searchField}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
