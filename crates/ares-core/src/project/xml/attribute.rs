@@ -18,9 +18,6 @@ pub(super) fn validate(
         return super::model::validate_attribute_namespace(element_name, local_name, namespace);
     }
     let typed_attribute = match role {
-        XmlRole::ContentTypes => {
-            matches!(local_name, b"Extension" | b"ContentType" | b"PartName")
-        }
         XmlRole::Relationships => matches!(local_name, b"Target" | b"Id" | b"Type"),
         XmlRole::ModelSettings => matches!(
             local_name,

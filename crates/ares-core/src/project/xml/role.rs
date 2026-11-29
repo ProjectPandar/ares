@@ -1,5 +1,3 @@
-pub(super) const CONTENT_TYPES_NAMESPACE: &[u8] =
-    b"http://schemas.openxmlformats.org/package/2006/content-types";
 pub(super) const RELATIONSHIPS_NAMESPACE: &[u8] =
     b"http://schemas.openxmlformats.org/package/2006/relationships";
 pub(super) const MODEL_NAMESPACE: &[u8] =
@@ -7,7 +5,6 @@ pub(super) const MODEL_NAMESPACE: &[u8] =
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum XmlRole {
-    ContentTypes,
     Relationships,
     Model,
     ModelSettings,
@@ -19,7 +16,6 @@ pub(crate) enum XmlRole {
 impl XmlRole {
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::ContentTypes => "content types",
             Self::Relationships => "relationships",
             Self::Model => "model",
             Self::ModelSettings => "model settings",
@@ -31,7 +27,6 @@ impl XmlRole {
 
     pub(super) fn root(self) -> &'static [u8] {
         match self {
-            Self::ContentTypes => b"Types",
             Self::Relationships => b"Relationships",
             Self::Model => b"model",
             Self::LayerConfigRanges | Self::CutInformation => b"objects",
@@ -41,7 +36,6 @@ impl XmlRole {
 
     pub(super) fn namespace(self) -> Option<&'static [u8]> {
         match self {
-            Self::ContentTypes => Some(CONTENT_TYPES_NAMESPACE),
             Self::Relationships => Some(RELATIONSHIPS_NAMESPACE),
             Self::Model => Some(MODEL_NAMESPACE),
             Self::ModelSettings

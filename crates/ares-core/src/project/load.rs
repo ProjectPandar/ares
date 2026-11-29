@@ -15,7 +15,6 @@ use crate::SliceError;
 
 use super::{
     ArchiveLimits, PackagePath, ProjectArchive,
-    content_types::{ContentTypes, MODEL_CONTENT_TYPE, RELATIONSHIPS_CONTENT_TYPE},
     domain::{Project, ProjectDocuments},
     filament_sequence::FilamentSequences,
     model_settings::ModelSettings,
@@ -26,7 +25,6 @@ use super::{
     xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
 };
 
-const CONTENT_TYPES_PATH: &str = "[Content_Types].xml";
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
 const SLICE_INFO_PATH: &str = "Metadata/slice_info.config";
@@ -136,15 +134,6 @@ fn load_project_from_archive(
         path.as_str()
             .eq_ignore_ascii_case(LAYER_HEIGHT_PROFILE_PATH)
     });
-    let content_types: ContentTypes = read_xml(archive, CONTENT_TYPES_PATH, XmlRole::ContentTypes)?;
-    content_types.validate_required()?;
-
-    let root_relationships_path = PackagePath::entry(ROOT_RELATIONSHIPS_PATH.as_bytes())?;
-    if content_types.content_type(&root_relationships_path) != Some(RELATIONSHIPS_CONTENT_TYPE) {
-        return Err(SliceError::InvalidInput(
-            "root relationship part has the wrong content type".to_owned(),
-        ));
-    }
     let root_relationships: Relationships = match prefetched_rels {
         Some(bytes) => deserialize_xml(&bytes, XmlRole::Relationships)?,
         None => read_xml(archive, ROOT_RELATIONSHIPS_PATH, XmlRole::Relationships)?,
@@ -152,23 +141,15 @@ fn load_project_from_archive(
     root_relationships.validate_unique_ids(&PackagePath::root())?;
     let root_model =
         root_relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    require_model_content_type(&content_types, &root_model)?;
-    previews::validate_root_previews(&root_relationships, &content_types, &archive_paths)?;
+    previews::validate_root_previews(&root_relationships)?;
 
-    let graph = graph::load(
-        archive,
-        &content_types,
-        &archive_paths,
-        root_model,
-        prefetched_root,
-    )?;
+    let graph = graph::load(archive, &archive_paths, root_model, prefetched_root)?;
 
     let model_settings: ModelSettings = read_optional(archive, MODEL_SETTINGS_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::ModelSettings))
         .transpose()?
         .unwrap_or_default();
-    previews::validate_plate_previews(&model_settings, &content_types, &archive_paths)?;
-    content_types.validate_png_entries(archive)?;
+    previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))
         .transpose()?
@@ -360,17 +341,4 @@ fn read_json<T: serde::de::DeserializeOwned>(
     role: JsonRole,
 ) -> Result<T, SliceError> {
     deserialize_json(&read(archive, path)?, role)
-}
-
-fn require_model_content_type(
-    content_types: &ContentTypes,
-    path: &PackagePath,
-) -> Result<(), SliceError> {
-    if content_types.content_type(path) != Some(MODEL_CONTENT_TYPE) {
-        return Err(SliceError::InvalidInput(format!(
-            "project model part {:?} has the wrong content type",
-            path.as_str()
-        )));
-    }
-    Ok(())
 }

@@ -1,6 +1,6 @@
 mod archive;
 mod brim_ear_points;
-mod content_types;
+
 mod domain;
 pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
