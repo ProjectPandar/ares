@@ -7,6 +7,8 @@ import { presetSliceBlocker } from "../state/presets";
 import { type CompatibleState, type ModelFile, type PresetSelection, useApp } from "../state/store";
 import { decodeOptions } from "../state/typedSettings";
 import { SaveProcessDialog } from "./SaveProcessDialog";
+import { SettingsPages } from "./SettingsPages";
+import { PROCESS_PAGES } from "./processLayout";
 
 type Fetched = {
   file: ModelFile;
@@ -60,8 +62,6 @@ export function usePresetValues(selection: PresetSelection): { values: OptionMap
   }
   return "values" in fetched ? { values: fetched.values } : { values: null, error: fetched.error };
 }
-import { SettingsPages } from "./SettingsPages";
-import { PROCESS_PAGES } from "./processLayout";
 
 /** Tab::reload_config reads the selected preset's edited copy, not the plate config. */
 export function SelectedProcessSettings({ name }: { name: string }) {
