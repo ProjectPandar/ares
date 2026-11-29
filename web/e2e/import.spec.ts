@@ -152,8 +152,10 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   // Multi-object 3MF by drag-drop, dropped on the Preview page.
   await page.getByRole("link", { name: "Preview" }).click();
   await dropFiles(page, [{ name: "default-prisms.3mf", bytes: readFileSync(prisms) }]);
+  const dropDialog = page.getByRole("dialog", { name: "Load 3MF" });
+  await dropDialog.getByRole("button", { name: "Open as project", exact: true }).click();
+  await expect(page).toHaveURL(/#\/prepare$/);
   await expect(status).toHaveText("Ready to slice");
-  await page.getByRole("link", { name: "Prepare" }).click();
   // ObjectList::reload_all_plates: the plate node, then its objects.
   await expect(rows).toHaveCount(4);
   await expect(rows.first()).toHaveText("Plate 1");
