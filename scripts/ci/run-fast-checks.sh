@@ -23,38 +23,79 @@ results=()
 # declared in rust-toolchain.toml during fmt/gen-configdef checks.
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.0}"
 
+time_to_ms() {
+  local value="$1" minutes seconds fraction
+  minutes="${value%m*}"
+  value="${value#*m}"
+  seconds="${value%s}"
+  fraction="${seconds#*.}"
+  seconds="${seconds%%.*}"
+  fraction="${fraction}000"
+  fraction="${fraction:0:3}"
+  echo $((10#$minutes * 60000 + 10#$seconds * 1000 + 10#$fraction))
+}
+
+times_cpu_ms() {
+  local timing_file="$1" user system child_user child_system
+  {
+    read -r user system
+    read -r child_user child_system
+  } <"$timing_file"
+  echo $((
+    $(time_to_ms "$user") + $(time_to_ms "$system") +
+    $(time_to_ms "$child_user") + $(time_to_ms "$child_system")
+  ))
+}
+
 record_result() {
-  local name="$1" budget_ms="$2" rc="$3" dt="$4" log_file="$5"
+  local name="$1" budget_ms="$2" rc="$3" cpu_ms="$4" wall_ms="$5" log_file="$6"
   if [ "$rc" -ne 0 ]; then
-    echo "::error::[FAIL] ${name} exited ${rc} (${dt}ms)"
+    echo "::error::[FAIL] ${name} exited ${rc} (${cpu_ms}ms CPU, ${wall_ms}ms wall)"
     cat "$log_file"
-    failures+=("${name}: exit=${rc} (${dt}ms)")
-    results+=("FAIL  ${name}  ${dt}ms (budget ${budget_ms}ms)")
-  elif [ "$dt" -gt "$budget_ms" ]; then
-    echo "::error::[BUDGET EXCEEDED] ${name} took ${dt}ms > budget ${budget_ms}ms"
+    failures+=("${name}: exit=${rc} (${cpu_ms}ms CPU, ${wall_ms}ms wall)")
+    results+=("FAIL  ${name}  ${cpu_ms}ms CPU, ${wall_ms}ms wall (budget ${budget_ms}ms CPU)")
+  elif [ "$cpu_ms" -gt "$budget_ms" ]; then
+    echo "::error::[BUDGET EXCEEDED] ${name} used ${cpu_ms}ms CPU > budget ${budget_ms}ms CPU (${wall_ms}ms wall)"
     cat "$log_file"
-    failures+=("${name}: ${dt}ms exceeded budget ${budget_ms}ms")
-    results+=("OVER  ${name}  ${dt}ms (budget ${budget_ms}ms)")
+    failures+=("${name}: ${cpu_ms}ms CPU exceeded budget ${budget_ms}ms (${wall_ms}ms wall)")
+    results+=("OVER  ${name}  ${cpu_ms}ms CPU, ${wall_ms}ms wall (budget ${budget_ms}ms CPU)")
   else
-    echo "[PASS] ${name}: ${dt}ms (budget ${budget_ms}ms)"
-    results+=("PASS  ${name}  ${dt}ms (budget ${budget_ms}ms)")
+    echo "[PASS] ${name}: ${cpu_ms}ms CPU, ${wall_ms}ms wall (budget ${budget_ms}ms CPU)"
+    results+=("PASS  ${name}  ${cpu_ms}ms CPU, ${wall_ms}ms wall (budget ${budget_ms}ms CPU)")
   fi
+}
+
+run_timed() {
+  local log_file="$1" timing_file="$2" result_file="$3"
+  shift 3
+  local t0 t1 wall_ms rc cpu_ms
+  t0="$(now_ms)"
+  set +e
+  (
+    "$@" >"$log_file" 2>&1
+    rc=$?
+    times >"$timing_file"
+    exit "$rc"
+  )
+  rc=$?
+  set -e
+  t1="$(now_ms)"
+  wall_ms=$((t1 - t0))
+  cpu_ms="$(times_cpu_ms "$timing_file")"
+  printf '%s %s %s\n' "$rc" "$cpu_ms" "$wall_ms" >"$result_file"
 }
 
 run_check() {
   local name="$1" budget_ms="$2"
   shift 2
-  local t0 t1 dt rc log_file
+  local rc cpu_ms wall_ms log_file timing_file result_file
   log_file="$(mktemp)"
-  t0="$(now_ms)"
-  set +e
-  "$@" >"$log_file" 2>&1
-  rc=$?
-  set -e
-  t1="$(now_ms)"
-  dt=$((t1 - t0))
-  record_result "$name" "$budget_ms" "$rc" "$dt" "$log_file"
-  rm -f "$log_file"
+  timing_file="$(mktemp)"
+  result_file="$(mktemp)"
+  run_timed "$log_file" "$timing_file" "$result_file" "$@"
+  read -r rc cpu_ms wall_ms <"$result_file"
+  record_result "$name" "$budget_ms" "$rc" "$cpu_ms" "$wall_ms" "$log_file"
+  rm -f "$log_file" "$timing_file" "$result_file"
 }
 
 # Run tightly budgeted web fmt, lint, and TS7 typecheck with dedicated CPU before
@@ -76,16 +117,9 @@ fi
 
 # Now overlap rust-fmt in the background with unit tests, configdef sync, and CI script checks.
 rust_fmt_log="$(mktemp)"
+rust_fmt_times="$(mktemp)"
 rust_fmt_meta="$(mktemp)"
-(
-  t0="$(now_ms)"
-  set +e
-  cargo fmt --check >"$rust_fmt_log" 2>&1
-  rc=$?
-  set -e
-  t1="$(now_ms)"
-  printf '%s %s\n' "$rc" "$((t1 - t0))" > "$rust_fmt_meta"
-) &
+run_timed "$rust_fmt_log" "$rust_fmt_times" "$rust_fmt_meta" cargo fmt --check &
 rust_fmt_pid=$!
 
 if [ -d "${ORCA_SLICER_DIR:-OrcaSlicer}/resources/profiles" ]; then
@@ -117,9 +151,9 @@ run_check "ci-scripts-syntax-and-pins" "$BUDGET_SCRIPTS_MS" bash -c '
 '
 
 wait "$rust_fmt_pid" || true
-read -r rust_rc rust_dt < "$rust_fmt_meta"
-record_result "rust-fmt" "$BUDGET_RUST_FMT_MS" "$rust_rc" "$rust_dt" "$rust_fmt_log"
-rm -f "$rust_fmt_log" "$rust_fmt_meta"
+read -r rust_rc rust_cpu rust_wall < "$rust_fmt_meta"
+record_result "rust-fmt" "$BUDGET_RUST_FMT_MS" "$rust_rc" "$rust_cpu" "$rust_wall" "$rust_fmt_log"
+rm -f "$rust_fmt_log" "$rust_fmt_times" "$rust_fmt_meta"
 
 total_ms=$(($(now_ms) - run_start_ms))
 echo ""
