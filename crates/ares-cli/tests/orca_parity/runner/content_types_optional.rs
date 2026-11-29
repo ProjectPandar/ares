@@ -15,7 +15,26 @@ const CONTENT_TYPES: &str = "[Content_Types].xml";
 const SLICE_INFO: &str = "Metadata/slice_info.config";
 
 #[test]
+fn cli_slice_accepts_3mf_with_complete_content_types() {
+    compare_slice("control", SOURCE);
+}
+
+#[test]
 fn cli_slice_accepts_3mf_without_content_types() {
+    compare_slice("missing-content-types", &variant(false, false));
+}
+
+#[test]
+fn cli_slice_accepts_3mf_without_content_types_or_slice_info() {
+    compare_slice("missing-content-types-configless", &variant(false, true));
+}
+
+#[test]
+fn cli_slice_accepts_3mf_without_png_content_type_or_slice_info() {
+    compare_slice("missing-png-content-type", &variant(true, true));
+}
+
+fn compare_slice(name: &str, project: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -24,42 +43,33 @@ fn cli_slice_accepts_3mf_without_content_types() {
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let cases = [
-        ("control", SOURCE.to_vec()),
-        ("missing-content-types", variant(false, false)),
-        ("missing-content-types-configless", variant(false, true)),
-        ("missing-png-content-type", variant(true, true)),
-    ];
-
-    for (name, project) in cases {
-        let native = run(&runner.bin(), &root, name, "native", &project);
-        assert_eq!(native.status.code(), Some(0), "Native {name}: {root:?}");
-        let ares = run(
-            Path::new(env!("CARGO_BIN_EXE_ares")),
-            &root,
-            name,
-            "ares",
-            &project,
-        );
-        assert_eq!(ares.status.code(), Some(0), "Ares {name}: {root:?}");
-        let native_dir = root.join(name).join("native").join("out");
-        let ares_dir = root.join(name).join("ares").join("out");
-        assert_eq!(
-            result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
-            result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
-            "result differs for {name}: {root:?}"
-        );
-        assert_eq!(
-            banner_normalized(&fs::read(native_dir.join("plate_1.gcode")).unwrap()),
-            banner_normalized(&fs::read(ares_dir.join("plate_1.gcode")).unwrap()),
-            "G-code differs for {name}: {root:?}"
-        );
-    }
+    let native = run(&runner.bin(), &root, name, "native", project);
+    assert_eq!(native.status.code(), Some(0), "Native {name}: {root:?}");
+    let ares = run(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        name,
+        "ares",
+        project,
+    );
+    assert_eq!(ares.status.code(), Some(0), "Ares {name}: {root:?}");
+    let native_dir = root.join(name).join("native").join("out");
+    let ares_dir = root.join(name).join("ares").join("out");
+    assert_eq!(
+        result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
+        "result differs for {name}: {root:?}"
+    );
+    assert_eq!(
+        banner_normalized(&fs::read(native_dir.join("plate_1.gcode")).unwrap()),
+        banner_normalized(&fs::read(ares_dir.join("plate_1.gcode")).unwrap()),
+        "G-code differs for {name}: {root:?}"
+    );
 }
 
 fn run(bin: &Path, root: &Path, case: &str, engine: &str, project: &[u8]) -> Output {
     let cwd = root.join(case).join(engine);
-    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir_all(cwd.join("out")).unwrap();
     fs::write(cwd.join("input.3mf"), project).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
