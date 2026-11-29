@@ -19,6 +19,7 @@ use super::{
     domain::{Project, ProjectDocuments},
     filament_sequence::FilamentSequences,
     model_settings::ModelSettings,
+    model_xml::ModelMetadata,
     plate::PlateJson,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
@@ -195,9 +196,15 @@ fn load_project_from_archive(
     let (project_settings_present, mut project_settings_raw) = read_project_settings_opt(archive)?;
     let embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
-    let root_is_bbl_family = graph.root().document.metadata.iter().any(|entry| {
+    // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
+    // a BBL Application prefix, independently of version admission.
+    let is_bbl_application = |entry: &ModelMetadata| {
         entry.name == "Application"
             && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-"))
+    };
+    let root_is_bbl_family = graph.root().document.metadata.iter().any(|entry| {
+        is_bbl_application(entry)
+            || (entry.name == "OrcaSlicer" && super::preset_version::parse(&entry.value).is_some())
     });
     let upward_source = if !capture_cli_metadata || !root_is_bbl_family {
         Ok(None)
@@ -251,15 +258,11 @@ fn load_project_from_archive(
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
-    // bbs_3mf.cpp:3945-3957: the model's `Application` metadata tags the
-    // BambuStudio/OrcaSlicer family (`is_bbl_3mf`).
-    let bbl_family_3mf = graph.models.iter().any(|model| {
-        model.document.metadata.iter().any(|entry| {
-            entry.name == "Application"
-                && (entry.value.starts_with("BambuStudio-")
-                    || entry.value.starts_with("OrcaSlicer-"))
-        })
-    });
+    let bbl_family_3mf = root_is_bbl_family
+        || graph
+            .models
+            .iter()
+            .any(|model| model.document.metadata.iter().any(is_bbl_application));
     // bbs_3mf.cpp:1539-1551: OrcaSlicer metadata takes precedence over Application.
     let preset_file_version = graph
         .models
