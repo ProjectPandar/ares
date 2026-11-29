@@ -247,7 +247,7 @@ pub(crate) fn center_profile_project(project: &mut Project) {
     project.drop_instances_to_ground();
 }
 
-pub(super) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
+pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
     let Some(first) = printable_area.0.first() else {
         return [0.0, 0.0];
     };

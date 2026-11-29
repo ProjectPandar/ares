@@ -1,10 +1,18 @@
 //! Plater holds the `Model::read_from_archive` result rather than reopening a project.
 
 use super::PlaterSession;
-use crate::{ThreeMfImport, ThreeMfImportInfo};
+use crate::{ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, project_slice::bed_center};
 
 impl PlaterSession {
     pub fn from_import(mut imported: ThreeMfImport) -> Self {
+        if imported.info.effective_strategy == ThreeMfImportDecision::Geometry {
+            // Plater.cpp:9998–9999, 10011–10015: ground and center single-file
+            // geometry on the current bed after the config-load decision.
+            let project = &mut imported.model;
+            let center = bed_center(&project.settings().printer.remaining.printable_area);
+            project.ensure_import_objects_on_bed();
+            project.center_instances_around_point(center);
+        }
         imported.model.initialize_import_plate();
         let mut session = Self::with_project(Vec::new(), imported.model);
         session.import_info = Some(imported.info);

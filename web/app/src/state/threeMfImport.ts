@@ -44,6 +44,6 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
   return slicer.importThreeMf(bytes, filename, strategy, JSON.stringify({ vendors, imports }), selection, {
     seed: 0,
     overrides,
-    placement: strategy === 4 ? "center" : "none",
+    placement: "none",
   });
 }

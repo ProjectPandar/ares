@@ -131,7 +131,17 @@ impl Project {
     /// `OrcaSlicer.cpp:4382-4392`: per object, instance 0's world bounding box
     /// min Z is subtracted from every instance offset.
     pub(crate) fn drop_instances_to_ground(&mut self) {
-        for object in &mut self.objects {
+        self.ground_objects(|_| true);
+    }
+
+    /// `ModelObject::ensure_on_bed(false)` (`Model.cpp:1896–1919`): only
+    /// auto-drop objects are shifted by their first instance's min Z.
+    pub(crate) fn ensure_import_objects_on_bed(&mut self) {
+        self.ground_objects(|object| object.instances.iter().all(|instance| instance.auto_drop));
+    }
+
+    fn ground_objects(&mut self, should_drop: impl Fn(&super::ProjectObject) -> bool) {
+        for object in self.objects.iter_mut().filter(|object| should_drop(object)) {
             let Some(first) = object.instances.first() else {
                 continue;
             };
