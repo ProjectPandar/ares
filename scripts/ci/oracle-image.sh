@@ -30,6 +30,8 @@ compute_tag() {
           tools/chain-probe/segment-colors \
           tools/chain-probe/preset-select.nix \
           tools/chain-probe/preset-select.patch \
+          tools/chain-probe/three-mf-import.nix \
+          tools/chain-probe/three-mf-import.cpp \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           tools/chain-probe/marker-time.patch \
@@ -98,7 +100,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "gdb", "patchelf", "glibcLocales"):
+            "segment-colors", "preset-select", "three-mf-import", "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
 roots.extend(spec.get("official_libs", []))
@@ -165,6 +167,16 @@ def sha256_file(path: Path) -> str:
 checksums = {}
 for key, store_path in sorted(spec["variants"].items()):
     base = out_root / store_path.lstrip("/")
+    if key == "three-mf-import":
+        probe = base / "bin/three-mf-import"
+        support = base / "share/three-mf-import"
+        pin = support / "source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
+            raise SystemExit(f"incomplete 3MF import observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"3MF import observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/three-mf-import"] = sha256_file(probe)
+        checksums[f"{store_path}/share/three-mf-import/source-pin"] = sha256_file(pin)
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
         candidate = base / rel
         if candidate.is_file() and not candidate.is_symlink():
