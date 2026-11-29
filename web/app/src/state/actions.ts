@@ -98,7 +98,6 @@ export async function importFile(file: File, strategy = 30) {
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
     // Plater.cpp:9451–9622 only loads the project presets when config was loaded.
-    const projectPresets = imported?.info.effective_strategy === "project";
     useApp.setState({
       presetSelection: geometry
         ? selection
