@@ -1,5 +1,6 @@
 import type {
   ConfigOverrides,
+  OptionMap,
   OptionValue,
   ParsedPresetBundle,
   ProfileSliceOptions,
@@ -10,6 +11,7 @@ import type {
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
 import { slicer } from "./slicer";
+import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
 /** Installed vendors and imported presets of the engine catalog. */
