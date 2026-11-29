@@ -229,6 +229,8 @@ test("explicit presets remain editable on held geometry without reopening the ar
   await expect(field).toHaveValue("0.27");
   await field.fill("0.19");
   await field.press("Enter");
+  await expect(field).toHaveValue("0.19");
+  await expect(page.getByTestId("process-edited")).toContainText("1 modified option");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", {
     timeout: 240_000,

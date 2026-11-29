@@ -2,7 +2,7 @@ import type { OptionMap } from "@ares-slicer/wasm";
 import { useEffect, useState } from "react";
 import { resetOverrides } from "../state/actions";
 import { presetCatalog } from "../state/presetCatalog";
-import { useApp } from "../state/store";
+import { type CompatibleState, useApp } from "../state/store";
 import { decodeOptions } from "../state/typedSettings";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { SettingsPages } from "./SettingsPages";
@@ -11,6 +11,17 @@ import { PROCESS_PAGES } from "./processLayout";
 /** Tab::reload_config reads the selected preset's edited copy, not the plate config. */
 export function SelectedProcessSettings({ name }: { name: string }) {
   const vendors = useApp((state) => state.vendors);
+  const compatibilitySettled = useApp(({ compatible }: { compatible: CompatibleState | null }) => {
+    switch (compatible?.status) {
+      case "filtering":
+        return false;
+      case "done":
+      case "error":
+      case undefined:
+        // An existing selection remains editable when filtering did not start or failed.
+        return true;
+    }
+  });
   const imports = useApp((state) => state.presetImports);
   const defs = useApp((state) => state.configDefs);
   const [fetched, setFetched] = useState<{
@@ -21,7 +32,7 @@ export function SelectedProcessSettings({ name }: { name: string }) {
     error?: string;
   }>();
   useEffect(() => {
-    if (!defs) return;
+    if (!defs || !compatibilitySettled) return;
     let stale = false;
     void (async () => {
       try {
@@ -35,8 +46,11 @@ export function SelectedProcessSettings({ name }: { name: string }) {
     return () => {
       stale = true;
     };
-  }, [defs, name, vendors, imports]);
-  const current = fetched?.name === name && fetched.vendors === vendors && fetched.imports === imports ? fetched : null;
+  }, [compatibilitySettled, defs, name, vendors, imports]);
+  const current =
+    compatibilitySettled && fetched?.name === name && fetched.vendors === vendors && fetched.imports === imports
+      ? fetched
+      : null;
   return (
     <ProcessSettings
       values={current?.values ?? null}
