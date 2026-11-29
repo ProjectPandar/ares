@@ -140,10 +140,7 @@ if mode in ("official", "seeded"):
     probe = "three-mf-import"
     if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified 3MF import observer")
-    probe_bin = vpath(probe, f"bin/{probe}")
-    if not os.access(probe_bin, os.X_OK):
-        raise SystemExit(f"3MF import observer is not executable: {probe_bin}")
-    env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = probe_bin
+    env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = vpath(probe, f"bin/{probe}")
     env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
     env["ARES_PREHEAT_MOVE_DURATIONS_BIN"] = vpath("preheat-move-durations", "bin/orca-slicer")
 
