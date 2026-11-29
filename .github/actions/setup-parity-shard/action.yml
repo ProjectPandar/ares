@@ -23,13 +23,15 @@ runs:
         path: ${{ runner.temp }}/parity-archive
         key: ${{ inputs.archive-key }}
         fail-on-cache-miss: true
-    - name: Place ares binary at compile-time CARGO_BIN_EXE_ares path
+    - name: Place ares binary at compile-time CARGO_BIN_EXE_ares path and install resources
       shell: bash
       run: |
         set -euo pipefail
         mkdir -p "$GITHUB_WORKSPACE/target/debug"
         cp "$RUNNER_TEMP/parity-archive/ares" "$GITHUB_WORKSPACE/target/debug/ares"
         chmod +x "$GITHUB_WORKSPACE/target/debug/ares"
+        test -d "$GITHUB_WORKSPACE/OrcaSlicer/resources/profiles"
+        ln -sT "$GITHUB_WORKSPACE/OrcaSlicer/resources" "$GITHUB_WORKSPACE/target/resources"
     - name: Cache official OrcaSlicer v2.5.0 AppImage
       if: inputs.mode == 'official'
       uses: actions/cache@v4
