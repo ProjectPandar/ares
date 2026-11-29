@@ -1,7 +1,15 @@
 import type { CurrentPrinter, FilamentSlotState } from "@ares-slicer/wasm";
 import { firstString } from "../sidebar/options";
 import { selectionExtruders } from "./extruders";
-import { deleteImport, loadImports, saveConfig, saveImports, storedConfig, storedConfigExists } from "./persistence";
+import {
+  deleteImport,
+  loadImports,
+  type PrinterSettings,
+  saveConfig,
+  saveImports,
+  storedConfig,
+  storedConfigExists,
+} from "./persistence";
 import {
   addImportFiles,
   collidingSavedProcess,
@@ -81,7 +89,7 @@ function filtered({ printer, process }: PresetSelection) {
  * preset (PresetBundle.cpp:8650-8673), then the slots padded to the printer's minimum
  * (update_multi_material_filament_presets, 8611-8617). `project` replaces the selection's palette and flush data.
  */
-export async function updateCompatible(project?: Partial<FilamentSlotState>) {
+export async function updateCompatible(project?: Partial<FilamentSlotState>, stillSelected = () => true) {
   const selection = useApp.getState().presetSelection;
   if (!selection) {
     useApp.setState({ compatible: null });
@@ -119,7 +127,7 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>) {
     // No project open: load_selections copies the filament colours into filament_multi_colour (PresetBundle.cpp:4116-4117).
     if (!project && !selection.filamentProject && !scene?.settings)
       filamentProject.filament_multi_colour = filamentProject.filament_colour;
-    if (filtered(selection)) {
+    if (stillSelected() && filtered(selection)) {
       const current = useApp.getState().presetSelection!;
       useApp.setState({
         presetSelection: { ...current, filaments, filamentProject },
@@ -127,7 +135,7 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>) {
       });
     }
   } catch (error) {
-    if (filtered(selection)) {
+    if (stillSelected() && filtered(selection)) {
       useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
     }
   }
@@ -151,28 +159,68 @@ export async function importPresetFiles(files: File[]) {
 }
 
 let printerSelectionRequest = 0;
+let acceptedPrinterSelection = 0;
 
 /**
  * Selects a user or system printer with the selection `remembered` for it (`rememberedSelection`), by default its
  * own; `null` returns to the project's presets. update_compatible(Always) keeps the remembered print while compatible, else picks the one
  * PreferedPrintProfileMatch prefers against the printer's default_print_profile (PresetBundle.cpp:8837-8838).
  */
-export async function selectPrinter(
-  printer: string | null,
-  stored = printer === null ? undefined : storedConfig.printers[printer],
-) {
-  const saved = printer === null ? undefined : storedConfig.printers[printer];
-  const remembered = printer === null ? null : rememberedSelection(stored);
-  // Resolve before replacing the selected tab so Cancel leaves its preset and draft in place.
+export function selectPrinter(printer: string | null, stored?: PrinterSettings) {
+  return requestPrinterSelection(() => printer, stored);
+}
+
+async function requestPrinterSelection(resolve: () => string | null | Promise<string>, stored?: PrinterSettings) {
   const request = ++printerSelectionRequest;
-  const previousPrinter = useApp.getState().presetSelection?.printer;
-  const superseded = () =>
-    request !== printerSelectionRequest || useApp.getState().presetSelection?.printer !== previousPrinter;
-  const process =
-    printer && remembered
-      ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
-      : undefined;
-  if (superseded() || !(await mayReplaceProcess(process)) || superseded()) return;
+  const { file, presetSelection: previous } = useApp.getState();
+  const isLatest = () => request === printerSelectionRequest;
+  const stillChoosing = () => {
+    const { file: currentFile, presetSelection } = useApp.getState();
+    return (
+      isLatest() &&
+      currentFile === file &&
+      presetSelection?.printer === previous?.printer &&
+      presetSelection?.process === previous?.process
+    );
+  };
+  // Show filtering in the selection event without replacing the previous compatibility result.
+  useApp.setState({ printerSelectionPending: true });
+  let stillRelevant = stillChoosing;
+  try {
+    const printer = await resolve();
+    if (!stillChoosing()) return;
+    const saved = printer === null ? undefined : storedConfig.printers[printer];
+    const remembered = printer === null ? null : rememberedSelection(stored ?? saved);
+    const process =
+      printer && remembered
+        ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
+        : undefined;
+    if (!stillChoosing() || !(await mayReplaceProcess(process)) || !stillChoosing()) return;
+
+    acceptedPrinterSelection = request;
+    // A later choice can be cancelled without replacing the accepted selection.
+    const stillSelected = () => {
+      const { file: currentFile, presetSelection } = useApp.getState();
+      return (
+        acceptedPrinterSelection === request && currentFile === file && (presetSelection?.printer ?? null) === printer
+      );
+    };
+    stillRelevant = stillSelected;
+    await applyPrinterSelection(printer, process, remembered, saved?.bedType, stillSelected);
+  } catch (error) {
+    if (stillRelevant()) useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
+  } finally {
+    if (isLatest()) useApp.setState({ printerSelectionPending: false });
+  }
+}
+
+async function applyPrinterSelection(
+  printer: string | null,
+  process: string | undefined,
+  remembered: ReturnType<typeof rememberedSelection> | null,
+  bedType: string | undefined,
+  stillSelected: () => boolean,
+) {
   useApp.setState(({ presetSelection, slice }) => ({
     presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
     compatible: printer && remembered ? { status: "filtering" } : null,
@@ -180,40 +228,37 @@ export async function selectPrinter(
     ...invalidatedSlices(slice),
   }));
   // Keep filtering visible until the selected printer has its effective plate type.
-  await updatePrinterPanel();
+  await updatePrinterPanel(stillSelected);
   const { presetSelection: selection, printerPanel } = useApp.getState();
-  if ((selection?.printer ?? null) !== printer) return;
+  if (!stillSelected()) return;
   if (selection) {
     useApp.setState({
       presetSelection: {
         ...selection,
-        bedType: printerBedType(saved?.bedType),
+        bedType: printerBedType(bedType),
         ...selectionExtruders(selection.printer, printerPanel),
       },
     });
-    await updateCompatible(remembered?.project);
+    await updateCompatible(remembered?.project, stillSelected);
   }
-  if ((useApp.getState().presetSelection?.printer ?? null) === printer) saveSelection();
+  if (stillSelected()) saveSelection();
 }
 
 /**
  * Selects the printer a printer model item stands for, resolved from the `current` printer
  * (Plater::priv::on_select_preset, Plater.cpp:9565-9572).
  */
-export async function selectPrinterModel(model: string, current: CurrentPrinter) {
+export function selectPrinterModel(model: string, current: CurrentPrinter, variant = "") {
   // Plater::priv::on_select_preset resolves the model and selects its preset in the selection event (Plater.cpp:13016-13031).
-  try {
-    const printer = await (await presetCatalog()).similarPrinterPreset(model, "", current);
+  return requestPrinterSelection(async () => {
+    const printer = await (await presetCatalog()).similarPrinterPreset(model, variant, current);
     if (printer === null) {
-      useApp.setState({
-        compatible: { status: "error", error: `No printer preset of model "${model}" for "${current.name}"` },
-      });
-      return;
+      throw new Error(
+        variant ? "Configuration incompatible" : `No printer preset of model "${model}" for "${current.name}"`,
+      );
     }
-    await selectPrinter(printer);
-  } catch (error) {
-    useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
-  }
+    return printer;
+  });
 }
 
 /** Selects a process of the compatible list; filaments are filtered against it. */

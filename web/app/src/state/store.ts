@@ -147,6 +147,8 @@ export interface AppState {
   /** Imported user preset files (MainFrame::load_config_file). */
   presetImports: readonly ParsedPresetBundle[];
   presetSelection: PresetSelection | null;
+  /** A printer choice is being resolved or awaiting confirmation. */
+  printerSelectionPending: boolean;
   /** Compatible processes and filaments of `presetSelection`. */
   compatible: CompatibleState | null;
   /** The printer panel of the selected or project printer. */
@@ -213,6 +215,7 @@ export const useApp = create<AppState>(() => ({
   printerModels: [],
   presetImports: [],
   presetSelection: null,
+  printerSelectionPending: false,
   compatible: null,
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
