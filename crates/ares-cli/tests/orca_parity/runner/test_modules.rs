@@ -37,6 +37,9 @@ mod concentric_ironing_order;
 #[path = "content_cache_tests.rs"]
 mod content_cache_tests;
 #[cfg(test)]
+#[path = "content_types_optional.rs"]
+mod content_types_optional;
+#[cfg(test)]
 #[path = "costrings.rs"]
 mod costrings;
 #[cfg(test)]
