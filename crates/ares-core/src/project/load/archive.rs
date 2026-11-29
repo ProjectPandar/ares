@@ -116,30 +116,29 @@ pub(in crate::project) fn import_archive(
     crate::project::layer_config_ranges::load(&mut archive, &paths, &mut objects)?;
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
-    let mut raw = ProjectSettingsRaw::default();
-    if let Some(profile) = profile {
-        raw.extend_raw(profile.raw);
-        let preset = &profile.composed.settings().project.preset;
-        raw.insert(
-            "printer_settings_id".to_owned(),
-            RawConfigValue::Text(preset.printer_settings_id.0.clone()),
-        );
-        raw.insert(
-            "print_settings_id".to_owned(),
-            RawConfigValue::Text(preset.print_settings_id.0.clone()),
-        );
-        raw.insert_strings("filament_settings_id", &preset.filament_settings_id.0);
-    }
-    if info.effective_strategy == ThreeMfImportDecision::Project {
-        raw.extend_raw(&loaded_raw);
-        if profile.is_none() {
-            crate::profiles::apply_retained_preset_defaults(&mut raw, None)?;
+    let mut raw = match info.effective_strategy {
+        // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
+        ThreeMfImportDecision::Project => loaded_raw,
+        ThreeMfImportDecision::Geometry => {
+            let profile = profile.ok_or_else(|| {
+                SliceError::InvalidInput(
+                    "3MF geometry import requires explicit current profile selection".to_owned(),
+                )
+            })?;
+            let mut raw = profile.raw.clone();
+            let preset = &profile.composed.settings().project.preset;
+            raw.insert(
+                "printer_settings_id".to_owned(),
+                RawConfigValue::Text(preset.printer_settings_id.0.clone()),
+            );
+            raw.insert(
+                "print_settings_id".to_owned(),
+                RawConfigValue::Text(preset.print_settings_id.0.clone()),
+            );
+            raw.insert_strings("filament_settings_id", &preset.filament_settings_id.0);
+            raw
         }
-    } else if profile.is_none() {
-        return Err(SliceError::InvalidInput(
-            "3MF geometry import requires explicit current profile selection".to_owned(),
-        ));
-    }
+    };
     overrides.apply(&mut raw)?;
     raw.handle_legacy();
     raw.normalize_wire_vector_shapes()
