@@ -4,7 +4,7 @@ use super::{
     ArchiveLimits, CONTENT_TYPES_PATH, ContentTypes, MODEL_RELATIONSHIP_TYPE, MODEL_SETTINGS_PATH,
     ModelSettings, PROJECT_SETTINGS_PATH, PackagePath, Project, ProjectArchive, ProjectDocuments,
     ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole, assemble, graph, metadata,
-    read, read_xml,
+    read, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -90,7 +90,12 @@ pub(in crate::project) fn import_archive(
             identity.format_version,
         )?
     } else if strategy.contains(LoadStrategy::LOAD_MODEL) {
-        let (models, mut objects) = assemble::project_domain(&graph, &metadata, &model_settings)?;
+        let (models, mut objects) = assemble::project_domain(
+            &graph,
+            &metadata,
+            &model_settings,
+            Some(settings::saved_filament_limit(&loaded_raw)),
+        )?;
         crate::project::domain::finish_bambu_import(
             &mut objects,
             identity.format_version,

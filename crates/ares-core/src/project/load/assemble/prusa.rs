@@ -5,6 +5,7 @@ use crate::options::RegionOptionOverrides;
 use crate::project::{
     PackagePath, ProjectArchive, ProjectInstance, ProjectModel, ProjectObject, ProjectVolume,
     ProjectVolumeType,
+    model_settings::MeshStatistics,
     model_xml::{Mesh, ModelUnit, Triangle, Triangles, Vertex, Vertices},
     xml::{XmlRole, deserialize_xml},
 };
@@ -286,7 +287,12 @@ fn make_volume(
         vertices: Vertices { vertices },
         triangles: Triangles { triangles },
     };
-    let prepared = mesh_prepare::prepare(&mesh, ModelUnit::Millimeter, Transform3d::IDENTITY);
+    let prepared = mesh_prepare::prepare(
+        &mesh,
+        ModelUnit::Millimeter,
+        Transform3d::IDENTITY,
+        MeshStatistics::default(),
+    );
     let metadata = range.map_or(&[][..], |range| range.metadata.as_slice());
     let name = value(metadata, "volume", "name")
         .unwrap_or(object_name)
