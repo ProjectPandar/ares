@@ -118,7 +118,14 @@ pub(in crate::project) fn import_archive(
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let mut raw = match info.effective_strategy {
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
-        ThreeMfImportDecision::Project => loaded_raw,
+        ThreeMfImportDecision::Project => {
+            let mut raw = loaded_raw;
+            if profile.is_none() {
+                // Plain project slices do not run the plater's preset selection.
+                crate::profiles::apply_retained_preset_defaults(&mut raw, None)?;
+            }
+            raw
+        }
         ThreeMfImportDecision::Geometry => {
             let profile = profile.ok_or_else(|| {
                 SliceError::InvalidInput(
