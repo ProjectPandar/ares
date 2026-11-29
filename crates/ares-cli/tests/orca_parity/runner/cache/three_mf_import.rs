@@ -4,11 +4,10 @@ use super::{OrcaRunner, Stage, StageError, cache_identity, fs, io, lock, publish
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
     time::Duration,
 };
 
-const PIN: &str = "345efec64c7b95a05ce5cf96df0dde66a158835c";
+const PIN: &str = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
 const SCHEMA: &str = "three-mf-import-v1";
 const OUTPUTS: [&str; 5] = [
     "observation.json",
@@ -18,60 +17,29 @@ const OUTPUTS: [&str; 5] = [
     "stderr.bin",
 ];
 
-fn build_probe(work: &Path) -> Result<PathBuf, StageError> {
-    static PROBE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    PROBE
-        .get_or_init(|| {
-            let stage = Stage::Initialization;
-            let build = || -> Result<PathBuf, StageError> {
-                let path = std::env::var_os("PATH").ok_or_else(|| io(stage, "PATH is missing"))?;
-                let nix = std::env::split_paths(&path)
-                    .map(|path| path.join("nix"))
-                    .find(|path| path.is_file())
-                    .ok_or_else(|| {
-                        io(
-                            stage,
-                            "nix is required to build the archive import observer",
-                        )
-                    })?;
-                let recipe =
-                    super::super::repo_root().join("tools/chain-probe/three-mf-import.nix");
-                let captured = command::run_recorded(
-                    &nix,
-                    [
-                        "build".into(),
-                        "--impure".into(),
-                        "--no-link".into(),
-                        "--print-out-paths".into(),
-                        "--cores".into(),
-                        "4".into(),
-                        "--max-jobs".into(),
-                        "1".into(),
-                        "--file".into(),
-                        recipe.to_string_lossy().into_owned(),
-                    ],
-                    &[],
-                    command::Limits {
-                        stage,
-                        work,
-                        timeout: Duration::from_secs(7200),
-                    },
-                )?;
-                let output = stages::read(&captured.join("stdout.bin"), stage)?;
-                let output = std::str::from_utf8(&output).map_err(|error| io(stage, error))?;
-                let package = PathBuf::from(output.trim());
-                let pin = stages::read(&package.join("share/three-mf-import/source-pin"), stage)?;
-                if pin != format!("{PIN}\n").as_bytes() {
-                    return Err(io(stage, "archive import observer source pin mismatch"));
-                }
-                let bin = package.join("bin/three-mf-import");
-                bin.canonicalize().map_err(|error| io(stage, error))
-            };
-            build().map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .cloned()
-        .map_err(|error| io(Stage::Initialization, error))
+fn load_probe() -> Result<PathBuf, StageError> {
+    let stage = Stage::Initialization;
+    let bin = std::env::var_os("ARES_ORCA_THREE_MF_IMPORT_BIN")
+        .map(PathBuf::from)
+        .ok_or_else(|| io(stage, "missing ARES_ORCA_THREE_MF_IMPORT_BIN"))?;
+    if !bin.is_absolute() || !bin.is_file() {
+        return Err(io(
+            stage,
+            "ARES_ORCA_THREE_MF_IMPORT_BIN must be an absolute executable path",
+        ));
+    }
+    let bin = bin.canonicalize().map_err(|error| io(stage, error))?;
+    let package = bin.ancestors().nth(2).ok_or_else(|| {
+        io(
+            stage,
+            "archive import observer must be in its package's bin directory",
+        )
+    })?;
+    let pin = stages::read(&package.join("share/three-mf-import/source-pin"), stage)?;
+    if pin != format!("{PIN}\n").as_bytes() {
+        return Err(io(stage, "archive import observer source pin mismatch"));
+    }
+    Ok(bin)
 }
 
 fn observation(directory: &Path, mask: u32) -> Result<Value, StageError> {
@@ -108,7 +76,7 @@ impl OrcaRunner {
         mask: u32,
     ) -> Result<(Value, PathBuf), StageError> {
         let stage = Stage::Export;
-        let bin = build_probe(&self.work)?;
+        let bin = load_probe()?;
         let package = bin.parent().unwrap().parent().unwrap();
         let resources = package.join("share/three-mf-import/resources");
         let input = input.canonicalize().map_err(|error| io(stage, error))?;

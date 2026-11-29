@@ -271,9 +271,11 @@ Only synthetic repository-derived archives are used. Native outputs are generate
 at test runtime, never committed as observations, expected snapshots or fixed
 counts. The observer source and build recipe belong to
 `tools/chain-probe/three-mf-import.cpp` and `three-mf-import.nix`; the recipe fixes
-upstream source revision and content hash. It links libslic3r without GUI execution.
-Runtime Native matrix coverage belongs to the CLI parity runner and its existing
-content cache; pure core request/lifecycle contracts do not require Nix.
+upstream source revision and content hash. The observer links the official
+OrcaSlicer 2.5.0 libslic3r at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`
+without GUI execution. Set `ARES_ORCA_THREE_MF_IMPORT_BIN` to the absolute path
+of the prebuilt observer. The CLI parity runner checks its source pin and never
+builds it during tests. Pure core request/lifecycle contracts do not need the observer.
 
 The library observer calls `Model::read_from_archive` with the exact requested raw
 mask. Runtime comparisons use returned origin/version/global config, model names,

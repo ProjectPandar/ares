@@ -93,7 +93,7 @@ async fn compare(runner: &crate::OrcaRunner, input: &Path, mask: u32) {
     assert_eq!(native["strategy_mask"], mask);
     assert_eq!(
         native["source_pin"],
-        "345efec64c7b95a05ce5cf96df0dde66a158835c"
+        "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"
     );
     let filename = input.file_name().unwrap().to_str().unwrap();
     let catalog = current::catalog();
