@@ -15,7 +15,9 @@ async function openBlankSession(page: Page) {
     JSON.stringify({ ...FIRST_RUN_CONFIG, printer: null }),
   );
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
 }
 
 test("blank session opens a normal 3MF project and uses its embedded presets", async ({ page }) => {
@@ -90,7 +92,9 @@ test("blank session asks for sidebar presets before geometry-only import", async
 test("3MF drop cancellation preserves the project and geometry keeps its current presets", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   const fixture = "tests/parity/three-mf-geometry-import/bambu-modern-nonempty.3mf";
@@ -126,7 +130,9 @@ test("3MF drop cancellation preserves the project and geometry keeps its current
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText("Snapmaker A250");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 240_000,
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /Export G-code/ }).click(),
