@@ -216,7 +216,7 @@ references, unknown IDs, incompatible candidates, and over-limit append are data
 Extend the existing `preset-select` observer, not the production CLI or a stub. Its request
 entry (`tools/chain-probe/preset-select.patch:1–9`) and runner (`:248–307`) already load a real
 `PresetBundle` and synthetic settings headlessly. Add a dedicated optional request action that
-loads synthetic FFF printer, process and filament presets, establishes Native selection,
+loads synthetic printer, process and filament presets, establishes Native selection,
 visibility and compatibility, and explicitly seeds the pre-sync slot arrays and edited process
 selectors. Run each case with a fresh bundle. Build each `DynamicPrintConfig` from the typed
 fixture's fields, assign `filament_ams_list` by numeric key, then call the real
@@ -237,24 +237,27 @@ belong to a **separate oracle prerequisite PR**. Follow the content-addressed im
 and digest-pin procedure in `docs/workflow.md` before opening the Ares port PR; the port must
 consume the already-published and pinned observer rather than release it alongside the tests.
 
-For local Nix builds, set `ORCA_BUILD_TASKSET` to the assigned build CPU range; the release
-recipe (`tools/chain-probe/orca-release/default.nix:52–62`) applies `taskset` to the builder
-itself, not just the Nix client. Build with an output link under the shared `gcroots/`
-directory documented in `docs/workflow.md:45,87–94` so garbage collection cannot remove the
-comparison binary. The patch changes the Orca derivation: a cold build recompiles and relinks
+For the local oracle build, set `ORCA_BUILD_TASKSET=24-31` to pin the Nix builder. The release
+recipe applies the affinity override in `tools/chain-probe/orca-release/default.nix:52–62`.
+Create a Nix output link under `/home/indexyz/ares-coord/gcroots` to keep the comparison
+binary rooted through garbage collection (`docs/workflow.md:45,87–94`). The patch changes the Orca derivation: a cold build recompiles and relinks
 Orca and needs the C++ dependency closure, build storage and cache space. The packaged
 dependencies can be reused; a warmed source build can iterate on changed translation units,
 but the packaged comparison must be rebuilt. No new Nix variant or printer hardware is
 required. No build time has been measured for this action.
 
-Add public-interface integration cases alongside
-`crates/ares-cli/tests/project_preset_selection/` (existing oracle runner setup in `support.rs`),
-using synthetic preset documents and tray JSON, not a device capture or checked-in Native
-output. Generate Native and Ares output from the same input in each run. Compare exact ordered
-vectors and strings, vector lengths, numeric values and return count, grouping, map entries,
-notices and install effects. A missing observer/action fails the required comparison; never
-substitute Rust-generated expected results. Save case input, Native command and build identity,
-Native output and Ares output as per-run artifacts. At minimum cover:
+Register the `ams_sync` grouping module at
+`crates/ares-cli/tests/project_preset_selection/ams_sync.rs` from the `project_preset_selection`
+integration target (`crates/ares-cli/tests/project_preset_selection.rs`). Use its existing
+oracle runner setup in `project_preset_selection/support.rs`. The slicing suite root
+`crates/ares-cli/tests/orca_parity.rs` stays untouched. Select the group with
+`cargo nextest run -p ares-cli --test project_preset_selection -E 'test(ams_sync::)' --retries 0`.
+
+Generate Native and Ares output from the same synthetic preset and tray data in each run.
+Compare exact ordered vectors and strings, vector lengths, numeric values and return count,
+grouping, map entries, notices and install effects. Require the observer and its AMS action
+for the comparison. Save the case input, Native command and build identity, and both outputs
+as per-run artifacts. The cases cover the following regressions.
 
 | Regression to catch | End-to-end cases |
 | --- | --- |
@@ -262,10 +265,12 @@ Native output and Ares output as per-run artifacts. At minimum cover:
 | Wrong material or illegal installation | Exact/base and inherited-user retention, mismatched or incompatible user replacement, ambiguous compatible base tie, unchanged tray with prior preset, generic prefix, longest whole-word fallback, unknown/incompatible notice variants, previous/first-generic/first-system/skipped outcomes. Include a hidden system fallback installed by preset-and-colour sync and a user preset that is never installed. |
 | Off-by-one or tray alias | All-empty direct no-op, all-placeholder nonzero result, mapped empty before a loaded tray, stale and sparse maps, more than 16 distinct trays, at/above-cap existing palette, dedup by retained user preset and colour, and overwrite beyond the cap. Shuffle fixture insertion order; use both extruder bits, external trays, duplicate string-pair lookup, and the one-nozzle empty grouping. |
 | Corrupted vectors | Distinct primary/empty/single/multiple colours, unmapped mapped-mode vs untouched colour-only multi-colours, appended empty colour type, non-default map prefixes, support selector at and above boundary, mixed tail surviving grow/shrink and colour-only with all gradient metadata, and a true toolchanger requiring name-only minimum padding. Compare untouched values too. |
+| Rejection or correction of defined Native results | In mapped mode, map an existing slot to a dropped loaded tray between two resolved trays. Its in-range raw index selects the later payload. In placeholder merge, use an ordinary empty, two loaded trays and a placeholder with fewer than four existing presets. The loaded positions read the shifted payload and staged placeholder within bounds. Also compare signed map keys, non-trailing mixed flags, ragged vectors with no out-of-range read, a non-square old flush matrix with a safe odd vector, and a non-FFF case with unchanged flush data. |
 | Binding failure | Load the same synthetic catalog via the JS worker, invoke the public WASM path for one mapped and one colour-only case, and compare their JSON results to the same runtime Native output. Check numeric key order and an invalid-shape rejection separately; reject structurally invalid cases in Rust/WASM, never invoke Native on undefined accesses. |
 
-When implementation starts, first add the observer and behavior tests that fail against the
-missing Ares operation; then implement and check the same cases, affected preset/filament
-integration tests, workspace static checks, the WASM build and focused browser checks. Run
+After the oracle prerequisite lands, add the behavior tests first and verify their failures
+against the missing Ares operation. Then implement and check those same cases, affected
+preset/filament integration tests, workspace static checks, the WASM build and focused browser
+checks. Run
 paired Official and Seeded v2.5.0 slicing comparisons to confirm no existing behavior regresses;
 those comparisons do not replace the direct Native preset-bundle oracle.
