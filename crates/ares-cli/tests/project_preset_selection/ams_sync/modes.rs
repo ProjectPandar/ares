@@ -1,13 +1,14 @@
-use super::{compare, fixtures::*};
+use super::{Checks, fixtures::*};
 use serde_json::{Value, json};
 
 #[test]
 fn overwrite_shrinks_palette_and_resets_both_support_selectors() {
+    let mut checks = Checks::default();
     let mut first = tray(2, "pla", "PLA", "#112233");
     first.1["filament_multi_colour"] = json!(["#112233", "#445566"]);
     let mut second = tray(12, "petg", "PETG", "#222222");
     second.1["filament_multi_colour"] = json!(["#ABCDEF"]);
-    compare(
+    checks.compare(
         "overwrite-shrink",
         &catalog(),
         &request(
@@ -17,14 +18,16 @@ fn overwrite_shrinks_palette_and_resets_both_support_selectors() {
             overwrite(),
         ),
     );
+    checks.finish();
 }
 
 #[test]
 fn placeholder_merge_preserves_existing_slots_and_fills_new_empty_positions() {
+    let mut checks = Checks::default();
     let mut before = state(&[USER, PETG], 1);
     before["support_filament"] = json!(4);
     before["support_interface_filament"] = json!(5);
-    compare(
+    checks.compare(
         "placeholder-merge",
         &catalog(),
         &request(
@@ -39,7 +42,7 @@ fn placeholder_merge_preserves_existing_slots_and_fills_new_empty_positions() {
             overwrite(),
         ),
     );
-    compare(
+    checks.compare(
         "all-placeholders",
         &catalog(),
         &request(
@@ -49,7 +52,7 @@ fn placeholder_merge_preserves_existing_slots_and_fills_new_empty_positions() {
             overwrite(),
         ),
     );
-    compare(
+    checks.compare(
         "all-empty",
         &catalog(),
         &request(
@@ -59,10 +62,12 @@ fn placeholder_merge_preserves_existing_slots_and_fills_new_empty_positions() {
             overwrite(),
         ),
     );
+    checks.finish();
 }
 
 #[test]
 fn mapped_prunes_empty_references_and_returns_hints_without_merging_slots() {
+    let mut checks = Checks::default();
     let mut external = tray(65_790, "petg", "PETG", "#001122");
     external.1["ams_id"] = json!("254");
     let mut alias = tray(65_540, "abs", "ABS", "#334455");
@@ -77,7 +82,7 @@ fn mapped_prunes_empty_references_and_returns_hints_without_merging_slots() {
     let map = json!({"-1": reference(4), "0": reference(4), "1": reference(4),
         "2": reference(12), "15": reference(99)});
     for (label, append) in [("mapped-no-append", false), ("mapped-append", true)] {
-        compare(
+        checks.compare(
             label,
             &catalog(),
             &request(
@@ -88,10 +93,12 @@ fn mapped_prunes_empty_references_and_returns_hints_without_merging_slots() {
             ),
         );
     }
+    checks.finish();
 }
 
 #[test]
 fn colour_only_uses_index_fallback_only_without_an_applied_mapping() {
+    let mut checks = Checks::default();
     let mut second = tray(12, "petg", "PETG", "#222222");
     second.1["filament_multi_colour"] = json!(["#222222", "#777777"]);
     let trays = vec![
@@ -104,7 +111,7 @@ fn colour_only_uses_index_fallback_only_without_an_applied_mapping() {
         ("colour-stale", json!({"0":reference(99),"1":reference(2)})),
         ("colour-direct", Value::Null),
     ] {
-        compare(
+        checks.compare(
             label,
             &catalog(),
             &request(
@@ -115,10 +122,12 @@ fn colour_only_uses_index_fallback_only_without_an_applied_mapping() {
             ),
         );
     }
+    checks.finish();
 }
 
 #[test]
 fn append_limit_neither_truncates_existing_slots_nor_caps_overwrite() {
+    let mut checks = Checks::default();
     let trays: Vec<_> = (0..20)
         .rev()
         .map(|key| tray(key, "pla", "PLA", &format!("#{:06X}", key + 32)))
@@ -129,7 +138,7 @@ fn append_limit_neither_truncates_existing_slots_nor_caps_overwrite() {
         ("append-at-cap", 16),
         ("append-over-cap", 18),
     ] {
-        compare(
+        checks.compare(
             label,
             &catalog(),
             &request(
@@ -140,23 +149,26 @@ fn append_limit_neither_truncates_existing_slots_nor_caps_overwrite() {
             ),
         );
     }
-    compare(
+    checks.compare(
         "overwrite-over-cap",
         &catalog(),
         &request(SINGLE, state(&[PLA], 1), trays, overwrite()),
     );
+    checks.finish();
 }
 
 #[test]
 fn append_deduplicates_a_retained_user_preset_by_id_and_primary_colour() {
+    let mut checks = Checks::default();
     let trays = vec![
         tray(0, "pla", "PLA", "#000000"),
         tray(1, "pla", "PLA", "#000001"),
         tray(2, "petg", "PETG", "#000000"),
     ];
-    compare(
+    checks.compare(
         "append-dedup-user",
         &catalog(),
         &request(SINGLE, state(&[USER], 1), trays, mapped(json!({}), true)),
     );
+    checks.finish();
 }
