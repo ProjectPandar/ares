@@ -3,6 +3,7 @@ import init, {
   type PlaterSession,
   type PlaterSnapshot,
   type PresetCatalog,
+  cadTriangleCount,
   decodeConfigValue,
   encodeConfigValue,
   exportPlateSlicedFile,
@@ -73,6 +74,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "cadTriangleCount":
+      return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
       return sceneResult(loadScene(request.input));
     case "placementScene": {
@@ -152,6 +155,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerCreateWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
+    case "platerCreateFromStep":
+    case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerScene":

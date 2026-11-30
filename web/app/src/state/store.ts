@@ -1,6 +1,7 @@
 import type {
   ArrangeSettings,
   ArrangeSettingsModel,
+  CadImportOptions,
   CompatiblePresets,
   ConfigOptionDef,
   ConfigOverrides,
@@ -64,7 +65,8 @@ export interface PreviewView {
 /** Presets picked outside the project's embedded ones (PresetBundle selections). */
 export type ModelFile =
   | { kind: "single"; name: string; bytes: Uint8Array }
-  | { kind: "stl-batch"; name: string; files: StlFile[]; choices: StlImportOptions };
+  | { kind: "stl-batch"; name: string; files: StlFile[]; choices: StlImportOptions }
+  | { kind: "step"; name: string; bytes: Uint8Array; options: CadImportOptions };
 
 export interface PresetSelection {
   printer: string;
@@ -123,6 +125,8 @@ export interface AppState {
   saveError?: string;
   /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
   stlImport: { id: number; files: File[] } | null;
+  /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
+  stepImport: { id: number; name: string; bytes: Uint8Array } | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -201,6 +205,7 @@ export const useApp = create<AppState>(() => ({
   loadingFile: false,
   openingStlSession: false,
   stlImport: null,
+  stepImport: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

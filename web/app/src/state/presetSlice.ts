@@ -84,7 +84,8 @@ export async function sliceWithPresets(
   const request = { ...options, render_thumbnails: true };
   const catalog = await presetCatalog();
   const { plater } = useApp.getState();
-  if (file.kind === "stl-batch") return plater!.sliceWithProfiles(catalog, profiles, request, onStatus);
+  if (file.kind === "stl-batch" || file.kind === "step")
+    return plater!.sliceWithProfiles(catalog, profiles, request, onStatus);
   return plater
     ? plater.sliceWithProfiles(catalog, profiles, request, onStatus)
     : catalog.sliceWithProfiles(file.bytes, file.name, profiles, request);
@@ -96,7 +97,7 @@ export async function sliceWithPresets(
  */
 export async function placedScene(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<Scene> {
   const { selection: profiles, options } = await profileRequest(scene, selection);
-  if (file.kind === "stl-batch") return useApp.getState().plater!.scene();
+  if (file.kind === "stl-batch" || file.kind === "step") return useApp.getState().plater!.scene();
   const catalog = await presetCatalog();
   return catalog.placementScene(file.bytes, file.name, profiles, options);
 }

@@ -4,7 +4,7 @@
  * versioned localStorage record, and the imported preset files in IndexedDB. A
  * record or import entry that does not match its schema is deleted.
  */
-import type { InstalledPrinters } from "@ares-slicer/wasm";
+import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
 import type { ModelFile, Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -64,6 +64,8 @@ export interface StoredConfig {
   preferredFilamentMapMode: "Auto For Flush" | "Auto For Match" | "Manual";
   /** Section `arrange` (GLCanvas3D.cpp:1526-1561), app-config strings by key; absent in older records. */
   arrange?: Record<string, string>;
+  /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
+  stepImport?: CadImportOptions;
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
 }
@@ -115,6 +117,21 @@ function isCloudConfig(value: unknown): value is CloudConfig {
   );
 }
 
+function isStepImport(value: unknown): value is CadImportOptions {
+  return (
+    isRecord(value) &&
+    typeof value.linearDeflection === "number" &&
+    Number.isFinite(value.linearDeflection) &&
+    value.linearDeflection >= 0.001 &&
+    value.linearDeflection <= 0.1 &&
+    typeof value.angleDeflection === "number" &&
+    Number.isFinite(value.angleDeflection) &&
+    value.angleDeflection >= 0.01 &&
+    value.angleDeflection <= 1.0 &&
+    typeof value.splitCompound === "boolean"
+  );
+}
+
 function isStoredConfig(value: Record<string, unknown>): boolean {
   return (
     (value.theme === "dark" || value.theme === "light") &&
@@ -133,6 +150,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     ["Auto For Flush", "Auto For Match", "Manual"].includes(value.preferredFilamentMapMode as string) &&
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
+    (value.stepImport === undefined || isStepImport(value.stepImport)) &&
     (value.cloud === undefined || isCloudConfig(value.cloud))
   );
 }

@@ -64,9 +64,9 @@ export function StatusBar() {
           <span>
             {file.name} ·{" "}
             {formatBytes(
-              file.kind === "single"
-                ? file.bytes.length
-                : file.files.reduce((total, input) => total + input.bytes.length, 0),
+              file.kind === "stl-batch"
+                ? file.files.reduce((total, input) => total + input.bytes.length, 0)
+                : file.bytes.length,
             )}
           </span>
         )}

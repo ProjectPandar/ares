@@ -2,6 +2,8 @@ import {
   PlaterSession,
   type PresetCatalog,
   createPlaterSessionWithProfiles,
+  createPlaterSessionFromStep,
+  createPlaterSessionFromStepWithProfiles,
   createPlaterSessionFromStlFiles,
   createPlaterSessionFromStlFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
@@ -16,6 +18,8 @@ type Request = Extract<
       | "platerCreateWithProfiles"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
+      | "platerCreateFromStep"
+      | "platerCreateFromStepWithProfiles"
       | "platerProfileSettings";
   }
 >;
@@ -47,6 +51,23 @@ export function handlePlaterSource(
         createPlaterSessionFromStlFilesWithProfiles(
           inputs,
           batch,
+          catalogHandleFor(catalog, catalogs),
+          selection,
+          options,
+        ),
+      );
+      return;
+    }
+    case "platerCreateFromStep":
+      sessions.set(request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
+      return;
+    case "platerCreateFromStepWithProfiles": {
+      const { sessionId, input, stepImport, catalog, selection, options } = request;
+      sessions.set(
+        sessionId,
+        createPlaterSessionFromStepWithProfiles(
+          input,
+          stepImport,
           catalogHandleFor(catalog, catalogs),
           selection,
           options,

@@ -282,6 +282,15 @@
     height: var(--dialog-control-height);
     margin: 0;
   }
+  & .step-facet-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .step-wiki-link {
+    margin-right: auto;
+  }
 }
 
 /*
