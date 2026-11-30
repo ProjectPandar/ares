@@ -199,12 +199,12 @@ fn flush_rebuild_preserves_non_square_stride_and_defined_odd_vector() {
         tray(2, "petg", "PETG", "#222222"),
     ];
     let mut before = state(&[PLA], 1);
-    before["flush_volumes_matrix"] = json!([11, 12, 13]);
+    before["flush_volumes_matrix"] = json!([11, 12, 13, 14, 15]);
     before["flush_volumes_vector"] = json!([7, 19, 27]);
     compare(
         "non-square-flush-odd-vector",
         &catalog,
-        &request(DUAL, before, trays.clone(), overwrite()),
+        &request(SINGLE, before, trays.clone(), overwrite()),
     );
     let mut before = state(&[PLA], 1);
     before["flush_volumes_vector"] = json!([7]);
