@@ -254,6 +254,13 @@ pub struct ProfileSettings(pub(crate) crate::project::raw_settings::ProjectSetti
 
 /// Composes the request and runs `body` on the resulting source; both the
 /// slice entries and the settings view share this single compose path.
+pub(crate) fn uses_project_selection(input: &str) -> Result<bool, SliceError> {
+    if super::project_refresh::selection(input)?.is_some() {
+        return Ok(true);
+    }
+    selection(input).map(|_| false)
+}
+
 pub(crate) fn with_profile_source<T>(
     input: &[u8],
     request: ProfileSliceRequest<'_>,
