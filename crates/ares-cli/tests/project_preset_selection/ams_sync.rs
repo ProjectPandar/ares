@@ -37,12 +37,33 @@ fn invoke(catalog: &Value, fixture: &Value) -> Result<Value, String> {
         .map_err(|error| error.to_string())
 }
 
-fn compare(label: &str, catalog: &Value, fixture: &Value) {
+#[derive(Default)]
+struct Checks(Vec<String>);
+
+impl Checks {
+    fn compare(&mut self, label: &str, catalog: &Value, fixture: &Value) {
+        if let Err(error) = compare(label, catalog, fixture) {
+            self.0.push(format!("{label}: {error}"));
+        }
+    }
+
+    fn rejects(&mut self, label: &str, catalog: &Value, fixture: &Value, expected: &str) {
+        if let Err(error) = rejects(label, catalog, fixture, expected) {
+            self.0.push(format!("{label}: {error}"));
+        }
+    }
+
+    fn finish(self) {
+        assert!(self.0.is_empty(), "{}", self.0.join("\n"));
+    }
+}
+
+fn compare(label: &str, catalog: &Value, fixture: &Value) -> Result<(), String> {
     let Some(binary) = native_environment::binary("ARES_ORCA_PRESET_SELECT_BIN") else {
-        return;
+        return Ok(());
     };
     let Some(root) = support::native_fixture(label, catalog) else {
-        return;
+        return Ok(());
     };
     write_json(&root.join("catalog.json"), catalog);
     let observed = support::run_native(
@@ -59,7 +80,7 @@ fn compare(label: &str, catalog: &Value, fixture: &Value) {
         .expect("observer must support the AMS action");
     let result = invoke(catalog, fixture);
     write_json(&root.join("ares.json"), &json!(result));
-    let result = result.expect("catalog must synchronize trays");
+    let result = result?;
     let notices: Vec<_> = native["notices"]
         .as_array()
         .unwrap()
@@ -74,6 +95,7 @@ fn compare(label: &str, catalog: &Value, fixture: &Value) {
     });
     assert_eq!(result, expected, "{label}");
     assert_install_effect(&result, native);
+    Ok(())
 }
 
 #[test]
@@ -82,15 +104,17 @@ fn browser_binding_requests_match_the_native_slot_state() {
         "../../../../web/e2e/ams-sync-page/fixture.json"
     ))
     .unwrap();
+    let mut checks = Checks::default();
     for mode in fixture["modes"].as_array().unwrap() {
         let mut request = fixture["request"].clone();
         request["mode"] = mode.clone();
-        compare(
+        checks.compare(
             mode["kind"].as_str().unwrap(),
             &fixture["catalog"],
             &request,
         );
     }
+    checks.finish();
 }
 
 fn install_requests(native: &Value, fixture: &Value) -> Vec<String> {
@@ -134,15 +158,18 @@ fn assert_install_effect(result: &Value, native: &Value) {
     assert_eq!(visibility, native["after_install"]["system_visibility"]);
 }
 
-fn rejects(label: &str, catalog: &Value, fixture: &Value, expected: &str) {
+fn rejects(label: &str, catalog: &Value, fixture: &Value, expected: &str) -> Result<(), String> {
     let result = invoke(catalog, fixture);
     if let Some(root) = support::native_fixture(label, catalog) {
         write_json(&root.join("catalog.json"), catalog);
         write_json(&root.join("request.json"), fixture);
         write_json(&root.join("ares.json"), &json!(result));
     }
-    let error = result.expect_err("invalid AMS request must fail");
-    assert!(error.contains(expected), "{label}: {error}");
+    match result {
+        Ok(_) => Err("invalid AMS request unexpectedly succeeded".to_owned()),
+        Err(error) if error.contains(expected) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn write_json(path: &std::path::Path, value: &Value) {
