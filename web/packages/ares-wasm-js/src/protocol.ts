@@ -44,6 +44,7 @@ export type WorkerRequest =
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
+  | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array }
   | {
       id: number;
@@ -152,6 +153,23 @@ export type WorkerRequest =
       sessionId: number;
       inputs: Uint8Array[];
       batch: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | {
+      id: number;
+      kind: "platerCreateFromStep";
+      sessionId: number;
+      input: Uint8Array;
+      stepImport: string;
+    }
+  | {
+      id: number;
+      kind: "platerCreateFromStepWithProfiles";
+      sessionId: number;
+      input: Uint8Array;
+      stepImport: string;
       catalog: string | number;
       selection: string;
       options: string;

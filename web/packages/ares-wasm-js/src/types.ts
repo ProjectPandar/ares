@@ -14,6 +14,16 @@ export interface StlImportOptions {
   autoDrop: boolean;
 }
 
+/** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
+export interface CadImportOptions {
+  /** Maximum chordal deflection in mm (`0.001`..`0.1`, default `0.003`). */
+  linearDeflection: number;
+  /** Maximum angular deflection in radians (`0.01`..`1.0`, default `0.5`). */
+  angleDeflection: number;
+  /** Split compound and compsolid shapes into multiple volumes (default `false`). */
+  splitCompound: boolean;
+}
+
 /** Ares scene data returned by `loadScene` (GLCanvas3D volumes, 3DBed plate source). */
 export type VolumeType = "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportEnforcer" | "SupportBlocker";
 

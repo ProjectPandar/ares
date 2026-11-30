@@ -1,8 +1,11 @@
+use ares_core::CadImportOptions;
 use ares_wasm::{PlaterSession, cad_triangle_count_bytes, scene_from_bytes};
 
 const THREE_MF: &[u8] = include_bytes!("../../../tests/parity/summary/time-cost.3mf");
 const STEP_BOX: &[u8] =
     include_bytes!("../../ares-core/tests/fixtures/cad/step/security_classification.step");
+const STEP_CONE: &[u8] =
+    include_bytes!("../../ares-core/tests/fixtures/cad/step/cone_tilted_seam_pcurve.step");
 const STEP_MULTI: &[u8] =
     include_bytes!("../../ares-core/tests/fixtures/cad/step/utf8_part_names.step");
 const ASCII_STL: &[u8] = b"solid pyramid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 10 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nendsolid pyramid";
@@ -73,5 +76,85 @@ fn malformed_inputs_return_clear_errors() {
     ] {
         assert!(scene_from_bytes(bad).is_err());
         assert!(PlaterSession::from_bytes(bad.to_vec(), "bad.step".to_owned()).is_err());
+    }
+}
+
+#[test]
+fn plater_session_from_step_honors_deflection_and_matches_preview_count() {
+    let coarse = CadImportOptions {
+        linear_deflection: 0.1,
+        angle_deflection: 1.0,
+        split_compound: false,
+    };
+    let fine = CadImportOptions {
+        linear_deflection: 0.001,
+        angle_deflection: 0.1,
+        split_compound: false,
+    };
+
+    let coarse_preview = cad_triangle_count_bytes(
+        STEP_CONE,
+        Some(coarse.linear_deflection),
+        Some(coarse.angle_deflection),
+    )
+    .expect("coarse preview count");
+    let fine_preview = cad_triangle_count_bytes(
+        STEP_CONE,
+        Some(fine.linear_deflection),
+        Some(fine.angle_deflection),
+    )
+    .expect("fine preview count");
+    assert!(
+        coarse_preview < fine_preview,
+        "expected coarse ({coarse_preview}) < fine ({fine_preview})"
+    );
+
+    let coarse_session = PlaterSession::from_step_bytes(STEP_CONE, "cone.step".to_owned(), coarse)
+        .expect("coarse STEP session");
+    let fine_session = PlaterSession::from_step_bytes(STEP_CONE, "cone.step".to_owned(), fine)
+        .expect("fine STEP session");
+
+    assert_eq!(
+        coarse_session.scene().take_indices().len() / 3,
+        coarse_preview
+    );
+    assert_eq!(fine_session.scene().take_indices().len() / 3, fine_preview);
+
+    // JSON wire shape mirrors `StepMeshDialog` (`filename`, `linearDeflection`, `angleDeflection`, `splitCompound`).
+    let json_session = PlaterSession::from_step_json(
+        STEP_CONE,
+        r#"{"filename":"cone.step","linearDeflection":0.1,"angleDeflection":1.0,"splitCompound":true}"#,
+    )
+    .expect("STEP session from JSON options");
+    assert_eq!(
+        json_session.scene().take_indices().len() / 3,
+        coarse_preview
+    );
+
+    // Reject unknown JSON fields and invalid deflections.
+    assert!(
+        PlaterSession::from_step_json(
+            STEP_CONE,
+            r#"{"filename":"cone.step","linearDeflection":0.1,"angleDeflection":1.0,"splitCompound":false,"extra":1}"#,
+        )
+        .is_err()
+    );
+    for invalid in [
+        CadImportOptions {
+            linear_deflection: 0.0,
+            ..coarse
+        },
+        CadImportOptions {
+            angle_deflection: -0.5,
+            ..coarse
+        },
+        CadImportOptions {
+            linear_deflection: f64::NAN,
+            ..coarse
+        },
+    ] {
+        assert!(
+            PlaterSession::from_step_bytes(STEP_CONE, "cone.step".to_owned(), invalid).is_err()
+        );
     }
 }

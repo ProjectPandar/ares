@@ -58,12 +58,24 @@ export function showFieldError(fieldError: { key: string; message: string } | nu
 }
 
 let stlImports = 0;
+let stepImports = 0;
+
+async function openStepImport(file: File) {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    useApp.setState({ stepImport: { id: ++stepImports, name: file.name, bytes }, loadError: undefined });
+  } catch (error) {
+    useApp.setState({ loadError: (error as Error).message });
+  }
+}
 
 /** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692). */
 export function importFiles(files: File[]) {
   if (!files.length) return;
-  if (files.length === 1) void importFile(files[0]);
-  else if (files.every((file) => /\.stl$/i.test(file.name)))
+  if (files.length === 1) {
+    if (/\.(step|stp)$/i.test(files[0].name)) void openStepImport(files[0]);
+    else void importFile(files[0]);
+  } else if (files.every((file) => /\.stl$/i.test(file.name)))
     useApp.setState({ stlImport: { id: ++stlImports, files }, loadError: undefined });
   else useApp.setState({ loadError: "multiple inputs must all be STL files" });
 }
@@ -231,7 +243,7 @@ async function slicePlates(indices: number[]) {
       let result: SliceResult;
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
-      } else if (file.kind === "stl-batch") {
+      } else if (file.kind === "stl-batch" || file.kind === "step") {
         result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
         const tokens = await overrideTokens(overrides);

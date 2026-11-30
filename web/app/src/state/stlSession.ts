@@ -77,7 +77,16 @@ async function openSession(
   const plater =
     file.kind === "stl-batch"
       ? await slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
-      : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
+      : file.kind === "step"
+        ? await slicer.createPlaterSessionFromStepWithProfiles(
+            file.bytes,
+            file.name,
+            file.options,
+            catalog,
+            profiles,
+            options,
+          )
+        : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
   await plater.setInstalledVendors(catalog);
   const placed = await plater.scene();
   if (useApp.getState().file !== file) {

@@ -16,6 +16,7 @@ import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StatusBar } from "./StatusBar";
+import { StepMeshDialog } from "./StepMeshDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -28,6 +29,7 @@ export function Shell() {
   const importing = useApp((state) => state.loadingFile);
   const wizard = useApp((state) => state.wizard);
   const stlImport = useApp((state) => state.stlImport);
+  const stepImport = useApp((state) => state.stepImport);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -128,6 +130,15 @@ export function Shell() {
           key={stlImport.id}
           files={stlImport.files}
           onClose={() => useApp.setState((state) => (state.stlImport?.id === stlImport.id ? { stlImport: null } : {}))}
+        />
+      )}
+      {stepImport && (
+        <StepMeshDialog
+          key={stepImport.id}
+          file={stepImport}
+          onClose={() =>
+            useApp.setState((state) => (state.stepImport?.id === stepImport.id ? { stepImport: null } : {}))
+          }
         />
       )}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

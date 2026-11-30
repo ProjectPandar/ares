@@ -1,6 +1,7 @@
 import { importFile } from "./actions";
 import { saveRecovery, takeRecovery } from "./persistence";
 import { selectPrinter } from "./presets";
+import { importStepFile } from "./stepImport";
 import { importStlFiles } from "./stlImport";
 import { useApp } from "./store";
 
@@ -24,6 +25,7 @@ export async function recoverSession() {
   if (!record) return;
   const { file, printer } = record;
   if (file.kind === "single") await importFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name));
+  else if (file.kind === "step") await importStepFile({ name: file.name, bytes: file.bytes }, file.options);
   else
     await importStlFiles(
       file.files.map(({ name, bytes }) => new File([bytes as Uint8Array<ArrayBuffer>], name)),

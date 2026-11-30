@@ -5,6 +5,7 @@ import type { RequestBody } from "./protocol.js";
 import type { MovesSlider, MovesView, SliceResult, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
+  CadImportOptions,
   CompatiblePresets,
   ConfigValue,
   DirectProjectSliceOptions,
@@ -59,6 +60,19 @@ export class AresSlicer {
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
   orcaSlicerVersion(): Promise<string> {
     return this.#client.call({ kind: "orcaSlicerVersion" });
+  }
+
+  /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
+  cadTriangleCount(
+    input: Uint8Array,
+    options?: Partial<Pick<CadImportOptions, "linearDeflection" | "angleDeflection">>,
+  ): Promise<number> {
+    return this.#client.call({
+      kind: "cadTriangleCount",
+      input: input.slice(),
+      linearDeflection: options?.linearDeflection,
+      angleDeflection: options?.angleDeflection,
+    });
   }
 
   /** Loads a 3MF project or STL model into plater scene data. */
@@ -223,6 +237,41 @@ export class AresSlicer {
       kind: "platerCreateFromStlFilesWithProfiles",
       sessionId,
       ...stlBatchPayload(files, choices),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
+  /** Loads a STEP CAD file with tessellation options (`Model::read_from_step`). */
+  createPlaterSessionFromStep(
+    input: Uint8Array,
+    filename: string,
+    cadOptions: CadImportOptions,
+  ): Promise<PlaterSession> {
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromStep",
+      sessionId,
+      input: input.slice(),
+      stepImport: JSON.stringify({ filename, ...cadOptions }),
+    }));
+  }
+
+  /** Loads a STEP CAD file with tessellation options onto the selected printer's bed. */
+  createPlaterSessionFromStepWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    cadOptions: CadImportOptions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromStepWithProfiles",
+      sessionId,
+      input: input.slice(),
+      stepImport: JSON.stringify({ filename, ...cadOptions }),
       catalog: ref,
       selection: JSON.stringify(selection),
       options: JSON.stringify(options),

@@ -50,7 +50,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
     const tokens = await overrideTokens(overrides);
     if (!stillOpen()) return;
     bytes =
-      file!.kind === "stl-batch"
+      file!.kind === "stl-batch" || file!.kind === "step"
         ? await plater!.saveProject(tokens)
         : await plater!.saveProjectWithProfiles(await presetCatalog(), FROM_PROJECT, {
             seed: 0,
