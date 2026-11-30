@@ -189,13 +189,21 @@ not run the sidebar sync or recreate material matching in the observer.
 `tools/chain-probe/preset-select.nix:1–27` can host this action. The current binary has no AMS
 request and cannot run the new cases unchanged; the release AppImage and standalone
 shortest-path probe also cannot call this interface. Reuse the variant and
-`ARES_ORCA_PRESET_SELECT_BIN` (`scripts/ci/restore-oracles.sh:163–164`), but rebuilding the
-patched v2.5.0 derivation and refreshing the pinned oracle image are required before the new
-comparison runs in CI. The patch changes the Orca derivation: a cold build recompiles and
-relinks the Orca application and needs the C++ dependency closure, build storage and
-cache space. The packaged dependencies can be reused; a warmed source build can iterate on
-changed translation units, but the packaged comparison must be rebuilt. No new Nix variant
-or printer hardware is required. No build time has been measured for this action.
+`ARES_ORCA_PRESET_SELECT_BIN` (`scripts/ci/restore-oracles.sh:163–164`). The observer action,
+rebuild of the patched v2.5.0 derivation, and rollout of the refreshed pinned oracle image
+belong to a **separate oracle prerequisite PR**. Follow the content-addressed image publication
+and digest-pin procedure in `docs/workflow.md` before opening the Ares port PR; the port must
+consume the already-published and pinned observer rather than release it alongside the tests.
+
+For local Nix builds, set `ORCA_BUILD_TASKSET` to the assigned build CPU range; the release
+recipe (`tools/chain-probe/orca-release/default.nix:52–62`) applies `taskset` to the builder
+itself, not just the Nix client. Build with an output link under the shared `gcroots/`
+directory documented in `docs/workflow.md:45,87–94` so garbage collection cannot remove the
+comparison binary. The patch changes the Orca derivation: a cold build recompiles and relinks
+Orca and needs the C++ dependency closure, build storage and cache space. The packaged
+dependencies can be reused; a warmed source build can iterate on changed translation units,
+but the packaged comparison must be rebuilt. No new Nix variant or printer hardware is
+required. No build time has been measured for this action.
 
 Add public-interface integration cases alongside
 `crates/ares-cli/tests/project_preset_selection/` (existing oracle runner setup in `support.rs`),
