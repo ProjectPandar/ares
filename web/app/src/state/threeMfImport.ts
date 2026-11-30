@@ -108,24 +108,28 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
         occupied.set(profileKey(profile), profile);
       }
       const freshProfiles: ImportedPreset[] = [];
+      const selectedNames = new Map<string, string>();
       for (const profile of bundle.profiles) {
-        const existing = occupied.get(profileKey(profile));
+        const key = profileKey(profile);
+        const existing = occupied.get(key);
         if (!existing || samePrintParameters(existing, profile)) {
+          selectedNames.set(key, (existing?.name ?? profile.name) as string);
           if (!existing) {
-            occupied.set(profileKey(profile), profile);
+            occupied.set(key, profile);
             freshProfiles.push(profile);
           }
           continue;
         }
         const renamed = withExternalName(profile, externalName(profile, filename, occupied));
+        selectedNames.set(key, renamed.name as string);
         occupied.set(profileKey(renamed), renamed);
         freshProfiles.push(renamed);
       }
       if (freshProfiles.length > 0) imports = [...imports, { ...bundle, profiles: freshProfiles }];
       selection = {
-        machine: machine.name as string,
-        process: process.name as string,
-        filaments: filaments.map(({ name }) => name as string),
+        machine: selectedNames.get(profileKey(machine)) ?? (machine.name as string),
+        process: selectedNames.get(profileKey(process)) ?? (process.name as string),
+        filaments: filaments.map((profile) => selectedNames.get(profileKey(profile)) ?? (profile.name as string)),
       };
     }
   }

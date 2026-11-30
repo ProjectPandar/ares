@@ -88,11 +88,11 @@ async function chooseModel(page: Page, model: string) {
 }
 
 /** A copy of the project whose project config holds `edit` (slice.spec.ts `orcaEditedGcode`). */
-function editedProject(edit: Record<string, string>) {
+function editedProject(edit: Record<string, string>, filename = "edited.3mf") {
   const entries = unzipSync(readFileSync(PROJECT));
   const config = "Metadata/project_settings.config";
   entries[config] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(entries[config])), ...edit }));
-  const path = `${artifacts}edited.3mf`;
+  const path = `${artifacts}${filename}`;
   writeFileSync(path, zipSync(entries));
   return path;
 }
@@ -232,8 +232,7 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   expect(web).toContain(`; curr_bed_type = ${BED_TYPE}`);
   await page.screenshot({ path: `${artifacts}project.png` });
   // The plate edit slices as the project file holding that plate type.
-  // The reopened project keeps the installed printer's name but changes an embedded profile value.
-  const edited = editedProject({ curr_bed_type: BED_TYPE, printer_notes: "embedded project profile" });
+  const edited = editedProject({ curr_bed_type: BED_TYPE });
   await page.getByTestId("import-input").setInputFiles(edited);
   await page
     .getByRole("dialog", { name: "Load 3MF" })
@@ -262,5 +261,51 @@ test("plate type and nozzle offer the selected printer's options and reach the s
     `${artifacts}result.json`,
     `${JSON.stringify({ a1mini, plate, variants, bedType: BED_TYPE, orcaDiff }, null, 2)}\n`,
   );
+  expect(errors).toEqual([]);
+});
+
+test("differing same-name embedded printer profiles are renamed and preserve their project values", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await install(page, "Bambu Lab");
+
+  const loaded = editedProject({ printer_notes: "loaded profile" }, "loaded.3mf");
+  await page.getByTestId("import-input").setInputFiles(loaded);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+
+  const project = JSON.parse(strFromU8(unzipSync(readFileSync(PROJECT))["Metadata/project_settings.config"])) as Record<
+    string,
+    string
+  >;
+  const reopened = editedProject({ printer_notes: "embedded project profile" }, "reopened.3mf");
+  await page.getByTestId("import-input").setInputFiles(reopened);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Open as project", exact: true })
+    .click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("preset-error")).toHaveCount(0);
+
+  const renamed = `${project.printer_settings_id}(reopened.3mf)`;
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await expect(
+    page
+      .getByRole("listbox", { name: "Printer preset" })
+      .getByRole("group", { name: "User presets" })
+      .getByRole("option", { name: renamed, exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const gcode = await sliceAndExport(page, "differing-profile.gcode");
+  expect(gcode).toContain("printer_notes = embedded project profile");
   expect(errors).toEqual([]);
 });
