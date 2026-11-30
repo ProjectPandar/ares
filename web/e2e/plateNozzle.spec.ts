@@ -232,7 +232,8 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   expect(web).toContain(`; curr_bed_type = ${BED_TYPE}`);
   await page.screenshot({ path: `${artifacts}project.png` });
   // The plate edit slices as the project file holding that plate type.
-  const edited = editedProject({ curr_bed_type: BED_TYPE });
+  // The reopened project keeps the installed printer's name but changes an embedded profile value.
+  const edited = editedProject({ curr_bed_type: BED_TYPE, printer_notes: "embedded project profile" });
   await page.getByTestId("import-input").setInputFiles(edited);
   await page
     .getByRole("dialog", { name: "Load 3MF" })

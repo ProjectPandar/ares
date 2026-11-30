@@ -1,4 +1,4 @@
-import type { ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
+import type { ImportedPreset, ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
 import { overrideTokens } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
@@ -17,6 +17,73 @@ export function importMessage(info: ThreeMfImportInfo): string | undefined {
   return info.message ? messages[info.message] : undefined;
 }
 
+// Preset.cpp:3036–3041: these fields identify a preset or describe its source, not its print parameters.
+const profileMetadata = new Set([
+  "type",
+  "name",
+  "inherits",
+  "include",
+  "instantiation",
+  "from",
+  "version",
+  "renamed_from",
+  "compatible_prints",
+  "compatible_prints_condition",
+  "compatible_printers",
+  "compatible_printers_condition",
+  "print_settings_id",
+  "filament_settings_id",
+  "sla_print_settings_id",
+  "sla_material_settings_id",
+  "printer_settings_id",
+  "printer_model",
+  "printer_variant",
+  "default_print_profile",
+  "default_filament_profile",
+  "default_sla_print_profile",
+  "default_sla_material_profile",
+]);
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
+function samePrintParameters(left: ImportedPreset, right: ImportedPreset) {
+  const parameters = (profile: ImportedPreset) =>
+    Object.fromEntries(Object.entries(profile).filter(([key]) => !profileMetadata.has(key)));
+  return canonical(parameters(left)) === canonical(parameters(right));
+}
+
+const profileKey = (profile: ImportedPreset) => `${profile.type}:${profile.name}`;
+
+function externalName(profile: ImportedPreset, filename: string, occupied: ReadonlyMap<string, ImportedPreset>) {
+  const original = typeof profile.name === "string" ? profile.name : "";
+  const inherited = typeof profile.inherits === "string" ? profile.inherits : "";
+  const prefix = original || inherited;
+  for (let index = 0; ; index += 1) {
+    const stem = index === 0 ? prefix : prefix ? `${prefix}-${index}` : `${index}`;
+    const name = `${stem}(${filename})`;
+    if (!occupied.has(`${profile.type}:${name}`)) return name;
+  }
+}
+
+function withExternalName(profile: ImportedPreset, name: string): ImportedPreset {
+  const identity =
+    profile.type === "machine"
+      ? "printer_settings_id"
+      : profile.type === "process"
+        ? "print_settings_id"
+        : "filament_settings_id";
+  return { ...profile, name, [identity]: name };
+}
+
 export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
   const state = useApp.getState();
   const { loadVendor } = await import("@ares-slicer/profiles");
@@ -33,18 +100,27 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     const process = bundle.profiles.find(({ type }) => type === "process")!;
     const filaments = bundle.profiles.filter(({ type }) => type === "filament");
     if (machine.name && process.name && filaments.length > 0 && filaments.every(({ name }) => name)) {
-      const occupied = new Set(
-        [
-          ...vendors.flatMap((vendor) => Object.values(vendor.files)),
-          ...imports.flatMap(({ profiles }) => profiles),
-        ].map((profile) => `${profile.type}:${profile.name}`),
-      );
-      const freshProfiles = bundle.profiles.filter((profile) => {
-        const key = `${profile.type}:${profile.name}`;
-        if (occupied.has(key)) return false;
-        occupied.add(key);
-        return true;
-      });
+      const occupied = new Map<string, ImportedPreset>();
+      for (const profile of [
+        ...vendors.flatMap((vendor) => Object.values(vendor.files)),
+        ...imports.flatMap(({ profiles }) => profiles),
+      ] as ImportedPreset[]) {
+        occupied.set(profileKey(profile), profile);
+      }
+      const freshProfiles: ImportedPreset[] = [];
+      for (const profile of bundle.profiles) {
+        const existing = occupied.get(profileKey(profile));
+        if (!existing || samePrintParameters(existing, profile)) {
+          if (!existing) {
+            occupied.set(profileKey(profile), profile);
+            freshProfiles.push(profile);
+          }
+          continue;
+        }
+        const renamed = withExternalName(profile, externalName(profile, filename, occupied));
+        occupied.set(profileKey(renamed), renamed);
+        freshProfiles.push(renamed);
+      }
       if (freshProfiles.length > 0) imports = [...imports, { ...bundle, profiles: freshProfiles }];
       selection = {
         machine: machine.name as string,
