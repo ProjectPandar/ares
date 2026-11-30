@@ -73,14 +73,18 @@ async function install(page: Page, vendor: string) {
   await wizard.getByRole("checkbox", { name: `All ${vendor} models`, exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
 }
 
 async function chooseModel(page: Page, model: string) {
   await combo(page, "Printer preset").click();
   await page.getByRole("option", { name: model, exact: true }).click();
   await expect(combo(page, "Printer preset")).toHaveAttribute("title", new RegExp(`^${model}`));
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
 }
 
 /** A copy of the project whose project config holds `edit` (slice.spec.ts `orcaEditedGcode`). */
@@ -107,7 +111,9 @@ function orcaGcode(project: string) {
 
 async function sliceAndExport(page: Page, name: string) {
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate" }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 240_000,
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export G-code" }).click(),
@@ -148,14 +154,19 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await install(page, "Bambu Lab");
 
   // A1 mini: two plates are not supported; the nozzle combo lists the model's printer variants.
   await chooseModel(page, "Bambu Lab A1 mini");
   const a1mini = (await combo(page, "Printer preset").getAttribute("title"))!;
   const plate = plateOracle("BBL", a1mini);
-  const plateCombo = page.getByRole("button", { name: "Plate type", exact: true });
+  const plateCombo = page.getByRole("button", {
+    name: "Plate type",
+    exact: true,
+  });
   await expect(plateCombo).toHaveText(plate.selected);
   await plateCombo.press("ArrowDown");
   const menu = page.getByRole("menu");
@@ -171,7 +182,10 @@ test("plate type and nozzle offer the selected printer's options and reach the s
         .map((name) => field(name, "printer_variant")!),
     ),
   ].sort();
-  const nozzleCombo = page.getByRole("button", { name: "Nozzle diameter", exact: true });
+  const nozzleCombo = page.getByRole("button", {
+    name: "Nozzle diameter",
+    exact: true,
+  });
   await expect(nozzleCombo).toHaveText(`${field(a1mini, "printer_variant")} mm`);
   await expect(await openPrinterOptions(nozzleCombo)).toHaveText(variants.map((variant) => `${variant} mm`));
   await page.keyboard.press("Escape");
@@ -184,7 +198,9 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   // The chosen plate is stored for the printer and comes back after a reload.
   await choosePrinterOption(plateCombo, BED_TYPE);
   await page.reload();
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(combo(page, "Printer preset")).toHaveAttribute("title", "Bambu Lab A1 mini 0.6 nozzle", {
     timeout: 60_000,
   });
@@ -218,6 +234,10 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   // The plate edit slices as the project file holding that plate type.
   const edited = editedProject({ curr_bed_type: BED_TYPE });
   await page.getByTestId("import-input").setInputFiles(edited);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Open as project", exact: true })
+    .click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   expect(normalize(web, "Ares"), "the plate edit equals the edited project").toBe(
     normalize(await sliceAndExport(page, "edited.gcode"), "Ares"),
@@ -229,7 +249,9 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   if (orca) {
     const selection = nativeSelection(probe!, `${artifacts}selection/`, PROJECT, ["BBL", "LH"]);
     const native = orcaGcode(
-      platerExport(selection, PROJECT, `${artifacts}plater-export.3mf`, { curr_bed_type: BED_TYPE }),
+      platerExport(selection, PROJECT, `${artifacts}plater-export.3mf`, {
+        curr_bed_type: BED_TYPE,
+      }),
     );
     const pick = (gcode: string) => gcode.split("\n").filter((line) => /^; curr_bed_type = |^M1[49]0 /.test(line));
     expect(pick(normalize(web, "Ares"))).toEqual(pick(native));
