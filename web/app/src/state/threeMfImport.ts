@@ -33,7 +33,19 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     const process = bundle.profiles.find(({ type }) => type === "process")!;
     const filaments = bundle.profiles.filter(({ type }) => type === "filament");
     if (machine.name && process.name && filaments.length > 0 && filaments.every(({ name }) => name)) {
-      imports = [...imports, bundle];
+      const occupied = new Set(
+        [
+          ...vendors.flatMap((vendor) => Object.values(vendor.files)),
+          ...imports.flatMap(({ profiles }) => profiles),
+        ].map((profile) => `${profile.type}:${profile.name}`),
+      );
+      const freshProfiles = bundle.profiles.filter((profile) => {
+        const key = `${profile.type}:${profile.name}`;
+        if (occupied.has(key)) return false;
+        occupied.add(key);
+        return true;
+      });
+      if (freshProfiles.length > 0) imports = [...imports, { ...bundle, profiles: freshProfiles }];
       selection = {
         machine: machine.name as string,
         process: process.name as string,

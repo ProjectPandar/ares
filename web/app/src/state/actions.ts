@@ -3,11 +3,9 @@ import { moveThumb, switchOneLayer } from "../preview/layerRange";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { saveConfig } from "./persistence";
-import { presetCatalog } from "./presetCatalog";
 import { installVendors, presetSliceBlocker, selectPrinter, sessionRestored, updateCompatible } from "./presets";
 import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
@@ -74,8 +72,8 @@ export async function importFile(file: File, strategy = 30) {
     useApp.setState({ loadError: `${file.name} is not a 3MF or STL file` });
     return;
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  const bytes = new Uint8Array(await file.arrayBuffer());
   let pending: PlaterSession | null = null;
   try {
     // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
@@ -245,13 +243,7 @@ async function slicePlates(indices: number[]) {
       } else if (file.kind === "stl-batch") {
         result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
-        result = await plater.sliceWithProfiles(
-          await presetCatalog(),
-          FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
-          onStatus,
-        );
+        result = await plater.slice(plate, await overrideTokens(overrides), onStatus);
       } else {
         result = await slicer.sliceStl(file.bytes);
       }
