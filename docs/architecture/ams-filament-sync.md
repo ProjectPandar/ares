@@ -1,7 +1,7 @@
 # Synchronize AMS filament trays into a preset bundle
 
 Port the data-in/data-out portion of OrcaSlicer v2.5.0's `PresetBundle::sync_ams_list`
-(`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`). Given a loaded FFF preset catalog, current
+(`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`). Given a loaded preset catalog, current
 project slot state, and a tray snapshot, return the next slot state and configuration changes.
 Do not discover devices, select a printer, or mutate the caller's session. This is tray-to-preset
 synchronization, not the project `filament_map` nozzle-assignment algorithm.
@@ -15,7 +15,7 @@ below are under `src/libslic3r/`. `Plater.cpp` is under `src/slic3r/GUI/`.
 | --- | --- |
 | `PresetBundle.hpp:50–76,461–465,519`; `PresetBundle.cpp:4569–4716` | Ordered tray snapshot, optional mapping, tray preparation and matching, unknown records, zero-result early return. |
 | `Plater.cpp:6097–6165,6387–6394` | Data contract only: tray fields, numeric keys for AMS and external trays, optional `filament_changed`. Neither builder nor change detection is ported. |
-| `PresetBundle.cpp:4722–4776,5052–5078` | Strip a trailing virtual mixed-filament palette before applying tray updates; restore it after physical slots. |
+| `PresetBundle.cpp:4722–4776,5052–5078` | Snapshot virtual mixed slots by flag and shrink the palette by their count before tray updates; re-append the snapshots afterward. |
 | `PresetBundle.cpp:4781–4786,4788–4851,4852–4971,4972–5042` | Retain compatible same-filament user overrides; colour-only, mapped, and direct overwrite/placeholder merge branches. Compute same-tray groups without applying them. |
 | `PresetBundle.cpp:4940–4963`; `libslic3r.h:75` | Cap mapped append at `MAXIMUM_AMS_SYNC_FILAMENT_NUMBER = 16`; this is not an input cap. |
 | `PresetBundle.cpp:4969–4970,5028–5040,5043–5050,5069`; `PrintConfig.hpp:620` | Project map resizes (`1` and standard volume `0`), support selector resets, mixed-slot map insertion. |
@@ -43,10 +43,12 @@ these existing pieces (paths below are relative to `crates/ares-core/src/`):
   replacement presets for a printer change, nor `load_installed_filaments` seeding
   (`profiles/compatible/installed.rs:16–61`). Neither score-based replacement nor an
   installed-only filter may change AMS matching.
-- `profiles/filament_slots.rs:3–17,75–129` provides the slot/project transport and flush-layout
-  resize. Reuse the resize, not its `normalize` wrapper (`:36–73`), which also pads colour
-  vectors for a different caller. `profiles/catalog/filament_slots.rs:14–53` resolves nozzle
-  and minimum counts; its `first_visible_filament` (`:5–12`) is a shortcut and must not stand in
+- `profiles/filament_slots.rs:3–17,75–129` provides slot/project transport and flush-layout
+  resize. Reuse the ordinary resize behavior where equivalent; its up-front square-matrix
+  and even-vector requirements are too strict for this seam. Do not use `normalize`
+  (`:36–73`), which also pads colour vectors for a different caller. Keep other callers'
+  validation unchanged. `profiles/catalog/filament_slots.rs:14–53` resolves nozzle and
+  minimum counts; its `first_visible_filament` (`:5–12`) is a shortcut and must not stand in
   for Native's visibility-aware fallback. The mixed options are registered in
   `options/registry/definitions/table/pre_middle_filament.rs:45–62`; their exact values and
   presence belong in this operation's state. `options/project_settings.rs:8–15` separates
@@ -60,11 +62,11 @@ process overrides as compatibility inputs is separate work.
 
 | Type | Fields and invariants |
 | --- | --- |
-| `AmsSyncRequest` | `printer` and `process` preset names, installed filament names (for the system visibility snapshot), `state: AmsSyncState`, `trays: BTreeMap<u32, AmsTray>`, and `mode: AmsSyncMode`. Keys are nonnegative Native `int` values and are iterated numerically, never in JSON property or input order. |
+| `AmsSyncRequest` | `printer` and `process` preset names, installed filament names (for the system visibility snapshot), `state: AmsSyncState`, `trays: BTreeMap<i32, AmsTray>`, and `mode: AmsSyncMode`. Native `int` keys are iterated in signed numeric order, never in JSON property or input order. |
 | `AmsTray` | Strings `filament_id`, `tag_uid`, `ams_id`, `slot_id`, `filament_type`, `tray_name`, `filament_colour`, `filament_colour_type`; `filament_multi_colour: Vec<String>`; booleans `filament_exist`, `filament_slot_placeholder`, `filament_is_support`; optional `filament_changed` (omitted means true). Keep the builder's metadata even when sync does not read it. Empty `filament_id`, not `filament_exist`, determines whether a tray is loaded. |
-| `AmsSyncMode` | `Overwrite` (automatically uses merge if any tray is a placeholder); `Mapped { mapping, append_unmapped }`; `ColourOnly { mapping: Option<_> }`. Mapping is a `BTreeMap<u32, AmsTrayRef>` of zero-based project slot index to the string pair `(ams_id, slot_id)`, not to a tray key or a physical extruder index. |
+| `AmsSyncMode` | `Overwrite` (automatically uses merge if any tray is a placeholder); `Mapped { mapping, append_unmapped }`; `ColourOnly { mapping: Option<_> }`. Mapping is a `BTreeMap<i32, AmsTrayRef>` keyed by zero-based project slot indices, with values `(ams_id, slot_id)`, not tray keys or physical extruder indices. Retain signed entries that do not identify a project slot for Native map and merge-hint behavior. |
 | `AmsSyncState` | Existing `FilamentSlotState` for preset names and project slot vectors; the edited process's `support_filament` and `support_interface_filament` integer selectors; optional vectors for `filament_is_mixed`, `filament_mixed_components`, `filament_mixed_sublayer_ratios`, `filament_mixed_gradient`, `filament_mixed_gradient_range`, `filament_mixed_gradient_curve`, and `filament_mixed_gradient_per_part`. Do not materialize an absent mixed option. Config outside this projection is not modified. |
-| `AmsSyncResult` | Next `state`, `sync_count` (Native return value, not the number changed), returned mapping if supplied, ordered unknown-tray notices, same-tray slot groups, per-extruder tray keys, and the set of `system_filaments_to_install`. Each unknown notice has the numeric tray key and Native's two diagnostic distinctions: type present vs unknown, and previous vs generic vs other fallback. Resolve UI labels from the original snapshot; do not return localized strings or pointers. |
+| `AmsSyncResult` | Next `state`, `sync_count` (Native return value, not the number changed), returned mapping if supplied, ordered unknown-tray notices, same-tray slot groups, per-extruder tray keys, and the set of `system_filaments_to_install`. Each notice has the tray key and a code for the corresponding Native message. Keeping the prior preset with `has_type` true shares the incompatible-generic message (`PresetBundle.cpp:4688–4689,4703–4707`). Resolve UI labels from the original snapshot; do not return localized strings or pointers. |
 
 For multiple nozzles, grouping returns one vector per nozzle: key bit `0x10000` goes in index
 1 (right/main), other keys in index 0 (left); later groups are empty. With one nozzle it returns
@@ -135,28 +137,68 @@ or new WASM instance is needed.
    the tray multi-colours or singleton primary when absent. Do not select or append physical
    presets, change their colour types or maps, clear support selectors, or emit install/merge
    actions. The shared mixed and finalization steps still run on nonzero sync.
-6. **Mixed tail and finalization** (`:4722–4776,5052–5113,8598–8671`). Keep the virtual presets,
-   primary colours, colour types, component/ratio strings and gradient flags/strings in tail
-   order; fill missing snapshot values as Native does. Re-append each with map `1` and a
-   singleton multi-colour; do not append a volume map entry for it. In colour-only the volume
-   map is untouched, and the mixed tail's `filament_map` entries still reset to `1`. Write the
-   multi-colour config in order: zero colours use the slot primary, one colour is copied, and
-   several are joined with one space. Native then pads only the preset-name list to the FFF
-   minimum (one for shared-nozzle, otherwise the configured nozzle count), resolving unavailable
-   names via first-visible fallback if padding. Retain Native's distinct vector lengths at
-   this seam. Resize the flush layout if needed, preserving old cells by nozzle/slot and
-   initializing added cells by Native defaults; never recalculate from tray colours or
-   materials. On nonzero preset-and-colour sync report each final selected resolvable system name once,
-   even if hidden or already installed; user/missing names are not install requests.
+6. **Mixed slots and finalization** (`:4722–4776,5052–5113,8598–8671`). Snapshot flagged
+   virtual presets, primary colours, colour types, component/ratio strings and gradient
+   flags/strings in original order; fill missing snapshot values as Native does. Shrink by
+   snapshot count from the end, not by filtering flagged indexes. Re-append snapshots with
+   map `1` and a singleton multi-colour; do not append a volume map entry for them. In
+   colour-only the volume map is untouched, and the re-appended `filament_map` entries still
+   reset to `1`. Write the multi-colour config in order: zero colours use the slot primary,
+   one colour is copied, and several are joined with one space. For FFF, Native then pads
+   only the preset-name list to the minimum (one for shared-nozzle, otherwise the configured
+   nozzle count), using first-visible lookup for unavailable names if padding. Resize the
+   flush layout if needed, preserving old cells by nozzle/slot and initializing added cells
+   by Native defaults; never recalculate from tray colours or materials. On non-FFF printers,
+   Native still runs sync but skips both finalization tasks (`:8598–8601`); this does not add
+   a device or GUI workflow. On nonzero preset-and-colour sync report each final selected
+   resolvable system name once, even if hidden or already installed; user/missing names are
+   not install requests.
 
-Validate structure at the public seam: non-FFF or unresolved active catalog presets, invalid
-numeric keys, misaligned existing preset/primary-colour/type arrays, non-trailing mixed flags,
-and malformed flush dimensions are caller input errors. If tray preparation drops an entry
-in a mode using positional alignment (mapped or placeholder merge), don't address the next
-tray's data by that index: reject the misaligned input unless preparation returned zero. Plain
-ordered overwrite and unmapped colour-only may compact skipped trays. Unmapped or stale tray
-references, unknown IDs, incompatible candidates, and over-limit append are data outcomes,
-not caller errors. Do not add zero/empty-result fallbacks that the cited Native path lacks.
+### Defined irregular inputs and upstream undefined behavior not ported
+
+The request must reference loaded active printer/process presets: Native already has those
+edited objects and takes no names. Keys outside signed 32-bit range or non-integer JSON keys
+cannot represent Native's `std::map<int, ...>` (`PresetBundle.hpp:461,519`); negative in-range
+keys are representable. Keep their signed ordering and bit-test behavior and do not reject
+mapping indexes outside the physical palette (`PresetBundle.cpp:4607–4610,4853–4875,4894–4897,5162–5177`).
+
+**Preserve defined behavior, even when input arrays differ in length.** Native builds raw tray
+metadata at `PresetBundle.cpp:4601–4603`, but compacts tray payloads after dropped ordinary
+empties (`:4605–4627`) or loaded trays without fallback (`:4692–4701`). Do not re-align compacted
+data or reject a drop by itself. Overwrite uses the prepared arrays; colour-only indexes them
+with bounds checks (`:4815–4846`). Mapped lookup bounds-checks the prepared index
+(`:4894–4905`); loaded append candidates also guard it (`:4907–4914`). If still in bounds,
+use the payload at the raw index, even if it belongs to a later tray. A missing index on those
+checked paths skips the update/candidate, not the request. Placeholder merge computes its loop
+length from prepared and existing preset counts, but reads the raw loaded flag (`:4981–4992`);
+use the same indexing and keep any defined shifted result. An entirely empty preparation
+returns before any of these branches (`:4715–4716`).
+
+Do not require equal existing preset, colour and colour-type lengths: overwrite replaces those
+vectors, colour-only need not index the other two, and mixed snapshots already handle missing
+colours/types (`:4750–4752,4763–4766,4788–4851,5030–5040`). Name-only minimum padding can itself
+produce unequal lengths. Non-trailing mixed flags are also defined: shrinking by count can keep
+a flagged entry in the prefix and drop an unflagged tail entry; then Native appends the mixed
+snapshot again (`:4745–4774,5053–5076`). Keep that result, not a corrected palette.
+
+**Reject only when the current path would actually execute one of these undefined operations.**
+Return an error without a partial state. Bounds-check the corresponding indexed operations;
+do not globally reject alignment or shape mismatches that these branches never use.
+
+| Native operation | Undefined case and fixture that avoids invoking it |
+| --- | --- |
+| `PresetBundle.cpp:4923–4927` writes prepared arrays for an invalid raw tray without a bounds check | Mapped sync: a successful tray, an unresolved loaded tray that cannot reuse an old preset or find a compatible system fallback, and an empty tray. The empty raw index is beyond the prepared arrays. Test rejection at the Ares interface only; the Native comparison omits the trailing empty and shows the guarded loaded-candidate skip. |
+| `:4992–5003` reads a loaded position without a prepared-index check | Placeholder merge: ordinary empty, placeholder, loaded tray, with three existing physical presets. The ordinary empty is dropped, but the existing palette keeps the loop long enough to read beyond prepared length. Test rejection only in Ares; for a Native comparison make the ordinary empty a placeholder to retain its entry. |
+| `:4894–4901,4943–4946,5004–5009` access existing parallel vectors | Mapped assignment can overrun existing names/types; mapped append dedup can overrun existing colours if the name comparison matches; placeholder keep can overrun existing colours/types. Exercise the Ares error paths without Native and use neighbouring ragged fixtures whose active accesses are in range. |
+| `:8624–8627,8633–8643,8657–8665` inspect or rebuild FFF flush layout | A zero-length multiplier divides by zero when finalizing FFF. If rebuilding, load/unload reads can reach missing entries. Skip Native for undefined fixtures, including growth to two slots with a one-slot old matrix and one flush-vector entry; compare a safe uneven layout separately. The helper's odd-vector double-pop at target zero is unreachable here: FFF finalization first ensures at least one preset (`:5400–5424,8611–8618`). |
+
+For flush layout, use Native's integer `old_matrix.size() / old_nozzle_nums` and square-root
+count (`:8624–8627,8645–8658`), even for non-square old layouts. The count derives read strides;
+it does not require the input to be a perfect square. If matrix size already matches the new
+size, keep it and the flush vector intact. Otherwise follow the pair-wise push/pop sequence
+(`:8633–8643`), including a defined odd-length result when the subsequent reads are in range.
+No flush validation runs on early return or when the non-FFF printer skips finalization. Unmapped/stale tray
+references, unknown IDs, incompatible candidates, and over-limit append are data outcomes.
 
 ## Deferred
 
