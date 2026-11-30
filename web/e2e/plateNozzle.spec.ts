@@ -84,7 +84,7 @@ async function chooseModel(page: Page, model: string) {
 }
 
 /** A copy of the project whose project config holds `edit` (slice.spec.ts `orcaEditedGcode`). */
-function editedProject(edit: Record<string, string>, filename = "edited.3mf") {
+function editedProject(edit: Record<string, string | string[]>, filename = "edited.3mf") {
   const entries = unzipSync(readFileSync(PROJECT));
   const config = "Metadata/project_settings.config";
   entries[config] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(entries[config])), ...edit }));
@@ -246,9 +246,7 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   expect(errors).toEqual([]);
 });
 
-test("differing same-name embedded printer profiles are renamed and preserve their project values", async ({
-  page,
-}) => {
+test("opening a project applies its printer edits without renaming the installed preset", async ({ page }) => {
   test.setTimeout(400_000);
   rmSync(artifacts, { recursive: true, force: true });
   mkdirSync(artifacts, { recursive: true });
@@ -259,15 +257,20 @@ test("differing same-name embedded printer profiles are renamed and preserve the
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await install(page, "Bambu Lab");
 
-  const loaded = editedProject({ printer_notes: "loaded profile" }, "loaded.3mf");
+  // PresetBundle.cpp:6320–6343: process, filament, printer; the printer's
+  // different-settings entry protects its edit when refreshing the installed preset.
+  const withNotes = (notes: string, filename: string) =>
+    editedProject({ printer_notes: notes, different_settings_to_system: ["", "", "printer_notes"] }, filename);
+  const project = JSON.parse(strFromU8(unzipSync(readFileSync(PROJECT))["Metadata/project_settings.config"])) as {
+    printer_settings_id: string;
+  };
+  const loaded = withNotes("loaded profile", "loaded.3mf");
   await page.getByTestId("import-input").setInputFiles(loaded);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  expect(await sliceAndExport(page, "loaded-profile.gcode")).toContain("printer_notes = loaded profile");
 
-  const project = JSON.parse(strFromU8(unzipSync(readFileSync(PROJECT))["Metadata/project_settings.config"])) as Record<
-    string,
-    string
-  >;
-  const reopened = editedProject({ printer_notes: "embedded project profile" }, "reopened.3mf");
+  const notes = "embedded project profile";
+  const reopened = withNotes(notes, "reopened.3mf");
   await page.getByTestId("import-input").setInputFiles(reopened);
   await page
     .getByRole("dialog", { name: "Load 3MF" })
@@ -276,18 +279,24 @@ test("differing same-name embedded printer profiles are renamed and preserve the
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("preset-error")).toHaveCount(0);
 
-  const renamed = `${project.printer_settings_id}(reopened.3mf)`;
-  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  // PresetCollection::load_external_preset (Preset.cpp:3133–3155) selects and edits
+  // the installed preset under Always; the external-name branch is not taken.
+  const probe = presetSelectProbe();
+  if (probe) {
+    const native = nativeSelection(probe, `${artifacts}reopened-selection/`, reopened, ["BBL"]);
+    expect(native.printer.selected.name).toBe(project.printer_settings_id);
+    expect(native.printer.edited.config.printer_notes.serialized).toBe(notes);
+    expect(native.printer.dirty).toBe(true);
+  }
+  const printer = combo(page, "Printer preset");
+  await expect(printer).toHaveAttribute("title", project.printer_settings_id);
   await printer.click();
   await expect(
-    page
-      .getByRole("listbox", { name: "Printer preset" })
-      .getByRole("group", { name: "User presets" })
-      .getByRole("option", { name: renamed, exact: true }),
-  ).toBeVisible();
+    page.getByRole("option", { name: `${project.printer_settings_id}(reopened.3mf)`, exact: true }),
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   const gcode = await sliceAndExport(page, "differing-profile.gcode");
-  expect(gcode).toContain("printer_notes = embedded project profile");
+  expect(gcode).toContain(`printer_notes = ${notes}`);
   expect(errors).toEqual([]);
 });

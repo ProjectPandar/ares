@@ -194,6 +194,7 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
 
   // Loading a project starts an empty history.
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
+  await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const reloaded = await shown(page, "reloaded");
   await page.keyboard.press("ControlOrMeta+z");

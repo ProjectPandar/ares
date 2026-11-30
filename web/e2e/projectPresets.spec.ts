@@ -54,6 +54,7 @@ test("opening a project selects its presets, and a model file keeps the selected
   // A project's config becomes the current presets (PresetBundle::load_config_model,
   // Plater.cpp:9622): every combo shows the preset it selects as its Project presets entry.
   await page.getByTestId("import-input").setInputFiles(PROJECT);
+  await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(status).toHaveText("Ready to slice");
   expect(await newlyOpenedPrinter.evaluate(({ title }) => title)).toBe(printer);
   await expect(combo(page, "Printer preset")).toHaveText(printer);

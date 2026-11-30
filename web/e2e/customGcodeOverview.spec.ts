@@ -40,9 +40,10 @@ const table = (page: Page) =>
     .locator("tr")
     .evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent)));
 
-async function slice(page: Page, project: string) {
+async function slice(page: Page, project: string, replacing = false) {
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await page.getByTestId("import-input").setInputFiles(project);
+  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
@@ -106,7 +107,7 @@ test("legend Custom G-code overview matches GCodeViewer::render_legend over the 
   await page.screenshot({ path: `${artifacts}/legend-custom-gcode-phone.png` });
   await page.setViewportSize({ width: 1600, height: 900 });
   // `custom_gcode_per_print_z.size() != 0` (:4481): no block without items.
-  await slice(page, `${root}tests/parity/orca_cli_ender3.3mf`);
+  await slice(page, `${root}tests/parity/orca_cli_ender3.3mf`, true);
   await expect(page.getByTestId("legend-estimation")).toBeVisible();
   await expect(page.getByTestId("legend-custom-gcode")).toHaveCount(0);
 });
