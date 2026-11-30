@@ -98,6 +98,13 @@ impl Catalog {
         }
     }
 
+    pub(in crate::profiles) fn vendor_id(&self, position: usize) -> Option<&str> {
+        match self.records[position].scope {
+            Scope::Vendor(index) => Some(&self.vendor_ids[index]),
+            Scope::Default | Scope::User => None,
+        }
+    }
+
     pub(in crate::profiles) fn vendor_version(&self, position: usize) -> Option<&str> {
         match self.records[position].scope {
             Scope::Vendor(index) => Some(&self.vendor_versions[index]),

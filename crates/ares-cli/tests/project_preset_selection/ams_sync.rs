@@ -1,6 +1,6 @@
 use std::fs;
 
-use ares_core::{PresetCatalogHandle, SliceError};
+use ares_core::{AmsSyncRequest, PresetCatalogHandle};
 use serde_json::{Value, json};
 
 use super::{native_environment, support};
@@ -14,23 +14,11 @@ mod modes;
 #[path = "ams_sync/shapes.rs"]
 mod shapes;
 
-// Keep the regression commit runnable until the catalog gains the inherent method.
-trait MissingAmsOperation {
-    fn sync_ams_list(&self, request: &Value) -> Result<Value, SliceError>;
-}
-
-impl MissingAmsOperation for PresetCatalogHandle {
-    fn sync_ams_list(&self, _: &Value) -> Result<Value, SliceError> {
-        Err(SliceError::InvalidInput(
-            "catalog AMS sync is not implemented".into(),
-        ))
-    }
-}
-
 fn invoke(catalog: &Value, fixture: &Value) -> Result<Value, String> {
     let handle =
         PresetCatalogHandle::from_json(&catalog.to_string()).expect("synthetic catalog must load");
-    let request = serde_json::from_value(fixture.clone()).map_err(|error| error.to_string())?;
+    let request: AmsSyncRequest =
+        serde_json::from_value(fixture.clone()).map_err(|error| error.to_string())?;
     handle
         .sync_ams_list(&request)
         .map(|result| serde_json::to_value(result).unwrap())

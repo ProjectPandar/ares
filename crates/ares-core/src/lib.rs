@@ -120,6 +120,10 @@ pub use project_slice::{SlicedStlPlate, StlPlateFailure, slice_stl_models_with_l
 pub use profiles::LoadedPresetSources;
 pub use profiles::Placement;
 pub use profiles::{
+    AmsNoticeCode, AmsSyncMode, AmsSyncRequest, AmsSyncResult, AmsSyncState, AmsTray,
+    AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+};
+pub use profiles::{
     CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition, CurrentPrinter,
     FilamentSlotState, FilteredPresets, GuiProfileSliceRequest, GuideFilament, GuideModel,
     InstalledPrinters, LoadSettingsFile, LoadSettingsRequest, LoadSettingsSliceRequest,
