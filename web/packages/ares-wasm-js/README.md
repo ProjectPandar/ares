@@ -94,14 +94,14 @@ worker and `AresSlicer` to slice again.
 Plater scene data, modelled on OrcaSlicer's `Model` / `ModelObject` /
 `ModelVolume` / `ModelInstance` and `PartPlate`.
 
-| Field       | Type                      | Description                                                                                                                                  |
-| ----------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`    | `"3mf" \| "stl"`          | Input format.                                                                                                                                |
-| `objects`   | `SceneObject[]`           | Objects with their `volumes` and `instances`.                                                                                                |
-| `plates`    | `ScenePlate[]`            | Plates, each with its `[object, instance, label]` instance ids; a plater session's scene also gives each plate's `origin` in the plate grid. |
-| `settings`  | `ProjectSettings \| null` | Project `printer`, `process`, `filament` and `project` option maps, keyed by Orca config key. `null` for STL.                                |
-| `positions` | `Float32Array`            | Vertex xyz triples for all volumes.                                                                                                          |
-| `indices`   | `Uint32Array`             | Triangle indices, relative to each volume's `vertexOffset`.                                                                                  |
+| Field       | Type                       | Description                                                                                                                                  |
+| ----------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`    | `"3mf" \| "stl" \| "step"` | Input format.                                                                                                                                |
+| `objects`   | `SceneObject[]`            | Objects with their `volumes` and `instances`.                                                                                                |
+| `plates`    | `ScenePlate[]`             | Plates, each with its `[object, instance, label]` instance ids; a plater session's scene also gives each plate's `origin` in the plate grid. |
+| `settings`  | `ProjectSettings \| null`  | Project `printer`, `process`, `filament` and `project` option maps, keyed by Orca config key. `null` for STL.                                |
+| `positions` | `Float32Array`             | Vertex xyz triples for all volumes.                                                                                                          |
+| `indices`   | `Uint32Array`              | Triangle indices, relative to each volume's `vertexOffset`.                                                                                  |
 
 A `SceneVolume` has `{ id, name, type, matrix, vertexOffset, vertexCount, indexOffset, indexCount }`.
 `type` is one of `ModelPart`, `NegativeVolume`, `ParameterModifier`,

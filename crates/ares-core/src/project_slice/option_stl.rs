@@ -20,10 +20,17 @@ pub(crate) fn load(
     load_input(Input::Bytes(input, filename), options)
 }
 
-pub(crate) fn load_input(
-    input: Input<'_>,
+pub(crate) fn default_settings_with_overrides(
     options: &SliceOptions,
-) -> Result<(Project, PreparationContext), SliceError> {
+    overrides: &ConfigOverrides,
+) -> Result<
+    (
+        crate::ProjectSettings,
+        ProjectSettingsRaw,
+        PreparationContext,
+    ),
+    SliceError,
+> {
     let mut raw = ProjectSettingsRaw::default();
     for (key, value) in options.values() {
         let value = serde_json::from_value::<RawConfigValue>(value.clone())
@@ -80,15 +87,39 @@ pub(crate) fn load_input(
     let settings = json_deserialize::deserialize_config_values_ref(raw.as_map())
         .map_err(SliceError::InvalidInput)?
         .resolve();
-    let preparation = PreparationContext::capture(&raw, &ConfigOverrides::default())?;
-    let imported = match input {
-        Input::Bytes(bytes, filename) => crate::ImportedStl::read(bytes, filename)
-            .map_err(|error| SliceError::OptionStlModelRead(Box::new(error)))?,
-        Input::Imported(imported) => imported.clone(),
+    let preparation = PreparationContext::capture(&raw, overrides)?;
+    Ok((settings, raw, preparation))
+}
+
+pub(crate) fn bed_center_of(project: &Project) -> [f64; 2] {
+    super::profile_entry::bed_center(&project.settings().printer.remaining.printable_area)
+}
+
+pub(crate) fn load_input(
+    input: Input<'_>,
+    options: &SliceOptions,
+) -> Result<(Project, PreparationContext), SliceError> {
+    let (settings, raw, preparation) =
+        default_settings_with_overrides(options, &ConfigOverrides::default())?;
+    let mut project = match input {
+        Input::Bytes(bytes, filename) => match crate::InputFormat::detect(bytes) {
+            crate::InputFormat::Step => {
+                let meshes =
+                    crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())
+                        .map_err(|error| SliceError::OptionStlModelRead(Box::new(error)))?;
+                let (volumes, ground_z) = crate::cad::build_cad_volumes(filename, meshes)
+                    .map_err(|error| SliceError::OptionStlModelRead(Box::new(error)))?;
+                Project::from_cad_volumes(filename, volumes, ground_z, settings, raw)
+            }
+            _ => {
+                let imported = crate::ImportedStl::read(bytes, filename)
+                    .map_err(|error| SliceError::OptionStlModelRead(Box::new(error)))?;
+                Project::from_imported_stl(imported, settings, raw)
+            }
+        },
+        Input::Imported(imported) => Project::from_imported_stl(imported.clone(), settings, raw),
     };
-    let mut project = Project::from_imported_stl(imported, settings, raw);
-    let center =
-        super::profile_entry::bed_center(&project.settings().printer.remaining.printable_area);
+    let center = bed_center_of(&project);
     project.center_instances_around_point(center);
     Ok((project, preparation))
 }

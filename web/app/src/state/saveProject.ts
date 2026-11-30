@@ -18,7 +18,7 @@ export function saveProjectBlocker({
   if (loadingFile || arranging || slice.status === "slicing") return "Wait for the current plater operation to finish.";
   if (!file || !scene || !scene.objects.length) return "Open or import a model to save a project.";
   if (
-    scene.format === "stl" &&
+    scene.format !== "3mf" &&
     file.kind === "single" &&
     (!presetSelection || presetSliceBlocker(presetSelection, scene))
   ) {
@@ -59,7 +59,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
           });
   }
   if (!stillOpen()) return undefined;
-  const stem = file!.name.replace(/\.(3mf|stl)$/i, "").replace(/[/\\\0]/g, "_");
+  const stem = file!.name.replace(/\.(3mf|stl|step|stp)$/i, "").replace(/[/\\\0]/g, "_");
   return { bytes, stem: stem || "Untitled" };
 }
 

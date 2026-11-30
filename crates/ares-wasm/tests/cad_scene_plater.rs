@@ -1,0 +1,77 @@
+use ares_wasm::{PlaterSession, cad_triangle_count_bytes, scene_from_bytes};
+
+const THREE_MF: &[u8] = include_bytes!("../../../tests/parity/summary/time-cost.3mf");
+const STEP_BOX: &[u8] =
+    include_bytes!("../../ares-core/tests/fixtures/cad/step/security_classification.step");
+const STEP_MULTI: &[u8] =
+    include_bytes!("../../ares-core/tests/fixtures/cad/step/utf8_part_names.step");
+const ASCII_STL: &[u8] = b"solid pyramid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 10 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nendsolid pyramid";
+
+#[test]
+fn scene_from_bytes_disambiguates_3mf_step_and_stl() {
+    // 3MF: ZIP container with project settings.
+    let mut three_mf = scene_from_bytes(THREE_MF).expect("3MF scene");
+    let meta: serde_json::Value = serde_json::from_str(&three_mf.metadata()).unwrap();
+    assert_eq!(meta["format"], "3mf");
+    assert!(meta["settings"].is_object());
+    assert!(!three_mf.take_positions().is_empty());
+    assert!(!three_mf.take_indices().is_empty());
+
+    // STEP: ISO-10303-21 text, preserving multi-part volumes.
+    let mut step = scene_from_bytes(STEP_MULTI).expect("STEP scene");
+    let meta: serde_json::Value = serde_json::from_str(&step.metadata()).unwrap();
+    assert_eq!(meta["format"], "step");
+    assert!(meta["settings"].is_null());
+    assert_eq!(meta["objects"].as_array().unwrap().len(), 1);
+    assert!(meta["objects"][0]["volumes"].as_array().unwrap().len() > 1);
+    assert!(!step.take_positions().is_empty());
+    assert!(!step.take_indices().is_empty());
+
+    // STL: ASCII STL.
+    let mut stl = scene_from_bytes(ASCII_STL).expect("STL scene");
+    let meta: serde_json::Value = serde_json::from_str(&stl.metadata()).unwrap();
+    assert_eq!(meta["format"], "stl");
+    assert!(meta["settings"].is_null());
+    assert!(!stl.take_positions().is_empty());
+    assert!(!stl.take_indices().is_empty());
+}
+
+#[test]
+fn plater_session_loads_3mf_and_step_cleanly() {
+    let three_mf = PlaterSession::from_bytes(THREE_MF.to_vec(), "time-cost.3mf".to_owned())
+        .expect("3MF plater session");
+    let mut three_mf_scene = three_mf.scene();
+    assert!(!three_mf_scene.take_positions().is_empty());
+
+    let step = PlaterSession::from_bytes(STEP_BOX.to_vec(), "bracket.step".to_owned())
+        .expect("STEP plater session");
+    let mut step_scene = step.scene();
+    let step_meta: serde_json::Value = serde_json::from_str(&step_scene.metadata()).unwrap();
+    assert_eq!(step_meta["objects"][0]["name"], "bracket.step");
+    assert_eq!(step_meta["plates"].as_array().unwrap().len(), 1);
+    assert!(!step_scene.take_positions().is_empty());
+    assert!(!step_scene.take_indices().is_empty());
+}
+
+#[test]
+fn cad_triangle_count_previews_step_and_rejects_non_step() {
+    let step_tris = cad_triangle_count_bytes(STEP_BOX, None, None).expect("STEP triangle count");
+    let mut step_scene = scene_from_bytes(STEP_BOX).expect("STEP scene");
+    assert!(step_tris > 0);
+    assert_eq!(step_tris, step_scene.take_indices().len() / 3);
+
+    assert!(cad_triangle_count_bytes(THREE_MF, None, None).is_err());
+    assert!(cad_triangle_count_bytes(ASCII_STL, None, None).is_err());
+}
+
+#[test]
+fn malformed_inputs_return_clear_errors() {
+    for bad in [
+        &b""[..],
+        b"not a valid model",
+        b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;",
+    ] {
+        assert!(scene_from_bytes(bad).is_err());
+        assert!(PlaterSession::from_bytes(bad.to_vec(), "bad.step".to_owned()).is_err());
+    }
+}

@@ -271,7 +271,7 @@ export function ObjectList() {
       selected={selected === object.id}
       nested={nested}
       // load_stl names the object after the file; the wasm STL scene does not carry it.
-      name={(scene.format === "stl" ? fileName : object.name) || `Object ${object.id}`}
+      name={(scene.format !== "3mf" ? fileName : object.name) || `Object ${object.id}`}
     />
   );
   return (

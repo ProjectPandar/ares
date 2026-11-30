@@ -12,10 +12,13 @@ const test = diagnostics.extend<{ servedBodies: void }>({
       context.on("response", (response) => {
         if (!/\.(js|wasm)(\?|$)/.test(response.url())) return;
         const index = captures.length;
+        const isWasm = response.url().includes(".wasm");
         captures.push(
           (async () => {
-            const bytes = await response.body();
-            const path = `served-${index}.${response.url().includes(".wasm") ? "wasm" : "js"}`;
+            // Chromium evicts response bodies > ~15 MiB from DevTools' inspector cache.
+            const source = isWasm ? await context.request.get(response.url()) : response;
+            const bytes = await source.body();
+            const path = `served-${index}.${isWasm ? "wasm" : "js"}`;
             writeFileSync(info.outputPath(path), bytes);
             return { url: response.url(), status: response.status(), path, bytes: bytes.length, sha256: sha256(bytes) };
           })(),

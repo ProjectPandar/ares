@@ -144,7 +144,7 @@ export const checks = [
   assert<Equal<ReturnType<AresSlicer["ready"]>, Promise<void>>>(),
   assert<Equal<AresSlicerOptions, { worker: Worker; wasmUrl: string | URL; onCrash?: (message: string) => void }>>(),
   assert<Equal<SliceResult, { gcode: Uint8Array<ArrayBuffer>; toolpaths: Toolpaths | null }>>(),
-  assert<Equal<Scene["format"], "3mf" | "stl">>(),
+  assert<Equal<Scene["format"], "3mf" | "stl" | "step">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["settings"], ProjectSettings | null>>(),

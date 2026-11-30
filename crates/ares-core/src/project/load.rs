@@ -85,7 +85,19 @@ pub(crate) fn load_project_with_preparation(
     input: impl AsRef<[u8]>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
-    let loaded = load_project_raw(input.as_ref(), overrides, true, (false, false))?;
+    let bytes = input.as_ref();
+    if crate::InputFormat::detect(bytes) == crate::InputFormat::Step {
+        let meshes = crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())?;
+        let (volumes, ground_z) = crate::cad::build_cad_volumes("input.step", meshes)?;
+        return Project::from_cad_with_slice_options(
+            "input.step",
+            volumes,
+            ground_z,
+            &crate::SliceOptions::default(),
+            overrides,
+        );
+    }
+    let loaded = load_project_raw(bytes, overrides, true, (false, false))?;
     Ok((loaded.project, loaded.preparation))
 }
 

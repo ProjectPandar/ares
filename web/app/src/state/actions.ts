@@ -69,8 +69,8 @@ export function importFiles(files: File[]) {
 }
 
 export async function importFile(file: File) {
-  if (!/\.(3mf|stl)$/i.test(file.name)) {
-    useApp.setState({ loadError: `${file.name} is not a 3MF or STL file` });
+  if (!/\.(3mf|stl|step|stp)$/i.test(file.name)) {
+    useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
     return;
   }
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
@@ -268,7 +268,7 @@ async function slicePlates(indices: number[]) {
 /** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
 export function gcodeFileName(index = useApp.getState().currentPlate): string {
   const { file, scene } = useApp.getState();
-  const stem = file?.name.replace(/\.(3mf|stl)$/i, "") ?? "plate";
+  const stem = file?.name.replace(/\.(3mf|stl|step|stp)$/i, "") ?? "plate";
   return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
 }
 
