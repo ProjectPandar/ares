@@ -29,6 +29,71 @@ export interface FilamentSlotState {
   filament_volume_map: number[];
 }
 
+export interface AmsTrayRef {
+  ams_id: string;
+  slot_id: string;
+}
+
+export type AmsTrayMapping = Record<number, AmsTrayRef>;
+
+export interface AmsTray extends AmsTrayRef {
+  filament_id: string;
+  tag_uid: string;
+  filament_type: string;
+  tray_name: string;
+  filament_colour: string;
+  filament_colour_type: string;
+  filament_multi_colour: string[];
+  filament_exist: boolean;
+  filament_slot_placeholder: boolean;
+  filament_is_support: boolean;
+  filament_changed?: boolean;
+}
+
+export type AmsSyncMode =
+  | { kind: "overwrite" }
+  | { kind: "mapped"; mapping: AmsTrayMapping; append_unmapped: boolean }
+  | { kind: "colour_only"; mapping?: AmsTrayMapping | null };
+
+export interface AmsSyncState extends FilamentSlotState {
+  support_filament: number;
+  support_interface_filament: number;
+  filament_is_mixed?: boolean[];
+  filament_mixed_components?: string[];
+  filament_mixed_sublayer_ratios?: string[];
+  filament_mixed_gradient?: boolean[];
+  filament_mixed_gradient_range?: string[];
+  filament_mixed_gradient_curve?: string[];
+  filament_mixed_gradient_per_part?: boolean[];
+}
+
+export interface AmsSyncRequest {
+  printer: string;
+  process: string;
+  installed_filaments: string[];
+  state: AmsSyncState;
+  trays: Record<number, AmsTray>;
+  mode: AmsSyncMode;
+}
+
+export type AmsNoticeCode =
+  "incompatible_generic" | "unknown_generic" | "unknown_previous" | "incompatible_random" | "unknown_random";
+
+export interface AmsTrayNotice {
+  tray_key: number;
+  code: AmsNoticeCode;
+}
+
+export interface AmsSyncResult {
+  state: AmsSyncState;
+  sync_count: number;
+  mapping: AmsTrayMapping | null;
+  notices: AmsTrayNotice[];
+  same_tray_slot_groups: number[][];
+  extruder_tray_keys: number[][];
+  system_filaments_to_install: string[];
+}
+
 type Call = (body: RequestBody) => Promise<unknown>;
 
 /**
@@ -203,6 +268,11 @@ export class PresetCatalog {
       filaments,
       installed,
     })) as string[];
+  }
+
+  /** Return the synchronized project slots and install requests without changing the catalog. */
+  async syncAmsList(request: AmsSyncRequest): Promise<AmsSyncResult> {
+    return (await this.#call({ kind: "catalogSyncAmsList", catalogId: this.#catalogId, request })) as AmsSyncResult;
   }
 
   /** PresetBundle hardware minimum, last-preset padding, and per-nozzle flush layout. */

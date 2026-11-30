@@ -73,6 +73,17 @@ impl PresetCatalog {
             .map_err(|error| format!("guide filaments cannot serialize: {error}"))
     }
 
+    pub fn sync_ams_list_json(&self, request_json: &str) -> Result<String, String> {
+        let request: ares_core::AmsSyncRequest = serde_json::from_str(request_json)
+            .map_err(|error| format!("invalid AMS sync request JSON: {error}"))?;
+        let result = self
+            .handle
+            .sync_ams_list(&request)
+            .map_err(|error| error.to_string())?;
+        serde_json::to_string(&result)
+            .map_err(|error| format!("AMS sync result cannot serialize: {error}"))
+    }
+
     pub fn normalize_filament_slots_json(
         &self,
         printer: &str,
