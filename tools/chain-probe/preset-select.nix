@@ -4,11 +4,15 @@
 let
   source = builtins.getEnv "ORCA_PRESET_SELECT_SOURCE";
   recipe = builtins.getEnv "ORCA_PRESET_SELECT_BASE_RECIPE";
+  copyAmsProbe = ''
+    cp ${./preset-select-ams.hpp} src/PresetSelectAmsProbe.hpp
+  '';
 in
 if recipe == "" then
   import ./orca-release {
     pname = "orca-preset-select-40ecc66f7";
     patches = [ ./preset-select.patch ];
+    postPatch = copyAmsProbe;
   }
 else
   let
@@ -24,4 +28,5 @@ else
       filter = path: type: builtins.baseNameOf path != ".git";
     };
     patches = (old.patches or []) ++ [ ./preset-select.patch ];
+    postPatch = (old.postPatch or "") + copyAmsProbe;
   })
