@@ -123,6 +123,8 @@ export interface AppState {
   saveError?: string;
   /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
   stlImport: { id: number; files: File[] } | null;
+  /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
+  pendingImportFile: File | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -202,6 +204,7 @@ export const useApp = create<AppState>(() => ({
   loadingFile: false,
   openingStlSession: false,
   stlImport: null,
+  pendingImportFile: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

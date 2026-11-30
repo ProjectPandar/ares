@@ -61,7 +61,9 @@ let stlImports = 0;
 /** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692). */
 export function importFiles(files: File[]) {
   if (!files.length) return;
-  if (files.length === 1) void importFile(files[0]);
+  if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length) {
+    useApp.setState({ pendingImportFile: files[0] });
+  } else if (files.length === 1) void importFile(files[0]);
   else if (files.every((file) => /\.stl$/i.test(file.name)))
     useApp.setState({ stlImport: { id: ++stlImports, files }, loadError: undefined });
   else useApp.setState({ loadError: "multiple inputs must all be STL files" });
