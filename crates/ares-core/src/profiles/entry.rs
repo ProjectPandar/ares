@@ -252,8 +252,6 @@ fn slice_profile_source<'a>(
 #[derive(serde::Serialize)]
 pub struct ProfileSettings(pub(crate) crate::project::raw_settings::ProjectSettingsRaw);
 
-/// Composes the request and runs `body` on the resulting source; both the
-/// slice entries and the settings view share this single compose path.
 pub(crate) fn uses_project_selection(input: &str) -> Result<bool, SliceError> {
     if super::project_refresh::selection(input)?.is_some() {
         return Ok(true);
@@ -261,6 +259,8 @@ pub(crate) fn uses_project_selection(input: &str) -> Result<bool, SliceError> {
     selection(input).map(|_| false)
 }
 
+/// Composes the request and runs `body` on the resulting source; both the
+/// slice entries and the settings view share this single compose path.
 pub(crate) fn with_profile_source<T>(
     input: &[u8],
     request: ProfileSliceRequest<'_>,
