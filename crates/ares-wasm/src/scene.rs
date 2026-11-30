@@ -124,15 +124,26 @@ pub fn load_scene(input: Vec<u8>) -> Result<SceneData, JsValue> {
 }
 
 pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
-    if input.starts_with(b"PK\x03\x04") {
-        ares_core::load_project(input).map(|project| project_scene(&project))
-    } else {
-        ares_core::load_model(input).map(|model| model_scene(&model))
+    match ares_core::InputFormat::detect(input) {
+        ares_core::InputFormat::ThreeMf => {
+            ares_core::load_project(input).map(|project| project_scene(&project))
+        }
+        ares_core::InputFormat::Step => {
+            ares_core::load_step_project(input, "model", ares_core::CadImportOptions::default())
+                .map(|project| cad_scene(&project, "step"))
+        }
+        ares_core::InputFormat::Stl | ares_core::InputFormat::Unknown => {
+            ares_core::load_model(input).map(|model| model_scene(&model))
+        }
     }
 }
 
 pub(crate) fn project_scene_data(project: &Project) -> SceneData {
     project_scene(project)
+}
+
+fn cad_scene(project: &Project, format: &'static str) -> SceneData {
+    pack_project_scene(project, format, Vec::new(), None, false)
 }
 
 fn project_scene(project: &Project) -> SceneData {
@@ -154,6 +165,16 @@ pub(crate) fn project_scene_with_plates(
     project: &Project,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
+) -> SceneData {
+    pack_project_scene(project, "3mf", plates, filament_slots, true)
+}
+
+fn pack_project_scene(
+    project: &Project,
+    format: &'static str,
+    plates: Vec<ScenePlate>,
+    filament_slots: Option<ares_core::FilamentSlots>,
+    include_settings: bool,
 ) -> SceneData {
     let (total_vertices, total_triangles) = project
         .objects()
@@ -208,11 +229,11 @@ pub(crate) fn project_scene_with_plates(
         .collect();
     let settings = project.settings();
     let metadata = SceneMetadata {
-        format: "3mf",
+        format,
         filament_slots,
         objects,
         plates,
-        settings: Some(SceneSettings {
+        settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
             filament: &settings.filament,

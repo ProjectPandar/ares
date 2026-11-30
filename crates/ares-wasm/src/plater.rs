@@ -100,11 +100,10 @@ pub fn create_plater_session_with_profiles(
 
 #[wasm_bindgen]
 impl PlaterSession {
-    /// Loads a 3MF project with its plates (`PartPlateList::load_from_3mf_structure`).
+    /// Loads a 3MF or STEP model with its plates (`PartPlateList::load_from_3mf_structure`).
     #[wasm_bindgen(constructor)]
     pub fn new(input: Vec<u8>, filename: String) -> Result<PlaterSession, JsValue> {
-        let session = ares_core::PlaterSession::load(input).map_err(js_error)?;
-        Ok(Self { session, filename })
+        Self::from_bytes(input, filename).map_err(js_error)
     }
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
@@ -307,6 +306,19 @@ impl PlaterSession {
 }
 
 impl PlaterSession {
+    /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
+    pub fn from_bytes(input: Vec<u8>, filename: String) -> Result<Self, ares_core::SliceError> {
+        let session = match ares_core::InputFormat::detect(&input) {
+            ares_core::InputFormat::Step => ares_core::PlaterSession::load_step(
+                &input,
+                &filename,
+                ares_core::CadImportOptions::default(),
+            )?,
+            _ => ares_core::PlaterSession::load(input)?,
+        };
+        Ok(Self { session, filename })
+    }
+
     /// The custom G-codes of plate `plate` (1-based; the first when omitted), which
     /// `Model::plates_custom_gcodes` keys by plate index.
     fn custom_gcodes(

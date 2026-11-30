@@ -105,8 +105,28 @@ pub(super) async fn run(
     let mut single_input = Vec::new();
     let mut filename = "";
     for path in &args.inputs {
-        if path.extension().is_none_or(|ext| ext != "stl") {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected .stl input").into());
+        let ext = crate::input_extension(path);
+        let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
+        if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected .stl, .step, or .stp input",
+            )
+            .into());
+        }
+        if is_cad && args.convert_unit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--convert-unit requires STL input",
+            )
+            .into());
+        }
+        if is_cad && multiple {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "multiple direct inputs require STL files",
+            )
+            .into());
         }
         let name = path
             .file_name()
@@ -116,7 +136,16 @@ pub(super) async fn run(
             filename = name;
         }
         let bytes = read_input(path, &output)?;
-        if arranged || args.convert_unit {
+        if let Some(ext) = ext.as_deref() {
+            crate::ensure_cad_bytes_match(
+                ext,
+                &bytes,
+                path,
+                #[cfg(target_os = "linux")]
+                &output,
+            )?;
+        }
+        if !is_cad && (arranged || args.convert_unit) {
             let mut model = ImportedStl::read(&bytes, name).map_err(|_| {
                 CliFailure::invalid_stl_input(
                     path,

@@ -25,7 +25,7 @@ export async function profileRequest(
   const options: ProfileSliceOptions = {
     plate,
     seed: 0,
-    placement: scene.format === "stl" ? "center" : "none",
+    placement: scene.format === "3mf" ? "none" : "center",
     overrides: includeOverrides && filamentProject ? await overrideTokens(filamentProject) : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };

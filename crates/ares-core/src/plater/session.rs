@@ -82,10 +82,9 @@ pub(super) fn keys(project: &Project) -> Vec<InstanceKey> {
 }
 
 impl PlaterSession {
-    /// Loads a 3MF project with its plates (`PartPlateList::load_from_3mf_structure`).
+    /// Loads a 3MF project (or STEP CAD model) with its plates.
     pub fn load(input: Vec<u8>) -> Result<Self, SliceError> {
-        let project = crate::load_project(&input)?;
-        Ok(Self::with_project(input, project))
+        Self::load_detected(input)
     }
 
     /// Loads a model with selected presets onto an empty plate, centered on the bed and dropped

@@ -125,7 +125,7 @@ export interface ProjectSettings {
 }
 
 export interface Scene {
-  format: "3mf" | "stl";
+  format: "3mf" | "stl" | "step";
   objects: SceneObject[];
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */

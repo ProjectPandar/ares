@@ -1,6 +1,6 @@
 use super::{ProjectSettingsRaw, RawConfigValue, SelectedProfile, SliceError};
 
-pub(super) fn compose(
+pub(in crate::project::domain) fn compose(
     profile: SelectedProfile<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<

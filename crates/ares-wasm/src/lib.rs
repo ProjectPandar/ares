@@ -39,6 +39,35 @@ pub use profiles::{
 };
 pub use scene::{SceneData, load_scene, scene_from_bytes};
 
+/// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
+#[wasm_bindgen(js_name = cadTriangleCount)]
+pub fn cad_triangle_count(
+    input: Vec<u8>,
+    linear_deflection: Option<f64>,
+    angle_deflection: Option<f64>,
+) -> Result<usize, JsValue> {
+    cad_triangle_count_bytes(&input, linear_deflection, angle_deflection).map_err(slice_error_js)
+}
+
+pub fn cad_triangle_count_bytes(
+    input: &[u8],
+    linear_deflection: Option<f64>,
+    angle_deflection: Option<f64>,
+) -> Result<usize, SliceError> {
+    let defaults = ares_core::CadImportOptions::default();
+    let options = ares_core::CadImportOptions {
+        linear_deflection: linear_deflection.unwrap_or(defaults.linear_deflection),
+        angle_deflection: angle_deflection.unwrap_or(defaults.angle_deflection),
+        split_compound: false,
+    };
+    match ares_core::InputFormat::detect(input) {
+        ares_core::InputFormat::Step => ares_core::step_triangle_count(input, options),
+        _ => Err(SliceError::InvalidInput(
+            "triangle count preview requires STEP input".to_owned(),
+        )),
+    }
+}
+
 #[wasm_bindgen]
 pub async fn slice_stl(input: Vec<u8>, options_json: String) -> Result<Vec<u8>, JsValue> {
     slice_stl_bytes(input, &options_json)

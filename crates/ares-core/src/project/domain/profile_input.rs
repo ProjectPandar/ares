@@ -4,6 +4,7 @@ mod cli_machine_limits;
 mod mapped_prime_tower;
 mod stl;
 mod stl_settings;
+pub(super) use stl_settings::compose as compose_stl_settings;
 mod three_mf;
 
 use super::{

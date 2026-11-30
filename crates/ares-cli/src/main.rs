@@ -64,11 +64,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
 
-    let extension = args
-        .input()
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_owned);
+    let extension = input_extension(args.input());
     if args.selection.is_some() && extension.as_deref() != Some("3mf") {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -222,6 +218,15 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         )
         .into());
     }
+    if let Some(ext) = extension.as_deref() {
+        ensure_cad_bytes_match(
+            ext,
+            &input,
+            args.input(),
+            #[cfg(target_os = "linux")]
+            args.output(),
+        )?;
+    }
     if !load_settings.is_empty() || !load_filaments.is_empty() {
         let admitted = ares_core::CliPresetProject::admit(&input, &context).map_err(|error| {
             slice_error_to_failure(
@@ -240,16 +245,24 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         )
         .await;
     }
-    let output = match extension {
-        Some(extension) if extension == "stl" => {
+    let output = match extension.as_deref() {
+        Some(ext @ ("stl" | "step" | "stp")) => {
             if args.orient == Some(1) {
+                let label = if ext == "stl" { "STL" } else { "CAD" };
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "automatic orientation of STL input requires --load-settings or --project-preset-catalog",
-                ).into());
+                    format!(
+                        "automatic orientation of {label} input requires --load-settings or --project-preset-catalog"
+                    ),
+                )
+                .into());
             }
             let options = args.options.as_ref().ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidInput, "STL input requires --options")
+                let label = if ext == "stl" { "STL" } else { "CAD" };
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{label} input requires --options"),
+                )
             })?;
             let options = fs::read(options)?;
             let options = serde_json::from_slice::<ares_core::SliceOptions>(&options)?;
@@ -327,12 +340,42 @@ fn check_positional_project_version(
     Ok(())
 }
 
+pub(crate) fn input_extension(path: &Path) -> Option<String> {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+pub(crate) fn is_cad_extension(extension: &str) -> bool {
+    matches!(extension, "step" | "stp")
+}
+
+pub(crate) fn ensure_cad_bytes_match(
+    extension: &str,
+    bytes: &[u8],
+    path: &Path,
+    #[cfg(target_os = "linux")] output: &Path,
+) -> Result<(), CliFailure> {
+    let expected = match extension {
+        "step" | "stp" => ares_core::InputFormat::Step,
+        _ => return Ok(()),
+    };
+    if ares_core::InputFormat::detect(bytes) != expected {
+        return Err(CliFailure::invalid_stl_input(
+            path,
+            #[cfg(target_os = "linux")]
+            output,
+        ));
+    }
+    Ok(())
+}
+
 fn ensure_supported_input(path: &Path) -> Result<(), io::Error> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("3mf" | "stl") => Ok(()),
+    match input_extension(path).as_deref() {
+        Some("3mf" | "stl" | "step" | "stp") => Ok(()),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "unsupported input extension: expected .3mf or .stl",
+            "unsupported input extension: expected .3mf, .stl, .step, or .stp",
         )),
     }
 }

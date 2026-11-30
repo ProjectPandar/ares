@@ -105,11 +105,25 @@ fn load_with_profile_preparation(
             )
         }
         super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes(bytes) => {
-            Project::from_stl_with_profiles(bytes, profile.filename, selected, project.overrides)
-                .map(|(mut loaded, preparation)| {
-                    loaded.apply_plater_edits(project.edits);
-                    (loaded, preparation)
-                })
+            let imported = match crate::InputFormat::detect(bytes) {
+                crate::InputFormat::Step => Project::from_step_with_profiles(
+                    bytes,
+                    profile.filename,
+                    crate::CadImportOptions::default(),
+                    selected,
+                    project.overrides,
+                ),
+                _ => Project::from_stl_with_profiles(
+                    bytes,
+                    profile.filename,
+                    selected,
+                    project.overrides,
+                ),
+            };
+            imported.map(|(mut loaded, preparation)| {
+                loaded.apply_plater_edits(project.edits);
+                (loaded, preparation)
+            })
         }
     }?;
     loaded.replay_slot_options(&project.edits.slot_changes)?;

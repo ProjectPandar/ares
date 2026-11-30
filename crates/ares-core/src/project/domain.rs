@@ -1,5 +1,6 @@
 pub(crate) mod assembly;
 mod auto_orient;
+mod cad;
 mod documents;
 mod filament;
 mod layer_height_profile;

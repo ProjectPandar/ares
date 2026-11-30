@@ -1,6 +1,7 @@
 mod arachne;
 pub mod arrangement;
 mod brims;
+mod cad;
 mod downward;
 mod extrusion_entity;
 mod extrusions;
@@ -29,7 +30,11 @@ mod scalar_math;
 mod segments;
 mod slice_error;
 mod slicer_context;
+mod step;
 mod stl;
+
+pub use cad::CadImportOptions;
+pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
@@ -176,13 +181,16 @@ pub use slicer_context::{CancelToken, SlicerContext, SlicingStatus};
 pub enum InputFormat {
     ThreeMf,
     Stl,
+    Step,
     Unknown,
 }
 
 impl InputFormat {
-    pub(crate) fn detect(input: &[u8]) -> Self {
+    pub fn detect(input: &[u8]) -> Self {
         if input.starts_with(b"PK\x03\x04") {
             Self::ThreeMf
+        } else if step::looks_like_step(input) {
+            Self::Step
         } else if input.trim_ascii_start().starts_with(b"solid") {
             Self::Stl
         } else {
@@ -192,7 +200,14 @@ impl InputFormat {
 }
 
 pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
-    load_stl_model(input.as_ref()).map(|(model, _)| model)
+    let bytes = input.as_ref();
+    if bytes.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    match InputFormat::detect(bytes) {
+        InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
+        _ => load_stl_model(bytes).map(|(model, _)| model),
+    }
 }
 
 fn load_stl_model(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
@@ -204,6 +219,9 @@ fn load_stl_model(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
         InputFormat::Stl => stl::load(input),
         InputFormat::ThreeMf => Err(SliceError::InvalidInput(
             "3MF project input must be loaded with load_project".to_owned(),
+        )),
+        InputFormat::Step => Err(SliceError::InvalidInput(
+            "STEP input must be loaded with load_step_project".to_owned(),
         )),
         InputFormat::Unknown if stl::looks_like_binary(input) => stl::load(input),
         InputFormat::Unknown => Err(SliceError::InvalidInput(

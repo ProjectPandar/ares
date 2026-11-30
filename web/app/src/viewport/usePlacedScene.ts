@@ -34,7 +34,7 @@ export function usePlacedScene(): Scene | null {
     const sources = { vendors, presetImports };
     // A selection the engine cannot compose keeps the loaded plate; the process tab shows the
     // same composition error (usePresetValues).
-    (model.format === "stl"
+    (model.format !== "3mf"
       ? openStlSession(file, model, selection, sources)
       : placedScene(file, model, selection)
     ).then(
