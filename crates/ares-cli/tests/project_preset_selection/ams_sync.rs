@@ -76,6 +76,23 @@ fn compare(label: &str, catalog: &Value, fixture: &Value) {
     assert_install_effect(&result, native);
 }
 
+#[test]
+fn browser_binding_requests_match_the_native_slot_state() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../web/e2e/ams-sync-page/fixture.json"
+    ))
+    .unwrap();
+    for mode in fixture["modes"].as_array().unwrap() {
+        let mut request = fixture["request"].clone();
+        request["mode"] = mode.clone();
+        compare(
+            mode["kind"].as_str().unwrap(),
+            &fixture["catalog"],
+            &request,
+        );
+    }
+}
+
 fn install_requests(native: &Value, fixture: &Value) -> Vec<String> {
     if native["sync_count"] == 0 || fixture["mode"]["kind"] == "colour_only" {
         return Vec::new();
