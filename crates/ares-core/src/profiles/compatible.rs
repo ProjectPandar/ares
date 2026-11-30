@@ -9,6 +9,8 @@
 //! The visibility bookkeeping of `update_compatible_internal` stays
 //! unported.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::Serialize;
 
 mod checks;
@@ -24,15 +26,15 @@ use super::catalog::Catalog;
 use super::fragment::ProfileKind;
 use crate::SliceError;
 use checks::{
-    ActivePrint, Candidate, active_printer, compatible_with_print, compatible_with_printer,
-    expression_config, library_exclusions,
+    ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
+    compatible_with_printer, expression_config, library_exclusions,
 };
 
 pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary";
 
 /// Filtering result serialized by the WASM adapter into the transport
 /// envelope `{processes, filaments, diagnostics, missing_parents}`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct FilteredPresets {
     processes: Vec<String>,
     filaments: Vec<String>,
@@ -80,22 +82,10 @@ pub(super) fn filter_with_catalog(
         selectable_without_missing_parent(catalog, ProfileKind::Machine, printer)?;
     let printer = active_printer(catalog, printer_position)?;
     let process = process
-        .map(|name| {
-            let position = selectable_without_missing_parent(catalog, ProfileKind::Process, name)?;
-            Ok(ActivePrint {
-                name: name.to_owned(),
-                config: expression_config(catalog, position)?,
-            })
-        })
+        .map(|name| active_print(catalog, name))
         .transpose()?;
-
     let excluded = library_exclusions(catalog);
-    let mut result = FilteredPresets {
-        processes: Vec::new(),
-        filaments: Vec::new(),
-        diagnostics: Vec::new(),
-        missing_parents: Vec::new(),
-    };
+    let mut result = FilteredPresets::default();
     for position in catalog.selectable_positions(ProfileKind::Process) {
         // Preset.cpp:1685-1691: an unresolvable inherits link keeps the
         // preset out of the collection, so it cannot be filtered.
@@ -108,19 +98,60 @@ pub(super) fn filter_with_catalog(
             result.processes.push(candidate.name);
         }
     }
+    filter_filaments(
+        catalog,
+        (&printer, process.as_ref()),
+        &excluded,
+        &mut result,
+    )?;
+    Ok(result)
+}
+
+pub(super) fn compatible_ams_filaments(
+    catalog: &Catalog,
+    printer: &str,
+    process: &str,
+) -> Result<Vec<String>, SliceError> {
+    let position = selectable_without_missing_parent(catalog, ProfileKind::Machine, printer)?;
+    let printer = active_printer(catalog, position)?;
+    let process = active_print(catalog, process)?;
+    let mut result = FilteredPresets::default();
+    filter_filaments(
+        catalog,
+        (&printer, Some(&process)),
+        &library_exclusions(catalog),
+        &mut result,
+    )?;
+    Ok(result.filaments)
+}
+
+fn active_print(catalog: &Catalog, name: &str) -> Result<ActivePrint, SliceError> {
+    let position = selectable_without_missing_parent(catalog, ProfileKind::Process, name)?;
+    Ok(ActivePrint {
+        name: name.to_owned(),
+        config: expression_config(catalog, position)?,
+    })
+}
+
+fn filter_filaments(
+    catalog: &Catalog,
+    (printer, process): (&ActivePrinter, Option<&ActivePrint>),
+    excluded: &BTreeMap<usize, BTreeSet<String>>,
+    result: &mut FilteredPresets,
+) -> Result<(), SliceError> {
     for position in catalog.selectable_positions(ProfileKind::Filament) {
         if let Some(link) = catalog.missing_parent(position) {
             push_missing_parent(&mut result.missing_parents, &link);
             continue;
         }
         let candidate = Candidate::load(catalog, position)?;
-        if compatible_with_printer(&candidate, &printer, &excluded, &mut result.diagnostics)
-            && compatible_with_print(&candidate, process.as_ref(), &mut result.diagnostics)
+        if compatible_with_printer(&candidate, printer, excluded, &mut result.diagnostics)
+            && compatible_with_print(&candidate, process, &mut result.diagnostics)
         {
             result.filaments.push(candidate.name);
         }
     }
-    Ok(result)
+    Ok(())
 }
 
 /// Selected printer/process lookup: a preset whose inheritance chain has a

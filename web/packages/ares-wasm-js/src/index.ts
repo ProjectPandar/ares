@@ -25,7 +25,19 @@ import { ViewerMethods } from "./viewerMethods.js";
 
 export * from "./toolpaths.js";
 export { PlaterSession } from "./platerSession.js";
-export { PresetCatalog, type FilamentSlotState } from "./presetCatalog.js";
+export {
+  PresetCatalog,
+  type AmsNoticeCode,
+  type AmsSyncMode,
+  type AmsSyncRequest,
+  type AmsSyncResult,
+  type AmsSyncState,
+  type AmsTray,
+  type AmsTrayMapping,
+  type AmsTrayNotice,
+  type AmsTrayRef,
+  type FilamentSlotState,
+} from "./presetCatalog.js";
 export type * from "./configDef.js";
 export type * from "./types.js";
 

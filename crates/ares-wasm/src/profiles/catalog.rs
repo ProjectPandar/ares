@@ -168,6 +168,13 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
+    /// Return the AMS tray sync result without mutating the preset catalog.
+    #[wasm_bindgen(js_name = syncAmsList)]
+    pub fn sync_ams_list(&self, request_json: String) -> Result<String, JsValue> {
+        self.sync_ams_list_json(&request_json)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
     /// The installed filament names (JSON string array) seeded like
     /// `PresetBundle::load_installed_filaments`, as a sorted JSON array.
     #[wasm_bindgen(js_name = installedFilaments)]

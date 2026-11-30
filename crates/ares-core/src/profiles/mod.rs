@@ -1,4 +1,9 @@
+mod ams_sync;
 mod catalog;
+pub use ams_sync::{
+    AmsNoticeCode, AmsSyncMode, AmsSyncRequest, AmsSyncResult, AmsSyncState, AmsTray,
+    AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+};
 pub(crate) mod compatible;
 mod composition;
 pub(crate) mod entry;
