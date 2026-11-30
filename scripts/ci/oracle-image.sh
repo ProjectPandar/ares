@@ -30,6 +30,7 @@ compute_tag() {
           tools/chain-probe/segment-colors \
           tools/chain-probe/preset-select.nix \
           tools/chain-probe/preset-select.patch \
+          tools/chain-probe/preset-select-ams.hpp \
           tools/chain-probe/three-mf-import.nix \
           tools/chain-probe/three-mf-import.cpp \
           tools/chain-probe/procgcode.patch \

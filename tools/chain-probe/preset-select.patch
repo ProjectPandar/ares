@@ -25,10 +25,11 @@
 +void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,299 @@
 +#ifndef ARES_PRESET_SELECT_PROBE_HPP
 +#define ARES_PRESET_SELECT_PROBE_HPP
 +
++#include "PresetSelectAmsProbe.hpp"
 +#include "libslic3r/AppConfig.hpp"
 +#include "libslic3r/PresetBundle.hpp"
 +#include "libslic3r/Utils.hpp"
@@ -245,6 +246,51 @@
 +    return 2;
 +}
 +
++inline Json observe_projects(const Json &request)
++{
++    AppConfig app;
++    PresetBundle presets;
++    std::string errors;
++    presets.load_presets(app, ForwardCompatibilitySubstitutionRule::Disable,
++                         PresetBundle::PresetPreferences(), &errors, true);
++    if (!errors.empty())
++        throw std::runtime_error(errors);
++    Json result = {{"before", bundle(presets)}, {"projects", Json::array()}};
++    if (request.contains("resources_directory"))
++        set_resources_dir(request.at("resources_directory").get<std::string>());
++    active = true;
++    for (const Json &project : request.at("projects")) {
++        DynamicPrintConfig combined = DynamicPrintConfig::full_print_config();
++        for (auto it = project.at("options").begin(); it != project.at("options").end(); ++it)
++            combined.set_deserialize_strict(it.key(), it.value().get<std::string>());
++        const std::string filename = project.at("filename").get<std::string>();
++        if (!boost::algorithm::iends_with(filename, ".3mf"))
++            throw std::runtime_error("preset-select probe requires a 3MF filename");
++        const Json imported = config(combined);
++        materialized = Json::array();
++        presets.load_config_model(filename, std::move(combined),
++                                  Semver(project.at("version").get<std::string>()));
++        GUI::sync_loaded_project_filament_config(presets.project_config);
++        Json record = {{"filename", filename}, {"imported", imported},
++                       {"materialized", materialized}};
++        if (project.contains("wizard") || project.contains("select") || project.contains("process_edit") ||
++            project.contains("filament_slot_edits")) {
++            record["opened"] = bundle(presets);
++            if (project.contains("wizard"))
++                wizard(presets, app, project.at("wizard"));
++            if (project.contains("select"))
++                select(presets, app, project.at("select"));
++            if (project.contains("process_edit"))
++                edit_process(presets, project.at("process_edit"));
++            if (project.contains("filament_slot_edits"))
++                record["filament_slot_edits_applied"] = edit_filament_slots(presets, project.at("filament_slot_edits"));
++        }
++        record["result"] = bundle(presets);
++        result["projects"].push_back(std::move(record));
++    }
++    return result;
++}
++
 +inline int run(const char *request_path)
 +{
 +    try {
@@ -252,46 +298,15 @@
 +        Json request;
 +        input >> request;
 +        set_data_dir(request.at("data_directory").get<std::string>());
-+        AppConfig app;
-+        PresetBundle presets;
-+        std::string errors;
-+        presets.load_presets(app, ForwardCompatibilitySubstitutionRule::Disable,
-+                             PresetBundle::PresetPreferences(), &errors, true);
-+        if (!errors.empty())
-+            throw std::runtime_error(errors);
-+        Json result = {{"upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
-+                       {"before", bundle(presets)}, {"projects", Json::array()}};
-+        if (request.contains("resources_directory"))
-+            set_resources_dir(request.at("resources_directory").get<std::string>());
-+        active = true;
-+        for (const Json &project : request.at("projects")) {
-+            DynamicPrintConfig combined = DynamicPrintConfig::full_print_config();
-+            for (auto it = project.at("options").begin(); it != project.at("options").end(); ++it)
-+                combined.set_deserialize_strict(it.key(), it.value().get<std::string>());
-+            const std::string filename = project.at("filename").get<std::string>();
-+            if (!boost::algorithm::iends_with(filename, ".3mf"))
-+                throw std::runtime_error("preset-select probe requires a 3MF filename");
-+            const Json imported = config(combined);
-+            materialized = Json::array();
-+            presets.load_config_model(filename, std::move(combined),
-+                                      Semver(project.at("version").get<std::string>()));
-+            GUI::sync_loaded_project_filament_config(presets.project_config);
-+            Json record = {{"filename", filename}, {"imported", imported},
-+                           {"materialized", materialized}};
-+            if (project.contains("wizard") || project.contains("select") || project.contains("process_edit") ||
-+                project.contains("filament_slot_edits")) {
-+                record["opened"] = bundle(presets);
-+                if (project.contains("wizard"))
-+                    wizard(presets, app, project.at("wizard"));
-+                if (project.contains("select"))
-+                    select(presets, app, project.at("select"));
-+                if (project.contains("process_edit"))
-+                    edit_process(presets, project.at("process_edit"));
-+                if (project.contains("filament_slot_edits"))
-+                    record["filament_slot_edits_applied"] = edit_filament_slots(presets, project.at("filament_slot_edits"));
-+            }
-+            record["result"] = bundle(presets);
-+            result["projects"].push_back(std::move(record));
++        Json result = {{"upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"}};
++        if (request.contains("ams_sync")) {
++            if (request.contains("projects"))
++                throw std::runtime_error("choose either ams_sync or projects");
++            if (request.contains("resources_directory"))
++                set_resources_dir(request.at("resources_directory").get<std::string>());
++            result["ams_sync"] = observe_ams_sync(request.at("ams_sync"));
++        } else {
++            result.update(observe_projects(request));
 +        }
 +        const std::string output_path = request.at("output").get<std::string>();
 +        FILE *output = std::fopen(output_path.c_str(), "wx");
