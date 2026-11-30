@@ -237,14 +237,12 @@ belong to a **separate oracle prerequisite PR**. Follow the content-addressed im
 and digest-pin procedure in `docs/workflow.md` before opening the Ares port PR; the port must
 consume the already-published and pinned observer rather than release it alongside the tests.
 
-For the local oracle build, set `ORCA_BUILD_TASKSET=24-31` to pin the Nix builder. The release
-recipe applies the affinity override in `tools/chain-probe/orca-release/default.nix:52–62`.
-Create a Nix output link under `/home/indexyz/ares-coord/gcroots` to keep the comparison
-binary rooted through garbage collection (`docs/workflow.md:45,87–94`). The patch changes the Orca derivation: a cold build recompiles and relinks
-Orca and needs the C++ dependency closure, build storage and cache space. The packaged
-dependencies can be reused; a warmed source build can iterate on changed translation units,
-but the packaged comparison must be rebuilt. No new Nix variant or printer hardware is
-required. No build time has been measured for this action.
+For local oracle builds, pin the Nix builder with `ORCA_BUILD_TASKSET` and keep the output
+rooted, per [the workflow](../workflow.md). The patch changes the Orca derivation: a cold
+build recompiles and relinks Orca and needs the C++ dependency closure, build storage and
+cache space. The packaged dependencies can be reused; a warmed source build can iterate on
+changed translation units, but the packaged comparison must be rebuilt. No new Nix variant
+or printer hardware is required. No build time has been measured for this action.
 
 Register the `ams_sync` grouping module at
 `crates/ares-cli/tests/project_preset_selection/ams_sync.rs` from the `project_preset_selection`
