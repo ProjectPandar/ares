@@ -1,3 +1,5 @@
+#[path = "project_preset_selection/ams_sync.rs"]
+mod ams_sync;
 #[path = "project_preset_selection/application.rs"]
 mod application;
 #[path = "project_preset_selection/differences.rs"]
