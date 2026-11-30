@@ -105,6 +105,7 @@ pub fn user(name: &str, parent: &str, fields: Value) -> Value {
 
 pub fn state(filaments: &[&str], nozzles: usize) -> Value {
     let n = filaments.len();
+    let volumes = [13, 29].repeat(n);
     json!({
         "filaments": filaments,
         "filament_colour": (0..n).map(|i| format!("#{i:06X}")).collect::<Vec<_>>(),
@@ -113,7 +114,7 @@ pub fn state(filaments: &[&str], nozzles: usize) -> Value {
         "filament_map": vec![2;n], "filament_nozzle_map": vec![3;n], "filament_volume_map": vec![1;n],
         "support_filament": 3, "support_interface_filament": 4,
         "flush_multiplier": vec![0.4;nozzles],
-        "flush_volumes_vector": [13, 29].repeat(n),
+        "flush_volumes_vector": volumes,
         "flush_volumes_matrix": (0..nozzles*n*n).collect::<Vec<_>>(),
     })
 }

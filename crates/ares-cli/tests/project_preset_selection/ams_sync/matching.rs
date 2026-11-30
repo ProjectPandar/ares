@@ -1,8 +1,9 @@
-use super::{compare, fixtures::*};
+use super::{Checks, fixtures::*};
 use serde_json::json;
 
 #[test]
 fn first_compatible_base_wins_and_only_compatible_user_overrides_survive() {
+    let mut checks = Checks::default();
     let incompatible = "User Incompatible PLA";
     let user_root = "User Root";
     let profiles = [
@@ -29,7 +30,7 @@ fn first_compatible_base_wins_and_only_compatible_user_overrides_survive() {
         tray(4, "user-root", "ABS", "#555555"),
         unchanged,
     ];
-    compare(
+    checks.compare(
         "base-and-user-overrides",
         &catalog_with(&profiles, &users),
         &request(
@@ -39,10 +40,12 @@ fn first_compatible_base_wins_and_only_compatible_user_overrides_survive() {
             overwrite(),
         ),
     );
+    checks.finish();
 }
 
 #[test]
 fn generic_prefix_and_longest_whole_word_match_drive_ordered_notices() {
+    let mut checks = Checks::default();
     let mut wrong_process = filament("Unavailable Nylon", "NYLON", "nylon");
     wrong_process["compatible_prints"] = json!(["Other Process"]);
     let profiles = [
@@ -62,15 +65,17 @@ fn generic_prefix_and_longest_whole_word_match_drive_ordered_notices() {
         tray(6, "missing", "RUBBER", "#555555"),
         tray(7, "missing", "asa Sparkle", "#666666"),
     ];
-    compare(
+    checks.compare(
         "generic-and-unknown-notices",
         &catalog_with(&profiles, &[]),
         &request(SINGLE, state(&[PLA, PLA, PLA, PLA], 1), trays, overwrite()),
     );
+    checks.finish();
 }
 
 #[test]
 fn first_system_fallback_can_be_hidden_and_a_tray_without_fallback_is_skipped() {
+    let mut checks = Checks::default();
     let first = filament("A Random Material", "PETG", "petg");
     let mut bad = filament("Unavailable", "NYLON", "nylon");
     bad["compatible_printers"] = json!(["Other"]);
@@ -78,14 +83,15 @@ fn first_system_fallback_can_be_hidden_and_a_tray_without_fallback_is_skipped() 
         tray(0, "nylon", "NYLON", "#111111"),
         tray(9, "missing", "FOAM", "#222222"),
     ];
-    compare(
+    checks.compare(
         "first-system-fallback",
         &catalog_with(&[bad.clone(), first], &[]),
         &request(SINGLE, state(&[], 1), trays.clone(), overwrite()),
     );
-    compare(
+    checks.compare(
         "no-fallback-skips",
         &catalog_with(&[bad], &[]),
         &request(SINGLE, state(&[], 1), trays, overwrite()),
     );
+    checks.finish();
 }
