@@ -43,22 +43,60 @@ fn mixed_snapshots_preserve_gradient_metadata_across_growth_shrink_and_colour_on
 }
 
 #[test]
-fn toolchanger_padding_only_extends_names_and_non_fff_leaves_flush_untouched() {
+fn toolchanger_padding_only_extends_names() {
     let mut checks = Checks::default();
-    let items = vec![tray(0, "pla", "PLA", "#555555")];
-    let mut unavailable = items.clone();
+    let mut unavailable = vec![tray(0, "pla", "PLA", "#555555")];
     unavailable[0].1["filament_changed"] = json!(false);
     checks.compare(
         "toolchanger-padding",
         &catalog(),
         &request(TOOL, state(&["Unavailable"], 1), unavailable, overwrite()),
     );
-    let mut before = state(&[PLA, PETG], 2);
-    before["flush_multiplier"] = json!([]);
+    checks.finish();
+}
+
+#[test]
+fn non_fff_is_rejected_before_native_printer_load_would_index_an_absent_default() {
+    let mut checks = Checks::default();
+    let mut catalog = catalog();
+    let printer = catalog["vendors"][0]["files"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .find(|record| record["type"] == "machine" && record["name"] == SINGLE)
+        .unwrap();
+    printer["printer_technology"] = json!("SLA");
+    checks.rejects(
+        "non-fff-printer",
+        &catalog,
+        &request(SINGLE, state(&[PLA], 1), vec![], overwrite()),
+        "FFF",
+    );
+    checks.finish();
+}
+
+#[test]
+fn empty_stored_multi_colour_errors_only_when_written_with_entries() {
+    let mut checks = Checks::default();
+    let catalog = catalog();
+    let mut before = state(&[PLA], 1);
+    before["filament_multi_colour"] = json!([]);
+    // PresetBundle.cpp:5111-5113 grows the option without a default (Config.hpp:688-700).
+    checks.rejects(
+        "empty-multi-colour-write",
+        &catalog,
+        &request(
+            SINGLE,
+            before.clone(),
+            vec![tray(0, "pla", "PLA", "#666666")],
+            overwrite(),
+        ),
+        "multi-colour",
+    );
     checks.compare(
-        "non-fff-no-flush",
-        &catalog(),
-        &request(SLA, before, items, overwrite()),
+        "empty-multi-colour-noop",
+        &catalog,
+        &request(SINGLE, before, vec![empty(0, false)], overwrite()),
     );
     checks.finish();
 }
