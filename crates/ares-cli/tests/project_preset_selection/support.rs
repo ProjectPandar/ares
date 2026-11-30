@@ -51,50 +51,7 @@ impl Case {
         version: &str,
     ) -> Option<Self> {
         let binary = super::native_environment::binary("ARES_ORCA_PRESET_SELECT_BIN")?;
-        let root = PathBuf::from(super::native_environment::value(
-            "ARES_PARITY_ARTIFACT_ROOT",
-        )?);
-        assert!(root.is_absolute());
-        fs::create_dir_all(&root).unwrap();
-        let root = root.canonicalize().unwrap();
-        let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .canonicalize()
-            .unwrap();
-        assert!(!root.starts_with(repository));
-        let root = tempfile::Builder::new()
-            .prefix(label)
-            .tempdir_in(root)
-            .unwrap()
-            .keep();
-        eprintln!("artifacts: {}", root.display());
-        let system = root.join("data/system");
-        fs::create_dir_all(&system).unwrap();
-        for vendor in catalog["vendors"].as_array().unwrap() {
-            let id = vendor["id"].as_str().unwrap();
-            fs::write(
-                system.join(format!("{id}.json")),
-                vendor["index"].to_string(),
-            )
-            .unwrap();
-            for (filename, document) in vendor["files"].as_object().unwrap() {
-                let path = system.join(id).join(filename);
-                fs::create_dir_all(path.parent().unwrap()).unwrap();
-                fs::write(path, document.to_string()).unwrap();
-            }
-        }
-        for import in catalog["imports"].as_array().unwrap() {
-            for profile in import["profiles"].as_array().unwrap() {
-                let kind = profile["type"].as_str().unwrap();
-                let name = profile["name"].as_str().unwrap();
-                let directory = root.join("data/user/default").join(kind);
-                fs::create_dir_all(&directory).unwrap();
-                fs::write(directory.join(format!("{name}.json")), profile.to_string()).unwrap();
-            }
-        }
+        let root = native_fixture(label, &catalog)?;
         let catalog = catalog.to_string();
         fs::write(root.join("catalog.json"), &catalog).unwrap();
         fs::write(root.join("project-settings.json"), settings.to_string()).unwrap();
@@ -109,39 +66,7 @@ impl Case {
             "projects": projects,
             "output": root.join("native.json")
         });
-        fs::write(root.join("native-request.json"), request.to_string()).unwrap();
-        fs::write(
-            root.join("native-command.json"),
-            json!({"program": binary, "cwd": root, "request": root.join("native-request.json")})
-                .to_string(),
-        )
-        .unwrap();
-        let output = Command::new(&binary)
-            .current_dir(&root)
-            .env(
-                "ARES_PRESET_SELECT_REQUEST",
-                root.join("native-request.json"),
-            )
-            .output()
-            .unwrap();
-        fs::write(root.join("native.stdout"), &output.stdout).unwrap();
-        fs::write(root.join("native.stderr"), &output.stderr).unwrap();
-        fs::write(
-            root.join("native-exit.json"),
-            json!({"code": output.status.code(), "success": output.status.success()}).to_string(),
-        )
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let native: Value =
-            serde_json::from_slice(&fs::read(root.join("native.json")).unwrap()).unwrap();
-        assert_eq!(
-            native["upstream"],
-            "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"
-        );
+        let native = run_native(&binary, &root, &request);
         Some(Self {
             root,
             input,
@@ -262,6 +187,92 @@ impl Case {
         );
         result
     }
+}
+
+pub fn native_fixture(label: &str, catalog: &Value) -> Option<PathBuf> {
+    let root = PathBuf::from(super::native_environment::value(
+        "ARES_PARITY_ARTIFACT_ROOT",
+    )?);
+    assert!(root.is_absolute());
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    assert!(!root.starts_with(repository));
+    let root = tempfile::Builder::new()
+        .prefix(label)
+        .tempdir_in(root)
+        .unwrap()
+        .keep();
+    eprintln!("artifacts: {}", root.display());
+    let system = root.join("data/system");
+    fs::create_dir_all(&system).unwrap();
+    for vendor in catalog["vendors"].as_array().unwrap() {
+        let id = vendor["id"].as_str().unwrap();
+        fs::write(
+            system.join(format!("{id}.json")),
+            vendor["index"].to_string(),
+        )
+        .unwrap();
+        for (filename, document) in vendor["files"].as_object().unwrap() {
+            let path = system.join(id).join(filename);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, document.to_string()).unwrap();
+        }
+    }
+    for import in catalog["imports"].as_array().unwrap() {
+        for profile in import["profiles"].as_array().unwrap() {
+            let kind = profile["type"].as_str().unwrap();
+            let name = profile["name"].as_str().unwrap();
+            let directory = root.join("data/user/default").join(kind);
+            fs::create_dir_all(&directory).unwrap();
+            fs::write(directory.join(format!("{name}.json")), profile.to_string()).unwrap();
+        }
+    }
+    Some(root)
+}
+
+pub fn run_native(binary: &Path, root: &Path, request: &Value) -> Value {
+    fs::write(root.join("native-request.json"), request.to_string()).unwrap();
+    fs::write(
+        root.join("native-command.json"),
+        json!({"program": binary, "cwd": root, "resolved_program": fs::canonicalize(binary).unwrap(), "locale": "C", "request": root.join("native-request.json")})
+            .to_string(),
+    )
+    .unwrap();
+    let output = Command::new(binary)
+        .current_dir(root)
+        .env("LC_ALL", "C")
+        .env(
+            "ARES_PRESET_SELECT_REQUEST",
+            root.join("native-request.json"),
+        )
+        .output()
+        .unwrap();
+    fs::write(root.join("native.stdout"), &output.stdout).unwrap();
+    fs::write(root.join("native.stderr"), &output.stderr).unwrap();
+    fs::write(
+        root.join("native-exit.json"),
+        json!({"code": output.status.code(), "success": output.status.success()}).to_string(),
+    )
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let native: Value =
+        serde_json::from_slice(&fs::read(root.join("native.json")).unwrap()).unwrap();
+    assert_eq!(
+        native["upstream"],
+        "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"
+    );
+    native
 }
 
 pub fn native_strings(report: &Value) -> Vec<String> {
