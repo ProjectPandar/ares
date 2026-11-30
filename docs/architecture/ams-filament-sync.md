@@ -148,16 +148,17 @@ or new WASM instance is needed.
    only the preset-name list to the minimum (one for shared-nozzle, otherwise the configured
    nozzle count), using first-visible lookup for unavailable names if padding. Resize the
    flush layout if needed, preserving old cells by nozzle/slot and initializing added cells
-   by Native defaults; never recalculate from tray colours or materials. On non-FFF printers,
-   Native still runs sync but skips both finalization tasks (`:8598–8601`); this does not add
-   a device or GUI workflow. On nonzero preset-and-colour sync report each final selected
-   resolvable system name once, even if hidden or already installed; user/missing names are
-   not install requests.
+   by Native defaults. Do not recalculate from tray colours or materials. On nonzero
+   preset-and-colour sync report each final selected resolvable system name once, even if
+   hidden or already installed. User and missing names are not install requests.
 
 ### Defined irregular inputs and upstream undefined behavior not ported
 
-The request must reference loaded active printer/process presets: Native already has those
-edited objects and takes no names. Keys outside signed 32-bit range or non-integer JSON keys
+The request must reference loaded active printer and process presets. Reject a non-FFF active
+printer at the public interface. Native omits the SLA printer default (`PresetBundle.cpp:529–530`),
+so the non-FFF printer loader indexes a nonexistent default (`Preset.cpp:4630–4634`).
+
+Keys outside signed 32-bit range or non-integer JSON keys
 cannot represent Native's `std::map<int, ...>` (`PresetBundle.hpp:461,519`); negative in-range
 keys are representable. Keep their signed ordering and bit-test behavior and do not reject
 mapping indexes outside the physical palette (`PresetBundle.cpp:4607–4610,4853–4875,4894–4897,5162–5177`).
@@ -181,9 +182,13 @@ produce unequal lengths. Non-trailing mixed flags are also defined: shrinking by
 a flagged entry in the prefix and drop an unflagged tail entry; then Native appends the mixed
 snapshot again (`:4745–4774,5053–5076`). Keep that result, not a corrected palette.
 
-**Reject only when the current path would actually execute one of these undefined operations.**
-Return an error without a partial state. Bounds-check the corresponding indexed operations;
-do not globally reject alignment or shape mismatches that these branches never use.
+Writing a nonempty multi-colour result over an empty stored `filament_multi_colour` is a
+caller error. Native resizes that option without a default (`PresetBundle.cpp:5111–5113`),
+which throws in `ConfigOptionVector::resize` (`Config.hpp:688–700`). This does not apply when the
+operation returns early or writes zero entries.
+
+Reject the following undefined operations only on paths that would execute them. Return an
+error without a partial state. Do not require alignment that the active branch never reads.
 
 | Native operation | Undefined case and fixture that avoids invoking it |
 | --- | --- |
@@ -197,8 +202,8 @@ count (`:8624–8627,8645–8658`), even for non-square old layouts. The count d
 it does not require the input to be a perfect square. If matrix size already matches the new
 size, keep it and the flush vector intact. Otherwise follow the pair-wise push/pop sequence
 (`:8633–8643`), including a defined odd-length result when the subsequent reads are in range.
-No flush validation runs on early return or when the non-FFF printer skips finalization. Unmapped/stale tray
-references, unknown IDs, incompatible candidates, and over-limit append are data outcomes.
+No flush validation runs on early return. Unmapped or stale tray references, unknown IDs,
+incompatible candidates, and over-limit append are data outcomes.
 
 ## Deferred
 
@@ -263,7 +268,7 @@ as per-run artifacts. The cases cover the following regressions.
 | Wrong material or illegal installation | Exact/base and inherited-user retention, mismatched or incompatible user replacement, ambiguous compatible base tie, unchanged tray with prior preset, generic prefix, longest whole-word fallback, unknown/incompatible notice variants, previous/first-generic/first-system/skipped outcomes. Include a hidden system fallback installed by preset-and-colour sync and a user preset that is never installed. |
 | Off-by-one or tray alias | All-empty direct no-op, all-placeholder nonzero result, mapped empty before a loaded tray, stale and sparse maps, more than 16 distinct trays, at/above-cap existing palette, dedup by retained user preset and colour, and overwrite beyond the cap. Shuffle fixture insertion order; use both extruder bits, external trays, duplicate string-pair lookup, and the one-nozzle empty grouping. |
 | Corrupted vectors | Distinct primary/empty/single/multiple colours, unmapped mapped-mode vs untouched colour-only multi-colours, appended empty colour type, non-default map prefixes, support selector at and above boundary, mixed tail surviving grow/shrink and colour-only with all gradient metadata, and a true toolchanger requiring name-only minimum padding. Compare untouched values too. |
-| Rejection or correction of defined Native results | In mapped mode, map an existing slot to a dropped loaded tray between two resolved trays. Its in-range raw index selects the later payload. In placeholder merge, use an ordinary empty, two loaded trays and a placeholder with fewer than four existing presets. The loaded positions read the shifted payload and staged placeholder within bounds. Also compare signed map keys, non-trailing mixed flags, ragged vectors with no out-of-range read, a non-square old flush matrix with a safe odd vector, and a non-FFF case with unchanged flush data. |
+| Rejection or correction of defined Native results | In mapped mode, map an existing slot to a dropped loaded tray between two resolved trays. Its in-range raw index selects the later payload. In placeholder merge, use an ordinary empty, two loaded trays and a placeholder with fewer than four existing presets. The loaded positions read the shifted payload and staged placeholder within bounds. Also compare signed map keys, non-trailing mixed flags, ragged vectors with no out-of-range read, and a non-square old flush matrix with a safe odd vector. Test non-FFF rejection and the empty stored multi-colour error at the Ares interface only. |
 | Binding failure | Load the same synthetic catalog via the JS worker, invoke the public WASM path for one mapped and one colour-only case, and compare their JSON results to the same runtime Native output. Check numeric key order and an invalid-shape rejection separately; reject structurally invalid cases in Rust/WASM, never invoke Native on undefined accesses. |
 
 After the oracle prerequisite lands, add the behavior tests first and verify their failures
