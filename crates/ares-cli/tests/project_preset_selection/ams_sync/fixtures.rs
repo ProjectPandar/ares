@@ -7,7 +7,6 @@ pub const USER: &str = "User PLA";
 pub const SINGLE: &str = "Fixture Single";
 pub const DUAL: &str = "Fixture Dual";
 pub const TOOL: &str = "Fixture Toolchanger";
-pub const SLA: &str = "Fixture SLA";
 pub const PROCESS: &str = "Fixture Process";
 
 pub fn catalog() -> Value {
@@ -34,7 +33,6 @@ pub fn catalog_with(filaments: &[Value], users: &[Value]) -> Value {
         (SINGLE, "FFF", vec!["0.4"], "1"),
         (DUAL, "FFF", vec!["0.4", "0.4"], "1"),
         (TOOL, "FFF", vec!["0.4", "0.4"], "0"),
-        (SLA, "SLA", vec!["0.4"], "1"),
     ] {
         add(
             &mut vendor,
@@ -106,10 +104,15 @@ pub fn user(name: &str, parent: &str, fields: Value) -> Value {
 pub fn state(filaments: &[&str], nozzles: usize) -> Value {
     let n = filaments.len();
     let volumes = [13, 29].repeat(n);
+    // ConfigOptionVector::resize cannot grow an empty stored multi-colour option.
+    let mut multi: Vec<_> = (0..n).map(|i| format!("#{i:06X}  #FFFFFF")).collect();
+    if multi.is_empty() {
+        multi.push(String::new());
+    }
     json!({
         "filaments": filaments,
         "filament_colour": (0..n).map(|i| format!("#{i:06X}")).collect::<Vec<_>>(),
-        "filament_multi_colour": (0..n).map(|i| format!("#{i:06X}  #FFFFFF")).collect::<Vec<_>>(),
+        "filament_multi_colour": multi,
         "filament_colour_type": vec!["6";n],
         "filament_map": vec![2;n], "filament_nozzle_map": vec![3;n], "filament_volume_map": vec![1;n],
         "support_filament": 3, "support_interface_filament": 4,

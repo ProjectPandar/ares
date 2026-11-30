@@ -256,14 +256,17 @@ pub fn run_native(binary: &Path, root: &Path, request: &Value) -> Value {
         .unwrap();
     fs::write(root.join("native.stdout"), &output.stdout).unwrap();
     fs::write(root.join("native.stderr"), &output.stderr).unwrap();
-    fs::write(
-        root.join("native-exit.json"),
-        json!({"code": output.status.code(), "success": output.status.success()}).to_string(),
-    )
-    .unwrap();
+    #[cfg(unix)]
+    let signal = std::os::unix::process::ExitStatusExt::signal(&output.status);
+    #[cfg(not(unix))]
+    let signal: Option<i32> = None;
+    let exit =
+        json!({"code": output.status.code(), "signal": signal, "success": output.status.success()});
+    fs::write(root.join("native-exit.json"), exit.to_string()).unwrap();
     assert!(
         output.status.success(),
-        "{}",
+        "Native observer {}: {}",
+        output.status,
         String::from_utf8_lossy(&output.stderr)
     );
     let native: Value =
