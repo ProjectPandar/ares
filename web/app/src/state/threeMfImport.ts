@@ -88,13 +88,14 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
   const state = useApp.getState();
   const { loadVendor } = await import("@ares-slicer/profiles");
   const vendors = await Promise.all([FILAMENT_LIBRARY, ...state.vendors].map(loadVendor));
-  let imports = [...state.presetImports];
+  const catalog = { vendors, imports: state.presetImports };
+  let currentCatalog: string | undefined;
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
   const overrides = await overrideTokens(state.overrides);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
-  } else if (!current && state.plater) {
+  } else if (!current && state.plater && state.file) {
     const bundle = await state.plater.currentProfiles(overrides);
     const machine = bundle.profiles.find(({ type }) => type === "machine")!;
     const process = bundle.profiles.find(({ type }) => type === "process")!;
@@ -103,7 +104,7 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
       const occupied = new Map<string, ImportedPreset>();
       for (const profile of [
         ...vendors.flatMap((vendor) => Object.values(vendor.files)),
-        ...imports.flatMap(({ profiles }) => profiles),
+        ...catalog.imports.flatMap(({ profiles }) => profiles),
       ] as ImportedPreset[]) {
         occupied.set(profileKey(profile), profile);
       }
@@ -120,12 +121,18 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
           }
           continue;
         }
-        const renamed = withExternalName(profile, externalName(profile, filename, occupied));
+        const renamed = withExternalName(profile, externalName(profile, state.file.name, occupied));
         selectedNames.set(key, renamed.name as string);
         occupied.set(profileKey(renamed), renamed);
         freshProfiles.push(renamed);
       }
-      if (freshProfiles.length > 0) imports = [...imports, { ...bundle, profiles: freshProfiles }];
+      // Plater::load_project resets the old project presets before selecting the incoming file's.
+      // The auxiliary presets only supply geometry imports with the current settings.
+      if (freshProfiles.length > 0)
+        currentCatalog = JSON.stringify({
+          ...catalog,
+          imports: [...catalog.imports, { ...bundle, profiles: freshProfiles }],
+        });
       selection = {
         machine: selectedNames.get(profileKey(machine)) ?? (machine.name as string),
         process: selectedNames.get(profileKey(process)) ?? (process.name as string),
@@ -133,9 +140,13 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
       };
     }
   }
-  return slicer.importThreeMf(bytes, filename, strategy, JSON.stringify({ vendors, imports }), selection, {
-    seed: 0,
-    overrides,
-    placement: "none",
-  });
+  return slicer.importThreeMf(
+    bytes,
+    filename,
+    strategy,
+    JSON.stringify(catalog),
+    selection,
+    { seed: 0, overrides, placement: "none" },
+    currentCatalog,
+  );
 }

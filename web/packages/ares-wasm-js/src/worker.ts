@@ -224,7 +224,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerSliceWithProfiles": {
       const { sessionId, plate, catalog, selection, options } = request;
       const result = processedResult(
-        sessions
+        await sessions
           .get(sessionId)!
           .sliceWithProfilesProcessed(
             catalogHandleFor(catalog, catalogs),

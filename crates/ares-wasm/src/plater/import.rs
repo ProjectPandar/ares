@@ -9,6 +9,7 @@ use wasm_bindgen::prelude::*;
 struct ImportOptions {
     strategy: u32,
     options: String,
+    current_catalog: Option<String>,
 }
 
 #[wasm_bindgen(js_name = importThreeMf)]
@@ -27,7 +28,7 @@ pub async fn import_three_mf(
         LoadStrategy::from_bits_retain(request.strategy),
         ProfileSliceRequest {
             filename: &filename,
-            catalog_json: &catalog_json,
+            catalog_json: request.current_catalog.as_deref().unwrap_or(&catalog_json),
             selection_json: &selection_json,
             plate: options.plate,
             overrides: &overrides,

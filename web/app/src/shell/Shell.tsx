@@ -109,7 +109,8 @@ export function Shell() {
           event.preventDefault();
           setDragging(false);
           const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) setDropFile(files[0]);
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
+            setDropFile(files[0]);
           else importFiles(files);
         }}
       >

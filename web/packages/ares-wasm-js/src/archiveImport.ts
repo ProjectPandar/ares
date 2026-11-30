@@ -12,7 +12,7 @@ export async function importArchive(
     request.filename,
     request.catalog,
     request.selection,
-    JSON.stringify({ strategy: request.strategy, options: request.options }),
+    JSON.stringify({ strategy: request.strategy, options: request.options, current_catalog: request.currentCatalog }),
   );
   const info = JSON.parse(session.importInfoJson()) as ThreeMfImportInfo;
   sessions.set(request.sessionId, session);
