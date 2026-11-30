@@ -15,9 +15,7 @@ async function openBlankSession(page: Page) {
     JSON.stringify({ ...FIRST_RUN_CONFIG, printer: null }),
   );
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
 }
 
 test("blank session opens a normal 3MF project and uses its embedded presets", async ({ page }) => {
@@ -307,9 +305,7 @@ test("File Import offers project and geometry on an occupied plate and Cancel pr
 
 test("normal import opens a generated configless 3MF with selected presets", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   const profiles = [
     {
       type: "machine",
@@ -374,7 +370,5 @@ test("normal import opens a generated configless 3MF with selected presets", asy
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("current-process");
   await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("current-filament");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", {
-    timeout: 240_000,
-  });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
 });
