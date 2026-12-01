@@ -10,7 +10,7 @@ use crate::{
     args::ProjectActionArgs,
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
-    native_refresh::{self, RefreshInputs},
+    native_refresh,
     preset_sources::{as_load_settings_files, read_preset_list},
 };
 
@@ -138,16 +138,13 @@ pub(super) fn run(
         if args.uptodate
             && let Some(source) = source
         {
-            refresh = native_refresh::load(
-                &RefreshInputs {
-                    resources_dir: args.resources_dir,
-                    settings: args.uptodate_settings,
-                    filaments: args.uptodate_filaments,
-                    #[cfg(target_os = "linux")]
-                    output: &result_path,
-                },
+            refresh = native_refresh::load_for_project(
+                args.resources_dir,
+                args.uptodate_settings,
+                args.uptodate_filaments,
                 &source,
-                &[],
+                #[cfg(target_os = "linux")]
+                &result_path,
             )?;
             (
                 CliPlatesSettings::RetainedRefresh(&refresh),
