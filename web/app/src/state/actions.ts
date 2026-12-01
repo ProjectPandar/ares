@@ -1,5 +1,4 @@
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
-import { moveThumb, switchOneLayer } from "../preview/layerRange";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { saveConfig } from "./persistence";
@@ -13,16 +12,7 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
-import {
-  DEFAULT_PREVIEW,
-  invalidatedSlices,
-  type PreviewView,
-  type SlicedPlate,
-  type Theme,
-  type Thumb,
-  useApp,
-  type ViewMode,
-} from "./store";
+import { DEFAULT_PREVIEW, invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -342,49 +332,14 @@ export function setSliceResult({ gcode, toolpaths }: SliceResult, elapsedMs: num
   });
 }
 
-function lastLayer() {
-  const { slice } = useApp.getState();
-  return slice.status === "done" && slice.toolpaths ? slice.toolpaths.layerZs.length - 1 : 0;
-}
-
-/** Moves a layer slider thumb and makes it the active one. */
-export function moveLayerThumb(thumb: Thumb, layer: number) {
-  useApp.setState(({ preview }) => ({
-    preview: { ...moveThumb(preview, thumb, layer, lastLayer()), selection: thumb },
-  }));
-}
-
-/**
- * Moves the active thumb by `delta` layers: canvas arrows (GLCanvas3D::on_key)
- * and the wheel (IMSlider::on_mouse_wheel, which also saves the one layer).
- */
-export function stepLayers(delta: number, wheel: boolean) {
-  useApp.setState(({ preview }) => {
-    const thumb = preview.oneLayer ? 1 : preview.selection;
-    const next = moveThumb(preview, thumb, preview.layers[thumb] + delta, lastLayer());
-    return { preview: wheel && preview.oneLayer ? { ...next, oneLayerValue: next.layers[1] } : next };
-  });
-}
-
-/** Moves the upper layer thumb by `delta` (GLCanvas3D::on_key Left/Right past the moves slider ends). */
-export function stepTopLayer(delta: number) {
-  useApp.setState(({ preview }) => ({ preview: moveThumb(preview, 1, preview.layers[1] + delta, lastLayer()) }));
-}
-
-export function toggleOneLayer() {
-  useApp.setState(({ preview }) => ({ preview: switchOneLayer(preview, lastLayer()) }));
-}
-
-/** GUI_App::toggle_show_gcode_window, persisted like `show_gcode_window`. */
-export function toggleGcodeWindow() {
-  const gcodeWindow = !useApp.getState().gcodeWindow;
-  saveConfig({ gcodeWindow });
-  useApp.setState({ gcodeWindow });
-}
-
-export function setPreview(patch: Partial<PreviewView>) {
-  useApp.setState(({ preview }) => ({ preview: { ...preview, ...patch } }));
-}
+export {
+  moveLayerThumb,
+  setPreview,
+  stepLayers,
+  stepTopLayer,
+  toggleGcodeWindow,
+  toggleOneLayer,
+} from "./previewActions";
 
 /**
  * Edits one process option; `undefined` or the project value drops the edit.

@@ -27,6 +27,7 @@ const PACKED_FILES = [
   "dist/protocol.d.ts",
   "dist/toolpaths.d.ts",
   "dist/types.d.ts",
+  "dist/viewerMethods.d.ts",
   "dist/worker.d.ts",
   "dist/worker.js",
   "package.json",
