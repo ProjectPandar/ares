@@ -15,7 +15,7 @@ compute_tag() {
       printf 'orca_ref=%s\nnixpkgs=%s\n' "$ORCA_REF" "$ORCA_NIXPKGS_REV"
       (
         cd "$repo"
-        find scripts/ci/build-oracle.sh scripts/ci/oracle-image.sh scripts/create-project-preset-catalog.mjs \
+        find scripts/ci/build-oracle.sh scripts/ci/oracle-image.sh scripts/ci/setup-moonraker.sh scripts/create-project-preset-catalog.mjs \
           tools/chain-probe/orca-release \
           tools/chain-probe/merged-oracle.nix \
           tools/chain-probe/merged-oracle-extra.patch \
@@ -68,13 +68,14 @@ image_ref() {
 }
 
 stage_rootfs() {
-  local variants_json="" profiles_dir="" out_dir="" appdir="" skip_closure="0"
+  local variants_json="" profiles_dir="" out_dir="" appdir="" moonraker_dir="" skip_closure="0"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --variants-json) variants_json="$2"; shift 2 ;;
       --profiles) profiles_dir="$2"; shift 2 ;;
       --out) out_dir="$2"; shift 2 ;;
       --appdir) appdir="$2"; shift 2 ;;
+      --moonraker-dir) moonraker_dir="$2"; shift 2 ;;
       --skip-nix-closure) skip_closure="1"; shift ;;
       *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
@@ -83,11 +84,16 @@ stage_rootfs() {
   [ -d "$profiles_dir" ] || { echo "missing --profiles" >&2; exit 2; }
   [ -d "$appdir" ] || { echo "missing --appdir" >&2; exit 2; }
   [ -x "$appdir/bin/orca-slicer" ] || { echo "missing AppImage binary" >&2; exit 2; }
+  [ -d "$moonraker_dir" ] || { echo "missing --moonraker-dir" >&2; exit 2; }
+  for required in 4ba6fd228/metadata.py 71f9e677b/metadata.py pillow; do
+    [ -e "$moonraker_dir/$required" ] || { echo "missing Moonraker asset: $required" >&2; exit 2; }
+  done
   [ -n "$out_dir" ] || { echo "missing --out" >&2; exit 2; }
 
   rm -rf "$out_dir"
-  mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles/appdir"
+  mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles/appdir" "$out_dir/opt/ares-oracles/moonraker"
   cp -a "$appdir/." "$out_dir/opt/ares-oracles/appdir/"
+  cp -a "$moonraker_dir/." "$out_dir/opt/ares-oracles/moonraker/"
 
   # Generate read-only immutable preset catalog (source-r3).
   node "$repo/scripts/create-project-preset-catalog.mjs" \
@@ -198,6 +204,13 @@ if not appdir_binary.is_file() or not os.access(appdir_binary, os.X_OK):
 appdir_binary_sha = sha256_file(appdir_binary)
 checksums["/opt/ares-oracles/appdir/bin/orca-slicer"] = appdir_binary_sha
 
+moonraker_root = out_root / "opt/ares-oracles/moonraker"
+moonraker_files = sorted(path for path in moonraker_root.rglob("*") if path.is_file() and not path.is_symlink())
+if not moonraker_files:
+    raise SystemExit("staged Moonraker assets are empty")
+for path in moonraker_files:
+    checksums[f"/{path.relative_to(out_root).as_posix()}"] = sha256_file(path)
+
 locale_archive = f"{spec['variants']['glibcLocales']}/lib/locale/locale-archive"
 official_lib_dirs = [f"{p}/lib" for p in spec.get("official_libs", [])]
 
@@ -214,6 +227,14 @@ manifest = {
         "catalog_sha256": catalog_sha,
     },
     "appdir": "/opt/ares-oracles/appdir",
+    "moonraker": {
+        "root": "/opt/ares-oracles/moonraker",
+        "metadata": {
+            "current": "/opt/ares-oracles/moonraker/4ba6fd228/metadata.py",
+            "legacy": "/opt/ares-oracles/moonraker/71f9e677b/metadata.py",
+        },
+        "pillow": "/opt/ares-oracles/moonraker/pillow",
+    },
     "sha256": checksums,
     "closure_paths": len(closure),
     "hardlink_dedup_bytes": dedup_bytes,
