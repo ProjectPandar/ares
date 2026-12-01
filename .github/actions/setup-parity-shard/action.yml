@@ -32,19 +32,6 @@ runs:
         chmod +x "$GITHUB_WORKSPACE/target/debug/ares"
         test -d "$GITHUB_WORKSPACE/OrcaSlicer/resources/profiles"
         ln -sT "$GITHUB_WORKSPACE/OrcaSlicer/resources" "$GITHUB_WORKSPACE/target/resources"
-    - name: Cache official OrcaSlicer v2.5.0 AppImage
-      if: inputs.mode == 'official'
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/ares-orca-appimage
-        key: orca-appimage-v2.5.0-d13eb0a9cd61
-    - name: Fetch official OrcaSlicer v2.5.0 AppImage
-      if: inputs.mode == 'official'
-      shell: bash
-      run: |
-        bash scripts/ci/fetch-orca-appimage.sh \
-          "$RUNNER_TEMP/orca-appdir" \
-          "$HOME/.cache/ares-orca-appimage/orca-v2.5.0.AppImage"
     - name: Cache Moonraker metadata extractors and Pillow
       uses: actions/cache@v4
       with:
@@ -62,7 +49,7 @@ runs:
         echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         extra=()
         if [ "${{ inputs.mode }}" = "official" ]; then
-          extra=(--appdir "$RUNNER_TEMP/orca-appdir" --job-appdir "$RUNNER_TEMP/orca-job-appdir")
+          extra=(--appdir /opt/ares-oracles/appdir --job-appdir "$RUNNER_TEMP/orca-job-appdir")
         fi
         bash scripts/ci/restore-oracles.sh --mode "${{ inputs.mode }}" "${extra[@]}" --env-file "$GITHUB_ENV"
         mkdir -p "$RUNNER_TEMP/parity-artifacts" "$RUNNER_TEMP/enum-artifacts"
