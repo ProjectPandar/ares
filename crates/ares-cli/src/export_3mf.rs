@@ -26,7 +26,7 @@ fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
 }
 
 pub(super) async fn run_direct(
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
@@ -46,6 +46,9 @@ pub(super) async fn run_direct(
         && args.inputs.len() > 1
         && args.selection == Some(0)
         && args.arrange.arrange == Some(1);
+    if stl {
+        args.diagnostics.startup_version();
+    }
     let unsupported = [
         (
             args.selection
@@ -119,6 +122,7 @@ pub(super) async fn run_direct(
             models,
             presets,
             (args.selection, placement, args.convert_unit),
+            &mut sliced_plate,
         )
         .await
     } else if let Some(project) = unsliced_project {
@@ -186,7 +190,28 @@ pub(super) async fn run_direct(
     })?;
     fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
     #[cfg(target_os = "linux")]
-    if !stl {
+    if stl {
+        if sliced {
+            crate::result_json::Success {
+                strict_mode: args.strict,
+                output: &version_report,
+                plate: 1,
+                plate_index: 1,
+                sliced_plate,
+                upward_machines: &upward_report,
+                downward_machines: &[],
+            }
+            .write(warnings.take());
+        } else {
+            crate::result_json::write_action_result(
+                &version_report,
+                (0, "Success."),
+                (0, args.strict),
+                &upward_report,
+                &warnings.take(),
+            );
+        }
+    } else {
         if sliced {
             crate::result_json::Success {
                 strict_mode: args.strict,
@@ -215,6 +240,7 @@ async fn export_stl(
     inputs: Vec<(Vec<u8>, &str)>,
     presets: LoadSettingsRequest<'_>,
     (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
+    sliced_plate: &mut SlicedPlate,
 ) -> Result<Vec<u8>, ares_core::SliceError> {
     let filename = inputs[0].1;
     let models = inputs
@@ -255,7 +281,7 @@ async fn export_stl(
             filename,
             presets,
             placement,
-            &mut SlicedPlate::default(),
+            sliced_plate,
             &ConfigOverrides::default(),
         ),
         GenerationMetadata::default(),

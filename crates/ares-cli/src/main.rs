@@ -30,7 +30,7 @@ use failure::{CliFailure, slice_error_to_failure, substitution_warnings};
 use positional_warnings::PositionalWarnings;
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let (cli, export_before_slice) = args::parse();
+    let (mut cli, export_before_slice) = args::parse();
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();
@@ -42,10 +42,15 @@ async fn main() {
                 run_slice(args, &mut warnings).await
             }
         }
-        None => match cli.direct.export_3mf.as_deref() {
-            Some(output) => export_3mf::run_direct(&cli.direct, output, &mut warnings).await,
-            None => direct_stl::run(cli.direct, export_before_slice, &mut warnings).await,
-        },
+        None => {
+            let export_3mf = cli.direct.export_3mf.clone();
+            match export_3mf.as_deref() {
+                Some(output) => {
+                    export_3mf::run_direct(&mut cli.direct, output, &mut warnings).await
+                }
+                None => direct_stl::run(cli.direct, export_before_slice, &mut warnings).await,
+            }
+        }
     };
     if let Err(failure) = result {
         #[cfg(target_os = "linux")]
