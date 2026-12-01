@@ -159,9 +159,9 @@ test("a slice started while a preset switch opens the STL session completes on t
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await choose(page, "mouse", "Process preset", "System presets", SWITCHED_PROCESS);
   await choose(page, "mouse", "Process preset", "System presets", PRESETS.process);
-  // Each switch changes the selection twice, the process and then its compatible filaments (selectProcess,
-  // updateCompatible): four openings, the first let through and three held, the last for the current selection.
-  await expect.poll(async () => (await relay()).creates).toBe(3);
+  // Equivalent applies are unchanged (PrintApply.cpp:1503-1515, 1635-1646), so each switch opens one
+  // session: the first opening is let through and the second is held for the current selection.
+  await expect.poll(async () => (await relay()).creates).toBe(1);
   const { openings } = await relay();
 
   await slicePlate.click();
