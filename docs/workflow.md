@@ -19,7 +19,7 @@ Machine-specific locations are written as placeholders:
 | Role | Agent | Terminal name | Notes |
 |---|---|---|---|
 | COORD | Claude Code | (session root) | Assigns, reviews, decides, opens/enqueues PRs into Merge Queue. Sole reviewer. |
-| W1-W6 | pi, `magpie/zero-ai-coding-gpt/gpt-6.1-sol`, 256k | `worker1` … `worker6` | Fixed workers. W5 handles batch/release PR assembly and optional local qualification. |
+| W1-W6 | pi, `magpie/zero-ai-coding-gpt/gpt-6.1-sol`, 256k | `worker1` … `worker6` | Fixed workers. W5 handles batch/release PR assembly. |
 | WEB | Claude Code, `claude-opus-5-5`, effort high | `web` | Fixed web/UI worker with its own long-lived worktree. |
 | W7+ | pi, same model | `worker7` … | Dynamic workers. Launched when work queues up, killed when their task is merged. |
 
@@ -266,8 +266,9 @@ dependencies):
    is not sufficient; this ordering rule does not change repository rulesets or
    required checks.
 4. GitHub Merge Queue runs the full 29-job suite and lands the release atomically onto `main`.
-   Optional local machine verification (`$COORD_DIR/bin/batch/` against local Nix oracles) may be
-   used for heavy local profiling or bisecting, but never replaces the mandatory Merge Queue gate.
+   This suite is the only qualification gate: workers run review-level checks (fmt, clippy,
+   focused tests) and do not run local FULL, pre-full or web-full qualification. Local machine runs
+   (`$COORD_DIR/bin/batch/` against local Nix oracles) are only for profiling or bisecting a failure.
 
 ### Oracle and toolchain image updates
 
