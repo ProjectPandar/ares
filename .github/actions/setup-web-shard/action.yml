@@ -61,18 +61,7 @@ runs:
         image="$(bash scripts/ci/toolchain-image.sh ref browsers)"
         echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         bash scripts/ci/restore-playwright.sh "$image" "$HOME/.cache/ms-playwright"
-    - name: Cache official OrcaSlicer v2.5.0 AppImage
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/ares-orca-appimage
-        key: orca-appimage-v2.5.0-d13eb0a9cd61
-    - name: Fetch official OrcaSlicer v2.5.0 AppImage
-      shell: bash
-      run: |
-        bash scripts/ci/fetch-orca-appimage.sh \
-          "$RUNNER_TEMP/orca-appdir" \
-          "$HOME/.cache/ares-orca-appimage/orca-v2.5.0.AppImage"
-    - name: Restore pinned GHCR v2.5.0 oracles
+    - name: Restore pinned GHCR v2.5.0 oracles and official AppDir
       shell: bash
       env:
         GHCR_TOKEN: ${{ inputs.ghcr-token }}
@@ -81,7 +70,7 @@ runs:
         echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         bash scripts/ci/restore-oracles.sh \
           --mode web \
-          --appdir "$RUNNER_TEMP/orca-appdir" \
+          --appdir /opt/ares-oracles/appdir \
           --job-appdir "$RUNNER_TEMP/orca-job-appdir" \
           --env-file "$GITHUB_ENV"
         {
