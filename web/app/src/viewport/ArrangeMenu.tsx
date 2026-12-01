@@ -12,15 +12,7 @@ const MAX_SPACING = 100;
  * no arrange running), which toggles the arrange settings popup, and the shortcuts A (arrange all)
  * and Shift+A (arrange the current plate, Shortcuts.cpp:90-91).
  */
-export function ArrangeButton({
-  open,
-  onToggle,
-  icon,
-}: {
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  icon: string;
-}) {
+export function ArrangeButton({ open, onToggle }: { open: boolean; onToggle: (open: boolean) => void }) {
   const ready = useApp((app) => !!app.arrange && !!app.scene?.objects.length && !app.arranging);
 
   useEffect(() => {
@@ -47,7 +39,7 @@ export function ArrangeButton({
         onToggle(!open);
       }}
     >
-      <OrcaIcon name={icon} size={24} />
+      <OrcaIcon name="toolbar_arrange" size={24} themePair />
     </button>
   );
 }
