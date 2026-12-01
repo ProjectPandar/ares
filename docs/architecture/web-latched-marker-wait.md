@@ -110,7 +110,7 @@ slice audits the rest call by call.
    the trace timing as the evidence. The CPU budget is not changed to force a failure.
 2. Head on the normal two-CPU pinning: `presetSlice.spec.ts` and `slice.spec.ts` pass.
    The trace shows exactly one readback at `:324`.
-3. `npm run lint` and `npm run typecheck`.
+3. `bun lint --no-script --max-warnings=0 packages app e2e pages` and `npm run typecheck`.
 
 ## Deferred
 

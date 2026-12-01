@@ -109,7 +109,7 @@ side and not to `web/`:
 
 ```sh
 npm run dev          # Vite dev server for the app
-npm run lint         # oxlint
+bun lint --no-script --max-warnings=0 packages app e2e pages
 npm run typecheck    # tsc --noEmit for library, app and e2e
 ```
 

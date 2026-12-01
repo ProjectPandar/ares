@@ -111,7 +111,7 @@ jobs:
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && github.event_name != 'push'
         run: |
           bun run --cwd web fmt:check
-          bun run --cwd web lint
+          bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages
           bun run --cwd web typecheck
           mkdir -p "$RUNNER_TEMP/profile-tests"
           ORCA_SLICER_DIR="$PWD/OrcaSlicer" \
