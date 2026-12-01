@@ -56,7 +56,7 @@ pub(crate) fn check(
     upward: &[String],
 ) -> Result<(), CliFailure> {
     let id = args.plate.unwrap_or(1);
-    let Some(failure) = critical_failure(
+    let Some((failure, _)) = critical_failure(
         #[cfg(target_os = "linux")]
         args.output(),
         id,
@@ -74,19 +74,21 @@ pub(crate) fn critical_failure(
     #[cfg(target_os = "linux")] output: &Path,
     id: u32,
     plate: &ares_core::SlicedPlate,
-) -> Option<CliFailure> {
-    let warning = plate
+) -> Option<(CliFailure, usize)> {
+    let (index, warning) = plate
         .warnings
         .iter()
-        .find(|warning| is_empty_layer_warning(warning))?;
-    Some(warning_failure(
+        .enumerate()
+        .find(|(_, warning)| is_empty_layer_warning(warning))?;
+    let failure = warning_failure(
         #[cfg(target_os = "linux")]
         output,
         id,
         #[cfg(target_os = "linux")]
         plate,
         (warning, true),
-    ))
+    );
+    Some((failure, index))
 }
 
 pub(crate) fn check_direct(

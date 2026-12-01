@@ -15,8 +15,18 @@ fn cli_path_conflict_takes_precedence_over_empty_layer_warnings() {
 }
 
 #[test]
+fn cli_all_plates_path_conflict_takes_precedence_over_empty_layer_warnings() {
+    compare(&["--slice", "0"], false);
+}
+
+#[test]
 fn cli_no_check_before_slice_skips_conflicts_and_logs_each_critical_warning() {
     compare(&["--no-check", "--slice", "1"], true);
+}
+
+#[test]
+fn cli_all_plates_no_check_before_slice_skips_conflicts_and_logs_each_critical_warning() {
+    compare(&["--no-check", "--slice", "0"], true);
 }
 
 #[test]
