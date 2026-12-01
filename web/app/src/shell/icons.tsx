@@ -7,8 +7,15 @@ const ORCA_ICONS = Object.fromEntries(
   ).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1, -4), url]),
 );
 
-export function OrcaIcon({ name, size = 16 }: { name: string; size?: number }) {
-  return <img className="orca-icon" src={ORCA_ICONS[name]} width={size} height={size} alt="" draggable={false} />;
+export function OrcaIcon({ name, size = 16, themePair }: { name: string; size?: number; themePair?: boolean }) {
+  const attributes = { width: size, height: size, alt: "", draggable: false };
+  if (!themePair) return <img className="orca-icon" src={ORCA_ICONS[name]} {...attributes} />;
+  return (
+    <>
+      <img className="orca-icon orca-icon-light" src={ORCA_ICONS[name]} aria-hidden="true" {...attributes} />
+      <img className="orca-icon orca-icon-dark" src={ORCA_ICONS[`${name}_dark`]} aria-hidden="true" {...attributes} />
+    </>
+  );
 }
 
 function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {

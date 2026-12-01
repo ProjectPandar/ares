@@ -84,8 +84,10 @@ async function shownItems(page: Page, dark: boolean): Promise<Item[]> {
     .evaluateAll((elements) =>
       elements.map((element) => {
         if (element.classList.contains("toolbar-separator")) return "|";
-        const file = element
-          .querySelector("img")!
+        const visible = [...element.querySelectorAll("img")].filter((image) => image.checkVisibility());
+        if (visible.length !== 1)
+          throw new Error(`Expected one visible icon for ${element.getAttribute("aria-label")}`);
+        const file = visible[0]
           .getAttribute("src")!
           .split("/")
           .pop()!

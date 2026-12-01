@@ -35,6 +35,7 @@ function Item({
   name,
   title,
   icon,
+  themePair,
   enabled,
   pressed,
   onClick,
@@ -42,6 +43,7 @@ function Item({
   name: string;
   title: string;
   icon: string;
+  themePair?: boolean;
   enabled: boolean;
   pressed?: boolean;
   onClick?: () => void;
@@ -56,7 +58,7 @@ function Item({
       disabled={!enabled}
       onClick={onClick}
     >
-      <OrcaIcon name={icon} size={24} />
+      <OrcaIcon name={icon} size={24} themePair={themePair} />
     </button>
   );
 }
@@ -82,14 +84,11 @@ export function PlaterToolbar({
   gizmo: GizmoMode | null;
   onGizmo: (mode: GizmoMode | null) => void;
 }) {
-  const theme = useApp((state) => state.theme);
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const [arranging, setArranging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
-  const icon = (name: string) => (theme === "dark" && name !== "toolbar_texture_displacement" ? `${name}_dark` : name);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const edits = instanceEdits(scene?.objects[index]);
   const plates = scene?.plates.length ?? 0;
@@ -102,7 +101,8 @@ export function PlaterToolbar({
           <Item
             name="Add"
             title={`Add [${ctrlLabel}I]`}
-            icon={icon("toolbar_open")}
+            icon="toolbar_open"
+            themePair
             enabled={!slicing}
             onClick={() => input.current?.click()}
           />
@@ -120,38 +120,43 @@ export function PlaterToolbar({
           <Item
             name="Add plate"
             title="Add plate"
-            icon={icon("toolbar_add_plate")}
+            icon="toolbar_add_plate"
+            themePair
             enabled={!slicing && plates < MAX_PLATES}
             onClick={() => void addPlate()}
           />
           <Item
             name="Auto orient"
-            icon={icon("toolbar_orient")}
+            icon="toolbar_orient"
+            themePair
             enabled={false}
             title={"Auto orient all/selected objects [Q]\nAuto orient all objects on current plate [Shift+Q]"}
           />
-          <ArrangeButton open={arranging} onToggle={setArranging} icon={icon("toolbar_arrange")} />
+          <ArrangeButton open={arranging} onToggle={setArranging} />
           <span className="toolbar-separator" />
           <Item
             name="Add instance"
             title="Add instance [+]"
-            icon={icon("instance_add")}
+            icon="instance_add"
+            themePair
             enabled={!slicing && edits.add}
             onClick={() => void changeInstances(index, true)}
           />
           <Item
             name="Remove instance"
             title="Remove instance [-]"
-            icon={icon("instance_remove")}
+            icon="instance_remove"
+            themePair
             enabled={!slicing && edits.remove}
             onClick={() => void changeInstances(index, false)}
           />
-          <Item name="Split to objects" title="Split to objects" icon={icon("split_objects")} enabled={false} />
-          <Item name="Split to parts" title="Split to parts" icon={icon("split_parts")} enabled={false} />
+          <Item name="Split to objects" title="Split to objects" icon="split_objects" themePair enabled={false} />
+          <Item name="Split to parts" title="Split to parts" icon="split_parts" themePair enabled={false} />
           <Item
             name="Variable layer height"
             title="Variable layer height"
-            icon={icon("toolbar_variable_layer_height")}
+            icon="toolbar_variable_layer_height"
+            themePair
             enabled={false}
           />
         </Bar>
@@ -162,12 +167,15 @@ export function PlaterToolbar({
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
               mode && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
+            // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
+            const themePair = file !== "toolbar_texture_displacement";
             return (
               <Item
                 key={name}
                 name={name}
                 title={title}
-                icon={icon(file)}
+                icon={file}
+                themePair={themePair}
                 enabled={!!mode && index >= 0}
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
@@ -177,7 +185,7 @@ export function PlaterToolbar({
         </Bar>
         <span className="toolbar-separator" />
         <Bar name="Assembly view">
-          <Item name="Assembly View" title="Assembly View" icon={icon("toolbar_assemble")} enabled={false} />
+          <Item name="Assembly View" title="Assembly View" icon="toolbar_assemble" themePair enabled={false} />
         </Bar>
       </div>
       {arranging && <ArrangePopup onClose={() => setArranging(false)} />}

@@ -50,6 +50,10 @@
   background: transparent;
   cursor: pointer;
 }
+:root:not([data-theme="dark"]) .orca-icon-dark,
+:root[data-theme="dark"] .orca-icon-light {
+  display: none;
+}
 @media (hover: hover) {
   .toolbar-item:not(:disabled):hover {
     background: var(--panel-raised);
