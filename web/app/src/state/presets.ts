@@ -28,6 +28,7 @@ import { printerBedType, updatePrinterPanel } from "./printer";
 import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
+import { canonical } from "./canonical";
 
 export { FILAMENT_LIBRARY } from "./projectPresets";
 export {
@@ -129,8 +130,11 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
       filamentProject.filament_multi_colour = filamentProject.filament_colour;
     if (stillSelected() && filtered(selection)) {
       const current = useApp.getState().presetSelection!;
+      const changed =
+        canonical(current.filaments) !== canonical(filaments) ||
+        canonical(current.filamentProject) !== canonical(filamentProject);
       useApp.setState({
-        presetSelection: { ...current, filaments, filamentProject },
+        ...(changed ? { presetSelection: { ...current, filaments, filamentProject } } : {}),
         compatible: { status: "done", presets, filamentInfo },
       });
     }

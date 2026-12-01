@@ -3,6 +3,7 @@ import { overrideTokens } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
+import { canonical } from "./canonical";
 
 export const GEOMETRY_PRESETS_REQUIRED = "Select a printer, process and filament in the sidebar, then import again.";
 
@@ -43,17 +44,6 @@ const profileMetadata = new Set([
   "default_sla_print_profile",
   "default_sla_material_profile",
 ]);
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "undefined";
-}
 
 function samePrintParameters(left: ImportedPreset, right: ImportedPreset) {
   const parameters = (profile: ImportedPreset) =>
