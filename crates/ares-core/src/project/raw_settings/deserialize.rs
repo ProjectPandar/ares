@@ -13,9 +13,14 @@ impl ProjectSettingsRaw {
         bytes: &[u8],
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
         let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        let substitutions =
-            crate::options::json_deserialize::reset_malformed_embedded_values(&mut raw.0)?;
+        let substitutions = raw.reset_malformed_embedded_values()?;
         Ok((raw, substitutions))
+    }
+
+    pub(in crate::project) fn reset_malformed_embedded_values(
+        &mut self,
+    ) -> Result<Vec<crate::ConfigSubstitution>, String> {
+        crate::options::json_deserialize::reset_malformed_embedded_values(&mut self.0)
     }
 }
 

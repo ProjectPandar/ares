@@ -1,6 +1,5 @@
 import { useApp } from "../state/store";
 
-/** NotificationManager::bbl_show_3mf_warn_notification: the loaded project's invalid values until closed. */
 export function LoadWarning() {
   const warning = useApp((state) => state.loadWarning);
   if (!warning) return null;

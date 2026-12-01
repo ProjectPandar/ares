@@ -199,17 +199,28 @@ fn write_package(
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let mut next_id = 1;
+    let restored_id = |object: &geometry::Object| object.backup_id.map(i64::from);
+    let mut next_backup_id = objects
+        .iter()
+        .filter_map(restored_id)
+        .max()
+        .unwrap_or(0)
+        .max(0)
+        + 1;
     let objects = objects
         .iter()
-        .enumerate()
-        .map(|(index, object)| {
+        .map(|object| {
             let id = next_id + object.parts.len() as u32;
             next_id = id + 1;
-            let backup_id = index as u32 + 1;
+            let backup_id = restored_id(object).unwrap_or_else(|| {
+                let id = next_backup_id;
+                next_backup_id += 1;
+                id
+            });
             ObjectEntry {
                 object,
                 id,
-                backup_id,
+                backup_id: backup_id as u32,
                 path: format!("3D/Objects/{}_{backup_id}.model", object.name),
             }
         })

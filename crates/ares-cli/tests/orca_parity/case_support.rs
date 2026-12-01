@@ -29,6 +29,8 @@ mod cli_project_plate_action_flags;
 mod cli_retained_preset_thumbnails;
 #[path = "cli_skip_modified_gcodes.rs"]
 mod cli_skip_modified_gcodes;
+#[path = "cli_slice_large_project_mesh.rs"]
+mod cli_slice_large_project_mesh;
 #[path = "cli_slice_plates.rs"]
 mod cli_slice_plates;
 #[cfg(target_os = "linux")]

@@ -101,7 +101,8 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
     let doc: ModelDocument = quick_xml::de::from_reader(model_bytes.as_slice())
         .map_err(|err| invalid(err.to_string()))?;
-    let settings = &project.documents().model_settings.objects;
+    let documents = project.documents();
+    let settings = &documents.model_settings.objects;
     let objects = project
         .objects()
         .iter()
@@ -140,6 +141,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
             saved_instance.assemble = instance.assemble();
             Ok(Object {
                 name: object.name().to_owned(),
+                backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
                 instances: vec![saved_instance],
                 metadata: if full_bambu_cli_slice {
                     vec![Metadata {

@@ -1,6 +1,9 @@
+mod archive_import;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod import_slice;
+pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod filament;
 mod layer_height_profile;
@@ -138,6 +141,11 @@ impl Project {
         &self.settings
     }
 
+    /// Replacements recorded while loading the embedded 3MF settings, before preset composition or edits.
+    pub fn config_substitutions(&self) -> &[crate::ConfigSubstitution] {
+        &self.documents.config_substitutions
+    }
+
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }
@@ -167,6 +175,7 @@ impl ProjectModel {
 pub struct ProjectObject {
     source_model_path: String,
     id: u32,
+    pub(in crate::project) backup_id: Option<i32>,
     name: String,
     module: String,
     object_overrides: ObjectOptionOverrides,
@@ -190,6 +199,7 @@ impl ProjectObject {
         Self {
             source_model_path,
             id,
+            backup_id: None,
             name: metadata.0,
             module: metadata.1,
             object_overrides: metadata.2,
@@ -234,11 +244,11 @@ impl ProjectObject {
             .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
     }
 
-    pub(crate) fn object_overrides(&self) -> &ObjectOptionOverrides {
+    pub fn object_overrides(&self) -> &ObjectOptionOverrides {
         &self.object_overrides
     }
 
-    pub(crate) fn region_overrides(&self) -> &RegionOptionOverrides {
+    pub fn region_overrides(&self) -> &RegionOptionOverrides {
         &self.region_overrides
     }
 
@@ -333,7 +343,7 @@ impl ProjectVolume {
         self.volume_type
     }
 
-    pub(crate) fn region_overrides(&self) -> &RegionOptionOverrides {
+    pub fn region_overrides(&self) -> &RegionOptionOverrides {
         &self.region_overrides
     }
 

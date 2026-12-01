@@ -2,8 +2,6 @@ use crate::SliceError;
 
 use super::parameters::SlicingParameters;
 
-const MAX_PLANNED_LAYERS_PER_PROJECT: usize = 100_000;
-const LIMIT_ERROR: &str = "project layer count exceeds supported limit of 100000";
 const PROGRESS_ERROR: &str = "layer_height does not advance print_z";
 const NONFINITE_ERROR: &str = "nonfinite layer generation value";
 
@@ -32,11 +30,6 @@ pub(super) struct PlannedPrintObject {
     pub(super) belt_slice: Option<super::belt::BeltSlice>,
 }
 
-#[derive(Default)]
-pub(super) struct LayerBudget {
-    pub(super) used: usize,
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct LayerPlanOptions {
     pub(super) precise_z_height: bool,
@@ -44,25 +37,13 @@ pub(super) struct LayerPlanOptions {
     pub(super) belt_slice: Option<super::belt::BeltSlice>,
 }
 
-impl LayerBudget {
-    fn claim(&mut self) -> Result<(), SliceError> {
-        if self.used >= MAX_PLANNED_LAYERS_PER_PROJECT {
-            return Err(invalid(LIMIT_ERROR));
-        }
-        self.used += 1;
-        Ok(())
-    }
-}
-
 pub(super) fn generate_layer_pairs(
     parameters: &SlicingParameters,
     profile: &[f64],
-    budget: &mut LayerBudget,
 ) -> Result<Vec<LayerPair>, SliceError> {
     let mut print_z = 0.0;
     let mut pairs = Vec::new();
     if parameters.first_object_layer_height_fixed() {
-        budget.claim()?;
         print_z = parameters.first_object_layer_height;
         pairs.push(LayerPair {
             lo: 0.0,
@@ -89,7 +70,6 @@ pub(super) fn generate_layer_pairs(
         if next_print_z <= print_z {
             return Err(invalid(PROGRESS_ERROR));
         }
-        budget.claim()?;
         pairs.push(LayerPair {
             lo: print_z,
             hi: next_print_z,
@@ -253,9 +233,8 @@ pub(super) fn plan_print_object(
     parameters: &SlicingParameters,
     profile: &[f64],
     options: LayerPlanOptions,
-    budget: &mut LayerBudget,
 ) -> Result<PlannedPrintObject, SliceError> {
-    let mut pairs = generate_layer_pairs(parameters, profile, budget)?;
+    let mut pairs = generate_layer_pairs(parameters, profile)?;
     if options.precise_z_height {
         adjust_layer_pairs_to_object_height(parameters, &mut pairs)?;
     }

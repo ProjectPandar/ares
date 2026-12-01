@@ -18,9 +18,13 @@ impl PlaterSession {
     }
 
     pub(in crate::plater) fn source(&self) -> crate::project_slice::ProjectInput<'_> {
-        match &self.input {
-            SessionInput::Bytes(bytes) => crate::project_slice::ProjectInput::Bytes(bytes),
-            SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model),
+        if let Some((model, decision)) = self.imported_model() {
+            crate::project_slice::ProjectInput::ImportedThreeMf(model, decision)
+        } else {
+            match &self.input {
+                SessionInput::Bytes(bytes) => crate::project_slice::ProjectInput::Bytes(bytes),
+                SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model),
+            }
         }
     }
 

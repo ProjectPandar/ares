@@ -4,6 +4,11 @@ use std::{ffi::OsString, fs, path::Path, process::Command};
 
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
+#[path = "cli_debug_logfile/all_plates_template.rs"]
+mod all_plates_template;
+#[path = "cli_debug_logfile/saved_template.rs"]
+mod saved_template;
+
 enum Destination<'a> {
     Default,
     Empty,

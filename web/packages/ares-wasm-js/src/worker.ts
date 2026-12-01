@@ -21,6 +21,7 @@ import init, {
   type SceneData,
   slice_stl,
 } from "./wasm/ares_wasm.js";
+import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { applyEdit } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -151,6 +152,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogGuideFilaments":
     case "catalogFree":
       return handleCatalog(request, catalogs);
+    case "importThreeMf":
+      return [await importArchive(request, sessions), []];
+    case "platerCurrentProfiles":
+      return [currentProfiles(request, sessions), []];
     case "platerCreate":
     case "platerCreateWithProfiles":
     case "platerCreateFromStlFiles":

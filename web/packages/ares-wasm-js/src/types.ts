@@ -141,6 +141,8 @@ export interface Scene {
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */
   wipeTower?: [number[], number[]];
   settings: ProjectSettings | null;
+  /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
+  substitutedSettings?: string[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */
@@ -218,6 +220,17 @@ export interface PresetBundleMetadata {
   author?: string;
   imported_time: number;
   updated_time: number;
+}
+
+/** Native archive-load metadata; raw/deferred masks retain every requested bit. */
+export interface ThreeMfImportInfo {
+  origin: "From_Orca" | "From_BBS" | "From_Prusa" | "From_Other";
+  file_version: string;
+  config_loaded: Record<string, string>;
+  strategy_mask: number;
+  deferred_strategy_mask: number;
+  effective_strategy: "project" | "geometry";
+  message: string | null;
 }
 
 /** `parsePresetBundle` result: one entry of the catalog's `imports`. */

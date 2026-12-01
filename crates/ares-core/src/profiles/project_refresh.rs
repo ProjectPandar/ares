@@ -79,6 +79,19 @@ pub(crate) fn apply_retained_preset_defaults(
     Ok(())
 }
 
+/// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
+pub(crate) fn select_imported_project_presets(
+    project: &mut Project,
+    filename: &str,
+    catalog_json: &str,
+    file_version: &str,
+) -> Result<(), SliceError> {
+    let catalog = super::project_selection::loaded_catalog(catalog_json)?;
+    let (raw, selection) =
+        super::project_selection::refresh(&catalog, project, filename, Some(file_version))?;
+    project.apply_project_preset_selection(raw, selection, &ConfigOverrides::default())
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectPresetPolicy {
     Cli { uptodate: bool },
@@ -267,10 +280,20 @@ impl<'a> ProjectPresetRefresh<'a> {
                 "project-derived selection requires a 3MF project".to_owned(),
             ));
         }
-        let (mut project, preparation) = match loaded {
+        let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
             None => crate::project::load_project_for_profiles(input)?,
         };
+        self.apply_to_project(project, preparation, overrides, validate_post_process)
+    }
+
+    pub(crate) fn apply_to_project(
+        self,
+        mut project: Project,
+        preparation: crate::options::flush_matrix::PreparationContext,
+        overrides: &ConfigOverrides,
+        validate_post_process: bool,
+    ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
         }
@@ -280,7 +303,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                     unreachable!("plater selection has a catalog")
                 };
                 let (raw, selection) =
-                    super::project_selection::refresh(catalog, &project, self.filename)?;
+                    super::project_selection::refresh(catalog, &project, self.filename, None)?;
                 project.apply_project_preset_selection(raw, selection, overrides)?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {

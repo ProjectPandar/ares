@@ -1,9 +1,10 @@
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { moveThumb, switchOneLayer } from "../preview/layerRange";
-import { loadArrangeSettings } from "./arrange";
+import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
-import { presetSliceBlocker, selectPrinter, sessionRestored, updateCompatible } from "./presets";
+import { installVendors, presetSliceBlocker, selectPrinter, sessionRestored, updateCompatible } from "./presets";
 import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -80,63 +81,76 @@ export function importFiles(files: File[]) {
   else useApp.setState({ loadError: "multiple inputs must all be STL files" });
 }
 
-export async function importFile(file: File) {
+export async function importFile(file: File, strategy = 30) {
   if (!/\.(3mf|stl|step|stp)$/i.test(file.name)) {
     useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
     return;
   }
+  const bytes = new Uint8Array(await file.arrayBuffer());
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  let pending: PlaterSession | null = null;
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
     // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
     await sessionRestored;
-    // A project loads into an editable plater with its plates (PartPlateList::load_from_3mf_structure)
-    // and its presets filled from the installed system presets.
-    let plater: PlaterSession | null = null;
-    if (/\.3mf$/i.test(file.name)) {
-      const catalog = await presetCatalog();
-      plater = await slicer.createPlaterSessionWithProfiles(bytes, file.name, catalog, FROM_PROJECT, {
-        seed: 0,
-        placement: "none",
-      });
-      await plater.setInstalledVendors(catalog);
-    }
+    const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
+    const plater = imported?.session ?? null;
+    pending = plater;
+    if (plater) await installVendors(plater);
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
-    const loadWarning = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
+    const loadWarning =
+      [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
+        .filter(Boolean)
+        .join("\n\n") || undefined;
     const typedSettings = scene.settings && (await decodeSettings(await configDefs, scene.settings));
+    const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
-    const projectPresets = plater && scene.settings;
+    const projectPresets = imported?.info.effective_strategy === "project";
     if (projectPresets && !(await mayReplaceProcess(undefined))) {
       void plater?.free();
       return;
     }
-    const { plater: previous, presetSelection: selection } = useApp.getState();
+    const previous = useApp.getState().plater;
+    const selection = useApp.getState().presetSelection;
+    const geometry = imported?.info.effective_strategy === "geometry";
+    // Plater.cpp:9451–9622 only loads the project presets when config was loaded.
     useApp.setState({
-      presetSelection: !projectPresets && selection ? { ...selection, filamentProject: undefined } : null,
+      presetSelection: geometry
+        ? selection
+        : !projectPresets && selection
+          ? { ...selection, filamentProject: undefined }
+          : null,
       ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
       currentPlate: 0,
-      arrange: null,
+      arrange,
+      importMessage: imported ? importMessage(imported.info) : undefined,
       arrangeError: undefined,
       plateSlices: {},
       typedSettings,
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
-      overrides: {},
+      overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
     });
+    pending = null;
     void previous?.free();
     if (plater) await loadArrangeSettings(plater);
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) await selectPrinter(null);
-    else if (useApp.getState().presetSelection) await updateCompatible();
-    else await updatePrinterPanel();
+    else if (!geometry && selection) await updateCompatible();
+    else if (!selection) await updatePrinterPanel();
   } catch (error) {
-    useApp.setState({ loadError: (error as Error).message });
+    void pending?.free();
+    const message = (error as Error).message;
+    useApp.setState({
+      loadError: message.endsWith("3MF geometry import requires explicit current profile selection")
+        ? GEOMETRY_PRESETS_REQUIRED
+        : message,
+    });
   } finally {
     useApp.setState({ loadingFile: false });
   }
@@ -170,6 +184,11 @@ export async function newProject() {
   });
   void plater?.free();
   if (selection) await updateCompatible();
+}
+
+function substitutionsWarning(keys: readonly string[] | undefined) {
+  if (!keys?.length) return undefined;
+  return `Some 3MF settings were replaced while opening this project:\n${keys.map((key) => `- ${key}`).join("\n")}`;
 }
 
 /** Plater.cpp:9474-9479: the warning text of a project's invalid values, if any. */

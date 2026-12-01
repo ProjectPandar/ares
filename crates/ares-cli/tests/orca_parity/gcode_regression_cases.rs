@@ -41,6 +41,8 @@ mod mk4_curl_lifecycle;
 mod project_face_property;
 #[path = "project_metadata_order.rs"]
 mod project_metadata_order;
+#[path = "three_mf_import.rs"]
+mod three_mf_import;
 
 #[path = "perimeter_printable_lower_slices.rs"]
 mod perimeter_printable_lower_slices;

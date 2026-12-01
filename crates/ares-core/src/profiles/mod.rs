@@ -8,6 +8,7 @@ pub use settings::{ProfileSettings, profile_settings};
 pub use source_identity::SourceIdentity;
 mod full_fff_config;
 mod import;
+pub(crate) use import::project_profile_bundle;
 mod load_settings;
 mod preset_normalization;
 mod project_refresh;
@@ -15,7 +16,7 @@ mod project_selection;
 pub(crate) use project_refresh::{
     ProjectPresetPolicy, ProjectPresetRefresh, apply_retained_preset_defaults,
     is_connection_option, is_filament_dev_key, loaded_filament_ordinary_values, preset_owns_option,
-    set_filament_dev_options,
+    select_imported_project_presets, set_filament_dev_options,
 };
 pub(crate) use project_selection::FullFffGroups;
 pub use project_selection::{

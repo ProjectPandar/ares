@@ -23,13 +23,6 @@ enum SinkState {
     Failed,
 }
 
-#[derive(Clone, Copy)]
-enum ParentDir {
-    Keep,
-    CreateOne,
-    CreateAll,
-}
-
 /// Streams finalized G-code chunks into a 64 KiB `BufWriter<File>`.
 ///
 /// The destination file is opened lazily on the first non-empty chunk, so
@@ -39,7 +32,7 @@ enum ParentDir {
 /// [`Self::commit`]; dropping without committing removes the staged file.
 pub(crate) struct AtomicFileSink {
     target: PathBuf,
-    parent_dir: ParentDir,
+    create_parent: bool,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
@@ -49,32 +42,22 @@ impl AtomicFileSink {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            parent_dir: ParentDir::Keep,
+            create_parent: false,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
         }
     }
 
-    pub(crate) fn new_with_parent(target: PathBuf) -> Self {
-        Self {
-            target,
-            parent_dir: ParentDir::CreateOne,
-            state: SinkState::Unopened,
-            error_slot: None,
-            last_error: None,
-        }
-    }
-
-    pub(crate) fn in_directory(
+    pub(crate) fn new_with_parent(
         target: PathBuf,
-        error_slot: Rc<RefCell<Option<io::Error>>>,
+        error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     ) -> Self {
         Self {
             target,
-            parent_dir: ParentDir::CreateAll,
+            create_parent: true,
             state: SinkState::Unopened,
-            error_slot: Some(error_slot),
+            error_slot,
             last_error: None,
         }
     }
@@ -121,11 +104,8 @@ impl AtomicFileSink {
         if parent.as_os_str().is_empty() {
             return Ok(());
         }
-        match self.parent_dir {
-            ParentDir::Keep => {}
-            ParentDir::CreateOne if !parent.exists() => fs::create_dir(parent)?,
-            ParentDir::CreateOne => {}
-            ParentDir::CreateAll => fs::create_dir_all(parent)?,
+        if self.create_parent && !parent.exists() {
+            fs::create_dir(parent)?;
         }
         Ok(())
     }
@@ -216,13 +196,20 @@ impl Drop for AtomicFileSink {
     }
 }
 
-/// Plate output sink for multi-plate runs where `--outputdir` is optional.
+/// Plate output sink for runs where `--outputdir` is optional.
 pub(crate) enum PlateSink {
     File(AtomicFileSink),
     Discard,
 }
 
 impl PlateSink {
+    pub(crate) fn take_error(&mut self) -> Option<io::Error> {
+        match self {
+            Self::File(sink) => sink.take_error(),
+            Self::Discard => None,
+        }
+    }
+
     pub(crate) fn commit(self) -> io::Result<()> {
         match self {
             Self::File(sink) => sink.commit(),

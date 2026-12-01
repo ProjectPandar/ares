@@ -1,29 +1,26 @@
 use std::collections::VecDeque;
 
 use super::super::{graph::ModelGraph, mesh_prepare, volume_metadata};
-use super::{ExpandedModelBudget, ObjectIdentity, enqueue_occurrence};
+use super::ObjectIdentity;
 use crate::{
     SliceError,
     project::{ProjectVolume, model_settings::PartSettings, transform::Transform3d},
 };
+
+const MAX_COMPONENT_REFERENCES: usize = 100_000;
 
 pub(super) fn collect_volumes(
     graph: &ModelGraph,
     root: &ObjectIdentity,
     parts: &[PartSettings],
     object_name: &str,
-    budget: &mut ExpandedModelBudget,
 ) -> Result<Vec<ProjectVolume>, SliceError> {
-    let mut pending = VecDeque::new();
-    enqueue_occurrence(
-        &mut pending,
-        budget,
-        (
-            graph.import_namespace(&root.0).to_owned(),
-            root.1,
-            Transform3d::IDENTITY,
-        ),
-    )?;
+    let mut pending = VecDeque::from([(
+        graph.import_namespace(&root.0).to_owned(),
+        root.1,
+        Transform3d::IDENTITY,
+    )]);
+    let mut component_references = 0_usize;
     let mut output = Vec::new();
     let mut unnamed_count = 0_usize;
 
@@ -36,7 +33,6 @@ pub(super) fn collect_volumes(
             if mesh.vertices.vertices.is_empty() || mesh.triangles.triangles.is_empty() {
                 continue;
             }
-            budget.claim_mesh(mesh.vertices.vertices.len(), mesh.triangles.triangles.len())?;
             let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
             selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
             let prepared = mesh_prepare::prepare(
@@ -64,6 +60,13 @@ pub(super) fn collect_volumes(
             volume.set_mesh_preparation(prepared.init_shift, accumulated, key);
             output.push(volume);
         } else if let Some(components) = &object.components {
+            // _generate_current_object_list (bbs_3mf.cpp:5171–5209) counts children before enqueueing.
+            component_references = component_references.saturating_add(components.components.len());
+            if component_references > MAX_COMPONENT_REFERENCES {
+                return Err(SliceError::InvalidInput(
+                    "invalid 3mf: cyclic or too many component references".to_owned(),
+                ));
+            }
             for component in &components.components {
                 // Main components use their literal p:path; ObjectImporter
                 // components use their own namespace (:3851-3872/5564-5584).
@@ -73,15 +76,11 @@ pub(super) fn collect_volumes(
                     .filter(|_| path.is_empty())
                     .unwrap_or(&path)
                     .to_owned();
-                enqueue_occurrence(
-                    &mut pending,
-                    budget,
-                    (
-                        child_path,
-                        component.object_id,
-                        accumulated.then(component.transform),
-                    ),
-                )?;
+                pending.push_back((
+                    child_path,
+                    component.object_id,
+                    accumulated.then(component.transform),
+                ));
             }
         }
     }

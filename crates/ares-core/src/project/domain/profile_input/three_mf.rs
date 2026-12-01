@@ -23,6 +23,20 @@ impl Project {
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
         upward_report: Option<&mut Vec<String>>,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let project = match loaded {
+            Some(project) => project.into_profile_project()?,
+            None => crate::project::load_project_for_profiles(input)?,
+        };
+        Self::with_3mf_profiles(project, profile, overrides, (plate, edits), upward_report)
+    }
+
+    pub(crate) fn with_3mf_profiles(
+        (mut project, preparation): (Self, crate::options::flush_matrix::PreparationContext),
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+        (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
+        upward_report: Option<&mut Vec<String>>,
+    ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let SelectedProfile {
             settings,
             profile_raw,
@@ -31,10 +45,6 @@ impl Project {
             full_fff_config,
             ..
         } = profile;
-        let (mut project, preparation) = match loaded {
-            Some(project) => project.into_profile_project()?,
-            None => crate::project::load_project_for_profiles(input)?,
-        };
         project.apply_plater_edits(edits);
         let preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();

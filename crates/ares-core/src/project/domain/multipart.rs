@@ -130,6 +130,7 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: Default::default(),
+                config_substitutions: Vec::new(),
                 slice_info: crate::project::slice_info::SliceInfo {
                     header: crate::project::slice_info::SliceInfoHeader { items: Vec::new() },
                 },
