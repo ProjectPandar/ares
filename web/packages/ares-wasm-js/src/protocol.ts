@@ -135,6 +135,18 @@ export type WorkerRequest =
   | { id: number; kind: "catalogGuideFilaments"; catalogId: number }
   | { id: number; kind: "guideModels"; input: Uint8Array }
   | { id: number; kind: "catalogFree"; catalogId: number }
+  | {
+      id: number;
+      kind: "importThreeMf";
+      sessionId: number;
+      input: Uint8Array;
+      filename: string;
+      strategy: number;
+      catalog: string;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "platerCurrentProfiles"; sessionId: number; overrides: string }
   | { id: number; kind: "platerCreate"; sessionId: number; input: Uint8Array; filename: string }
   | {
       id: number;

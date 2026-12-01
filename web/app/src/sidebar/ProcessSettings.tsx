@@ -2,15 +2,81 @@ import type { OptionMap } from "@ares-slicer/wasm";
 import { useEffect, useState } from "react";
 import { resetOverrides } from "../state/actions";
 import { presetCatalog } from "../state/presetCatalog";
-import { useApp } from "../state/store";
+import { presetValues } from "../state/presetSlice";
+import { presetSliceBlocker } from "../state/presets";
+import { type CompatibleState, type ModelFile, type PresetSelection, useApp } from "../state/store";
 import { decodeOptions } from "../state/typedSettings";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { SettingsPages } from "./SettingsPages";
 import { PROCESS_PAGES } from "./processLayout";
 
+type Fetched = {
+  file: ModelFile;
+  selection: PresetSelection;
+  vendors: readonly string[];
+  presetImports: readonly unknown[];
+} & ({ values: OptionMap } | { error: string });
+
+/**
+ * The process tab's values with presets selected: the config the preset slice composes,
+ * refetched when the selection, the model or the catalog changes.
+ */
+export function usePresetValues(selection: PresetSelection): { values: OptionMap | null; error?: string } {
+  const file = useApp((state) => state.file);
+  const scene = useApp((state) => state.scene);
+  const vendors = useApp((state) => state.vendors);
+  const presetImports = useApp((state) => state.presetImports);
+  // Tab::select_preset updates compatibility before reloading fields (Tab.cpp:7703–7744).
+  const filtering = useApp(({ compatible }): boolean => {
+    switch (compatible?.status) {
+      case "filtering":
+        return true;
+      case "done":
+      case "error":
+      case undefined:
+        // If filtering did not start or failed, the current selection can still be usable.
+        return false;
+    }
+  });
+  const [fetched, setFetched] = useState<Fetched | null>(null);
+  const blocked = filtering || !scene || presetSliceBlocker(selection, scene) !== null;
+  useEffect(() => {
+    if (!file || !scene || blocked) return;
+    let stale = false;
+    presetValues(file, scene, selection).then(
+      (values) => !stale && setFetched({ file, selection, vendors, presetImports, values }),
+      (error: Error) => !stale && setFetched({ file, selection, vendors, presetImports, error: error.message }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [file, scene, blocked, selection, vendors, presetImports]);
+  if (
+    blocked ||
+    fetched?.file !== file ||
+    fetched.selection !== selection ||
+    fetched.vendors !== vendors ||
+    fetched.presetImports !== presetImports
+  ) {
+    return { values: null };
+  }
+  return "values" in fetched ? { values: fetched.values } : { values: null, error: fetched.error };
+}
+
 /** Tab::reload_config reads the selected preset's edited copy, not the plate config. */
 export function SelectedProcessSettings({ name }: { name: string }) {
   const vendors = useApp((state) => state.vendors);
+  const compatibilitySettled = useApp(({ compatible }: { compatible: CompatibleState | null }) => {
+    switch (compatible?.status) {
+      case "filtering":
+        return false;
+      case "done":
+      case "error":
+      case undefined:
+        // An existing selection remains editable when filtering did not start or failed.
+        return true;
+    }
+  });
   const imports = useApp((state) => state.presetImports);
   const defs = useApp((state) => state.configDefs);
   const [fetched, setFetched] = useState<{
@@ -21,7 +87,7 @@ export function SelectedProcessSettings({ name }: { name: string }) {
     error?: string;
   }>();
   useEffect(() => {
-    if (!defs) return;
+    if (!defs || !compatibilitySettled) return;
     let stale = false;
     void (async () => {
       try {
@@ -35,8 +101,11 @@ export function SelectedProcessSettings({ name }: { name: string }) {
     return () => {
       stale = true;
     };
-  }, [defs, name, vendors, imports]);
-  const current = fetched?.name === name && fetched.vendors === vendors && fetched.imports === imports ? fetched : null;
+  }, [compatibilitySettled, defs, name, vendors, imports]);
+  const current =
+    compatibilitySettled && fetched?.name === name && fetched.vendors === vendors && fetched.imports === imports
+      ? fetched
+      : null;
   return (
     <ProcessSettings
       values={current?.values ?? null}

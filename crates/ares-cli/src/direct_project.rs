@@ -9,6 +9,7 @@ use ares_core::{
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
+    gcode_file_sink::{AtomicFileSink, PlateSink},
     preset_sources::{as_load_settings_files, read_preset_list},
     slice_plates::{self, PlateOptions},
 };
@@ -59,11 +60,10 @@ pub(super) async fn run(
         args.load_filaments.as_deref(),
     );
     let input = &args.inputs[0];
-    let directory = args
-        .outputdir
-        .as_deref()
-        .expect("--outputdir is required without a subcommand");
-    let output = directory.join(format!("plate_{}.gcode", plate.max(1)));
+    let directory = args.outputdir.as_deref();
+    let output = directory
+        .unwrap_or_else(|| Path::new(""))
+        .join(format!("plate_{}.gcode", plate.max(1)));
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -79,7 +79,7 @@ pub(super) async fn run(
         return slice_plates::run(
             PlateOptions {
                 input,
-                directory: Some(directory),
+                directory,
                 actions: &args.project_actions,
                 datadir,
                 load_settings: args.load_settings.as_deref(),
@@ -91,6 +91,7 @@ pub(super) async fn run(
                 uptodate_filaments: None,
                 orient: false,
                 allow_newer_file: args.allow_newer_file,
+                diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
             },
@@ -161,10 +162,7 @@ pub(super) async fn run(
     )?;
     enum DirectOutcome {
         Buffered(ProcessedGCode),
-        Streamed(
-            ares_core::StreamedGCode,
-            crate::gcode_file_sink::AtomicFileSink,
-        ),
+        Streamed(ares_core::StreamedGCode, PlateSink),
     }
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
@@ -185,7 +183,9 @@ pub(super) async fn run(
             machine,
             catalog,
         } => {
-            let mut sink = crate::gcode_file_sink::AtomicFileSink::new_with_parent(output.clone());
+            let mut sink = directory.map_or(PlateSink::Discard, |_| {
+                PlateSink::File(AtomicFileSink::new_with_parent(output.clone(), None))
+            });
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
                     plate: Some(plate),
@@ -212,6 +212,11 @@ pub(super) async fn run(
         }
     };
     let outcome = outcome.map_err(|error| {
+        if matches!(&error, SliceError::CustomGCode { .. }) {
+            args.diagnostics.error(format_args!(
+                "found slicing or export error for partplate {plate}"
+            ));
+        }
         if let Some(failure) = crate::failure::slicing::path_conflict(
             &error,
             &mut args.diagnostics,
@@ -254,14 +259,16 @@ pub(super) async fn run(
     .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
     match outcome {
         DirectOutcome::Buffered(processed) => {
-            if !directory.exists() {
-                std::fs::create_dir(directory)?;
+            if let Some(directory) = directory {
+                if !directory.exists() {
+                    fs::create_dir(directory)?;
+                }
+                crate::statistics::write(&output, processed, args.export_statistics, plate)?;
             }
-            crate::statistics::write(&output, processed, args.export_statistics, plate)?;
         }
         DirectOutcome::Streamed(streamed, sink) => {
             sink.commit()?;
-            if args.export_statistics {
+            if directory.is_some() && args.export_statistics {
                 crate::statistics::write_sidecar(&output, &streamed.result, plate)?;
             }
         }

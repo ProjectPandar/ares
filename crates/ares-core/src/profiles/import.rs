@@ -14,6 +14,9 @@ use zip::ZipArchive;
 use crate::SliceError;
 use crate::project::raw_settings::RawConfigValue;
 
+mod current;
+pub(crate) use current::project_profile_bundle;
+
 const BUNDLE_STRUCTURE_JSON: &str = "bundle_structure.json";
 
 /// Import result serialized by the WASM adapter into the transport envelope

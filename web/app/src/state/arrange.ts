@@ -31,7 +31,7 @@ function storedFloat(value: string | undefined, fallback: number) {
 }
 
 /** The settings of a newly loaded plater: its defaults with the stored values over them. */
-export async function loadArrangeSettings(plater: PlaterSession) {
+export async function readArrangeSettings(plater: PlaterSession) {
   const model = await plater.arrangeSettings();
   const stored = storedConfig.arrange ?? {};
   const keys = configKeys(model);
@@ -43,7 +43,12 @@ export async function loadArrangeSettings(plater: PlaterSession) {
     allowMultiMaterialsOnSamePlate: storedBool(stored[keys.multiMaterial], defaults.allowMultiMaterialsOnSamePlate),
     avoidExtrusionCaliRegion: storedBool(stored[keys.calibrationRegion], defaults.avoidExtrusionCaliRegion),
   };
-  if (useApp.getState().plater === plater) useApp.setState({ arrange: { model, settings } });
+  return { model, settings };
+}
+
+export async function loadArrangeSettings(plater: PlaterSession) {
+  const settings = await readArrangeSettings(plater);
+  if (useApp.getState().plater === plater) useApp.setState({ arrange: settings });
 }
 
 /** Opening the popup applies its rules to the settings in use, as rendering it does. */

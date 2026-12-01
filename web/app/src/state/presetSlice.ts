@@ -1,5 +1,6 @@
 import type {
   ConfigOverrides,
+  OptionMap,
   OptionValue,
   ParsedPresetBundle,
   ProfileSliceOptions,
@@ -10,6 +11,7 @@ import type {
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
 import { slicer } from "./slicer";
+import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
 /** Installed vendors and imported presets of the engine catalog. */
@@ -89,6 +91,21 @@ export async function sliceWithPresets(
   return plater
     ? plater.sliceWithProfiles(catalog, profiles, request, onStatus)
     : catalog.sliceWithProfiles(file.bytes, file.name, profiles, request);
+}
+
+/**
+ * Values of the selected presets as the preset slice composes them (`PresetBundle::full_config`),
+ * typed where decoded, for the process tab to show and edit.
+ */
+export async function presetValues(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<OptionMap> {
+  const { selection: profiles, options } = await profileRequest(scene, selection);
+  const catalog = await presetCatalog();
+  const { plater } = useApp.getState();
+  const settings =
+    file.kind === "stl-batch" || (plater && scene.format === "3mf")
+      ? await plater!.profileSettings(catalog, profiles, options)
+      : await catalog.profileSettings(file.bytes, file.name, profiles, options);
+  return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
 }
 
 /**

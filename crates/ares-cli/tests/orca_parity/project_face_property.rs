@@ -14,6 +14,9 @@ use crate::{
     },
 };
 
+#[path = "project_face_property/attributes.rs"]
+mod attributes;
+
 const CONTROL: &[u8] = include_bytes!(
     "../../../../tests/parity/machine-acceleration-cache-rounding/stock-control.3mf"
 );
@@ -31,27 +34,6 @@ fn neutral_face_property_fixed_transform_complete_parity() {
 fn exterior_face_property_fixed_transform_complete_parity() {
     // EnumFaceTypes::eExteriorAppearance, deps_src/admesh/stl.h:51-56.
     check("exterior", "1");
-}
-
-#[test]
-fn face_property_namespace_and_element_rejections_are_retained() {
-    for (element, attribute) in [
-        ("triangle", "xml:face_property=\"\""),
-        ("vertex", "face_property=\"\""),
-    ] {
-        let project = with_attribute(element, attribute);
-        let load = ares_core::load_project(&project).unwrap_err().to_string();
-        assert_eq!(
-            load,
-            "invalid project model XML: attribute namespace does not match its 3MF meaning"
-        );
-        // Identity scans the main model, not the referenced geometry resource.
-        assert!(
-            ares_core::UpwardMachineSource::from_project(&project)
-                .unwrap()
-                .is_some()
-        );
-    }
 }
 
 fn check(label: &str, value: &str) {

@@ -25,6 +25,22 @@ async fn caller_rgba_png_matches_native_export_through_public_project_slice() {
 }
 
 #[tokio::test]
+async fn caller_solid_rgba_png_block_matches_native() {
+    support::check(
+        "solid-128-png",
+        "128x128/PNG",
+        vec![samples::Frame {
+            size: [128.0, 128.0],
+            width: 128,
+            height: 128,
+            pixels: [55, 147, 64, 255].repeat(128 * 128),
+        }],
+        Expected::Blocks,
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn caller_rgba_jpg_matches_native_export_through_public_project_slice() {
     support::codec("JPG").await;
 }

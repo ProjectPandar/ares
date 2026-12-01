@@ -23,6 +23,8 @@ mod plate_selection;
 mod print_statistics;
 #[path = "cache/processor.rs"]
 mod processor;
+#[path = "cache/three_mf_import.rs"]
+mod three_mf_import;
 
 impl OrcaRunner {
     fn producer(&self) -> Result<&cache_identity::Producer, StageError> {

@@ -25,14 +25,21 @@ where
 
 macro_rules! declare_region_option_overrides {
     ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
-        #[derive(Clone, Debug, Default, PartialEq)]
-        pub(crate) struct RegionOptionOverrides {
-            $(pub(crate) $field: Option<$ty>),*,
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+        pub struct RegionOptionOverrides {
+            $(#[serde(rename = $key, skip_serializing_if = "Option::is_none")]
+            pub(crate) $field: Option<$ty>),*,
+            #[serde(rename = "top_surface_fill_order", skip_serializing_if = "Option::is_none")]
             pub(crate) top_surface_fill_order: Option<ProcessSurfaceFillOrder>,
+            #[serde(rename = "bottom_surface_fill_order", skip_serializing_if = "Option::is_none")]
             pub(crate) bottom_surface_fill_order: Option<ProcessSurfaceFillOrder>,
+            #[serde(rename = "adaptive_infill_mode", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_mode: Option<ProcessAdaptiveInfillMode>,
+            #[serde(rename = "adaptive_infill_interior_density", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_interior_density: Option<Percent>,
+            #[serde(rename = "adaptive_infill_gradient", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_gradient: Option<ProcessAdaptiveInfillGradient>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             pub(crate) extruder: Option<OrcaInt>,
         }
 

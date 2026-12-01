@@ -79,6 +79,13 @@ fn load_with_profile_preparation(
         super::ProjectInput::OptionStl { .. } => {
             unreachable!("not a selected-profile input")
         }
+        super::ProjectInput::ImportedThreeMf(model, _) => Project::with_3mf_profiles(
+            model.prepare_import_slice(&crate::ConfigOverrides::default())?,
+            selected,
+            project.overrides,
+            (project.plate, project.edits),
+            upward_report,
+        ),
         super::ProjectInput::Model(model) => model
             .with_stl_profiles(selected, project.overrides)
             .map(|(mut loaded, preparation)| {
@@ -215,7 +222,7 @@ pub(crate) fn load_profile_slice(
     ) || matches!(
         project.input,
         super::ProjectInput::Assembly(assembly) if assembly.archive().is_some()
-    );
+    ) || matches!(project.input, super::ProjectInput::ImportedThreeMf(..));
     if let Some(names) = profile.load_names
         && !loaded_from_3mf
     {
@@ -254,7 +261,7 @@ pub(crate) fn center_profile_project(project: &mut Project) {
     project.drop_instances_to_ground();
 }
 
-pub(super) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
+pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
     let Some(first) = printable_area.0.first() else {
         return [0.0, 0.0];
     };

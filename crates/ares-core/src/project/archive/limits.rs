@@ -1,16 +1,12 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ArchiveLimits {
     pub max_entries: usize,
-    pub max_entry_size: u64,
-    pub max_total_size: u64,
-    pub max_expansion_ratio: u64,
+    pub max_directory_size: usize,
 }
 
 impl ArchiveLimits {
     pub(crate) const PROJECT: Self = Self {
-        max_entries: 4_096,
-        max_entry_size: 256 * 1024 * 1024,
-        max_total_size: 1024 * 1024 * 1024,
-        max_expansion_ratio: 1_000,
+        max_entries: u32::MAX as usize,
+        max_directory_size: u32::MAX as usize,
     };
 }

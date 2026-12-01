@@ -1,13 +1,14 @@
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
-import type { FilamentSlotEdit } from "./types.js";
 import type {
-  FilamentTarget,
   ArrangeSettings,
   ArrangeSettingsModel,
-  PlaterLayout,
+  FilamentSlotEdit,
+  FilamentTarget,
   OptionMap,
+  ParsedPresetBundle,
+  PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -37,6 +38,15 @@ export class PlaterSession {
   constructor(call: Call, sessionId: number) {
     this.#call = call;
     this.#sessionId = sessionId;
+  }
+
+  /** Current edited machine/process/filament presets, including those adopted from an imported project. */
+  async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
+    return (await this.#call({
+      kind: "platerCurrentProfiles",
+      sessionId: this.#sessionId,
+      overrides: JSON.stringify(overrides),
+    })) as ParsedPresetBundle;
   }
 
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */

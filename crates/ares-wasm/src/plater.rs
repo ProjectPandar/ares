@@ -14,12 +14,14 @@ use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
 mod filament;
+mod import;
 mod layout;
 mod save;
 mod snapshot;
 mod step;
 mod stl_files;
 mod transform;
+pub use import::import_three_mf;
 
 pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};
 pub use stl_files::{

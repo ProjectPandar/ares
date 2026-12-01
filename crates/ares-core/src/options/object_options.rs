@@ -45,9 +45,10 @@ macro_rules! declare_object_options {
             $(pub $field: $ty),*
         }
 
-        #[derive(Clone, Debug, Default, PartialEq)]
-        pub(crate) struct ObjectOptionOverrides {
-            $(pub(crate) $field: Option<$ty>),*
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+        pub struct ObjectOptionOverrides {
+            $(#[serde(rename = $key, skip_serializing_if = "Option::is_none")]
+            pub $field: Option<$ty>),*
         }
 
         impl ObjectOptions {

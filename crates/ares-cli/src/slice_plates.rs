@@ -8,6 +8,7 @@ use ares_core::{
 use crate::{
     SliceArgs,
     args::ProjectActionArgs,
+    diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     native_refresh::{self, RefreshInputs},
     preset_sources::{as_load_settings_files, read_preset_list},
@@ -27,6 +28,7 @@ pub(super) struct PlateOptions<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub orient: bool,
     pub allow_newer_file: bool,
+    pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
 }
@@ -47,6 +49,7 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             uptodate_filaments: args.uptodate_filaments.as_deref(),
             orient: args.orient == Some(1),
             allow_newer_file: args.allow_newer_file,
+            diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
         }
@@ -199,9 +202,9 @@ pub(super) fn run(
     let make_sink = |plate, _report: &ares_core::SlicedPlate| {
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
-                crate::gcode_file_sink::AtomicFileSink::in_directory(
+                crate::gcode_file_sink::AtomicFileSink::new_with_parent(
                     directory.join(format!("plate_{plate}.gcode")),
-                    Rc::clone(&sink_error),
+                    Some(Rc::clone(&sink_error)),
                 ),
             ),
             None => crate::gcode_file_sink::PlateSink::Discard,
@@ -253,12 +256,22 @@ pub(super) fn run(
                     #[cfg(target_os = "linux")]
                     &result_path,
                 ),
-                CliPlateFailureKind::Slice(reason) => slice_error_to_failure(
-                    *reason,
-                    &result_path,
-                    #[cfg(target_os = "linux")]
-                    error.plate,
-                ),
+                CliPlateFailureKind::Slice(reason) => {
+                    let plate = error.plate;
+                    if matches!(reason.as_ref(), SliceError::CustomGCode { .. })
+                        && let Some(diagnostics) = args.diagnostics
+                    {
+                        diagnostics.error(format_args!(
+                            "found slicing or export error for partplate {plate}"
+                        ));
+                    }
+                    slice_error_to_failure(
+                        *reason,
+                        &result_path,
+                        #[cfg(target_os = "linux")]
+                        plate,
+                    )
+                }
             })
             .with_upward_report(upward_report)
             .with_downward_report(downward_report);

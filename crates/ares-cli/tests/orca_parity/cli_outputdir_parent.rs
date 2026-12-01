@@ -105,6 +105,82 @@ fn selected_project_writes_into_existing_output_directory() {
 }
 
 #[test]
+fn selected_all_plates_creates_absent_single_output_directory() {
+    let Some(native) = crate::native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let native_root = tempfile::tempdir().expect("native tempdir");
+    let ares_root = tempfile::tempdir().expect("ares tempdir");
+    let native = run_engine(
+        native.as_path(),
+        RunSpec {
+            outputdir: "missing",
+            selection: "0",
+            input: Some("input.3mf"),
+        },
+        native_root.path(),
+    );
+    let ares = run_engine(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        RunSpec {
+            outputdir: "missing",
+            selection: "0",
+            input: Some("input.3mf"),
+        },
+        ares_root.path(),
+    );
+
+    assert!(native.status.success(), "Native failed: {native:?}");
+    assert!(ares.status.success(), "Ares failed: {ares:?}");
+    assert!(native_root.path().join("missing/plate_1.gcode").is_file());
+    assert!(ares_root.path().join("missing/plate_1.gcode").is_file());
+    assert!(!native_root.path().join("missing/inner").exists());
+    assert!(!ares_root.path().join("missing/inner").exists());
+}
+
+#[test]
+fn selected_all_plates_rejects_missing_output_grandparent() {
+    let Some(native) = crate::native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let native_root = tempfile::tempdir().expect("native tempdir");
+    let ares_root = tempfile::tempdir().expect("ares tempdir");
+    let native = run_engine(
+        native.as_path(),
+        RunSpec {
+            outputdir: "missing/inner",
+            selection: "0",
+            input: Some("input.3mf"),
+        },
+        native_root.path(),
+    );
+    let ares = run_engine(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        RunSpec {
+            outputdir: "missing/inner",
+            selection: "0",
+            input: Some("input.3mf"),
+        },
+        ares_root.path(),
+    );
+
+    assert!(
+        !native.status.success(),
+        "Native unexpectedly succeeded: {native:?}"
+    );
+    assert!(
+        !ares.status.success(),
+        "Ares unexpectedly succeeded: {ares:?}"
+    );
+    assert_eq!(native.status.code(), ares.status.code());
+    for root in [native_root.path(), ares_root.path()] {
+        assert!(!root.join("missing").exists());
+        assert!(!root.join("missing/inner").exists());
+        assert!(!root.join("missing/inner/plate_1.gcode").exists());
+    }
+}
+
+#[test]
 fn selected_project_rejects_missing_output_grandparent() {
     let Some(native) = crate::native_environment::binary("ARES_ORCA_BIN") else {
         return;

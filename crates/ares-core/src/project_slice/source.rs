@@ -103,6 +103,7 @@ pub(crate) enum ProjectInput<'a> {
     Bytes(&'a [u8]),
     SavedCliBytes(&'a [u8]),
     Model(&'a crate::Project),
+    ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),
     Assembly(&'a crate::Assembly<'a>),
     ImportedStl(&'a crate::ImportedStl),
 
@@ -187,7 +188,25 @@ impl ProjectInput<'_> {
             },
             Self::OptionStl { input, options } => super::option_stl::load_input(input, options),
             Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
-
+            Self::ImportedThreeMf(model, decision) => {
+                if let Some(refresh) = refresh
+                    && decision == crate::ThreeMfImportDecision::Project
+                {
+                    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+                        &model.documents().project_settings_raw,
+                        overrides,
+                    )?;
+                    refresh.apply_to_project(
+                        model.copy_for_slice(),
+                        preparation,
+                        overrides,
+                        validate_post_process,
+                    )
+                } else {
+                    // Geometry imports already carry the selected presets (Plater.cpp:9451–9622).
+                    model.prepare_import_slice(overrides)
+                }
+            }
             Self::Model(model) => {
                 if refresh.is_some() {
                     return Err(crate::SliceError::InvalidInput(
@@ -195,10 +214,10 @@ impl ProjectInput<'_> {
                     ));
                 }
                 let preparation = crate::options::flush_matrix::PreparationContext::capture(
-                    &crate::project::raw_settings::ProjectSettingsRaw::default(),
+                    &model.documents().project_settings_raw,
                     overrides,
                 )?;
-                let mut project = model.copy_stl_model();
+                let mut project = model.copy_for_slice();
                 if !overrides.is_empty() {
                     project.apply_project_preset_refresh(
                         model.documents().project_settings_raw.clone(),

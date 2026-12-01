@@ -4,14 +4,14 @@ use crate::SliceError;
 
 use super::super::{
     PackagePath, ProjectArchive,
-    content_types::{ContentTypes, MODEL_CONTENT_TYPE, RELATIONSHIPS_CONTENT_TYPE},
     model_xml::{ModelDocument, ModelObject},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-    xml::{XmlRole, deserialize_xml},
+    xml::{XmlRole, deserialize_root_model, deserialize_xml},
 };
 
 pub(super) struct ModelGraph {
     pub models: Vec<LoadedModel>,
+    pub root_backup_ids: BTreeMap<u32, i32>,
     identities: BTreeMap<(PackagePath, u32), (usize, usize)>,
     import_paths: BTreeMap<String, PackagePath>,
 }
@@ -95,7 +95,6 @@ impl ModelGraph {
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    content_types: &ContentTypes,
     archive_paths: &BTreeSet<PackagePath>,
     root: PackagePath,
     mut prefetched_root: Option<(PackagePath, Vec<u8>)>,
@@ -104,12 +103,12 @@ pub(super) fn load(
     let mut queue = VecDeque::from([root.clone()]);
     let mut loaded_paths = BTreeSet::new();
     let mut models = Vec::new();
+    let mut root_backup_ids = BTreeMap::new();
 
     while let Some(path) = queue.pop_front() {
         if !loaded_paths.insert(path.clone()) {
             continue;
         }
-        require_model_content_type(content_types, &path)?;
         let bytes = match prefetched_root
             .as_mut()
             .filter(|(cached, _)| *cached == path)
@@ -118,7 +117,7 @@ pub(super) fn load(
             None => archive.read(&path)?,
         };
         let document = if path == root {
-            deserialize_xml::<ModelDocument>(&bytes, XmlRole::Model)?
+            deserialize_root_model(&bytes, &mut root_backup_ids)?
         } else {
             deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
                 .into_resource_document()
@@ -127,7 +126,6 @@ pub(super) fn load(
 
         let relationship_part = relationship_part(&path)?;
         let relationships = if archive_paths.contains(&relationship_part) {
-            require_relationship_content_type(content_types, &relationship_part)?;
             let bytes = archive.read(&relationship_part)?;
             deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships)?
         } else {
@@ -143,7 +141,6 @@ pub(super) fn load(
             .filter(|entry| entry.relationship_type == MODEL_RELATIONSHIP_TYPE)
         {
             let target = path.resolve(&relationship.target)?;
-            require_model_content_type(content_types, &target)?;
             import_paths.insert(relationship.target.clone(), target.clone());
             authorized_targets.insert(target.clone());
             queue.push_back(target);
@@ -157,7 +154,7 @@ pub(super) fn load(
         });
     }
 
-    validate_archive_ownership(archive_paths, content_types)?;
+    validate_archive_ownership(archive_paths)?;
     let mut identities = BTreeMap::new();
     for (model_index, model) in models.iter().enumerate() {
         for (object_index, object) in model.document.resources.objects.iter().enumerate() {
@@ -175,6 +172,7 @@ pub(super) fn load(
     }
     let graph = ModelGraph {
         models,
+        root_backup_ids,
         identities,
         import_paths,
     };
@@ -235,10 +233,7 @@ fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {
     PackagePath::entry(value.as_bytes())
 }
 
-fn validate_archive_ownership(
-    archive_paths: &BTreeSet<PackagePath>,
-    content_types: &ContentTypes,
-) -> Result<(), SliceError> {
+fn validate_archive_ownership(archive_paths: &BTreeSet<PackagePath>) -> Result<(), SliceError> {
     for path in archive_paths {
         if !path.as_str().ends_with(".model.rels") {
             continue;
@@ -250,8 +245,6 @@ fn validate_archive_ownership(
                 path.as_str()
             )));
         }
-        require_model_content_type(content_types, &owner)?;
-        require_relationship_content_type(content_types, path)?;
     }
     Ok(())
 }
@@ -284,30 +277,4 @@ fn relationship_owner(path: &PackagePath) -> Result<PackagePath, SliceError> {
             )
             .as_bytes(),
     )
-}
-
-fn require_model_content_type(
-    content_types: &ContentTypes,
-    path: &PackagePath,
-) -> Result<(), SliceError> {
-    if content_types.content_type(path) != Some(MODEL_CONTENT_TYPE) {
-        return Err(SliceError::InvalidInput(format!(
-            "project model part {:?} has the wrong content type",
-            path.as_str()
-        )));
-    }
-    Ok(())
-}
-
-fn require_relationship_content_type(
-    content_types: &ContentTypes,
-    path: &PackagePath,
-) -> Result<(), SliceError> {
-    if content_types.content_type(path) != Some(RELATIONSHIPS_CONTENT_TYPE) {
-        return Err(SliceError::InvalidInput(format!(
-            "project relationship part {:?} has the wrong content type",
-            path.as_str()
-        )));
-    }
-    Ok(())
 }
