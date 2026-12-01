@@ -38,6 +38,8 @@ const KEYS: [&str; 3] = [
     "filament_density",
 ];
 
+#[path = "cli_uptodate_refresh/direct.rs"]
+mod direct;
 #[path = "cli_uptodate_refresh/selected_plate.rs"]
 mod selected_plate;
 

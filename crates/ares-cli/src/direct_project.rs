@@ -10,6 +10,7 @@ use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
+    native_refresh,
     preset_sources::{as_load_settings_files, read_preset_list},
     slice_plates::{self, PlateOptions},
 };
@@ -86,9 +87,11 @@ pub(super) async fn run(
                 load_filaments: args.load_filaments.as_deref(),
                 project_preset_catalog: None,
                 resources_dir: None,
-                uptodate: false,
-                uptodate_settings: None,
-                uptodate_filaments: None,
+                uptodate: args.uptodate
+                    && args.load_settings.is_none()
+                    && args.load_filaments.is_none(),
+                uptodate_settings: args.uptodate_settings.as_deref(),
+                uptodate_filaments: args.uptodate_filaments.as_deref(),
                 orient: false,
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
@@ -128,25 +131,53 @@ pub(super) async fn run(
             source: Option<UpwardMachineSource>,
             machine: Option<Vec<u8>>,
             catalog: Option<Box<ares_core::PresetCatalogHandle>>,
+            refresh: Option<Box<ares_core::NativeRefreshPresets>>,
         },
     }
     let presets = match files {
         (None, None) => {
-            let resources = crate::installed_resources::resolve(None)?;
             let source = project
                 .take_upward_source()
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
-            let machine =
-                crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
-            let catalog = crate::project_presets::retained_printer_catalog(
-                &resources,
-                source.as_ref(),
-                false,
-            )?;
-            ProjectPresets::Saved {
-                source,
-                machine,
-                catalog: catalog.map(Box::new),
+            let refresh = if args.uptodate {
+                source
+                    .as_ref()
+                    .map(|source| {
+                        native_refresh::load_for_project(
+                            None,
+                            args.uptodate_settings.as_deref(),
+                            args.uptodate_filaments.as_deref(),
+                            source,
+                            #[cfg(target_os = "linux")]
+                            &output,
+                        )
+                    })
+                    .transpose()?
+            } else {
+                None
+            };
+            if let Some(refresh) = refresh {
+                ProjectPresets::Saved {
+                    source,
+                    machine: None,
+                    catalog: None,
+                    refresh: Some(Box::new(refresh)),
+                }
+            } else {
+                let resources = crate::installed_resources::resolve(None)?;
+                let machine =
+                    crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
+                let catalog = crate::project_presets::retained_printer_catalog(
+                    &resources,
+                    source.as_ref(),
+                    false,
+                )?;
+                ProjectPresets::Saved {
+                    source,
+                    machine,
+                    catalog: catalog.map(Box::new),
+                    refresh: None,
+                }
             }
         }
         (settings, filaments) => ProjectPresets::Replace(settings, filaments),
@@ -185,6 +216,7 @@ pub(super) async fn run(
             source,
             machine,
             catalog,
+            refresh,
         } => {
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::new_with_parent(output.clone(), None))
@@ -197,12 +229,18 @@ pub(super) async fn run(
                     orient: false,
                     upward: CliUpwardMachine {
                         source,
-                        input: UpwardMachineInput::FetchOriginal(machine.as_deref()),
+                        input: match refresh.as_deref() {
+                            Some(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
+                            None => UpwardMachineInput::FetchOriginal(machine.as_deref()),
+                        },
                         report: &mut upward_machines,
                     },
                     sliced_plate: &mut sliced_plate,
                 },
-                (GenerationMetadata::default(), (catalog.as_deref(), None)),
+                (
+                    GenerationMetadata::default(),
+                    (catalog.as_deref(), refresh.as_deref()),
+                ),
                 context,
                 &mut sink,
             );
