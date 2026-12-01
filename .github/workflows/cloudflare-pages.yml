@@ -117,16 +117,15 @@ jobs:
           ORCA_SLICER_DIR="$PWD/OrcaSlicer" \
           ARES_PROFILE_TEST_ARTIFACTS="$RUNNER_TEMP/profile-tests" \
             bun run --cwd web test:unit
-      - name: Cache Playwright Chromium
-        id: pw-cache
+      - name: Restore pinned Playwright browsers from CI toolchain image
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && github.event_name != 'push'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
-      - name: Install Playwright Chromium on cache miss
-        if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && github.event_name != 'push' && steps.pw-cache.outputs.cache-hit != 'true'
-        run: bunx --cwd web playwright install chromium
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/ci/toolchain-image.sh verify-pins
+          image="$(bash scripts/ci/toolchain-image.sh ref browsers)"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          bash scripts/ci/restore-playwright.sh "$image" "$HOME/.cache/ms-playwright"
       - name: Run Pages Playwright suite
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && github.event_name != 'push'
         run: bun run --cwd web test:pages
