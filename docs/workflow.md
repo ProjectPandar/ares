@@ -143,7 +143,7 @@ recreate them after every restart or context reset.
    predecessor), on the worker's own branch.
    - Link `OrcaSlicer` in the worktree root to the pinned upstream checkout; local probes read it there.
    - Give each worktree its own `CARGO_TARGET_DIR`, so concurrent builds do not lock or overwrite each other.
-   - Ensure local `hk` git hooks (`hk.pkl`) are active (`hk install` in the repository).
+   - Ensure local `hk` git hooks (`hk.pkl`) are active (`hk install` in the repository); web hooks and CI use the pinned Bun canary from `.github/actions/setup-bun`, and a Bun without native lint fails the lint steps.
 2. Commit in TDD order:
    1. the spec in `docs/architecture/`;
    2. a failing test (RED);
@@ -159,7 +159,7 @@ recreate them after every restart or context reset.
    - `cargo fmt --check`;
    - `cargo clippy --workspace --all-targets -- -D warnings`;
    - `cargo check --target wasm32-unknown-unknown -p ares-core -p ares-wasm`;
-   - web static checks (`bun run --cwd web fmt:check`, `lint`, `typecheck`, `test:unit`) and
+   - web static checks (`bun run --cwd web fmt:check`, `bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages`, `typecheck`, `test:unit`) and
      focused Playwright specs when web or WASM code is touched.
 4. Push the branch to `origin` (local `hk` `pre-push` hook runs in `< 9s`). Send one RR line
    through `notify.sh` with branch, tip, base, commits, verification results, and RR file path,

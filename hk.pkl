@@ -33,7 +33,7 @@ local pre_push_steps = new Mapping<String, Step> {
     check = "bun run --cwd web fmt:check"
   }
   ["web-lint-all"] {
-    check = "bun run --cwd web lint"
+    check = "bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages"
   }
   ["web-shards-proof"] {
     check = "bun scripts/ci/balance-web-shards.mjs verify --web-dir web --project desktop --total 4"

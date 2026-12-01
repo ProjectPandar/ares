@@ -70,7 +70,7 @@ lint/构建脚本，见 §6 待确认）。
 替换为 web/ 工作区：
 ```
 npm ci --prefix web           （setup-node cache: web/package-lock.json）
-npm run lint                  （oxlint packages app e2e）
+bun lint --no-script --max-warnings=0 packages app e2e pages
 npm run typecheck             （tsc）
 npm run test:e2e              （cargo nextest ares-wasm 三 test +
                                build:wasm/build + playwright test）

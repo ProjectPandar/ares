@@ -319,7 +319,7 @@ Each spec writes screenshots plus a JSON record under `target/web-e2e/<spec>/`.
    - Reload restores the map mode and volume types.
    - Screenshots.
 
-Also run: `npm run lint`, `npm run typecheck`. When Rust is touched, also run
+Also run: `bun lint --no-script --max-warnings=0 packages app e2e pages`, `npm run typecheck`. When Rust is touched, also run
 `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
 and `cargo nextest run -p ares-wasm`.
 

@@ -10,7 +10,6 @@
     "build:wasm": "bun run --filter @ares-slicer/wasm build:wasm",
     "build": "bun run --filter @ares-slicer/wasm build && bun run --filter @ares-slicer/profiles build && bun run --filter ares-app build",
     "dev": "bun run --filter @ares-slicer/wasm build && bun run --filter @ares-slicer/profiles build && bun run --filter ares-app dev",
-    "lint": "bun lint --no-script --max-warnings=0 packages app e2e pages",
     "fmt": "bun fmt --no-script packages app e2e pages",
     "fmt:check": "bun fmt --no-script --check packages app e2e pages",
     "typecheck": "bun check --no-script -p packages/ares-wasm-js/tsconfig.json && bun check --no-script -p app/tsconfig.json && bun check --no-script -p tsconfig.json",

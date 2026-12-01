@@ -21,7 +21,7 @@ selection, strict latency budgets, and versioned GHCR container images.
 4. **Enforced budgets** (`scripts/ci/run-fast-checks.sh` fails any check exceeding its budget):
    - PR wait: `< 5s` (`cancel-in-progress: true` on `pull_request`)
    - `bun fmt --check`: `<= 1,000ms` (measured `~31ms`)
-   - `bun lint --max-warnings=0`: `<= 1,000ms` (measured `~172ms`)
+   - `bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages`: `<= 1,000ms` (measured `~172ms`)
    - `bun check` (TypeScript 7): `<= 5,000ms` (measured `~1,540ms` incl. `.d.ts` + profile build)
    - `bun test --randomize`: `<= 5,000ms` (measured `~600ms`)
    - Local `hk` hooks (`hk.pkl`): `< 9s`
@@ -51,7 +51,7 @@ hk validate
 hk run pre-push
 ```
 
-- `pre-commit`: runs `rustfmt --check`, `bun fmt --check`, `bun lint`, and `bash -n` on staged files (`< 1s`).
+- `pre-commit`: runs `rustfmt --check`, `bun fmt --check`, staged-file `bun --cwd web lint --no-script --max-warnings=0`, and `bash -n` (`< 1s`).
 - `pre-push`: runs `cargo fmt --check`, `web fmt:check`, `web lint`, `balance-web-shards.mjs verify`, and `scripts/ci` checks (`< 9s`).
 
 ## One-Time GitHub Repository Setup

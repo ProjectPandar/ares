@@ -139,4 +139,4 @@ input or expected value.
 3. **Same specs with the whole browser tree on a single CPU.** Head must pass.
    Base gets one run per spec, reported as observed with no repeats; a base
    pass is reported as "not reproduced".
-4. **Checks.** `npm run lint`, `npm run typecheck` and the web build.
+4. **Checks.** `bun lint --no-script --max-warnings=0 packages app e2e pages`, `npm run typecheck` and the web build.
