@@ -6,7 +6,7 @@ use super::{
     direct_stl_slice::square_stl, export_3mf::archive_members,
     export_3mf_sliced::compare_sliced_archives,
 };
-use crate::OrcaRunner;
+use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
 
 const ARCHIVE: &str = "out.3mf";
 const MACHINE: &str = r#"{"name":"Synthetic machine","type":"machine","from":"system","instantiation":"true","before_layer_change_gcode":"G92 E0"}"#;
@@ -74,6 +74,127 @@ fn cli_top_level_stl_exports_selected_sliced_plate() {
 #[test]
 fn cli_top_level_stl_slices_and_exports_the_converted_model() {
     compare_sliced(&["--convert-unit", "--arrange", "1", "--slice", "0"], 0.01);
+}
+
+#[test]
+fn cli_top_level_stl_export_writes_native_sidecars() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("direct-stl-sidecars");
+    fs::create_dir(&root).unwrap();
+    for (label, argv, sliced) in [
+        (
+            "debug0",
+            &[
+                "--debug",
+                "0",
+                "--logfile",
+                "run.log",
+                "--export-3mf",
+                ARCHIVE,
+                "model.stl",
+            ] as &[&str],
+            false,
+        ),
+        (
+            "debug2",
+            &[
+                "--debug",
+                "2",
+                "--logfile",
+                "run.log",
+                "--export-3mf",
+                ARCHIVE,
+                "model.stl",
+            ],
+            false,
+        ),
+        (
+            "sliced",
+            &[
+                "--debug",
+                "2",
+                "--logfile",
+                "run.log",
+                "--load-settings",
+                "machine.json",
+                "--slice",
+                "1",
+                "--export-3mf",
+                ARCHIVE,
+                "model.stl",
+            ],
+            true,
+        ),
+    ] {
+        let native = root.join(format!("native-{label}"));
+        let ares = root.join(format!("ares-{label}"));
+        for dir in [&native, &ares] {
+            fs::create_dir(dir).unwrap();
+            fs::write(dir.join("model.stl"), cube_stl(10.0)).unwrap();
+            fs::write(dir.join("machine.json"), MACHINE).unwrap();
+        }
+        run_export(runner.bin(), &native, argv);
+        run_export(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, argv);
+        if sliced {
+            compare_sliced_archives(&native.join(ARCHIVE), &ares.join(ARCHIVE));
+        } else {
+            assert_eq!(
+                archive_members(&native.join(ARCHIVE)),
+                archive_members(&ares.join(ARCHIVE))
+            );
+        }
+        assert_eq!(
+            fs::read(native.join("stdout.log")).unwrap(),
+            fs::read(ares.join("stdout.log")).unwrap()
+        );
+        assert_eq!(
+            fs::read(native.join("stderr.log")).unwrap(),
+            fs::read(ares.join("stderr.log")).unwrap()
+        );
+        assert_eq!(
+            result_comparison_bytes(&fs::read(native.join("result.json")).unwrap()),
+            result_comparison_bytes(&fs::read(ares.join("result.json")).unwrap()),
+            "result.json differs for {label}"
+        );
+        let result: Value =
+            serde_json::from_slice(&fs::read(native.join("result.json")).unwrap()).unwrap();
+        assert_eq!(result["return_code"], 0);
+        assert_eq!(result["plate_index"], if sliced { 1 } else { 0 });
+        if sliced {
+            assert!((result["layer_height"].as_f64().unwrap() - 0.2).abs() < 1e-6);
+            assert_eq!(result["wall_loops"], 2);
+            assert_eq!(result["sparse_infill_density"], 20.0);
+            assert_eq!(result["sliced_plates"].as_array().unwrap().len(), 1);
+        } else {
+            assert!(result.get("sliced_plates").is_none());
+        }
+        assert_eq!(native.join("run.log").is_file(), label != "debug0");
+        assert_eq!(ares.join("run.log").is_file(), label != "debug0");
+        if label != "debug0" {
+            let first_record = |dir: &Path| {
+                fs::read_to_string(dir.join("run.log"))
+                    .unwrap()
+                    .split_once('\n')
+                    .map_or_else(String::new, |(line, _)| format!("{line}\n"))
+            };
+            assert_eq!(
+                first_record(&native),
+                "cli mode, Current OrcaSlicer Version 2.5.0\n"
+            );
+            assert_eq!(first_record(&ares), first_record(&native));
+        }
+        for dir in [&native, &ares] {
+            assert!(!fs::read_dir(dir).unwrap().any(|entry| {
+                entry
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".gcode")
+            }));
+        }
+    }
 }
 
 type Members = [(String, Vec<u8>)];
@@ -159,6 +280,45 @@ fn run_export(bin: &Path, dir: &Path, argv: &[&str]) {
         dir.display(),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+fn cube_stl(edge: f32) -> Vec<u8> {
+    let vertices = [
+        [0.0, 0.0, 0.0],
+        [edge, 0.0, 0.0],
+        [edge, edge, 0.0],
+        [0.0, edge, 0.0],
+        [0.0, 0.0, edge],
+        [edge, 0.0, edge],
+        [edge, edge, edge],
+        [0.0, edge, edge],
+    ];
+    let faces = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    let mut bytes = vec![0; 80];
+    bytes.extend((faces.len() as u32).to_le_bytes());
+    for face in faces {
+        bytes.extend([0; 12]);
+        for index in face {
+            for coordinate in vertices[index] {
+                bytes.extend(coordinate.to_le_bytes());
+            }
+        }
+        bytes.extend([0; 2]);
+    }
+    bytes
 }
 
 fn text_member<'a>(members: &'a Members, path: &str) -> &'a str {
