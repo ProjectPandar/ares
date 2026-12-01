@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds, tags, and prunes the versioned GHCR OCI image carrying the pinned
-# OrcaSlicer v2.5.0 Nix oracle closure + preset catalog so daily CI shards run
-# without installing Nix.
+# OrcaSlicer v2.5.0 Nix oracle closure, official AppDir, and preset catalog so
+# daily CI shards run without installing Nix or downloading the official AppImage.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,7 @@ compute_tag() {
       printf 'orca_ref=%s\nnixpkgs=%s\n' "$ORCA_REF" "$ORCA_NIXPKGS_REV"
       (
         cd "$repo"
-        find scripts/ci/build-oracle.sh scripts/create-project-preset-catalog.mjs \
+        find scripts/ci/build-oracle.sh scripts/ci/oracle-image.sh scripts/create-project-preset-catalog.mjs \
           tools/chain-probe/orca-release \
           tools/chain-probe/merged-oracle.nix \
           tools/chain-probe/merged-oracle-extra.patch \
@@ -35,6 +35,7 @@ compute_tag() {
           tools/chain-probe/three-mf-import.cpp \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
+          scripts/ci/fetch-orca-appimage.sh \
           tools/chain-probe/marker-time.patch \
           tools/chain-probe/marker-time-oracle.hpp \
           tools/chain-probe/marker-time \
@@ -67,22 +68,26 @@ image_ref() {
 }
 
 stage_rootfs() {
-  local variants_json="" profiles_dir="" out_dir="" skip_closure="0"
+  local variants_json="" profiles_dir="" out_dir="" appdir="" skip_closure="0"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --variants-json) variants_json="$2"; shift 2 ;;
       --profiles) profiles_dir="$2"; shift 2 ;;
       --out) out_dir="$2"; shift 2 ;;
+      --appdir) appdir="$2"; shift 2 ;;
       --skip-nix-closure) skip_closure="1"; shift ;;
       *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
   done
   [ -f "$variants_json" ] || { echo "missing --variants-json" >&2; exit 2; }
   [ -d "$profiles_dir" ] || { echo "missing --profiles" >&2; exit 2; }
+  [ -d "$appdir" ] || { echo "missing --appdir" >&2; exit 2; }
+  [ -x "$appdir/bin/orca-slicer" ] || { echo "missing AppImage binary" >&2; exit 2; }
   [ -n "$out_dir" ] || { echo "missing --out" >&2; exit 2; }
 
   rm -rf "$out_dir"
-  mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles"
+  mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles/appdir"
+  cp -a "$appdir/." "$out_dir/opt/ares-oracles/appdir/"
 
   # Generate read-only immutable preset catalog (source-r3).
   node "$repo/scripts/create-project-preset-catalog.mjs" \
@@ -187,6 +192,12 @@ catalog_file = out_root / "opt/ares-oracles/source-r3/catalog.json"
 catalog_sha = sha256_file(catalog_file)
 checksums["/opt/ares-oracles/source-r3/catalog.json"] = catalog_sha
 
+appdir_binary = out_root / "opt/ares-oracles/appdir/bin/orca-slicer"
+if not appdir_binary.is_file() or not os.access(appdir_binary, os.X_OK):
+    raise SystemExit("incomplete official OrcaSlicer AppDir")
+appdir_binary_sha = sha256_file(appdir_binary)
+checksums["/opt/ares-oracles/appdir/bin/orca-slicer"] = appdir_binary_sha
+
 locale_archive = f"{spec['variants']['glibcLocales']}/lib/locale/locale-archive"
 official_lib_dirs = [f"{p}/lib" for p in spec.get("official_libs", [])]
 
@@ -202,6 +213,7 @@ manifest = {
         "catalog": "/opt/ares-oracles/source-r3/catalog.json",
         "catalog_sha256": catalog_sha,
     },
+    "appdir": "/opt/ares-oracles/appdir",
     "sha256": checksums,
     "closure_paths": len(closure),
     "hardlink_dedup_bytes": dedup_bytes,
@@ -222,6 +234,7 @@ build_image() {
     esac
   done
   [ -d "$staging/opt/ares-oracles" ] || { echo "invalid --staging directory" >&2; exit 2; }
+  [ -x "$staging/opt/ares-oracles/appdir/bin/orca-slicer" ] || { echo "staging is missing official OrcaSlicer AppDir" >&2; exit 2; }
   [ -n "$image" ] || { echo "missing --image" >&2; exit 2; }
 
   cat > "$staging/Dockerfile" <<EOF

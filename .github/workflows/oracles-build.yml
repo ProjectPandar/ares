@@ -1,6 +1,7 @@
 # Builds and publishes the versioned GHCR OCI image containing the pinned
-# OrcaSlicer v2.5.0 Nix oracle closure and preset catalog. Daily PR and merge
-# queue jobs pull this image without installing Nix.
+# OrcaSlicer v2.5.0 Nix oracle closure, official AppDir, and preset catalog.
+# Daily PR and merge queue jobs pull this image without installing Nix or
+# downloading the official AppImage.
 name: Build CI Oracles
 
 on:
@@ -135,6 +136,8 @@ jobs:
         with:
           node-version: 22
       - uses: NixOS/nix-installer-action@main
+      - name: Fetch pinned official OrcaSlicer AppImage
+        run: bash scripts/ci/fetch-orca-appimage.sh "$RUNNER_TEMP/orca-appdir"
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/merged-oracle
@@ -203,6 +206,7 @@ jobs:
           bash scripts/ci/oracle-image.sh stage \
             --variants-json "$RUNNER_TEMP/variants.json" \
             --profiles "$PWD/OrcaSlicer/resources/profiles" \
+            --appdir "$RUNNER_TEMP/orca-appdir" \
             --out "$RUNNER_TEMP/oci-staging"
       - name: Build and push GHCR oracle image
         env:
