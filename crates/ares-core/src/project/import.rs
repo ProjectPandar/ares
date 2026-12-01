@@ -51,20 +51,16 @@ pub async fn import_three_mf(
     strategy: LoadStrategy,
     request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    let filename = request.filename;
-    let placement = request.placement;
-    crate::profiles::entry::with_profile_source(
-        input.as_ref(),
-        request,
-        crate::profiles::Composition::Gui,
-        |source| {
-            let mut imported = super::load::import_archive(source, strategy, filename)?;
-            if placement == crate::Placement::Center {
-                crate::project_slice::center_profile_project(&mut imported.model);
-            }
-            Ok(imported)
-        },
-    )
+    if request.filename.is_empty() {
+        return Err(SliceError::InvalidInput(
+            "model filename is required".to_owned(),
+        ));
+    }
+    let mut imported = super::load::import_archive(input.as_ref(), strategy, request)?;
+    if request.placement == crate::Placement::Center {
+        crate::project_slice::center_profile_project(&mut imported.model);
+    }
+    Ok(imported)
 }
 
 pub(super) struct ArchiveIdentity {

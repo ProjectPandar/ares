@@ -20,8 +20,9 @@ async function setField(page: Page, group: string, axis: "X" | "Y" | "Z", value:
   await field(page, group, axis).press("Enter");
 }
 
-async function importCube(page: Page, project: string) {
+async function importCube(page: Page, project: string, replacing = false) {
   await page.getByTestId("import-input").setInputFiles(project);
+  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByRole("contentinfo")).toContainText(basename(project), { timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
@@ -68,7 +69,7 @@ test("an instance turns by the rotate gizmo ring and rotation fields, drops onto
   // stands on an edge-free face, its half height now 5√2, and do_rotate drops it onto the bed.
   const reopened = `${artifacts}reopened-cube.3mf`;
   copyFileSync(project, reopened);
-  await importCube(page, reopened);
+  await importCube(page, reopened, true);
   await setField(page, "Rotate (relative)", "Z", "45");
   await expect(field(page, "Rotate (absolute)", "Z")).toHaveValue("45.00");
   await expect(field(page, "Rotate (relative)", "Z")).toHaveValue("0.00");

@@ -144,6 +144,7 @@ test("3MF drop cancellation preserves the project and geometry keeps its current
   await page
     .getByTestId("import-input")
     .setInputFiles(`${root}tests/parity/three-mf-geometry-import/malformed-model.3mf`);
+  await dialog.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Import failed: Loading of a model file failed.");
   await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
@@ -215,7 +216,11 @@ test("explicit presets remain editable on held geometry without reopening the ar
   await choose("Filament 1 preset", "current-filament");
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);
   const fixture = "tests/parity/three-mf-geometry-import/other-absent.3mf";
-  await page.getByTestId("geometry-import-input").setInputFiles(`${root}${fixture}`);
+  await page.getByTestId("import-input").setInputFiles(`${root}${fixture}`);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Import geometry only", exact: true })
+    .click();
   await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText("current-machine");
   const field = page.getByRole("textbox", {
@@ -251,23 +256,51 @@ test("explicit presets remain editable on held geometry without reopening the ar
   );
 });
 
-test("File import geometry requires sidebar presets in a blank session", async ({ page }) => {
-  await openBlankSession(page);
+async function chooseImportFile(page: Page, path: string) {
   await page.getByRole("button", { name: "File", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import", exact: true }).hover();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     page
       .getByRole("menu", { name: "Import", exact: true })
-      .getByRole("menuitem", { name: "Import geometry…", exact: true })
+      .getByRole("menuitem", { name: "Import 3MF/STL…", exact: true })
       .click(),
   ]);
-  await chooser.setFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
-  await expect(page.getByTestId("status")).toHaveText(
-    "Import failed: Select a printer, process and filament in the sidebar, then import again.",
-  );
-  await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await chooser.setFiles(`${root}${path}`);
+}
+
+test("File Import opens a project directly on an empty plate", async ({ page }) => {
+  await openBlankSession(page);
+  await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByRole("dialog", { name: "Load 3MF" })).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("3");
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText("Snapmaker A250");
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
+});
+
+test("File Import offers project and geometry on an occupied plate and Cancel preserves selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/cube10.stl`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  const object = page.getByRole("treeitem").filter({ hasText: "cube10" });
+  await object.click();
+  await expect(object).toHaveAttribute("aria-selected", "true");
+
+  await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
+  const dialog = page.getByRole("dialog", { name: "Load 3MF" });
+  await expect(dialog.getByRole("button", { name: "Open as project", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Import geometry only", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(object).toHaveAttribute("aria-selected", "true");
 });
 
 test("normal import opens a generated configless 3MF with selected presets", async ({ page }) => {

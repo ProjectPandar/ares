@@ -192,7 +192,7 @@ test("legend estimation footer matches GCodeViewer::render_legend over Native st
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   const report: Record<string, unknown> = {};
   let excluded = false;
-  for (const name of FIXTURES) {
+  for (const [index, name] of FIXTURES.entries()) {
     // The web opens the 3MF on the GUI route; the reference is the 3MF with the GUI's values for the keys it lacks.
     const fixture = `${root}tests/parity/summary/${name}.3mf`;
     mkdirSync(`${artifacts}/${name}`, { recursive: true });
@@ -210,6 +210,7 @@ test("legend estimation footer matches GCodeViewer::render_legend over Native st
     expect(stats.stealth_time, `${name} stealth_time`).toBe(0);
     await page.getByRole("link", { name: "Prepare", exact: true }).click();
     await page.getByTestId("import-input").setInputFiles(fixture);
+    if (index > 0) await page.getByRole("button", { name: "Open as project", exact: true }).click();
     await expect(page.getByTestId("status")).toHaveText("Ready to slice");
     await page.getByRole("button", { name: "Slice plate", exact: true }).click();
     await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });

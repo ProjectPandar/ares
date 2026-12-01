@@ -143,6 +143,7 @@ export type WorkerRequest =
       filename: string;
       strategy: number;
       catalog: string;
+      currentCatalog?: string;
       selection: string;
       options: string;
     }

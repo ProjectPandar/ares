@@ -84,11 +84,11 @@ async function chooseModel(page: Page, model: string) {
 }
 
 /** A copy of the project whose project config holds `edit` (slice.spec.ts `orcaEditedGcode`). */
-function editedProject(edit: Record<string, string>) {
+function editedProject(edit: Record<string, string | string[]>, filename = "edited.3mf") {
   const entries = unzipSync(readFileSync(PROJECT));
   const config = "Metadata/project_settings.config";
   entries[config] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(entries[config])), ...edit }));
-  const path = `${artifacts}edited.3mf`;
+  const path = `${artifacts}${filename}`;
   writeFileSync(path, zipSync(entries));
   return path;
 }
@@ -218,6 +218,10 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   // The plate edit slices as the project file holding that plate type.
   const edited = editedProject({ curr_bed_type: BED_TYPE });
   await page.getByTestId("import-input").setInputFiles(edited);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Open as project", exact: true })
+    .click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   expect(normalize(web, "Ares"), "the plate edit equals the edited project").toBe(
     normalize(await sliceAndExport(page, "edited.gcode"), "Ares"),
@@ -239,5 +243,60 @@ test("plate type and nozzle offer the selected printer's options and reach the s
     `${artifacts}result.json`,
     `${JSON.stringify({ a1mini, plate, variants, bedType: BED_TYPE, orcaDiff }, null, 2)}\n`,
   );
+  expect(errors).toEqual([]);
+});
+
+test("opening a project applies its printer edits without renaming the installed preset", async ({ page }) => {
+  test.setTimeout(400_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await install(page, "Bambu Lab");
+
+  // PresetBundle.cpp:6320–6343: process, filament, printer; the printer's
+  // different-settings entry protects its edit when refreshing the installed preset.
+  const withNotes = (notes: string, filename: string) =>
+    editedProject({ printer_notes: notes, different_settings_to_system: ["", "", "printer_notes"] }, filename);
+  const project = JSON.parse(strFromU8(unzipSync(readFileSync(PROJECT))["Metadata/project_settings.config"])) as {
+    printer_settings_id: string;
+  };
+  const loaded = withNotes("loaded profile", "loaded.3mf");
+  await page.getByTestId("import-input").setInputFiles(loaded);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  expect(await sliceAndExport(page, "loaded-profile.gcode")).toContain("printer_notes = loaded profile");
+
+  const notes = "embedded project profile";
+  const reopened = withNotes(notes, "reopened.3mf");
+  await page.getByTestId("import-input").setInputFiles(reopened);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Open as project", exact: true })
+    .click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("preset-error")).toHaveCount(0);
+
+  // PresetCollection::load_external_preset (Preset.cpp:3133–3155) selects and edits
+  // the installed preset under Always; the external-name branch is not taken.
+  const probe = presetSelectProbe();
+  if (probe) {
+    const native = nativeSelection(probe, `${artifacts}reopened-selection/`, reopened, ["BBL"]);
+    expect(native.printer.selected.name).toBe(project.printer_settings_id);
+    expect(native.printer.edited.config.printer_notes.serialized).toBe(notes);
+    expect(native.printer.dirty).toBe(true);
+  }
+  const printer = combo(page, "Printer preset");
+  await expect(printer).toHaveAttribute("title", project.printer_settings_id);
+  await printer.click();
+  await expect(
+    page.getByRole("option", { name: `${project.printer_settings_id}(reopened.3mf)`, exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const gcode = await sliceAndExport(page, "differing-profile.gcode");
+  expect(gcode).toContain(`printer_notes = ${notes}`);
   expect(errors).toEqual([]);
 });
