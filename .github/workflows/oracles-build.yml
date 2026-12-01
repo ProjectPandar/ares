@@ -138,6 +138,8 @@ jobs:
       - uses: NixOS/nix-installer-action@main
       - name: Fetch pinned official OrcaSlicer AppImage
         run: bash scripts/ci/fetch-orca-appimage.sh "$RUNNER_TEMP/orca-appdir"
+      - name: Stage pinned Moonraker metadata extractors and Pillow
+        run: bash scripts/ci/setup-moonraker.sh "$RUNNER_TEMP/moonraker" "$RUNNER_TEMP/moonraker.env"
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/merged-oracle
@@ -207,6 +209,7 @@ jobs:
             --variants-json "$RUNNER_TEMP/variants.json" \
             --profiles "$PWD/OrcaSlicer/resources/profiles" \
             --appdir "$RUNNER_TEMP/orca-appdir" \
+            --moonraker-dir "$RUNNER_TEMP/moonraker" \
             --out "$RUNNER_TEMP/oci-staging"
       - name: Build and push GHCR oracle image
         env:
