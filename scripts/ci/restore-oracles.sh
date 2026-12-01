@@ -102,6 +102,18 @@ seed_wrapped_key = f"{v['seed-replay']}/bin/.orca-slicer-wrapped"
 catalog_path = str(resolve(data["preset_catalog"]["catalog"]))
 locale_archive = str(resolve(data["locale_archive"]))
 
+moonraker = data.get("moonraker")
+if not moonraker:
+    raise SystemExit("pinned oracle image is missing Moonraker assets")
+moonraker_current = resolve(moonraker["metadata"]["current"])
+moonraker_legacy = resolve(moonraker["metadata"]["legacy"])
+moonraker_pillow = resolve(moonraker["pillow"])
+for path in (moonraker_current, moonraker_legacy):
+    if not path.is_file():
+        raise SystemExit(f"missing Moonraker metadata extractor: {path}")
+if not moonraker_pillow.is_dir():
+    raise SystemExit(f"missing Moonraker Pillow directory: {moonraker_pillow}")
+
 env = {
     "LC_ALL": "C",
     "LOCALE_ARCHIVE": locale_archive,
@@ -124,6 +136,10 @@ env = {
     "ARES_CUSTOM_GCODE_OVERVIEW_BIN": vpath("merged-oracle", "bin/orca-slicer"),
     "ARES_ROLE_TIMES_BIN": vpath("merged-oracle", "bin/orca-slicer"),
     "ARES_SEGMENT_HW_BIN": vpath("merged-oracle", "bin/orca-slicer"),
+    "ARES_MOONRAKER_METADATA_PY": str(moonraker_current),
+    "ARES_MOONRAKER_LEGACY_METADATA_PY": str(moonraker_legacy),
+    "ARES_MOONRAKER_PYTHON": sys.executable,
+    "ARES_MOONRAKER_PILLOW_PATH": str(moonraker_pillow),
     "ARES_PLATE_CUSTOM_GCODES_BIN": vpath("plate-custom-gcodes", "bin/orca-slicer"),
     "ARES_KSR_INITIALIZED_BIN": vpath("seed-replay", "bin/orca-slicer"),
     "ARES_KSR_INITIALIZED_BIN_SHA256": checksums[f"{v['seed-replay']}/bin/orca-slicer"],
