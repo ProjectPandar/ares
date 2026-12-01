@@ -28,6 +28,8 @@ pub(super) struct PlateOptions<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub orient: bool,
     pub allow_newer_file: bool,
+    pub no_check: bool,
+    pub strict: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -49,6 +51,8 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             uptodate_filaments: args.uptodate_filaments.as_deref(),
             orient: args.orient == Some(1),
             allow_newer_file: args.allow_newer_file,
+            no_check: false,
+            strict: false,
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
@@ -184,6 +188,9 @@ pub(super) fn run(
     let targets = crate::downward::load(args.actions, &result_path)?;
     let mut completed = Vec::new();
     let mut publish_failure = None;
+    let mut diagnostics = args.diagnostics;
+    let no_check = args.no_check;
+    let strict = args.strict;
     let request = CliPlatesRequest {
         selection,
         filename,
@@ -212,12 +219,27 @@ pub(super) fn run(
     };
     let on_complete =
         |plate, sink: crate::gcode_file_sink::PlateSink, report: &ares_core::SlicedPlate| {
-            if let Some(failure) = crate::failure::slicing::critical_failure(
-                #[cfg(target_os = "linux")]
-                &result_path,
-                plate,
-                report,
-            ) {
+            let warning_failure = diagnostics.as_deref_mut().map_or_else(
+                || {
+                    crate::failure::slicing::critical_failure(
+                        #[cfg(target_os = "linux")]
+                        &result_path,
+                        plate,
+                        report,
+                    )
+                },
+                |diagnostics| {
+                    crate::failure::slicing::check_direct(
+                        (diagnostics, no_check, strict),
+                        #[cfg(target_os = "linux")]
+                        &result_path,
+                        (plate, report),
+                        &[],
+                    )
+                    .err()
+                },
+            );
+            if let Some(failure) = warning_failure {
                 publish_failure = Some(failure);
                 return Err(SliceError::InvalidInput(
                     "plate failed slicing admission".to_owned(),
@@ -250,7 +272,24 @@ pub(super) fn run(
                 io_error,
             ));
         }
-        let failure = publish_failure
+        #[cfg(target_os = "linux")]
+        let conflict_failure = match &error.kind {
+            CliPlateFailureKind::Slice(reason) => diagnostics.as_mut().and_then(|diagnostics| {
+                crate::failure::slicing::path_conflict(
+                    reason,
+                    diagnostics,
+                    &result_path,
+                    error.plate,
+                    &error.report,
+                )
+            }),
+            CliPlateFailureKind::Selection => None,
+        };
+        #[cfg(not(target_os = "linux"))]
+        let conflict_failure = None;
+        let reported_failure = conflict_failure.is_some() || publish_failure.is_some();
+        let failure = conflict_failure
+            .or(publish_failure)
             .unwrap_or_else(|| match error.kind {
                 CliPlateFailureKind::Selection => CliFailure::invalid_slice_selection(
                     #[cfg(target_os = "linux")]
@@ -259,7 +298,7 @@ pub(super) fn run(
                 CliPlateFailureKind::Slice(reason) => {
                     let plate = error.plate;
                     if matches!(reason.as_ref(), SliceError::CustomGCode { .. })
-                        && let Some(diagnostics) = args.diagnostics
+                        && let Some(diagnostics) = diagnostics
                     {
                         diagnostics.error(format_args!(
                             "found slicing or export error for partplate {plate}"
@@ -276,7 +315,13 @@ pub(super) fn run(
             .with_upward_report(upward_report)
             .with_downward_report(downward_report);
         #[cfg(target_os = "linux")]
-        let failure = failure.with_plate_batch(error.plate, *error.report, completed);
+        let failure = {
+            let mut report = *error.report;
+            if reported_failure {
+                report.warnings.clear();
+            }
+            failure.with_plate_batch(error.plate, report, completed)
+        };
         return Err(failure);
     }
     #[cfg(target_os = "linux")]

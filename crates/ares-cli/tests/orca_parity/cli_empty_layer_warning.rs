@@ -15,8 +15,18 @@ fn cli_checked_slice_rejects_empty_layers_before_export() {
 }
 
 #[test]
+fn cli_all_plates_checked_slice_rejects_empty_layers_before_export() {
+    compare(&["--slice", "0"], false);
+}
+
+#[test]
 fn cli_no_check_before_slice_exports_with_the_empty_layer_warning() {
     compare(&["--no-check", "--slice", "1"], true);
+}
+
+#[test]
+fn cli_all_plates_no_check_before_slice_exports_with_the_empty_layer_warning() {
+    compare(&["--no-check", "--slice", "0"], true);
 }
 
 #[test]
