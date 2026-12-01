@@ -270,11 +270,10 @@ impl PlaterSession {
         Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
-    /// Slices a plate with selected presets, as `sliceWithProfilesProcessed` slices the
-    /// loaded file; `options.plate` selects the plate.
+    /// Slices a plate with selected presets; `options.plate` selects the plate.
     /// `onStatus(percent, text)` receives each slicing status.
     #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
-    pub fn slice_with_profiles_processed(
+    pub async fn slice_with_profiles_processed(
         &self,
         catalog: &PresetCatalog,
         selection_json: String,
@@ -294,15 +293,15 @@ impl PlaterSession {
             overrides: &overrides,
             placement: options.placement(),
         });
-        let output = crate::poll_ready(ares_core::slice_plater_with_profiles(
+        let output = ares_core::slice_plater_with_profiles(
             &self.session,
             request,
             true,
             GenerationMetadata::default(),
             crate::status::context(options.seed, report.as_mut())
                 .with_render_thumbnails(options.render_thumbnails),
-        ))
-        .map_err(js_error)?
+        )
+        .await
         .map_err(js_error)?;
         Ok(SliceOutput::from_processed(output)
             .with_custom_gcodes(&self.custom_gcodes(options.plate)))

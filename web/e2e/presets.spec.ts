@@ -68,10 +68,11 @@ test("preset combo boxes show the project's embedded presets", async ({ page }) 
 
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  for (const fixture of fixtures) {
+  for (const [fixtureIndex, fixture] of fixtures.entries()) {
     const expected = nativePresets(probe!, fixture.path, fixture.name);
     results[fixture.name] = expected;
     await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture.path}`);
+    if (fixtureIndex > 0) await page.getByRole("button", { name: "Open as project", exact: true }).click();
     await expect(page.getByTestId("status")).toHaveText("Ready to slice");
 
     const unique = [...new Set(expected.filaments)];

@@ -13,29 +13,15 @@ use crate::project::{
     raw_settings::RawConfigValue,
     slice_info::{SliceInfo, SliceInfoHeader},
 };
-use crate::{ConfigSubstitution, LoadStrategy, SliceError, project_slice::ProjectSource};
+use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(
-    source: ProjectSource<'_>,
+    input: &[u8],
     strategy: LoadStrategy,
-    filename: &str,
+    request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    let ProjectSource {
-        input,
-        profile,
-        overrides,
-        ..
-    } = source;
-    let input = match input {
-        crate::project_slice::ProjectInput::Bytes(input)
-        | crate::project_slice::ProjectInput::SavedCliBytes(input) => input,
-        _ => {
-            return Err(SliceError::InvalidInput(
-                "3MF import requires archive bytes".to_owned(),
-            ));
-        }
-    };
+    let filename = request.filename;
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
     let relationships: Relationships = read_xml(
@@ -122,33 +108,15 @@ pub(in crate::project) fn import_archive(
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
         ThreeMfImportDecision::Project => {
             let mut raw = loaded_raw;
-            if profile.is_none() {
+            if profiles::entry::uses_project_selection(request.selection_json)? {
                 // Plain project slices do not run the plater's preset selection.
-                crate::profiles::apply_retained_preset_defaults(&mut raw, None)?;
+                profiles::apply_retained_preset_defaults(&mut raw, None)?;
             }
             raw
         }
-        ThreeMfImportDecision::Geometry => {
-            let profile = profile.ok_or_else(|| {
-                SliceError::InvalidInput(
-                    "3MF geometry import requires explicit current profile selection".to_owned(),
-                )
-            })?;
-            let mut raw = profile.raw.clone();
-            let preset = &profile.composed.settings().project.preset;
-            raw.insert(
-                "printer_settings_id".to_owned(),
-                RawConfigValue::Text(preset.printer_settings_id.0.clone()),
-            );
-            raw.insert(
-                "print_settings_id".to_owned(),
-                RawConfigValue::Text(preset.print_settings_id.0.clone()),
-            );
-            raw.insert_strings("filament_settings_id", &preset.filament_settings_id.0);
-            raw
-        }
+        ThreeMfImportDecision::Geometry => current_config(input, request)?,
     };
-    overrides.apply(&mut raw)?;
+    request.overrides.apply(&mut raw)?;
     raw.handle_legacy();
     raw.normalize_wire_vector_shapes()
         .map_err(SliceError::InvalidInput)?;
@@ -191,6 +159,32 @@ pub(in crate::project) fn import_archive(
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })
+}
+
+// Plater.cpp:9451–9622: only a geometry load uses the current preset composition.
+fn current_config(
+    input: &[u8],
+    request: ProfileSliceRequest<'_>,
+) -> Result<ProjectSettingsRaw, SliceError> {
+    profiles::entry::with_profile_source(input, request, profiles::Composition::Gui, |source| {
+        let profile = source.profile.ok_or_else(|| {
+            SliceError::InvalidInput(
+                "3MF geometry import requires explicit current profile selection".to_owned(),
+            )
+        })?;
+        let mut raw = profile.raw.clone();
+        let preset = &profile.composed.settings().project.preset;
+        raw.insert(
+            "printer_settings_id".to_owned(),
+            RawConfigValue::Text(preset.printer_settings_id.0.clone()),
+        );
+        raw.insert(
+            "print_settings_id".to_owned(),
+            RawConfigValue::Text(preset.print_settings_id.0.clone()),
+        );
+        raw.insert_strings("filament_settings_id", &preset.filament_settings_id.0);
+        Ok(raw)
+    })
 }
 
 fn global_config(

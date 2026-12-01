@@ -15,9 +15,10 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/color-change`;
 const seconds = (value: number) => `${Math.round(value)} s`;
 
-async function slice(page: Page, project: string) {
+async function slice(page: Page, project: string, replacing: boolean) {
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await page.getByTestId("import-input").setInputFiles(project);
+  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
@@ -55,7 +56,7 @@ test("ColorChange shows source records, unavailable usage, view restoration and 
       { cwd: root, encoding: "utf8" },
     );
     writeFileSync(`${directory}/official-slice.log`, stdout);
-    await slice(page, project);
+    await slice(page, project, name !== "normal");
     const changes = page.getByTestId("color-print-details");
     await expect(changes).toBeVisible();
     const [download] = await Promise.all([
@@ -167,7 +168,7 @@ test("ColorChange shows source records, unavailable usage, view restoration and 
     }
     await page.screenshot({ path: `${directory}/preview.png` });
   }
-  await slice(page, `${root}tests/parity/orca_cli_ender3.3mf`);
+  await slice(page, `${root}tests/parity/orca_cli_ender3.3mf`, true);
   await expect(page.getByTestId("color-print-details")).toHaveCount(0);
   await expect(page.getByTestId("filament-legend")).toBeVisible();
   await page.screenshot({ path: `${artifacts}/reload.png` });

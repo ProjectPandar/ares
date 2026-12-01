@@ -127,6 +127,8 @@ export interface AppState {
   stlImport: { id: number; files: File[] } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
   stepImport: { id: number; name: string; bytes: Uint8Array } | null;
+  /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
+  pendingImportFile: File | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -207,6 +209,7 @@ export const useApp = create<AppState>(() => ({
   openingStlSession: false,
   stlImport: null,
   stepImport: null,
+  pendingImportFile: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

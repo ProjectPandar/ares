@@ -75,6 +75,8 @@ export function importFiles(files: File[]) {
   if (!files.length) return;
   if (files.length === 1) {
     if (/\.(step|stp)$/i.test(files[0].name)) void openStepImport(files[0]);
+    else if (/\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
+      useApp.setState({ pendingImportFile: files[0] });
     else void importFile(files[0]);
   } else if (files.every((file) => /\.stl$/i.test(file.name)))
     useApp.setState({ stlImport: { id: ++stlImports, files }, loadError: undefined });
@@ -86,10 +88,10 @@ export async function importFile(file: File, strategy = 30) {
     useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
     return;
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   let pending: PlaterSession | null = null;
   try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
     // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
     await sessionRestored;
     const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
@@ -402,7 +404,6 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
     return { overrides: next, ...invalidatedSlices(slice) };
   });
 }
-
 export function resetOverrides() {
   useApp.setState(({ presetSelection, slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),

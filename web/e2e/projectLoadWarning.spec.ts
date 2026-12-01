@@ -22,9 +22,10 @@ function projectFile(malformed: boolean) {
   };
 }
 
-async function openProject(page: Page, malformed: boolean) {
+async function openProject(page: Page, malformed: boolean, replacing = false) {
   const file = projectFile(malformed);
   await page.getByTestId("import-input").setInputFiles(file);
+  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
   await expect(page.getByText(`${file.name} - Ares`, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const process = page.getByTestId("process-settings");
@@ -55,8 +56,8 @@ test("a malformed project shows a dismissible settings substitution warning", as
   await expect(warning).toContainText(substitutedKey);
   await warning.getByRole("button", { name: "Close", exact: true }).click();
   await expect(warning).toHaveCount(0);
-  await openProject(page, true);
+  await openProject(page, true, true);
   await expect(warning).toBeVisible();
-  await openProject(page, false);
+  await openProject(page, false, true);
   await expect(warning).toHaveCount(0);
 });

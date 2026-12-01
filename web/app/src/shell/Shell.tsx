@@ -31,6 +31,7 @@ export function Shell() {
   const wizard = useApp((state) => state.wizard);
   const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
+  const pendingImportFile = useApp((state) => state.pendingImportFile);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -110,7 +111,8 @@ export function Shell() {
           event.preventDefault();
           setDragging(false);
           const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) setDropFile(files[0]);
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
+            setDropFile(files[0]);
           else importFiles(files);
         }}
       >
@@ -127,6 +129,16 @@ export function Shell() {
           </div>
         )}
       </main>
+      {pendingImportFile && (
+        <ThreeMfImportDialog
+          filename={pendingImportFile.name}
+          onClose={() => useApp.setState({ pendingImportFile: null })}
+          onPick={(strategy) => {
+            useApp.setState({ pendingImportFile: null });
+            void importFile(pendingImportFile, strategy);
+          }}
+        />
+      )}
       {dropFile && (
         <ThreeMfImportDialog
           filename={dropFile.name}

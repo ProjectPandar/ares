@@ -11,8 +11,9 @@ import { LayerSlider } from "./LayerSlider";
 import { PlateStrip } from "./PlateStrip";
 import type { LayerSteps, MovesState } from "./MovesSlider";
 
-// Fetched once a slice has move vertices to show.
-const Legend = lazy(() => import("./Legend").then((module) => ({ default: module.Legend })));
+// Load the legend while slicing, so the first preview can render it with the toolpaths.
+const loadLegend = () => import("./Legend").then((module) => ({ default: module.Legend }));
+const Legend = lazy(loadLegend);
 const LAYER_STEPS: LayerSteps = { stepLayers, stepTopLayer };
 const MovesSlider = lazy(() => import("./MovesSlider").then((module) => ({ default: module.MovesSlider })));
 const GCodeWindow = lazy(() => import("./MovesSlider").then((module) => ({ default: module.GCodeWindow })));
@@ -70,6 +71,10 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   const view = useApp((state) => state.preview);
   const toolpaths = slice.status === "done" ? slice.toolpaths : null;
   const gcodeWindow = useApp((state) => state.gcodeWindow);
+  const slicing = slice.status === "slicing";
+  useEffect(() => {
+    if (slicing) void loadLegend().catch(() => undefined);
+  }, [slicing]);
   useEffect(() => {
     if (!shown) return;
     window.addEventListener("keydown", onPreviewKey);

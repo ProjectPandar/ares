@@ -186,7 +186,7 @@ export class AresSlicer {
     return new PresetCatalog((body) => this.#client.send(body), catalogId);
   }
 
-  /** Imports archive bytes with Native LoadStrategy bits; null current selection uses project presets. */
+  /** Imports with Native LoadStrategy bits; `currentCatalog` can supplement the geometry fallback. */
   async importThreeMf(
     input: Uint8Array,
     filename: string,
@@ -194,6 +194,7 @@ export class AresSlicer {
     catalogJson: string,
     selection: ProfileSelection | null,
     options: ProfileSliceOptions = { seed: 0 },
+    currentCatalog?: string,
   ): Promise<{ session: PlaterSession; info: ThreeMfImportInfo }> {
     await this.#client.ready();
     const sessionId = this.#nextSessionId++;
@@ -204,10 +205,12 @@ export class AresSlicer {
       filename,
       strategy,
       catalog: catalogJson,
+      currentCatalog,
       selection: JSON.stringify(selection ?? { from_project: true }),
       options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
     })) as ThreeMfImportInfo;
-    return { session: new PlaterSession((body) => this.#client.send(body), sessionId), info };
+    const session = new PlaterSession((body, onStatus) => this.#client.send(body, onStatus), sessionId);
+    return { session, info };
   }
 
   /**
