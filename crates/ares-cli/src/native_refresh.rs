@@ -48,6 +48,23 @@ pub(super) fn load_admitted(
     load(&inputs, source, load_filaments).map(Some)
 }
 
+pub(super) fn load_for_project(
+    resources_dir: Option<&Path>,
+    settings: Option<&str>,
+    filaments: Option<&str>,
+    source: &UpwardMachineSource,
+    #[cfg(target_os = "linux")] output: &Path,
+) -> Result<NativeRefreshPresets, CliFailure> {
+    let inputs = RefreshInputs {
+        resources_dir,
+        settings,
+        filaments,
+        #[cfg(target_os = "linux")]
+        output,
+    };
+    load(&inputs, source, &[])
+}
+
 pub(super) fn load(
     inputs: &RefreshInputs<'_>,
     source: &UpwardMachineSource,

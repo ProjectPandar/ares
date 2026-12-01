@@ -103,6 +103,15 @@ pub(crate) struct DirectSliceArgs {
         value_parser = clap::builder::BoolishValueParser::new(),
     )]
     pub(crate) allow_newer_file: bool,
+    /// Refresh unlisted project values from the retained system presets.
+    #[arg(long)]
+    pub(crate) uptodate: bool,
+    /// Flattened machine/process refresh files, `;` separated.
+    #[arg(long)]
+    pub(crate) uptodate_settings: Option<String>,
+    /// Flattened refresh files in project filament slot order, `;` separated.
+    #[arg(long)]
+    pub(crate) uptodate_filaments: Option<String>,
     /// Preserve orientation (0) when exporting a project.
     #[arg(long, requires = "export_3mf")]
     pub(crate) orient: Option<u8>,
