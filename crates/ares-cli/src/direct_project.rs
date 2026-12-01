@@ -91,6 +91,8 @@ pub(super) async fn run(
                 uptodate_filaments: None,
                 orient: false,
                 allow_newer_file: args.allow_newer_file,
+                no_check: args.no_check,
+                strict: args.strict,
                 diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
@@ -102,6 +104,7 @@ pub(super) async fn run(
                 args.project_actions
                     .context(SlicerContext::new(0))
                     .with_no_check(args.no_check)
+                    .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
                 warnings,
             ),
