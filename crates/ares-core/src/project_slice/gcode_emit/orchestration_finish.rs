@@ -4,11 +4,12 @@ use crate::plugin::{HookEdit, HookInput, PluginError, SlicingPipelineStep};
 pub(in crate::project_slice) struct FinalAnalysis {
     limits: processor::ProcessorLimits,
     settings: Box<crate::ProjectSettings>,
+    record_moves: bool,
 }
 
 impl FinalAnalysis {
     pub(in crate::project_slice) fn process(&self, text: String) -> crate::ProcessedGCode {
-        let mut result = analyze_replacement(&text, self.limits, &self.settings, true);
+        let mut result = analyze_replacement(&text, self.limits, &self.settings, self.record_moves);
         result.result.extruder_colors = processor::extruder_colors(&self.settings.filament.gcode);
         result.into_processed(text.into_bytes())
     }
@@ -87,6 +88,7 @@ pub(super) fn finish_to_sink(
         capture.analysis = Some(FinalAnalysis {
             limits,
             settings: Box::new(settings.clone()),
+            record_moves,
         });
     }
     let mut result = if context.export_capture.is_none() && context.uses_plugin_step(step) {

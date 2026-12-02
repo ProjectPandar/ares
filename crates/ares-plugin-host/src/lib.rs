@@ -4,6 +4,8 @@ mod admission;
 mod declaration;
 mod javascript;
 mod metering;
+#[cfg(not(target_arch = "wasm32"))]
+mod native_attachment;
 mod options;
 #[cfg(target_arch = "wasm32")]
 #[path = "browser.rs"]
@@ -14,6 +16,8 @@ mod runtime;
 
 pub use declaration::MAX_DECLARATION_BYTES;
 pub use javascript::{JS_RUNNER_FILE, MAX_JS_SOURCE_BYTES, MAX_RUNNER_BYTES, load_js_gcode_plugin};
+#[cfg(not(target_arch = "wasm32"))]
+pub use native_attachment::{AcceptedGCodeRevision, WatchedGCodeAttachment};
 
 use std::{fmt, ops::Range};
 

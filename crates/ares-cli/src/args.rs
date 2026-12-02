@@ -66,7 +66,8 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Commands {
-    Slice(SliceArgs),
+    Slice(Box<SliceArgs>),
+    AresSliceSession(crate::resident_slice::Args),
 }
 
 #[derive(clap::Args)]

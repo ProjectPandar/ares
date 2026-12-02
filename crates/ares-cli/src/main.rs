@@ -18,6 +18,7 @@ mod plugin;
 mod positional_warnings;
 mod preset_sources;
 mod project_presets;
+mod resident_slice;
 #[cfg(target_os = "linux")]
 mod result_json;
 mod settings_export;
@@ -43,9 +44,10 @@ async fn main() {
             if args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some() {
                 export_stl::run(&args)
             } else {
-                run_slice(args, &mut warnings).await
+                run_slice(*args, &mut warnings).await
             }
         }
+        Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
         None => {
             let export_3mf = cli.direct.export_3mf.clone();
             match export_3mf.as_deref() {
