@@ -57,15 +57,10 @@ pub(super) fn emit_approach_move(
     let mut travel_set_layer_z = false;
     let mut eager_lifted_travel = false;
     let mut unclear_position_travel = false;
-    // Actual-Z-move branch: `else { m_lifted = 0; }`
-    // (`GCodeWriter.cpp:783-785`) — when the destination sits OUTSIDE
-    // the lifted dead-band the travel cancels the lift entirely.
-    // A consumed pending lift (`m_to_lift` branch, `GCodeWriter.cpp:
-    // 692-768`) must NOT consult `will_move_z` again: upstream emits the
-    // combined `xy_z_move` at the RAISED `dest_point(2)` unconditionally
-    // and keeps `m_lifted` for the later descend — checking `leg_z`
-    // against the dead-band here would cancel the lift and merge the
-    // descent into the travel (Artillery M1 Pro `G1 X..Y..Z.16`).
+    // The actual-Z branch cancels an existing lift when the destination
+    // falls outside the lifted band. A just-consumed pending lift instead
+    // travels at the raised Z and keeps the lift for a separate descent
+    // (`GCodeWriter.cpp:1000–1093`, Artillery M1 Pro).
     // `will_move_z` true while lifted: upstream cancels the lift and
     // emits the combined `G1 X Y Z{dest}` (`GCodeWriter.cpp:782-806`)
     // — including the floating-point edge where `pos - m_lifted`
@@ -167,8 +162,13 @@ pub(super) fn emit_approach_move(
         );
         travel_set_layer_z = true;
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
-        // GCodeWriter.cpp:1115–1139: an axis remap emits the destination
-        // in one XYZ move even after custom G-code cleared the position.
+        // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here
+        // unless a pointwise first-layer test is active for a belt.
+        let feedrate = if state.belt_bands.is_some() {
+            state.pointwise_travel_feedrate([travel_x, travel_y, leg_z])
+        } else {
+            state.options.travel_feedrate
+        };
         travel_emit::xyz_with_comment(
             output,
             state,
@@ -177,7 +177,7 @@ pub(super) fn emit_approach_move(
                 y: travel_y,
                 z: leg_z,
             },
-            state.travel_feedrate,
+            feedrate,
             first_travel_comment,
         );
         // The path still re-states Z when the toolchange invalidated last_pos.
