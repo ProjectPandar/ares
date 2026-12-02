@@ -11,10 +11,79 @@ const DISTINCT: &[u8] =
 fn prints_distinct_belt_objects_with_their_assigned_filaments() {
     let input = project(DISTINCT, 2, &[]);
     belt_print::compare_project_with_native("distinct-belt-filaments", input, |native| {
-        let witness = Witness::of(native);
-        assert_eq!(witness.tools("Outer wall"), [0, 1]);
-        assert_no_purge(native);
+        let (before_swap, _) = distinct_tool_swap(native);
+        assert_eq!(
+            before_swap.lines().next_back(),
+            Some("G1 X154 Y52.063 Z145.828 F9000"),
+            "Native lifts at the known position before swapping"
+        );
     });
+}
+
+#[test]
+fn eager_lift_near_height_skips_move_at_unknown_position() {
+    compare_near_height(
+        "belt-eager-lift-unknown",
+        true,
+        "G1 X55 Y.586 Z145.828 F9000",
+    );
+}
+
+#[test]
+fn eager_lift_near_height_with_hop_disabled() {
+    compare_near_height(
+        "belt-eager-lift-no-hop",
+        false,
+        "G1 X55 Y.186 Z145.263 F9000",
+    );
+}
+
+fn compare_near_height(name: &str, hop: bool, approach: &str) {
+    let input = belt_print::rewrite_project(&project(DISTINCT, 2, &[]), |member, bytes| {
+        if member == "3D/3dmodel.model" {
+            let model = std::str::from_utf8(&bytes).unwrap();
+            assert_eq!(model.matches("65 65 0\"").count(), 1);
+            return model.replace("65 65 0\"", "65 145 0\"").into_bytes();
+        }
+        if member == "Metadata/project_settings.config" && !hop {
+            let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+            config["z_hop"] = json!(["0"]);
+            config["filament_z_hop"] = json!(["0", "0"]);
+            return serde_json::to_vec(&config).unwrap();
+        }
+        bytes
+    });
+    belt_print::compare_project_with_native(name, input, |native| {
+        let (before_swap, after_swap) = distinct_tool_swap(native);
+        assert_eq!(
+            before_swap.lines().next_back(),
+            Some("; filament end gcode "),
+            "Native skips the eager move before the first swap"
+        );
+        let (_, before_swap) = before_swap.split_once(";LAYER_CHANGE\n").unwrap();
+        assert!(!before_swap.lines().any(is_xyz_move));
+        let (_, after_selection) = after_swap.split_once("\nT0\n").unwrap();
+        assert_eq!(
+            after_selection.lines().find(|line| is_xyz_move(line)),
+            Some(approach)
+        );
+    });
+}
+
+fn distinct_tool_swap(gcode: &str) -> (&str, &str) {
+    assert_eq!(Witness::of(gcode).tools("Outer wall"), [0, 1]);
+    assert_no_purge(gcode);
+    assert!(!gcode.contains(";TYPE:Brim\n"));
+    let (_, after_selection) = gcode.split_once("\nT1\n").unwrap();
+    after_selection.split_once("; swap 1 -> 0\n").unwrap()
+}
+
+fn is_xyz_move(line: &str) -> bool {
+    let mut words = line.split_ascii_whitespace();
+    matches!(words.next(), Some("G0" | "G1" | "G2" | "G3"))
+        && words
+            .take_while(|word| !word.starts_with(';'))
+            .any(|word| word.starts_with(['X', 'Y', 'Z']))
 }
 
 #[test]
