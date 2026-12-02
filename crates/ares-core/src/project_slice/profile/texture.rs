@@ -58,10 +58,10 @@ pub(super) fn generate_layer_height_texture(
         let t = index - low as f64;
         let color = std::array::from_fn(|i| (1.0 - t) * PALETTE[low][i] + t * PALETTE[high][i]);
         let cell_to_z = top / (cells - 1) as f64;
-        detail.paint(cells, top, layer.lo..=hi, color, |cell| {
+        detail.paint((cells, top), layer.lo..=hi, color, |cell| {
             (std::f64::consts::PI * 0.7 * (center - cell_to_z * cell as f64) / thickness).cos()
         });
-        plain.paint(plain_cells, top, layer.lo..=hi, color, |_| 1.0);
+        plain.paint((plain_cells, top), layer.lo..=hi, color, |_| 1.0);
     }
     Ok(LayerHeightTexture {
         cells,
@@ -81,8 +81,7 @@ impl LayerHeightTextureLevel {
 
     fn paint(
         &mut self,
-        cells: usize,
-        top: f64,
+        (cells, top): (usize, f64),
         z: std::ops::RangeInclusive<f64>,
         color: [f64; 3],
         intensity: impl Fn(usize) -> f64,
