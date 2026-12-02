@@ -16,23 +16,7 @@ pub(super) fn generate(traversal: &PreparedPostClassicTraversal) -> Result<Vec<u
         .process
         .print
         .initial_layer_line_width;
-    let (raw_width, width) = match configured {
-        FloatOrPercent::Float(value) => (value, value),
-        FloatOrPercent::Percent(value) => (
-            value.0,
-            traversal
-                .resolved
-                .views
-                .full
-                .project
-                .print
-                .nozzle_diameter
-                .0[0]
-                .0
-                * value.0
-                / 100.0,
-        ),
-    };
+    let (raw_width, width) = widths(configured, traversal);
     let mut areas = BTreeMap::<usize, f64>::new();
     for object in &traversal.objects {
         let input = &object
@@ -52,8 +36,61 @@ pub(super) fn generate(traversal: &PreparedPostClassicTraversal) -> Result<Vec<u
         };
         collect_areas(input, layer, width, traversal.scale.factor(), &mut areas)?;
     }
+    Ok(ordered_tools(&areas, traversal))
+}
+
+pub(super) fn generate_for_object(
+    traversal: &PreparedPostClassicTraversal,
+    object: usize,
+) -> Result<Vec<usize>, SliceError> {
+    // ToolOrdering.cpp:703–735 uses the raw object line width to find the
+    // layer, then the absolute width to measure filaments on that layer.
+    let (raw_width, width) = widths(
+        super::collect::object_options(traversal, object).line_width,
+        traversal,
+    );
+    let object = &traversal.objects[object];
+    let input = &object
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let scale = traversal.scale.factor();
+    let Some(layer) = target_layer(input, object.physical_layers().len(), raw_width, scale)? else {
+        return Ok(Vec::new());
+    };
+    let mut areas = BTreeMap::new();
+    collect_areas(input, layer, width, scale, &mut areas)?;
+    Ok(ordered_tools(&areas, traversal))
+}
+
+fn widths(configured: FloatOrPercent, traversal: &PreparedPostClassicTraversal) -> (f64, f64) {
+    match configured {
+        FloatOrPercent::Float(value) => (value, value),
+        FloatOrPercent::Percent(value) => (
+            value.0,
+            traversal
+                .resolved
+                .views
+                .full
+                .project
+                .print
+                .nozzle_diameter
+                .0[0]
+                .0
+                * value.0
+                / 100.0,
+        ),
+    }
+}
+
+fn ordered_tools(
+    areas: &BTreeMap<usize, f64>,
+    traversal: &PreparedPostClassicTraversal,
+) -> Vec<usize> {
     let mut tools = Vec::with_capacity(areas.len());
-    for (&id, &area) in &areas {
+    for (&id, &area) in areas {
         let before = tools
             .iter()
             .position(|other| areas[other] < area)
@@ -61,7 +98,7 @@ pub(super) fn generate(traversal: &PreparedPostClassicTraversal) -> Result<Vec<u
         tools.insert(before, id);
     }
     apply_configured_order(&mut tools, traversal);
-    Ok(tools)
+    tools
 }
 
 fn target_layer(

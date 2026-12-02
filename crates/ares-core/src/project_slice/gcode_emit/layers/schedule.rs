@@ -25,6 +25,8 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(in crate::project_slice::gcode_emit) warnings: Vec<crate::PrintWarning>,
     pub(in crate::project_slice::gcode_emit) tool_ordering:
         super::super::tool_ordering::ToolOrdering,
+    pub(in crate::project_slice::gcode_emit) scoped_orderings:
+        Vec<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(in crate::project_slice::gcode_emit) raft: Option<raft_schedule::RaftSchedule>,
     pub(super) print_position: Vec<usize>,
@@ -359,10 +361,24 @@ pub(in crate::project_slice::gcode_emit) fn build(
             crate::SliceError::InvalidInput(format!("wipe tower geometry: {error:?}"))
         })?;
     tool_ordering.assign_custom_gcodes(traversal);
+    let scoped_orderings = if settings.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject
+        && tower.is_none()
+    {
+        super::super::tool_ordering::build_sequential(
+            traversal,
+            objects,
+            support,
+            (raft.as_ref(), &belt_brim),
+        )?
+    } else {
+        Vec::new()
+    };
     Ok(Schedule {
         warnings,
         tower,
         tool_ordering,
+        scoped_orderings,
         merged,
         raft,
         print_position,

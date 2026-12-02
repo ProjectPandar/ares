@@ -10,7 +10,10 @@ mod partitions;
 mod recommend;
 pub(super) use recommend::build_recommended;
 mod reorder;
+mod sequential;
 mod statistics;
+
+pub(super) use sequential::build as build_sequential;
 
 mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count};
@@ -205,19 +208,6 @@ pub(super) enum OrderingScope {
     },
 }
 
-pub(super) fn build(
-    traversal: &PreparedPostClassicTraversal,
-    objects: &[Vec<OrderedExtrusionLayer>],
-    support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&RaftSchedule>,
-    scope: OrderingScope,
-) -> Result<ToolOrdering, crate::SliceError> {
-    let scoped = matches!(scope, OrderingScope::Object { .. });
-    let (layers, bottom_z, max_height) =
-        collect_layers(traversal, objects, support, (raft, &[]), scope)?;
-    finish_layers(traversal, layers, bottom_z, max_height, scoped)
-}
-
 fn collect_layers(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
@@ -237,6 +227,7 @@ fn collect_layers(
             traversal,
             support,
             raft.map(|raft| raft.plans.as_slice()),
+            brim.get(object).and_then(Option::as_ref),
             object,
         ),
         None => initialize_layers(
@@ -332,7 +323,21 @@ fn collect_layers(
             }
         }
     }
-    let first_order = first_layer::generate(traversal)?;
+    let first_order = match scoped_object {
+        Some(object)
+            if traversal
+                .resolved
+                .views
+                .full
+                .printer
+                .remaining
+                .belt_printer
+                .0 =>
+        {
+            first_layer::generate_for_object(traversal, object)?
+        }
+        _ => first_layer::generate(traversal)?,
+    };
     match seed_extruder {
         // `ToolOrdering.cpp:429`: the seed fills the dontcare handling
         // instead of the generated first-layer tool order. The first

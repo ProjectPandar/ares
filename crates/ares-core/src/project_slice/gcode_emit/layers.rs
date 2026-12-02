@@ -143,6 +143,7 @@ pub(super) fn append(
         belt_brim,
         mut skirt_schedule,
         tool_ordering,
+        scoped_orderings,
         layer_count,
         ..
     } = schedule;
@@ -191,37 +192,19 @@ pub(super) fn append(
             .unwrap_or([0.0; 2])
     }
     let mut scoped_chunks: Vec<Vec<(f64, schedule::LayerToPrint)>> = Vec::new();
-    let mut scoped_orderings: Vec<super::tool_ordering::ToolOrdering> = Vec::new();
-    let mut phase_meta: Vec<(usize, usize, usize)> = Vec::new();
+    let mut phase_meta = Vec::new();
     if by_object {
-        let mut final_extruder_id = None;
-        for (object, object_instances) in instances.iter().enumerate() {
-            let ordering = super::tool_ordering::build(
-                traversal,
-                objects,
-                support_layers,
-                raft.as_ref(),
-                super::tool_ordering::OrderingScope::Object {
-                    object,
-                    seed_extruder: final_extruder_id,
-                },
-            )?;
+        for (object, (copies, ordering)) in instances.iter().zip(&scoped_orderings).enumerate() {
             if ordering.first_extruder.is_none() {
                 continue;
             }
-            final_extruder_id = ordering.last_extruder();
-            // The ordering is built once per object: a second instance of
-            // the same object does not rebuild it (`GCode.cpp:3286`), it
-            // reruns the same layer machinery after the :3304 transition.
-            let ordering_index = scoped_orderings.len();
-            scoped_orderings.push(ordering);
-            let object_chunks: Vec<(f64, schedule::LayerToPrint)> = merged
+            let object_chunks: Vec<_> = merged
                 .iter()
                 .filter(|(_, entry)| entry.object_index == object)
                 .copied()
                 .collect();
-            for copy in 0..object_instances.len() {
-                phase_meta.push((object, copy, ordering_index));
+            for copy in 0..copies.len() {
+                phase_meta.push((object, copy));
                 scoped_chunks.push(object_chunks.clone());
             }
         }
@@ -230,12 +213,12 @@ pub(super) fn append(
         scoped_chunks
             .iter()
             .zip(&phase_meta)
-            .map(|(merged, (object, copy, ordering))| DrivePhase {
+            .map(|(merged, (object, copy))| DrivePhase {
                 object: *object,
                 copy: *copy,
                 copy_filter: Some(*copy),
                 merged,
-                tool_ordering: &scoped_orderings[*ordering],
+                tool_ordering: &scoped_orderings[*object],
             })
             .collect()
     } else {
