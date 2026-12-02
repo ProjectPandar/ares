@@ -17,9 +17,11 @@ pub(super) fn object_step(
             object: Some(object),
         }))? {
             HookEdit::Unchanged => Ok(()),
-            HookEdit::ReplaceSlices(_) | HookEdit::ReplacePreparedFill(_) => Err(
-                crate::plugin::PluginError::InvalidEdit("read-only step does not accept edits"),
-            ),
+            HookEdit::ReplaceSlices(_)
+            | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
+                "read-only step does not accept edits",
+            )),
         }
     })
 }
@@ -67,9 +69,11 @@ pub(super) fn plate_step(
     context.run_plugin_step(step, |hook| {
         match hook.run(HookInput::Step(PipelineStepEvent { step, object: None }))? {
             HookEdit::Unchanged => Ok(()),
-            HookEdit::ReplaceSlices(_) | HookEdit::ReplacePreparedFill(_) => Err(
-                crate::plugin::PluginError::InvalidEdit("read-only step does not accept edits"),
-            ),
+            HookEdit::ReplaceSlices(_)
+            | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
+                "read-only step does not accept edits",
+            )),
         }
     })
 }
