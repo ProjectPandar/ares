@@ -6,6 +6,7 @@ set -euo pipefail
 
 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo build --release -p ares-cli --bin ares -p ares-core --example print_config_def
+cp tools/gcode-js-runner/assets/ares-gcode-js-runner.wasm target/release/
 
 ./target/release/examples/print_config_def > target/print-config-def.json
 bun scripts/verify-configdef.mjs target/print-config-def.json --report target/configdef-verification.json
@@ -29,6 +30,7 @@ bun run --cwd web typecheck
 mkdir -p target/ci-web-bundle
 tar --zstd -cf target/ci-web-bundle/web-dist.tar.zst \
   target/release/ares \
+  target/release/ares-gcode-js-runner.wasm \
   target/release/examples/print_config_def \
   target/web-e2e \
   web/packages/ares-wasm-js/src/wasm \

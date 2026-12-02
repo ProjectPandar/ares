@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 const wasmFile = fileURLToPath(new URL("src/wasm/ares_wasm_bg.wasm", import.meta.url));
+const runnerAssets = ["ares-gcode-js-runner.wasm", "ares-gcode-js-runner.LICENSE.txt"];
 
 export default defineConfig({
   build: {
@@ -20,6 +21,12 @@ export default defineConfig({
       apply: "build",
       writeBundle(options) {
         copyFileSync(wasmFile, `${options.dir}/ares_wasm_bg.wasm`);
+        for (const asset of runnerAssets) {
+          copyFileSync(
+            new URL(`../../../tools/gcode-js-runner/assets/${asset}`, import.meta.url),
+            `${options.dir}/${asset}`,
+          );
+        }
       },
     },
   ],

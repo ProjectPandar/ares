@@ -45,6 +45,7 @@
       "import": "./dist/worker.js"
     },
     "./ares_wasm_bg.wasm": "./dist/ares_wasm_bg.wasm",
+    "./ares-gcode-js-runner.wasm": "./dist/ares-gcode-js-runner.wasm",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
