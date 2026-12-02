@@ -20,6 +20,7 @@ pub(in crate::project_slice::gcode_emit) struct Context<'a> {
     pub(in crate::project_slice::gcode_emit) print_z: f64,
     pub(in crate::project_slice::gcode_emit) max_z: f64,
     pub(in crate::project_slice::gcode_emit) temperature_override: Option<i32>,
+    pub(in crate::project_slice::gcode_emit) defer_temp_wait: bool,
     pub(in crate::project_slice::gcode_emit) by_object: bool,
 }
 

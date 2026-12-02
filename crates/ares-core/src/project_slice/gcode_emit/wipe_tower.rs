@@ -17,6 +17,7 @@ mod last_position;
 pub(super) use integration::Integration;
 mod geometry;
 mod occupancy;
+mod parking;
 mod plan;
 mod planning;
 mod prepare;
@@ -34,6 +35,12 @@ mod tower_gap;
 mod unload;
 mod wipe;
 mod writer;
+
+/// `WipeTower2::wait_for_temp_enabled` (`WipeTower2.cpp:1038–1043`).
+pub(super) fn wait_for_temp_enabled(settings: &crate::ProjectSettings) -> bool {
+    settings.printer.remaining.wait_for_temp_on_wipe_tower.0
+        && !settings.printer.gcode.single_extruder_multi_material.0
+}
 
 /// `GCode/WipeTower.cpp:53–57`: effective sparse-skipping eligibility.
 pub(crate) fn sparse_layers_skipped(settings: &crate::ProjectSettings) -> bool {

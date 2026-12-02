@@ -43,9 +43,43 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
     output.extend_from_slice(b" ;cooldown\n");
 }
 
+pub(super) fn preheat_for_tower(
+    output: &mut Vec<u8>,
+    state: &EmitState,
+    incoming: usize,
+    context: Context<'_>,
+) {
+    if !context.defer_temp_wait {
+        return;
+    }
+    let filament = &context.traversal.resolved.views.full.filament.print;
+    let ordinary = at(&filament.nozzle_temperature, incoming);
+    let target = context.temperature_override.unwrap_or_else(|| {
+        if context.layer_num < 0
+            || state.on_first_layer
+            || context.print_z.abs() < 1e-4
+            || ordinary <= 0
+        {
+            at(&filament.nozzle_temperature_initial_layer, incoming)
+        } else {
+            ordinary
+        }
+    });
+    if target > 0 {
+        super::super::temperature::append(
+            output,
+            context.traversal.resolved.views.runtime_gcode.gcode_flavor,
+            target as u32,
+            false,
+            Some(incoming),
+        );
+    }
+}
+
 pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
     let print = &context.traversal.resolved.views.full.process.print;
-    if print.ooze_prevention.0
+    if !context.defer_temp_wait
+        && print.ooze_prevention.0
         && !state.options.single_extruder_multi_material
         && print.standby_temperature_delta.0 != 0
     {

@@ -27,6 +27,7 @@ pub(super) fn initial(
             print_z: 0.0,
             max_z: 0.0,
             temperature_override: None,
+            defer_temp_wait: false,
             by_object: false,
         },
     )
@@ -95,6 +96,7 @@ pub(super) fn emit(
             print_z: context.layer.z,
             max_z: context.layer.max_z,
             temperature_override: None,
+            defer_temp_wait: false,
             by_object: false,
         },
     )
@@ -131,6 +133,9 @@ pub(super) fn tower(
             print_z: change.print_z,
             max_z: context.layer.max_z,
             temperature_override: change.temperature_override,
+            defer_temp_wait: super::wipe_tower::wait_for_temp_enabled(
+                &context.traversal.resolved.views.full,
+            ),
             by_object: false,
         },
     )
@@ -157,6 +162,7 @@ pub(super) fn type1_config(
             print_z: f64::from(print_z),
             max_z: context.layer.max_z,
             temperature_override: None,
+            defer_temp_wait: false,
             by_object: false,
         },
     );
@@ -203,6 +209,7 @@ pub(super) fn set_extruder(
     } else {
         false
     };
+    temperature::preheat_for_tower(output, state, filament, context);
     let custom = change::append(output, state, filament, context)?;
     motion::tool_selection::toolchange(output, state, context.traversal, filament, &custom);
     // `GCode.cpp:8000-8004` (`set_extruder` tail): SEMM without a prime
