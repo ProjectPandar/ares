@@ -24,6 +24,13 @@ fn selection(mode: i32) -> Value {
     })
 }
 
+fn cli_selection(mode: i32) -> String {
+    let mut settings = selection(mode);
+    // Orca string vectors quote an element containing semicolons.
+    settings["plugins"] = json!(settings["plugins"][0].to_string());
+    settings.to_string()
+}
+
 fn write_selected_project(path: &Path) {
     let mut archive = ZipArchive::new(io::Cursor::new(CUBE)).unwrap();
     let mut project = ZipWriter::new(fs::File::create(path).unwrap());
@@ -113,7 +120,7 @@ fn attached_wasm_edits_final_gcode_using_scoped_project_and_cli_values() {
     succeeds(&mut slice(&work, "selected.3mf", "unattached.gcode"));
     succeeds(attach(&mut slice(&work, "plain.3mf", "unselected.gcode")));
     succeeds(attach(&mut slice(&work, "selected.3mf", "edited.gcode")));
-    let overrides = selection(7).to_string();
+    let overrides = cli_selection(7);
     succeeds(
         attach(&mut slice(&work, "plain.3mf", "overridden.gcode"))
             .args(["--overrides", &overrides]),
@@ -145,7 +152,7 @@ fn a_selected_guest_trap_keeps_the_gcode_destination_untouched() {
     let dir = work.path();
     write_selected_project(&dir.join("selected.3mf"));
     write_guest(dir);
-    let overrides = selection(8).to_string();
+    let overrides = cli_selection(8);
 
     let destination = dir.join("output.gcode");
     for prior in [None, Some(b"prior contents".as_slice())] {

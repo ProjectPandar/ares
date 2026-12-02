@@ -185,6 +185,8 @@ impl DirectSliceArgs {
         .multiple(true)
 ))]
 pub(crate) struct SliceArgs {
+    #[command(flatten)]
+    pub(crate) plugin: crate::plugin::PluginArgs,
     /// Native data directory used for AppConfig and selected user presets
     #[arg(long)]
     pub(crate) datadir: Option<PathBuf>,
