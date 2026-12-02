@@ -18,9 +18,9 @@ Active workspace members:
 - `crates/ares-cli`: Command-line adapter crate. It owns argument parsing, filesystem input/output, and terminal-facing behavior while calling `ares-core` for slicing work.
 - `crates/ares-vgcode`: Rendering-neutral Rust rewrite of `OrcaSlicer/src/libvgcode` data. It owns G-code input data, path vertices, layer/range/color data, and role vocabulary for UI/viewer consumers, but must not contain OpenGL, native viewer runtime, filesystem, terminal, or slicer logic.
 - `crates/ares-wasm`: Browser WASM adapter crate. It owns wasm-bindgen byte-oriented bindings around `ares-core` and rendering-neutral data exposure, but must not contain filesystem access, terminal behavior, OpenGL/viewer runtime, or independent slicing pipeline logic.
+- `crates/ares-plugin-host`: Loads WebAssembly guests and adapts them to the public `ares-core` plugin interface. It currently supports the final G-code hook on native targets ([ARD-0112](docs/architecture/ard-0112-plugin-host.md)).
 
 Candidate crates are not workspace members until a milestone creates them:
-- `crates/ares-plugin-host`: Loads WebAssembly and JavaScript plugins, adapts them to the public `ares-core` plugin interface and owns hot reload ([ARD-0112](docs/architecture/ard-0112-plugin-host.md)).
 - Optional geometry/config split crates: Create only if `ares-core` module size, compile boundaries, or reuse pressure makes extraction simpler than keeping modules inside core.
 
 Do not add candidate crates to `Cargo.toml` or this active list before the milestone that creates them.
