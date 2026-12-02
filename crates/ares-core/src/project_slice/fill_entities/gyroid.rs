@@ -8,46 +8,71 @@ use crate::{
         adaptive_infill_field::{
             AdaptiveInfillField, AdaptiveInfillFields,
             shells::{ShellFillSpec, fill_adaptive_infill_shells},
-            tpms::{AdaptiveTpmsFillParams, AdaptiveTpmsPattern, fill_adaptive_tpms},
+            tpms::{AdaptiveTpmsFillParams, AdaptiveTpmsPattern, fill_adaptive_tpms_component},
         },
-        gyroid::{GyroidFillParams, fill_component, fill_surface},
+        gyroid::{GyroidFillParams, fill_component},
     },
-    geometry::{CoordinateScale, ExPolygon, JoinType, Polyline, offset_expolygon},
-    project_slice::group_fills::SurfaceFill,
+    geometry::{CoordinateScale, ExPolygon, Polyline},
+    project_slice::{group_fills::SurfaceFill, prepare_infill::external_surfaces::LayerBodyBounds},
 };
 
 use super::{FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath, LayerFillEntities};
 
-fn fill_stepped_shells(
-    expolygons: &[ExPolygon],
-    field: &AdaptiveInfillField,
-    base_params: GyroidFillParams,
-    spec: ShellFillSpec,
-    scale: CoordinateScale,
-) -> Result<Vec<Polyline>, SliceError> {
-    let delta = ((base_params.overlap - 0.5 * base_params.spacing) / scale.factor()) as f32;
-    let mut polylines = Vec::new();
-    for expolygon in expolygons {
-        let components =
-            offset_expolygon(expolygon, delta, JoinType::Miter, 3.0).map_err(gyroid_error)?;
-        for component in components {
-            fill_adaptive_infill_shells(field, &component, spec, scale, |shell_density, part| {
-                let mut shell_params = base_params;
+fn append_component(
+    component: &ExPolygon,
+    mode: ProcessAdaptiveInfillMode,
+    adaptive_field: Option<&AdaptiveInfillField>,
+    (params, adaptive): (GyroidFillParams, AdaptiveTpmsFillParams),
+    (scale, output): (CoordinateScale, &mut Vec<Polyline>),
+) -> Result<(), SliceError> {
+    if mode == ProcessAdaptiveInfillMode::SteppedShells
+        && let Some(field) = adaptive_field
+    {
+        let spec = ShellFillSpec {
+            z: adaptive.z - 0.5 * adaptive.layer_height,
+            spacing: params.spacing,
+            surface_density: adaptive.density,
+            interior_density: adaptive.interior_density,
+            gradient: adaptive.gradient,
+        };
+        return fill_adaptive_infill_shells(
+            field,
+            component,
+            spec,
+            scale,
+            |shell_density, part| {
+                let mut shell_params = params;
                 shell_params.density = shell_density;
-                polylines.extend(fill_component(part, shell_params, scale)?);
+                output.extend(fill_component(part, shell_params, scale)?);
                 Ok(())
-            })
-            .map_err(gyroid_error)?;
-        }
+            },
+        )
+        .map_err(gyroid_error);
     }
-    Ok(polylines)
+    if mode != ProcessAdaptiveInfillMode::Disabled
+        && let Some(field) = adaptive_field
+    {
+        output.extend(
+            fill_adaptive_tpms_component(
+                component,
+                AdaptiveTpmsPattern::Gyroid,
+                adaptive,
+                field,
+                scale,
+            )
+            .map_err(gyroid_error)?,
+        );
+    } else {
+        output.extend(fill_component(component, params, scale).map_err(gyroid_error)?);
+    }
+    Ok(())
 }
 
-pub(super) fn polylines(
+pub(in crate::project_slice) fn polylines(
     fill: &SurfaceFill,
     (print_z, layer_height): (f64, f64),
     adaptive_field: Option<&AdaptiveInfillField>,
-    scale: CoordinateScale,
+    (scale, body_bounds): (CoordinateScale, LayerBodyBounds<'_>),
 ) -> Result<Vec<Polyline>, SliceError> {
     let density = (0.01_f64 * f64::from(fill.params.density)) as f32;
     let interior_density =
@@ -55,59 +80,47 @@ pub(super) fn polylines(
     let base_params = GyroidFillParams {
         z: print_z,
         spacing: fill.params.spacing,
-        overlap: fill.params.overlap,
         angle: fill.params.angle,
         density,
         multiline: fill.params.multiline,
-        // `params.layer_height` (Fill.cpp:1432) — the planned layer thickness,
-        // NOT `flow.height` (which combined infill multiplies).
         layer_height: layer_height as f32,
         gyroid_optimized: fill.params.gyroid_optimized,
         anchor_length: fill.params.anchor_length,
         anchor_length_max: fill.params.anchor_length_max,
         dont_sort: false,
     };
-    if fill.params.adaptive_infill_mode == ProcessAdaptiveInfillMode::SteppedShells
-        && let Some(field) = adaptive_field
-    {
-        let spec = ShellFillSpec {
-            z: print_z - 0.5 * layer_height,
-            spacing: fill.params.spacing,
-            surface_density: density,
-            interior_density,
-            gradient: fill.params.adaptive_infill_gradient,
-        };
-        return fill_stepped_shells(&fill.expolygons, field, base_params, spec, scale);
-    }
-    if fill.params.adaptive_infill_mode != ProcessAdaptiveInfillMode::Disabled
-        && let Some(field) = adaptive_field
-    {
-        let params = AdaptiveTpmsFillParams {
-            z: print_z,
-            spacing: fill.params.spacing,
-            overlap: fill.params.overlap,
-            angle: fill.params.angle,
-            density,
-            interior_density,
-            gradient: fill.params.adaptive_infill_gradient,
-            multiline: fill.params.multiline,
-            layer_height,
-            anchor_length: fill.params.anchor_length,
-            anchor_length_max: fill.params.anchor_length_max,
-            dont_sort: false,
-        };
-        let mut polylines = Vec::new();
-        for expolygon in &fill.expolygons {
-            polylines.extend(
-                fill_adaptive_tpms(expolygon, AdaptiveTpmsPattern::Gyroid, params, field, scale)
-                    .map_err(gyroid_error)?,
-            );
-        }
-        return Ok(polylines);
-    }
+    let adaptive_params = AdaptiveTpmsFillParams {
+        z: print_z,
+        spacing: fill.params.spacing,
+        angle: fill.params.angle,
+        density,
+        interior_density,
+        gradient: fill.params.adaptive_infill_gradient,
+        multiline: fill.params.multiline,
+        layer_height,
+        anchor_length: fill.params.anchor_length,
+        anchor_length_max: fill.params.anchor_length_max,
+        dont_sort: false,
+    };
+    let delta = ((fill.params.overlap - 0.5 * fill.params.spacing) / scale.factor()) as f32;
+    let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
     let mut polylines = Vec::new();
     for expolygon in &fill.expolygons {
-        polylines.extend(fill_surface(expolygon, base_params, scale).map_err(gyroid_error)?);
+        super::origin_aligned::fill_surface(
+            expolygon,
+            body_bounds,
+            delta,
+            &mut polylines,
+            |component, output| {
+                append_component(
+                    component,
+                    fill.params.adaptive_infill_mode,
+                    adaptive_field,
+                    (base_params, adaptive_params),
+                    (scale, output),
+                )
+            },
+        )?;
     }
     Ok(polylines)
 }
@@ -117,13 +130,14 @@ pub(super) fn append(
     mut fill: SurfaceFill,
     (print_z, layer_height): (f64, f64),
     adaptive_fields: &AdaptiveInfillFields,
-    scale: CoordinateScale,
+    frame: (CoordinateScale, LayerBodyBounds<'_>),
 ) -> Result<(), SliceError> {
+    let (scale, _) = frame;
     let adaptive_field = adaptive_fields.get(fill.params.adaptive_infill_mode);
     let expolygons = std::mem::take(&mut fill.expolygons);
     for expolygon in expolygons {
         fill.expolygons = vec![expolygon];
-        let polylines = polylines(&fill, (print_z, layer_height), adaptive_field, scale)?;
+        let polylines = polylines(&fill, (print_z, layer_height), adaptive_field, frame)?;
         if polylines.is_empty() {
             continue;
         }

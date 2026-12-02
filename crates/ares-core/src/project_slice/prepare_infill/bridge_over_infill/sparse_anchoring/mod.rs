@@ -3,7 +3,6 @@ mod projected;
 pub(in crate::project_slice) use projected::projected_sparse_density;
 mod arms;
 mod arms_tail;
-mod gyroid;
 mod honeycomb;
 mod linear;
 mod plane_path;

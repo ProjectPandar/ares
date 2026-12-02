@@ -145,7 +145,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     (layer.print_z, layer.height),
                     adaptive_fields,
-                    traversal.scale,
+                    (traversal.scale, body_bounds),
                 )?;
             }
             SurfaceFillPattern::Configured(
@@ -222,7 +222,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     (layer.print_z, layer.height),
                     adaptive_fields,
-                    traversal.scale,
+                    (traversal.scale, body_bounds),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsD) => {
@@ -231,7 +231,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     (layer.print_z, layer.height),
                     adaptive_fields,
-                    traversal.scale,
+                    (traversal.scale, body_bounds),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::LateralLattice) => {

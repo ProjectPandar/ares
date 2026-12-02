@@ -120,12 +120,16 @@ pub(super) fn dispatch(
                 (object_bounding_box, body_bounds),
             )?);
         }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::Gyroid) => {
-            super::gyroid::append(
+        SurfaceFillPattern::Configured(
+            ProcessInfillPattern::TpmsD
+            | ProcessInfillPattern::TpmsFk
+            | ProcessInfillPattern::Gyroid,
+        ) => {
+            super::tpms::append(
                 fill,
                 traversal,
                 (object_index, layer_index, z),
-                adaptive_fields,
+                (adaptive_fields, body_bounds),
                 result,
             )?;
         }

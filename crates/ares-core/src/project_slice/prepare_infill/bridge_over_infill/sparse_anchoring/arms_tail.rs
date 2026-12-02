@@ -71,24 +71,6 @@ pub(super) fn dispatch_tail(
                 );
             }
         }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsD) => {
-            super::tpms::append_tpms_d(
-                fill,
-                traversal,
-                (object_index, layer_index, z),
-                context.adaptive_fields,
-                result,
-            )?;
-        }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsFk) => {
-            super::tpms::append_tpms_fk(
-                fill,
-                traversal,
-                (object_index, layer_index, z),
-                context.adaptive_fields,
-                result,
-            )?;
-        }
         SurfaceFillPattern::Configured(ProcessInfillPattern::SpiralInset) => {
             // Fill.cpp:1593,1646-1679 / FillBase.cpp:134: classic zero-overlap
             // contraction and outside-in spiral chaining.

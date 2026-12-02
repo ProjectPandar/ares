@@ -40,7 +40,7 @@ Reuse `LayerBodyBounds::when_separated` and `for_surface` in
 selected center from `project_slice/fill_entities/generate.rs` through the
 three pattern adapters (`tpms_d.rs`, `tpms_fk.rs`, and `gyroid.rs`) and from
 `project_slice/prepare_infill/bridge_over_infill/sparse_anchoring` through
-its dispatch and `tpms.rs` / `gyroid.rs` adapters. Select before offsetting;
+its `tpms.rs` adapter into the same generators. Select before offsetting;
 translate after offsetting and before component generation; restore the
 coordinate frame before publishing any path. Preserve each caller's current
 overlap, including zero for sparse anchoring. Keep `fill_entities/surface.rs`

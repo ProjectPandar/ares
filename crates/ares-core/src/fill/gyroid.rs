@@ -8,8 +8,8 @@ use waves::{
 
 use super::connect::{FillConnectionParams, connect_infill};
 use crate::geometry::{
-    BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polyline,
-    intersection_open_polylines, offset_expolygon,
+    BoundingBox, ClipperError, CoordinateScale, ExPolygon, Point, Polyline,
+    intersection_open_polylines,
 };
 
 pub(super) const DENSITY_ADJUST: f64 = 2.44;
@@ -21,7 +21,6 @@ const CORRECTION_ANGLE: f64 = -std::f64::consts::FRAC_PI_4;
 pub(crate) struct GyroidFillParams {
     pub(crate) z: f64,
     pub(crate) spacing: f64,
-    pub(crate) overlap: f64,
     pub(crate) angle: f32,
     pub(crate) density: f32,
     pub(crate) multiline: i32,
@@ -50,20 +49,6 @@ pub(super) struct WavePlacement {
     maximum: f64,
     offset: f64,
     scale_factor: f64,
-}
-
-pub(crate) fn fill_surface(
-    surface: &ExPolygon,
-    params: GyroidFillParams,
-    scale: CoordinateScale,
-) -> Result<Vec<Polyline>, ClipperError> {
-    let offset = ((params.overlap - 0.5 * params.spacing) / scale.factor()) as f32;
-    let components = offset_expolygon(surface, offset, JoinType::Miter, 3.0)?;
-    let mut output = Vec::new();
-    for component in components {
-        output.extend(fill_component(&component, params, scale)?);
-    }
-    Ok(output)
 }
 
 pub(crate) fn fill_component(

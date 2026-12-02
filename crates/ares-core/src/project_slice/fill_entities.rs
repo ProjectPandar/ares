@@ -5,7 +5,7 @@ pub(in crate::project_slice) mod cubic;
 mod flow;
 mod gap_residual;
 pub(in crate::project_slice) mod grid;
-mod gyroid;
+pub(in crate::project_slice) mod gyroid;
 mod honeycomb;
 mod ironing;
 mod join_close_ends;
@@ -16,14 +16,15 @@ mod line;
 mod locked_zag;
 mod monotonic;
 mod object_bounds;
+mod origin_aligned;
 mod plane_path;
 pub(in crate::project_slice) mod quartercubic;
 mod simplify;
 mod spiral_inset;
 pub(in crate::project_slice) mod stars;
 mod surface;
-mod tpms_d;
-mod tpms_fk;
+pub(in crate::project_slice) mod tpms_d;
+pub(in crate::project_slice) mod tpms_fk;
 
 pub(in crate::project_slice) use flow::materialized_flow;
 
