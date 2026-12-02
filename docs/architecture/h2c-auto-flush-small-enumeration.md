@@ -30,6 +30,9 @@ Retain mask order, scoring, map publication and master preference. This
 widens the existing bounded solver, not the surrounding tool ordering.
 
 Assignments on the k-medoids side of the predicate remain unsupported.
+Custom counts whose factorial divisor exceeds the source's signed integer
+range are also ineligible for small enumeration. See the
+[factorial overflow decision](ard-filament-group-factorial-overflow.md).
 Loaded inventory, hybrid nozzles, plain TPU dispatch, dynamic grouping,
 sequential whole-plate grouping and sequential incoming-tool priming are
 outside this slice.
