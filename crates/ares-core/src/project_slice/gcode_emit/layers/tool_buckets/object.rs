@@ -1,6 +1,6 @@
 //! `LayerTools::extruder` and `GCode.cpp:5074–5095` mixed wall splitting.
 
-use crate::project_slice::gcode_emit::tool_ordering::wiping::CollectionId;
+use crate::project_slice::gcode_emit::tool_ordering::{LayerTools, wiping::CollectionId};
 use std::collections::BTreeMap;
 
 use crate::project_slice::{
@@ -13,15 +13,23 @@ use crate::{ExtrusionRole, ObjectOptions, RegionOptions};
 
 pub(super) fn split<'a>(
     layer: &mut OrderedExtrusionLayer,
-    (tools, layer_override): (&[usize], Option<usize>),
+    layer_tools: &LayerTools,
     region_options: impl Fn(usize) -> &'a RegionOptions,
     override_tool: impl Fn(CollectionId) -> Option<usize>,
 ) -> BTreeMap<(usize, bool), OrderedExtrusionLayer> {
     let count = layer.islands.len();
     let mut buckets = BTreeMap::new();
     // `LayerTools::extruder` selects the override before membership fallback.
+    let tools = &layer_tools.extruders;
     let select_tool = |id: i32| {
-        let tool = layer_override.unwrap_or_else(|| if id == 0 { 0 } else { (id - 1) as usize });
+        let logical = layer_tools
+            .extruder_override
+            .unwrap_or_else(|| if id == 0 { 0 } else { (id - 1) as usize });
+        let tool = layer_tools
+            .mixed_resolution
+            .iter()
+            .find_map(|&(slot, physical)| (slot == logical).then_some(physical))
+            .unwrap_or(logical);
         if tools.contains(&tool) {
             tool
         } else {
