@@ -336,8 +336,8 @@ fn cartesian_gradient(components: &str, ratio: &str, enabled: bool) -> Vec<u8> {
             let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
             settings["filament_mixed_sublayer_ratios"][3] = json!(ratio);
             settings["filament_mixed_gradient"][3] = json!(if enabled { "1" } else { "0" });
-            settings["filament_mixed_gradient_range"] = json!([""; 4]);
-            settings["filament_mixed_gradient_curve"] = json!([""; 4]);
+            settings["filament_mixed_gradient_range"] = json!(["", "", "", ""]);
+            settings["filament_mixed_gradient_curve"] = json!(["", "", "", ""]);
             serde_json::to_vec(&settings).unwrap()
         }
         _ => bytes,
