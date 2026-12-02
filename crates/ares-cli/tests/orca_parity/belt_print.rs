@@ -127,14 +127,8 @@ fn project_with(
     second_island: bool,
     edit_member: impl Fn(&str, Vec<u8>) -> Vec<u8>,
 ) -> Vec<u8> {
-    let mut reader = ZipArchive::new(Cursor::new(CUBE)).unwrap();
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..reader.len() {
-        let mut member = reader.by_index(i).unwrap();
-        let name = member.name().to_owned();
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        match name.as_str() {
+    rewrite_project(CUBE, |name, mut bytes| {
+        match name {
             "Metadata/project_settings.config" => {
                 let mut config: serde_json::Map<String, Value> =
                     serde_json::from_slice(&bytes).unwrap();
@@ -168,6 +162,18 @@ fn project_with(
             }
             _ => {}
         }
+        edit_member(name, bytes)
+    })
+}
+
+fn rewrite_project(input: &[u8], edit_member: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    let mut reader = ZipArchive::new(Cursor::new(input)).unwrap();
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..reader.len() {
+        let mut member = reader.by_index(i).unwrap();
+        let name = member.name().to_owned();
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
         let bytes = edit_member(&name, bytes);
         writer
             .start_file(name, SimpleFileOptions::default())

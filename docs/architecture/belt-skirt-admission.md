@@ -66,10 +66,23 @@ comparison. The public Ares-to-Native byte comparison keeps the payload.
 | Three per-object loops, height four, active outer belt brim | Equal to same brim without skirt | `skirt_loops`, `skirt_height`, `skirt_type` |
 | Draft shield enabled with zero or three loops | Rejected before export | Not applicable |
 
+## Multiple placements
+
+The belt skirt predicates and `_make_skirt` return before inspecting
+objects or copies (`Print.cpp:833–849,4030–4034`). Apply the same
+admission rule to by-layer projects with multiple printable placements:
+remove the `skirt_loops` check inside the multi-placement block of
+`belt.rs::admit`, without changing `SkirtPlan::generate` or any unrelated
+admission check. The existing generation boundary already suppresses
+skirt planning for the whole belt plate.
+
+Use two copies of the synthetic across-belt cube with positive skirt
+height and loops, one case per skirt type. Require complete CLI output to
+match Native, including the configured skirt values and no skirt paths.
+
 ## Deferred behavior
 
-The supported topology remains a by-layer project with one printable
-instance and one material. Multi-object sequential clearance is distinct:
+Multi-object sequential clearance is distinct:
 `Print::validate` calls `sequential_print_clearance_valid` for multiple
 by-object copies (`Print.cpp:2238–2254`), and that function can read
 `object_skirt_offset` even on belt printers (`895–931,5802–5822`).
