@@ -200,7 +200,7 @@ fn automatic_support(
     let supported_style = match (object.support_type, object.support_style) {
         (
             ProcessSupportType::NormalAuto,
-            ProcessSupportStyle::Grid | ProcessSupportStyle::Default,
+            ProcessSupportStyle::Grid | ProcessSupportStyle::Default | ProcessSupportStyle::Snug,
         ) => true,
         // Support/TreeSupport.cpp:1901–1955 dispatches both tree generators on belts.
         (
