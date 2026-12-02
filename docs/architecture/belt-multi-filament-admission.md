@@ -6,10 +6,10 @@ Native paths below are relative to `src/libslic3r/` unless noted. This extends
 
 ## Admission and validation
 
-Preserve the existing one printable object, one instance, one model-part
-volume, by-layer belt boundary and its other feature checks (including no
-support, raft, skirt, draft shield, spiral vase, or contoured toolpaths). Keep
-the one-slot behavior unchanged. For multiple configured slots, admit ordinary
+The initial slice covers one printable object, one instance, and one
+model-part volume in by-layer order. The multiple-placement extension below
+retains the other admission checks for new material combinations. For
+multiple configured slots, admit ordinary
 (non-mixed) filaments on one physical nozzle under the existing configuration
 and selector validation. Valid resolved logical slots need not include slot
 zero: one used slot, multiple used slots, and unused configured slots are all
@@ -53,6 +53,29 @@ run only with a classic tower or an active belt purge prism; do not impose
 those diameter/grid checks on towerless prints. The equal-grid checks also
 require multiple objects. Neither those checks nor the classic-only relative-E
 and ooze-prevention constraints enable an otherwise rejected active case.
+
+## Two used slots on multiple placements
+
+The plate-wide `ToolOrdering` constructor in `GCode/ToolOrdering.cpp:557–615`
+collects physical layer Zs and filament requests from every `PrintObject`.
+`GCode.cpp:3648–3689,7285–7290` uses that schedule and visits the instances
+assigned to each tool. The existing Rust tool ordering and layer emission
+implement these boundaries.
+
+Extend `crates/ares-core/src/project_slice/belt.rs::admit` to admit multiple
+by-layer belt placements with exactly two configured and resolved used
+slots. This extension covers one ordinary nozzle, a single model-part volume
+per object, and an unpainted, non-mixed assignment. Require purge disabled,
+no managed markers, and no plate custom events. Check every model in this
+case with `belt/filament_admission.rs::admits_multiple_filaments` so a second
+model cannot bypass the paint check. Other belt admission checks still
+apply, including the limits on support and brim with this topology.
+
+The CLI witnesses use synthetic placements with one filament per object and
+two copies with a solid-infill filament distinct from the wall filament.
+Require both tools to extrude in Native and compare complete G-code in the
+two reference modes. A two-slot project that uses just one slot stays
+outside this extension.
 
 ## Tool ordering and export
 
