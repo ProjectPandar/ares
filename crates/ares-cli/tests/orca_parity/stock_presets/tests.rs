@@ -1,6 +1,10 @@
 use super::{OrcaRunner, VendorProfiles, export};
-use crate::runner::{application, repo_root};
+use crate::{
+    golden,
+    runner::{application, repo_root},
+};
 use serde_json::json;
+use std::fs;
 
 #[test]
 fn stock_prusa_miniis_preserves_overhang_reverse_and_complete_output() {
@@ -78,4 +82,85 @@ fn stock_ender3_preserves_thin_walls_and_complete_output() {
     application::verify_value(&exported.project, "detect_thin_wall", &json!("1")).unwrap();
     let outcome = crate::compare_exported(&runner, &exported);
     assert_eq!(outcome.status, "PASS", "{}", outcome.detail);
+}
+
+fn compare_stock_cli(vendor: &str, printer: &str, process: &str, filament: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = repo_root();
+    let profiles =
+        VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), vendor).unwrap();
+    let selected = crate::select_printer(&profiles, vendor, printer).unwrap();
+    assert_eq!(selected.process, process);
+    assert_eq!(selected.filaments, [filament]);
+    let exported = export(
+        &runner,
+        &profiles,
+        &selected,
+        &repo.join("tests/parity/cube10.stl"),
+    )
+    .unwrap();
+    let native = runner.slice_case(&exported).unwrap();
+    let artifacts = tempfile::Builder::new()
+        .prefix("stock-cli-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let project = artifacts.join("input.3mf");
+    let output = artifacts.join("ares.gcode");
+    fs::write(&project, &exported.project).unwrap();
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&output)
+        .arg(&project)
+        .output()
+        .unwrap();
+    fs::write(artifacts.join("ares.stdout"), &cli.stdout).unwrap();
+    fs::write(artifacts.join("ares.stderr"), &cli.stderr).unwrap();
+    fs::write(artifacts.join("native.gcode"), &native.reference).unwrap();
+    assert!(cli.status.success(), "CLI at {:?}: {}", output, cli.status);
+    golden::compare_ordered_bytes_generator_only(&native.reference, &fs::read(&output).unwrap())
+        .unwrap_or_else(|difference| panic!("{printer} at {output:?}: {difference}"));
+    eprintln!("{printer}: compared complete CLI output at {output:?}");
+}
+
+#[test]
+fn stock_benfab_450_resolves_pla_and_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "BenFab",
+        "BenFab 450 0.4 nozzle",
+        "0.20mm Standard @BenFab 450 0.4 nozzle",
+        "Generic PLA @System",
+    );
+}
+
+#[test]
+fn stock_kinarb_2hb_preserves_custom_gcode_and_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Pragostroj",
+        "KINARB 2HB 0.4 nozzle",
+        "0.2mm Draft @Pragostroj 0.4",
+        "Fillamentum PLA Concret Grey @Pragostroj 330 AWD 0.4 nozzle",
+    );
+}
+
+#[test]
+fn stock_creator_5_pro_resolves_hs_pla_and_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Flashforge",
+        "Flashforge Creator 5 Pro 0.4 nozzle",
+        "0.20mm Standard @FF C5",
+        "Flashforge HS PLA @FF C5P",
+    );
+}
+
+#[test]
+fn stock_eryone_er20_resolves_system_pla_and_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Eryone",
+        "Eryone ER20 0.4 nozzle",
+        "0.20mm Standard @Eryone ER20",
+        "3D-Fuel Standard PLA @System",
+    );
 }
