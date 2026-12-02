@@ -34,6 +34,7 @@ pub(crate) fn normalize_fdm_2(
     settings: &mut ProjectSettings,
     num_objects: usize,
     used_filaments: usize,
+    has_mixed_filament: bool,
 ) -> Vec<ProjectFdmNormalizationKey> {
-    stage2::normalize(settings, num_objects, used_filaments)
+    stage2::normalize(settings, num_objects, used_filaments, has_mixed_filament)
 }

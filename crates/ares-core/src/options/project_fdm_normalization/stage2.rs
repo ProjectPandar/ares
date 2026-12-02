@@ -5,6 +5,7 @@ pub(super) fn normalize(
     settings: &mut ProjectSettings,
     num_objects: usize,
     used_filaments: usize,
+    has_mixed_filament: bool,
 ) -> Vec<ProjectFdmNormalizationKey> {
     if used_filaments == 0 {
         return Vec::new();
@@ -14,7 +15,7 @@ pub(super) fn normalize(
     let print = &mut settings.process.print;
     let disable_tower = print.timelapse_type != ProcessTimelapseType::Smooth
         && !wrapping_enabled
-        && (used_filaments == 1
+        && ((used_filaments == 1 && !has_mixed_filament)
             || (print.print_sequence == ProcessPrintSequence::ByObject && num_objects > 1));
 
     if disable_tower && print.enable_prime_tower.0 {
