@@ -15,8 +15,11 @@ on:
     branches: [main]
     paths:
       - "scripts/ci/build-oracle.sh"
+      - "scripts/ci/fetch-orca-appimage.sh"
       - "scripts/ci/oracle-image.env"
       - "scripts/ci/oracle-image.sh"
+      - "scripts/ci/oracle-variant-key.sh"
+      - "scripts/ci/setup-moonraker.sh"
       - "scripts/create-project-preset-catalog.mjs"
       - "tools/chain-probe/**"
       - ".github/workflows/oracles-build.yml"
@@ -37,6 +40,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       already_published: ${{ steps.tag.outputs.already_published }}
+      variant_keys: ${{ steps.variant-keys.outputs.keys }}
     steps:
       - uses: actions/checkout@v4
       - id: tag
@@ -57,6 +61,17 @@ jobs:
             fi
           fi
           echo "already_published=$already_published" >> "$GITHUB_OUTPUT"
+      - name: Compute oracle variant cache keys
+        id: variant-keys
+        run: |
+          set -euo pipefail
+          args=()
+          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import; do
+            key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
+            args+=(--arg "$variant" "$key")
+          done
+          keys="$(jq -cn "${args[@]}" '$ARGS.named')"
+          printf 'keys=%s\n' "$keys" >> "$GITHUB_OUTPUT"
 
   build-variant:
     name: build-${{ matrix.variant }}
@@ -88,7 +103,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/imports/${{ matrix.variant }}
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-${{ matrix.variant }}
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)[matrix.variant] }}
       - if: steps.variant-cache.outputs.cache-hit != 'true'
         uses: NixOS/nix-installer-action@main
       - name: Build and export custom oracle store path
@@ -143,37 +158,37 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/merged-oracle
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-merged-oracle
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['merged-oracle'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/seed-replay
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-seed-replay
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['seed-replay'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/plate-custom-gcodes
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-plate-custom-gcodes
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['plate-custom-gcodes'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/preheat-move-durations
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-preheat-move-durations
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['preheat-move-durations'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/segment-colors
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-segment-colors
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['segment-colors'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/preset-select
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-preset-select
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['preset-select'] }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/imports/three-mf-import
-          key: oracle-variant-${{ needs.plan.outputs.tag }}-three-mf-import
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['three-mf-import'] }}
           fail-on-cache-miss: true
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
