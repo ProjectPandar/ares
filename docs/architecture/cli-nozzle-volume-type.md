@@ -22,7 +22,11 @@ option decoder and the existing preparation context for the saved vector in
 per-head dataset lookup stay in `flush_matrix.rs`. With no explicit flag, the
 comparison uses the Standard vector and a triggered rebuild looks up the
 saved types. With the flag, it compares the explicit vector and uses those
-types for the rebuild and the effective project configuration.
+types for the rebuild and the effective project configuration. On a selected
+plate in `Manual` mode with a nozzle rack, explicit fixed head types also feed
+the volume assignments at `OrcaSlicer.cpp:6838–6867`. Apply those assignments
+in `crates/ares-core/src/project/plate_config.rs` and preserve the per-filament
+selection for heads with mixed inventory.
 
 An explicit list shorter than the effective head count produces an input
 error. The [short-vector decision](cli-nozzle-volume-short-vector.md) records
