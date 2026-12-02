@@ -45,6 +45,40 @@ fn physical_filament_prints_with_unused_configured_slots() {
     );
 }
 
+#[test]
+fn linear_gradient_prints_complementary_sublayers_above_first_layer() {
+    compare(
+        "gradient",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/gradient.3mf"),
+        |gcode| {
+            let mut layers = gcode.split("; CHANGE_LAYER\n").skip(1);
+            let first = layers.next().unwrap();
+            assert_eq!(layer_heights(first).collect::<Vec<_>>(), [0.2]);
+            assert_eq!(body_tools(first).count(), 0);
+
+            let early = layers.next().unwrap();
+            let last = layers.last().unwrap();
+            let early_heights: Vec<_> = layer_heights(early).skip(1).collect();
+            let last_heights: Vec<_> = layer_heights(last).skip(1).collect();
+            for heights in [&early_heights, &last_heights] {
+                assert_eq!(heights.len(), 2);
+                assert!((heights.iter().sum::<f64>() - 0.2).abs() < 0.000002);
+            }
+            assert!(early_heights[0] > early_heights[1]);
+            assert!(last_heights[0] < last_heights[1]);
+            assert_eq!(body_tools(early).collect::<Vec<_>>(), ["T1"]);
+            assert_eq!(body_tools(last).collect::<Vec<_>>(), ["T0", "T1"]);
+        },
+    );
+}
+
+fn layer_heights(gcode: &str) -> impl Iterator<Item = f64> {
+    gcode
+        .lines()
+        .filter_map(|line| line.strip_prefix("; LAYER_HEIGHT: "))
+        .map(|height| height.parse().unwrap())
+}
+
 fn body_tools(gcode: &str) -> impl Iterator<Item = &str> {
     gcode
         .lines()

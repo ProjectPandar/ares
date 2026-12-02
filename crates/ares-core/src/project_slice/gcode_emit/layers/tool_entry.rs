@@ -274,7 +274,13 @@ pub(super) fn emit(
         }
         return Ok(());
     };
-    object_entry::emit(
+    let nominal_z = state.layer_z;
+    if let Some(sublayer) = bucket.sublayer {
+        state.mixed_sublayer = Some(sublayer);
+        state.layer_z = sublayer.print_z;
+        state.layer_change_travel_pending = true;
+    }
+    let result = object_entry::emit(
         output,
         state,
         (layer, visit),
@@ -295,6 +301,11 @@ pub(super) fn emit(
         is_group_end,
         last_layer,
         layer_output_start,
-    )?;
-    Ok(())
+    );
+    if state.mixed_sublayer.take().is_some() {
+        motion::append_exclude_end(output, state);
+        state.layer_z = nominal_z;
+        state.layer_change_travel_pending = true;
+    }
+    result
 }
