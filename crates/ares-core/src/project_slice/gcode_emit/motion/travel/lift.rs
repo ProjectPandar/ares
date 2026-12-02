@@ -305,10 +305,13 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
         return;
     }
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);
-    if state.options.z_hop <= 0.0 || !height_is_allowed_at(state, current_z) {
-        if force_spiral {
-            // The writer still commits target_lift=0 and clears the pending
-            // lift when eager_lift was called but its height gate disallows it.
+    // Skip rather than defer unknown-position belt lifts (`GCodeWriter.cpp:967–976`).
+    let skip_unknown_belt_lift = state.belt.is_some() && !state.positioned;
+    if skip_unknown_belt_lift
+        || state.options.z_hop <= 0.0
+        || !height_is_allowed_at(state, current_z)
+    {
+        if skip_unknown_belt_lift || force_spiral {
             state.lifted_amount = 0.0;
             state.lifted = false;
             state.pending_lift = None;
@@ -317,8 +320,8 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     }
     let raised_z = current_z + state.options.z_hop;
     // `GCodeWriter::eager_lift`: the spiral form requires a known-clear
-    // position; an unknown position (right after the start g-code) falls
-    // back to the normal Z-only lift. `process_layer` maps Auto, Spiral AND
+    // position; unmapped Cartesian travel can fall back to a Z-only lift.
+    // `process_layer` maps Auto, Spiral AND
     // Slope hop types onto SpiralLift for the layer-chunk retract
     // (`GCode.cpp:4657-4660`), so the BBL eager layer-start lift takes the
     // spiral form for all three.
