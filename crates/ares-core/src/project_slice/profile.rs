@@ -11,11 +11,13 @@ use super::{
 mod adaptive;
 mod brush;
 mod smooth;
+mod texture;
 pub use adaptive::generate_adaptive_layer_height_profile;
 pub(crate) use brush::BrushDraft;
 pub use brush::{LayerHeightEditAction, LayerHeightEditStamp, adjust_layer_height_profile};
 pub(crate) use smooth::smooth_current_layer_height_profile;
 pub use smooth::{HeightProfileSmoothingParams, smooth_layer_height_profile};
+pub use texture::{LayerHeightTexture, LayerHeightTextureLevel};
 
 const EPSILON: f64 = 1e-4;
 

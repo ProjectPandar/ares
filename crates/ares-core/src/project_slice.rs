@@ -50,8 +50,8 @@ mod pressure_equalizer;
 mod profile;
 pub(crate) use profile::{BrushDraft, smooth_current_layer_height_profile};
 pub use profile::{
-    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp,
-    adjust_layer_height_profile, generate_adaptive_layer_height_profile,
+    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp, LayerHeightTexture,
+    LayerHeightTextureLevel, adjust_layer_height_profile, generate_adaptive_layer_height_profile,
     smooth_layer_height_profile,
 };
 mod profile_entry;

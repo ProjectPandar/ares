@@ -47,11 +47,8 @@ export class PlaterSession {
 
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
-    return (await this.#call({
-      kind: "platerCurrentProfiles",
-      sessionId: this.#sessionId,
-      overrides: JSON.stringify(overrides),
-    })) as ParsedPresetBundle;
+    const request = worker.platerOverridesRequest("platerCurrentProfiles", this.#sessionId, overrides);
+    return (await this.#call(request)) as ParsedPresetBundle;
   }
 
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
@@ -315,7 +312,12 @@ export class PlaterSession {
     )) as SliceResult;
   }
 
-  /** Returns the Z and thickness pairs. Brush start prefixes them with object top, nominal and maximum. */
+  layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#call({ kind: "platerLayerHeightTexture", sessionId: this.#sessionId, object }) as Promise<
+      Uint8Array<ArrayBuffer>
+    >;
+  }
+
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,
@@ -327,11 +329,8 @@ export class PlaterSession {
 
   /** Saves the edited scene with the project's own presets. */
   async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    return (await this.#call({
-      kind: "platerSaveProject",
-      sessionId: this.#sessionId,
-      overrides: JSON.stringify(overrides),
-    })) as Uint8Array<ArrayBuffer>;
+    const request = worker.platerOverridesRequest("platerSaveProject", this.#sessionId, overrides);
+    return (await this.#call(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
