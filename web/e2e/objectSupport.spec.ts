@@ -67,7 +67,8 @@ test("enable support on one object, reopen the saved override, and reset to inhe
   const reset = page.getByRole("button", { name: "Reset Enable support", exact: true });
   await expect(support).not.toBeChecked();
   await expect(reset).toBeDisabled();
-  await support.check();
+  await support.click();
+  await expect(support).toBeChecked();
   await expect(reset).toBeEnabled();
   const edited = await save(page, info, "enabled");
   expect(await objectKeys(page, edited)).toEqual(editedKeys);
