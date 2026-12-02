@@ -7,12 +7,13 @@ use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
     SliceError,
     fill::multiline::{MultilineFillParams, Sweep, fill_surface},
-    geometry::{CoordinateScale, Polyline},
+    geometry::{BoundingBox, CoordinateScale, Point, Polyline},
     project_slice::{
         fill_entities::{
             FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath, LayerFillEntities,
         },
         group_fills::SurfaceFill,
+        prepare_infill::external_surfaces::LayerBodyBounds,
     },
 };
 
@@ -31,17 +32,18 @@ const SWEEPS: [Sweep; 2] = [
     },
 ];
 
-pub(super) struct LayerGeometry {
-    pub(super) layer_id: usize,
-    pub(super) bounds: Option<crate::geometry::BoundingBox>,
+pub(in crate::project_slice) struct LayerGeometry<'a> {
+    pub(in crate::project_slice) layer_id: usize,
+    pub(in crate::project_slice) bounds: Option<BoundingBox>,
+    pub(in crate::project_slice) body_bounds: LayerBodyBounds<'a>,
 }
 
 pub(super) fn append(
     output: &mut LayerFillEntities,
     fill: SurfaceFill,
     scale: CoordinateScale,
-    object_reference: crate::geometry::Point,
-    geometry: LayerGeometry,
+    object_reference: Point,
+    geometry: LayerGeometry<'_>,
 ) -> Result<(), SliceError> {
     for expolygon in &fill.expolygons {
         let polylines = expolygon_polylines(&fill, expolygon, scale, object_reference, &geometry)?;
@@ -77,11 +79,11 @@ pub(super) fn append(
     Ok(())
 }
 
-pub(super) fn polylines(
+pub(in crate::project_slice) fn polylines(
     fill: &SurfaceFill,
-    scale: crate::geometry::CoordinateScale,
-    object_reference: crate::geometry::Point,
-    geometry: LayerGeometry,
+    scale: CoordinateScale,
+    object_reference: Point,
+    geometry: LayerGeometry<'_>,
 ) -> Result<Vec<Polyline>, SliceError> {
     let mut result = Vec::new();
     for expolygon in &fill.expolygons {
@@ -100,9 +102,16 @@ fn expolygon_polylines(
     fill: &SurfaceFill,
     expolygon: &crate::geometry::ExPolygon,
     scale: CoordinateScale,
-    object_reference: crate::geometry::Point,
-    geometry: &LayerGeometry,
+    object_reference: Point,
+    geometry: &LayerGeometry<'_>,
 ) -> Result<Vec<Polyline>, SliceError> {
+    let fallback = geometry
+        .bounds
+        .unwrap_or_else(|| BoundingBox::new(object_reference, object_reference));
+    let bounds = geometry
+        .body_bounds
+        .when_separated(fill.params.separated_infills)
+        .for_surface(expolygon, fallback)?;
     let params = MultilineFillParams {
         spacing: fill.params.spacing,
         overlap: fill.params.overlap,
@@ -110,7 +119,7 @@ fn expolygon_polylines(
         // angle once per fill call; the sweep bases ride on that frame, so
         // fold the offset here to reproduce upstream's f32 accumulation.
         angle: fill.params.angle + std::f32::consts::FRAC_PI_2,
-        reference: object_reference,
+        reference: bounds.center(),
         density: (0.01_f64 * f64::from(fill.params.density)) as f32,
         multiline: fill.params.multiline,
         anchor_length: fill.params.anchor_length,
@@ -120,9 +129,6 @@ fn expolygon_polylines(
     // FillRectilinear.cpp:3426-3444: multiline mode0 has XY transpose,
     // while only the ordinary count1 branch reverses odd-layer paths.
     let mut polylines = if params.multiline > 1 {
-        let Some(bounds) = geometry.bounds else {
-            unreachable!("Grid multiline bounds are prepared once per object");
-        };
         crate::fill::grid_trapezoidal::fill_surface(
             expolygon,
             params,
