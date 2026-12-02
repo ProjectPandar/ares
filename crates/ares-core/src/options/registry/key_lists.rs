@@ -171,7 +171,6 @@ const FILAMENT_OPTIONS_WITH_VARIANT_KEYS: &[&str] = &[
     "filament_extruder_variant",
     "filament_flow_ratio",
     "filament_flush_temp",
-    "filament_flush_temp_fast",
     "filament_flush_volumetric_speed",
     "filament_ironing_flow",
     "filament_ironing_inset",
