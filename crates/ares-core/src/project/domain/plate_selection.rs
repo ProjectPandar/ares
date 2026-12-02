@@ -2,6 +2,17 @@ use super::{ImportScope, Project};
 use crate::{ProjectSettings, SliceError};
 
 impl Project {
+    pub(crate) fn apply_cli_filament_maps(
+        &mut self,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        super::super::plate_config::apply_cli_filament_maps(
+            &mut self.settings,
+            &self.documents.project_settings_raw,
+            overrides,
+        )
+    }
+
     /// Model::curr_plate_index, consumed by GCode.cpp:7276 wipe-tower options.
     pub(crate) fn current_plate_index(&self) -> usize {
         self.curr_plate_index as usize

@@ -33,6 +33,15 @@ pub struct ConfigOverrides {
     /// Scalar options carry exactly one token; vector options carry one
     /// token per element.
     values: BTreeMap<String, OverrideValue>,
+    pub(crate) cli_filament_maps: Option<(bool, CliFilamentMaps)>,
+}
+
+/// Explicit map arguments for the Orca-compatible CLI slice action.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CliFilamentMaps {
+    pub extruders: Option<Vec<i32>>,
+    pub nozzles: Option<Vec<i32>>,
+    pub volumes: Option<Vec<i32>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +63,15 @@ impl ConfigOverrides {
     pub(crate) const fn empty() -> Self {
         Self {
             values: BTreeMap::new(),
+            cli_filament_maps: None,
+        }
+    }
+
+    /// Supplies argument provenance for `--slice`; `selected` is false for `--slice 0`.
+    pub fn for_cli_filament_maps(selected: bool, maps: CliFilamentMaps) -> Self {
+        Self {
+            cli_filament_maps: Some((selected, maps)),
+            ..Self::empty()
         }
     }
 
@@ -78,7 +96,10 @@ impl ConfigOverrides {
             };
             values.insert(key.clone(), validate_entry(&key, tokens)?);
         }
-        Ok(Self { values })
+        Ok(Self {
+            values,
+            ..Self::empty()
+        })
     }
 
     /// `OrcaSlicer.cpp:7198,7209-7214`: validate caller config before loading input.

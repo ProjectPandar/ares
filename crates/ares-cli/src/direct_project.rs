@@ -1,7 +1,7 @@
 use std::{fs, io, path::Path};
 
 use ares_core::{
-    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, ConfigOverrides,
+    CliFilamentMaps, CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, ConfigOverrides,
     GenerationMetadata, LoadSettingsSliceRequest, Placement, ProcessedGCode, SliceError,
     SlicedPlate, SlicerContext, UpwardMachineInput, UpwardMachineSource,
 };
@@ -42,6 +42,14 @@ pub(super) async fn run(
             "select a project plate with --slice <n>",
         )
     })?;
+    let overrides = ConfigOverrides::for_cli_filament_maps(
+        plate != 0,
+        CliFilamentMaps {
+            extruders: args.filament_map.take(),
+            nozzles: args.filament_nozzle_map.take(),
+            volumes: args.filament_volume_map.take(),
+        },
+    );
     if plate == 0
         && let Some((_, flag)) = [
             (args.strict, "--strict"),
@@ -102,7 +110,7 @@ pub(super) async fn run(
             },
             selection,
             &bytes,
-            &ConfigOverrides::default(),
+            &overrides,
             (
                 args.project_actions
                     .context(SlicerContext::new(0))
@@ -204,7 +212,7 @@ pub(super) async fn run(
         ProjectPresets::Replace(settings, filaments) => {
             let processed = slice_with_replacement(
                 (input, project, plate, &output),
-                (settings, filaments, datadir),
+                (settings, filaments, datadir, &overrides),
                 context,
                 &mut sliced_plate,
                 args.export_statistics,
@@ -224,7 +232,7 @@ pub(super) async fn run(
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
                     plate: Some(plate),
-                    overrides: &ConfigOverrides::default(),
+                    overrides: &overrides,
                     record_moves: args.export_statistics,
                     orient: false,
                     upward: CliUpwardMachine {
@@ -330,7 +338,12 @@ pub(super) async fn run(
 
 fn slice_with_replacement(
     (input, admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
-    (settings, filaments, datadir): (Option<&str>, Option<&str>, Option<&Path>),
+    (settings, filaments, datadir, overrides): (
+        Option<&str>,
+        Option<&str>,
+        Option<&Path>,
+        &ConfigOverrides,
+    ),
     context: SlicerContext<'_>,
     sliced_plate: &mut SlicedPlate,
     record_moves: bool,
@@ -363,7 +376,7 @@ fn slice_with_replacement(
             settings: &settings,
             filaments: &filaments,
             plate: Some(plate),
-            overrides: &ConfigOverrides::default(),
+            overrides,
             placement: Placement::None,
             orient: false,
             sliced_plate,
