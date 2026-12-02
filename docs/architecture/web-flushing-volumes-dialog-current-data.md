@@ -52,13 +52,17 @@ None.
 
 - **Browser E2E** (`web/e2e/flushingVolumesDialog.spec.ts`):
   - Open the two-slot X1C project and wait for the button's data. Press "Add one filament".
-  - The test presses the Flushing volumes button in the same microtask as the new slot's swatch is added to the
-    page. At that point the button's reload for three slots can't have resolved, so every run presses before the
-    data matches the slots. A user pressing right after an Add hits the same race.
-  - The dialog must show the three-slot table. Every cell, the diagonal included, must equal Save Project's
-    `flush_volumes_matrix` times its `flush_multiplier`, rounded. These are the values `BuildTableObjStr` shows
-    from the config (`WipeTowerDialog.cpp:335-401`).
-  - Before the fix, the test fails on every run: the dialog opens on the two-slot data and reads its cells at the
-    three-slot stride.
+  - An init script holds every Web Worker message event at the browser's `onmessage` seam, from the commit that
+    adds the new slot's swatch to the page. The app itself is unchanged.
+    - The button's reload for three slots needs a worker reply, so it can't land before the press.
+    - The test waits for the button to be enabled again after the slot edit, presses it, and only then releases the
+      held events, in order.
+    - Every run therefore presses while the reload is in flight, as a user pressing right after an Add can.
+    - The test asserts that at least one event was held.
+  - The dialog must be visible and show the three-slot table. Every cell, the diagonal included, must equal Save
+    Project's `flush_volumes_matrix` times its `flush_multiplier`, rounded. These are the values `BuildTableObjStr`
+    shows from the config (`WipeTowerDialog.cpp:335-401`).
+  - Before the fix, the test fails on every run with the dialog open: it opens on the two-slot data, and once the
+    reload lands it reads those cells at the three-slot stride.
   - The spec's other tests stay as guards.
 - **Not compared with Native.** No G-code changes, and the expectation comes from Save Project's own keys.
