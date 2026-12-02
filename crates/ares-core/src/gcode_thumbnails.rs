@@ -78,6 +78,19 @@ impl GCodeThumbnailFormat {
             _ => None,
         }
     }
+
+    pub(crate) fn parse_extension(
+        suffix: &str,
+        default_format: Self,
+    ) -> Result<Self, ThumbnailParseError> {
+        // Thumbnails.cpp uses '/' as the delimiter for the extension token.
+        let token = suffix.split_once('/').map_or(suffix, |(token, _)| token);
+        if token.is_empty() {
+            Ok(default_format)
+        } else {
+            Self::from_str(token).ok_or(ThumbnailParseError::InvalidExtension)
+        }
+    }
 }
 
 fn parse_thumbnail_entry(
@@ -87,18 +100,10 @@ fn parse_thumbnail_entry(
     let (width, rest) = entry
         .split_once('x')
         .ok_or(ThumbnailParseError::InvalidValue)?;
-    let (height, extension) = rest
-        .split_once('/')
-        .map_or((rest, None), |(height, extension)| {
-            (height, Some(extension))
-        });
+    let (height, extension) = rest.split_once('/').unwrap_or((rest, ""));
     let width = parse_dimension(width)?;
     let height = parse_dimension(height)?;
-    let format = match extension {
-        Some("") | None => default_format,
-        Some(extension) => GCodeThumbnailFormat::from_str(extension)
-            .ok_or(ThumbnailParseError::InvalidExtension)?,
-    };
+    let format = GCodeThumbnailFormat::parse_extension(extension, default_format)?;
     Ok(GCodeThumbnailDefinition {
         format,
         width,
