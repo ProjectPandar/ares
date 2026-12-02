@@ -2,32 +2,35 @@
 
 Date: 2026-10-30
 Status: accepted
-Scope: `change_filament_gcode` scripts that contain no X/Y motion
-words, on prints with a prime tower (`is_used_travel_avoid_perimeter`).
+Scope: `change_filament_gcode` scripts that omit either X or Y motion
+words, when Type1 tower return travel uses `is_used_travel_avoid_perimeter`.
 
 ## Decision
 
 Ares does not reproduce the upstream uninitialized-memory read that
-drives the Type1 tower return travel for scripts without X/Y words.
+drives Type1 tower return travel when a script leaves either axis unset.
 Fixtures in that class are an upstream-UB no-witness boundary. Ares
-keeps its semantically defined behavior: the parsed start is
-zero-initialized and, when the segment to the ray hit does not cross
-the avoid box, no entry is found and the travel is the direct
-two-move route.
+keeps its defined behavior: the parsed start is zero-initialized and,
+when the segment to the ray hit does not cross the avoid box, no entry
+is found and the travel is the direct two-move route.
 
 ## Upstream boundary
 
 At upstream `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:
 
-- `src/libslic3r/GCode.cpp:1521-1524` declares `Vec3f gcode_last_pos;`
-  without initialization, then reads its X/Y components after parsing.
+- `src/libslic3r/GCode.cpp:1521-1538`, the avoid-perimeter branch of
+  `WipeTowerIntegration::append_tcr`, declares `Vec3f gcode_last_pos;`
+  without initialization, reads its X/Y components after parsing, and
+  passes the position to the router. The non-avoid branch (`1514-1520`)
+  goes directly to the wipe start without parsing an axis position.
+  `prime_tower_skip_points` enables avoidance at `1226-1227`.
 - `src/libslic3r/GCode/GCodeProcessor.cpp:4331-4393`
   (`get_last_position_from_gcode`) writes X/Y only when it parses the
   corresponding ` X` / ` Y` words in motion commands; absent axes
   retain uninitialized memory.
-- `GCode.cpp:1538` passes that position into
-  `generate_path_to_wipe_tower`, where the segment from the parsed
-  start to the ray hit decides the entry and around-the-box polyline.
+- `GCode.cpp:968-997` computes the intermediate waypoints of
+  `generate_path_to_wipe_tower` by intersecting the segment from that
+  parsed start to the ray hit with the avoid box.
 
 ## Observed Native behaviour
 
@@ -49,9 +52,18 @@ route. These observations and the source read identify the UB boundary;
 they do not measure the official binary's uninitialized operands or
 establish a load/thread cause. M73 remains part of the comparison.
 
-Tower-host scripts must provide parseable values for both X and Y to
-avoid this particular uninitialized read. A towerless host avoids the
-Type1 return path without changing the script.
+The stock H2C 0.6 mm manual two-head witness provided Y but no X in
+its active second-layer change script. Its last parsed Y was 265 mm.
+Both Native executables emitted an intermediate waypoint at X 202.3,
+Y 234.904 mm; Ares emitted X 202.3, Y 238.485 mm from its defined start
+at X 0, Y 265 mm. The actual wipe entry at X 224.587, Y 234.904 mm was
+identical. The Native waypoint does not establish a value for the
+uninitialized X.
+
+A tower-host script taking the avoid branch must provide parseable
+values for both X and Y. Disabling `prime_tower_skip_points` takes the
+non-avoid branch and leaves the stock script intact; a towerless host
+avoids the Type1 return path entirely.
 
 ## Consequences
 
