@@ -159,6 +159,20 @@ fn mixed_gradient_tower_combines_directional_flush_and_incoming_temperature() {
     );
 }
 
+#[test]
+fn solid_infill_approach_and_wipe_match_native_coordinates() {
+    compare(
+        "infill-approach-coordinate",
+        include_bytes!(
+            "../../../../tests/parity/mixed-filament-runtime/infill-approach-coordinate.3mf"
+        ),
+        |gcode| {
+            assert!(gcode.contains("; FEATURE: Internal solid infill\n"));
+            assert!(gcode.contains("; WIPE_START\n"));
+        },
+    );
+}
+
 fn first_physical_changes(gcode: &str) -> [&str; 2] {
     let (_, to_second) = gcode.split_once("\nT1\n").unwrap();
     let (to_second, to_first) = to_second.split_once("\nT0\n").unwrap();
