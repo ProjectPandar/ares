@@ -1,0 +1,5 @@
+# Object entry travel after a planar brim
+
+In OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`), `generate_object_brim` emits the brim with the external motion planner enabled, then disables planning for the next travel's initial route (`src/libslic3r/GCode.cpp:6081–6089`). The layer loop emits the brim before arming external planning for the first travel to a new object copy (`GCode.cpp:7618–7622`, `7665–7672`).
+
+`travel_to` snapshots the external one-shot flag before checking the disable flag for the initial route. It then clears both flags. If the retract moves the nozzle along the wipe path, the second route starts at the wipe endpoint and restores the external one-shot flag for this call (`GCode.cpp:10454–10455`, `10568–10591`, `10600–10615`). External routing uses holes from the objects on the layer (`src/libslic3r/GCode/AvoidCrossingPerimeters.cpp:1159–1176`, `1255–1263`, `1287–1311`). For a centered stock TiQ8 0.4 solid cube, this produces a direct move from the brim wipe to the first outer wall.
