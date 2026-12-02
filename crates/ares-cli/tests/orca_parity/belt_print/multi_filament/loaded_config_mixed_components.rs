@@ -39,6 +39,36 @@ fn rejects_out_of_range_component_on_cartesian_printer() {
 }
 
 #[test]
+fn rejects_a_mixed_slot_referencing_itself() {
+    let input = cartesian_components(&["0", "1", "0"], &["", "1,2", ""]);
+    compare_rejection(
+        "cartesian-self-reference",
+        &input,
+        "slot 2: cannot reference itself as a component",
+    );
+}
+
+#[test]
+fn rejects_a_component_that_references_another_mixed_slot() {
+    let input = cartesian_components(&["0", "1", "0", "0", "1"], &["", "1,3", "", "", "1,2"]);
+    compare_rejection(
+        "cartesian-mixed-reference",
+        &input,
+        "slot 5: component 2 references a mixed filament slot",
+    );
+}
+
+#[test]
+fn first_component_range_error_precedes_later_self_reference() {
+    let input = cartesian_components(&["0", "1", "0"], &["", "3,2", ""]);
+    compare_rejection(
+        "cartesian-range-before-self",
+        &input,
+        "slot 2: component 3 out of range (max physical filament index is 2)",
+    );
+}
+
+#[test]
 fn prints_belt_project_with_unmixed_slots() {
     let input = edit_settings(STANDARD, |settings| {
         settings.remove("filament_is_mixed");
@@ -114,6 +144,34 @@ fn check_report(out: &Path) {
         }),
         "unexpected G-code in {out:?}"
     );
+}
+
+fn cartesian_components(flags: &[&str], components: &[&str]) -> Vec<u8> {
+    let slots = flags.len();
+    edit_settings(CARTESIAN, |settings| {
+        for (key, value) in settings.iter_mut() {
+            if key.starts_with("filament_")
+                && let Some(values) = value.as_array_mut()
+                && values.len() == 3
+            {
+                values.resize(slots, values[0].clone());
+            }
+        }
+        let matrix = (0..slots)
+            .flat_map(|from| (0..slots).map(move |to| if from == to { "0" } else { "280" }))
+            .collect::<Vec<_>>();
+        for (key, value) in [
+            ("filament_is_mixed", json!(flags)),
+            ("filament_mixed_components", json!(components)),
+            ("filament_mixed_sublayer_ratios", json!(vec![""; slots])),
+            ("filament_mixed_gradient", json!(vec!["0"; slots])),
+            ("inherits_group", json!(vec![""; slots + 2])),
+            ("flush_volumes_matrix", json!(matrix)),
+            ("flush_volumes_vector", json!(vec!["140"; slots * 2])),
+        ] {
+            settings.insert(key.to_owned(), value);
+        }
+    })
 }
 
 fn edit_settings(input: &[u8], edit: impl Fn(&mut Map<String, Value>)) -> Vec<u8> {
