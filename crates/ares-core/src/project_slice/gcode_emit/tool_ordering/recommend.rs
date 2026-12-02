@@ -1,5 +1,7 @@
 //! ToolOrdering.cpp:1278-1316: actual layer usage precedes grouping and reorder.
-use super::{OrderingScope, RaftSchedule, ToolOrdering, collect_layers, finish_layers};
+use super::{LayerTools, OrderingScope, RaftSchedule, ToolOrdering, collect_layers, finish_layers};
+use crate::project_slice::gcode_emit::layers::Instance;
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 #[path = "filament_group/mod.rs"]
 mod filament_group;
 mod geometry;
@@ -24,7 +26,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&RaftSchedule>,
-    brim: Option<&BeltBrimPlan>,
+    (brim, instances): (Option<&BeltBrimPlan>, &[Vec<Instance>]),
 ) -> Result<ToolOrdering, SliceError> {
     let traversal = &mut horizontal.predecessor;
     let (layers, bottom_z, max_height) = collect_layers(
@@ -34,12 +36,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         (raft, brim),
         OrderingScope::All,
     )?;
-    let mut used = layers
-        .iter()
-        .flat_map(|layer| layer.extruders.iter().copied())
-        .collect::<Vec<_>>();
-    used.sort_unstable();
-    used.dedup();
+    let mut used = used_filaments(&layers);
     let is_bbl = crate::print::validate::project_is_bbl(
         &traversal.resolved.views.full,
         &traversal.project.documents().project_settings_raw,
@@ -73,9 +70,16 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             traversal.objects.len(),
             multiple_nozzles,
         )?;
+    let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
+    let sequential_layers = (automatic && sequential && traversal.objects.len() > 1)
+        .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
+        .transpose()?;
+    let grouping_layers = sequential_layers.as_deref().unwrap_or(&layers);
+    if sequential_layers.is_some() {
+        used = used_filaments(grouping_layers);
+    }
     let mut nozzle_groups = None;
     let mut assignments_published = false;
-    let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
     let single_head_auto = manual_group.is_none()
         && current.project.print.nozzle_diameter.0.len() == 1
         && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
@@ -86,6 +90,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         && current.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush;
     if !sequential
         || traversal.objects.len() == 1
+        || automatic
         || single_head_auto
         || non_bbl_multi_head_auto_for_flush
     {
@@ -113,7 +118,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                     &traversal.resolved.views.full,
                     &traversal.project.documents().project_settings_raw,
                 ),
-                &layers,
+                grouping_layers,
                 geometry,
                 config,
             )?;
@@ -215,6 +220,47 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         )
     });
     Ok(ordering)
+}
+
+fn used_filaments(layers: &[LayerTools]) -> Vec<usize> {
+    let mut used = layers
+        .iter()
+        .flat_map(|layer| layer.extruders.iter().copied())
+        .collect::<Vec<_>>();
+    used.sort_unstable();
+    used.dedup();
+    used
+}
+
+// Print.cpp:3670–3696 collects the layer tools of each instance in model order.
+fn sequential_filament_layers(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    raft: Option<&RaftSchedule>,
+    instances: &[Vec<Instance>],
+) -> Result<Vec<LayerTools>, SliceError> {
+    let mut layers = Vec::new();
+    for (object, copies) in instances.iter().enumerate() {
+        let (object_layers, _, _) = collect_layers(
+            traversal,
+            objects,
+            support,
+            (raft, None),
+            OrderingScope::Object {
+                object,
+                seed_extruder: None,
+            },
+        )?;
+        for _ in 1..copies.len() {
+            layers.extend(object_layers.iter().map(|layer| LayerTools {
+                extruders: layer.extruders.clone(),
+                ..LayerTools::default()
+            }));
+        }
+        layers.extend(object_layers);
+    }
+    Ok(layers)
 }
 
 // PrintObject.cpp:349–515; Print.cpp:3593–3604. Borrow geometry; keep area limits separate.
