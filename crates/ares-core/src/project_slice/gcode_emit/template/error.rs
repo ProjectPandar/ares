@@ -14,8 +14,9 @@ pub(super) fn report(template: &str, failure: &ParseFailure, offset: usize) -> S
         .find('\n')
         .map_or(template.len(), |position| offset + position);
     let error_line = &template[line_start..line_end];
+    let separator = if failure.grammar { '.' } else { ':' };
     format!(
-        "Parsing error at line {line_nr}: {message}\n{error_line}\n{caret}^\n",
+        "Parsing error at line {line_nr}{separator} {message}\n{error_line}\n{caret}^\n",
         message = failure.message,
         caret = " ".repeat(offset - line_start)
     )

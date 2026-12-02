@@ -24,6 +24,7 @@ pub(super) struct Parser<'a> {
     /// `(offset, message)` of a scalar-context violation or a deferred
     /// operand, captured at the throw site for the line/caret report.
     pub(super) scalar_failure: Option<(usize, &'static str)>,
+    expected_token: Option<usize>,
     /// Depth of inactive ternary branches being parsed: evaluation failures
     /// inside them are skipped, not reported (upstream `skipping()`,
     /// `PlaceholderParser.cpp:851-871,1997-2006`).
@@ -287,6 +288,16 @@ impl Parser<'_> {
         message.to_owned()
     }
 
+    fn expect(&mut self, tag: &'static str) -> String {
+        self.expected_token = Some(self.index);
+        format!("Expecting tag {tag}")
+    }
+
+    pub(super) fn expected_offset(&self, end: usize) -> Option<usize> {
+        self.expected_token
+            .map(|token| self.offsets.get(token).copied().unwrap_or(end))
+    }
+
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.index)
     }
@@ -324,6 +335,7 @@ impl<'a> Parser<'a> {
             filament,
             unknown_offset: None,
             scalar_failure: None,
+            expected_token: None,
             suppressed: 0,
         }
     }

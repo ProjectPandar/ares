@@ -6,6 +6,8 @@
 mod cli_custom_gcode_export_scope;
 #[path = "cli_imex_start_gcode.rs"]
 mod cli_imex_start_gcode;
+#[path = "custom_gcode_predicates.rs"]
+mod custom_gcode_predicates;
 
 use std::{fs, path::Path, process::Command};
 
