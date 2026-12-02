@@ -5,7 +5,7 @@ use crate::SliceError;
 
 mod change;
 mod temperature;
-pub(super) use change::last_start_filament;
+pub(super) use change::{Context, last_start_filament};
 
 pub(super) fn initial(
     output: &mut Vec<u8>,
@@ -14,7 +14,7 @@ pub(super) fn initial(
     metadata: crate::GenerationMetadata,
     first_layer_bounds: Option<super::footprint::FirstLayerBounds>,
 ) -> Result<(), SliceError> {
-    emit_inner(
+    set_extruder(
         output,
         state,
         state.initial_filaments.initial(),
@@ -27,6 +27,7 @@ pub(super) fn initial(
             print_z: 0.0,
             max_z: 0.0,
             temperature_override: None,
+            by_object: false,
         },
     )
 }
@@ -81,7 +82,7 @@ pub(super) fn emit(
     filament: usize,
     context: timelapse::Context<'_>,
 ) -> Result<(), SliceError> {
-    emit_inner(
+    set_extruder(
         output,
         state,
         filament,
@@ -94,6 +95,7 @@ pub(super) fn emit(
             print_z: context.layer.z,
             max_z: context.layer.max_z,
             temperature_override: None,
+            by_object: false,
         },
     )
 }
@@ -112,7 +114,7 @@ pub(super) fn tower(
     context: timelapse::Context<'_>,
     change: TowerChange,
 ) -> Result<(), SliceError> {
-    emit_inner(
+    set_extruder(
         output,
         state,
         change.filament,
@@ -129,6 +131,7 @@ pub(super) fn tower(
             print_z: change.print_z,
             max_z: context.layer.max_z,
             temperature_override: change.temperature_override,
+            by_object: false,
         },
     )
 }
@@ -154,6 +157,7 @@ pub(super) fn type1_config(
             print_z: f64::from(print_z),
             max_z: context.layer.max_z,
             temperature_override: None,
+            by_object: false,
         },
     );
     config.insert(
@@ -162,11 +166,11 @@ pub(super) fn type1_config(
     );
 }
 
-fn emit_inner(
+pub(super) fn set_extruder(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
     filament: usize,
-    context: change::Context<'_>,
+    context: Context<'_>,
 ) -> Result<(), SliceError> {
     if !state.extruders.multiple() {
         append_filament(
@@ -181,7 +185,11 @@ fn emit_inner(
         return Ok(());
     }
     state.toolchange_count += 1;
-    motion::retract_for_toolchange(output, state);
+    motion::retract_for_toolchange(output, state, !context.by_object);
+    if context.by_object {
+        // GCode.cpp:11067–11069: flush the object change before the filament end template.
+        motion::append_object_start(output, state);
+    }
     let close_mask = if state.extruder_selected {
         let inserted = append_filament(
             output,

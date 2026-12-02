@@ -1,7 +1,7 @@
 use super::{super::format::Precision, push_axis};
 
 /// `GCodeWriter::travel_to_xy` (`GCodeWriter.cpp:873-890`): the writer subtracts its XY offset.
-pub(super) fn xy_with_comment(
+pub(in crate::project_slice::gcode_emit::motion) fn xy_with_comment(
     output: &mut Vec<u8>,
     state: &super::super::EmitState,
     (x, y): (f64, f64),

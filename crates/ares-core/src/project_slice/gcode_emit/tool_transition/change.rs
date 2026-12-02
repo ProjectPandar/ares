@@ -9,15 +9,18 @@ use crate::{
 pub(in crate::project_slice::gcode_emit::tool_transition) mod dynamic;
 
 #[derive(Clone, Copy)]
-pub(super) struct Context<'a> {
-    pub(super) traversal: &'a PreparedPostClassicTraversal,
-    pub(super) tool_ordering: Option<&'a super::super::tool_ordering::ToolOrdering>,
-    pub(super) metadata: GenerationMetadata,
-    pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
-    pub(super) layer_num: i64,
-    pub(super) print_z: f64,
-    pub(super) max_z: f64,
-    pub(super) temperature_override: Option<i32>,
+pub(in crate::project_slice::gcode_emit) struct Context<'a> {
+    pub(in crate::project_slice::gcode_emit) traversal: &'a PreparedPostClassicTraversal,
+    pub(in crate::project_slice::gcode_emit) tool_ordering:
+        Option<&'a super::super::tool_ordering::ToolOrdering>,
+    pub(in crate::project_slice::gcode_emit) metadata: GenerationMetadata,
+    pub(in crate::project_slice::gcode_emit) first_layer_bounds:
+        Option<footprint::FirstLayerBounds>,
+    pub(in crate::project_slice::gcode_emit) layer_num: i64,
+    pub(in crate::project_slice::gcode_emit) print_z: f64,
+    pub(in crate::project_slice::gcode_emit) max_z: f64,
+    pub(in crate::project_slice::gcode_emit) temperature_override: Option<i32>,
+    pub(in crate::project_slice::gcode_emit) by_object: bool,
 }
 
 pub(super) fn append(

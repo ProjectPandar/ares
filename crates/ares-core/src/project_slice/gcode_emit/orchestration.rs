@@ -133,7 +133,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &tower_corners,
         &islands.plate,
     );
-    let initial_filaments = machine::first_filaments::resolve(traversal, &schedule.tool_ordering);
+    let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
     let export_config = if !matches!(
