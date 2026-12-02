@@ -16,6 +16,8 @@
 mod aligned_seam_wipe;
 #[path = "hole_to_polyhole/denominator_width.rs"]
 mod denominator_width;
+#[path = "hole_to_polyhole/max_edges.rs"]
+mod max_edges;
 #[path = "hole_to_polyhole/vertex_trig.rs"]
 mod vertex_trig;
 #[path = "hole_to_polyhole/zero_threshold.rs"]
