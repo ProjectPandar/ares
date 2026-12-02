@@ -10,18 +10,12 @@
 //! Detection gate is per `LayerRegion` (`region().config()` at
 //! `PrintObject.cpp:201`): `hole_to_polyhole`, `hole_to_polyhole_threshold`
 //! (`FloatOrPercent`, `get_abs_value(mean radius)`), and
-//! `hole_to_polyhole_twisted`. The polyhole builder is the free function
-//! `create_polyholes(center, radius, nozzle_diameter, multiple)` where
-//! the nozzle is `print()->config().nozzle_diameter.get_at(
-//! outer_wall_filament_id - 1)` — indexed by filament id (:282).
+//! `hole_to_polyhole_twisted` and `hole_to_polyhole_max_edges`. The
+//! nozzle is selected by `outer_wall_filament_id - 1` (`PrintObject.cpp:332`).
 //!
-//! Grouping mirrors `std::map<std::tuple<Point,float,int,coord_t,bool>,
-//! ...>` exactly (`PrintObject.cpp:246-280`): keys iterate in
-//! lexicographical tuple order (Point `<` = x then y,
-//! `Point.hpp:172-175`; `float`/`int`/`coord_t`/`bool` natural order);
-//! `emplace` does not overwrite, so a second hole producing an
-//! identical key is dropped. The upward scan breaks after the first
-//! matching hole per layer and erases it from that layer's candidates.
+//! `PrintObject.cpp:285–332` collects spans into a map keyed by the
+//! seed tuple. The cap is part of the map key, not a predicate in the
+//! upward scan. `emplace` keeps the first span for an identical key.
 //!
 //! `convex_points(PI)` is the detection convexity predicate
 //! (`Polygon.cpp:310-315` via `filter_convex_concave_points_by_angle_
@@ -47,7 +41,7 @@ use polyhole::create_polyholes;
 /// Upstream `coord_t` (`i64` scaled units).
 type CoordT = i64;
 
-/// `std::tuple<Point,float,int,coord_t,bool>` key — lexicographical
+/// `std::tuple<Point,float,int,coord_t,bool,int>` key — lexicographical
 /// ordering identical to `std::tuple` element-wise `<` (`Point` first:
 /// x, then y). Floats compare by `partial_cmp`; NaN is impossible for
 /// in-bounds geometry, so `unwrap_or(Equal)` mirrors the
@@ -59,6 +53,7 @@ struct HoleId {
     extruder_id: i32,
     max_variation: CoordT,
     twist: bool,
+    max_edges: i32,
 }
 
 impl PartialEq for HoleId {
@@ -84,6 +79,7 @@ impl Ord for HoleId {
             .then_with(|| self.extruder_id.cmp(&other.extruder_id))
             .then_with(|| self.max_variation.cmp(&other.max_variation))
             .then_with(|| self.twist.cmp(&other.twist))
+            .then_with(|| self.max_edges.cmp(&other.max_edges))
     }
 }
 
@@ -145,24 +141,18 @@ fn transform_object(
         }
     }
 
-    // PrintObject.cpp:281-294 — one polyhole set per id; replace hole
-    // points in lslices (point-equality match) and the region surface.
+    // PrintObject.cpp:330–342: build one polyhole set per key.
     for (id, group) in id2layerz2hole {
-        // :282 — nozzle indexed by `outer_wall_filament_id - 1`
-        // (filament id; `get_at` = `i < len ? [i] : front`).
+        // `get_at(extruder_id - 1)` falls back to the first nozzle.
         let nozzle = nozzle_at(nozzle_diameters, id.extruder_id);
         let polyholes = create_polyholes(
             id.center,
-            // `diameter_max` is a `Point` distance — already in coord
-            // units; upstream passes it verbatim as the `radius` arg
-            // (:282, `coord_t` tuple → `coord_t` parameter).
+            // `diameter_max` is a scaled distance from the center.
             id.diameter_max as i64,
-            // :282 — `scale_(print()->config().nozzle_diameter.get_at(
-            // outer_wall_filament_id - 1))`.
             scale
                 .checked_scale(nozzle)
                 .expect("nozzle diameter must fit the coordinate scale"),
-            id.twist,
+            (id.twist, id.max_edges),
             scale,
         );
         for (hole_ref, layer_idx) in group {

@@ -27,7 +27,6 @@ macro_rules! declare_process_region_source_options {
         declare_option_group! {
             pub struct ProcessRegionSourceOptions, ProcessRegionSourceOptionsBuilder {
                 $($field => $key: $ty = $default),*,
-                hole_to_polyhole_max_edges => "hole_to_polyhole_max_edges": OrcaInt = OrcaInt(50),
                 top_surface_fill_order => "top_surface_fill_order": ProcessSurfaceFillOrder = ProcessSurfaceFillOrder::Default,
                 bottom_surface_fill_order => "bottom_surface_fill_order": ProcessSurfaceFillOrder = ProcessSurfaceFillOrder::Default,
                 center_of_surface_pattern => "center_of_surface_pattern": ProcessCenterOfSurfacePattern = ProcessCenterOfSurfacePattern::EachSurface,
@@ -42,7 +41,6 @@ macro_rules! declare_process_region_source_options {
         impl ProcessRegionSourceOptions {
             pub const DECLARATION_ORDER: [&'static str; 171] = [
                 $($key),*,
-                "hole_to_polyhole_max_edges",
                 "top_surface_fill_order",
                 "bottom_surface_fill_order",
                 "center_of_surface_pattern",
