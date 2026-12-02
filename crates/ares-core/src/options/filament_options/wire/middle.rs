@@ -20,6 +20,10 @@ where
         &NullableVectorRef::new(&value.gcode.filament_flush_temp),
     )?;
     map.serialize_entry(
+        "filament_flush_temp_fast",
+        &NullableVectorRef::new(&value.gcode.filament_flush_temp_fast),
+    )?;
+    map.serialize_entry(
         "filament_flush_volumetric_speed",
         &NullableVectorRef::new(&value.gcode.filament_flush_volumetric_speed),
     )?;

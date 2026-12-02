@@ -90,6 +90,7 @@ declare_option_group! {
         filament_extruder_variant => "filament_extruder_variant": VariantStride = variant_stride(&["Direct Drive Standard"]),
         filament_flush_volumetric_speed => "filament_flush_volumetric_speed": Vec<Nullable<OrcaFloat>> = nullable_floats(&[0.0]),
         filament_flush_temp => "filament_flush_temp": Vec<Nullable<OrcaInt>> = nullable_ints(&[0]),
+        filament_flush_temp_fast => "filament_flush_temp_fast": Vec<Nullable<OrcaInt>> = nullable_ints(&[0]),
         filament_pre_cooling_temperature => "filament_pre_cooling_temperature": Vec<Nullable<OrcaInt>> = nullable_ints(&[0]),
         filament_pre_cooling_temperature_nc => "filament_pre_cooling_temperature_nc": Vec<Nullable<OrcaInt>> = nullable_ints(&[0]),
         filament_preheat_temperature_delta => "filament_preheat_temperature_delta": Vec<Nullable<OrcaFloat>> = nullable_floats(&[0.0]),
@@ -132,7 +133,7 @@ declare_option_group! {
 }
 
 impl FilamentGCodeSourceOptions {
-    pub const DECLARATION_ORDER: [&'static str; 62] = [
+    pub const DECLARATION_ORDER: [&'static str; 63] = [
         "filament_end_gcode",
         "filament_flow_ratio",
         "enable_pressure_advance",
@@ -161,6 +162,7 @@ impl FilamentGCodeSourceOptions {
         "filament_extruder_variant",
         "filament_flush_volumetric_speed",
         "filament_flush_temp",
+        "filament_flush_temp_fast",
         "filament_pre_cooling_temperature",
         "filament_pre_cooling_temperature_nc",
         "filament_preheat_temperature_delta",
@@ -217,6 +219,7 @@ impl FilamentGCodeSourceOptions {
             retraction_distances_when_ec => "retraction_distances_when_ec",
             filament_flush_volumetric_speed => "filament_flush_volumetric_speed",
             filament_flush_temp => "filament_flush_temp",
+            filament_flush_temp_fast => "filament_flush_temp_fast",
             filament_pre_cooling_temperature => "filament_pre_cooling_temperature",
             filament_pre_cooling_temperature_nc => "filament_pre_cooling_temperature_nc",
             filament_cooling_before_tower => "filament_cooling_before_tower",
@@ -241,6 +244,7 @@ impl FilamentGCodeSourceOptionsBuilder {
             retraction_distances_when_ec => "retraction_distances_when_ec",
             filament_flush_volumetric_speed => "filament_flush_volumetric_speed",
             filament_flush_temp => "filament_flush_temp",
+            filament_flush_temp_fast => "filament_flush_temp_fast",
             filament_pre_cooling_temperature => "filament_pre_cooling_temperature",
             filament_pre_cooling_temperature_nc => "filament_pre_cooling_temperature_nc",
             filament_cooling_before_tower => "filament_cooling_before_tower",
@@ -264,6 +268,7 @@ impl FilamentGCodeSourceOptionsBuilder {
         let retraction_distances_when_ec = self.retraction_distances_when_ec.take();
         let filament_flush_volumetric_speed = self.filament_flush_volumetric_speed.take();
         let filament_flush_temp = self.filament_flush_temp.take();
+        let filament_flush_temp_fast = self.filament_flush_temp_fast.take();
         let filament_pre_cooling_temperature = self.filament_pre_cooling_temperature.take();
         let filament_pre_cooling_temperature_nc = self.filament_pre_cooling_temperature_nc.take();
         let filament_cooling_before_tower = self.filament_cooling_before_tower.take();
@@ -279,6 +284,7 @@ impl FilamentGCodeSourceOptionsBuilder {
         apply_nullable_profile_fields!(target, mapping, exact_variant_vectors_equal;
             long_retractions_when_ec => "long_retractions_when_ec",
             filament_flush_temp => "filament_flush_temp",
+            filament_flush_temp_fast => "filament_flush_temp_fast",
             filament_pre_cooling_temperature => "filament_pre_cooling_temperature",
             filament_pre_cooling_temperature_nc => "filament_pre_cooling_temperature_nc",
             filament_adaptive_volumetric_speed => "filament_adaptive_volumetric_speed",
