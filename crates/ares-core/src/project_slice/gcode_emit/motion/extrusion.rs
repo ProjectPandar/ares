@@ -185,11 +185,12 @@ pub(super) fn effective_flow(
 /// GCode.cpp:6479-6480 applies the live object ratio after print/filament flow.
 pub(super) fn effective_flow_at_emission(properties: PathProperties<'_>, state: &EmitState) -> f64 {
     let flow = effective_flow(properties, &state.options, state.path_on_first_layer());
-    if properties.feature == "Brim" {
+    let flow = if properties.feature == "Brim" {
         flow * state.current_brim_flow_ratio
     } else {
         flow
-    }
+    };
+    state.mixed_sublayer.map_or(flow, |layer| flow * layer.flow)
 }
 
 pub(super) fn for_length(

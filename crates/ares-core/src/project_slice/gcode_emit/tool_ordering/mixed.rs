@@ -1,13 +1,35 @@
-//! `ToolOrdering::resolve_mixed_filaments`: whole-layer deficit round-robin.
+//! `ToolOrdering::resolve_mixed_filaments`: whole-layer selection and sublayer groups.
 
 use std::collections::BTreeSet;
 
 use super::{LayerTools, layer_index};
-use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+use crate::project::raw_settings::RawConfigValue;
 use crate::project_slice::{
     gcode_emit::wipe_tower_estimate::parse_mixed_components,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
+
+mod gradient;
+use gradient::LinearGradient;
+
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit) struct Sublayer {
+    pub(in crate::project_slice::gcode_emit) print_z: f64,
+    pub(in crate::project_slice::gcode_emit) height: f64,
+    pub(in crate::project_slice::gcode_emit) flow: f64,
+}
+
+pub(in crate::project_slice::gcode_emit) struct MixedSublayerGroup {
+    pub(in crate::project_slice::gcode_emit) slot: usize,
+    pub(in crate::project_slice::gcode_emit) components: [(usize, Sublayer); 2],
+}
+
+impl MixedSublayerGroup {
+    fn waits_for_lower(&self, tool: usize, remaining: &[usize]) -> bool {
+        let [(lower, _), (upper, _)] = self.components;
+        tool == upper && remaining.contains(&lower)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct MixedFilaments(Vec<Option<Slot>>);
@@ -16,16 +38,23 @@ struct Slot {
     components: Vec<usize>,
     ratios: Vec<f64>,
     deficits: Vec<i64>,
+    gradient: Option<LinearGradient>,
     owners: BTreeSet<usize>,
     last_z: Option<f64>,
     last_relevant_z: f64,
 }
 
 impl MixedFilaments {
-    pub(super) fn from_config(raw: &ProjectSettingsRaw, sublayers: bool) -> Self {
-        if sublayers {
-            return Self::default();
-        }
+    pub(super) fn from_config(traversal: &PreparedPostClassicTraversal) -> Self {
+        let raw = &traversal.project.documents().project_settings_raw;
+        let sublayers = traversal
+            .resolved
+            .views
+            .full
+            .process
+            .print
+            .enable_mixed_color_sublayer
+            .0;
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
         };
@@ -62,11 +91,24 @@ impl MixedFilaments {
                     if count < 2 {
                         return None;
                     }
+                    let enabled = |key| matches!(wire(key, index).as_str(), "1" | "true");
+                    let gradient = (sublayers
+                        && traversal.objects.len() == 1
+                        && count == 2
+                        && components[0] != components[1]
+                        && enabled("filament_mixed_gradient")
+                        && wire("filament_mixed_gradient_curve", index).is_empty()
+                        && !enabled("filament_mixed_gradient_per_part"))
+                    .then(|| LinearGradient::new(&wire("filament_mixed_gradient_range", index)));
+                    if sublayers && gradient.is_none() {
+                        return None;
+                    }
                     let ratios = ratios(&wire("filament_mixed_sublayer_ratios", index), count);
                     Some(Slot {
                         components,
                         ratios,
                         deficits: vec![0; count],
+                        gradient,
                         owners: BTreeSet::new(),
                         last_z: None,
                         last_relevant_z: 0.0,
@@ -92,8 +134,13 @@ impl MixedFilaments {
         layers: &mut [LayerTools],
         traversal: &PreparedPostClassicTraversal,
     ) {
-        if self.0.is_empty() {
+        if self.0.iter().all(Option::is_none) || layers.is_empty() {
             return;
+        }
+        for (logical, slot) in self.0.iter_mut().enumerate() {
+            if let Some(gradient) = slot.as_mut().and_then(|slot| slot.gradient.as_mut()) {
+                gradient.prepare_runs(logical, layers);
+            }
         }
         let relevant: Vec<BTreeSet<_>> = self
             .0
@@ -109,7 +156,7 @@ impl MixedFilaments {
             .collect();
         let mut prev_z = 0.0;
         for (index, layer) in layers.iter_mut().enumerate() {
-            self.resolve_layer(layer, prev_z);
+            self.resolve_layer(layer, prev_z, index == 0);
             for (slot, _) in self
                 .0
                 .iter_mut()
@@ -123,7 +170,7 @@ impl MixedFilaments {
         }
     }
 
-    fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64) {
+    fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64, first: bool) {
         for tool in &mut layer.extruders {
             let Some(Some(slot)) = self.0.get_mut(*tool) else {
                 continue;
@@ -131,17 +178,71 @@ impl MixedFilaments {
             let base = slot.last_z.map_or(prev_z, |z| z.max(slot.last_relevant_z));
             let height = layer.print_z - base;
             let height = if height > 0.0 { height } else { 0.2 };
-            let resolved = slot.select(height);
-            layer.mixed_resolution.push((*tool, resolved));
-            *tool = resolved;
             slot.last_z = Some(layer.print_z);
+            match slot.resolve(*tool, layer.print_z, height, first) {
+                LayerMix::Whole(physical) => {
+                    layer.mixed_resolution.push((*tool, physical));
+                    *tool = physical;
+                }
+                LayerMix::Split(group) => {
+                    *tool = group.components[0].0;
+                    layer.mixed_sublayers.push(group);
+                }
+            }
         }
+        layer.extruders.extend(
+            layer
+                .mixed_sublayers
+                .iter()
+                .map(|group| group.components[1].0),
+        );
         layer.extruders.sort_unstable();
         layer.extruders.dedup();
     }
 }
 
+enum LayerMix {
+    Whole(usize),
+    Split(MixedSublayerGroup),
+}
+
 impl Slot {
+    fn resolve(&mut self, slot: usize, print_z: f64, height: f64, first: bool) -> LayerMix {
+        let Some(gradient) = &mut self.gradient else {
+            return LayerMix::Whole(self.select(height));
+        };
+        let components = [self.components[0], self.components[1]];
+        if first {
+            let start = gradient.start;
+            self.ratios.copy_from_slice(&[start, 1.0 - start]);
+            return LayerMix::Whole(self.select(height));
+        }
+        let ratio = match gradient.next(components) {
+            Ok(ratio) => ratio,
+            Err(dominant) => return LayerMix::Whole(dominant),
+        };
+        let mut components = [
+            (components[0], ratio * height),
+            (components[1], (1.0 - ratio) * height),
+        ];
+        components.sort_unstable_by_key(|&(id, _)| id);
+        let mut z = print_z - height;
+        LayerMix::Split(MixedSublayerGroup {
+            slot,
+            components: components.map(|(id, sub_height)| {
+                z += sub_height;
+                (
+                    id,
+                    Sublayer {
+                        print_z: z,
+                        height: sub_height,
+                        flow: sub_height / height,
+                    },
+                )
+            }),
+        })
+    }
+
     fn select(&mut self, height: f64) -> usize {
         let height = (height * 1e6).round() as i64;
         let mut selected = 0;
@@ -153,6 +254,29 @@ impl Slot {
         }
         self.deficits[selected] -= height;
         self.components[selected]
+    }
+}
+
+/// `ToolOrdering.cpp:2750–2828`: retain flush-order priority among ready components.
+pub(super) fn enforce_component_order(layers: &mut [LayerTools]) {
+    for layer in layers
+        .iter_mut()
+        .filter(|layer| !layer.mixed_sublayers.is_empty())
+    {
+        let mut remaining = std::mem::take(&mut layer.extruders);
+        layer.extruders.reserve(remaining.len());
+        while !remaining.is_empty() {
+            let next = remaining
+                .iter()
+                .position(|&tool| {
+                    !layer
+                        .mixed_sublayers
+                        .iter()
+                        .any(|group| group.waits_for_lower(tool, &remaining))
+                })
+                .expect("ascending component constraints are acyclic");
+            layer.extruders.push(remaining.remove(next));
+        }
     }
 }
 

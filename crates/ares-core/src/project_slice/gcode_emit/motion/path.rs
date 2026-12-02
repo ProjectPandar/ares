@@ -287,21 +287,24 @@ fn emit_piece(
         output.push(b'\n');
         state.last_width = Some(properties.width);
     }
+    let effective_height = state
+        .mixed_sublayer
+        .map_or(properties.height, |layer| layer.height as f32);
     if last_was_tower
         || state
             .last_height
-            .is_none_or(|height| (height - properties.height).abs() > 0.000_1)
+            .is_none_or(|height| (height - effective_height).abs() > 0.000_1)
     {
         output.extend_from_slice(
             state
                 .tags
                 .height(&super::super::format_processor_float(f64::from(
-                    properties.height,
+                    effective_height,
                 )))
                 .as_bytes(),
         );
         output.push(b'\n');
-        state.last_height = Some(properties.height);
+        state.last_height = Some(effective_height);
     }
     let evaluated = adaptive_pa::tag(output, state, properties, acceleration, role_changed);
     if processed.is_none() && !evaluated {

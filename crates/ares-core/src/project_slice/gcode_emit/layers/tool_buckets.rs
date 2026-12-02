@@ -5,7 +5,9 @@ pub(super) mod support;
 
 use std::collections::BTreeMap;
 
-use super::schedule::LayerToPrint;
+use super::{
+    super::tool_ordering::mixed::Sublayer, island_visits::InstanceTour, schedule::LayerToPrint,
+};
 use crate::{
     ExtrusionRole,
     project_slice::{
@@ -21,7 +23,9 @@ pub(super) enum Pass {
     Normal,
 }
 
+#[derive(Clone)]
 pub(super) struct Entry {
+    pub(super) sublayer: Option<Sublayer>,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
     pub(super) body: Option<OrderedExtrusionLayer>,
@@ -33,6 +37,7 @@ pub(super) struct Entry {
 impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
+            sublayer: None,
             source,
             instance,
             body: None,
@@ -176,14 +181,35 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
         .iter()
         .map(|&tool| {
             let entries = buckets.remove(&tool).unwrap_or_default();
-            (
-                tool,
-                super::island_visits::plan(
-                    entries.into_values().collect(),
-                    input.traversal,
-                    input.copy_filter,
-                ),
-            )
+            let mut tour = super::island_visits::plan(
+                entries.into_values().collect(),
+                input.traversal,
+                input.copy_filter,
+            );
+            append_sublayers(&mut tour, tool, input.layer_tools, &mut buckets);
+            (tool, tour)
         })
         .collect()
+}
+
+// GCode.cpp:7817–7847 prints the logical slot's instances after ordinary tool geometry.
+fn append_sublayers(
+    tour: &mut InstanceTour,
+    tool: usize,
+    layer: &super::super::tool_ordering::LayerTools,
+    buckets: &mut BTreeMap<usize, BTreeMap<usize, Entry>>,
+) {
+    for group in &layer.mixed_sublayers {
+        let [(lower, lower_layer), (upper, upper_layer)] = group.components;
+        if tool == lower {
+            let entries = buckets
+                .get(&group.slot)
+                .into_iter()
+                .flat_map(BTreeMap::values);
+            tour.append_sublayer(entries.cloned(), lower_layer);
+        } else if tool == upper {
+            let entries = buckets.remove(&group.slot).unwrap_or_default();
+            tour.append_sublayer(entries.into_values(), upper_layer);
+        }
+    }
 }
