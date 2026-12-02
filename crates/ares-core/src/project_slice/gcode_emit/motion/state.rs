@@ -62,9 +62,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// folding the extruder offset into `offset` first rounds one ULP
     /// differently across 0.0005 formatting boundaries (mHlqqz X149.029).
     pub(in crate::project_slice::gcode_emit) origin: (f64, f64),
-    /// `GCodeWriter::m_x_offset`, `m_y_offset` (`GCodeWriter.hpp:204-205`): the plate origin
-    /// `set_gcode_offset` gives the writer (`Print.cpp:4000-4010`). `x`, `y` and `origin` stay
-    /// global; each writer move subtracts it.
+    /// Writer offset from `GCode.hpp:270–274`: plate origin plus the optional
+    /// IMEX zone shift. Machine-space `x` and `y` subtract it at emission.
     pub(in crate::project_slice::gcode_emit) xy_offset: (f64, f64),
     pub(in crate::project_slice::gcode_emit) extruder_offset: (f64, f64),
     /// `m_curr_extruder_id != -1` (`GCode.cpp:8138-8144`): the extruder
