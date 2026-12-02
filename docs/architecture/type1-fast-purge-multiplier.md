@@ -3,8 +3,8 @@
 OrcaSlicer v2.5.0 `Print.cpp:5398–5405` selects the physical extruder's
 `flush_multiplier_fast` in Fast mode and `flush_multiplier` in Default and
 Saving modes. The Type1 planner multiplies the raw flush matrix entry before
-allocating purge to model extrusions and subtracting the grab volume. In Fast
-mode the multiplier and product use `float`, as in `Print::_make_wipe_tower`.
+allocating purge to model extrusions and subtracting the grab volume. The
+multiplier and product use `float` in every mode, as in `Print::_make_wipe_tower`.
 The planned purge then feeds the Type1 change-script lengths in
 `GCode.cpp:1333–1335,1455–1469`.
 
