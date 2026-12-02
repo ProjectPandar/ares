@@ -123,7 +123,7 @@ test("adjust and retain brush width without editing the layer profile", async ({
   await expect(brush).toHaveAttribute("aria-busy", "false");
   await expect(width).toHaveText("2.1 mm");
 
-  const wheel = (input: WheelEventInit) =>
+  const wheel = (input: Pick<WheelEventInit, "deltaMode" | "deltaX" | "deltaY" | "ctrlKey">) =>
     brush.evaluate(
       (bar, init) => !bar.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init })),
       input,

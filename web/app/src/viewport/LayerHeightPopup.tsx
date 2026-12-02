@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { type LayerHeightReset, editLayerHeightProfile } from "../state/layerHeight";
 import { LayerHeightBrush } from "./LayerHeightBrush";
 
-export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
+export function LayerHeightPopup({ onClose, brushWidth }: { onClose: () => void; brushWidth: RefObject<number> }) {
   const [quality, setQuality] = useState(0.5);
   const [radius, setRadius] = useState(5);
   const [keepMin, setKeepMin] = useState(false);
@@ -85,7 +85,7 @@ export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
           >
             Smooth
           </button>
-          <LayerHeightBrush revision={revision} disabled={busy} onResetChange={setReset} />
+          <LayerHeightBrush revision={revision} disabled={busy} onResetChange={setReset} width={brushWidth} />
           {error && <span role="alert">{error}</span>}
         </div>
       </div>

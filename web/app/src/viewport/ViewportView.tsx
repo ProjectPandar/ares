@@ -121,6 +121,7 @@ export function ViewportView({
   children?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const brushWidth = useRef(2);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
@@ -338,7 +339,7 @@ export function ViewportView({
         }}
         canFitObjects={scene !== null}
       />
-      {editable && plater && <PlaterToolbar gizmo={gizmo} onGizmo={setGizmo} />}
+      {editable && plater && <PlaterToolbar gizmo={gizmo} onGizmo={setGizmo} brushWidth={brushWidth} />}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}
