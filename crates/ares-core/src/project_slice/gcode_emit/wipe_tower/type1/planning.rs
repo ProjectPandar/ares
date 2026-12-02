@@ -12,6 +12,7 @@ use crate::project_slice::{
     perimeters::classic::traversal::PreparedPostClassicTraversal,
     support_material::InstalledSupportLayer,
 };
+use crate::{ProjectPrimeVolumeMode, ProjectSettings};
 
 pub(in crate::project_slice::gcode_emit) struct Planned {
     pub(super) plan: Plan,
@@ -29,8 +30,9 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     let settings = &traversal.resolved.views.full;
     let config = &settings.filament.gcode;
     let count = config.filament_colour.0.len();
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
-    let raw_matrix = &settings.project.print.flush_volumes_matrix.0;
+    let print = &settings.project.print;
+    let nozzle_count = print.nozzle_diameter.0.len();
+    let raw_matrix = &print.flush_volumes_matrix.0;
     // PrintConfig.hpp:2133–2140: contiguous matrix per physical nozzle.
     let matrix_size = raw_matrix.len() / nozzle_count;
     let matrices = raw_matrix
@@ -81,9 +83,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
             if let Some(previous) = nozzle_filaments[nozzle]
                 && previous != next
             {
-                purge = (f64::from(matrices[nozzle][previous * count + next])
-                    * at(&settings.project.print.flush_multiplier.0, nozzle).0)
-                    as f32;
+                purge = scaled_purge(settings, nozzle, matrices[nozzle][previous * count + next]);
                 purge = wiping.mark(&layer, (current, next), purge);
             }
             let grab = (at(&settings.printer.remaining.grab_length.0, nozzle).0 * 2.4) as f32;
@@ -128,4 +128,15 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         first_tool,
         used: used.into_iter().collect(),
     }
+}
+
+fn scaled_purge(settings: &ProjectSettings, nozzle: usize, volume: f32) -> f32 {
+    let print = &settings.project.print;
+    let multipliers = match print.prime_volume_mode {
+        ProjectPrimeVolumeMode::Fast => &print.flush_multiplier_fast.0,
+        ProjectPrimeVolumeMode::Default | ProjectPrimeVolumeMode::Saving => {
+            &print.flush_multiplier.0
+        }
+    };
+    volume * at(multipliers, nozzle).0 as f32
 }

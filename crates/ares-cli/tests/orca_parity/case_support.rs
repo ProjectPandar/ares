@@ -236,6 +236,8 @@ mod fast_purge_temperature;
 mod outer_brim_width_quantization;
 #[path = "type1_compacted_exit.rs"]
 mod type1_compacted_exit;
+#[path = "type1_fast_purge_multiplier.rs"]
+mod type1_fast_purge_multiplier;
 #[path = "type2_tower_entry_z.rs"]
 mod type2_tower_entry_z;
 
