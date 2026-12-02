@@ -53,7 +53,55 @@ fn post_brim_wipe_travel(gcode: &str) -> Vec<&str> {
     moves
 }
 
-fn slice_centered_tiq8(runner: &OrcaRunner, prefix: &str) -> (NativeCase, String) {
+const CUBE_TRANSFORM: &str = "1 0 0 0 1 0 0 0 1 250 200 5";
+const TALL_BOX_TRANSFORM: &str = "1 0 0 0 1 0 0 0 2 250 200 10";
+
+#[test]
+fn stock_tiq8_z_shrinkage_adds_the_last_layer_of_a_tall_box() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = tiq8_project(&runner, TALL_BOX_TRANSFORM, None);
+    NativeCase::slice_live(&runner, &project, "tiq8-tall-box-")
+        .compare(ares_core::GenerationMetadata::default());
+}
+
+#[test]
+fn stock_tiq8_tall_box_fits_when_last_layer_is_below_the_height_limit() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = tiq8_project(
+        &runner,
+        TALL_BOX_TRANSFORM,
+        Some(("printable_height", serde_json::json!("20.21"))),
+    );
+    NativeCase::slice_live(&runner, &project, "tiq8-tall-box-height-limit-")
+        .compare(ares_core::GenerationMetadata::default());
+}
+
+#[test]
+fn stock_tiq8_tall_box_with_unit_z_shrinkage_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = tiq8_project(
+        &runner,
+        TALL_BOX_TRANSFORM,
+        Some((
+            "filament_shrinkage_compensation_z",
+            serde_json::json!(["100%"]),
+        )),
+    );
+    NativeCase::slice_live(&runner, &project, "tiq8-tall-box-unit-z-")
+        .compare(ares_core::GenerationMetadata::default());
+}
+
+fn tiq8_project(
+    runner: &OrcaRunner,
+    build_transform: &str,
+    setting: Option<(&str, serde_json::Value)>,
+) -> Vec<u8> {
     let repo = repo_root();
     let profiles = VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), "iQ").unwrap();
     let selected = crate::select_printer(&profiles, "iQ", "iQ TiQ8 0.4 Nozzle").unwrap();
@@ -64,7 +112,11 @@ fn slice_centered_tiq8(runner: &OrcaRunner, prefix: &str) -> (NativeCase, String
         &repo.join("tests/parity/cube10.stl"),
     )
     .unwrap();
-    let project = center_cube(&exported.project);
+    place_cube(&exported.project, build_transform, setting)
+}
+
+fn slice_centered_tiq8(runner: &OrcaRunner, prefix: &str) -> (NativeCase, String) {
+    let project = tiq8_project(runner, CUBE_TRANSFORM, None);
     let native = NativeCase::slice_live(runner, &project, prefix);
     let output = native.root.join("ares");
     fs::create_dir(&output).unwrap();
@@ -104,7 +156,11 @@ fn skirt(gcode: &str) -> (&str, Vec<&str>) {
     (start, moves)
 }
 
-fn center_cube(project: &[u8]) -> Vec<u8> {
+fn place_cube(
+    project: &[u8],
+    build_transform: &str,
+    setting: Option<(&str, serde_json::Value)>,
+) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(project)).unwrap();
     let mut centered = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
@@ -123,10 +179,16 @@ fn center_cube(project: &[u8]) -> Vec<u8> {
             centered
                 .write_all(
                     build
-                        .replace(transform, "transform=\"1 0 0 0 1 0 0 0 1 250 200 5\"")
+                        .replace(transform, &format!("transform=\"{build_transform}\""))
                         .as_bytes(),
                 )
                 .unwrap();
+        } else if member.name() == "Metadata/project_settings.config"
+            && let Some((key, value)) = &setting
+        {
+            let mut config: serde_json::Value = serde_json::from_reader(member).unwrap();
+            *config.get_mut(key).unwrap() = value.clone();
+            serde_json::to_writer(&mut centered, &config).unwrap();
         } else {
             std::io::copy(&mut member, &mut centered).unwrap();
         }
