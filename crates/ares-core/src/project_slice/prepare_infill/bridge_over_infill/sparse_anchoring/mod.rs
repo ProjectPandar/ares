@@ -11,28 +11,12 @@ mod tpms;
 
 use crate::{
     SliceError,
-    fill::multiline::Sweep,
     geometry::Polyline,
     project_slice::{
         group_fills::group_fills, prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
         region_slices::RegionSurfaceKind,
     },
 };
-
-const TRIANGLE_SWEEPS: [Sweep; 3] = [
-    Sweep {
-        angle: 0.0,
-        shift: 0.0,
-    },
-    Sweep {
-        angle: std::f32::consts::FRAC_PI_3,
-        shift: 0.0,
-    },
-    Sweep {
-        angle: 2.0 * std::f32::consts::FRAC_PI_3,
-        shift: 0.0,
-    },
-];
 
 #[derive(Clone, Copy)]
 pub(in crate::project_slice) struct AnchoringContext<'a> {

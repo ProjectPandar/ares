@@ -6,14 +6,11 @@ use crate::{
     ProcessInfillPattern, SliceError,
     fill::{
         cross_hatch::{CrossHatchFillParams, fill_surface as fill_cross_hatch},
-        multiline::{MultilineFillParams, Sweep, fill_surface as fill_multiline_surface},
         three_d_honeycomb::{Params as Honeycomb3dParams, fill_surface as fill_honeycomb_3d},
     },
     geometry::{JoinType, Point, Polyline, offset_expolygon},
-    project_slice::group_fills::SurfaceFillPattern,
+    project_slice::{fill_entities, group_fills::SurfaceFillPattern},
 };
-
-use super::TRIANGLE_SWEEPS;
 
 /// `match fill.params.pattern` dispatch — first half of the sparse-anchoring
 /// pattern arms. Extracted verbatim from
@@ -77,78 +74,51 @@ pub(super) fn dispatch(
             )?);
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Triangles) => {
-            let params = MultilineFillParams {
-                spacing: fill.params.spacing,
-                overlap: 0.0,
-                angle: fill.params.angle + std::f32::consts::FRAC_PI_2,
-                reference: object_reference,
-                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
-                multiline: fill.params.multiline,
-                anchor_length: fill.params.anchor_length,
-                anchor_length_max: fill.params.anchor_length_max,
-                dont_sort: false,
-            };
-            for expolygon in fill.expolygons {
-                let lines = if params.multiline > 1 {
-                    crate::fill::triangles_trapezoidal::fill_surface(
-                        &expolygon,
-                        params,
-                        crate::fill::triangles_trapezoidal::SurfaceGeometry {
-                            layer_id: layer_index,
-                            thickness_layers: fill.representative.thickness_layers,
-                        },
-                        traversal.scale,
-                    )
-                } else {
-                    fill_multiline_surface(&expolygon, params, &TRIANGLE_SWEEPS, traversal.scale)
-                };
-                result.extend(lines.map_err(super::super::transaction::geometry_error)?);
-            }
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::triangles::polylines(
+                &fill,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+                fill_entities::triangles::LayerGeometry {
+                    layer_id: layer_index,
+                },
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::TriHexagon) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::stars::polylines(
+                &fill,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+                fill_entities::stars::LayerGeometry {
+                    layer_id: layer_index,
+                },
+            )?);
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Cubic) => {
-            let shift = (std::f64::consts::FRAC_1_SQRT_2 * z) as f32;
-            let sweeps = [
-                Sweep { angle: 0.0, shift },
-                Sweep {
-                    angle: std::f32::consts::FRAC_PI_3,
-                    shift: -shift,
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::cubic::polylines(
+                &fill,
+                fill_entities::cubic::LayerGeometry {
+                    layer_id: layer_index,
+                    print_z: z,
                 },
-                Sweep {
-                    angle: 2.0 * std::f32::consts::FRAC_PI_3,
-                    shift,
-                },
-            ];
-            let params = MultilineFillParams {
-                spacing: fill.params.spacing,
-                overlap: 0.0,
-                // `Fill::_infill_direction` (FillBase.cpp:329) adds π/2 to
-                // the frame angle once per fill call.
-                angle: fill.params.angle + std::f32::consts::FRAC_PI_2,
-                reference: object_reference,
-                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
-                multiline: fill.params.multiline,
-                anchor_length: fill.params.anchor_length,
-                anchor_length_max: fill.params.anchor_length_max,
-                dont_sort: false,
-            };
-            for expolygon in fill.expolygons {
-                // FillCubic::fill_surface (FillRectilinear.cpp:3603-3618).
-                let lines = if params.multiline > 1 {
-                    crate::fill::cubic_trapezoidal::fill_surface(
-                        &expolygon,
-                        params,
-                        crate::fill::cubic_trapezoidal::SurfaceGeometry {
-                            layer_id: layer_index,
-                            thickness_layers: fill.representative.thickness_layers,
-                            print_z: z,
-                        },
-                        traversal.scale,
-                    )
-                } else {
-                    fill_multiline_surface(&expolygon, params, &sweeps, traversal.scale)
-                };
-                result.extend(lines.map_err(super::super::transaction::geometry_error)?);
-            }
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::QuarterCubic) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::quartercubic::polylines(
+                &fill,
+                z,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+            )?);
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Gyroid) => {
             super::gyroid::append(

@@ -40,6 +40,8 @@ pub(in crate::project_slice) struct SurfaceRequest {
 pub(in crate::project_slice) fn surface_polylines(
     request: &SurfaceRequest,
 ) -> Result<Vec<Polyline>, SliceError> {
+    let reference = request.call.reference;
+    let reference_bounds = (BoundingBox::new(reference, reference), Default::default());
     match request.pattern {
         ProcessInfillPattern::Rectilinear
         | ProcessInfillPattern::AlignedRectilinear
@@ -127,7 +129,7 @@ pub(in crate::project_slice) fn surface_polylines(
             super::triangles::polylines(
                 &fill,
                 request.call.scale,
-                request.call.reference,
+                reference_bounds,
                 super::triangles::LayerGeometry {
                     layer_id: request.call.layer_id,
                 },
@@ -165,7 +167,7 @@ pub(in crate::project_slice) fn surface_polylines(
                     layer_id: request.call.layer_id,
                 },
                 request.call.scale,
-                request.call.reference,
+                reference_bounds,
             )
         }
         ProcessInfillPattern::QuarterCubic => {
@@ -174,7 +176,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 &fill,
                 request.print_z,
                 request.call.scale,
-                request.call.reference,
+                reference_bounds,
             )
         }
         ProcessInfillPattern::ThreeDHoneycomb => {
@@ -192,7 +194,7 @@ pub(in crate::project_slice) fn surface_polylines(
             super::stars::polylines(
                 &fill,
                 request.call.scale,
-                request.call.reference,
+                reference_bounds,
                 super::stars::LayerGeometry {
                     layer_id: request.call.layer_id,
                 },
