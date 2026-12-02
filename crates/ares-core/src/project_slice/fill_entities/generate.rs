@@ -127,7 +127,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                         layer_id: layer.id,
                     },
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::Triangles) => {
@@ -135,7 +135,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     &mut output,
                     fill,
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds),
                     super::triangles::LayerGeometry { layer_id: layer.id },
                 )?;
             }
@@ -212,7 +212,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     &mut output,
                     fill,
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds),
                     super::stars::LayerGeometry { layer_id: layer.id },
                 )?;
             }
@@ -258,7 +258,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     layer.print_z,
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::LockedZag) => {

@@ -1,7 +1,7 @@
 pub(in crate::project_slice) mod adaptive;
 mod concentric;
 mod crosshatch;
-mod cubic;
+pub(in crate::project_slice) mod cubic;
 mod flow;
 mod gap_residual;
 pub(in crate::project_slice) mod grid;
@@ -17,10 +17,10 @@ mod locked_zag;
 mod monotonic;
 mod object_bounds;
 mod plane_path;
-mod quartercubic;
+pub(in crate::project_slice) mod quartercubic;
 mod simplify;
 mod spiral_inset;
-mod stars;
+pub(in crate::project_slice) mod stars;
 mod surface;
 mod tpms_d;
 mod tpms_fk;
@@ -34,7 +34,7 @@ pub(in crate::project_slice) use surface::{SurfaceRequest, surface_polylines};
 mod generate;
 
 mod three_d_honeycomb;
-mod triangles;
+pub(in crate::project_slice) mod triangles;
 mod types;
 
 pub(in crate::project_slice) use types::{

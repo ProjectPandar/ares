@@ -11,7 +11,7 @@ use crate::{
 
 mod lightning;
 
-/// `match fill.params.pattern` dispatch — tail arms (TriHexagon onward).
+/// `match fill.params.pattern` dispatch for the remaining patterns.
 /// Extracted verbatim from `generate_sparse_infill_polylines_for_anchoring`.
 pub(super) fn dispatch_tail(
     (pattern, fill): (
@@ -36,56 +36,6 @@ pub(super) fn dispatch_tail(
             dont_sort: false,
         };
     match pattern {
-        SurfaceFillPattern::Configured(ProcessInfillPattern::TriHexagon) => {
-            // `ipStars` — 3×60° with the third family shifted by
-            // (3/2)·spacing·multiline/density (FillRectilinear.cpp:3487).
-            let sweeps = crate::fill::multiline::stars_sweeps(
-                fill.params.spacing,
-                fill.params.multiline,
-                (0.01_f64 * f64::from(fill.params.density)) as f32,
-            );
-            for expolygon in fill.expolygons {
-                let lines = if fill.params.multiline > 1 {
-                    crate::fill::stars_trapezoidal::fill_surface(
-                        &expolygon,
-                        multiline_params(fill.params),
-                        crate::fill::stars_trapezoidal::SurfaceGeometry {
-                            layer_id: layer_index,
-                            thickness_layers: fill.representative.thickness_layers,
-                        },
-                        traversal.scale,
-                    )
-                } else {
-                    fill_multiline_surface(
-                        &expolygon,
-                        multiline_params(fill.params),
-                        &sweeps,
-                        traversal.scale,
-                    )
-                };
-                result.extend(lines.map_err(super::super::transaction::geometry_error)?);
-            }
-        }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::QuarterCubic) => {
-            let sweeps = crate::fill::multiline::quartercubic_sweeps(
-                fill.params.spacing,
-                fill.params.multiline,
-                (0.01_f64 * f64::from(fill.params.density)) as f32,
-                z,
-                traversal.scale,
-            );
-            for expolygon in fill.expolygons {
-                result.extend(
-                    fill_multiline_surface(
-                        &expolygon,
-                        multiline_params(fill.params),
-                        &sweeps,
-                        traversal.scale,
-                    )
-                    .map_err(super::super::transaction::geometry_error)?,
-                );
-            }
-        }
         SurfaceFillPattern::Configured(ProcessInfillPattern::LateralLattice) => {
             let sweeps = crate::fill::multiline::lateral_lattice_sweeps(
                 fill.params.lateral_lattice_angle_1,
