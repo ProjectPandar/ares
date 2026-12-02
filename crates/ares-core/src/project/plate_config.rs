@@ -10,8 +10,8 @@
 //! `Auto For Flush` and the G-code config block dumps the plate value.
 
 use crate::options::{
-    OrcaBool, OrcaInt, OrcaInts, ProcessPrintSequence, ProjectBedType, ProjectFilamentMapMode,
-    ProjectSettings,
+    OrcaBool, OrcaInt, OrcaInts, OrcaString, ProcessPrintSequence, ProjectBedType,
+    ProjectFilamentMapMode, ProjectSettings,
 };
 
 use super::model_settings::Metadata;
@@ -83,6 +83,12 @@ pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metad
                 if let Ok(count) = item.value.trim().parse::<i32>() {
                     settings.project.print.other_layers_print_sequence_nums = OrcaInt(count);
                 }
+            }
+            "imex_parallel_mode" | "ixex_parallel_mode" => {
+                settings.process.object.imex_parallel_mode = OrcaString(item.value.clone());
+            }
+            "imex_head_filament_map" => {
+                settings.process.object.imex_head_filament_map = OrcaString(item.value.clone());
             }
             "spiral_mode" => {
                 if let Some(vase) = parse_bool(&item.value) {

@@ -7,7 +7,7 @@ impl Serialize for ProcessObjectSourceOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(131))?;
+        let mut map = serializer.serialize_map(Some(132))?;
         map.serialize_entry("belt_purge_tower_object", &self.belt_purge_tower_object)?;
         map.serialize_entry("bridge_acceleration", &self.bridge_acceleration)?;
         map.serialize_entry("bridge_no_support", &self.bridge_no_support)?;
@@ -55,6 +55,7 @@ impl Serialize for ProcessObjectSourceOptions {
         map.serialize_entry("flush_into_objects", &self.flush_into_objects)?;
         map.serialize_entry("flush_into_support", &self.flush_into_support)?;
         map.serialize_entry("gap_fill_target", &self.gap_fill_target)?;
+        map.serialize_entry("imex_head_filament_map", &self.imex_head_filament_map)?;
         map.serialize_entry("imex_parallel_mode", &self.imex_parallel_mode)?;
         map.serialize_entry("infill_jerk", &self.infill_jerk)?;
         map.serialize_entry(

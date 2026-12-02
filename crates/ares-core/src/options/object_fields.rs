@@ -129,6 +129,7 @@ macro_rules! object_option_fields {
             interlocking_boundary_avoidance => "interlocking_boundary_avoidance": OrcaInt = OrcaInt(2),
             calib_flowrate_topinfill_special_order => "calib_flowrate_topinfill_special_order": OrcaBool = OrcaBool(false),
             // PrintConfig.cpp:7121-7125, declared at PrintConfig.hpp:1437.
+            imex_head_filament_map => "imex_head_filament_map": OrcaString = OrcaString(String::new()),
             imex_parallel_mode => "imex_parallel_mode": OrcaString = OrcaString("primary".to_owned()),
         }
     };
