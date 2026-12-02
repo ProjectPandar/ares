@@ -18,7 +18,11 @@ pub fn cube_with_selection(selected: bool) -> Vec<u8> {
 
 pub fn cube_with_settings(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
     let cube = include_bytes!("../../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
-    let mut archive = ZipArchive::new(Cursor::new(cube)).unwrap();
+    with_settings(cube, edit)
+}
+
+pub fn with_settings(project: &[u8], edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+    let mut archive = ZipArchive::new(Cursor::new(project)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     let mut edit = Some(edit);
     for index in 0..archive.len() {
