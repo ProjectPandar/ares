@@ -38,7 +38,10 @@ pub(super) fn dispatch(
     z: f64,
     object_reference: Point,
     object_bounding_box: crate::geometry::BoundingBox,
-    context: super::AnchoringContext<'_>,
+    (context, body_bounds): (
+        super::AnchoringContext<'_>,
+        crate::project_slice::prepare_infill::external_surfaces::LayerBodyBounds<'_>,
+    ),
     object_spacing: &crate::project_slice::fill_entities::adaptive::ObjectSpacing,
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {
@@ -280,7 +283,12 @@ pub(super) fn dispatch(
                 link_max_length: 0.0,
                 dont_adjust: false,
             };
-            super::linear::append((fill, pattern), call, object_bounding_box, result)?;
+            super::linear::append(
+                (fill, pattern),
+                call,
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
         }
         SurfaceFillPattern::Configured(
             pattern @ (ProcessInfillPattern::AdaptiveCubic | ProcessInfillPattern::SupportCubic),
@@ -345,7 +353,13 @@ pub(super) fn dispatch(
             | ProcessInfillPattern::ArchimedeanChords
             | ProcessInfillPattern::OctagramSpiral),
         ) => {
-            super::plane_path::append(fill, pattern, traversal, object_index, result)?;
+            super::plane_path::append(
+                fill,
+                pattern,
+                traversal,
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
         }
         pattern => {
             return super::arms_tail::dispatch_tail(

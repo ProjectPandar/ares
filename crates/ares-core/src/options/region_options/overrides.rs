@@ -33,6 +33,8 @@ macro_rules! declare_region_option_overrides {
             pub(crate) top_surface_fill_order: Option<ProcessSurfaceFillOrder>,
             #[serde(rename = "bottom_surface_fill_order", skip_serializing_if = "Option::is_none")]
             pub(crate) bottom_surface_fill_order: Option<ProcessSurfaceFillOrder>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            pub(crate) separated_infills: Option<OrcaBool>,
             #[serde(rename = "adaptive_infill_mode", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_mode: Option<ProcessAdaptiveInfillMode>,
             #[serde(rename = "adaptive_infill_interior_density", skip_serializing_if = "Option::is_none")]
@@ -60,6 +62,10 @@ macro_rules! declare_region_option_overrides {
                     }
                     "bottom_surface_fill_order" => {
                         self.bottom_surface_fill_order = Some(deserialize_value(key, value)?);
+                        Ok(true)
+                    }
+                    "separated_infills" => {
+                        self.separated_infills = Some(deserialize_value(key, value)?);
                         Ok(true)
                     }
                     "adaptive_infill_mode" => {

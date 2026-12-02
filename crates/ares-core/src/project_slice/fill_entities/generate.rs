@@ -68,29 +68,17 @@ pub(in crate::project_slice) fn generate_layer_with_active(
     // `PrintObject::bounding_box` (Print.hpp:347) is symmetric around zero;
     // `Fill::_infill_direction` uses that center, not quantized slice bounds.
     let object_reference = crate::geometry::Point::new(0, 0);
-    // `FillRectilinear::extended_object_bounding_box()` (FillRectilinear.cpp:2741) — the
-    // object bbox transpose-merged + sqrt(2)-scaled so the consistent-pattern
-    // vertical-line grid is anchored object-wide, independent of rotation.
-    // Computed lazily: only consistent-pattern fills consume it, and a fully
-    // compensated-away object has no contours to bound (`Fill.cpp:1224`
-    // derives the bbox from the mesh `m_size`, never requiring contours).
-    let mut extended_object_bounds_x: Option<(i64, i64)> = None;
-    let mut extended_object_bounds = || {
-        let (extended_object_min_x, extended_object_max_x) = *extended_object_bounds_x
-            .get_or_insert_with(|| {
-                let bounds = super::object_bounds::object(
-                    &traversal.project.objects()[plan.source_object_index],
-                    resolved_object.print_objects[plan.transform_index].transform,
-                    traversal.scale,
-                );
-                super::extended_object_bounding_box_x(bounds)
-            });
-        super::types::ObjectFillGeometry {
-            scale: traversal.scale,
-            extended_object_min_x,
-            extended_object_max_x,
-        }
+    let mut cached_object_bounds = None;
+    let mut object_bounds = || {
+        *cached_object_bounds.get_or_insert_with(|| {
+            super::object_bounds::object(
+                &traversal.project.objects()[plan.source_object_index],
+                resolved_object.print_objects[plan.transform_index].transform,
+                traversal.scale,
+            )
+        })
     };
+    let body_bounds = prepared.body_bounds(object_index, layer_index);
     // `FillLockedZag::set_lock_region_param` (`Fill.cpp:1309`) — the skin/
     // skeleton density+flow maps, built per-layer in `group_fills`.
     let crate::project_slice::group_fills::GroupedFills {
@@ -99,6 +87,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
     } = grouped;
 
     for fill in surface_fills {
+        let separated = fill.params.separated_infills;
         let region_id = fill.region_id;
         let collection_start = output.collections.len();
         // Fill.cpp:1235-1242: each filler uses its printing region's runtime flag.
@@ -208,7 +197,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     pattern,
                     call,
-                    extended_object_bounds(),
+                    (object_bounds(), body_bounds.when_separated(separated)),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::TriHexagon) => {
@@ -272,7 +261,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     &lock_region_param,
                     call,
-                    extended_object_bounds(),
+                    (object_bounds(), body_bounds.when_separated(separated)),
                 )?;
             }
             SurfaceFillPattern::Configured(
@@ -288,19 +277,16 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     | ExtrusionRole::InternalInfill
             ) =>
             {
-                let object_bounding_box = super::object_bounds::object(
-                    &traversal.project.objects()[plan.source_object_index],
-                    resolved_object.print_objects[plan.transform_index].transform,
-                    traversal.scale,
-                );
                 super::plane_path::append(
                     &mut output,
                     fill,
                     pattern,
-                    object_bounding_box,
-                    traversal.resolved.views.full.process.print.resolution.0,
-                    object_options.calib_flowrate_topinfill_special_order.0,
-                    traversal.scale,
+                    (object_bounds(), body_bounds),
+                    (
+                        traversal.resolved.views.full.process.print.resolution.0,
+                        object_options.calib_flowrate_topinfill_special_order.0,
+                        traversal.scale,
+                    ),
                 )?;
             }
             SurfaceFillPattern::Configured(
@@ -380,21 +366,4 @@ pub(in crate::project_slice) fn generate_layer_with_active(
         process.print.spiral_mode.0,
     );
     Ok(output)
-}
-
-pub(in crate::project_slice) fn layer_options<'a>(
-    prepared: &'a PreparedPostExternalSurfaces,
-    object_index: usize,
-    generators: (
-        Option<&'a crate::fill::lightning::generator::Generator>,
-        &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
-    ),
-    grid_bounds: Option<crate::geometry::BoundingBox>,
-) -> LayerGenerationOptions<'a> {
-    LayerGenerationOptions {
-        lightning_generator: generators.0,
-        adaptive_fields: generators.1,
-        grid_bounds,
-        object_spacing: &prepared.object_spacings[object_index],
-    }
 }

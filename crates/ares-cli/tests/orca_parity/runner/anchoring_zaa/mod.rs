@@ -27,7 +27,7 @@ mod observe;
 #[path = "../plane_path_object_bounds.rs"]
 mod plane_path_object_bounds;
 #[path = "../sparse_infill_options.rs"]
-mod sparse_infill_options;
+pub(super) mod sparse_infill_options;
 #[path = "../tpmsd_anchoring_contraction.rs"]
 mod tpmsd_anchoring_contraction;
 

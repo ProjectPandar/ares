@@ -109,6 +109,12 @@ pub(super) fn project_surface(
         Default
     };
     params.extruder = output_selector(context.region, params.extrusion_role, params.extruder);
+    params.separated_infills = context.region.separated_infills.0
+        && super::is_separable(params.pattern)
+        && !matches!(
+            params.extrusion_role,
+            ExtrusionRole::TopSolidInfill | ExtrusionRole::BottomSurface
+        );
     params.multiline = if params.extrusion_role == ExtrusionRole::InternalInfill {
         context.region.fill_multiline.0
     } else {
@@ -201,6 +207,7 @@ pub(super) fn source_defaults() -> SurfaceFillParams {
         extruder: 0,
         pattern: configured(ProcessInfillPattern::Monotonic),
         fill_order: crate::ProcessSurfaceFillOrder::Default,
+        separated_infills: false,
         spacing: 0.0,
         overlap: 0.0,
         angle: 0.0,
@@ -364,7 +371,7 @@ fn bridge_pattern(top: ProcessInfillPattern) -> ProcessInfillPattern {
 fn role_speed(region: &RegionOptions, role: ExtrusionRole, slot: usize) -> f32 {
     match role {
         ExtrusionRole::BridgeInfill => region.bridge_speed.get_at(slot) as f32,
-        ExtrusionRole::InternalBridgeInfill => absolute_speed(
+        ExtrusionRole::InternalBridgeInfill => super::absolute_speed(
             region.internal_bridge_speed.get_at(slot),
             region.bridge_speed.get_at(slot),
         ) as f32,
@@ -386,12 +393,5 @@ fn role_speed(region: &RegionOptions, role: ExtrusionRole, slot: usize) -> f32 {
         | ExtrusionRole::WipeTower
         | ExtrusionRole::Custom
         | ExtrusionRole::Mixed => 0.0,
-    }
-}
-
-fn absolute_speed(value: FloatOrPercent, base: f64) -> f64 {
-    match value {
-        FloatOrPercent::Float(value) => value,
-        FloatOrPercent::Percent(value) => base * value.0 / 100.0,
     }
 }

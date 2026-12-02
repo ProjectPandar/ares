@@ -13,7 +13,7 @@
 
 use crate::{
     ProcessInfillPattern, SliceError,
-    geometry::Polyline,
+    geometry::{BoundingBox, Point, Polyline},
     project_slice::{
         group_fills::{RepresentativeSurface, SurfaceFill, SurfaceFillParams},
         raft::fills::concentric,
@@ -52,15 +52,11 @@ pub(in crate::project_slice) fn surface_polylines(
             // only, `enums.rs:225-227`), so the consistent-pattern anchor is
             // out of play here.
             let fill = surface_fill(request);
-            let object_geometry = super::types::ObjectFillGeometry {
-                scale: request.call.scale,
-                extended_object_min_x: 0,
-                extended_object_max_x: 0,
-            };
+            let origin = Point::new(0, 0);
             let surfaces = super::monotonic::expolygon_polylines(
                 &fill,
                 request.pattern,
-                &object_geometry,
+                (BoundingBox::new(origin, origin), Default::default()),
                 &request.call,
             )?;
             Ok(surfaces
@@ -89,17 +85,11 @@ pub(in crate::project_slice) fn surface_polylines(
                 crate::geometry::Point::new(-one_mm, -one_mm),
                 crate::geometry::Point::new(one_mm, one_mm),
             );
-            let (extended_object_min_x, extended_object_max_x) =
-                super::flow::extended_object_bounding_box_x(dummy);
-            let object_geometry = super::types::ObjectFillGeometry {
-                scale: request.call.scale,
-                extended_object_min_x,
-                extended_object_max_x,
-            };
+
             let surfaces = super::monotonic::expolygon_polylines(
                 &fill,
                 request.pattern,
-                &object_geometry,
+                (dummy, Default::default()),
                 &request.call,
             )?;
             Ok(surfaces

@@ -25,7 +25,7 @@ mod surface;
 mod tpms_d;
 mod tpms_fk;
 
-pub(in crate::project_slice) use flow::{extended_object_bounding_box_x, materialized_flow};
+pub(in crate::project_slice) use flow::materialized_flow;
 
 pub(in crate::project_slice) use object_bounds::{
     extended as extended_object_bounds, object as print_object_bounds,
@@ -141,12 +141,7 @@ fn prepare_object_layers(
                 external,
                 object_index,
                 layer_index,
-                generate::layer_options(
-                    external,
-                    object_index,
-                    (None, adaptive_fields),
-                    grid_bounds,
-                ),
+                layer_options(external, object_index, (None, adaptive_fields), grid_bounds),
             )
         })
     } else {
@@ -157,7 +152,7 @@ fn prepare_object_layers(
                     external,
                     object_index,
                     layer_index,
-                    generate::layer_options(
+                    layer_options(
                         external,
                         object_index,
                         (lightning_generator.map(|g| g.as_ref()), adaptive_fields),
@@ -205,6 +200,23 @@ pub(in crate::project_slice) fn simplify_before_ordering(
 ) -> bool {
     // LayerRegion.cpp (345efec64c7b):1104-1112.
     !arc_fitting.fits(is_sparse_infill) || spiral_mode
+}
+
+fn layer_options<'a>(
+    prepared: &'a PreparedPostExternalSurfaces,
+    object_index: usize,
+    generators: (
+        Option<&'a crate::fill::lightning::generator::Generator>,
+        &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
+    ),
+    grid_bounds: Option<crate::geometry::BoundingBox>,
+) -> generate::LayerGenerationOptions<'a> {
+    generate::LayerGenerationOptions {
+        lightning_generator: generators.0,
+        adaptive_fields: generators.1,
+        grid_bounds,
+        object_spacing: &prepared.object_spacings[object_index],
+    }
 }
 
 pub(in crate::project_slice) fn geometry_error(error: crate::geometry::ClipperError) -> SliceError {

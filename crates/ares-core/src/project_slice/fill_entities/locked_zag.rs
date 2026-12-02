@@ -20,12 +20,9 @@ pub(super) fn append(
     fill: SurfaceFill,
     lock: &GroupLock,
     call: super::types::SurfaceCall,
-    super::types::ObjectFillGeometry {
-        scale,
-        extended_object_min_x,
-        extended_object_max_x,
-    }: super::types::ObjectFillGeometry,
+    (object_bounds, body_bounds): super::types::FillBounds<'_>,
 ) -> Result<(), SliceError> {
+    let scale = call.scale;
     let params = fill.params;
     let kind = fill.representative.kind;
     let no_overlap_expolygons = fill.no_overlap_expolygons.clone();
@@ -46,8 +43,8 @@ pub(super) fn append(
         link_max_length: 0.0,
         consistent_pattern: true,
         horiz_move: params.horiz_move,
-        extended_object_min_x: Some(extended_object_min_x),
-        extended_object_max_x: Some(extended_object_max_x),
+        extended_object_min_x: None,
+        extended_object_max_x: None,
         locked_zag: false,
     };
     let lock_param = LockRegionParam {
@@ -57,6 +54,7 @@ pub(super) fn append(
         skeleton_flow_params: convert_flow(&lock.skeleton_flow_params),
     };
     for expolygon in fill.expolygons {
+        let base = base.with_bounding_box(body_bounds.for_surface(&expolygon, object_bounds)?);
         let pairs = locked_zag::fill_surface_locked_zag(
             &expolygon,
             &base,
