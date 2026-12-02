@@ -74,6 +74,7 @@ export class WorkerClient {
         : "input" in request
           ? [request.input.buffer]
           : [];
+    if (request.kind === "sliceProject" && request.plugin) transfer.push(request.plugin.wasm.buffer);
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
       this.#worker.postMessage(request, transfer);

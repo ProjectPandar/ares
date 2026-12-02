@@ -4,13 +4,19 @@ version.workspace = true
 edition = "2024"
 rust-version.workspace = true
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+[dependencies]
 ares-core = { path = "../ares-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 wasm-encoder = { version = "=0.263.0", default-features = false }
 wasmparser = { version = "=0.263.0", default-features = false, features = ["features", "validate"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=51.0.0", default-features = false, features = ["anyhow", "cranelift", "runtime"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { workspace = true }

@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import init, {
+  GCodePlugin,
   type PlaterSession,
   type PlaterSnapshot,
   type PresetCatalog,
@@ -16,7 +17,9 @@ import init, {
   profileSettings,
   resolveDefaultBedType,
   sliceProjectPlateProcessedWithCatalog,
+  sliceProjectPlateProcessedWithCatalogAndPlugin,
   sliceProjectPlateProcessedWithCatalogHandle,
+  sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
   type SceneData,
   slice_stl,
@@ -84,6 +87,16 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
     }
     case "sliceProject": {
+      if (request.plugin) {
+        const { input, plate, overrides } = request;
+        const catalog = request.catalog === undefined ? undefined : catalogHandleFor(request.catalog, catalogs);
+        const plugin = new GCodePlugin(request.plugin.wasm, request.plugin.declarationJson);
+        return processedResult(
+          catalog === undefined
+            ? sliceProjectPlateProcessedWithPlugin(input, plate, overrides, plugin)
+            : sliceProjectPlateProcessedWithCatalogAndPlugin(input, plate, overrides, plugin, catalog),
+        );
+      }
       // Both palettes come from GCodeProcessorResult.
       const output =
         request.catalog !== undefined
