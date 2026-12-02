@@ -231,12 +231,19 @@ pub(super) async fn run(
                 *file = first;
             }
         }
+        let loaded_sources = crate::slice_plates::sources_for_slice(
+            None,
+            settings.iter().chain(&filaments).copied(),
+            &output,
+            #[cfg(target_os = "linux")]
+            0,
+        )?;
         if let Some(destination) = args.export_settings.as_deref() {
             let json = ares_core::export_stl_settings(
                 &single_input,
                 filename,
                 LoadSettingsRequest {
-                    loaded_sources: None,
+                    loaded_sources: Some(&loaded_sources),
                     settings: &settings,
                     filaments: &filaments,
                 },
@@ -262,7 +269,7 @@ pub(super) async fn run(
         let request = LoadSettingsSliceRequest {
             filename,
             catalog_json: None,
-            loaded_sources: None,
+            loaded_sources: Some(&loaded_sources),
             uptodate: false,
             settings: &settings,
             filaments: &filaments,

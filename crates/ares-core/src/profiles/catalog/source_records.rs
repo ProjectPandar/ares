@@ -272,10 +272,11 @@ impl LoadedPresetSources {
                 fields.extend(layer.fields.clone());
             }
             if record.kind == ProfileKind::Machine {
-                // PresetBundle.cpp:7839–7849 completes machine vectors after all overlays.
+                // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
                 let mut raw = ProjectSettingsRaw::default();
                 raw.extend(fields);
                 super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+                super::super::preset_normalization::normalize_machine(&mut raw)?;
                 fields = raw.into_entries();
             }
             document.fields = fields;
