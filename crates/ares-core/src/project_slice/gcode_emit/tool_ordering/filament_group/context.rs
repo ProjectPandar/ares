@@ -68,7 +68,7 @@ impl Context {
                     .unwrap_or(default),
             )?;
         }
-        let nozzle_counts = config
+        let mut nozzle_counts = config
             .option("extruder_max_nozzle_count")
             .ints()
             .iter()
@@ -109,16 +109,20 @@ impl Context {
                 .nozzle_volume_type
                 .0
                 .contains(&crate::options::NozzleVolumeType::Hybrid)
-                || config
-                    .option("extruder_nozzle_stats")
-                    .strings()
-                    .iter()
-                    .any(|wire| !wire.is_empty()))
+                || (auto_multi_nozzle
+                    && config
+                        .option("extruder_nozzle_stats")
+                        .strings()
+                        .iter()
+                        .any(|wire| !wire.is_empty())))
         {
             return Err(unsupported());
         }
         if !multiple_nozzles {
             check_nozzle_stats(&config, &volumes)?;
+        }
+        if manual_multi_nozzle {
+            inventory::apply_nozzle_stats(&config, &volumes, &mut nozzle_counts);
         }
         let mut used = layers
             .iter()

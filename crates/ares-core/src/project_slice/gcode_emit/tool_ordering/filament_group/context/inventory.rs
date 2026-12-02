@@ -3,6 +3,27 @@ use crate::project_slice::gcode_emit::tool_ordering::nozzle_group::{
     canonical_diameter, parse_nozzle_counts,
 };
 
+pub(super) fn apply_nozzle_stats(
+    config: &DynamicPrintConfig,
+    volumes: &[i32; 2],
+    counts: &mut [usize],
+) {
+    for (head, (count, wire)) in counts
+        .iter_mut()
+        .zip(config.option("extruder_nozzle_stats").strings())
+        .enumerate()
+    {
+        let stats = parse_nozzle_counts(wire);
+        if !stats.is_empty() {
+            *count = stats
+                .get(&volumes[head])
+                .copied()
+                .unwrap_or_default()
+                .max(0) as usize;
+        }
+    }
+}
+
 // ToolOrdering.cpp:1503-1527: expand each extruder into physical nozzle groups.
 pub(super) fn build_nozzle_groups(
     counts: &[usize],

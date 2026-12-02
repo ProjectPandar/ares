@@ -1,8 +1,5 @@
+mod deserialize;
 pub(crate) mod wire;
-
-use std::fmt;
-
-use serde::{Deserialize, Deserializer, de::Visitor};
 
 use crate::SliceError;
 
@@ -82,6 +79,7 @@ declare_option_group! {
         filament_is_support => "filament_is_support": OrcaBools = bools(&[false]),
         filament_printable => "filament_printable": OrcaInts = ints(&[3]),
         filament_change_length => "filament_change_length": OrcaFloats = floats(&[10.0]),
+        filament_change_length_nc => "filament_change_length_nc": OrcaFloats = floats(&[10.0]),
         filament_cost => "filament_cost": OrcaFloats = floats(&[0.0]),
         default_filament_colour => "default_filament_colour": OrcaStrings = strings(&[""]),
         temperature_vitrification => "temperature_vitrification": OrcaInts = ints(&[100]),
@@ -95,6 +93,7 @@ declare_option_group! {
         filament_pre_cooling_temperature_nc => "filament_pre_cooling_temperature_nc": Vec<Nullable<OrcaInt>> = nullable_ints(&[0]),
         filament_preheat_temperature_delta => "filament_preheat_temperature_delta": Vec<Nullable<OrcaFloat>> = nullable_floats(&[0.0]),
         filament_prime_volume => "filament_prime_volume": OrcaFloats = floats(&[45.0]),
+        filament_prime_volume_nc => "filament_prime_volume_nc": OrcaFloats = floats(&[60.0]),
         filament_ramming_travel_time => "filament_ramming_travel_time": Vec<Nullable<OrcaFloat>> = nullable_floats(&[0.0]),
         filament_ramming_travel_time_nc => "filament_ramming_travel_time_nc": Vec<Nullable<OrcaFloat>> = nullable_floats(&[0.0]),
         filament_ramming_volumetric_speed => "filament_ramming_volumetric_speed": Vec<Nullable<OrcaFloat>> = nullable_floats(&[-1.0]),
@@ -133,7 +132,7 @@ declare_option_group! {
 }
 
 impl FilamentGCodeSourceOptions {
-    pub const DECLARATION_ORDER: [&'static str; 63] = [
+    pub const DECLARATION_ORDER: [&'static str; 65] = [
         "filament_end_gcode",
         "filament_flow_ratio",
         "enable_pressure_advance",
@@ -154,6 +153,7 @@ impl FilamentGCodeSourceOptions {
         "filament_is_support",
         "filament_printable",
         "filament_change_length",
+        "filament_change_length_nc",
         "filament_cost",
         "default_filament_colour",
         "temperature_vitrification",
@@ -167,6 +167,7 @@ impl FilamentGCodeSourceOptions {
         "filament_pre_cooling_temperature_nc",
         "filament_preheat_temperature_delta",
         "filament_prime_volume",
+        "filament_prime_volume_nc",
         "filament_ramming_travel_time",
         "filament_ramming_travel_time_nc",
         "filament_ramming_volumetric_speed",
@@ -300,41 +301,6 @@ impl FilamentGCodeSourceOptionsBuilder {
 impl Default for FilamentGCodeSourceOptions {
     fn default() -> Self {
         FilamentGCodeSourceOptionsBuilder::default().resolve()
-    }
-}
-
-impl<'de> Deserialize<'de> for FilamentGCodeSourceOptions {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_map(GCodeSourceVisitor)
-    }
-}
-
-struct GCodeSourceVisitor;
-
-impl<'de> Visitor<'de> for GCodeSourceVisitor {
-    type Value = FilamentGCodeSourceOptions;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Orca GCodeConfig filament options")
-    }
-
-    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
-    where
-        A: serde::de::MapAccess<'de>,
-    {
-        let mut builder = FilamentGCodeSourceOptionsBuilder::default();
-        while let Some(key) = map.next_key::<String>()? {
-            if !builder.deserialize_known_field(&key, &mut map)? {
-                return Err(serde::de::Error::unknown_field(
-                    &key,
-                    &FilamentGCodeSourceOptions::DECLARATION_ORDER,
-                ));
-            }
-        }
-        Ok(builder.resolve())
     }
 }
 

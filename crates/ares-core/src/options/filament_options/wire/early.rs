@@ -116,6 +116,10 @@ where
         "filament_change_length",
         &value.gcode.filament_change_length,
     )?;
+    map.serialize_entry(
+        "filament_change_length_nc",
+        &value.gcode.filament_change_length_nc,
+    )?;
     map.serialize_entry("filament_colour", &value.gcode.filament_colour)?;
     map.serialize_entry(
         "filament_cooling_before_tower",
