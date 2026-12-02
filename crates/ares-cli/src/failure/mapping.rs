@@ -78,6 +78,20 @@ pub(crate) fn slice_error_to_failure(
             "Invalid parameters to the slicer.",
             String::new(),
         ),
+        SliceError::NozzleManualAdmission => family(
+            -2,
+            #[cfg(target_os = "linux")]
+            selected_plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "Invalid parameters to the slicer.",
+            String::new(),
+        ),
         SliceError::FilamentSupportCount => CliFailure::invalid_preset_file(output),
         SliceError::FilamentSupportPaletteMismatch { .. } => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
