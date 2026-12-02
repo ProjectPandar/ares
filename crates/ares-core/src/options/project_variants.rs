@@ -37,6 +37,18 @@ pub(crate) fn materialize_project_variants(
     let filament_map = expanded_filament_map(source, filament_map);
     materialized.project.gcode.filament_map = filament_map.clone();
 
+    // PrintApply.cpp:1468–1494 keeps the effective IMEX map in the applied
+    // config and its variant checkpoint. Size it by logical nozzles, not slots.
+    let nozzle_count = source.project.print.nozzle_diameter.0.len();
+    let printer = &mut materialized.printer.gcode;
+    if printer.is_imex.0
+        && (nozzle_count == 0 || printer.physical_extruder_map.0.len() != nozzle_count)
+    {
+        printer.physical_extruder_map.0 = (0..nozzle_count.max(1))
+            .map(|tool| OrcaInt(tool as i32))
+            .collect();
+    }
+
     // PrintApply.cpp:1419–1455 selects the installed volume columns before
     // saving the filament-variant checkpoint.
     let inventory = (source.project.gcode.filament_map_mode
