@@ -183,7 +183,12 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                 super::honeycomb::append(&mut output, fill, call)?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::Line) => {
-                super::line::append(&mut output, fill, call)?;
+                super::line::append(
+                    &mut output,
+                    fill,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
             }
             SurfaceFillPattern::Configured(
                 pattern @ (ProcessInfillPattern::Rectilinear

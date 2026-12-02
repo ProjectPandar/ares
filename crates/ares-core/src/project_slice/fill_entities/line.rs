@@ -2,7 +2,8 @@ use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
     ProcessInfillPattern, SliceError,
     fill::line::{LineFillParams, fill_line},
-    project_slice::group_fills::SurfaceFill,
+    geometry::BoundingBox,
+    project_slice::{group_fills::SurfaceFill, prepare_infill::external_surfaces::LayerBodyBounds},
 };
 
 use super::{
@@ -36,12 +37,14 @@ pub(super) fn expolygon_polylines(
 pub(super) fn append(
     output: &mut LayerFillEntities,
     fill: SurfaceFill,
-    call: super::types::SurfaceCall,
+    mut call: super::types::SurfaceCall,
+    (object_bounds, body_bounds): (BoundingBox, LayerBodyBounds<'_>),
 ) -> Result<(), SliceError> {
     let no_overlap_expolygons = fill.no_overlap_expolygons.clone();
     let fill_params = fill.params;
     let fill_kind = fill.representative.kind;
     for expolygon in &fill.expolygons {
+        call.reference = body_bounds.for_surface(expolygon, object_bounds)?.center();
         let generated = expolygon_polylines(expolygon, &fill, &call)?;
         if generated.polylines.is_empty() {
             continue;
