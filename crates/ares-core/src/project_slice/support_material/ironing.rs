@@ -56,6 +56,7 @@ impl IroningSurface {
         // (`FillParams`, `FillBase.hpp:56-61`).
         let params = SurfaceFillParams {
             extruder: 0,
+            separated_infills: false,
             pattern: SurfaceFillPattern::Configured(input.object.support_ironing_pattern),
             spacing,
             overlap: 0.0,

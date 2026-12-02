@@ -20,6 +20,47 @@ use crate::{
 
 use super::{LockRegionParam, SurfaceFillParams};
 
+fn absolute_speed(value: FloatOrPercent, base: f64) -> f64 {
+    match value {
+        FloatOrPercent::Float(value) => value,
+        FloatOrPercent::Percent(value) => base * value.0 / 100.0,
+    }
+}
+
+// PrintConfig.hpp::is_separable_infill_pattern.
+fn is_separable(pattern: super::SurfaceFillPattern) -> bool {
+    use crate::ProcessInfillPattern::*;
+    matches!(
+        pattern,
+        super::SurfaceFillPattern::Configured(
+            Monotonic
+                | MonotonicLine
+                | Rectilinear
+                | AlignedRectilinear
+                | ZigZag
+                | CrossZag
+                | LockedZag
+                | Line
+                | Grid
+                | Triangles
+                | TriHexagon
+                | Cubic
+                | QuarterCubic
+                | Honeycomb
+                | ThreeDHoneycomb
+                | LateralHoneycomb
+                | LateralLattice
+                | CrossHatch
+                | TpmsD
+                | TpmsFk
+                | Gyroid
+                | HilbertCurve
+                | ArchimedeanChords
+                | OctagramSpiral
+        )
+    )
+}
+
 pub(super) struct LayerContext<'a> {
     pub(super) settings: &'a crate::ProjectSettings,
     pub(super) planned: &'a PlannedLayer,

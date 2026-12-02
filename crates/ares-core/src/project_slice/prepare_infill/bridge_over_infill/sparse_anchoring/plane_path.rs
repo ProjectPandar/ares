@@ -2,10 +2,11 @@
 
 use crate::{
     ProcessInfillPattern, SliceError,
-    geometry::Polyline,
+    geometry::{BoundingBox, Polyline},
     project_slice::{
         group_fills::SurfaceFill,
         perimeters::classic::traversal::types::PreparedPostClassicTraversal,
+        prepare_infill::external_surfaces::LayerBodyBounds,
     },
 };
 
@@ -13,7 +14,7 @@ pub(super) fn append(
     fill: SurfaceFill,
     pattern: ProcessInfillPattern,
     traversal: &PreparedPostClassicTraversal,
-    object_index: usize,
+    (object_bounding_box, body_bounds): (BoundingBox, LayerBodyBounds<'_>),
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {
     let plane_path_pattern = match pattern {
@@ -28,12 +29,6 @@ pub(super) fn append(
         }
         _ => unreachable!("plane-path arm only admits its three patterns"),
     };
-    let (object, print_object) = traversal.print_object_config(object_index);
-    let object_bounding_box = crate::project_slice::fill_entities::print_object_bounds(
-        &traversal.project.objects()[object.source_object_index],
-        print_object.transform,
-        traversal.scale,
-    );
     let resolution = traversal.resolved.views.full.process.print.resolution.0;
     let params = fill.params;
     let fill_params = crate::fill::plane_path::PlanePathFillParams {
@@ -53,6 +48,11 @@ pub(super) fn append(
         calibration_order: false,
     };
     for expolygon in fill.expolygons {
+        let mut fill_params = fill_params;
+        if params.separated_infills {
+            fill_params.object_bounding_box =
+                body_bounds.for_surface(&expolygon, object_bounding_box)?;
+        }
         let components = crate::fill::plane_path::fill_surface(
             &expolygon,
             plane_path_pattern,

@@ -3,12 +3,30 @@ use crate::{
     project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
 };
 
+use super::body_bounds::{BodyBounds, LayerBodyBounds};
 use super::{parameters::ProcessExternalSurfacesConfig, process::process_external_surfaces};
 
 pub(in crate::project_slice) struct PreparedPostExternalSurfaces {
     pub(in crate::project_slice) predecessor: PreparedPostHorizontalShellPropagation,
     pub(in crate::project_slice) object_spacings:
         Vec<crate::project_slice::fill_entities::adaptive::ObjectSpacing>,
+    body_bounds: Vec<Option<BodyBounds>>,
+}
+
+impl PreparedPostExternalSurfaces {
+    pub(in crate::project_slice) fn body_bounds(
+        &self,
+        object: usize,
+        layer: usize,
+    ) -> LayerBodyBounds<'_> {
+        BodyBounds::layer(
+            self.body_bounds[object].as_ref(),
+            layer,
+            self.predecessor.predecessor.objects[object]
+                .slices(layer)
+                .unwrap_or_default(),
+        )
+    }
 }
 
 pub(in crate::project_slice) fn prepare(
@@ -38,9 +56,32 @@ pub(in crate::project_slice) fn prepare(
             )
         })
         .collect();
+    let traversal = &predecessor.predecessor;
+    let body_bounds = traversal
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(index, print_object)| {
+            let (source, _) = traversal.print_object_config(index);
+            if source
+                .all_regions
+                .iter()
+                .any(|region| region.separated_infills.0)
+            {
+                BodyBounds::prepare(
+                    &traversal.project.objects()[source.source_object_index],
+                    print_object,
+                    cancel,
+                )
+            } else {
+                Ok(None)
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(PreparedPostExternalSurfaces {
         predecessor,
         object_spacings,
+        body_bounds,
     })
 }
 

@@ -95,7 +95,7 @@ pub(in crate::project_slice) fn generate_sparse_infill_polylines_for_anchoring(
             z,
             object_reference,
             object_bounding_box,
-            context,
+            (context, prepared.body_bounds(object_index, layer_index)),
             spacing,
             &mut result,
         )?;

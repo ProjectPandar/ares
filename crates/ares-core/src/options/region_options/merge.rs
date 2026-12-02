@@ -132,6 +132,9 @@ fn apply_overrides(
     if let Some(order) = source.bottom_surface_fill_order {
         options.bottom_surface_fill_order = order;
     }
+    if let Some(separate) = source.separated_infills {
+        options.separated_infills = separate;
+    }
     if let Some(mode) = source.adaptive_infill_mode {
         options.adaptive_infill_mode = mode;
     }

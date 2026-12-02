@@ -3,7 +3,10 @@ use crate::{
     ExtrusionRole, ProcessInfillPattern, SliceError,
     fill::plane_path::{PlanePathFillParams, PlanePathPattern, fill_surface},
     geometry::{BoundingBox, CoordinateScale, ExPolygon, Polyline},
-    project_slice::group_fills::{SurfaceFill, SurfaceFillParams},
+    project_slice::{
+        group_fills::{SurfaceFill, SurfaceFillParams},
+        prepare_infill::external_surfaces::LayerBodyBounds,
+    },
 };
 
 use super::{
@@ -39,18 +42,12 @@ pub(super) fn expolygon_polylines(
         .map_err(geometry_error)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "fill materialization keeps the source pattern, object bounds, calibration, and scale explicit"
-)]
 pub(super) fn append(
     output: &mut LayerFillEntities,
     fill: SurfaceFill,
     pattern: ProcessInfillPattern,
-    object_bounding_box: BoundingBox,
-    resolution: f64,
-    calibration_order: bool,
-    scale: CoordinateScale,
+    (object_bounding_box, body_bounds): (BoundingBox, LayerBodyBounds<'_>),
+    (resolution, calibration_order, scale): (f64, bool, CoordinateScale),
 ) -> Result<(), SliceError> {
     let pattern = match pattern {
         ProcessInfillPattern::HilbertCurve => PlanePathPattern::HilbertCurve,
@@ -79,6 +76,11 @@ pub(super) fn append(
     let fill_kind = fill.representative.kind;
 
     for expolygon in fill.expolygons {
+        let mut fill_params = fill_params;
+        if params.separated_infills {
+            fill_params.object_bounding_box =
+                body_bounds.for_surface(&expolygon, object_bounding_box)?;
+        }
         let components =
             fill_surface(&expolygon, pattern, fill_params, scale).map_err(geometry_error)?;
         let polylines = components.into_iter().flatten().collect::<Vec<_>>();

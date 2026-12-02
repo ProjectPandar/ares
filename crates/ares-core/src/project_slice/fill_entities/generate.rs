@@ -297,10 +297,15 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     &mut output,
                     fill,
                     pattern,
-                    object_bounding_box,
-                    traversal.resolved.views.full.process.print.resolution.0,
-                    object_options.calib_flowrate_topinfill_special_order.0,
-                    traversal.scale,
+                    (
+                        object_bounding_box,
+                        prepared.body_bounds(object_index, layer_index),
+                    ),
+                    (
+                        traversal.resolved.views.full.process.print.resolution.0,
+                        object_options.calib_flowrate_topinfill_special_order.0,
+                        traversal.scale,
+                    ),
                 )?;
             }
             SurfaceFillPattern::Configured(
@@ -380,21 +385,4 @@ pub(in crate::project_slice) fn generate_layer_with_active(
         process.print.spiral_mode.0,
     );
     Ok(output)
-}
-
-pub(in crate::project_slice) fn layer_options<'a>(
-    prepared: &'a PreparedPostExternalSurfaces,
-    object_index: usize,
-    generators: (
-        Option<&'a crate::fill::lightning::generator::Generator>,
-        &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
-    ),
-    grid_bounds: Option<crate::geometry::BoundingBox>,
-) -> LayerGenerationOptions<'a> {
-    LayerGenerationOptions {
-        lightning_generator: generators.0,
-        adaptive_fields: generators.1,
-        grid_bounds,
-        object_spacing: &prepared.object_spacings[object_index],
-    }
 }

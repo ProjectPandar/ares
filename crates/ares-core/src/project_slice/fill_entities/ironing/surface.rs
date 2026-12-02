@@ -88,6 +88,7 @@ pub(super) fn polylines(
         filter_out_gap_fill: 0.0,
         gap_fill_target: crate::ProcessGapFillTarget::default(),
         fill_order: crate::ProcessSurfaceFillOrder::Default,
+        separated_infills: false,
     };
     let call = super::super::types::SurfaceCall {
         dont_alternate_fill_direction: input.dont_alternate_fill_direction,
