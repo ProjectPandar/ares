@@ -209,6 +209,7 @@ export type WorkerRequest =
       edit: LayerHeightProfileEdit;
       settings: { overrides: string } | { catalog: number; selection: string; options: string };
     }
+  | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerScaleAndSize"; sessionId: number; object: number; instance: number }

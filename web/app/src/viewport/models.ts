@@ -112,13 +112,19 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
 }
 
 /** Assigns each model mesh its material for the current selection and filament palette. */
-export function applySelectionMaterials(models: THREE.Group, materials: ModelMaterials, objectId: number | null) {
+export function applySelectionMaterials(
+  models: THREE.Group,
+  materials: ModelMaterials,
+  objectId: number | null,
+  layerHeight?: THREE.Material,
+) {
   models.traverse((node) => {
-    if (node instanceof THREE.Mesh)
-      node.material = materials.get(
-        node.userData.volumeType as VolumeType,
-        node.userData.objectId === objectId,
-        node.userData.filament as number,
-      );
+    if (!(node instanceof THREE.Mesh)) return;
+    const selected = node.userData.objectId === objectId;
+    const type = node.userData.volumeType as VolumeType;
+    node.material =
+      selected && type === "ModelPart" && layerHeight
+        ? layerHeight
+        : materials.get(type, selected, node.userData.filament as number);
   });
 }

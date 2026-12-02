@@ -7,6 +7,7 @@ import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget
 import { disposeGeometries } from "./dispose";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
+import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
@@ -67,6 +68,7 @@ export class Viewport {
   /** The container size the canvas was last fitted to. */
   #size: [number, number] = [0, 0];
   #selected: number | null = null;
+  readonly #layerHeight = new LayerHeightMaterial();
   onPick?: (objectId: number | null) => void;
   /** A right click without a drag where instances can be edited, at its client position (GLCanvas3D::on_mouse RightUp). */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
@@ -223,12 +225,12 @@ export class Viewport {
     this.#placeGizmo();
   }
 
-  setSelected(objectId: number | null) {
+  setSelected(objectId: number | null, overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null) {
     this.#selected = objectId;
+    const material = this.#layerHeight.select(objectId, overlay ?? undefined);
+    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material);
     this.#gizmos.refresh(this.#selectedGroup(), this.#edit?.sphere);
     this.#placeGizmo();
-    applySelectionMaterials(this.#models, this.#modelMaterials, objectId);
-    this.render();
   }
 
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
@@ -376,6 +378,7 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#gizmos.dispose();
+    this.#layerHeight.dispose();
     this.#toolpaths.dispose();
   }
 

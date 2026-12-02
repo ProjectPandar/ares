@@ -16,6 +16,7 @@ import type {
   StlImportOptions,
   Toolpaths,
 } from "@ares-slicer/wasm";
+import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
@@ -134,6 +135,7 @@ export interface AppState {
   filamentSelection: FilamentSelection[];
   importMessage?: string;
   selectedObject: number | null;
+  layerHeightOverlay?: LayerHeightOverlay;
   /** The selected object's selected instance item, by index (ObjectList's itInstance). */
   selectedInstance: number | null;
   /** Process option edits on top of the project config. */

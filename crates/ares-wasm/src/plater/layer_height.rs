@@ -74,6 +74,29 @@ impl Edit {
 
 #[wasm_bindgen]
 impl PlaterSession {
+    /// The draft texture header (cell count and the dimensions of each level), then both RGBA levels.
+    #[wasm_bindgen(js_name = layerHeightBrushTexture)]
+    pub fn layer_height_brush_texture(&self, object: usize) -> Result<Vec<u8>, JsValue> {
+        let texture = self
+            .session
+            .layer_height_brush_texture(object)
+            .map_err(js_error)?;
+        let [detail, plain] = texture.levels;
+        let mut bytes = Vec::with_capacity(20 + detail.rgba.len() + plain.rgba.len());
+        for field in [
+            texture.cells,
+            detail.width,
+            detail.height,
+            plain.width,
+            plain.height,
+        ] {
+            bytes.extend((field as u32).to_le_bytes());
+        }
+        bytes.extend(detail.rgba);
+        bytes.extend(plain.rgba);
+        Ok(bytes)
+    }
+
     /// Edits the selected object's profile using the loaded project's presets.
     #[wasm_bindgen(js_name = editLayerHeightProfile)]
     pub fn edit_layer_height_profile(

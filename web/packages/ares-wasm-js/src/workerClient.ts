@@ -130,6 +130,14 @@ export function presetRequest<Kind extends "platerProfileSettings" | "platerSave
   return { kind, sessionId, ...presetFields(catalog, selection, options) };
 }
 
+export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "platerSaveProject">(
+  kind: Kind,
+  sessionId: number,
+  overrides: Record<string, string | string[]>,
+) {
+  return { kind, sessionId, overrides: JSON.stringify(overrides) };
+}
+
 export function layerHeightProfileRequest(
   sessionId: number,
   object: number,
