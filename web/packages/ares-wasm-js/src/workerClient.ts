@@ -97,6 +97,19 @@ export function profilePayload(
   };
 }
 
+/** A catalog as a request names it: the worker's catalog id, or the catalog JSON. */
+export const catalogRef = (catalog: string | { workerId: number }) =>
+  typeof catalog === "string" ? catalog : catalog.workerId;
+
+/** The selected-preset fields of a plater request. */
+export function presetFields(
+  catalog: string | { workerId: number },
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return { catalog: catalogRef(catalog), selection: JSON.stringify(selection), options: JSON.stringify(options) };
+}
+
 export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {
   return {
     inputs: files.map(({ bytes }) => bytes.slice()),

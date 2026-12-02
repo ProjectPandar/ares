@@ -1,6 +1,7 @@
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
+import { presetFields } from "./workerClient.js";
 import type {
   ArrangeSettings,
   ArrangeSettingsModel,
@@ -75,9 +76,7 @@ export class PlaterSession {
     return (await this.#call({
       kind: "platerProfileSettings",
       sessionId: this.#sessionId,
-      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
+      ...presetFields(catalog, selection, options),
     })) as OptionMap;
   }
 
@@ -312,9 +311,7 @@ export class PlaterSession {
         kind: "platerSliceWithProfiles",
         sessionId: this.#sessionId,
         plate: options.plate,
-        catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-        selection: JSON.stringify(selection),
-        options: JSON.stringify(options),
+        ...presetFields(catalog, selection, options),
       },
       onStatus,
     )) as SliceResult;
@@ -338,9 +335,7 @@ export class PlaterSession {
     return (await this.#call({
       kind: "platerSaveProjectWithProfiles",
       sessionId: this.#sessionId,
-      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
+      ...presetFields(catalog, selection, options),
     })) as Uint8Array<ArrayBuffer>;
   }
 
