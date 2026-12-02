@@ -234,4 +234,13 @@ async fn invalid_options_only_prevent_export_for_an_active_hook() {
     .await;
     assert_eq!(attached, slice(&cleared, SlicerContext::new(0)).await);
     assert_eq!(calls.get(), 0);
+
+    let valid = plugin_project::cube_with_selection(true);
+    let recovered = slice(
+        &valid,
+        SlicerContext::new(0).with_plugin_session(&mut session),
+    )
+    .await;
+    assert!(recovered.ends_with(b"; plugin modes: Some(Integer(2)) / None / None; extra: None\n"));
+    assert_eq!(calls.get(), 1);
 }
