@@ -61,6 +61,15 @@ pub(crate) fn prepare(
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
     let nozzle_count = settings.project.print.nozzle_diameter.0.len();
+    if let Some(tokens) = overrides.tokens("nozzle_volume_type")
+        && overrides.cli_filament_maps.is_some()
+        && tokens.len() < nozzle_count
+    {
+        return Err(SliceError::InvalidInput(format!(
+            "nozzle_volume_type: expected at least {nozzle_count} entries, got {}",
+            tokens.len()
+        )));
+    }
     // CLI:1893,2528-2529: count selected presets, not diameter overrides.
     let filament_count = settings.project.preset.filament_settings_id.0.len();
     let has_palette = raw.contains_key("filament_colour");

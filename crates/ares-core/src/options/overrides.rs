@@ -75,6 +75,14 @@ impl ConfigOverrides {
         }
     }
 
+    /// Decodes the Native CLI's comma-separated physical head types.
+    pub fn with_cli_nozzle_volume_type(mut self, wire: String) -> Result<Self, SliceError> {
+        let key = "nozzle_volume_type";
+        self.values
+            .insert(key.to_owned(), validate_entry(key, vec![wire])?);
+        Ok(self)
+    }
+
     /// Parses the overrides JSON object and validates every entry.
     /// Values are strings or arrays of strings, matching
     /// `project_settings.config` (`ConfigBase::set_deserialize` serialized

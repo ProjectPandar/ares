@@ -10,8 +10,8 @@
 //! `Auto For Flush` and the G-code config block dumps the plate value.
 
 use crate::options::{
-    OrcaBool, OrcaInt, OrcaInts, OrcaString, ProcessPrintSequence, ProjectBedType,
-    ProjectFilamentMapMode, ProjectSettings,
+    NozzleInventory, NozzleVolumeType, OrcaBool, OrcaInt, OrcaInts, OrcaString,
+    ProcessPrintSequence, ProjectBedType, ProjectFilamentMapMode, ProjectSettings,
 };
 
 use super::model_settings::Metadata;
@@ -20,7 +20,7 @@ use crate::{ConfigOverrides, SliceError};
 
 pub(super) fn apply_cli_filament_maps(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     overrides: &ConfigOverrides,
 ) -> Result<(), SliceError> {
     let Some((selected, maps)) = &overrides.cli_filament_maps else {
@@ -63,6 +63,38 @@ pub(super) fn apply_cli_filament_maps(
     }
     if let Some(volumes) = &maps.volumes {
         gcode.filament_volume_map = OrcaInts(volumes.iter().copied().map(OrcaInt).collect());
+    }
+    if *selected
+        && rack
+        && multiple_extruders
+        && gcode.filament_map_mode == ProjectFilamentMapMode::Manual
+        && overrides.contains_key("nozzle_volume_type")
+    {
+        // OrcaSlicer.cpp:6838–6867 derives the selected plate's volumes from fixed head types.
+        let inventory = NozzleInventory::read(raw);
+        let count = settings.project.preset.filament_settings_id.0.len();
+        let mut volumes = maps.volumes.clone().unwrap_or_default();
+        volumes.resize(count, NozzleVolumeType::Standard as i32);
+        for (volume, head) in volumes.iter_mut().zip(&gcode.filament_map.0) {
+            let Some(index) = usize::try_from(head.0)
+                .ok()
+                .and_then(|id| id.checked_sub(1))
+            else {
+                continue;
+            };
+            if let Some(nozzle) = gcode.nozzle_volume_type.0.get(index)
+                && *nozzle != NozzleVolumeType::Hybrid
+                && inventory
+                    .counts()
+                    .get(index)
+                    .is_none_or(|types| types.len() <= 1)
+            {
+                *volume = *nozzle as i32;
+            }
+        }
+        let serialized_volumes: Vec<_> = volumes.iter().map(i32::to_string).collect();
+        raw.insert_strings("filament_volume_map", &serialized_volumes);
+        gcode.filament_volume_map = OrcaInts(volumes.into_iter().map(OrcaInt).collect());
     }
     Ok(())
 }

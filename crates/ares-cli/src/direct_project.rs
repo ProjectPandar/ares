@@ -42,7 +42,7 @@ pub(super) async fn run(
             "select a project plate with --slice <n>",
         )
     })?;
-    let overrides = ConfigOverrides::for_cli_filament_maps(
+    let mut overrides = ConfigOverrides::for_cli_filament_maps(
         plate != 0,
         CliFilamentMaps {
             extruders: args.filament_map.take(),
@@ -50,6 +50,11 @@ pub(super) async fn run(
             volumes: args.filament_volume_map.take(),
         },
     );
+    if let Some(types) = args.nozzle_volume_type.take() {
+        overrides = overrides
+            .with_cli_nozzle_volume_type(types)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    }
     if plate == 0
         && let Some((_, flag)) = [
             (args.strict, "--strict"),

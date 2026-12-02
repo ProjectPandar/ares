@@ -8,7 +8,7 @@ impl Project {
     ) -> Result<(), SliceError> {
         super::super::plate_config::apply_cli_filament_maps(
             &mut self.settings,
-            &self.documents.project_settings_raw,
+            &mut self.documents.project_settings_raw,
             overrides,
         )
     }
