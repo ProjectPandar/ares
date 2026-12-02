@@ -5,11 +5,24 @@ use super::super::super::value::Value;
 use super::super::deferred::Operand;
 use super::super::functions::{InterpolateTableError, function, interpolate_table};
 use super::super::type_check;
-use super::Parser;
+use super::{Parser, regex_is_match};
+
+#[derive(Clone, Copy)]
+enum PatternKind {
+    Exact,
+    DynamicRegex,
+    LiteralRegex,
+}
 
 impl Parser<'_> {
     /// Parses the arguments after `name(` and applies the function.
     pub(super) fn call(&mut self, name: &str, start: usize) -> Result<Operand, String> {
+        if name == "is_nil" {
+            return Ok(Operand::plain(Value::Bool(self.is_nil()?), start));
+        }
+        if name == "one_of" {
+            return Ok(Operand::plain(Value::Bool(self.one_of()?), start));
+        }
         // PlaceholderParser.cpp:1687,2333: size takes an unindexed
         // vector variable, not a scalar or an arbitrary expression.
         if name == "size" {
@@ -44,6 +57,78 @@ impl Parser<'_> {
             }
         };
         Ok(Operand::plain(value, start))
+    }
+
+    /// `one_of_list` (`PlaceholderParser.cpp:2508-2519`): patterns are unary expressions
+    /// or regex literals, with an optional comma after each pattern.
+    fn one_of(&mut self) -> Result<bool, String> {
+        let subject = self.parse_unary()?;
+        if self.take(Token::Right) {
+            return Ok(false);
+        }
+        if !self.take(Token::Comma) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        let mut matched = false;
+        while !matches!(self.peek(), Some(Token::Right) | None) {
+            let (pattern, kind) = self.one_of_pattern()?;
+            // A match suppresses subsequent match actions, not evaluation of their expressions.
+            if !matched && self.suppressed == 0 {
+                matched = self.matches_pattern(&subject, &pattern, kind)?;
+            }
+            self.take(Token::Comma);
+        }
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        Ok(matched)
+    }
+
+    fn one_of_pattern(&mut self) -> Result<(Operand, PatternKind), String> {
+        if let Some(Token::PatternRegex(pattern)) = self.peek() {
+            let start = self.offsets[self.index] + 1;
+            let pattern = Operand::plain(Value::String(pattern.clone()), start);
+            self.index += 1;
+            return Ok((pattern, PatternKind::LiteralRegex));
+        }
+        let kind = if self.take(Token::Tilde) {
+            PatternKind::DynamicRegex
+        } else {
+            PatternKind::Exact
+        };
+        Ok((self.parse_unary()?, kind))
+    }
+
+    /// `one_of_test` and `one_of_test_regex` (`PlaceholderParser.cpp:804-842`).
+    fn matches_pattern(
+        &mut self,
+        subject: &Operand,
+        pattern: &Operand,
+        kind: PatternKind,
+    ) -> Result<bool, String> {
+        if !matches!(kind, PatternKind::LiteralRegex) {
+            self.reject_deferred(&[subject, pattern])?;
+        }
+        let Value::String(text) = &subject.value else {
+            return Err(self.fail((
+                subject.start,
+                "one_of(): First parameter (the string to match against) has to be a string value",
+            )));
+        };
+        if matches!(kind, PatternKind::LiteralRegex) {
+            self.reject_deferred(&[subject])?;
+        }
+        let Value::String(pattern_text) = &pattern.value else {
+            return Err(self.fail((subject.start, "one_of(): Pattern has to be a string value")));
+        };
+        match kind {
+            PatternKind::Exact => Ok(text == pattern_text),
+            PatternKind::DynamicRegex | PatternKind::LiteralRegex => {
+                regex_is_match(pattern_text, text.as_bytes()).map_err(|_| {
+                    self.fail((pattern.start, "Regular expression compilation failed"))
+                })
+            }
+        }
     }
 
     /// The comma-separated arguments up to `)`, with the first token index of each.

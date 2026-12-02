@@ -36,12 +36,22 @@ impl ParsePath {
     }
 }
 
-/// Unknown-symbol resolution failure. `offset` is the failing identifier's
-/// byte offset in the expression input; it feeds the upstream line/caret
-/// report (`PlaceholderParser.cpp:1726-1770`).
+/// A located parse failure. `offset` is relative to the expression input
+/// and feeds the line/caret report (`PlaceholderParser.cpp:1895-1939`).
 pub(crate) struct ParseFailure {
     pub(crate) message: String,
     pub(crate) offset: usize,
+    pub(crate) grammar: bool,
+}
+
+impl ParseFailure {
+    pub(crate) fn evaluation(offset: usize, message: &str) -> Self {
+        Self {
+            message: message.to_owned(),
+            offset,
+            grammar: false,
+        }
+    }
 }
 
 pub(crate) enum PathError {
@@ -134,10 +144,7 @@ pub(crate) fn element_count(operand: &Operand) -> Result<usize, PathError> {
 }
 
 fn type_failure((offset, message): type_check::Failure) -> PathError {
-    PathError::Parse(ParseFailure {
-        message: message.to_owned(),
-        offset,
-    })
+    PathError::Parse(ParseFailure::evaluation(offset, message))
 }
 
 fn operand(
@@ -154,17 +161,18 @@ fn operand(
             "unexpected token in expression: {input}"
         ))),
         Err(error) => {
-            if let Some((offset, message)) = parser.scalar_failure {
+            if let Some(failure) = parser.scalar_failure {
+                return Err(type_failure(failure));
+            }
+            if let Some(offset) = parser.expected_offset(input.len()) {
                 return Err(PathError::Parse(ParseFailure {
-                    message: message.to_owned(),
+                    message: error,
                     offset,
+                    grammar: true,
                 }));
             }
             match parser.unknown_offset {
-                Some(offset) => Err(PathError::Parse(ParseFailure {
-                    message: path.unknown_variable_message().to_owned(),
-                    offset,
-                })),
+                Some(offset) => Err(type_failure((offset, path.unknown_variable_message()))),
                 None => Err(PathError::Other(error)),
             }
         }

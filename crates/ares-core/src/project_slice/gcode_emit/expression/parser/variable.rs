@@ -6,12 +6,66 @@ use super::super::ParsePath;
 use super::super::deferred::{Deferred, Operand};
 use super::Parser;
 
-impl Parser<'_> {
-    pub(super) fn lookup(&self, name: &str) -> Option<&Value> {
+impl<'a> Parser<'a> {
+    pub(super) fn lookup(&self, name: &str) -> Option<&'a Value> {
         match self.path {
             ParsePath::Brace => self.config.resolve(name),
             ParsePath::Legacy => self.config.get(name),
         }
+    }
+
+    /// `is_nil_test` reads a `variable_reference`, not a converted expression
+    /// (`PlaceholderParser.cpp:1504-1521,2538-2545`).
+    pub(super) fn is_nil(&mut self) -> Result<bool, String> {
+        let Some(Token::Ident(name, offset)) = self.peek().cloned() else {
+            return Err(self.expect("variable reference"));
+        };
+        self.index += 1;
+        let value = self.lookup(&name);
+        if value.is_none() && self.suppressed == 0 {
+            self.unknown_offset = Some(offset);
+            return Err(format!("unknown placeholder: {name}"));
+        }
+        let index = if self.take(Token::LeftBracket) {
+            let operand = self.parse_add()?;
+            let index = match operand.value {
+                Value::Integer(index) => usize::try_from(index.max(0)).unwrap_or(usize::MAX),
+                _ if self.suppressed > 0 => 0,
+                _ => {
+                    return Err(self.fail((
+                        operand.start,
+                        "Non-integer index is not allowed to address a vector variable.",
+                    )));
+                }
+            };
+            if !self.take(Token::RightBracket) {
+                return Err("expected closing index bracket".to_owned());
+            }
+            Some(index)
+        } else {
+            None
+        };
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        if self.suppressed > 0 {
+            return Ok(false);
+        }
+        let value = value.unwrap();
+        let element = if matches!(value, Value::List(_)) {
+            let index = index.ok_or_else(|| {
+                self.fail((
+                    offset,
+                    "Referencing a vector variable when scalar is expected",
+                ))
+            })?;
+            value
+                .index(index)
+                .ok_or_else(|| self.fail((offset, "Indexing an empty vector variable")))?
+        } else {
+            value
+        };
+        Ok(matches!(element, Value::Nil))
     }
 
     /// Resolves the variable `name` at byte `offset`, with its optional indices, and marks a
