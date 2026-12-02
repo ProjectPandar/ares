@@ -132,12 +132,11 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
 
 fn scaled_purge(settings: &ProjectSettings, nozzle: usize, volume: f32) -> f32 {
     let print = &settings.project.print;
-    match print.prime_volume_mode {
-        ProjectPrimeVolumeMode::Fast => {
-            volume * at(&print.flush_multiplier_fast.0, nozzle).0 as f32
-        }
+    let multipliers = match print.prime_volume_mode {
+        ProjectPrimeVolumeMode::Fast => &print.flush_multiplier_fast.0,
         ProjectPrimeVolumeMode::Default | ProjectPrimeVolumeMode::Saving => {
-            (f64::from(volume) * at(&print.flush_multiplier.0, nozzle).0) as f32
+            &print.flush_multiplier.0
         }
-    }
+    };
+    volume * at(multipliers, nozzle).0 as f32
 }
