@@ -25,7 +25,6 @@ macro_rules! declare_process_object_source_options {
                 $($field => $key: $ty = $default),*,
                 leading_brim_length => "leading_brim_length": OrcaFloat = OrcaFloat(0.0),
                 extra_brim_width => "extra_brim_width": OrcaFloat = OrcaFloat(0.0),
-                brim_ears_outer_only => "brim_ears_outer_only": OrcaBool = OrcaBool(false),
             }
         }
         impl ProcessObjectSourceOptions {
@@ -33,7 +32,6 @@ macro_rules! declare_process_object_source_options {
                 $($key),*,
                 "leading_brim_length",
                 "extra_brim_width",
-                "brim_ears_outer_only",
             ];
         }
     };

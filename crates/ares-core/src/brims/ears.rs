@@ -1,4 +1,5 @@
-//! Source-owned Brim.cpp automatic ear area shared by both Rust adapters.
+//! Brim.cpp painted and automatic ear areas and their exclusions.
+use super::inner::{no_inner_hole_strip, reversed_holes};
 use crate::SliceError;
 use crate::geometry::{
     CoordinateScale, ExPolygon, JoinType, Point, Polygon, difference_ex, intersection_ex,
@@ -8,7 +9,14 @@ use crate::geometry::{
 mod auto;
 pub(crate) mod paths;
 
+pub(crate) struct EarArea {
+    pub(crate) area: Vec<ExPolygon>,
+    pub(crate) forbidden: Vec<ExPolygon>,
+    pub(crate) object_islands: Vec<ExPolygon>,
+}
+
 pub(crate) struct AreaParameters {
+    pub(crate) outer_only: bool,
     pub(crate) gap: f32,
     pub(crate) width: f32,
     pub(crate) spacing: f32,
@@ -18,7 +26,9 @@ pub(crate) struct AreaParameters {
 }
 
 pub(crate) struct PaintedParameters {
+    pub(crate) outer_only: bool,
     pub(crate) gap: f32,
+    pub(crate) spacing: f32,
     /// Config brim width already quantized to even brim flow widths and
     /// scaled (`Brim.cpp:445`); the `brim_width` of the inner branch
     /// (`:546`).
@@ -121,9 +131,11 @@ fn closest_point_on_matching_island(
 pub(crate) fn painted(
     source: &[ExPolygon],
     parameters: PaintedParameters,
-) -> Result<(Vec<ExPolygon>, Vec<ExPolygon>), SliceError> {
+) -> Result<EarArea, SliceError> {
     let PaintedParameters {
+        outer_only,
         gap,
+        spacing,
         width,
         resolution,
         scale,
@@ -152,6 +164,7 @@ pub(crate) fn painted(
         centers.push(pt);
     }
     let mut result = Vec::new();
+    let mut forbidden = Vec::new();
     for poly in source {
         let contour = ExPolygon::new(poly.contour().clone(), Vec::new());
         let inner = offset_expolygons(&[contour], gap, JoinType::Round, resolution)
@@ -166,14 +179,11 @@ pub(crate) fn painted(
         }
         // :544: append(brim_area_object, diff_ex(outerExpoly, innerExpoly)).
         result.extend(difference_ex(&discs, &inner).map_err(geometry_error)?);
-        // :546-556: the inner call site (is_outer_brim=false).
-        let mut holes = Vec::new();
-        for hole in poly.holes() {
-            let mut reversed = hole.clone();
-            reversed.reverse();
-            holes.push(ExPolygon::new(reversed, Vec::new()));
-        }
-        if !holes.is_empty() {
+        let holes = reversed_holes(poly);
+        if outer_only {
+            forbidden.extend(no_inner_hole_strip(&holes, spacing)?);
+        } else if !holes.is_empty() {
+            // :602-607: the painted inner call site.
             // :547 offset_ex with no joinType falls back to
             // DefaultJoinType jtMiter / DefaultMiterLimit 3
             // (ClipperUtils.hpp:19/331); only the outer arm at :533 pins
@@ -196,17 +206,15 @@ pub(crate) fn painted(
             result.extend(intersection_ex(&ring, &holes).map_err(geometry_error)?);
         }
     }
-    // :560-570: objectIsland footprint stays the forbidden source.
-    let footprint =
-        offset_expolygons(source, gap, JoinType::Round, resolution).map_err(geometry_error)?;
-    Ok((result, footprint))
+    finish(source, (gap, resolution), result, forbidden)
 }
 
 pub(crate) fn area(
     source: &[ExPolygon],
     parameters: AreaParameters,
-) -> Result<(Vec<ExPolygon>, Vec<ExPolygon>), SliceError> {
+) -> Result<EarArea, SliceError> {
     let AreaParameters {
+        outer_only,
         gap,
         width,
         spacing,
@@ -215,6 +223,7 @@ pub(crate) fn area(
         max_angle,
     } = parameters;
     let mut result = Vec::new();
+    let mut forbidden = Vec::new();
     for poly in source {
         let contour = ExPolygon::new(poly.contour().clone(), Vec::new());
         let inner = offset_expolygons(&[contour], gap, JoinType::Round, resolution)
@@ -222,15 +231,11 @@ pub(crate) fn area(
         let radius = (width - gap - spacing) as i64;
         let outer = auto::make_auto(&inner, radius, detection_length, max_angle, true);
         result.extend(difference_ex(&outer, &inner).map_err(geometry_error)?);
-        let holes: Vec<_> = poly
-            .holes()
-            .iter()
-            .map(|hole| {
-                let mut reversed = hole.clone();
-                reversed.reverse();
-                ExPolygon::new(reversed, Vec::new())
-            })
-            .collect();
+        let holes = reversed_holes(poly);
+        if outer_only {
+            forbidden.extend(no_inner_hole_strip(&holes, spacing)?);
+            continue;
+        }
         let inset = offset_expolygons(&holes, -width - gap, JoinType::Round, resolution)
             .map_err(geometry_error)?;
         let ear_source =
@@ -239,9 +244,24 @@ pub(crate) fn area(
         let inner_ears = difference_ex(&ears, &inset).map_err(geometry_error)?;
         result.extend(intersection_ex(&inner_ears, &holes).map_err(geometry_error)?);
     }
-    let footprint =
+    finish(source, (gap, resolution), result, forbidden)
+}
+
+fn finish(
+    source: &[ExPolygon],
+    (gap, resolution): (f32, f64),
+    area: Vec<ExPolygon>,
+    mut forbidden: Vec<ExPolygon>,
+) -> Result<EarArea, SliceError> {
+    // Brim.cpp:617-618: append the object footprint after any hole strips.
+    let object_islands =
         offset_expolygons(source, gap, JoinType::Round, resolution).map_err(geometry_error)?;
-    Ok((result, footprint))
+    forbidden.extend(object_islands.iter().cloned());
+    Ok(EarArea {
+        area,
+        forbidden,
+        object_islands,
+    })
 }
 
 fn geometry_error(_: crate::geometry::ClipperError) -> SliceError {

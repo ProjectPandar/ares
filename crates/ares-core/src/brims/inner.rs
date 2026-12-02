@@ -49,6 +49,15 @@ pub(crate) fn reversed_holes(polygon: &ExPolygon) -> Vec<ExPolygon> {
         .collect()
 }
 
+pub(super) fn no_inner_hole_strip(
+    holes: &[ExPolygon],
+    spacing: f32,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    // Brim.cpp:611: no_brim_offset is one brim spacing; offset_ex defaults to Miter3.
+    let inset = offset_expolygons(holes, -spacing, JoinType::Miter, 3.0).map_err(geometry_error)?;
+    difference_ex(holes, &inset).map_err(geometry_error)
+}
+
 pub(crate) fn hole_area(
     holes: &[ExPolygon],
     gap: f32,

@@ -130,6 +130,7 @@ macro_rules! object_option_fields {
             calib_flowrate_topinfill_special_order => "calib_flowrate_topinfill_special_order": OrcaBool = OrcaBool(false),
             // PrintConfig.cpp:7121-7125, declared at PrintConfig.hpp:1437.
             imex_parallel_mode => "imex_parallel_mode": OrcaString = OrcaString("primary".to_owned()),
+            brim_ears_outer_only => "brim_ears_outer_only": OrcaBool = OrcaBool(false),
         }
     };
 }
