@@ -2,6 +2,9 @@ use crate::{LayerConfigRange, SliceError};
 
 use super::parameters::SlicingParameters;
 
+mod adaptive;
+pub use adaptive::generate_adaptive_layer_height_profile;
+
 const EPSILON: f64 = 1e-4;
 
 // PrintObject.cpp:3805-3833: validate stored data before regenerating from ranges.
