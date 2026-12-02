@@ -61,6 +61,8 @@ fn export_saved(
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
     let project = crate::profiles::project_for_3mf_export(input, &presets, loaded)?;
+    let raw = &project.documents().project_settings_raw;
+    project.settings().validate_loaded_config(raw, true)?;
     let [object] = project.objects() else {
         return Err(deferred("expected one saved object"));
     };
@@ -71,7 +73,6 @@ fn export_saved(
         return Err(deferred("expected one saved plate and ordinary part"));
     }
     let saved = geometry::from_saved_project(archive, &project)?;
-    let raw = &project.documents().project_settings_raw;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
