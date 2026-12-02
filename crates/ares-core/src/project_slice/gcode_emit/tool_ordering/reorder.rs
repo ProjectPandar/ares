@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use super::LayerTools;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
-use crate::{ProjectSettings, WipeTowerType};
+use crate::{ProcessToolChangeOrdering, ProjectSettings, WipeTowerType};
 
 pub(super) fn apply(
     layers: &mut [LayerTools],
@@ -90,42 +90,83 @@ fn custom_sequences(
     let project = &settings.project.print;
     let configured = &project.other_layers_print_sequence.0;
     let count = project.other_layers_print_sequence_nums.0 as usize;
-    let ranges = if count == 0 || configured.is_empty() {
+    let ranges = if scoped || count == 0 || configured.is_empty() {
         Vec::new()
     } else {
         configured
             .chunks_exact(configured.len() / count)
             .collect::<Vec<_>>()
     };
+    let process = &settings.process.print;
+    let cyclic = (process.toolchange_ordering == ProcessToolChangeOrdering::Cyclic).then(|| {
+        parse_cyclic_order(
+            &process.toolchange_cyclic_order.0,
+            settings.filament.gcode.filament_colour.0.len(),
+        )
+    });
     let mut custom = BTreeMap::new();
     for (index, layer) in layers.iter().enumerate() {
+        if layer.extruders.is_empty() {
+            continue;
+        }
         if index == 0 {
-            if !layer.extruders.is_empty() {
-                custom.insert(index, layer.extruders.clone());
+            let mut sequence = layer.extruders.clone();
+            if let Some(order) = cyclic
+                .as_ref()
+                .filter(|_| process.toolchange_cyclic_first_layer.0)
+            {
+                sort_cyclic(&mut sequence, order);
             }
+            custom.insert(index, sequence);
             continue;
         }
         let layer_number = index as i32 + 1;
-        if scoped {
-            // The per-object ordering builds with empty per-layer
-            // switches (`ToolOrdering.cpp:417` — `collect_extruders`
-            // receives `{}`); only the settled first layer is locked.
-            continue;
-        }
-        let Some(row) = ranges
+        let row = ranges
             .iter()
             .rev()
-            .find(|row| layer_number >= row[0].0 && layer_number <= row[1].0)
-        else {
-            continue;
-        };
-        let sequence = row[2..]
-            .iter()
-            .map(|id| (id.0 as u32).wrapping_sub(1) as usize)
-            .filter(|id| layer.extruders.contains(id))
-            .collect::<Vec<_>>();
-        assert_eq!(sequence.len(), layer.extruders.len());
-        custom.insert(index, sequence);
+            .find(|row| layer_number >= row[0].0 && layer_number <= row[1].0);
+        if let Some(row) = row {
+            let sequence = row[2..]
+                .iter()
+                .map(|id| (id.0 as u32).wrapping_sub(1) as usize)
+                .filter(|id| layer.extruders.contains(id))
+                .collect::<Vec<_>>();
+            assert_eq!(sequence.len(), layer.extruders.len());
+            custom.insert(index, sequence);
+        } else if let Some(order) = &cyclic {
+            let mut sequence = layer.extruders.clone();
+            sort_cyclic(&mut sequence, order);
+            custom.insert(index, sequence);
+        }
     }
     custom
+}
+
+fn parse_cyclic_order(text: &str, count: usize) -> Vec<usize> {
+    let mut order = Vec::new();
+    for id in text.split(',').filter_map(|token| {
+        let value = token
+            .trim_start_matches([' ', '\t', '\r', '\n', '\x0b', '\x0c'])
+            .trim_end_matches([' ', '\t', '\r', '\n'])
+            .parse::<i32>()
+            .ok()?;
+        usize::try_from(value).ok()?.checked_sub(1)
+    }) {
+        if id < count && !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    order
+}
+
+fn sort_cyclic(sequence: &mut [usize], order: &[usize]) {
+    sequence.sort_unstable_by_key(|id| {
+        (
+            order
+                .iter()
+                .position(|entry| entry == id)
+                .unwrap_or(order.len()),
+            *id,
+        )
+    });
 }

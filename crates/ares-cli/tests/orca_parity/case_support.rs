@@ -230,6 +230,8 @@ mod spiral_byobject_transition;
 #[path = "brim_auto_group_clamp.rs"]
 mod brim_auto_group_clamp;
 
+#[path = "cyclic_toolchange_ordering.rs"]
+mod cyclic_toolchange_ordering;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
 #[path = "outer_brim_width_quantization.rs"]
