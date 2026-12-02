@@ -177,9 +177,6 @@ pub(super) fn admit(
         {
             return Err(unsupported("instances: multi_placement_purge"));
         }
-        if print.skirt_loops.0 != 0 {
-            return Err(unsupported("multi_placement_skirt"));
-        }
     }
     if objects
         .flat_map(|object| &object.all_regions)
