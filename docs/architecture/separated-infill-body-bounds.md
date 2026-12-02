@@ -20,11 +20,23 @@ the selected center to the grid snap, following `Fill/FillBase.cpp:421–449`
 and `Fill/FillRectilinear.cpp:2786–2811`. Consistent patterns extend that box
 about its center and follow its rotation. Symmetric zig-zag paths use the
 extended box's X center before rotation, following `Fill/FillBase.cpp:1715–1728`
-and `Fill/Fill.cpp:1496–1499`. Other pattern consumers, octrees and visible
-surface centering are separate work.
+and `Fill/Fill.cpp:1496–1499`.
+
+Grid uses the same per-expolygon selection for its printed lines and sparse
+anchors (`Fill/Fill.cpp:1482–1486,1671–1674`). Ordinary Grid rotates the selected
+box center into each sweep frame (`Fill/FillBase.cpp:421–449`,
+`Fill/FillRectilinear.cpp:3004–3024`). Trapezoidal Grid extends the selected box
+around its center and uses that center to phase and transpose the grid
+(`Fill/FillBase.cpp:1715–1728`, `Fill/FillRectilinear.cpp:3165–3175`). The whole
+object supplies the box when separation is disabled or no body overlaps.
+The remaining pattern consumers, octrees and visible surface centering have
+separate implementations.
 
 The public slice API and CLI test uses two 10 mm cubes in one mesh with 20%
 Hilbert infill. The control uses a common object box. Enabling `separated_infills`
 changes the sparse extrusion geometry in Native G-code. The enabled case also
 exercises an internal bridge on the second body. Both inputs must match Native
-through the whole-output comparator.
+through the whole-output comparator. The Grid tests use the same two cubes
+with `fill_multiline` set to 1 and 2. Each setting has a shared-box control
+and a separated case whose Native sparse extrusion geometry must differ
+from the control.
