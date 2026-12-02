@@ -202,6 +202,73 @@ test("the flushing volumes dialog edits what Save Project, the G-code and undo f
   expect(actual === composed, `download equals ${leg} OrcaSlicer`).toBe(true);
 });
 
+/**
+ * Holds every Web Worker message event while `hold.on` is set, at the browser's `onmessage` seam, and delivers them
+ * in order once released, so a page's work on worker replies waits for the test.
+ */
+function holdWorkerMessages() {
+  const hold = { on: false, held: [] as (() => void)[] };
+  Object.defineProperty(globalThis, "workerMessageHold", { value: hold });
+  const original = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage")!;
+  Object.defineProperty(Worker.prototype, "onmessage", {
+    ...original,
+    set(this: Worker, handler: ((event: MessageEvent) => void) | null) {
+      const deliver =
+        handler && ((event: MessageEvent) => (hold.on ? hold.held.push(() => handler(event)) : handler(event)));
+      original.set!.call(this, deliver);
+    },
+  });
+}
+
+test("a press while the added slot's data loads opens the table of the current slots", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(holdWorkerMessages);
+  await openProject(page, fixture("type1-compacted-exit/x1c-two-slots.3mf"));
+  await expect(flushingVolumes(page)).toBeEnabled();
+  // Sidebar::add_filament adds the slot at once (Plater.cpp:5826-5829), so a press after it builds the dialog over
+  // three slots (WipeTowerDialog.cpp:273-278, 335-345). The worker's replies are held from the commit that draws the
+  // new swatch, so the button's data for three slots cannot load before the press.
+  const holding = await page.evaluateHandle(() => ({
+    started: new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[data-testid="filament-swatch-3"]')) return;
+        observer.disconnect();
+        (globalThis as unknown as { workerMessageHold: { on: boolean } }).workerMessageHold.on = true;
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }),
+  }));
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await holding.evaluate(({ started }) => started);
+  await flushingVolumes(page).click();
+  type Hold = { workerMessageHold: { on: boolean; held: (() => void)[] } };
+  // The reload's reply arrives after the press; it is released only once held, so the press came before it.
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as Hold).workerMessageHold.held.length), {
+      message: "the reload's worker reply held after the press",
+      timeout: 60_000,
+    })
+    .toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const hold = (globalThis as unknown as Hold).workerMessageHold;
+    hold.on = false;
+    for (const deliver of hold.held.splice(0)) deliver();
+  });
+  const dialog = page.getByRole("dialog", { name: "Flushing volumes for filament change", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(cell(dialog, 3, 3)).toBeVisible();
+  const shown: string[] = [];
+  for (let from = 1; from <= 3; from++)
+    for (let to = 1; to <= 3; to++) shown.push(await cell(dialog, from, to).inputValue());
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  // BuildTableObjStr shows the stored matrix times the multiplier (WipeTowerDialog.cpp:335-401).
+  const saved = JSON.parse(await savedSettings(page, info.outputPath("added.3mf")));
+  const [times] = saved.flush_multiplier.map(Number);
+  expect(shown).toEqual(saved.flush_volumes_matrix.map((raw: string) => String(Math.round(Number(raw) * times))));
+});
+
 test("the selected printer remembers the flushing volumes of the dialog and of a recolour", async ({ page }) => {
   test.setTimeout(180_000);
   const printer = "Bambu Lab X1 Carbon 0.4 nozzle";
