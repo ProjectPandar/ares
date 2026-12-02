@@ -12,6 +12,9 @@ mod startup;
 #[path = "cli_imex_plate_routing/validation.rs"]
 mod validation;
 
+#[path = "cli_imex_plate_routing/whole_file.rs"]
+mod whole_file;
+
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/imex-plate-routing"
