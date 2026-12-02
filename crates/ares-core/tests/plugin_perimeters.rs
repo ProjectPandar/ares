@@ -77,7 +77,7 @@ async fn slice(input: &[u8], context: SlicerContext<'_>) -> ProcessedGCode {
     .unwrap()
 }
 
-fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32, f32, f64)> {
+fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32, f32, f32)> {
     output
         .result
         .moves
@@ -100,7 +100,7 @@ fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32,
         .collect()
 }
 
-fn non_target_moves(output: &ProcessedGCode, layer: usize) -> Vec<([f32; 3], f32, f64, u32, bool)> {
+fn non_target_moves(output: &ProcessedGCode, layer: usize) -> Vec<([f32; 3], f32, f32, u32, bool)> {
     output
         .result
         .moves
