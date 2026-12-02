@@ -130,7 +130,7 @@ pub(super) fn slice_load_settings_source(
     )
 }
 
-/// Slices one plate of a fixed-placement assembly with the ordinary CLI preset overlay.
+/// Slices one assembly plate with the ordinary CLI preset overlay.
 pub async fn slice_assembly(
     assembly: &crate::Assembly<'_>,
     request: LoadSettingsSliceRequest<'_>,
@@ -138,7 +138,10 @@ pub async fn slice_assembly(
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
     let input = ProjectInput::Assembly(assembly);
-    if request.settings.is_empty() && request.filaments.is_empty() {
+    if request.placement != Placement::Arrange
+        && request.settings.is_empty()
+        && request.filaments.is_empty()
+    {
         return slice_source(
             ProjectSource {
                 loaded: None,

@@ -9,7 +9,8 @@ use std::{
     process::{Command, Output},
 };
 
-use crate::{load_settings_cli::preset_files, runner::OrcaRunner};
+use super::direct_stl_slice::{normalized_gcode, square_stl};
+use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 use serde_json::{Value, json};
 
 fn native(runner: &OrcaRunner, root: &Path, args: &[&str]) -> Output {
@@ -99,6 +100,98 @@ fn cli_assemble_preserves_two_stl_volume_placements() {
     success(native(&runner, &root, &args), &root);
     success(ares(&root, "ares.gcode", &args), &root);
     compare_geometry(&root, (1, "ares.gcode"));
+}
+
+#[test]
+fn cli_assemble_arranges_two_stl_parts_as_one_object() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("assembly-arrange-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let (settings, filament) = presets(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    fs::write(root.join("post.stl"), square_stl([310.0, 320.0], 8.0, 2.0)).unwrap();
+    fs::write(root.join("side.stl"), square_stl([332.0, 327.0], 12.0, 3.0)).unwrap();
+    let run = |mut command: Command, arrange: &str, dest: &str| {
+        fs::create_dir(root.join(dest)).unwrap();
+        let result = command
+            .current_dir(&root)
+            .args([
+                "--assemble",
+                "--arrange",
+                arrange,
+                "--slice",
+                "0",
+                "--outputdir",
+                dest,
+                "--load-settings",
+                &settings,
+                "--load-filaments",
+                &filament,
+                "post.stl",
+                "side.stl",
+            ])
+            .output()
+            .unwrap();
+        fs::write(root.join(dest).join("stdout"), &result.stdout).unwrap();
+        fs::write(root.join(dest).join("stderr"), &result.stderr).unwrap();
+        fs::write(
+            root.join(dest).join("exit"),
+            format!("{:?}\n", result.status.code()),
+        )
+        .unwrap();
+        result
+    };
+    let fixed = run(Command::new(runner.bin()), "0", "fixed");
+    assert_eq!(fixed.status.code(), Some(206), "{root:?}");
+    assert!(!root.join("fixed/plate_1.gcode").exists(), "{root:?}");
+
+    let native = root.join("native/plate_1.gcode");
+    success(run(Command::new(runner.bin()), "1", "native"), &root);
+    let gcode = fs::read_to_string(&native).unwrap();
+    let identities = gcode
+        .lines()
+        .filter_map(|line| line.strip_prefix("; printing object "))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(identities.len(), 1, "{root:?}: {identities:?}");
+    let walls = fixture::outer_wall_extents(&gcode);
+    let Some([first, second]) = walls.first().map(Vec::as_slice) else {
+        panic!("expected two extruding outer walls on the first layer at {root:?}");
+    };
+    for bounds in [first, second] {
+        assert!(
+            bounds.iter().all(|v| (0..=220_000).contains(v)),
+            "{root:?}: {bounds:?}"
+        );
+    }
+    // The arranger can rotate the entire assembly. The 4 mm edge difference
+    // projects to 4..4√2 mm, and the (24, 9) mm center spacing is invariant.
+    for axis in 0..2 {
+        let span = |b: &[i32; 4]| b[axis + 2] - b[axis];
+        assert!(
+            (3998..=5659).contains(&(span(first) - span(second)).abs()),
+            "{root:?}: {first:?}, {second:?}"
+        );
+    }
+    let [dx, dy] = [0, 1].map(|axis| {
+        let center = |b: &[i32; 4]| f64::from(b[axis] + b[axis + 2]) / 2000.0;
+        center(first) - center(second)
+    });
+    assert!(
+        (dx.hypot(dy) - 24.0_f64.hypot(9.0)).abs() <= 0.01,
+        "{root:?}: {first:?}, {second:?}"
+    );
+
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ares"));
+    command.arg("slice");
+    success(run(command, "1", "ares"), &root);
+    assert!(
+        normalized_gcode(&root.join("ares/plate_1.gcode")) == normalized_gcode(&native),
+        "G-code differs at {root:?}"
+    );
 }
 
 #[test]
