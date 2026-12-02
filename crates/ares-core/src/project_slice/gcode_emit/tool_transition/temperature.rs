@@ -12,13 +12,7 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
         .tool_ordering
         .is_some_and(|ordering| ordering.is_last_extrusion_layer(context.print_z, id));
     if is_last_use {
-        super::super::temperature::append(
-            output,
-            context.traversal.resolved.views.runtime_gcode.gcode_flavor,
-            0,
-            false,
-            Some(id),
-        );
+        super::super::temperature::append_logical(output, &full.printer.gcode, 0, false, Some(id));
         output.pop();
         output.extend_from_slice(b" ;cooldown\n");
         return;
@@ -32,9 +26,9 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
     } else {
         return;
     };
-    super::super::temperature::append(
+    super::super::temperature::append_logical(
         output,
-        context.traversal.resolved.views.runtime_gcode.gcode_flavor,
+        &full.printer.gcode,
         temperature as u32,
         false,
         Some(id),
@@ -77,15 +71,16 @@ pub(super) fn preheat_for_tower(
 }
 
 pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
-    let print = &context.traversal.resolved.views.full.process.print;
+    let full = &context.traversal.resolved.views.full;
+    let print = &full.process.print;
     if !context.defer_temp_wait
         && print.ooze_prevention.0
         && !state.options.single_extruder_multi_material
         && print.standby_temperature_delta.0 != 0
     {
-        super::super::temperature::append(
+        super::super::temperature::append_logical(
             output,
-            context.traversal.resolved.views.runtime_gcode.gcode_flavor,
+            &full.printer.gcode,
             operating(state, context) as u32,
             true,
             Some(state.extruders.active_id()),
