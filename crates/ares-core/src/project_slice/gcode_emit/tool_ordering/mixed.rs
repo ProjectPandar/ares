@@ -77,12 +77,12 @@ impl MixedFilaments {
     }
 
     pub(super) fn record_object(&mut self, object: usize, filaments: &[usize]) {
-        if !self.0.is_empty() {
-            for &filament in filaments {
-                if let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id))
-                {
-                    slot.owners.insert(object);
-                }
+        if self.0.is_empty() {
+            return;
+        }
+        for &filament in filaments {
+            if let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) {
+                slot.owners.insert(object);
             }
         }
     }
@@ -109,26 +109,35 @@ impl MixedFilaments {
             .collect();
         let mut prev_z = 0.0;
         for (index, layer) in layers.iter_mut().enumerate() {
-            for tool in &mut layer.extruders {
-                if let Some(Some(slot)) = self.0.get_mut(*tool) {
-                    let base = slot.last_z.map_or(prev_z, |z| z.max(slot.last_relevant_z));
-                    let height = layer.print_z - base;
-                    let height = if height > 0.0 { height } else { 0.2 };
-                    let resolved = slot.select(height);
-                    layer.mixed_resolution.push((*tool, resolved));
-                    *tool = resolved;
-                    slot.last_z = Some(layer.print_z);
-                }
-            }
-            layer.extruders.sort_unstable();
-            layer.extruders.dedup();
-            for (slot, relevant) in self.0.iter_mut().flatten().zip(&relevant) {
-                if relevant.contains(&index) {
-                    slot.last_relevant_z = layer.print_z;
-                }
+            self.resolve_layer(layer, prev_z);
+            for (slot, _) in self
+                .0
+                .iter_mut()
+                .flatten()
+                .zip(&relevant)
+                .filter(|(_, layers)| layers.contains(&index))
+            {
+                slot.last_relevant_z = layer.print_z;
             }
             prev_z = layer.print_z;
         }
+    }
+
+    fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64) {
+        for tool in &mut layer.extruders {
+            let Some(Some(slot)) = self.0.get_mut(*tool) else {
+                continue;
+            };
+            let base = slot.last_z.map_or(prev_z, |z| z.max(slot.last_relevant_z));
+            let height = layer.print_z - base;
+            let height = if height > 0.0 { height } else { 0.2 };
+            let resolved = slot.select(height);
+            layer.mixed_resolution.push((*tool, resolved));
+            *tool = resolved;
+            slot.last_z = Some(layer.print_z);
+        }
+        layer.extruders.sort_unstable();
+        layer.extruders.dedup();
     }
 }
 
