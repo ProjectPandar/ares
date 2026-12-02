@@ -68,16 +68,16 @@ pub(super) fn enabled(settings: &ProjectSettings, options: &ObjectOptions) -> bo
 pub(super) fn admits_placements<'a>(
     settings: &ProjectSettings,
     slots: usize,
-    shared_tool_outer_brim: bool,
+    two_slot_outer_brim: bool,
     mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
 ) -> bool {
     let mut active = objects
         .clone()
         .filter(|owner| enabled(settings, &owner.object))
         .peekable();
-    let Some(first) = active.peek() else {
+    if active.peek().is_none() {
         return true;
-    };
+    }
     if objects.clone().any(|owner| owner.object.enable_support.0) {
         return false;
     }
@@ -86,17 +86,14 @@ pub(super) fn admits_placements<'a>(
         return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
             || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
     }
-    shared_tool_outer_brim && {
-        let filament = brim_filament(&first.all_regions);
-        objects.all(|owner| {
+    two_slot_outer_brim
+        && objects.all(|owner| {
             let options = &owner.object;
             options.brim_type == ProcessBrimType::OuterOnly
                 && options.brim_width.0 > 0.0
                 && enabled(settings, options)
                 && options.enforce_support_layers.0 == 0
-                && brim_filament(&owner.all_regions) == filament
         })
-    }
 }
 
 fn brim_filament(regions: &[RegionOptions]) -> usize {
