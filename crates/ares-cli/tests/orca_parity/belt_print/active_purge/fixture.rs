@@ -46,6 +46,34 @@ pub(super) fn project(matrix: [&str; 2], use_matrix: bool, solid_tool: &str) -> 
     zip.finish().unwrap().into_inner()
 }
 
+pub(super) fn with_ordinary_copy(input: &[u8]) -> Vec<u8> {
+    super::super::rewrite_project(input, |member, bytes| match member {
+        "3D/3dmodel.model" => {
+            let xml = std::str::from_utf8(&bytes).unwrap();
+            let item = fragment(xml, "<item objectid=\"2\"", "/>");
+            let copy = item
+                .replace("p:UUID=\"00000002-", "p:UUID=\"40000002-")
+                .replace("110 110 0\"", "155 110 0\"");
+            append_after(xml, item, &copy).into_bytes()
+        }
+        "Metadata/model_settings.config" => {
+            let xml = std::str::from_utf8(&bytes).unwrap();
+            let instance = fragment(xml, "<model_instance>", "</model_instance>");
+            let copy = instance
+                .replace(
+                    "key=\"instance_id\" value=\"0\"",
+                    "key=\"instance_id\" value=\"1\"",
+                )
+                .replace(
+                    "key=\"identify_id\" value=\"14\"",
+                    "key=\"identify_id\" value=\"99\"",
+                );
+            append_after(xml, instance, &copy).into_bytes()
+        }
+        _ => bytes,
+    })
+}
+
 fn settings(bytes: &[u8], matrix: [&str; 2], use_matrix: bool) -> Vec<u8> {
     let mut config: Map<String, Value> = serde_json::from_slice(bytes).unwrap();
     for (key, value) in &mut config {

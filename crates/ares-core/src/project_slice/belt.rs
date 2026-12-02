@@ -98,14 +98,11 @@ pub(super) fn admit(
     }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
     let lone_prism = active_purge && placements == 1;
-    let paired_purge = active_purge && !lone_prism;
-    if paired_purge && (placements != 2 || objects.clone().count() != 2) {
-        return Err(unsupported("active_purge"));
-    }
+    let purge_with_models = active_purge && !lone_prism;
     if slots > 1 {
         for object in objects
             .clone()
-            .filter(|object| !paired_purge || !object.object.belt_purge_tower_object.0)
+            .filter(|object| !purge_with_models || !object.object.belt_purge_tower_object.0)
         {
             let source = &project.objects()[object.source_object_index];
             // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
