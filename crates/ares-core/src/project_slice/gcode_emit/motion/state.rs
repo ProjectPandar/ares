@@ -160,6 +160,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// template — upstream supplies the float-rounded value
     /// (`GCode.cpp:5221`).
     pub(in crate::project_slice::gcode_emit) max_layer_z: f32,
+    pub(in crate::project_slice::gcode_emit) last_layer_accumulated_mass: f64,
     pub(in crate::project_slice::gcode_emit) source_layer_z: f64,
     pub(in crate::project_slice::gcode_emit) scarf_z: Option<f64>,
     pub(in crate::project_slice::gcode_emit) wipe_path: Vec<arc::Point>,

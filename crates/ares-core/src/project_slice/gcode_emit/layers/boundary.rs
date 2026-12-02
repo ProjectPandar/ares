@@ -83,8 +83,7 @@ pub(super) struct LayerBoundary<'a> {
     /// mutable so the second-layer M140 refreshes it for the next
     /// sequential-object transition.
     pub(super) bed_cache: &'a mut i32,
-    /// `LayerTools::custom_gcode` of this layer's by-layer ordering.
-    pub(super) custom_gcode: Option<&'a crate::gcode_processor::CustomGCodeItem>,
+    pub(super) layer_tools: &'a super::super::tool_ordering::LayerTools,
 }
 
 /// Emits the `change_layer` block for `layer_index` (`GCode.cpp:5685-5718`
@@ -111,7 +110,7 @@ pub(super) fn append<'a>(
         belt_prologue,
         second_layer_done,
         bed_cache,
-        custom_gcode,
+        layer_tools,
     }: LayerBoundary<'_>,
 ) -> Result<BoundaryAdvance<'a>, SliceError> {
     state.physical_fan_speed = state.part_fan_speed;
@@ -286,7 +285,7 @@ pub(super) fn append<'a>(
             max_layer_z: f64::from(state.max_layer_z),
             context: layer_change_template,
         },
-        !belt_prologue,
+        (!belt_prologue, layer_tools.has_wipe_tower),
     )?;
 
     // The BBL first-layer-inspection scan (`GCode.cpp:4780-4790`) opens
@@ -383,7 +382,7 @@ pub(super) fn append<'a>(
         machine::append_second_layer_transition(output, traversal, state, bed_cache);
     }
     // `GCode.cpp:4825-4828`, after the second-layer block.
-    if let Some(item) = custom_gcode {
+    if let Some(item) = &layer_tools.custom_gcode {
         super::custom_gcode::append(output, state, item, &timelapse_context)?;
     }
     // `GCode.cpp:7413-7420`: only a target on the photo head defers the BBL snapshot.

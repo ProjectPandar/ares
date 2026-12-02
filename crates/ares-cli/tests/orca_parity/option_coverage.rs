@@ -22,6 +22,8 @@ mod hotend_rate_variants;
 mod initial_bed_temperature;
 #[path = "option_coverage/initial_layer_fan.rs"]
 mod initial_layer_fan;
+#[path = "option_coverage/mass_aware_y_acceleration.rs"]
+mod mass_aware_y_acceleration;
 #[path = "option_coverage/multitool_ramming_footer.rs"]
 pub(crate) mod multitool_ramming_footer;
 #[path = "option_coverage/nozzle_temperature_footer.rs"]
