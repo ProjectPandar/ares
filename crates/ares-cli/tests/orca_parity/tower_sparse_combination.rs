@@ -15,8 +15,12 @@ const TYPE1: &[u8] = include_bytes!(
     "../../../../tests/parity/filament-group-flush-restriction-pairs/x2d_pla_both_heads_reach_models.3mf"
 );
 
-fn project(type1: bool, combine: bool) -> Vec<u8> {
-    let mut source = zip::ZipArchive::new(Cursor::new(if type1 { TYPE1 } else { TYPE2 })).unwrap();
+const X1C: &[u8] = include_bytes!("../../../../tests/parity/bbl-type1-tower/enabled.3mf");
+const J1: &[u8] = include_bytes!("../../../../tests/parity/type2-tower-entry-z/j1-two-tools.3mf");
+
+fn project(archive: &[u8], combine: bool, configure: impl FnOnce(&mut Value)) -> Vec<u8> {
+    let mut source = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    let mut configure = Some(configure);
     let mut dest = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
         let mut file = source.by_index(index).unwrap();
@@ -24,10 +28,10 @@ fn project(type1: bool, combine: bool) -> Vec<u8> {
             "Metadata/project_settings.config" => {
                 let mut config: Value = serde_json::from_reader(&mut file).unwrap();
                 config["top_surface_filament_id"] = json!("2");
-                config["layer_height"] = json!(if type1 { "0.12" } else { "0.16" });
                 config["enable_prime_tower"] = json!("1");
                 config["wipe_tower_sparse_layers_combination"] =
                     json!(if combine { "1" } else { "0" });
+                configure.take().unwrap()(&mut config);
                 serde_json::to_vec(&config).unwrap()
             }
             "Metadata/model_settings.config" => {
@@ -62,7 +66,9 @@ fn case(type1: bool, combine: bool) -> Option<NativeCase> {
     let mode = if combine { "on" } else { "off" };
     Some(NativeCase::slice(
         &runner,
-        &project(type1, combine),
+        &project(if type1 { TYPE1 } else { TYPE2 }, combine, |config| {
+            config["layer_height"] = json!(if type1 { "0.12" } else { "0.16" });
+        }),
         &format!("{kind}-tower-combination-{mode}-"),
     ))
 }
@@ -171,6 +177,55 @@ fn type1(combine: bool) {
             "{producer} tower receiving layer at {:?}",
             case.root
         );
+    }
+}
+
+fn compare_skin_projects(archive: &[u8], printer: &str) -> Option<[NativeCase; 2]> {
+    let runner = OrcaRunner::from_env().unwrap()?;
+    Some([false, true].map(|combine| {
+        let input = project(archive, combine, |config| {
+            config["layer_height"] = json!("0.12");
+            config["initial_layer_print_height"] = json!("0.12");
+            config["min_layer_height"] = json!(["0.08", "0.08"]);
+            config["max_layer_height"] = json!(["0.28", "0.28"]);
+            config["wipe_tower_no_sparse_layers"] = json!("0");
+        });
+        let mode = if combine { "on" } else { "off" };
+        NativeCase::slice(&runner, &input, &format!("{printer}-sparse-tower-{mode}-"))
+    }))
+}
+
+#[test]
+fn type1_combines_sparse_tower_layers_before_top_skin_changes() {
+    let Some([control, combined]) = compare_skin_projects(X1C, "x1c") else {
+        return;
+    };
+    let control_layers = tower_layers(&control.native);
+    let combined_layers = tower_layers(&combined.native);
+    assert!(combined_layers.len() < control_layers.len());
+    assert_eq!(
+        combined_layers.first().unwrap().0,
+        control_layers.first().unwrap().0
+    );
+    assert_eq!(
+        combined_layers.last().unwrap().0,
+        control_layers.last().unwrap().0
+    );
+    for case in [control, combined] {
+        case.compare(GenerationMetadata::default());
+    }
+}
+
+#[test]
+fn type2_prints_combined_sparse_tower_layers_at_double_height() {
+    let Some([control, combined]) = compare_skin_projects(J1, "j1") else {
+        return;
+    };
+    let folded_height = ";HEIGHT:0.24";
+    assert!(!control.native.lines().any(|line| line == folded_height));
+    assert!(combined.native.lines().any(|line| line == folded_height));
+    for case in [control, combined] {
+        case.compare(GenerationMetadata::default());
     }
 }
 
