@@ -16,6 +16,8 @@ mod type1_nozzle_change_acceleration;
 mod type1_nozzle_change_depth;
 #[path = "type1_nozzle_change_markers.rs"]
 mod type1_nozzle_change_markers;
+#[path = "type1_tpu_wipe.rs"]
+mod type1_tpu_wipe;
 
 #[path = "bridge_limiting_offset.rs"]
 mod bridge_limiting_offset;
