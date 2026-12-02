@@ -242,7 +242,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         if single_extruder_multi_material || ooze_prevention {
             write_nozzle_temperature(
                 output,
-                flavor,
+                &settings.printer.gcode,
                 super::super::machine::initial_layer_nozzle_temperature(settings, initial_extruder),
                 multiple_extruders.then_some(initial_extruder),
             );
@@ -257,7 +257,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                 );
                 write_nozzle_temperature(
                     output,
-                    flavor,
+                    &settings.printer.gcode,
                     temperature,
                     multiple_extruders.then_some(tool),
                 );
@@ -277,12 +277,12 @@ pub(in crate::project_slice::gcode_emit) fn emit(
 
 fn write_nozzle_temperature(
     output: &mut Vec<u8>,
-    flavor: crate::GCodeFlavor,
+    printer: &crate::PrinterGCodeSourceOptions,
     temperature: i32,
     tool: Option<usize>,
 ) {
     if temperature > 0 {
-        super::super::temperature::append(output, flavor, temperature as u32, false, tool);
+        super::super::temperature::append_logical(output, printer, temperature as u32, false, tool);
     }
 }
 

@@ -1,6 +1,6 @@
 //! `GCodeWriter::set_temperature` command formatting (`117–165`).
 
-use crate::GCodeFlavor;
+use crate::{GCodeFlavor, PrinterGCodeSourceOptions};
 
 pub(super) fn append(
     output: &mut Vec<u8>,
@@ -12,11 +12,34 @@ pub(super) fn append(
     output.extend_from_slice(command(flavor, temperature, wait, tool, "").as_bytes());
 }
 
+// GCodeWriter.cpp:359–372 and IMEXHelpers.cpp:88–95 distinguish logical and physical addresses.
+pub(super) fn append_logical(
+    output: &mut Vec<u8>,
+    printer: &PrinterGCodeSourceOptions,
+    temperature: u32,
+    wait: bool,
+    tool: Option<usize>,
+) {
+    let address = tool
+        .map(|logical| {
+            if printer.is_imex.0
+                && let Some(head) = printer.physical_extruder_map.0.get(logical)
+            {
+                return i64::from(head.0);
+            }
+            logical as i64
+        })
+        .filter(|&head| head != -1);
+    output.extend_from_slice(
+        command(printer.gcode_flavor, temperature, wait, address, "").as_bytes(),
+    );
+}
+
 pub(super) fn command(
     flavor: GCodeFlavor,
     temperature: u32,
     wait: bool,
-    tool: Option<usize>,
+    tool: Option<impl std::fmt::Display>,
     comment: &str,
 ) -> String {
     if wait && flavor.skips_waiting_nozzle_temperature() {

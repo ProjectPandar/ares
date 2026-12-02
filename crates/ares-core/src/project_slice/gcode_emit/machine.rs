@@ -210,9 +210,9 @@ fn append_ordinary_layer_two(
             tool,
         );
         if temperature > 0 && temperature != initial {
-            super::temperature::append(
+            super::temperature::append_logical(
                 output,
-                settings.printer.gcode.gcode_flavor,
+                &settings.printer.gcode,
                 temperature as u32,
                 false,
                 multiple_extruders.then_some(tool),
