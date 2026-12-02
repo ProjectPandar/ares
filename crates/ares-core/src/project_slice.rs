@@ -43,6 +43,7 @@ pub(crate) use perimeters::flow::skirt_flow_width_spacing;
 mod planning;
 mod print_height;
 pub(crate) use print_height::validate as validate_print_height;
+mod plugin_dispatch;
 mod pre_closing_unions;
 mod prepare_infill;
 mod pressure_equalizer;
@@ -100,6 +101,7 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
 mod centering;
 mod raw_intersections;
 mod region_slices;
+pub use region_slices::RegionSurfaceKind;
 #[cfg_attr(
     not(test),
     allow(dead_code, reason = "pure O97 topology activates with seam placement")
@@ -117,6 +119,7 @@ pub(crate) use state::{BedShape, Circle, PrintVolume, instance_partly_outside};
 mod support_material;
 
 mod top_empty_layers;
+mod top_surfaces;
 mod volume_bounds;
 mod volume_regions;
 
@@ -256,15 +259,39 @@ fn slice_plate_to_sink(
         context.set_status(35, format_args!("Generating infill toolpath"), 0);
         context.check_canceled()?;
     }
-    let prepared = prepare_infill::prepare(walls, context.cancel_ref())?;
+    let mut prepared = prepare_infill::prepare(walls, context.cancel_ref())?;
     context.check_canceled()?;
+    if let Some((session, cancel)) = context.plugin_session() {
+        prepare_infill::plugin::run(&mut prepared, session, cancel)?;
+    }
     // `get_boundary` consumes current Top fill surfaces after prepare_infill
     // (`AvoidCrossingPerimeters.cpp:1116-1130`), not the classification snapshot.
-    let top_surfaces = extract_top_surfaces(&prepared.predecessor.predecessor.predecessor);
+    let top_surfaces = top_surfaces::extract(&prepared.predecessor.predecessor.predecessor);
     let mut filled = fill_entities::prepare(prepared, context.cancel_ref())?;
     context.check_canceled()?;
+    plugin_dispatch::object_steps(
+        context,
+        &[
+            crate::plugin::SlicingPipelineStep::Infill,
+            crate::plugin::SlicingPipelineStep::Ironing,
+        ],
+        filled.objects.len(),
+    )?;
     contour_z::prepare(&mut filled, context)?;
     context.check_canceled()?;
+    let traversal = &filled.predecessor.predecessor.predecessor.predecessor;
+    plugin_dispatch::object_steps_if(
+        context,
+        crate::plugin::SlicingPipelineStep::Contouring,
+        filled.objects.len(),
+        |object_index| {
+            let (resolved, _) = traversal.predecessor.print_object_config(object_index);
+            resolved
+                .all_regions
+                .iter()
+                .any(|region| region.zaa_enabled.0)
+        },
+    )?;
     let mut warnings = support_material::check_necessity(&filled, context)?;
     context.check_canceled()?;
     if let Some(sliced_plate) = sliced_plate.as_deref_mut() {
@@ -273,11 +300,22 @@ fn slice_plate_to_sink(
     }
     let support_layers = support_material::generate(&filled, context)?;
     context.check_canceled()?;
+    plugin_dispatch::object_steps(
+        context,
+        &[crate::plugin::SlicingPipelineStep::SupportMaterial],
+        support_layers.len(),
+    )?;
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
     ordered.support_layers = support_layers;
     context.check_canceled()?;
     ordered.curled_lines = curl_estimation::estimate(&ordered)?;
+    plugin_dispatch::object_steps_if(
+        context,
+        crate::plugin::SlicingPipelineStep::EstimateCurledExtrusions,
+        ordered.objects.len(),
+        |object_index| !ordered.curled_lines[object_index].is_empty(),
+    )?;
     path_simplification::apply(&mut ordered, context.cancel_ref())?;
     context.check_canceled()?;
     if let Some(custom_gcodes) = plate_custom_gcodes {
@@ -296,45 +334,6 @@ fn slice_plate_to_sink(
     let mut output = output?;
     output.warnings = warnings;
     Ok(output)
-}
-
-fn extract_top_surfaces(
-    staged: &prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
-) -> Vec<Vec<Vec<crate::geometry::ExPolygon>>> {
-    staged
-        .objects
-        .iter()
-        .zip(&staged.predecessor.objects)
-        .map(|(object, traversal)| {
-            let layer_count = traversal
-                .records
-                .iter()
-                .flatten()
-                .map(|record| record.layer_id + 1)
-                .max()
-                .unwrap_or(0);
-            let mut layers = vec![Vec::new(); layer_count];
-            for (record, input) in object.records.iter().zip(&traversal.records) {
-                let (Some(record), Some(input)) = (record, input) else {
-                    continue;
-                };
-                let layer = &mut layers[input.layer_id];
-                layer.extend(
-                    record
-                        .fill_surfaces
-                        .iter()
-                        .filter(|surface| {
-                            matches!(
-                                surface.as_parts().0,
-                                crate::project_slice::region_slices::RegionSurfaceKind::Top,
-                            )
-                        })
-                        .map(|surface| surface.as_parts().1.clone()),
-                );
-            }
-            layers
-        })
-        .collect()
 }
 
 #[inline(never)]

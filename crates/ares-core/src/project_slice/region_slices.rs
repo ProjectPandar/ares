@@ -57,7 +57,7 @@ impl RegionLayer {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
-pub(super) enum RegionSurfaceKind {
+pub enum RegionSurfaceKind {
     Top = 0,
     Bottom = 1,
     BottomBridge = 2,

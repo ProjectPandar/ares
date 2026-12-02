@@ -31,16 +31,19 @@ pub(super) struct PreparedPostPerimeterInputs {
 
 pub(super) fn prepare_post_perimeter_inputs<'a>(
     project: impl ProjectBytes<'a>,
-    cancel: &crate::CancelToken,
+    context: &mut crate::SlicerContext,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
-    finish_post_perimeter_inputs(prepare_post_compensation(project, cancel)?)
+    finish_post_perimeter_inputs(prepare_post_compensation(project, context)?)
 }
 
 pub(super) fn prepare_post_classic_prelude<'a>(
     project: impl ProjectBytes<'a>,
-    cancel: &crate::CancelToken,
+    context: &mut crate::SlicerContext,
 ) -> Result<classic::PreparedPostClassicPrelude, SliceError> {
-    classic::finish_classic_prelude(prepare_post_perimeter_inputs(project, cancel)?, cancel)
+    classic::finish_classic_prelude(
+        prepare_post_perimeter_inputs(project, context)?,
+        context.cancel_ref(),
+    )
 }
 
 fn classic_infill_boundary(
@@ -71,7 +74,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     // context spine and arachne records materialize through
     // `PerimeterGenerator::process_arachne` (`PerimeterGenerator.cpp:2093`).
     context.check_canceled()?;
-    let prelude = prepare_post_classic_prelude(project, context.cancel_ref())?;
+    let prelude = prepare_post_classic_prelude(project, context)?;
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
     for _ in &prelude.objects {
@@ -111,6 +114,13 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
             .predecessor
             .object;
         groups::redistribute::apply(input, output)?;
+    }
+    for object_index in 0..prepared.objects.len() {
+        super::plugin_dispatch::object_step(
+            context,
+            crate::plugin::SlicingPipelineStep::Perimeters,
+            object_index,
+        )?;
     }
     Ok(prepared)
 }

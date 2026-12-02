@@ -129,6 +129,11 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    Plugin {
+        capability: String,
+        step: crate::plugin::SlicingPipelineStep,
+        error: crate::plugin::PluginError,
+    },
     ProjectSlicingIncomplete,
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
@@ -192,6 +197,9 @@ impl fmt::Display for SliceError {
             | Self::CustomGCode { message, .. }
             // OrcaSlicer.cpp:6286-6291 forwards ex.what() without decoration.
             | Self::Slicing { message, .. } => f.write_str(message),
+            Self::Plugin { capability, step, error } => {
+                write!(f, "slicing plugin '{capability}' at {step:?}: {error}")
+            }
             Self::ProjectSlicingIncomplete => f.write_str("ProjectSlicingIncomplete"),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {
