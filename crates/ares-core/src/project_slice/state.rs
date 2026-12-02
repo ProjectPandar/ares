@@ -170,6 +170,9 @@ pub(super) fn apply_plate(
         inside_triangle_count(&project, max_triangle_count)?;
     }
     after_volume_checks(&project);
+    if let Some((_, overrides)) = preparation {
+        project.apply_cli_filament_maps(overrides)?;
+    }
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,

@@ -34,6 +34,8 @@ pub enum PrintValidationKind {
 pub enum SliceError {
     EmptyInput,
     MissingProjectPlate(u32),
+    /// Nozzle Manual CLI parameters were rejected for the selected plate.
+    NozzleManualAdmission,
     InvalidInput(String),
     InvalidPresetFile(String),
     /// The CLI flush calculation cannot index the support flags for each slot.
@@ -155,6 +157,7 @@ impl fmt::Display for SliceError {
         match self {
             Self::EmptyInput => f.write_str("slice input is empty"),
             Self::MissingProjectPlate(plate) => write!(f, "project has no plate {plate}"),
+            Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::InvalidInput(message) => f.write_str(message),
             Self::FilamentSupportCount => f.write_str("filament support and colour counts differ"),
             Self::TriangleCountExceedsLimit { .. } => {

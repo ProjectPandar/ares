@@ -15,6 +15,57 @@ use crate::options::{
 };
 
 use super::model_settings::Metadata;
+use super::raw_settings::ProjectSettingsRaw;
+use crate::{ConfigOverrides, SliceError};
+
+pub(super) fn apply_cli_filament_maps(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    overrides: &ConfigOverrides,
+) -> Result<(), SliceError> {
+    let Some((selected, maps)) = &overrides.cli_filament_maps else {
+        return Ok(());
+    };
+    let gcode = &mut settings.project.gcode;
+    let multiple_extruders = settings.project.print.nozzle_diameter.0.len() > 1;
+    let rack = raw
+        .get("extruder_max_nozzle_count")
+        .and_then(|value| value.token())
+        .is_some_and(|wire| {
+            wire.split([';', ',']).any(|token| {
+                token
+                    .parse::<i32>()
+                    .is_ok_and(|count| count > 1 && count != i32::MAX)
+            })
+        });
+    // OrcaSlicer.cpp:6819–6836,6873–6877 uses CLI presence, independent of saved maps.
+    if multiple_extruders
+        && gcode.filament_map_mode == ProjectFilamentMapMode::NozzleManual
+        && (!rack
+            || (*selected
+                && (maps.extruders.is_none() || maps.nozzles.is_none() || maps.volumes.is_none())))
+    {
+        return Err(SliceError::NozzleManualAdmission);
+    }
+
+    // OrcaSlicer.cpp:6768–6812 replaces each -1 in an explicit extruder map.
+    if let Some(extruders) = &maps.extruders {
+        let default = extruders.iter().copied().find(|&id| id != -1).unwrap_or(1);
+        gcode.filament_map = OrcaInts(
+            extruders
+                .iter()
+                .map(|&id| OrcaInt(if id == -1 { default } else { id }))
+                .collect(),
+        );
+    }
+    if let Some(groups) = &maps.nozzles {
+        gcode.filament_nozzle_map = OrcaInts(groups.iter().copied().map(OrcaInt).collect());
+    }
+    if let Some(volumes) = &maps.volumes {
+        gcode.filament_volume_map = OrcaInts(volumes.iter().copied().map(OrcaInt).collect());
+    }
+    Ok(())
+}
 
 /// The plate metadata keys OrcaSlicer deserializes into `PartPlate::config`
 /// (`bbs_3mf.cpp:4418-4565`); each maps to the owning settings group field.
