@@ -40,7 +40,7 @@ fn native_reference(input: &Path, second: bool, artifacts: &Path) -> Option<Nati
     Some((native.stdout, native.stderr, native.result_json, gcode))
 }
 
-fn run_cli(input: &Path, second: bool, artifacts: &Path) {
+pub(super) fn run_cli(input: &Path, second: bool, artifacts: &Path) {
     let Some((stdout, stderr, result_json, native)) = native_reference(input, second, artifacts)
     else {
         return;

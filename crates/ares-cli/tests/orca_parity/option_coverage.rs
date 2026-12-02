@@ -38,6 +38,8 @@ mod pa_variant;
 mod pre_cooling_variant;
 #[path = "option_coverage/preset_extruder_normalization.rs"]
 mod preset_extruder_normalization;
+#[path = "option_coverage/printed_mass_limit.rs"]
+mod printed_mass_limit;
 #[path = "option_coverage/project_key_presence.rs"]
 mod project_key_presence;
 #[path = "option_coverage/remaining_filament_variants.rs"]

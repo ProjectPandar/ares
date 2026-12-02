@@ -85,6 +85,7 @@ declare_option_group! {
         machine_min_extruding_rate => "machine_min_extruding_rate": OrcaFloats = floats(&[0.0, 0.0]),
         machine_max_force_y => "machine_max_force_Y": OrcaFloat = OrcaFloat(0.0),
         machine_bed_mass_y => "machine_bed_mass_Y": OrcaFloat = OrcaFloat(0.0),
+        machine_max_printed_mass => "machine_max_printed_mass": OrcaFloat = OrcaFloat(0.0),
         resonance_avoidance => "resonance_avoidance": OrcaBool = OrcaBool(false),
         min_resonance_avoidance_speed => "min_resonance_avoidance_speed": OrcaFloat = OrcaFloat(70.0),
         max_resonance_avoidance_speed => "max_resonance_avoidance_speed": OrcaFloat = OrcaFloat(120.0),
@@ -98,7 +99,7 @@ declare_option_group! {
 }
 
 impl MachineEnvelopeOptions {
-    pub const DECLARATION_ORDER: [&'static str; 30] = [
+    pub const DECLARATION_ORDER: [&'static str; 31] = [
         "emit_machine_limits_to_gcode",
         "machine_max_acceleration_x",
         "machine_max_acceleration_y",
@@ -120,6 +121,7 @@ impl MachineEnvelopeOptions {
         "machine_min_extruding_rate",
         "machine_max_force_Y",
         "machine_bed_mass_Y",
+        "machine_max_printed_mass",
         "resonance_avoidance",
         "min_resonance_avoidance_speed",
         "max_resonance_avoidance_speed",
@@ -143,7 +145,7 @@ impl Serialize for MachineEnvelopeOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(30))?;
+        let mut map = serializer.serialize_map(Some(31))?;
         map.serialize_entry(
             "emit_machine_limits_to_gcode",
             &self.emit_machine_limits_to_gcode,
@@ -192,6 +194,7 @@ impl Serialize for MachineEnvelopeOptions {
             "machine_max_junction_deviation",
             &self.machine_max_junction_deviation,
         )?;
+        map.serialize_entry("machine_max_printed_mass", &self.machine_max_printed_mass)?;
         map.serialize_entry("machine_max_speed_e", &self.machine_max_speed_e)?;
         map.serialize_entry("machine_max_speed_x", &self.machine_max_speed_x)?;
         map.serialize_entry("machine_max_speed_y", &self.machine_max_speed_y)?;

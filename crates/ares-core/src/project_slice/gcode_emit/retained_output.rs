@@ -4,7 +4,7 @@ use crate::{
 
 /// OrcaSlicer.cpp:5981-5987,6215-6227: applied config and retained export.
 pub(super) fn outside_printable_area(
-    error_code: u8,
+    error_code: u16,
     gcode: Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
 ) -> SliceError {

@@ -32,6 +32,27 @@ pub(super) fn update_print_estimated_stats(
     total
 }
 
+/// `GCode::do_export` (`GCode.cpp:3063-3073`): flushed filament is off the bed.
+pub(super) fn exceeds_printed_mass(
+    total: &PrintStatistics,
+    statistics: &PrintEstimatedStatistics,
+    writer_extruders: &[usize],
+    settings: &ProjectSettings,
+) -> bool {
+    let limit = settings.printer.machine.machine_max_printed_mass.0;
+    if limit <= 1e-4 {
+        return false;
+    }
+    let density = &settings.filament.gcode.filament_density;
+    let mut on_bed_mass = total.total_weight;
+    for (id, &volume) in statistics.flush_per_filament.iter().enumerate() {
+        if writer_extruders.contains(&id) {
+            on_bed_mass -= volume * get_at(density, id) * 0.001;
+        }
+    }
+    on_bed_mass > limit
+}
+
 /// `ConfigOptionVector::get_at` (`Config.hpp:624-628`).
 fn get_at(values: &OrcaFloats, id: usize) -> f64 {
     values.0.get(id).unwrap_or(&values.0[0]).0
