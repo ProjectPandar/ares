@@ -1,13 +1,13 @@
 /**
  * The Flushing volumes dialog's data and OK (WipeTowerDialog.cpp). See docs/architecture/web-flushing-volumes-dialog.md.
  */
-import type { FlushingVolumes, FlushingVolumesRoute, PresetCatalog } from "@ares-slicer/wasm";
+import type { FilamentSlotState, FlushingVolumes, FlushingVolumesRoute, PresetCatalog } from "@ares-slicer/wasm";
 import { editFilamentSlots } from "./filamentAssignment";
 import { presetCatalog } from "./presetCatalog";
 import { projectFilamentState, saveSelection } from "./presetPersistence";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { type AppState, useApp } from "./store";
+import { type AppState, type PresetSelection, useApp } from "./store";
 
 /** What the dialog's data depends on. */
 export type FlushingInputs = Pick<AppState, "plater" | "presetSelection" | "overrides" | "processDraft">;
@@ -40,21 +40,27 @@ export async function loadFlushingVolumes(
   return plater.flushingVolumes(route);
 }
 
+/** The project the last slot edit stored for its selection, which later edits build on. */
+let remembered: { selection: PresetSelection; project: Partial<FilamentSlotState> } | undefined;
+
 /**
  * `export_selections` after a slot edit (PresetBundle.cpp:4264-4292): the session's colour keys and the composed flush
- * keys, verbatim, over the selection's palette.
+ * keys, verbatim, over the selection's palette. The colour keys are stored at once over what the last edit stored;
+ * the flush keys follow when the composition returns, unless another slot edit came first.
  */
 export async function rememberSlotEdit() {
-  const { presetSelection } = useApp.getState();
-  if (!presetSelection) return;
-  const data = await loadFlushingVolumes();
   const { presetSelection: selection, scene } = useApp.getState();
-  if (!data || selection !== presetSelection || !scene?.filamentSlots?.edited) return;
-  saveSelection(selection, {
-    ...(selection.filamentProject ?? projectFilamentState(scene.settings)),
-    ...scene.filamentSlots.palette,
-    ...data.stored,
-  });
+  const slots = scene?.filamentSlots;
+  if (!selection || !scene || !slots?.edited) return;
+  const base = remembered?.selection === selection ? remembered.project : selection.filamentProject;
+  const project = { ...(base ?? projectFilamentState(scene.settings)), ...slots.palette };
+  const edit = { selection, project };
+  remembered = edit;
+  saveSelection(selection, project);
+  const data = await loadFlushingVolumes();
+  if (!data || remembered !== edit || useApp.getState().presetSelection !== selection) return;
+  remembered = { selection, project: { ...project, ...data.stored } };
+  saveSelection(selection, remembered.project);
 }
 
 /** `open_flushing_dialog` after OK (WipeTowerDialog.cpp:273-290): stores each nozzle's matrix and multiplier. */

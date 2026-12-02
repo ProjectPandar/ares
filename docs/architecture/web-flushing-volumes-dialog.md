@@ -131,7 +131,9 @@ item:
   therefore does not show the edit yet; the dialog data and Save Project do. See Deferred.
 - Export. After a dialog OK and after a recolour (`Plater.cpp:7020`), `export_selections` stores
   the slot view's `palette` and the data's `stored` flush keys verbatim. This closes the colour
-  picker doc's deferred export.
+  picker doc's deferred export. The palette is stored at once, over what the last edit stored, and
+  the flush keys when the data returns, unless another slot edit came first. The data, Save Project
+  and the slice replay the session's slot edits on every route, an explicit selection included.
 - wasm/JS: `flushingVolumes(route)`, with the route Save Project takes, and `editFilamentSlots({ kind: "flush", matrices, multipliers })`.
 - Web button.
   - A "Flushing volumes" button in the filament title bar, shown on the Delete button's condition

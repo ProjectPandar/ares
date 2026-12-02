@@ -50,8 +50,8 @@ impl PlaterSession {
         work(&project)
     }
 
-    /// Runs `work` on the project composed from the selected presets, with the slot edits, as a
-    /// plater slice composes it.
+    /// Runs `work` on the project composed from the selected presets, with the slot edits replayed
+    /// on every route, as a plater slice composes it (`project_slice/profile_entry.rs`).
     pub(super) fn with_profile_project<'a, T>(
         &self,
         request: impl ProfileRequest<'a>,
@@ -69,9 +69,7 @@ impl PlaterSession {
             &NO_EDITS,
             |source| {
                 let mut project = crate::project_slice::load_profile_project(&source)?;
-                if source.refresh.is_some() {
-                    project.replay_slot_options(&self.slot_changes)?;
-                }
+                project.replay_slot_options(&self.slot_changes)?;
                 work(&project)
             },
         )
