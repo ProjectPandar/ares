@@ -80,12 +80,47 @@ fn rejects_clustered_or_incomplete_belt_head_columns() {
 
 #[test]
 fn independent_heads_reject_nonstatic_filament_assignments() {
-    for (key, value) in [
-        ("filament_map_mode", json!("Manual")),
-        ("enable_filament_dynamic_map", json!("1")),
-    ] {
-        rejects_project(Some("materials"), edited(&[(key, value)]));
-    }
+    rejects_project(
+        Some("materials"),
+        edited(&[("enable_filament_dynamic_map", json!("1"))]),
+    );
+
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("plate Manual mode requires Native OrcaSlicer");
+        return;
+    };
+    let input = rewrite_project(
+        &edited(&[("filament_map", json!(["1", "2"]))]),
+        |member, bytes| {
+            if member != "Metadata/model_settings.config" {
+                return bytes;
+            }
+            let xml = std::str::from_utf8(&bytes).unwrap();
+            let saved_mode = r#"key="filament_map_mode" value="Auto For Flush""#;
+            assert!(xml.contains(saved_mode));
+            xml.replacen(saved_mode, r#"key="filament_map_mode" value="Manual""#, 1)
+                .into_bytes()
+        },
+    );
+    let work = runner.work_dir();
+    let out = work.join("out");
+    fs::create_dir(&out).unwrap();
+    fs::write(work.join("input.3mf"), &input).unwrap();
+    stages::run(
+        runner.bin(),
+        ARGS.map(str::to_owned),
+        stages::Stage::Slice,
+        work,
+    )
+    .unwrap();
+    let native = fs::read_to_string(out.join("plate_1.gcode")).unwrap();
+    assert!(
+        native
+            .lines()
+            .any(|line| line == "; filament_map_mode = Manual"),
+        "Native did not select the plate's Manual mode in {work:?}"
+    );
+    rejects_project(Some("materials"), input);
 }
 
 #[test]
