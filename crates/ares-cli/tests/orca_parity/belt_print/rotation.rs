@@ -1,0 +1,53 @@
+use serde_json::{Value, json};
+
+const STANDARD: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across.3mf");
+const STOCK: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across-stock.3mf");
+
+#[test]
+fn slices_standard_belt_at_zero_degrees_about_x() {
+    compare("standard-x-zero", STANDARD, "x", "0");
+}
+
+#[test]
+fn slices_standard_belt_at_zero_degrees_about_y() {
+    compare("standard-y-zero", STANDARD, "y", "0");
+}
+
+#[test]
+fn slices_stock_belt_at_zero_degrees_about_x() {
+    compare("stock-x-zero", STOCK, "x", "0");
+}
+
+#[test]
+fn slices_stock_belt_at_zero_degrees_about_y() {
+    compare("stock-y-zero", STOCK, "y", "0");
+}
+
+#[test]
+fn preserves_standard_belt_slicing_at_forty_five_degrees() {
+    compare("standard-x-tilted", STANDARD, "x", "45");
+}
+
+#[test]
+fn preserves_stock_belt_slicing_at_forty_five_degrees() {
+    compare("stock-x-tilted", STOCK, "x", "45");
+}
+
+fn compare(name: &str, source: &[u8], axis: &str, angle: &str) {
+    let input = super::rewrite_project(source, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+        config["belt_slice_rotation"] = json!(axis);
+        config["belt_slice_rotation_angle"] = json!(angle);
+        serde_json::to_vec(&config).unwrap()
+    });
+    super::compare_project_with_native(name, input, |native| {
+        let (body, _) = native.split_once("; CONFIG_BLOCK_START\n").unwrap();
+        assert!(body.contains(&format!(
+            "; belt_slice_rotation = {axis}\n; belt_slice_rotation_angle = {angle}.0\n"
+        )));
+        assert!(body.lines().any(|line| line == ";TYPE:Outer wall"));
+    });
+}

@@ -16,6 +16,8 @@ mod normal_support;
 mod organic_support;
 #[path = "belt_print/purge.rs"]
 mod purge;
+#[path = "belt_print/rotation.rs"]
+mod rotation;
 #[path = "belt_print/seam_visibility.rs"]
 mod seam_visibility;
 #[path = "belt_print/skirt.rs"]
