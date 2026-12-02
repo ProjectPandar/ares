@@ -47,7 +47,9 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
 
   const fixedSchedule = await slice(page, info, "fixed");
   expect(fixedSchedule?.length).toBeGreaterThan(0);
-  await page.getByTestId("object-list").getByRole("treeitem").first().click();
+  const object = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "fixed.stl" });
+  await object.getByText("fixed.stl", { exact: true }).click();
+  await expect(object).toHaveAttribute("aria-selected", "true");
   const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
   await expect(toggle).toBeEnabled();
   await toggle.click();
@@ -71,9 +73,11 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
     expect(adaptive).toBe(profile(join(process.env.ARES_E2E_LAYER_HEIGHT_GUI, "dome-q050.3mf")));
     expect(smooth).toBe(profile(join(process.env.ARES_E2E_LAYER_HEIGHT_GUI, "dome-q050-smooth.3mf")));
   }
-  if (process.env.ARES_E2E_LAYER_HEIGHT_CORE) {
-    expect(smooth).toBe(profile(join(process.env.ARES_E2E_LAYER_HEIGHT_CORE, "smoothed-gui-dome/input.3mf")));
-    expect(smoothSchedule).toEqual(layerSchedule(join(process.env.ARES_E2E_LAYER_HEIGHT_CORE, "ares.gcode")));
+  const core = process.env.ARES_E2E_LAYER_HEIGHT_CORE;
+  if (core) {
+    expect(adaptive).toBe(readFileSync(join(core, "adaptive.txt"), "utf8"));
+    expect(smooth).toBe(readFileSync(join(core, "smooth.txt"), "utf8"));
+    expect(smoothSchedule).toEqual(layerSchedule(join(core, "smooth.gcode")));
   }
 
   if (!(await page.getByRole("button", { name: "Reset", exact: true }).isVisible())) await toggle.click();
