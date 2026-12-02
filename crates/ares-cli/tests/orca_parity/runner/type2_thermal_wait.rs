@@ -8,6 +8,8 @@ use crate::{
 
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/type2-tower-entry-z/j1-two-tools.3mf");
+const KLIPPER_PROJECT: &[u8] =
+    include_bytes!("../../../../../tests/parity/type2-tower-entry-z/mytoolchanger-two-tools.3mf");
 const HEAT: &str = "M104 S220 T1 ; set nozzle temperature";
 const WAIT: &str = "M109 S220 ;_WAIT_FOR_TEMP_ON_WIPE_TOWER";
 
@@ -26,6 +28,51 @@ fn slice(runner: &OrcaRunner, wait: bool) -> NativeCase {
         "type2-toolchange-thermal-wait-"
     };
     NativeCase::slice(runner, &project, label)
+}
+
+fn slice_klipper(wait: bool) -> Option<NativeCase> {
+    let runner = OrcaRunner::from_env().unwrap()?;
+    if wait {
+        return Some(NativeCase::slice_live(
+            &runner,
+            KLIPPER_PROJECT,
+            "type2-klipper-tower-sync-",
+        ));
+    }
+    let project = rewrite_archive(KLIPPER_PROJECT, |name, text| {
+        if name != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut config: Value = serde_json::from_str(text).unwrap();
+        config["wait_for_temp_on_wipe_tower"] = json!("0");
+        Some(config.to_string())
+    });
+    Some(NativeCase::slice_live(
+        &runner,
+        &project,
+        "type2-klipper-tower-wait-disabled-",
+    ))
+}
+
+#[test]
+fn type2_klipper_drains_motion_at_the_parked_temperature_wait() {
+    let Some(case) = slice_klipper(true) else {
+        return;
+    };
+    let change = first_change(&case.native);
+    assert_eq!(case.native.matches(WAIT).count(), 1);
+    assert!(change.contains(&format!("\nM400\n{WAIT}\n")));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn type2_klipper_uses_the_toolchange_wait_when_tower_wait_is_disabled() {
+    let Some(case) = slice_klipper(false) else {
+        return;
+    };
+    assert!(!case.native.contains(";_WAIT_FOR_TEMP_ON_WIPE_TOWER"));
+    assert!(first_change(&case.native).contains("\nM109 S220 T1 "));
+    case.compare(GenerationMetadata::default());
 }
 
 fn first_change(gcode: &str) -> &str {
