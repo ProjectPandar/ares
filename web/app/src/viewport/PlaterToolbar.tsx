@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
@@ -81,8 +81,10 @@ function Bar({ name, children }: { name: string; children: ReactNode }) {
 export function PlaterToolbar({
   gizmo,
   onGizmo,
+  brushWidth,
 }: {
   gizmo: GizmoMode | null;
+  brushWidth: RefObject<number>;
   onGizmo: (mode: GizmoMode | null) => void;
 }) {
   const scene = useApp((state) => state.scene);
@@ -194,7 +196,9 @@ export function PlaterToolbar({
         </Bar>
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
-      {popup === "layerHeight" && canEditLayerHeight && <LayerHeightPopup onClose={() => setPopup(null)} />}
+      {popup === "layerHeight" && canEditLayerHeight && (
+        <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} />
+      )}
     </>
   );
 }

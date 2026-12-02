@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type LayerHeightBrushStamp, type LayerHeightReset, openLayerHeightBrush } from "../state/layerHeight";
 import { useApp } from "../state/store";
 import "../styles/layerHeight.css";
@@ -26,8 +26,10 @@ export function LayerHeightBrush({
   revision,
   disabled,
   onResetChange,
+  width,
 }: {
   revision: number;
+  width: RefObject<number>;
   disabled: boolean;
   onResetChange: (reset: LayerHeightReset | undefined) => void;
 }) {
@@ -36,8 +38,7 @@ export function LayerHeightBrush({
   const [texture, setTexture] = useState<ReturnType<typeof decodeLayerHeightTexture>>();
   const active = useRef<Stroke>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const width = useRef(2);
-  const [band, setBand] = useState(2);
+  const [band, setBand] = useState(width.current);
   const [hoverZ, setHoverZ] = useState<number>();
   const [error, setError] = useState<string>();
   const [view, setView] = useState<{ draft: Draft; revision: number }>();
@@ -107,18 +108,21 @@ export function LayerHeightBrush({
 
   useEffect(() => {
     const element = bar.current;
-    if (!element) return;
+    if (!element || !plot || disabled || finishing) return;
     const wheel = (event: WheelEvent) => {
-      event.preventDefault();
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 100 : event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 3 : 1;
-      const change = Math.fround(1 + Math.fround(Math.fround(0.1) * Math.fround(-event.deltaY / unit)));
+      const rotation = Math.fround(-event.deltaY);
+      if (event.ctrlKey || !Number.isFinite(rotation) || rotation === 0) return;
+      event.preventDefault();
+      const scaled = Math.fround(Math.fround(0.1) * rotation);
+      const change = Math.fround(1 + Math.fround(scaled / unit));
       width.current = Math.max(1.5, Math.min(10, Math.fround(width.current * change)));
       setBand(width.current);
     };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
-  }, []);
+  }, [disabled, finishing, plot, width]);
 
   useEffect(() => {
     const reset = plot?.reset;

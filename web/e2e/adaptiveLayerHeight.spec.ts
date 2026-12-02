@@ -99,6 +99,52 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   expect(await save(page, info, "undo-reset")).toBe(smooth);
 });
 
+test("adjust and retain brush width without editing the layer profile", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  const status = page.getByTestId("status");
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await slice(page, info, "wheel-fixed");
+  const object = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "fixed.stl" });
+  await object.getByText("fixed.stl", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
+  const brush = page.getByRole("group", { name: "Layer height brush" });
+  const width = page.getByRole("status").filter({ hasText: / mm$/ });
+  await toggle.click();
+  await expect(brush).toHaveAttribute("aria-busy", "false");
+  await expect(width).toHaveText("2.0 mm");
+  await brush.hover();
+  await page.mouse.wheel(0, -50);
+  await expect(width).toHaveText("2.1 mm");
+  await toggle.click();
+  await expect(brush).toHaveCount(0);
+  await toggle.click();
+  await expect(brush).toHaveAttribute("aria-busy", "false");
+  await expect(width).toHaveText("2.1 mm");
+
+  const wheel = (input: Pick<WheelEventInit, "deltaMode" | "deltaX" | "deltaY" | "ctrlKey">) =>
+    brush.evaluate(
+      (bar, init) => !bar.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init })),
+      input,
+    );
+  expect(await wheel({ deltaMode: 1, deltaY: -3 })).toBe(true);
+  await expect(width).toHaveText("2.3 mm");
+  expect(await wheel({ deltaMode: 2, deltaY: 1 })).toBe(true);
+  await expect(width).toHaveText("2.1 mm");
+  expect(await wheel({ deltaX: 100 })).toBe(false);
+  expect(await wheel({ deltaY: -100, ctrlKey: true })).toBe(false);
+  await expect(width).toHaveText("2.1 mm");
+  expect(await wheel({ deltaMode: 2, deltaY: -1000 })).toBe(true);
+  await expect(width).toHaveText("10.0 mm");
+  expect(await wheel({ deltaMode: 2, deltaY: 1000 })).toBe(true);
+  await expect(width).toHaveText("1.5 mm");
+  expect(await save(page, info, "wheel-only")).toBeUndefined();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(status).toContainText("Slice complete");
+  await expect(object).toHaveAttribute("aria-selected", "true");
+});
+
 test("paint a layer height stroke, save and slice it, then undo it as one edit", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
