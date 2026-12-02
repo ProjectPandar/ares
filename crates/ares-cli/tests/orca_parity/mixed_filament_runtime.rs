@@ -173,6 +173,61 @@ fn solid_infill_approach_and_wipe_match_native_coordinates() {
     );
 }
 
+#[test]
+fn mixed_objects_with_different_layer_grids_print_independent_gradients() {
+    compare(
+        "multi-unequal",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/multi-unequal.3mf"),
+        |gcode| assert_sublayer_heights(gcode, "0.36", &["0.133667", "0.0263333"]),
+    );
+}
+
+#[test]
+fn physical_only_layers_on_the_mixed_object_restart_its_gradient() {
+    compare(
+        "multi-owned-gap",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/multi-owned-gap.3mf"),
+        |gcode| assert_sublayer_heights(gcode, "4.2", &["0.163", "0.037"]),
+    );
+}
+
+#[test]
+fn layers_belonging_only_to_another_object_do_not_restart_the_gradient() {
+    compare(
+        "multi-gap-control",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf"),
+        |gcode| assert_sublayer_heights(gcode, "4.2", &["0.0758621", "0.124138"]),
+    );
+}
+
+#[test]
+fn unpainted_mixed_object_prints_both_gradient_components() {
+    compare(
+        "paint-control",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/paint-control.3mf"),
+        |gcode| assert_sublayer_heights(gcode, "0.4", &["0.2", "0.167586", "0.0324138"]),
+    );
+}
+
+#[test]
+fn physical_paint_keeps_full_height_alongside_gradient_sublayers() {
+    compare(
+        "painted-gradient",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/painted-gradient.3mf"),
+        |gcode| assert_sublayer_heights(gcode, "0.4", &["0.2", "0.167586", "0.2", "0.0324138"]),
+    );
+}
+
+fn assert_sublayer_heights(gcode: &str, z: &str, expected: &[&str]) {
+    let (_, layer) = gcode.split_once(&format!("; Z_HEIGHT: {z}\n")).unwrap();
+    let layer = layer.split("; CHANGE_LAYER\n").next().unwrap();
+    let heights = layer
+        .lines()
+        .filter_map(|line| line.strip_prefix("; LAYER_HEIGHT: "))
+        .collect::<Vec<_>>();
+    assert!(heights.ends_with(expected), "at Z {z}: {heights:?}");
+}
+
 fn first_physical_changes(gcode: &str) -> [&str; 2] {
     let (_, to_second) = gcode.split_once("\nT1\n").unwrap();
     let (to_second, to_first) = to_second.split_once("\nT0\n").unwrap();
