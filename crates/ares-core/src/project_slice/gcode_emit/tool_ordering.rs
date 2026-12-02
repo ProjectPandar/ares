@@ -306,7 +306,7 @@ fn collect_layers(
                 object,
                 extruder_override,
             );
-            mixed.record_object(object, &layers[target].extruders[before..]);
+            mixed.record_object(object, target, &layers[target].extruders[before..]);
         }
         for layer in &support[object] {
             let target = layer_index(&layers, layer.print_z);

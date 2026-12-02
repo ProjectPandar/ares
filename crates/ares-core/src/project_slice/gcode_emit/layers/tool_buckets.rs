@@ -26,6 +26,7 @@ pub(super) enum Pass {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
+    pub(super) ends_sublayer_group: bool,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
     pub(super) body: Option<OrderedExtrusionLayer>,
@@ -38,6 +39,7 @@ impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
             sublayer: None,
+            ends_sublayer_group: false,
             source,
             instance,
             body: None,
@@ -200,16 +202,16 @@ fn append_sublayers(
     buckets: &mut BTreeMap<usize, BTreeMap<usize, Entry>>,
 ) {
     for group in &layer.mixed_sublayers {
-        let [(lower, lower_layer), (upper, upper_layer)] = group.components;
+        let [(lower, _), (upper, _)] = group.components;
         if tool == lower {
             let entries = buckets
                 .get(&group.slot)
                 .into_iter()
                 .flat_map(BTreeMap::values);
-            tour.append_sublayer(entries.cloned(), lower_layer);
+            tour.append_sublayer(entries.cloned(), group, 0);
         } else if tool == upper {
             let entries = buckets.remove(&group.slot).unwrap_or_default();
-            tour.append_sublayer(entries.into_values(), upper_layer);
+            tour.append_sublayer(entries.into_values(), group, 1);
         }
     }
 }
