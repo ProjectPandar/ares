@@ -1,11 +1,12 @@
 --- a/src/OrcaSlicer.cpp
 +++ b/src/OrcaSlicer.cpp
-@@ -82,0 +83,1 @@
+@@ -82,0 +83,2 @@
 +#include "PresetSelectProbe.hpp"
-@@ -1200,0 +1202,2 @@
++#include "PresetSelectFlushProbe.hpp"
+@@ -1200,0 +1203,2 @@
 +    if (const char *request = std::getenv("ARES_PRESET_SELECT_REQUEST"))
 +        return Slic3r::PresetSelectProbe::run(request);
-@@ -8196,0 +8200,3 @@
+@@ -8196,0 +8201,3 @@
 +    if (const char *test_resources = std::getenv("ARES_ORCA_RESOURCES_DIR"))
 +        path_resources = test_resources;
 +
@@ -25,7 +26,7 @@
 +void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,308 @@
 +#ifndef ARES_PRESET_SELECT_PROBE_HPP
 +#define ARES_PRESET_SELECT_PROBE_HPP
 +
@@ -53,6 +54,8 @@
 +using Json = nlohmann::json;
 +inline bool active = false;
 +inline Json materialized = Json::array();
++// Sidebar::auto_calc_flushing_volumes (Plater.cpp:6988-7020), defined in PresetSelectFlushProbe.hpp.
++void auto_calc_flushing_volumes(PresetBundle &presets, AppConfig &app, int filament_idx, int extruder_id = -1);
 +
 +inline Json config(const DynamicPrintConfig &value)
 +{
@@ -192,7 +195,10 @@
 +{
 +    if (selection.contains("printer")) {
 +        const int extruders_count = presets.get_printer_extruder_count();
-+        presets.printers.select_preset_by_name(selection.at("printer").get<std::string>(), false);
++        const std::string preset_name = selection.at("printer").get<std::string>();
++        // Plater::priv::on_select_preset (Plater.cpp:13025): the printer before the pick.
++        const std::string old_preset_name = presets.printers.get_edited_preset().name;
++        presets.printers.select_preset_by_name(preset_name, false);
 +        presets.update_compatible(PresetSelectCompatibleType::Always, PresetSelectCompatibleType::Always);
 +        // Tab::select_preset (Tab.cpp:7740-7742): with remember_printer_config, on by default (AppConfig.cpp:544-545),
 +        // PresetBundle::update_selections (PresetBundle.cpp:3914-4017) restores the print, filaments and colours the
@@ -206,6 +212,10 @@
 +        // filament_presets to min_filament_count() in update_multi_material_filament_presets (PresetBundle.cpp:8598-8617).
 +        if (presets.get_printer_extruder_count() != extruders_count)
 +            presets.on_extruders_count_changed(presets.get_printer_extruder_count());
++        // Plater::priv::on_select_preset (Plater.cpp:13035-13036): a changed printer recalculates every slot's flushing
++        // volumes when auto_calculate_flush is "all", its default (AppConfig.cpp:536-537).
++        if (old_preset_name != preset_name && app.get("auto_calculate_flush") == "all")
++            auto_calc_flushing_volumes(presets, app, -1);
 +    }
 +    if (selection.contains("process")) {
 +        presets.prints.select_preset_by_name(selection.at("process").get<std::string>(), false);
