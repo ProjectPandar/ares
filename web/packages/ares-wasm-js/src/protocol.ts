@@ -27,6 +27,7 @@ export type PlaterEdit =
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
+  | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }

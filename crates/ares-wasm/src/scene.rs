@@ -25,6 +25,8 @@ struct SceneObject<'a> {
     id: u32,
     name: &'a str,
     filament: Option<i32>,
+    #[serde(rename = "enableSupport")]
+    enable_support: Option<bool>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
 }
@@ -225,6 +227,10 @@ fn pack_project_scene(
                 name: object.name(),
                 volumes,
                 filament: object.filament(),
+                enable_support: object
+                    .object_overrides()
+                    .enable_support
+                    .map(|enabled| enabled.0),
                 instances: scene_instances(object),
             }
         })
@@ -293,6 +299,7 @@ fn model_scene(model: &Model) -> SceneData {
             id: 1,
             name: "model",
             filament: None,
+            enable_support: None,
             volumes: vec![SceneVolume {
                 id: 0,
                 name: "model",

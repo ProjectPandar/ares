@@ -23,6 +23,8 @@ struct LayoutObject {
     id: u32,
     instances: Vec<SceneInstance>,
     filament: Option<i32>,
+    #[serde(rename = "enableSupport")]
+    enable_support: Option<bool>,
     volumes: Vec<LayoutVolume>,
 }
 
@@ -35,6 +37,17 @@ struct LayoutVolume {
 
 #[wasm_bindgen]
 impl PlaterSession {
+    #[wasm_bindgen(js_name = setObjectSupport)]
+    pub fn set_object_support(
+        &mut self,
+        object: usize,
+        enabled: Option<bool>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .set_object_support(object, enabled)
+            .map_err(super::js_error)
+    }
+
     /// The edited instance matrices, plates and tower positions as JSON
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
     pub fn layout(&self) -> String {
@@ -49,6 +62,10 @@ impl PlaterSession {
                     id: object.id(),
                     instances: scene::scene_instances(object),
                     filament: object.filament(),
+                    enable_support: object
+                        .object_overrides()
+                        .enable_support
+                        .map(|enabled| enabled.0),
                     volumes: object
                         .volumes()
                         .iter()

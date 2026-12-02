@@ -1,9 +1,11 @@
 import type { ProjectSettings } from "@ares-slicer/wasm";
+import { useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetSliceBlocker, selectProcess } from "../state/presets";
 import { type CompatibleState, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { ModeSwitch } from "./ModeSwitch";
+import { ObjectSupportSettings, useProcessObject } from "./ObjectSupportSettings";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
 import { ProcessSettings, SelectedProcessSettings } from "./ProcessSettings";
 import { project, Section } from "./Section";
@@ -29,12 +31,33 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const selection = useApp((state) => state.presetSelection);
   const compatible = useApp((state) => state.compatible);
   const typed = useApp((state) => state.typedSettings);
+  const object = useProcessObject();
+  const [objectScope, setObjectScope] = useState(false);
+  const editingObject = objectScope && !!object;
   const process =
     firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");
   return (
     // ParamsPanel top panel: the process tab's ModeSwitchButton (ParamsPanel.cpp:281).
-    <Section icon={<OrcaIcon name="process" />} title="Process" action={<ModeSwitch />}>
-      {selection ? (
+    <Section
+      icon={<OrcaIcon name="process" />}
+      title="Process"
+      extra={
+        object && (
+          <button
+            className="link-button"
+            aria-label="Object process settings"
+            aria-pressed={editingObject}
+            onClick={() => setObjectScope(!objectScope)}
+          >
+            Objects
+          </button>
+        )
+      }
+      action={<ModeSwitch />}
+    >
+      {editingObject ? (
+        <ObjectSupportSettings settings={settings} selection={selection} />
+      ) : selection ? (
         <>
           <PresetCombo
             label="Process preset"
