@@ -3,7 +3,11 @@ pub(super) use label_inventory::{LabelInventory, LayerLabels};
 
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
-pub(super) fn append_definitions(output: &mut Vec<u8>, traversal: &PreparedPostClassicTraversal) {
+pub(super) fn append_definitions(
+    output: &mut Vec<u8>,
+    traversal: &PreparedPostClassicTraversal,
+    print_origin: (f64, f64),
+) {
     let settings = &traversal.resolved.views.full;
     let flavor = settings.printer.gcode.gcode_flavor;
     // `set_object_info` gates on flavor + `exclude_object` and returns empty
@@ -16,7 +20,7 @@ pub(super) fn append_definitions(output: &mut Vec<u8>, traversal: &PreparedPostC
     }
     let klipper = flavor == crate::GCodeFlavor::Klipper;
     let rrf = flavor == crate::GCodeFlavor::RepRapFirmware;
-    for definition in &super::footprint::definitions(traversal) {
+    for definition in &super::footprint::definitions(traversal, print_origin) {
         definition.append(output, klipper, rrf);
     }
 }

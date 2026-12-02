@@ -84,7 +84,10 @@ pub(super) struct InstanceDefinition {
     pub(super) klipper_body: Option<String>,
 }
 
-pub(super) fn definitions(traversal: &PreparedPostClassicTraversal) -> Vec<InstanceDefinition> {
+pub(super) fn definitions(
+    traversal: &PreparedPostClassicTraversal,
+    print_origin: (f64, f64),
+) -> Vec<InstanceDefinition> {
     let scale = traversal.scale;
     let tolerance_mm = traversal
         .resolved
@@ -94,9 +97,6 @@ pub(super) fn definitions(traversal: &PreparedPostClassicTraversal) -> Vec<Insta
         .print
         .exclude_object_tolerance
         .0;
-    // Exclude-object definitions are plate-local like every emitted
-    // coordinate (`set_gcode_offset`, Print.cpp:2636-2638).
-    let plate_origin = traversal.project.plate_origin();
     let mut unique_id = 0;
     let mut output = Vec::new();
     for object_index in 0..traversal.objects.len() {
@@ -107,7 +107,7 @@ pub(super) fn definitions(traversal: &PreparedPostClassicTraversal) -> Vec<Insta
             output.push(InstanceDefinition {
                 name: instance_name(object.name(), object_index as u32, instance_index as u32),
                 unique_id,
-                klipper_body: klipper_body(object, instance, scale, plate_origin, tolerance_mm),
+                klipper_body: klipper_body(object, instance, scale, print_origin, tolerance_mm),
             });
             unique_id += 1;
         }
@@ -178,7 +178,7 @@ fn klipper_body(
     object: &ProjectObject,
     instance: &ProjectInstance,
     scale: CoordinateScale,
-    plate_origin: (f64, f64),
+    print_origin: (f64, f64),
     tolerance_mm: f64,
 ) -> Option<String> {
     let mut min = [f64::INFINITY; 2];
@@ -234,16 +234,13 @@ fn klipper_body(
         return None;
     }
     let unscaled = |point: &Point| [scale.unscale(point.x()), scale.unscale(point.y())];
-    // `polygon_to_string` renders through `translate_to_print_space`
-    // (`unscale(p) - m_origin`, GCode.cpp:8059-8072, Print.cpp:3055-3062):
-    // the plate origin subtracts from the rendered hull coordinates and
-    // center, not from the hull input.
+    // GCode.cpp:11490–11501 and Print.cpp:4548–4558 translate the rendered outline to print space.
     let coordinate = |point: &Point| {
         let [x, y] = unscaled(point);
         format!(
             "[{},{}]",
-            format_processor_float(x - plate_origin.0),
-            format_processor_float(y - plate_origin.1)
+            format_processor_float(x - print_origin.0),
+            format_processor_float(y - print_origin.1)
         )
     };
     let polygon = hull
@@ -254,8 +251,8 @@ fn klipper_body(
         .join(",");
     Some(format!(
         "CENTER={},{} POLYGON=[{polygon}]",
-        format_processor_float((min[0] + max[0]) * 0.5 - plate_origin.0),
-        format_processor_float((min[1] + max[1]) * 0.5 - plate_origin.1),
+        format_processor_float((min[0] + max[0]) * 0.5 - print_origin.0),
+        format_processor_float((min[1] + max[1]) * 0.5 - print_origin.1),
     ))
 }
 
