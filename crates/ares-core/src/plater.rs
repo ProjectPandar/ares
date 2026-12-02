@@ -33,6 +33,7 @@ mod initial_plate;
 mod instances;
 mod min_sphere;
 mod mirror;
+mod object_support;
 mod plate_list;
 mod plate_lock;
 mod save;

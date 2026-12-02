@@ -59,6 +59,7 @@ export interface SceneInstance {
 
 export interface SceneObject {
   filament: number | null;
+  enableSupport?: boolean | null;
   id: number;
   name: string;
   volumes: SceneVolume[];
@@ -82,7 +83,7 @@ export interface PlaterLayout {
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
-  objects: (Pick<SceneObject, "id" | "filament" | "instances"> & {
+  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport"> & {
     volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament">[];
   })[];
   plates: ScenePlate[];

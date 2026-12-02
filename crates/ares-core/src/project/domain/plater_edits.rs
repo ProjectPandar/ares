@@ -6,9 +6,22 @@ use super::{PlateMetadata, Project};
 use crate::plater::PlaterEdits;
 use crate::project::filament_sequence::{FilamentSequences, PlateId};
 use crate::project::model_settings::PlateSettings;
-use crate::{OrcaFloat, OrcaFloats};
+use crate::{OrcaBool, OrcaFloat, OrcaFloats, SliceError};
 
 impl Project {
+    pub(crate) fn set_object_support(
+        &mut self,
+        object: usize,
+        enabled: Option<OrcaBool>,
+    ) -> Result<(), SliceError> {
+        let object = self
+            .objects
+            .get_mut(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("no object {object}")))?;
+        object.object_overrides.enable_support = enabled;
+        Ok(())
+    }
+
     /// Sets an instance's transformation. Its imported copy keeps the frame it was loaded in:
     /// `normalize_volume_offsets` moved a single volume's offset `v` into the loaded instance
     /// (`loaded = imported · T(v)`), so the import becomes `transform · T(-v)`.
@@ -50,6 +63,9 @@ impl Project {
         for object in &mut self.objects {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
+            }
+            if let Some(enabled) = edits.object_support.get(&object.id()) {
+                object.object_overrides.enable_support = *enabled;
             }
         }
         for edit in &edits.slot_changes {
