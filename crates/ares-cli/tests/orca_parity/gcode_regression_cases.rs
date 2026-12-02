@@ -9,6 +9,9 @@ mod sequential_first_layer_nozzle_temperature;
 #[path = "spiral_inset.rs"]
 mod spiral_inset;
 
+#[path = "mixed_filament_runtime.rs"]
+mod mixed_filament_runtime;
+
 #[path = "option_only_stl.rs"]
 mod option_only_stl;
 
