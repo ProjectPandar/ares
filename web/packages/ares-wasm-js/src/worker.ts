@@ -262,6 +262,19 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];
     }
+    case "platerFlushingVolumes": {
+      const { sessionId, route } = request;
+      const session = sessions.get(sessionId)!;
+      const data =
+        "overrides" in route
+          ? session.flushingVolumes(JSON.stringify(route.overrides))
+          : session.flushingVolumesWithProfiles(
+              catalogHandleFor(route.catalog, catalogs),
+              JSON.stringify(route.selection),
+              JSON.stringify(route.options),
+            );
+      return [JSON.parse(data), []];
+    }
     case "platerSaveProjectWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
       const project = sessions

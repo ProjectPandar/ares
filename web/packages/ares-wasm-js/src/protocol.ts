@@ -1,6 +1,7 @@
 import type {
   FilamentSlotEdit,
   FilamentTarget,
+  FlushingVolumesRoute,
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
@@ -225,6 +226,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerSaveProject"; sessionId: number; overrides: string }
+  | { id: number; kind: "platerFlushingVolumes"; sessionId: number; route: FlushingVolumesRoute }
   | {
       id: number;
       kind: "platerSaveProjectWithProfiles";

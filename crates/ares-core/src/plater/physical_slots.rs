@@ -29,6 +29,12 @@ pub enum FilamentSlotEdit {
         colours: Vec<String>,
         gradient: bool,
     },
+    /// The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier
+    /// per nozzle.
+    Flush {
+        matrices: Vec<Vec<f64>>,
+        multipliers: Vec<f64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -132,6 +138,10 @@ impl PlaterSession {
                 colours,
                 gradient,
             } => return self.recolour_slot(slot, colours, gradient),
+            FilamentSlotEdit::Flush {
+                matrices,
+                multipliers,
+            } => return self.store_flushing_volumes(matrices, multipliers),
             edit => edit,
         };
         let view = self.filament_slots();
