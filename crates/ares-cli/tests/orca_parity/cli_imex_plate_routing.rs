@@ -1,5 +1,8 @@
 use super::slice_pair;
 
+#[path = "cli_imex_plate_routing/firmware_frame.rs"]
+mod firmware_frame;
+
 #[path = "cli_imex_plate_routing/heaters.rs"]
 mod heaters;
 
