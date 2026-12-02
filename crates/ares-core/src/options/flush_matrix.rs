@@ -190,22 +190,14 @@ pub(crate) fn prepare(
     Ok(())
 }
 
-/// Which of a slot's transitions `initialize_slot` writes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SlotTransitions {
-    /// A new slot: every transition to and from it.
-    Added,
-    /// A recoloured slot. `Plater.cpp:7101-7125` writes its transition into another slot only
-    /// when that slot is not a support filament.
-    Recoloured,
-}
-
 /// `Sidebar::auto_calc_flushing_volumes_internal` (Plater.cpp:7029–7128):
-/// initialize only the transitions touching one physical slot, from the primary colours.
+/// initialize only the transitions touching one physical slot, from the primary colours. The
+/// slot's transition into another slot is written only when that slot is not a support filament
+/// (`Plater.cpp:7101-7125`).
 pub(crate) fn initialize_slot(
     settings: &mut ProjectSettings,
     raw: &ProjectSettingsRaw,
-    (added, transitions): (usize, SlotTransitions),
+    modified: usize,
     mixed: &[bool],
 ) {
     let filament = &settings.filament.gcode;
@@ -243,11 +235,11 @@ pub(crate) fn initialize_slot(
         let others = mixed
             .iter()
             .enumerate()
-            .filter(|&(slot, &is_mixed)| slot != added && !is_mixed);
+            .filter(|&(slot, &is_mixed)| slot != modified && !is_mixed);
         for (slot, _) in others {
-            segment[slot * count + added] = volume(slot, added);
-            if transitions == SlotTransitions::Added || !is_support(slot) {
-                segment[added * count + slot] = volume(added, slot);
+            segment[slot * count + modified] = volume(slot, modified);
+            if !is_support(slot) {
+                segment[modified * count + slot] = volume(modified, slot);
             }
         }
     }

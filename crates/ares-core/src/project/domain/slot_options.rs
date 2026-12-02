@@ -1,5 +1,4 @@
 use super::Project;
-use crate::options::flush_matrix::SlotTransitions;
 use crate::plater::{SlotChange, SlotEdit};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{FilamentSlot, FilamentSlotState, ProjectSettings, SliceError};
@@ -40,6 +39,7 @@ impl Project {
                 SlotEdit::Slots(change) => self.apply_slot_options(*change)?,
                 SlotEdit::Colour(colour) => self.apply_slot_colour(colour)?,
                 SlotEdit::Flush(edit) => self.apply_flush_edit(edit)?,
+                SlotEdit::Recalculate(slot) => self.recalculate_flush(*slot),
             }
         }
         Ok(())
@@ -212,7 +212,7 @@ impl Project {
             crate::options::flush_matrix::initialize_slot(
                 &mut self.settings,
                 &raw,
-                (at as usize - 1, SlotTransitions::Added),
+                at as usize - 1,
                 &mixed,
             );
             self.store_flush_matrix(&mut raw);

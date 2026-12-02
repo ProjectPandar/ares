@@ -24,6 +24,7 @@ import {
 } from "./presetCatalog";
 import { projectFilamentState, rememberedSelection, saveSelection } from "./presetPersistence";
 import { overrideTokens } from "./presetSlice";
+import { recalculateFlushingVolumes, selectionProject } from "./flushingVolumes";
 import { printerBedType, updatePrinterPanel } from "./printer";
 import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
@@ -170,11 +171,19 @@ let acceptedPrinterSelection = 0;
  * own; `null` returns to the project's presets. update_compatible(Always) keeps the remembered print while compatible, else picks the one
  * PreferedPrintProfileMatch prefers against the printer's default_print_profile (PresetBundle.cpp:8837-8838).
  */
-export function selectPrinter(printer: string | null, stored?: PrinterSettings) {
-  return requestPrinterSelection(() => printer, stored);
+export function selectPrinter(printer: string | null, stored?: PrinterSettings, chosen = false) {
+  return requestPrinterSelection(() => printer, stored, chosen);
 }
 
-async function requestPrinterSelection(resolve: () => string | null | Promise<string>, stored?: PrinterSettings) {
+/**
+ * `chosen`: the plater combo chose the printer (Plater::priv::on_select_preset), which recalculates every slot's
+ * flushing volumes when the printer changes (Plater.cpp:13035-13036); loading the selections does not.
+ */
+async function requestPrinterSelection(
+  resolve: () => string | null | Promise<string>,
+  stored?: PrinterSettings,
+  chosen = false,
+) {
   const request = ++printerSelectionRequest;
   const { file, presetSelection: previous } = useApp.getState();
   const isLatest = () => request === printerSelectionRequest;
@@ -211,6 +220,8 @@ async function requestPrinterSelection(resolve: () => string | null | Promise<st
     };
     stillRelevant = stillSelected;
     await applyPrinterSelection(printer, process, remembered, saved?.bedType, stillSelected);
+    if (chosen && printer !== null && printer !== previous?.printer && stillSelected())
+      await recalculateFlushingVolumes(undefined, stillSelected);
   } catch (error) {
     if (stillRelevant()) useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
   } finally {
@@ -254,15 +265,19 @@ async function applyPrinterSelection(
  */
 export function selectPrinterModel(model: string, current: CurrentPrinter, variant = "") {
   // Plater::priv::on_select_preset resolves the model and selects its preset in the selection event (Plater.cpp:13016-13031).
-  return requestPrinterSelection(async () => {
-    const printer = await (await presetCatalog()).similarPrinterPreset(model, variant, current);
-    if (printer === null) {
-      throw new Error(
-        variant ? "Configuration incompatible" : `No printer preset of model "${model}" for "${current.name}"`,
-      );
-    }
-    return printer;
-  });
+  return requestPrinterSelection(
+    async () => {
+      const printer = await (await presetCatalog()).similarPrinterPreset(model, variant, current);
+      if (printer === null) {
+        throw new Error(
+          variant ? "Configuration incompatible" : `No printer preset of model "${model}" for "${current.name}"`,
+        );
+      }
+      return printer;
+    },
+    undefined,
+    true,
+  );
 }
 
 /** Selects a process of the compatible list; filaments are filtered against it. */
@@ -298,10 +313,13 @@ export async function saveProcessAs(source: string, name: string) {
   if (current()) await activateProcess(name, false);
 }
 
-export function selectFilament(slot: number, filament: string) {
+/** Selects slot `slot`'s filament preset, which recalculates its flushing volumes (Plater.cpp:13136-13137). */
+export async function selectFilament(slot: number, filament: string) {
   const selection: PresetSelection = useApp.getState().presetSelection!;
   const filaments = [...selection.filaments];
   filaments[slot] = filament;
-  useApp.setState({ presetSelection: { ...selection, filaments } });
+  const chosen = { ...selection, filaments, filamentProject: selectionProject(selection) };
+  useApp.setState({ presetSelection: chosen });
   saveSelection();
+  await recalculateFlushingVolumes(slot + 1, () => useApp.getState().presetSelection === chosen);
 }

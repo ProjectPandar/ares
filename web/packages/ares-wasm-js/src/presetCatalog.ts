@@ -3,6 +3,7 @@ import type { SliceResult } from "./toolpaths.js";
 import type {
   CompatiblePresets,
   CurrentPrinter,
+  FlushingVolumes,
   GuideFilament,
   InstalledPrinters,
   OptionMap,
@@ -363,6 +364,24 @@ export class PresetCatalog {
       kind: "placementScene",
       ...profilePayload(input, filename, this.#catalogId, selection, options),
     })) as Scene;
+  }
+
+  /**
+   * The selection's flush keys after `auto_calc_flushing_volumes` (Plater.cpp:6988-7026) with no model loaded:
+   * the 1-based `slot`'s transitions, or every slot's without one.
+   */
+  async recalculateFlushingVolumes(
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    slot?: number,
+  ): Promise<FlushingVolumes["stored"]> {
+    return (await this.#call({
+      kind: "recalculateFlushingVolumes",
+      catalogId: this.#catalogId,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+      slot,
+    })) as FlushingVolumes["stored"];
   }
 
   /** Releases the worker's catalog. */

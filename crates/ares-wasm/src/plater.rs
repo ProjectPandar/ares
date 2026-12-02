@@ -15,6 +15,7 @@ use crate::{SceneData, SliceOutput};
 
 mod filament;
 mod flushing_volumes;
+pub use flushing_volumes::recalculate_flushing_volumes;
 mod import;
 mod layer_height;
 mod layout;

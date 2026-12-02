@@ -4,7 +4,9 @@
 use serde::Serialize;
 
 use super::{FilamentSlots, PlaterSession, SlotEdit};
-use crate::{ConfigOverrides, ProfileRequest, SliceError};
+use crate::project::Project;
+use crate::project_slice::ProjectInput;
+use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
 
 /// `g_max_flush_multiplier` (`WipeTowerDialog.cpp:236-237`).
 const MAX_FLUSH_MULTIPLIER: f64 = 3.0;
@@ -112,4 +114,56 @@ impl PlaterSession {
         self.slot_changes.push(SlotEdit::Flush(edit));
         Ok(self.filament_slots())
     }
+}
+
+impl PlaterSession {
+    /// A recalculation after a preset change, kept in order with the other slot edits. The slot is
+    /// one of the selection's, which the session's own project may lack; there it recalculates
+    /// nothing.
+    pub(super) fn recalculate_flush(
+        &mut self,
+        slot: Option<i32>,
+    ) -> Result<FilamentSlots, SliceError> {
+        let slot = recalculated_slot(slot, usize::MAX)?;
+        self.project.recalculate_flush(slot);
+        self.slot_changes.push(SlotEdit::Recalculate(slot));
+        Ok(self.filament_slots())
+    }
+}
+
+/// The selection's flush keys after `auto_calc_flushing_volumes` (`Plater.cpp:6988-7026`), which
+/// runs on the preset bundle whether or not a model is loaded: the 1-based `slot`'s transitions,
+/// or every slot's without one.
+pub fn recalculate_flushing_volumes<'a>(
+    request: impl ProfileRequest<'a>,
+    slot: Option<i32>,
+) -> Result<FlushData, SliceError> {
+    let composition = request.composition();
+    let request = ProfileSliceRequest {
+        plate: None,
+        placement: Placement::None,
+        ..request.request()
+    };
+    let model = Project::from_stl_objects(request.filename, Vec::new());
+    crate::profiles::with_edited_profile_source(
+        ProjectInput::Model(&model),
+        (request, composition),
+        &super::NO_EDITS,
+        |source| {
+            let mut project = crate::project_slice::load_profile_project(&source)?;
+            let slot = recalculated_slot(slot, project.filament_slots().len())?;
+            project.recalculate_flush(slot);
+            Ok(project.flushing_volumes().stored)
+        },
+    )
+}
+
+fn recalculated_slot(slot: Option<i32>, count: usize) -> Result<Option<usize>, SliceError> {
+    slot.map(|slot| match usize::try_from(slot) {
+        Ok(slot @ 1..) if slot <= count => Ok(slot - 1),
+        _ => Err(SliceError::InvalidInput(format!(
+            "filament slot {slot} does not exist"
+        ))),
+    })
+    .transpose()
 }

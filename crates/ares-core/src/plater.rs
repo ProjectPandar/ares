@@ -25,7 +25,7 @@ pub(crate) use physical_slots::SlotChange;
 mod flushing_volumes;
 mod slot_colour;
 pub(crate) use flushing_volumes::FlushEdit;
-pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes};
+pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_flushing_volumes};
 pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
 pub(crate) use slot_colour::{SlotColour, SlotEdit};
 mod eigen;

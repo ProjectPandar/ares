@@ -1,0 +1,223 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { strFromU8, unzipSync } from "fflate";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { PROJECT_CONFIG } from "./presetSelectOracle";
+
+// The recalculations OrcaSlicer runs with auto_calculate_flush = all (docs/architecture/web-flush-recalculation.md):
+// a printer change rewrites every cell (Plater.cpp:13035-13036), a filament preset change its slot's row and
+// column (13136-13137), and an added slot its own transitions (6029). The dialog's Re-calculate shows the same
+// per-pair volumes (CalcFlushingVolumes), so a recalculated cell shows what Re-calculate shows.
+
+const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
+const PRINTER = "Bambu Lab X1 Carbon 0.4 nozzle";
+const PLA = "Bambu PLA Basic @BBL X1C";
+const STORED = [0, 205, 229, 211, 0, 237, 241, 253, 0];
+
+/** Stores the X1C's selection with the `STORED` flush data, and also makes it the selected printer when `selected`. */
+async function rememberPrinter(page: Page, selected = false) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await page.evaluate(
+    ({ name, pla, matrix, select }) => {
+      const config = JSON.parse(localStorage.getItem("ares.config")!);
+      if (select) config.printer = name;
+      config.printers = {
+        ...config.printers,
+        [name]: {
+          process: "0.20mm Standard @BBL X1C",
+          filaments: [pla, pla, pla],
+          filamentColours: ["#CF3020", "#307CC0", "#00C1AE"],
+          filamentMultiColours: ["#CF3020", "#307CC0", "#00C1AE"],
+          filamentColourTypes: ["1", "1", "1"],
+          flushVolumesMatrix: matrix,
+          flushVolumesVector: [140, 140, 140, 140, 140, 140],
+          flushMultiplier: [0.3],
+        },
+      };
+      localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    { name: PRINTER, pla: PLA, matrix: STORED, select: selected },
+  );
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+}
+
+async function importCube(page: Page) {
+  await page.getByTestId("import-input").setInputFiles(fixture("cube10.stl"));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+async function choosePrinter(page: Page) {
+  const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printerPreset.click();
+  await page.getByRole("option", { name: "Bambu Lab X1 Carbon", exact: true }).click();
+  await expect(printerPreset).toHaveAttribute("title", PRINTER, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+}
+
+const remembered = (page: Page) =>
+  page.evaluate(
+    (name) => JSON.parse(localStorage.getItem("ares.config")!).printers[name] as Record<string, number[]>,
+    PRINTER,
+  );
+
+async function openDialog(page: Page) {
+  await page.getByRole("button", { name: "Flushing volumes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Flushing volumes for filament change", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+const cell = (dialog: Locator, from: number, to: number) =>
+  dialog.getByRole("spinbutton", { name: `Flushing volume from filament ${from} to filament ${to}`, exact: true });
+
+/** The shown off-diagonal cells of a `count`-slot table, by "from-to". */
+async function cells(dialog: Locator, count: number) {
+  const shown: Record<string, string> = {};
+  for (let from = 1; from <= count; from++)
+    for (let to = 1; to <= count; to++)
+      if (from !== to) shown[`${from}-${to}`] = await cell(dialog, from, to).inputValue();
+  return shown;
+}
+
+/** The cells Re-calculate would show; the dialog is closed with Cancel, which stores nothing. */
+async function recalculated(dialog: Locator, count: number) {
+  await dialog.getByRole("button", { name: "Re-calculate", exact: true }).click();
+  const shown = await cells(dialog, count);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  return shown;
+}
+
+/** Save Project's flush keys. */
+async function saved(page: Page, path: string) {
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  const save = page.getByRole("menuitem", { name: "Save Project", exact: true });
+  await expect(save).toBeEnabled({ timeout: 5_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  await download.saveAs(path);
+  const settings = JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]));
+  return { matrix: settings.flush_volumes_matrix.map(Number), multiplier: settings.flush_multiplier.map(Number) };
+}
+
+test("choosing a printer recalculates its remembered flushing volumes and keeps the multiplier", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  let dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  await expect(dialog.getByRole("spinbutton", { name: "Multiplier", exact: true })).toHaveValue("0.3");
+  expect(await recalculated(dialog, 3)).toEqual(shown);
+  const stored = await remembered(page);
+  expect(stored.flushVolumesMatrix).not.toEqual(STORED);
+  expect(stored.flushMultiplier).toEqual([0.3]);
+  expect(await saved(page, info.outputPath("printer.3mf"))).toEqual({
+    matrix: stored.flushVolumesMatrix,
+    multiplier: [0.3],
+  });
+  dialog = await openDialog(page);
+  expect(await cells(dialog, 3)).toEqual(shown);
+});
+
+test("choosing a filament recalculates its slot and keeps the dialog's other edits", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  let dialog = await openDialog(page);
+  for (const [from, to] of [
+    [1, 2],
+    [1, 3],
+    [3, 1],
+  ])
+    await cell(dialog, from, to).fill("100");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
+
+  const combo = page.getByRole("button", { name: "Filament 2 preset", exact: true });
+  await combo.click();
+  const other = page.getByRole("option").filter({ hasNotText: PLA }).filter({ hasText: "@BBL X1C" }).first();
+  const name = (await other.getAttribute("title"))!;
+  await other.click();
+  await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
+
+  dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  // Slot 1 <-> slot 3 keeps the edit; every transition of slot 2 is recalculated (Plater.cpp:7029-7128).
+  expect([shown["1-3"], shown["3-1"]]).toEqual(["100", "100"]);
+  const fresh = await recalculated(dialog, 3);
+  for (const key of ["1-2", "2-1", "2-3", "3-2"]) expect(shown[key], key).toBe(fresh[key]);
+  await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
+  const stored = await remembered(page);
+  expect((await saved(page, info.outputPath("filament.3mf"))).matrix).toEqual(stored.flushVolumesMatrix);
+});
+
+test("choosing a printer with no model loaded recalculates what it remembers", async ({ page }) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await choosePrinter(page);
+  await expect.poll(async () => (await remembered(page)).flushVolumesMatrix).not.toEqual(STORED);
+  const stored = await remembered(page);
+  expect(stored.flushMultiplier).toEqual([0.3]);
+  // Loading a model changes no preset, so the dialog shows the recalculated matrix as stored.
+  await importCube(page);
+  const dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  expect(await recalculated(dialog, 3)).toEqual(shown);
+  expect((await remembered(page)).flushVolumesMatrix).toEqual(stored.flushVolumesMatrix);
+});
+
+test("an added slot recalculates its own transitions and keeps the others", async ({ page }) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  let dialog = await openDialog(page);
+  await cell(dialog, 1, 2).fill("100");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await expect(page.getByTestId("filament-swatch-4")).toBeVisible();
+  dialog = await openDialog(page);
+  const shown = await cells(dialog, 4);
+  expect(shown["1-2"]).toBe("100");
+  const fresh = await recalculated(dialog, 4);
+  for (const key of ["1-4", "2-4", "3-4", "4-1", "4-2", "4-3"]) expect(shown[key], key).toBe(fresh[key]);
+});
+
+// Plater::load_files loads a file's project config only for a 3MF carrying one (Plater.cpp:9451, 9622); an STL adds
+// its model only (Model::read_from_file, 9835), so project_config keeps the colours and flushing volumes that
+// load_selections restored for the printer (PresetBundle.cpp:4082-4164).
+test("loading an STL keeps the selected printer's remembered filament colours and flushing volumes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page, true);
+  const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
+  await expect(printerPreset).toHaveAttribute("title", PRINTER, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await importCube(page);
+  const swatches = page.getByTestId(/^filament-swatch-\d+$/);
+  await expect(swatches).toHaveCount(3);
+  for (const [index, colour] of ["rgb(207, 48, 32)", "rgb(48, 124, 192)", "rgb(0, 193, 174)"].entries())
+    await expect(swatches.nth(index)).toHaveCSS("background-color", colour);
+  const dialog = await openDialog(page);
+  const expected: Record<string, string> = {};
+  for (let from = 1; from <= 3; from++)
+    for (let to = 1; to <= 3; to++)
+      if (from !== to) expected[`${from}-${to}`] = String(Math.round(STORED[(from - 1) * 3 + to - 1] * 0.3));
+  expect(await cells(dialog, 3)).toEqual(expected);
+  expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
+});

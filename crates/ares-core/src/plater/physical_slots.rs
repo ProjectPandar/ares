@@ -35,6 +35,11 @@ pub enum FilamentSlotEdit {
         matrices: Vec<Vec<f64>>,
         multipliers: Vec<f64>,
     },
+    /// `auto_calc_flushing_volumes` after a preset change (`Plater.cpp:6988-7026`): the slot's
+    /// transitions, or every slot's without one.
+    Recalculate {
+        slot: Option<i32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -118,7 +123,11 @@ impl PlaterSession {
         FilamentSlots {
             can_add: editable && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
-            edited: !self.slot_changes.is_empty(),
+            // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
+            edited: self
+                .slot_changes
+                .iter()
+                .any(|edit| !matches!(edit, super::SlotEdit::Recalculate(_))),
             slots,
             palette: SlotPalette {
                 filament_colour: settings.filament.gcode.filament_colour.0.clone(),
@@ -142,6 +151,7 @@ impl PlaterSession {
                 matrices,
                 multipliers,
             } => return self.store_flushing_volumes(matrices, multipliers),
+            FilamentSlotEdit::Recalculate { slot } => return self.recalculate_flush(slot),
             edit => edit,
         };
         let view = self.filament_slots();

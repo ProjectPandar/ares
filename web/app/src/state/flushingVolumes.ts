@@ -2,7 +2,9 @@
  * The Flushing volumes dialog's data and OK (WipeTowerDialog.cpp). See docs/architecture/web-flushing-volumes-dialog.md.
  */
 import type { FilamentSlotState, FlushingVolumes, FlushingVolumesRoute, PresetCatalog } from "@ares-slicer/wasm";
+import { extruderOverrides } from "./extruders";
 import { editFilamentSlots } from "./filamentAssignment";
+import { applyLayout } from "./plates";
 import { presetCatalog } from "./presetCatalog";
 import { projectFilamentState, saveSelection } from "./presetPersistence";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
@@ -77,4 +79,50 @@ export async function storeFlushingVolumes(matrices: number[][], multipliers: nu
  */
 export function extruderLabels(modelId: string | undefined): [string, string] {
   return modelId === "N6" ? ["Main extruder", "Auxiliary extruder"] : ["Left extruder", "Right extruder"];
+}
+
+/**
+ * The project the selection's next preset change starts from: what the last slot edit stored for it while a session
+ * reopened for each selection (an STL or STEP) drops its edits, as upstream keeps project_config.
+ */
+export function selectionProject(selection: PresetSelection) {
+  const { filamentProject } = selection;
+  const reopens = useApp.getState().scene?.format !== "3mf";
+  return filamentProject && reopens && remembered?.selection === selection
+    ? { ...filamentProject, ...remembered.project }
+    : filamentProject;
+}
+
+/**
+ * `auto_calc_flushing_volumes` with auto_calculate_flush = all (Plater.cpp:6988-7026): the 1-based `slot`'s
+ * transitions after a filament preset change (13136-13137), else every slot's after a printer change (13035-13036).
+ * It runs on the preset bundle's project config, which update_compatible has filled, whether or not a model is
+ * loaded. A 3MF session, which outlives the change, records the recalculation after its own slot edits, which it
+ * overwrites as on the one project config upstream keeps. export_selections then stores the result (7020).
+ */
+export async function recalculateFlushingVolumes(slot?: number, stillSelected = () => true) {
+  const selection = useApp.getState().presetSelection;
+  const project = selection?.filamentProject;
+  if (!selection || !project) return;
+  const overrides = await overrideTokens({
+    ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
+    ...project,
+    ...extruderOverrides(selection, selection.filaments.length),
+  });
+  const stored = await (
+    await presetCatalog()
+  ).recalculateFlushingVolumes(
+    { machine: selection.printer, process: selection.process ?? "", filaments: selection.filaments },
+    { seed: 0, placement: "none", overrides },
+    slot,
+  );
+  if (!stillSelected() || useApp.getState().presetSelection !== selection) return;
+  const recalculated = { ...selection, filamentProject: { ...project, ...stored } };
+  useApp.setState({ presetSelection: recalculated });
+  saveSelection(recalculated);
+  const { plater, currentPlate, scene } = useApp.getState();
+  if (plater && scene?.format === "3mf") {
+    const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  }
 }
