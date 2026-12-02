@@ -31,6 +31,9 @@ mod clipped_loop_motion;
 #[cfg(test)]
 #[path = "compatible_regions.rs"]
 mod compatible_regions;
+#[cfg(test)]
+#[path = "concentric_bottom_order.rs"]
+mod concentric_bottom_order;
 #[path = "concentric_ironing_order.rs"]
 mod concentric_ironing_order;
 #[cfg(test)]
