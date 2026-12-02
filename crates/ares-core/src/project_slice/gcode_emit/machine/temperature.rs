@@ -5,6 +5,41 @@ use crate::{
 
 use super::super::temperature::append as append_nozzle_temperature;
 
+// GCode.cpp:6906–6942: parallel heads always receive an explicit heater address.
+pub(super) fn append_imex_layer_two(
+    output: &mut Vec<u8>,
+    settings: &crate::ProjectSettings,
+    mode: &super::template::ImexMode,
+    printing_filament: Option<usize>,
+) {
+    let printer = &settings.printer.gcode;
+    let map = &printer.physical_extruder_map.0;
+    let printing_head = printing_filament.and_then(|slot| mode.physical_head(map, slot));
+    let loaded = settings.filament.gcode.filament_diameter.0.len();
+    for &head in mode.active_heads() {
+        let slot = if Some(head) == printing_head {
+            printing_filament
+        } else {
+            mode.filament_for_head(map, head)
+        };
+        if let Some(slot) = slot.filter(|&slot| slot < loaded) {
+            let temperature = filament_int(&settings.filament.print.nozzle_temperature, slot);
+            if temperature > 0 {
+                output.extend_from_slice(
+                    super::super::temperature::command(
+                        printer.gcode_flavor,
+                        temperature as u32,
+                        false,
+                        Some(head as usize),
+                        "set IMEX tool temperature",
+                    )
+                    .as_bytes(),
+                );
+            }
+        }
+    }
+}
+
 // GCode.cpp:3994-4003,5497-5513,5525-5530: preserve each reader's filament context.
 pub(super) fn first_layer_bed_temperature(
     traversal: &PreparedPostClassicTraversal,

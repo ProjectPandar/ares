@@ -3,7 +3,7 @@ use crate::{
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
-use super::{footprint, motion, template};
+use super::{footprint, motion, template, tool_ordering::LayerTools};
 
 mod envelope;
 mod exhaust_fan;
@@ -125,48 +125,27 @@ pub(super) fn append_limits(
     }
 }
 
-/// Transition from the first to the second layer
-/// (`GCode.cpp:4777-4830`): power-loss recovery (Marlin only), then the
-/// other-layers bed temperature. The acceleration/jerk reset is handled by
-/// `begin_layer`, which re-arms the default values for layer two.
+/// Nozzle and bed temperature transition from `GCode.cpp:6906–6971`.
 pub(super) fn append_second_layer_transition(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     state: &motion::EmitState,
     bed_cache: &mut i32,
+    layer_tools: &LayerTools,
 ) {
     let settings = &traversal.resolved.views.full;
-    use crate::ProjectBedType;
-    // `GCode.cpp:6943-6955`: non-waiting nozzle temperatures at layer two.
-    // SEMM and ooze prevention update only the current extruder.
-    let runtime = &traversal.resolved.views.runtime_gcode;
-    let single_extruder_multi_material = runtime.single_extruder_multi_material.0;
-    // The writer omits the tool for single-extruder and SEMM prints
-    // (`GCodeWriter.cpp:359-372`).
-    let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
-    let ooze_prevention = settings.process.print.ooze_prevention.0;
-    for &tool in state.extruders.ids() {
-        if (single_extruder_multi_material || ooze_prevention)
-            && tool != state.extruders.active_id()
-        {
-            continue;
-        }
-        let temperature =
-            temperature::filament_int(&settings.filament.print.nozzle_temperature, tool);
-        let initial = temperature::filament_int(
-            &settings.filament.print.nozzle_temperature_initial_layer,
-            tool,
+    let mode = state.template_context.imex_mode();
+    if mode.is_parallel() {
+        temperature::append_imex_layer_two(
+            output,
+            settings,
+            mode,
+            layer_tools.extruders.first().copied(),
         );
-        if temperature > 0 && temperature != initial {
-            super::temperature::append(
-                output,
-                settings.printer.gcode.gcode_flavor,
-                temperature as u32,
-                false,
-                multiple_extruders.then_some(tool),
-            );
-        }
+    } else {
+        append_ordinary_layer_two(output, traversal, state);
     }
+    use crate::ProjectBedType;
     let filament = &settings.filament.print;
     let temps: &[crate::OrcaInts] = match settings.project.print.curr_bed_type {
         ProjectBedType::DefaultPlate => &[],
@@ -201,6 +180,44 @@ pub(super) fn append_second_layer_transition(
     if bed_temp != *bed_cache {
         output.extend_from_slice(format!("M140 S{bed_temp} ; set bed temperature\n").as_bytes());
         *bed_cache = bed_temp;
+    }
+}
+
+fn append_ordinary_layer_two(
+    output: &mut Vec<u8>,
+    traversal: &PreparedPostClassicTraversal,
+    state: &motion::EmitState,
+) {
+    let settings = &traversal.resolved.views.full;
+    let single_extruder_multi_material = traversal
+        .resolved
+        .views
+        .runtime_gcode
+        .single_extruder_multi_material
+        .0;
+    let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
+    let ooze_prevention = settings.process.print.ooze_prevention.0;
+    for &tool in state.extruders.ids() {
+        if (single_extruder_multi_material || ooze_prevention)
+            && tool != state.extruders.active_id()
+        {
+            continue;
+        }
+        let temperature =
+            temperature::filament_int(&settings.filament.print.nozzle_temperature, tool);
+        let initial = temperature::filament_int(
+            &settings.filament.print.nozzle_temperature_initial_layer,
+            tool,
+        );
+        if temperature > 0 && temperature != initial {
+            super::temperature::append(
+                output,
+                settings.printer.gcode.gcode_flavor,
+                temperature as u32,
+                false,
+                multiple_extruders.then_some(tool),
+            );
+        }
     }
 }
 

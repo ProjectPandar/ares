@@ -5,7 +5,8 @@ pub(super) mod belt;
 
 use super::super::{
     GenerationMetadata, PreparedPostClassicTraversal, SliceError, footprint,
-    format_processor_float, layer_gcode, machine, motion, spiral_vase, timelapse,
+    format_processor_float, layer_gcode, machine::append_second_layer_transition, motion,
+    spiral_vase, timelapse, tool_ordering::LayerTools,
 };
 
 pub(super) struct Boundary<'a> {
@@ -83,7 +84,7 @@ pub(super) struct LayerBoundary<'a> {
     /// mutable so the second-layer M140 refreshes it for the next
     /// sequential-object transition.
     pub(super) bed_cache: &'a mut i32,
-    pub(super) layer_tools: &'a super::super::tool_ordering::LayerTools,
+    pub(super) layer_tools: &'a LayerTools,
 }
 
 /// Emits the `change_layer` block for `layer_index` (`GCode.cpp:5685-5718`
@@ -374,14 +375,12 @@ pub(super) fn append<'a>(
         );
         output.extend_from_slice(command.as_bytes());
     }
-    // Second-layer transition: bed temperature for the remaining
-    // layers (`GCode.cpp:4777-4830`), once per object under sequential
-    // printing (`GCode.cpp:3367`).
+    // GCode.cpp:6888–6971 runs the temperature transition once per print phase.
     if second_layer_reset {
         *second_layer_done = true;
-        machine::append_second_layer_transition(output, traversal, state, bed_cache);
+        append_second_layer_transition(output, traversal, state, bed_cache, layer_tools);
     }
-    // `GCode.cpp:4825-4828`, after the second-layer block.
+    // GCode.cpp:6974, after the second-layer block.
     if let Some(item) = &layer_tools.custom_gcode {
         super::custom_gcode::append(output, state, item, &timelapse_context)?;
     }
