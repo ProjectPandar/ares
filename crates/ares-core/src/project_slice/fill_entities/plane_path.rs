@@ -1,6 +1,6 @@
 use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
-    ExtrusionRole, ProcessInfillPattern, SliceError,
+    ExtrusionRole, ProcessCenterOfSurfacePattern, ProcessInfillPattern, SliceError,
     fill::plane_path::{PlanePathFillParams, PlanePathPattern, fill_surface},
     geometry::{BoundingBox, CoordinateScale, ExPolygon, Polyline},
     project_slice::{
@@ -24,6 +24,7 @@ pub(super) fn expolygon_polylines(
 ) -> Result<Vec<Polyline>, SliceError> {
     let fill_params = PlanePathFillParams {
         sparse: params.extrusion_role == crate::ExtrusionRole::InternalInfill,
+        centering: ProcessCenterOfSurfacePattern::EachSurface,
         spacing: params.spacing,
         overlap: params.overlap,
         density: (0.01_f64 * f64::from(params.density)) as f32,
@@ -57,8 +58,17 @@ pub(super) fn append(
     };
     let params = fill.params;
     let density = (0.01 * f64::from(params.density)) as f32;
+    let centering = if matches!(
+        params.extrusion_role,
+        ExtrusionRole::TopSolidInfill | ExtrusionRole::BottomSurface
+    ) {
+        params.center_of_surface_pattern
+    } else {
+        ProcessCenterOfSurfacePattern::EachSurface
+    };
     let fill_params = PlanePathFillParams {
         sparse: params.extrusion_role == crate::ExtrusionRole::InternalInfill,
+        centering,
         spacing: params.spacing,
         overlap: params.overlap,
         density,
@@ -74,10 +84,15 @@ pub(super) fn append(
     };
     let no_overlap_expolygons = fill.no_overlap_expolygons;
     let fill_kind = fill.representative.kind;
+    let per_model = centering == ProcessCenterOfSurfacePattern::EachModel
+        && matches!(
+            pattern,
+            PlanePathPattern::ArchimedeanChords | PlanePathPattern::OctagramSpiral
+        );
 
     for expolygon in fill.expolygons {
         let mut fill_params = fill_params;
-        if params.separated_infills {
+        if params.separated_infills || per_model {
             fill_params.object_bounding_box =
                 body_bounds.for_surface(&expolygon, object_bounding_box)?;
         }

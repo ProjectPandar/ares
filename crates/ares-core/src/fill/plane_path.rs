@@ -15,9 +15,12 @@ use super::{
     corner_smoothing::CornerSmoothing,
     multiline_offset,
 };
-use crate::geometry::{
-    BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
-    intersection_open_polylines, offset_expolygon,
+use crate::{
+    ProcessCenterOfSurfacePattern,
+    geometry::{
+        BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
+        intersection_open_polylines, offset_expolygon,
+    },
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -31,6 +34,7 @@ pub(crate) enum PlanePathPattern {
 pub(crate) struct PlanePathFillParams {
     /// Beta FillPlanePath.cpp:96: extrusion_role == erInternalInfill.
     pub(crate) sparse: bool,
+    pub(crate) centering: ProcessCenterOfSurfacePattern,
     pub(crate) spacing: f64,
     pub(crate) overlap: f64,
     pub(crate) density: f32,
@@ -79,12 +83,19 @@ fn fill_component(
         scale,
     )?)?;
 
-    // Low-density top/bottom fills stay local; only sparse infill aligns across layers.
     let align = params.sparse;
     let mut generation_bounds = if align {
         Bounds::from_bounding_box(params.object_bounding_box).rotated(-direction)?
     } else {
-        snug_bounds
+        match params.centering {
+            ProcessCenterOfSurfacePattern::EachSurface => snug_bounds,
+            ProcessCenterOfSurfacePattern::EachModel => {
+                Bounds::from_bounding_box(params.object_bounding_box).rotated(-direction)?
+            }
+            ProcessCenterOfSurfacePattern::EachAssembly => Bounds::from_bounding_box(
+                super::extended_object_bounding_box(params.object_bounding_box),
+            ),
+        }
     };
     let shift = if pattern.centered() {
         generation_bounds.center()
