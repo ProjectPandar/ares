@@ -113,7 +113,10 @@ pub(super) fn admit(
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
-        if placements > 1 && options.enable_support.0 {
+        if placements > 1
+            && options.enable_support.0
+            && (slots != 1 || options.support_type != ProcessSupportType::NormalAuto)
+        {
             return Err(unsupported("multi_placement_support"));
         }
         if options.raft_layers.0 != 0
