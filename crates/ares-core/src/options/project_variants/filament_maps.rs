@@ -27,7 +27,7 @@ pub(crate) fn update_static_filament_maps(
         .and_then(|v| v.token())
         .is_some_and(|wire| wire.split(';').any(|v| matches!(v, "1" | "true")));
     let physical_count = current.project.print.nozzle_diameter.0.len();
-    if multiple_nozzles || mixed {
+    if multiple_nozzles || (mixed && physical_count > 1) {
         return Ok(None);
     }
     let volumes = (0..physical_count)

@@ -1,0 +1,74 @@
+use std::fs;
+
+use crate::{
+    OrcaRunner, golden,
+    runner::{application, native_api_cli::NativeCase},
+};
+
+#[test]
+fn fixed_mix_alternates_physical_filaments_on_whole_layers() {
+    compare(
+        "alternating",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/alternating.3mf"),
+        |gcode| {
+            let layers: Vec<_> = gcode.split("; CHANGE_LAYER\n").skip(1).collect();
+            assert!(layers.len() > 2);
+            for layer in &layers {
+                let height: f64 = layer
+                    .lines()
+                    .nth(1)
+                    .unwrap()
+                    .strip_prefix("; LAYER_HEIGHT: ")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert!((height - 0.2).abs() < 0.000002, "height {height}");
+            }
+            for (index, layer) in layers.iter().enumerate().skip(1) {
+                let expected = if index % 2 == 0 { "T0" } else { "T1" };
+                assert_eq!(body_tools(layer).collect::<Vec<_>>(), [expected]);
+            }
+        },
+    );
+}
+
+#[test]
+fn physical_filament_prints_with_unused_configured_slots() {
+    compare(
+        "physical-control",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/physical-control.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; filament: 1"));
+            let (_, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
+            assert!(body_tools(body).all(|tool| tool == "T0"));
+        },
+    );
+}
+
+fn body_tools(gcode: &str) -> impl Iterator<Item = &str> {
+    gcode
+        .lines()
+        .filter(|line| matches!(*line, "T0" | "T1" | "T2"))
+}
+
+fn compare(label: &str, project: &[u8], assert_activity: impl Fn(&str)) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let reference = NativeCase::slice(&runner, project, &format!("mixed-filament-{label}-"));
+    assert_activity(&reference.native);
+    let destination = reference.root.join("ares.cli.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&destination)
+        .arg(reference.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(reference.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
+    fs::write(reference.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(cli.status.success(), "CLI at {:?}", reference.root);
+    let actual = fs::read(destination).unwrap();
+    golden::compare_ordered_bytes_generator_only(reference.native.as_bytes(), &actual)
+        .unwrap_or_else(|error| panic!("{label}: {error}; {:?}", reference.root));
+    assert_activity(std::str::from_utf8(&actual).unwrap());
+}

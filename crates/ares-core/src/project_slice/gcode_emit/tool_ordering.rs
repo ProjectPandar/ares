@@ -6,6 +6,7 @@ mod custom_gcodes;
 mod first_layer;
 mod initialize;
 use initialize::{initialize_layers, initialize_layers_scoped, layer_index};
+mod mixed;
 mod partitions;
 mod recommend;
 pub(super) use recommend::build_recommended;
@@ -33,6 +34,7 @@ pub(super) struct LayerTools {
     pub(super) extruders: Vec<usize>,
     /// `LayerTools::extruder_override` (`ToolOrdering.cpp:837`), zero-based for export.
     pub(super) extruder_override: Option<usize>,
+    pub(super) mixed_resolution: Vec<(usize, usize)>,
     has_object: bool,
     has_support: bool,
     pub(super) wipe_tower_partitions: usize,
@@ -249,6 +251,17 @@ fn collect_layers(
             brim,
         ),
     };
+    let mut mixed = mixed::MixedFilaments::from_config(
+        &traversal.project.documents().project_settings_raw,
+        traversal
+            .resolved
+            .views
+            .full
+            .process
+            .print
+            .enable_mixed_color_sublayer
+            .0,
+    );
     let candidates = collect::print_extruders(traversal);
     let per_layer_extruder_switches = if scoped_object.is_some() {
         Vec::new()
@@ -294,6 +307,7 @@ fn collect_layers(
             }
             let target = layer_index(&layers, physical.print_z);
             layers[target].extruder_override = extruder_override.map(|id| id - 1);
+            let before = layers[target].extruders.len();
             collect::object(
                 &mut layers[target],
                 layer,
@@ -301,6 +315,7 @@ fn collect_layers(
                 object,
                 extruder_override,
             );
+            mixed.record_object(object, &layers[target].extruders[before..]);
         }
         for layer in &support[object] {
             let target = layer_index(&layers, layer.print_z);
@@ -336,6 +351,7 @@ fn collect_layers(
         }
     }
     first_layer::resolve_tools(&mut layers, traversal, scope)?;
+    mixed.resolve(&mut layers, traversal);
     Ok((layers, object_bottom_z, max_object_layer_height))
 }
 
