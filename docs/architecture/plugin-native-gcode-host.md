@@ -6,7 +6,7 @@
 
 The native caller supplies a binary core module and a declaration containing the capability reference, version, and typed option declarations. `load_gcode_plugin` loads the module and returns a `PluginCapability` declaring only `GCodePostProcess`. The caller attaches it through `PluginSliceSession` and `SlicerContext::with_plugin_session`. Core owns selection, option resolution, replacement UTF-8 validation, reanalysis and publication; those policies are unchanged. No plugin attached means byte-identical export, even if the input names a capability. Plugin output makes no OrcaSlicer parity claim.
 
-Loading validates and compiles, but does not instantiate or execute the module. Each invocation gets a fresh instance and store. Only the already-exposed finalized G-code and resolved declared option values cross the boundary. The host has no WASI, virtual files, or I/O callbacks. CLI attachment is deferred until a file convention binds module bytes to the capability declaration. Also deferred: embedded modules, browser runtime, JavaScript meta plugin, Python, hot reload and identity-based invalidation, other hooks, and a guest SDK.
+Loading validates and compiles, but does not instantiate or execute the module. Each invocation gets a fresh instance and store. Only the already-exposed finalized G-code and resolved declared option values cross the boundary. The host has no WASI, virtual files, or I/O callbacks. The [CLI attachment](plugin-cli-attachment.md) binds explicitly supplied module and declaration files. Also deferred: embedded modules, browser runtime, JavaScript meta plugin, Python, hot reload and identity-based invalidation, other hooks, and a guest SDK.
 
 ## Guest ABI v1
 
@@ -27,7 +27,7 @@ Validate the original module with the integer subset of Wasm 1.0 plus bulk memor
 
 The initial limits are 1 MiB original module, 64 MiB linear memory (the smaller of the guest maximum and 1,024 pages), 512 KiB native Wasm stack, 100 million fuel units per invocation, 24 MiB each for input/replacement G-code and 64 KiB for option bytes. Stack and host allocations have separate limits; portable fuel bounds guest instructions, not elapsed or compile time. Wasmtime's own fuel is not used.
 
-The host uses Wasmtime 51.0.0 with defaults off and `anyhow`, `runtime`, `cranelift`, plus wasmparser and wasm-encoder 0.263.0. It uses workspace serde and serde_json for options. Only native builds select the host implementation and its dependencies; the workspace crate has no runtime on `wasm32`. Neither CLI nor the browser adapter links the engine. Cranelift increases cold build and link costs for native host consumers.
+The host uses Wasmtime 51.0.0 with defaults off and `anyhow`, `runtime`, `cranelift`, plus wasmparser and wasm-encoder 0.263.0. It uses workspace serde and serde_json for options. Only native builds select the host implementation and its dependencies; the workspace crate has no runtime on `wasm32`. The CLI links the engine. Cranelift increases cold build and link costs for native host consumers.
 
 ## Verification
 

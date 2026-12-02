@@ -1,8 +1,11 @@
 //! The native WASM adapter for the final G-code hook.
 #![cfg(not(target_arch = "wasm32"))]
 
+mod declaration;
 mod metering;
 mod options;
+
+pub use declaration::MAX_DECLARATION_BYTES;
 
 use std::fmt;
 
@@ -14,6 +17,9 @@ use wasmtime::{Config, Engine, ExternType, Global, Instance, Module, Store, Val,
 
 use metering::{EXHAUSTED, FUEL_EXPORT};
 use options::OptionKeys;
+
+/// Maximum size of an uninstrumented binary guest module.
+pub const MAX_MODULE_BYTES: usize = 1 << 20;
 
 const ALLOC: &str = "ares_alloc_v1";
 const POST_PROCESS: &str = "ares_gcode_post_process_v1";
