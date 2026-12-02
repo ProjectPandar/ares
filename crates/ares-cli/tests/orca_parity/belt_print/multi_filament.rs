@@ -201,6 +201,10 @@ pub(super) fn project(
         }
         _ => bytes,
     });
+    with_tool_changes(input, switches)
+}
+
+fn with_tool_changes(input: Vec<u8>, switches: &[(u32, u32)]) -> Vec<u8> {
     if switches.is_empty() {
         return input;
     }

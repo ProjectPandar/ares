@@ -9,6 +9,7 @@ use crate::project_slice::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::project_slice) struct RegionToolUsage {
     pub(in crate::project_slice) perimeters: bool,
+    pub(in crate::project_slice) inner_wall: bool,
     pub(in crate::project_slice) outer_wall_fill: bool,
     pub(in crate::project_slice) internal_solid: bool,
     pub(in crate::project_slice) top: bool,
@@ -55,6 +56,13 @@ pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
         .iter()
         .map(|range| RegionToolUsage {
             perimeters: !range.is_empty(),
+            inner_wall: layer.perimeters[range.clone()]
+                .iter()
+                .flat_map(|collection| &collection.entities)
+                .any(|entity| match entity.inset_idx() {
+                    ..0 => wall_role(entity) == ExtrusionRole::Perimeter,
+                    inset => inset > 0,
+                }),
             ..RegionToolUsage::default()
         })
         .collect::<Vec<_>>();
