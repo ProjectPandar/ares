@@ -77,7 +77,7 @@ async fn slice(input: &[u8], context: SlicerContext<'_>) -> ProcessedGCode {
     .unwrap()
 }
 
-fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32)> {
+fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32, f32, f64)> {
     output
         .result
         .moves
@@ -88,7 +88,36 @@ fn perimeter_moves(output: &ProcessedGCode, layer: usize) -> Vec<(f32, f32, f32)
                 && vertex.extrusion_role == ExtrusionRole::ExternalPerimeter
                 && vertex.layer_id == layer as u32
         })
-        .map(|vertex| (vertex.position[2], vertex.height, vertex.mm3_per_mm))
+        .map(|vertex| {
+            (
+                vertex.position[0],
+                vertex.position[1],
+                vertex.position[2],
+                vertex.height,
+                vertex.mm3_per_mm,
+            )
+        })
+        .collect()
+}
+
+fn non_target_moves(output: &ProcessedGCode, layer: usize) -> Vec<([f32; 3], f32, f64, u32, bool)> {
+    output
+        .result
+        .moves
+        .iter()
+        .filter(|vertex| {
+            vertex.layer_id != layer as u32
+                || vertex.extrusion_role != ExtrusionRole::ExternalPerimeter
+        })
+        .map(|vertex| {
+            (
+                vertex.position,
+                vertex.height,
+                vertex.mm3_per_mm,
+                vertex.layer_id,
+                vertex.internal_only,
+            )
+        })
         .collect()
 }
 
@@ -122,22 +151,31 @@ async fn rust_plugin_edits_perimeter_z_height_flow_order_and_one_copy() {
     let target = target.borrow().expect("perimeter callback ran");
     let baseline_moves = perimeter_moves(&baseline, target.layer);
     let edited_moves = perimeter_moves(&edited, target.layer);
-    assert!(baseline_moves.len() >= 2);
-    assert_eq!(edited_moves.len(), baseline_moves.len() + 1);
-    assert_eq!(edited_moves[0].0, target.new_z as f32);
-    assert!(
-        edited_moves
-            .iter()
-            .any(|(_, height, _)| { (*height - target.new_height).abs() < 0.001 })
+    assert!(!baseline_moves.is_empty());
+    let baseline_xy: Vec<_> = baseline_moves
+        .iter()
+        .map(|(x, y, _, _, _)| (*x, *y))
+        .collect();
+    let edited_xy: Vec<_> = edited_moves
+        .iter()
+        .map(|(x, y, _, _, _)| (*x, *y))
+        .collect();
+    assert_eq!(
+        edited_xy,
+        [baseline_xy.as_slice(), baseline_xy.as_slice()].concat()
     );
-    assert!(
-        edited_moves
-            .iter()
-            .any(|(_, _, flow)| { (*flow - target.new_flow as f32).abs() < 0.001 })
+    assert_eq!(
+        non_target_moves(&edited, target.layer),
+        non_target_moves(&baseline, target.layer)
     );
+    assert!(edited_moves.iter().any(|(_, _, z, height, flow)| {
+        (*z - target.new_z as f32).abs() < 0.001
+            && (*height - target.new_height).abs() < 0.001
+            && (*flow - target.new_flow as f32).abs() < 0.001
+    }));
     assert!(target.old_z < target.new_z);
     assert!(target.old_flow < target.new_flow);
-    assert!(edited_moves.iter().all(|(z, _, _)| {
+    assert!(edited_moves.iter().all(|(_, _, z, _, _)| {
         (*z - target.new_z as f32).abs() < 0.001 || (*z - target.old_z as f32).abs() < 0.001
     }));
 }
