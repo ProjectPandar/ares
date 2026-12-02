@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 
 const dome = fileURLToPath(new URL("../../tests/parity/object-layer-profiles/dome.3mf", import.meta.url));
@@ -174,7 +174,7 @@ test("adjust and retain brush width without editing the layer profile", async ({
   await object.getByText("fixed.stl", { exact: true }).click();
   const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
   const brush = page.getByRole("group", { name: "Layer height brush" });
-  const width = page.getByRole("status").filter({ hasText: / mm$/ });
+  const width = page.getByRole("status", { name: "Brush width" });
   await toggle.click();
   await expect(brush).toHaveAttribute("aria-busy", "false");
   await expect(width).toHaveText("2.0 mm");
@@ -207,6 +207,47 @@ test("adjust and retain brush width without editing the layer profile", async ({
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toContainText("Slice complete");
   await expect(object).toHaveAttribute("aria-selected", "true");
+});
+
+test("read the layer thickness under the brush before and during a draft", async ({ page }, info) => {
+  const original =
+    "object_id=1|0.000000;0.300000;0.300000;0.300000;0.300000;0.200000;2.000000;0.200000;4.000000;0.320000;6.000000;0.320000";
+  const members = unzipSync(readFileSync(dome));
+  members[profileMember] = strToU8(`${original}\n`);
+  const fixture = info.outputPath("thickness-ramp.3mf");
+  writeFileSync(fixture, zipSync(members));
+
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  await page.getByRole("button", { name: "Variable layer height", exact: true }).click();
+  const brush = page.getByRole("group", { name: "Layer height brush" });
+  const thickness = page.getByRole("status", { name: "Layer thickness at cursor" });
+  await expect(brush).toHaveAttribute("aria-busy", "false");
+  const rect = (await brush.boundingBox())!;
+  const x = rect.x + 10;
+  const yAt = (z: number) => rect.y + rect.height - 1 - (rect.height * z) / 6;
+  await page.mouse.move(x, yAt(0.15));
+  await expect(thickness).toHaveText("0.300 mm");
+  await brush.dispatchEvent("pointermove", { clientX: x, clientY: yAt(0.3) });
+  await expect(thickness).toHaveText("0.200 mm");
+
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await page.mouse.move(x, yAt(3));
+  await expect(thickness).toHaveText("0.260 mm");
+  await page.mouse.down();
+  await expect(thickness).toHaveText("0.255 mm");
+  await brush.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse" });
+  await page.mouse.up();
+  await page.clock.resume();
+  await expect(thickness).toHaveText("0.260 mm");
+  await page.mouse.move(1, 1);
+  await expect(thickness).toBeHidden();
+  expect((await save(page, info, "hover-draft-cancelled"))?.trimEnd()).toBe(original);
 });
 
 test("paint a layer height stroke, save and slice it, then undo it as one edit", async ({ page }, info) => {

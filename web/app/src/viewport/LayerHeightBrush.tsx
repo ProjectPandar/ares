@@ -1,4 +1,4 @@
-import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type LayerHeightBrushStamp, type LayerHeightReset, openLayerHeightBrush } from "../state/layerHeight";
 import { useApp } from "../state/store";
 import "../styles/layerHeight.css";
@@ -12,9 +12,21 @@ type Stroke = {
   failed: boolean;
 };
 
-function brushZ(event: PointerEvent<HTMLDivElement>, top: number) {
-  const bounds = event.currentTarget.getBoundingClientRect();
-  return Math.fround(Math.fround(Math.fround(top) * Math.fround(bounds.bottom - event.clientY - 1)) / bounds.height);
+function brushZ(clientY: number, bounds: DOMRect, top: number) {
+  return Math.fround(Math.fround(Math.fround(top) * Math.fround(bounds.bottom - clientY - 1)) / bounds.height);
+}
+
+function thicknessAt(profile: Draft["profile"], z: number) {
+  for (let end = profile.length - 2; end >= 2; end -= 2) {
+    const from = Math.fround(profile[end - 2]);
+    const to = Math.fround(profile[end]);
+    if (from <= z && z <= to) {
+      if (from === to) return Math.fround(profile[end + 1]);
+      const fraction = Math.fround(Math.fround(z - from) / Math.fround(to - from));
+      return Math.fround(Math.fround(1 - fraction) * profile[end - 1] + fraction * profile[end + 1]);
+    }
+  }
+  return 0;
 }
 
 function brushAction(shift: boolean, right: boolean): Stroke["action"] {
@@ -218,6 +230,7 @@ export function LayerHeightBrush({
   }
   const bandStart = plot && hoverZ !== undefined ? Math.max(0, 100 * (1 - (hoverZ + band / 2) / plot.top)) : 0;
   const bandEnd = plot && hoverZ !== undefined ? Math.min(100, 100 * (1 - (hoverZ - band / 2) / plot.top)) : 0;
+  const thickness = plot && profile && hoverZ !== undefined ? thicknessAt(profile, hoverZ) : 0;
 
   return (
     <div className="layer-height-brush-layout">
@@ -234,7 +247,7 @@ export function LayerHeightBrush({
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           setError(undefined);
-          const z = brushZ(event, plot.top);
+          const z = brushZ(event.clientY, event.currentTarget.getBoundingClientRect(), plot.top);
           const stroke = {
             pointer: event.pointerId,
             z,
@@ -247,8 +260,12 @@ export function LayerHeightBrush({
         }}
         onPointerMove={(event) => {
           if (!plot) return;
-          const z = brushZ(event, plot.top);
-          setHoverZ(z);
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const { clientX, clientY } = event;
+          const z = brushZ(clientY, bounds, plot.top);
+          const inside =
+            bounds.left <= clientX && clientX <= bounds.right && bounds.top <= clientY && clientY <= bounds.bottom;
+          setHoverZ(inside ? z : undefined);
           const stroke = active.current;
           if (stroke?.pointer !== event.pointerId) return;
           stroke.z = z;
@@ -280,8 +297,16 @@ export function LayerHeightBrush({
       </div>
       <div id="layer-height-brush-help" className="layer-height-brush-help">
         <strong>Brush width</strong>
-        <output>{band.toFixed(1)} mm</output>
+        <output aria-label="Brush width">{band.toFixed(1)} mm</output>
         <span>Scroll to adjust width.</span>
+        {thickness > 0 && (
+          <>
+            <strong>Layer thickness</strong>
+            <output aria-label="Layer thickness at cursor" aria-live="off">
+              {thickness.toFixed(3)} mm
+            </output>
+          </>
+        )}
         <dl>
           <dt>Left drag</dt>
           <dd>Add detail</dd>
