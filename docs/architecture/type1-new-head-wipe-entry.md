@@ -4,7 +4,9 @@ In OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
 `src/libslic3r/GCode/WipeTower.cpp:3509–3527,3544–3548` sets
 `m_current_tool` to the incoming filament before writing the material
 label. `WipeTower::tool_change_new` goes from loading to `toolchange_wipe_new`
-(`3561–3596`): the intervening new-head reverse travel is compiled out.
+(`3561–3596`): `#if 0` at `3563–3595` disables new-head reverse travel even
+with the witness's incoming TPU same-head travel time of 20 s and change
+length of 4 mm.
 
 The destination is `Generator::tool_change` in
 `crates/ares-core/src/project_slice/gcode_emit/wipe_tower/type1/tool_change.rs`.
