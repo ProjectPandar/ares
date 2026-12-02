@@ -5,6 +5,7 @@ mod compacted_tower;
 mod estimated_tower;
 mod extrusion_width;
 mod identity;
+mod imex;
 mod layered_wrapping;
 mod mixed_temperature;
 mod sequential_clearance;
@@ -33,7 +34,7 @@ pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(
     let usage = extrusion_width::flat(settings).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
-        .map_err(|(kind, message)| validation_error(settings, kind, message))
+        .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
 }
 
 fn validate_layer_templates(
@@ -133,6 +134,14 @@ pub(crate) fn validate_applied_project(
     sequential_clearance::validate(project, resolved, plate_number, bbl)?;
     crate::project_slice::validate_print_height(project, resolved, plate_number)?;
     extrusion_width::applied(resolved).map_err(into_validate)?;
+    if let Some(message) = imex::block_reason(resolved, &project.documents().project_settings_raw) {
+        return Err(validation_error(
+            settings,
+            PrintValidationKind::Generic,
+            message,
+            plate_number,
+        ));
+    }
     validate_layer_templates(settings, bbl).map_err(into_validate)?;
     bed_filament::validate(
         settings,
@@ -140,14 +149,14 @@ pub(crate) fn validate_applied_project(
         &resolved.usage.supported_used_filaments,
         plate_number,
     )
-    .map_err(|(kind, message)| validation_error(settings, kind, message))?;
+    .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
     estimated_tower::validate(project, resolved, plate_number)
 }
 
 fn into_validate_message(error: SliceError, settings: &ProjectSettings) -> SliceError {
     match error {
         SliceError::InvalidInput(message) => {
-            validation_error(settings, PrintValidationKind::Generic, message)
+            validation_error(settings, PrintValidationKind::Generic, message, 1)
         }
         other => other,
     }
@@ -157,11 +166,12 @@ fn validation_error(
     settings: &ProjectSettings,
     kind: PrintValidationKind,
     message: String,
+    plate_index: u32,
 ) -> SliceError {
     SliceError::Validate {
         kind,
         message,
-        plate_index: 1,
+        plate_index,
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),

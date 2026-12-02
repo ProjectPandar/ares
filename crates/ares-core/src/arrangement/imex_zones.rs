@@ -9,11 +9,13 @@ use super::imex::BoundingBoxf;
 use crate::DynamicPrintConfig;
 use crate::geometry::{Point, Polygon};
 use grid::{Cell, Grid, Zones, secondary_cells, zone_roles};
-use helpers::{ImexRole, find_imex_mode_active_tools};
+use helpers::find_imex_mode_active_tools;
 
 mod grid;
 mod helpers;
-pub(crate) use helpers::imex_hull_violates_zones;
+pub(crate) use helpers::{
+    ImexRole, imex_hull_violates_zones, imex_primary_tool_for_mode, parse_imex_active_tools,
+};
 
 /// `kImexPrimaryMode` (`IMEXHelpers.hpp:27`): the mode with no parallel tools.
 pub const IMEX_PRIMARY_MODE: &str = "primary";

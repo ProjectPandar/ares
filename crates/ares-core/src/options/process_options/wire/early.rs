@@ -168,6 +168,7 @@ where
         &region.hole_to_polyhole_threshold,
     )?;
     map.serialize_entry("hole_to_polyhole_twisted", &region.hole_to_polyhole_twisted)?;
+    map.serialize_entry("imex_head_filament_map", &object.imex_head_filament_map)?;
     map.serialize_entry("imex_parallel_mode", &object.imex_parallel_mode)?;
     map.serialize_entry(
         "independent_support_layer_height",
