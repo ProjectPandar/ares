@@ -5,6 +5,10 @@ use std::{
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
+#[cfg(target_os = "linux")]
+#[path = "multi_filament/loaded_config_mixed_components.rs"]
+mod loaded_config_mixed_components;
+
 pub(super) const SWITCHES: &[(u32, u32)] = &[(80, 2), (82, 1)];
 
 #[test]
