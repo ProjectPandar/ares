@@ -51,14 +51,7 @@ fn parse_fixed_entry(
         .split_once('x')
         .filter(|(width, _)| !width.is_empty())
         .ok_or(ThumbnailParseError::InvalidValue)?;
-    let (height, extension) = rest
-        .split_once('/')
-        .map_or((rest, None), |(height, extension)| {
-            (
-                height,
-                Some(extension.split('/').next().unwrap_or_default()),
-            )
-        });
+    let (height, extension) = rest.split_once('/').unwrap_or((rest, ""));
     if height.is_empty() {
         return Err(ThumbnailParseError::InvalidValue);
     }
@@ -69,10 +62,7 @@ fn parse_fixed_entry(
         return Err(ThumbnailParseError::OutOfRange);
     }
 
-    let format = match extension {
-        None | Some("") => default_format,
-        Some(extension) => parse_format(extension)?,
-    };
+    let format = GCodeThumbnailFormat::parse_extension(extension, default_format)?;
     Ok(GCodeThumbnailDefinition {
         format,
         width,
@@ -141,17 +131,6 @@ fn numeric_prefix(value: &str) -> Option<&str> {
 
 fn dimension_in_range(value: f64) -> bool {
     value.is_finite() && value > 0.0 && value < 1000.0
-}
-
-fn parse_format(extension: &str) -> Result<GCodeThumbnailFormat, ThumbnailParseError> {
-    match extension.to_ascii_uppercase().as_str() {
-        "PNG" => Ok(GCodeThumbnailFormat::Png),
-        "JPG" => Ok(GCodeThumbnailFormat::Jpg),
-        "QOI" => Ok(GCodeThumbnailFormat::Qoi),
-        "BTT_TFT" => Ok(GCodeThumbnailFormat::BttTft),
-        "COLPIC" => Ok(GCodeThumbnailFormat::ColPic),
-        _ => Err(ThumbnailParseError::InvalidExtension),
-    }
 }
 
 fn format_dimension(value: f64) -> String {

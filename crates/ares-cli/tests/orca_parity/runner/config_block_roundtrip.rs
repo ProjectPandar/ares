@@ -41,6 +41,8 @@ mod project_printer_miss;
 mod project_process_miss;
 #[path = "config_block_roundtrip/project_refresh_errors.rs"]
 mod project_refresh_errors;
+#[path = "config_block_roundtrip/project_thumbnail_extensions.rs"]
+mod project_thumbnail_extensions;
 
 use super::{ExportedCase, OrcaRunner};
 use serde::{Deserialize, Serialize};
