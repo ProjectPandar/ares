@@ -1,11 +1,31 @@
-import { type RefObject, useState } from "react";
+import { type RefObject, useId, useState } from "react";
 import { type LayerHeightReset, editLayerHeightProfile } from "../state/layerHeight";
 import { LayerHeightBrush } from "./LayerHeightBrush";
 
-export function LayerHeightPopup({ onClose, brushWidth }: { onClose: () => void; brushWidth: RefObject<number> }) {
+type SmoothingSettings = { radius: number; keepMin: boolean };
+export type SmoothingControls = [SmoothingSettings, (settings: SmoothingSettings) => void];
+const MIN_RADIUS = 1;
+const MAX_RADIUS = 10;
+
+export function LayerHeightPopup({
+  onClose,
+  brushWidth,
+  smoothing,
+}: {
+  onClose: () => void;
+  brushWidth: RefObject<number>;
+  smoothing: SmoothingControls;
+}) {
   const [quality, setQuality] = useState(0.5);
-  const [radius, setRadius] = useState(5);
-  const [keepMin, setKeepMin] = useState(false);
+  const [{ radius, keepMin }, setSmoothing] = smoothing;
+  const sliderId = useId();
+  const [radiusText, setRadiusText] = useState<string>();
+  const commitRadius = (value: number) => {
+    setRadiusText(undefined);
+    if (Number.isFinite(value)) {
+      setSmoothing({ radius: Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.round(value))), keepMin });
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string>();
@@ -56,24 +76,39 @@ export function LayerHeightPopup({ onClose, brushWidth }: { onClose: () => void;
           >
             Adaptive
           </button>
-          <label className="field">
-            <span>Radius</span>
+          <div className="field layer-height-radius">
+            <label htmlFor={sliderId}>Radius</label>
             <input
+              id={sliderId}
               type="range"
-              min={1}
-              max={10}
+              min={MIN_RADIUS}
+              max={MAX_RADIUS}
               step={1}
               value={radius}
               disabled={busy}
-              onChange={(event) => setRadius(event.target.valueAsNumber)}
+              onChange={(event) => commitRadius(event.currentTarget.valueAsNumber)}
             />
-          </label>
+            <input
+              type="number"
+              aria-label="Radius value"
+              min={MIN_RADIUS}
+              max={MAX_RADIUS}
+              step={1}
+              value={radiusText ?? radius}
+              disabled={busy}
+              onChange={(event) => setRadiusText(event.currentTarget.value)}
+              onBlur={(event) => commitRadius(event.currentTarget.valueAsNumber)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </div>
           <label className="check">
             <input
               type="checkbox"
               checked={keepMin}
               disabled={busy}
-              onChange={(event) => setKeepMin(event.target.checked)}
+              onChange={(event) => setSmoothing({ radius, keepMin: event.currentTarget.checked })}
             />
             <span>Keep min</span>
           </label>
