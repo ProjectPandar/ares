@@ -2,17 +2,20 @@
 
 ## Source and destination
 
-Reference: OrcaSlicer v2.5.0, `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
-This adds the mesh-to-profile operation deferred by the
-[object profile boundary](2026-10-08-object-layer-height-profile-boundary.md).
-It does not change when slicing selects or consumes a stored profile.
+This operation follows OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+`crates/ares-core/src/project_slice/profile/adaptive.rs` generates profiles on
+explicit API calls through a re-export in `crates/ares-core/src/lib.rs`.
+Slicing selects profiles through `update_layer_height_profile` as described in
+the [object profile boundary](2026-10-08-object-layer-height-profile-boundary.md).
 
-| OrcaSlicer source | Rust destination |
+Source paths are relative to OrcaSlicer’s `src/libslic3r/` unless shown in full.
+
+| OrcaSlicer source | Rust behavior |
 | --- | --- |
-| `src/libslic3r/SlicingAdaptive.cpp:58–102`; `Model.cpp:1690–1700`; `TriangleMesh.cpp:353–362` | Private facet preparation under `ares-core/src/project_slice/profile`: model parts, volume transforms then first instance, float vertices/normals, lexicographic Z spans. |
-| `src/libslic3r/SlicingAdaptive.cpp:109–201` | Same owner: quality interpolation, current-facet scan, lookahead and both minimum-height checks. Preserve the arithmetic widths and strict comparisons. |
-| `src/libslic3r/Slicing.cpp:35,319–416` | Same owner: fixed first layer, double Z accumulator, 0.04 mm height transition limit, explicit height-range precedence and uncompensated endpoint. |
-| `src/slic3r/GUI/GLCanvas3D.cpp:338–355,795–802,854–859`; `src/libslic3r/PrintObject.cpp:4504–4555` | Core accepts a loaded `Project` and object index, and reuses resolved settings, object extruders, transformed height and `SlicingParameters`; no GUI code. |
+| `SlicingAdaptive.hpp:19–42`, `SlicingAdaptive.cpp:58–102` (`FaceZ`, `prepare`, `layer_height_from_slope`), `Model.cpp:1690–1700`, `TriangleMesh.cpp:353–362` | `adaptive.rs` prepares model-part facets in volume and first-instance transform order, computes float normals and sorts facets lexicographically by Z span. |
+| `SlicingAdaptive.cpp:109–201` (`next_layer_height`) | `adaptive.rs` interpolates quality, scans active facets and looks ahead into the proposed layer. The scan preserves arithmetic widths, strict comparisons and both minimum-height checks. |
+| `Slicing.cpp:35,319–416` (`layer_height_profile_adaptive`) | `adaptive.rs` preserves the fixed first layer, double Z accumulator, 0.04 mm height transition limit, explicit range precedence and uncompensated endpoint. |
+| `src/slic3r/GUI/GLCanvas3D.cpp:338–355,795–802,854–859`, `PrintObject.cpp:4504–4555` | `profile.rs` resolves the selected object, settings, extruders and transformed height through the existing `SlicingParameters` path. |
 
 ## Public operation
 
@@ -29,11 +32,11 @@ model parts and their transforms in the upstream order. In an explicit range
 selected by the generator, use its configured `layer_height` after the change
 limit, at both inclusive endpoints. A selected range without a usable positive
 height is not a defined advancing case and is not given an invented height.
-The test meshes use no explicit ranges; independent comparisons of advanced
-project/range configurations, transformed placements and belt-floor semantics
-are deferred. Smoothing, painting, profile export, Plater mutations,
-Web/WASM wiring and a CLI action are not included. Upstream’s disabled
-horizontal-facet matching and Z gradation are not ported.
+The GUI comparison below uses an upright dome without explicit ranges.
+Advanced range and placement parity, belt-floor semantics, horizontal-facet
+matching (`SlicingAdaptive.cpp:205–220`, disabled at `Slicing.cpp:344–368`)
+and Z gradation (`Slicing.cpp:371–377`) are deferred. Smoothing, brush
+editing, profile export and editor wiring have separate owners.
 
 The existing `profile.rs::update_layer_height_profile` is the `PrintObject`
 selection path, not a generator scaffold. Do not change its selection rules,
@@ -52,11 +55,25 @@ in both reference modes with the existing generator timestamp normalization.
 Use the no-profile input as the fixed-height control. This checks consumption
 of a generated profile, not independent generation by the CLI.
 
-The stock Native CLI does not invoke this algorithm (`PrintObject.cpp:4604–4629`).
-A GUI-written profile can be compared locally knot by knot at the archive’s
-six-decimal precision (`Format/bbs_3mf.cpp:7946–7973`), but neither its project
-nor its vectors belong in the repository. Analytic assertions exercise the
-public data contract rather than private facet order or scan state.
+The core integration test in `crates/ares-core/tests/adaptive_layer_height.rs`
+uses `tests/parity/object-layer-profiles/dome.3mf`. For each reference save,
+open that original fixture in OrcaSlicer v2.5.0, press Adaptive at quality
+`0.50` or `0.14`, and use Save As before further edits
+(`GLCanvas3D.cpp:394–419,795–803`). Name the saves `dome-q050.3mf` and
+`dome-q014.3mf`.
+
+The test loads the original fixture with `ares_core::load_project` and
+calls `generate_adaptive_layer_height_profile` for each recorded quality.
+Compare the complete ordered `(Z, height)` pairs against the `object_id=1`
+record in each GUI save’s `Metadata/layer_heights_profile.txt`, including the
+pair count, fixed first layer and top endpoint. Format returned values to six
+decimal places to match the writer (`Format/bbs_3mf.cpp:7946–7973`). Set
+`ARES_ADAPTIVE_LAYER_GUI_SAVES` to the external directory containing the two
+saves and run `cargo nextest run -p ares-core --test adaptive_layer_height`.
+
+The Adaptive action in `GLCanvas3D.cpp:795–803` supplies the independent
+reference for generation. The stock CLI replay verifies that slicing consumes
+the saved profile through `PrintObject.cpp:4604–4629`.
 
 ## Profile smoothing
 
