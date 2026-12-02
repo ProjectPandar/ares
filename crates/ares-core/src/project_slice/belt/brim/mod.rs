@@ -73,10 +73,12 @@ pub(super) fn admits_placements<'a>(
         .clone()
         .filter(|object| enabled(settings, object))
         .peekable();
+    // Preserve existing outer-only admission when support layers are enforced.
     active.peek().is_none()
         || (slots == 1
-            && active.all(|object| object.brim_type == ProcessBrimType::OuterOnly)
-            && !options.any(|object| object.enable_support.0))
+            && !options.clone().any(|object| object.enable_support.0)
+            && (active.all(|object| object.brim_type == ProcessBrimType::OuterOnly)
+                || !options.any(|object| object.enforce_support_layers.0 > 0)))
 }
 
 fn generate(
