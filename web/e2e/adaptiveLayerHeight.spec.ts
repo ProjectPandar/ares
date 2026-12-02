@@ -60,7 +60,7 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await expect(object).toHaveAttribute("aria-selected", "true");
   await expect(status).toContainText("Slice complete");
   await expect(page.getByLabel("Quality / Speed")).toHaveValue("0.5");
-  await expect(page.getByLabel("Radius")).toHaveValue("5");
+  await expect(page.getByRole("slider", { name: "Radius", exact: true })).toHaveValue("5");
   await expect(page.getByRole("checkbox", { name: "Keep min" })).not.toBeChecked();
   await page.getByRole("button", { name: "Adaptive", exact: true }).click();
   await expect(status).toHaveText("Ready to slice");
@@ -97,6 +97,70 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toHaveText("Ready to slice");
   expect(await save(page, info, "undo-reset")).toBe(smooth);
+});
+
+test("retain smoothing settings and apply numeric edits through the radius slider", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const object = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "fixed.stl" });
+  await object.getByText("fixed.stl", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
+  const value = page.getByRole("spinbutton", { name: "Radius value" });
+  const slider = page.getByRole("slider", { name: "Radius", exact: true });
+  const keepMin = page.getByRole("checkbox", { name: "Keep min" });
+  const smooth = page.getByRole("button", { name: "Smooth", exact: true });
+  await toggle.click();
+  await expect(value).toHaveValue("5");
+  await value.fill("2");
+  await value.press("Enter");
+  await expect(slider).toHaveValue("5");
+  await expect(value).toHaveValue("5");
+  await value.fill("9");
+  await value.press("Tab");
+  await expect(value).toHaveValue("5");
+
+  const sliderValue = page.getByRole("spinbutton", { name: "Radius", exact: true });
+  const typeSliderValue = async (text: string, key: string) => {
+    await slider.click({ modifiers: ["Control"] });
+    await sliderValue.fill(text);
+    await sliderValue.press(key);
+  };
+  await typeSliderValue("0", "Enter");
+  await expect(value).toHaveValue("1");
+  await typeSliderValue("15", "Tab");
+  await expect(value).toHaveValue("10");
+  await typeSliderValue("", "Tab");
+  await expect(value).toHaveValue("10");
+  await typeSliderValue("2", "Enter");
+  await expect(slider).toHaveValue("2");
+  await keepMin.check();
+  await toggle.click();
+  await expect(value).toHaveCount(0);
+  await toggle.click();
+  await expect(value).toHaveValue("2");
+  await expect(slider).toHaveValue("2");
+  await expect(keepMin).toBeChecked();
+
+  await page.getByRole("button", { name: "Adaptive", exact: true }).click();
+  await expect(smooth).toBeEnabled();
+  const adaptive = await save(page, info, "before-custom-smoothing");
+  await smooth.click();
+  await expect(smooth).toBeEnabled();
+  const typed = await save(page, info, "smooth-from-field");
+  expect(typed).toBeDefined();
+  expect(typed).not.toBe(adaptive);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByRole("group", { name: "Layer height brush" })).toHaveAttribute("aria-busy", "false");
+  expect(await save(page, info, "undo-custom-smoothing")).toBe(adaptive);
+  await slider.press("Home");
+  await expect(value).toHaveValue("1");
+  await slider.press("ArrowRight");
+  await expect(value).toHaveValue("2");
+  await smooth.click();
+  await expect(smooth).toBeEnabled();
+  expect(await save(page, info, "smooth-from-slider")).toBe(typed);
 });
 
 test("adjust and retain brush width without editing the layer profile", async ({ page }, info) => {

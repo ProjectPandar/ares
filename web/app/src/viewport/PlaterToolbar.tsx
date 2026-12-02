@@ -7,7 +7,7 @@ import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
-import { LayerHeightPopup } from "./LayerHeightPopup";
+import { LayerHeightPopup, type SmoothingControls } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 
 /** `GLGizmosManager::init` (GLGizmosManager.cpp:243-260): the selectable gizmos' names, keys and icons. */
@@ -82,9 +82,11 @@ export function PlaterToolbar({
   gizmo,
   onGizmo,
   brushWidth,
+  smoothing,
 }: {
   gizmo: GizmoMode | null;
   brushWidth: RefObject<number>;
+  smoothing: SmoothingControls;
   onGizmo: (mode: GizmoMode | null) => void;
 }) {
   const scene = useApp((state) => state.scene);
@@ -197,7 +199,7 @@ export function PlaterToolbar({
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
       {popup === "layerHeight" && canEditLayerHeight && (
-        <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} />
+        <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} smoothing={smoothing} />
       )}
     </>
   );
