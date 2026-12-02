@@ -117,7 +117,10 @@ pub use project_slice::option_stl::{
     slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
     slice_imported_stl_with_defaults_processed, slice_stl_named_validated, slice_stl_validated,
 };
-pub use project_slice::{SlicedStlPlate, StlPlateFailure, slice_stl_models_with_load_settings};
+pub use project_slice::{
+    SlicedStlPlate, StlPlateFailure, generate_adaptive_layer_height_profile,
+    slice_stl_models_with_load_settings,
+};
 
 pub use profiles::LoadedPresetSources;
 pub use profiles::Placement;
