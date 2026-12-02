@@ -20,8 +20,7 @@ pub(super) fn clip_plate(
     logical_filament: usize,
     (area, mut forbidden): (Vec<ExPolygon>, Vec<ExPolygon>),
     tower_exclusions: &[ExPolygon],
-    resolution: f64,
-    flow: Flow,
+    (flow, resolution): (Flow, f64),
 ) -> Result<Vec<ExPolygon>, SliceError> {
     // Brim.cpp:651–659: the tower exclusions are already in the plate frame.
     forbidden.extend_from_slice(tower_exclusions);
