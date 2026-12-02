@@ -5,7 +5,8 @@ pub(super) mod belt;
 
 use super::super::{
     GenerationMetadata, PreparedPostClassicTraversal, SliceError, footprint,
-    format_processor_float, layer_gcode, machine, motion, spiral_vase, timelapse,
+    format_processor_float, layer_gcode, machine::append_second_layer_transition, motion,
+    spiral_vase, timelapse, tool_ordering::LayerTools,
 };
 
 pub(super) struct Boundary<'a> {
@@ -83,8 +84,7 @@ pub(super) struct LayerBoundary<'a> {
     /// mutable so the second-layer M140 refreshes it for the next
     /// sequential-object transition.
     pub(super) bed_cache: &'a mut i32,
-    /// `LayerTools::custom_gcode` of this layer's by-layer ordering.
-    pub(super) custom_gcode: Option<&'a crate::gcode_processor::CustomGCodeItem>,
+    pub(super) layer_tools: &'a LayerTools,
 }
 
 /// Emits the `change_layer` block for `layer_index` (`GCode.cpp:5685-5718`
@@ -111,7 +111,7 @@ pub(super) fn append<'a>(
         belt_prologue,
         second_layer_done,
         bed_cache,
-        custom_gcode,
+        layer_tools,
     }: LayerBoundary<'_>,
 ) -> Result<BoundaryAdvance<'a>, SliceError> {
     state.physical_fan_speed = state.part_fan_speed;
@@ -375,15 +375,13 @@ pub(super) fn append<'a>(
         );
         output.extend_from_slice(command.as_bytes());
     }
-    // Second-layer transition: bed temperature for the remaining
-    // layers (`GCode.cpp:4777-4830`), once per object under sequential
-    // printing (`GCode.cpp:3367`).
+    // GCode.cpp:6888–6971 runs the temperature transition once per print phase.
     if second_layer_reset {
         *second_layer_done = true;
-        machine::append_second_layer_transition(output, traversal, state, bed_cache);
+        append_second_layer_transition(output, traversal, state, bed_cache, layer_tools);
     }
-    // `GCode.cpp:4825-4828`, after the second-layer block.
-    if let Some(item) = custom_gcode {
+    // GCode.cpp:6974, after the second-layer block.
+    if let Some(item) = &layer_tools.custom_gcode {
         super::custom_gcode::append(output, state, item, &timelapse_context)?;
     }
     // `GCode.cpp:7413-7420`: only a target on the photo head defers the BBL snapshot.
