@@ -1,8 +1,14 @@
 //! Caller-supplied slicing pipeline hooks (`Print.hpp:132–138,1061–1064`).
 
+mod options;
+
 use std::fmt;
 
-use crate::{CancelToken, SliceError, project::raw_settings::RawConfigValue};
+use crate::{CancelToken, ProjectSettings, SliceError, project::raw_settings::RawConfigValue};
+
+pub use options::{
+    PluginOption, PluginOptionKind, PluginOptionScope, PluginOptionValue, PluginOptions,
+};
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 pub use crate::project_slice::RegionSurfaceKind as FillSurfaceKind;
@@ -104,7 +110,11 @@ pub struct PreparedFillEdit {
 }
 
 pub trait SlicingPipelineHook {
-    fn run(&mut self, input: HookInput<'_>) -> Result<HookEdit, PluginError>;
+    fn run(
+        &mut self,
+        input: HookInput<'_>,
+        options: &PluginOptions,
+    ) -> Result<HookEdit, PluginError>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -147,6 +157,9 @@ impl CapabilityReference {
 
 pub struct PluginCapability {
     pub reference: CapabilityReference,
+    /// Exact version matched against `plugin_version` in preset overrides.
+    pub version: String,
+    pub options: Vec<PluginOption>,
     pub steps: Vec<SlicingPipelineStep>,
     pub hook: Box<dyn SlicingPipelineHook>,
 }
@@ -154,7 +167,7 @@ pub struct PluginCapability {
 /// An explicitly attached registry of Rust hooks. Opening a project does not run hooks.
 pub struct PluginSliceSession {
     capabilities: Vec<PluginCapability>,
-    selected: Vec<usize>,
+    selected: Vec<(usize, PluginOptions)>,
 }
 
 impl PluginSliceSession {
@@ -168,10 +181,11 @@ impl PluginSliceSession {
 
     pub(crate) fn select(
         &mut self,
-        names: &[String],
+        settings: &ProjectSettings,
         manifest: Option<&RawConfigValue>,
     ) -> Result<(), SliceError> {
         self.selected.clear();
+        let names = &settings.process.print.slicing_pipeline_plugin.0;
         if names.is_empty() {
             return Ok(());
         }
@@ -180,6 +194,7 @@ impl PluginSliceSession {
                 "slicing pipeline plugins require a plugin manifest".to_owned(),
             ));
         };
+        let mut override_documents = Default::default();
         for name in names {
             let mut matching = self
                 .capabilities
@@ -192,7 +207,7 @@ impl PluginSliceSession {
                             .iter()
                             .any(|entry| reference.matches_manifest_entry(entry))
                 });
-            let Some((index, _)) = matching.next() else {
+            let Some((index, capability)) = matching.next() else {
                 return Err(SliceError::InvalidInput(format!(
                     "selected slicing pipeline capability '{name}' is not attached"
                 )));
@@ -202,7 +217,8 @@ impl PluginSliceSession {
                     "selected slicing pipeline capability '{name}' is ambiguous"
                 )));
             }
-            self.selected.push(index);
+            let resolved = options::resolve(capability, settings, &mut override_documents)?;
+            self.selected.push((index, resolved));
         }
         Ok(())
     }
@@ -210,20 +226,20 @@ impl PluginSliceSession {
     pub(crate) fn uses(&self, step: SlicingPipelineStep) -> bool {
         self.selected
             .iter()
-            .any(|&index| self.capabilities[index].steps.contains(&step))
+            .any(|&(index, _)| self.capabilities[index].steps.contains(&step))
     }
 
     pub(crate) fn run_step(
         &mut self,
         step: SlicingPipelineStep,
         cancel: &CancelToken,
-        mut run: impl FnMut(&mut dyn SlicingPipelineHook) -> Result<(), PluginError>,
+        mut run: impl FnMut(&mut dyn SlicingPipelineHook, &PluginOptions) -> Result<(), PluginError>,
     ) -> Result<(), SliceError> {
-        for &index in &self.selected {
-            let capability = &mut self.capabilities[index];
+        for (index, options) in &self.selected {
+            let capability = &mut self.capabilities[*index];
             if capability.steps.contains(&step) {
                 cancel.check()?;
-                let result = run(capability.hook.as_mut());
+                let result = run(capability.hook.as_mut(), options);
                 cancel.check()?;
                 result.map_err(|error| SliceError::Plugin {
                     capability: capability.reference.capability.clone(),

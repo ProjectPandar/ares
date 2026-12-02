@@ -7,7 +7,7 @@ use ares_core::{
     ProcessedGCode, SliceError, SlicerContext, ThumbnailData,
     gcode_processor::EMoveType,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError,
+        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
         PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
     slice_project_plate_processed, slice_project_plate_processed_to_sink,
@@ -24,7 +24,7 @@ const LAST_EDIT: &[u8] = b"G90\r\nG1 X11 Y13 Z2.5 F600\r\nG4 S40";
 struct FinalHook<F>(F);
 
 impl<F: FnMut(&[u8]) -> Result<HookEdit, PluginError>> SlicingPipelineHook for FinalHook<F> {
-    fn run(&mut self, input: HookInput<'_>) -> Result<HookEdit, PluginError> {
+    fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
         let HookInput::GCodePostProcess(bytes) = input else {
             panic!("expected only the declared final-byte hook");
         };
@@ -42,6 +42,8 @@ fn registered(
             uuid: plugin_project::UUID.to_owned(),
             capability: name.to_owned(),
         },
+        version: String::new(),
+        options: vec![],
         steps: vec![STEP],
         hook: Box::new(FinalHook(hook)),
     }
