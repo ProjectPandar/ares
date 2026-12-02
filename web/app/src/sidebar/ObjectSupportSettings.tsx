@@ -33,7 +33,7 @@ function PresetObjectSupport({ selection, override }: { selection: PresetSelecti
   return <SupportControl global={override ?? values?.enable_support} />;
 }
 
-function SupportControl({ global }: { global?: OptionValue }) {
+function SupportControl({ global }: { global: unknown }) {
   const object = useProcessObject();
   const busy = useApp(({ arranging, slice }) => arranging || slice.status === "slicing");
   const [pending, setPending] = useState(false);
