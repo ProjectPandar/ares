@@ -45,3 +45,9 @@ mod top_contacts;
 mod tree;
 mod trim_object;
 mod trim_top_contacts;
+
+/// `SupportCommon.cpp:2195–2198` maps each tilt angle to the other axis's slope.
+fn build_plate_tilt_slope(printer: &crate::options::PrinterRemainingOptions) -> [f64; 2] {
+    [printer.build_plate_tilt_y.0, printer.build_plate_tilt_x.0]
+        .map(|tilt| (std::f64::consts::PI * tilt.clamp(-89.0, 89.0) / 180.0).tan())
+}

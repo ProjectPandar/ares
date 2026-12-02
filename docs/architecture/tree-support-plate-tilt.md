@@ -20,3 +20,10 @@ the profile slope. Normal support has its own overhang detector, scoped to
 Compare whole Native, public slice API, and CLI G-code for the K1 Organic
 cantilever at 0° and 25° Y tilt. Both inputs must match Native, and the two
 Native support extrusion paths must differ.
+
+`PrintObject::is_support_necessary` calls the same detector in check-only
+mode. Its early return follows the cantilever calculation, so the non-belt
+support-necessity check uses the same slope. A stepped 6.6 mm ledge printed
+with support disabled triggers a cantilever warning at 0° and clears it at
+25° Y tilt. Compare the warning through the slice API and CLI diagnostics.
+See `PrintObject.cpp:966–986,5292–5305` and `Support/TreeSupport.cpp:1038–1084`.

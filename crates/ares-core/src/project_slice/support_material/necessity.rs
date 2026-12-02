@@ -1,5 +1,5 @@
 //! `PrintObject::generate_support_material:966-986`, before its generation guard.
-use super::{layer_input::LayerInput, tree};
+use super::{build_plate_tilt_slope, layer_input::LayerInput, tree};
 use crate::{
     FloatOrPercent, PrintWarning, SliceError,
     project_slice::fill_entities::PreparedPostFillEntities,
@@ -15,6 +15,7 @@ pub(in crate::project_slice) fn check(
     let horizontal = &prepared.predecessor.predecessor.predecessor.predecessor;
     let traversal = &horizontal.predecessor;
     let settings = &traversal.resolved.views.full;
+    let tilt_slope = build_plate_tilt_slope(&settings.printer.remaining);
     let mut warnings = Vec::new();
     for source in &traversal.objects {
         context.check_canceled()?;
@@ -57,7 +58,15 @@ pub(in crate::project_slice) fn check(
         if let Some(warning) = tree::is_support_necessary(
             object,
             &layers,
-            (width, traversal.scale),
+            (
+                width,
+                traversal.scale,
+                if plan.belt_slice.is_some() {
+                    [0.0; 2]
+                } else {
+                    tilt_slope
+                },
+            ),
             traversal.project.objects()[plan.source_object_index].name(),
             context.cancel_ref(),
         )? {
