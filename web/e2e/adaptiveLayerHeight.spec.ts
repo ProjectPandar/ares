@@ -99,7 +99,7 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   expect(await save(page, info, "undo-reset")).toBe(smooth);
 });
 
-test("retain smoothing settings and apply the same radius from either control", async ({ page }, info) => {
+test("retain smoothing settings and apply numeric edits through the radius slider", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(dome);
@@ -113,17 +113,27 @@ test("retain smoothing settings and apply the same radius from either control", 
   const smooth = page.getByRole("button", { name: "Smooth", exact: true });
   await toggle.click();
   await expect(value).toHaveValue("5");
-  await value.fill("0");
-  await value.press("Enter");
-  await expect(slider).toHaveValue("1");
-  await value.fill("15");
-  await value.press("Tab");
-  await expect(slider).toHaveValue("10");
-  await value.fill("");
-  await value.press("Tab");
-  await expect(value).toHaveValue("10");
   await value.fill("2");
   await value.press("Enter");
+  await expect(slider).toHaveValue("5");
+  await expect(value).toHaveValue("5");
+  await value.fill("9");
+  await value.press("Tab");
+  await expect(value).toHaveValue("5");
+
+  const sliderValue = page.getByRole("spinbutton", { name: "Radius", exact: true });
+  const typeSliderValue = async (text: string, key: string) => {
+    await slider.click({ modifiers: ["Control"] });
+    await sliderValue.fill(text);
+    await sliderValue.press(key);
+  };
+  await typeSliderValue("0", "Enter");
+  await expect(value).toHaveValue("1");
+  await typeSliderValue("15", "Tab");
+  await expect(value).toHaveValue("10");
+  await typeSliderValue("", "Tab");
+  await expect(value).toHaveValue("10");
+  await typeSliderValue("2", "Enter");
   await expect(slider).toHaveValue("2");
   await keepMin.check();
   await toggle.click();
