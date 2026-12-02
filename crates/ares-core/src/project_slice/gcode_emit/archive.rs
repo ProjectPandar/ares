@@ -82,12 +82,13 @@ pub(super) fn facts(
     };
     let (project_settings, stl_model) = match source {
         ArchiveSource::Saved => (saved_settings(raw), None),
-        ArchiveSource::DirectStl => (
-            crate::project::export::direct_stl_settings(&traversal.project),
-            Some(crate::project::export::placed_stl_model(
-                &traversal.project,
-            )?),
-        ),
+        ArchiveSource::DirectStl => {
+            let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
+            // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
+            raw.complete_filament_variant_defaults()?;
+            let model = crate::project::export::placed_stl_model(&traversal.project)?;
+            (raw, Some(model))
+        }
     };
     Ok(ArchivePlate {
         objects,
