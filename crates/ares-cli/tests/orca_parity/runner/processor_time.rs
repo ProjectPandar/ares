@@ -9,6 +9,9 @@ mod m73_progress_placement;
 #[path = "g29_time.rs"]
 mod g29_time;
 
+#[path = "h2d_cross_head.rs"]
+mod h2d_cross_head;
+
 #[path = "placeholder.rs"]
 mod placeholder;
 
