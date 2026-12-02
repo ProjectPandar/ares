@@ -72,6 +72,55 @@ fn linear_gradient_prints_complementary_sublayers_above_first_layer() {
     );
 }
 
+#[test]
+fn mixed_gradient_keeps_type1_tower_and_prints_model_sublayers() {
+    compare(
+        "gradient-tower",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/gradient-tower.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; enable_prime_tower = 1"));
+            let tower_tools: Vec<_> = gcode
+                .split("; WIPE_TOWER_START\n")
+                .skip(1)
+                .flat_map(|block| body_tools(block.split_once("; WIPE_TOWER_END\n").unwrap().0))
+                .collect();
+            assert!(tower_tools.contains(&"T0") && tower_tools.contains(&"T1"));
+            assert!(!tower_tools.contains(&"T2"));
+
+            let early = gcode.split("; CHANGE_LAYER\n").nth(2).unwrap();
+            let model_heights: Vec<_> = early
+                .split("; WIPE_TOWER_START\n")
+                .enumerate()
+                .flat_map(|(index, chunk)| {
+                    let model = if index == 0 {
+                        chunk
+                    } else {
+                        chunk.split_once("; WIPE_TOWER_END\n").unwrap().1
+                    };
+                    layer_heights(model).filter(|&height| height < 0.19)
+                })
+                .collect();
+            assert_eq!(model_heights.len(), 2);
+            assert!(model_heights[0] > model_heights[1] && model_heights[1] > 0.0);
+            assert!((model_heights.iter().sum::<f64>() - 0.2).abs() < 0.000002);
+        },
+    );
+}
+
+#[test]
+fn single_physical_filament_disables_requested_prime_tower() {
+    compare(
+        "physical-tower-requested",
+        include_bytes!(
+            "../../../../tests/parity/mixed-filament-runtime/physical-tower-requested.3mf"
+        ),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; enable_prime_tower = 0"));
+            assert!(!gcode.contains("; WIPE_TOWER_START\n"));
+        },
+    );
+}
+
 fn layer_heights(gcode: &str) -> impl Iterator<Item = f64> {
     gcode
         .lines()
