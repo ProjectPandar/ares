@@ -108,12 +108,14 @@ export class AresSlicer extends ViewerMethods {
     overrides: Record<string, string | string[]> = {},
     options?: DirectProjectSliceOptions,
   ): Promise<SliceResult> {
+    const plugin = options?.gcodePlugin;
     return this.#client.call({
       kind: "sliceProject",
       input: input.slice(),
       plate,
       overrides: JSON.stringify(overrides),
       catalog: options?.catalogJson,
+      plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
     });
   }
 

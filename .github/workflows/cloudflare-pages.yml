@@ -83,7 +83,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/packages/ares-wasm-js/src/wasm
-          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs') }}
+          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs') }}
       - name: Setup Rust wasm32 toolchain
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && (steps.wasm-pkg.outputs.cache-hit != 'true' || github.event_name == 'merge_group')
         uses: dtolnay/rust-toolchain@1.99.0

@@ -1,7 +1,9 @@
 /** Direct BBL/Orca projects require the installed system preset bundle. */
 export interface DirectProjectSliceOptions {
   /** Same `{vendors, imports}` JSON transport as `sliceWithProfiles`. */
-  catalogJson: string;
+  catalogJson?: string;
+  /** Binary final G-code guest and its CLI-compatible JSON declaration. */
+  gcodePlugin?: { wasm: Uint8Array; declarationJson: string };
 }
 
 export interface StlFile {
