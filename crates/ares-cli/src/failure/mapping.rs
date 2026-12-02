@@ -365,6 +365,7 @@ pub(crate) fn slice_error_to_failure(
         | SliceError::InvalidInput(_)
         | SliceError::GcodePathConflict(_)
         | SliceError::OptionStlModelRead(_)
+        | SliceError::Plugin { .. }
         | SliceError::ProjectSlicingIncomplete
         | SliceError::Canceled
         | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),

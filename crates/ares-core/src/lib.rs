@@ -21,6 +21,7 @@ mod options;
 pub(crate) mod parallel;
 mod perimeters;
 pub mod plater;
+pub mod plugin;
 mod print;
 mod print_apply;
 mod profiles;
