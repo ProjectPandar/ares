@@ -103,16 +103,6 @@ pub(super) fn admit(
         return Err(unsupported("active_purge"));
     }
     if slots > 1 {
-        if !active_purge
-            && placements > 1
-            && (slots != 2
-                || resolved.usage.supported_used_filaments.len() != 2
-                || purge_enabled
-                || marked_count != 0
-                || !project.curr_plate_custom_gcodes().gcodes.is_empty())
-        {
-            return Err(unsupported("multi_placement_materials"));
-        }
         for object in objects
             .clone()
             .filter(|object| !paired_purge || !object.object.belt_purge_tower_object.0)

@@ -72,18 +72,18 @@ pub(super) fn object(
     };
     for (usage, region) in layer.tool_regions.iter().zip(regions) {
         let region_options = &region.options;
+        let has_inner_wall = region_options.wall_loops.0 > 1 && usage.inner_wall;
         // Walls are overriddable only under flush_into_objects (they are
         // never `erInternalInfill`); a soluble wall filament keeps its
         // extruder (`is_overriddable`'s first check).
         let walls_nonoverriddable = !options.flush_into_objects.0
             || soluble(region_options.outer_wall_filament_id.0.max(1) - 1)
-            || (region_options.wall_loops.0 > 1
-                && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
+            || (has_inner_wall && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
         if usage.perimeters && (!by_layer || walls_nonoverriddable) {
             target.extruders.push(
                 extruder_override.unwrap_or(region_options.outer_wall_filament_id.0 as usize),
             );
-            if extruder_override.is_none() && region_options.wall_loops.0 > 1 {
+            if extruder_override.is_none() && has_inner_wall {
                 target
                     .extruders
                     .push(region_options.inner_wall_filament_id.0 as usize);
