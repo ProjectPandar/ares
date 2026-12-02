@@ -18,14 +18,26 @@ const MIXED_FLOW: &[u8] =
 
 #[test]
 fn saved_mixed_flow_rebuilds_the_flush_matrix() {
-    compare(&[], "0,99,140,0,0,331,467,0");
+    compare(&[], "Standard,High Flow", "0,1", "0,99,140,0,0,331,467,0");
 }
 
 #[test]
 fn matching_explicit_flows_keep_the_saved_flush_matrix() {
     compare(
         &["--nozzle-volume-type", "Standard,High Flow"],
+        "Standard,High Flow",
+        "0,1",
         "0,147,79,0,0,491,262,0",
+    );
+}
+
+#[test]
+fn changing_the_explicit_flows_rebuilds_the_flush_matrix() {
+    compare(
+        &["--nozzle-volume-type", "Standard,Standard"],
+        "Standard,Standard",
+        "0,0",
+        "0,99,140,0,0,331,467,0",
     );
 }
 
@@ -66,7 +78,7 @@ fn ares_slice(root: &Path, flags: &[&str]) -> Output {
     result
 }
 
-fn compare(flags: &[&str], matrix: &str) {
+fn compare(flags: &[&str], nozzle_types: &str, filament_volumes: &str, matrix: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -84,8 +96,8 @@ fn compare(flags: &[&str], matrix: &str) {
         native.contains(&format!("; flush_volumes_matrix = {matrix}\n")),
         "{root:?}"
     );
-    assert!(native.contains("; nozzle_volume_type = Standard,High Flow\n"));
-    assert!(native.contains("; filament_volume_map = 0,1\n"));
+    assert!(native.contains(&format!("; nozzle_volume_type = {nozzle_types}\n")));
+    assert!(native.contains(&format!("; filament_volume_map = {filament_volumes}\n")));
     let result = ares_slice(&root, flags);
     assert!(
         result.status.success(),
