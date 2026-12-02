@@ -21,6 +21,9 @@ mod arachne_top_wall_split;
 pub(crate) mod cli_compatible_expression_group;
 #[path = "cli_normative_check.rs"]
 mod cli_normative_check;
+#[cfg(unix)]
+#[path = "cli_nozzle_volume_type.rs"]
+mod cli_nozzle_volume_type;
 #[path = "cli_outputdir_parent.rs"]
 mod cli_outputdir_parent;
 #[path = "cli_project_plate_action_flags.rs"]
