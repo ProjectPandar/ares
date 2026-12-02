@@ -120,7 +120,6 @@ impl Context {
         if !multiple_nozzles {
             check_nozzle_stats(&config, &volumes)?;
         }
-        let nozzle_groups = build_nozzle_groups(&nozzle_counts, &volumes, &print.nozzle_diameter);
         let mut used = layers
             .iter()
             .flat_map(|l| l.extruders.iter().copied())
@@ -147,9 +146,20 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        if used.len() >= 14 || (auto_multi_nozzle && (total != 1 || used != [0])) {
+        if used.len() >= 14 {
             return Err(unsupported());
         }
+        if auto_multi_nozzle && !(total == 1 && used == [0]) {
+            let nozzle_count = (0..2)
+                .map(|head| nozzle_counts.get(head).copied().unwrap_or(1))
+                .sum::<usize>();
+            // FilamentGroup.cpp:215–243,955–976: restrict the new path to cases
+            // below the small-enumeration threshold even before deduplication.
+            if used.len() != 2 || nozzle_count.saturating_pow(2) >= 10_000 {
+                return Err(unsupported());
+            }
+        }
+        let nozzle_groups = build_nozzle_groups(&nozzle_counts, &volumes, &print.nozzle_diameter);
         let matrices = prepare_flush_matrices(settings, total);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
         for &id in &used {

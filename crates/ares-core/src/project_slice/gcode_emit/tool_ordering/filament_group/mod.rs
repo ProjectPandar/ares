@@ -62,31 +62,12 @@ pub(super) fn apply(
     let mut result = if context.manual_multi_nozzle {
         enumeration::solve_manual(&context)?
     } else if context.auto_multi_nozzle {
-        vec![enumeration::solve_single_filament(&context)]
+        enumeration::solve_multi_nozzle(&context)
     } else {
         enumeration::solve(&context)
     };
-    if !context.manual_multi_nozzle && !context.auto_multi_nozzle {
-        // Final2.5 ToolOrdering.cpp:1839–1856: [preferred, original] selection
-        // keeps preferred first when inventory is empty, as in this static context.
-        let master = context.master;
-        let other = 1 - master;
-        let mut occupancy = [0; 2];
-        for &id in &context.used {
-            occupancy[result[id]] += 1;
-        }
-        let printable_swap = context
-            .used
-            .iter()
-            .all(|id| !context.limits[1 - result[*id]].contains(id));
-        let capacity_swap = !(occupancy[0] <= context.capacity[0]
-            && occupancy[1] <= context.capacity[1]
-            && (occupancy[1] > context.capacity[0] || occupancy[0] > context.capacity[1]));
-        if occupancy[other] > occupancy[master] && printable_swap && capacity_swap {
-            for &id in &context.used {
-                result[id] = 1 - result[id];
-            }
-        }
+    if !context.manual_multi_nozzle {
+        apply_master_extruder_preference(&context, &mut result);
     }
     let mut refreshed = current.clone();
     let mut heads = sized_seed(&current.project.gcode.filament_map, context.total, 1);
@@ -123,6 +104,39 @@ pub(super) fn apply(
         views.runtime_gcode.filament_nozzle_map = nozzles;
     }
     Ok((views, context.nozzle_groups))
+}
+
+// ToolOrdering.cpp:1682–1745,1842–1856: when inventory is empty, the
+// master-preferred candidate wins the tie against the original grouping.
+fn apply_master_extruder_preference(context: &context::Context, result: &mut [usize]) {
+    let mut nozzles = [Vec::new(), Vec::new()];
+    for nozzle in &context.nozzle_groups {
+        nozzles[nozzle.extruder].push(nozzle.group_id);
+    }
+    if nozzles.iter().any(Vec::is_empty) {
+        return;
+    }
+    let mut occupancy = [0; 2];
+    for &id in &context.used {
+        occupancy[context.nozzle_groups[result[id]].extruder] += 1;
+    }
+    let master = context.master;
+    let other = 1 - master;
+    let printable_swap = context.used.iter().all(|&id| {
+        let head = context.nozzle_groups[result[id]].extruder;
+        !context.limits[1 - head].contains(&id)
+    });
+    let size_ok = |counts: [usize; 2]| (0..2).all(|head| counts[head] <= context.capacity[head]);
+    let capacity_swap = !size_ok(occupancy) || size_ok([occupancy[1], occupancy[0]]);
+    if occupancy[other] > occupancy[master] && printable_swap && capacity_swap {
+        let mut next = [0; 2];
+        for &id in &context.used {
+            let head = 1 - context.nozzle_groups[result[id]].extruder;
+            let groups = &nozzles[head];
+            result[id] = groups[next[head] % groups.len()];
+            next[head] += 1;
+        }
+    }
 }
 
 fn sized_seed(seed: &OrcaInts, count: usize, default: i32) -> OrcaInts {
