@@ -1,6 +1,4 @@
-use std::fs;
-use std::path::Path;
-use std::process::Command;
+use std::{fs, path::Path, process::Command};
 
 use serde_json::{Value, json};
 
@@ -42,6 +40,8 @@ mod saved_mesh_stat;
 mod saved_part_extruder;
 #[path = "export_3mf_sliced/saved_part_provenance.rs"]
 mod saved_part_provenance;
+#[path = "export_3mf_sliced/tray_info_idx.rs"]
+mod tray_info_idx;
 #[path = "export_3mf_sliced/two_slot_archive.rs"]
 mod two_slot_archive;
 

@@ -21,6 +21,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) filament_id: String,
     pub(crate) nozzle_diameter: f32,
     pub(crate) label_object_enabled: bool,
+    pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
     pub(crate) saved_logical_filament: Option<u32>,
     pub(crate) project_settings: ProjectSettingsRaw,
