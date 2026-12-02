@@ -11,6 +11,7 @@ const streamingSpec = /\/gcodeProcessorStreaming\.spec\.ts$/;
 // reading. A new spec that packs a package or builds a page from one belongs here.
 const packageSpecs = /\/(package|profiles|configRoundTrip|ksrProject|platerSession|profileSlice)\.spec\.ts$/;
 const desktop = { browserName: "chromium" as const, viewport: { width: 1600, height: 900 }, launchOptions: chromium };
+const port = Number(process.env.ARES_E2E_PORT ?? 4174);
 
 export default defineConfig({
   testDir: "e2e",
@@ -18,7 +19,7 @@ export default defineConfig({
   reporter: "line",
   timeout: 300_000,
   use: {
-    baseURL: "http://127.0.0.1:4174",
+    baseURL: `http://127.0.0.1:${port}`,
     headless: true,
   },
   projects: [
@@ -58,8 +59,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "bun run --cwd app preview -- --host 127.0.0.1",
-    url: "http://127.0.0.1:4174/",
+    command: `bun run --cwd app preview -- --host 127.0.0.1 --port ${port}`,
+    url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
   },
 });
