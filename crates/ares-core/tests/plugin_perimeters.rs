@@ -194,8 +194,9 @@ async fn invalid_perimeter_edit_is_rejected_at_the_hook_boundary() {
             input: HookInput<'_>,
             _: &PluginOptions,
         ) -> Result<HookEdit, PluginError> {
-            let HookInput::Perimeters(input) = input else {
-                panic!("only the declared hook may run");
+            let input = match input {
+                HookInput::Perimeters(input) => input,
+                _ => panic!("only the declared hook may run"),
             };
             Ok(HookEdit::ReplacePerimeters(vec![PerimeterEdit {
                 id: input.paths[0].id,
