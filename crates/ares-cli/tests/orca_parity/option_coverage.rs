@@ -44,6 +44,8 @@ mod printed_mass_limit;
 mod project_key_presence;
 #[path = "option_coverage/remaining_filament_variants.rs"]
 mod remaining_filament_variants;
+#[path = "option_coverage/retraction_values.rs"]
+mod retraction_values;
 #[path = "option_coverage/variant_retraction.rs"]
 mod variant_retraction;
 
