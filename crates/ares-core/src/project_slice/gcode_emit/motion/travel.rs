@@ -49,6 +49,14 @@ pub(in crate::project_slice::gcode_emit) fn transition_retract(
     state.extruder.retracted = true;
 }
 
+/// GCode.cpp:10600–10601: the incoming origin travel's retract is not cooled.
+pub(super) fn retract_for_origin_travel(output: &mut Vec<u8>, state: &mut EmitState) {
+    let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
+    wipe_sequence::retract_and_wipe_impl(output, state, false, suppressed_tail, false);
+    state.extruder.retracted = state.extruder.retracted_amount > 0.0;
+    lift::schedule_retract_tail(output, state);
+}
+
 /// `append_tcr`: retract(toolchange, false, configured lift, true).
 pub(in crate::project_slice::gcode_emit) fn retract_for_type1(
     output: &mut Vec<u8>,
@@ -84,10 +92,11 @@ pub(super) fn retract_and_lift(output: &mut Vec<u8>, state: &mut EmitState) {
 pub(in crate::project_slice::gcode_emit) fn retract_for_toolchange(
     output: &mut Vec<u8>,
     state: &mut EmitState,
+    cooling_marker: bool,
 ) {
     if state.extruder_selected {
         let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
-        wipe_sequence::retract_and_wipe_impl(output, state, true, suppressed_tail, true);
+        wipe_sequence::retract_and_wipe_impl(output, state, cooling_marker, suppressed_tail, true);
         state.extruder.retracted = state.extruder.retracted_amount > 0.0;
         lift::schedule_for_toolchange(state);
     }

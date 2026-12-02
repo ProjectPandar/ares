@@ -203,6 +203,10 @@ pub(super) enum OrderingScope {
         object: usize,
         seed_extruder: Option<usize>,
     },
+    ObjectPrescan {
+        object: usize,
+        seed_extruder: Option<usize>,
+    },
 }
 
 pub(super) fn build(
@@ -212,7 +216,7 @@ pub(super) fn build(
     raft: Option<&RaftSchedule>,
     scope: OrderingScope,
 ) -> Result<ToolOrdering, crate::SliceError> {
-    let scoped = matches!(scope, OrderingScope::Object { .. });
+    let scoped = !matches!(scope, OrderingScope::All);
     let (layers, bottom_z, max_height) =
         collect_layers(traversal, objects, support, (raft, None), scope)?;
     finish_layers(traversal, layers, bottom_z, max_height, scoped)
@@ -225,12 +229,11 @@ fn collect_layers(
     (raft, brim): (Option<&RaftSchedule>, Option<&BeltBrimPlan>),
     scope: OrderingScope,
 ) -> Result<(Vec<LayerTools>, f64, f64), crate::SliceError> {
-    let (scoped_object, seed_extruder) = match scope {
-        OrderingScope::All => (None, None),
-        OrderingScope::Object {
-            object,
-            seed_extruder,
-        } => (Some(object), seed_extruder),
+    let scoped_object = match scope {
+        OrderingScope::All => None,
+        OrderingScope::Object { object, .. } | OrderingScope::ObjectPrescan { object, .. } => {
+            Some(object)
+        }
     };
     let mut layers = match scoped_object {
         Some(object) => initialize_layers_scoped(
@@ -332,19 +335,7 @@ fn collect_layers(
             }
         }
     }
-    let first_order = first_layer::generate(traversal)?;
-    match seed_extruder {
-        // `ToolOrdering.cpp:429`: the seed fills the dontcare handling
-        // instead of the generated first-layer tool order. The first
-        // layer's region options still carry the raw one-based ids that
-        // the global pass rewrites through `handle_dontcare`; apply the
-        // same rewrite before leading with the seed.
-        Some(seed) => {
-            first_layer::handle_dontcare(&mut layers, &first_order, traversal);
-            first_layer::handle_dontcare_seed(&mut layers, Some(seed));
-        }
-        None => first_layer::handle_dontcare(&mut layers, &first_order, traversal),
-    }
+    first_layer::resolve_tools(&mut layers, traversal, scope)?;
     Ok((layers, object_bottom_z, max_object_layer_height))
 }
 
