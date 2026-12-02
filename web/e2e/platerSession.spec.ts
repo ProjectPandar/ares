@@ -11,6 +11,7 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-session/", import.meta.url));
 // Ender-3 (220 mm bed), cube10 objects 2 and 3 on plates 1 and 2, per-plate custom G-codes.
 const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
+const CUBE = "tests/parity/orca_cli_ender3.3mf";
 /** `PartPlateList::plate_stride_x`: the bed width and its 1/5 gap (`PartPlate.cpp:4836-4842`). */
 const STRIDE = 220 * 1.2;
 
@@ -164,6 +165,37 @@ test("a plater session moves, rotates and replans plates, and slices the edited 
     }
   } finally {
     // PreviewServer.close destroys open sockets; httpServer.close waits on a browser preconnect forever.
+    await server.close();
+  }
+});
+
+test("Lay on Face exposes ordered candidates and places the selected face", async ({ page }) => {
+  test.setTimeout(180_000);
+  const root = `${web}e2e/plater-session-page`;
+  const directory = `${artifacts}lay-on-face/`;
+  mkdirSync(directory, { recursive: true });
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page`, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 16_000 },
+  });
+  const server = await preview({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page` },
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+  });
+  try {
+    await page.goto(server.resolvedUrls!.local[0]);
+    await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+    const before = await call<Layout>(page, "load", [...readFileSync(`${repositoryRoot}${CUBE}`)], "cube.3mf");
+    const planes = await call<{ area: number; normal: [number, number, number] }[]>(page, "layOnFacePlanes", 0, 0);
+    expect(planes.length).toBe(6);
+    expect(planes.map(({ area }) => area)).toEqual([100, 100, 100, 100, 100, 100]);
+    const after = await call<Layout>(page, "layOnFace", 0, 0, planes[0].normal);
+    expect(after.objects[0].instances[0].matrix).not.toEqual(before.objects[0].instances[0].matrix);
+    expect(after.objects[0].instances[0].matrix[14]).toBeGreaterThanOrEqual(0);
+  } finally {
     await server.close();
   }
 });
