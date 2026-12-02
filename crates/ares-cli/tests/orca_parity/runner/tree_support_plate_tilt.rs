@@ -209,19 +209,20 @@ fn rotated_cantilever(runner: &OrcaRunner, angle: &str) -> NativeCase {
             settings["build_plate_tilt_x"] = json!(angle);
             Some(settings.to_string())
         } else if member.starts_with("3D/Objects/") && member.ends_with(".model") {
-            // Rotate around Z and round the rotated mesh to six significant digits.
-            let rotated = vertex.replace_all(text, |point: &Captures<'_>| {
-                let x = -point[2].parse::<f64>().unwrap();
-                let y = point[1].parse::<f64>().unwrap();
-                let decimals = if y >= 10.0 { 4 } else { 5 };
-                format!(r#"<vertex x="{x}" y="{y:.decimals$}""#)
-            });
-            Some(rotated.into_owned())
+            Some(vertex.replace_all(text, rotate_vertex).into_owned())
         } else {
             None
         }
     });
     NativeCase::slice(runner, &input, &format!("organic-plate-x-tilt-{angle}-"))
+}
+
+fn rotate_vertex(point: &Captures<'_>) -> String {
+    // Rotate around Z and round the rotated mesh to six significant digits.
+    let x = -point[2].parse::<f64>().unwrap();
+    let y = point[1].parse::<f64>().unwrap();
+    let decimals = if y >= 10.0 { 4 } else { 5 };
+    format!(r#"<vertex x="{x}" y="{y:.decimals$}""#)
 }
 
 fn metadata() -> GenerationMetadata {
