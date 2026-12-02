@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 
 use super::{Witness, configure_filaments, with_tool_changes};
@@ -9,8 +11,11 @@ const DISTINCT: &[u8] =
 
 #[test]
 fn prints_distinct_belt_objects_with_their_assigned_filaments() {
-    let input = project(DISTINCT, 2, &[]);
+    let input = distinct_brim_project(&[]);
     belt_print::compare_project_with_native("distinct-belt-filaments", input, |native| {
+        assert_distinct_tools_by_half(native, "Outer wall");
+        assert!(Witness::of(native).tools("Brim").is_empty());
+        assert_no_purge(native);
         let (before_swap, _) = distinct_tool_swap(native);
         assert_eq!(
             before_swap.lines().next_back(),
@@ -18,6 +23,70 @@ fn prints_distinct_belt_objects_with_their_assigned_filaments() {
             "Native lifts at the known position before swapping"
         );
     });
+}
+
+#[test]
+fn prints_each_outer_brim_with_its_owners_tool() {
+    let input = distinct_brim_project(&[("brim_type", "outer_only"), ("brim_width", "4")]);
+    belt_print::compare_project_with_native("distinct-belt-outer-brims", input, |native| {
+        assert_distinct_tools_by_half(native, "Outer wall");
+        assert_distinct_tools_by_half(native, "Brim");
+        assert_no_purge(native);
+    });
+}
+
+fn distinct_brim_project(edits: &[(&str, &str)]) -> Vec<u8> {
+    belt_print::rewrite_project(&project(DISTINCT, 2, edits), |member, bytes| {
+        if member != "Metadata/model_settings.config" {
+            return bytes;
+        }
+        let mut xml = String::from_utf8(bytes).unwrap();
+        for slot in [1, 2] {
+            let assignment = format!(r#"<metadata key="extruder" value="{slot}"/>"#);
+            assert_eq!(xml.matches(&assignment).count(), 1);
+            let wall = format!(r#"<metadata key="outer_wall_filament_id" value="{slot}"/>"#);
+            xml = xml.replacen(&assignment, &format!("{assignment}\n    {wall}"), 1);
+        }
+        xml.into_bytes()
+    })
+}
+
+fn assert_distinct_tools_by_half(native: &str, expected_role: &str) {
+    let (mut x, mut tool, mut role) = (None, None, "");
+    let mut used = [BTreeSet::new(), BTreeSet::new()];
+    for line in native
+        .lines()
+        .take_while(|line| *line != "; CONFIG_BLOCK_START")
+    {
+        if let Some(kind) = line.strip_prefix(";TYPE:") {
+            role = kind;
+        }
+        let mut words = line.split(';').next().unwrap().split_ascii_whitespace();
+        match words.next() {
+            Some("G0" | "G1" | "G2" | "G3") => {
+                if let Some(next) =
+                    words.find_map(|word| word.strip_prefix('X')?.parse::<f64>().ok())
+                {
+                    x = Some(next);
+                }
+            }
+            Some(command) => {
+                if let Some(selected) = command.strip_prefix('T').and_then(|id| id.parse().ok()) {
+                    tool = Some(selected);
+                }
+            }
+            None => {}
+        }
+        if role == expected_role && super::extrudes(line) {
+            let side = usize::from(x.expect("Native extrusion position is known") >= 110.0);
+            used[side].insert(tool.expect("Native extrusion tool is selected"));
+        }
+    }
+    assert_eq!(
+        used,
+        [BTreeSet::from([0]), BTreeSet::from([1])],
+        "Native {expected_role} tools by bed half"
+    );
 }
 
 #[test]
