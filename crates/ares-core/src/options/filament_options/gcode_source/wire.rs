@@ -76,6 +76,7 @@ where
     )?;
     map.serialize_entry("filament_flow_ratio", &value.filament_flow_ratio)?;
     map.serialize_entry("filament_flush_temp", &value.filament_flush_temp)?;
+    map.serialize_entry("filament_flush_temp_fast", &value.filament_flush_temp_fast)?;
     map.serialize_entry(
         "filament_flush_volumetric_speed",
         &value.filament_flush_volumetric_speed,
