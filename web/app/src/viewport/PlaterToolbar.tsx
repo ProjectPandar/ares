@@ -177,7 +177,9 @@ export function PlaterToolbar({
             const mode = MODES[name];
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
-              mode && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
+              mode && mode !== "flatten" && index < 0
+                ? `${name}:\nPlease select at least one object. [${key}]`
+                : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
             return (
