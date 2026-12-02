@@ -48,6 +48,7 @@ mod pre_closing_unions;
 mod prepare_infill;
 mod pressure_equalizer;
 mod profile;
+pub(crate) use profile::smooth_current_layer_height_profile;
 pub use profile::{
     HeightProfileSmoothingParams, generate_adaptive_layer_height_profile,
     smooth_layer_height_profile,
