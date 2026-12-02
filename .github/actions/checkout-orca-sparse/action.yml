@@ -10,6 +10,7 @@ inputs:
     required: false
     default: |
       resources/profiles
+      resources/printers
       src/libslic3r
       deps_src/glu-libtess
       src/OrcaSlicer.cpp

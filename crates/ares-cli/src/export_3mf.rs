@@ -118,11 +118,18 @@ pub(super) async fn run_direct(
     let mut upward_report = Vec::new();
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let archive = if stl {
+        let catalog = if sliced {
+            let resources = crate::installed_resources::resolve(None)?;
+            crate::project_presets::sliced_export_catalog(&resources, None)?
+        } else {
+            None
+        };
         export_stl(
             models,
             presets,
             (args.selection, placement, args.convert_unit),
             &mut sliced_plate,
+            catalog.as_ref(),
         )
         .await
     } else if let Some(project) = unsliced_project {
@@ -140,11 +147,8 @@ pub(super) async fn run_direct(
                 let resources = crate::installed_resources::resolve(None)?;
                 let original =
                     crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
-                let catalog = crate::project_presets::retained_printer_catalog(
-                    &resources,
-                    source.as_ref(),
-                    false,
-                )?;
+                let catalog =
+                    crate::project_presets::sliced_export_catalog(&resources, source.as_ref())?;
                 project.export_with_report(
                     filename,
                     args.min_save,
@@ -241,6 +245,7 @@ async fn export_stl(
     presets: LoadSettingsRequest<'_>,
     (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
     sliced_plate: &mut SlicedPlate,
+    catalog: Option<&ares_core::PresetCatalogHandle>,
 ) -> Result<Vec<u8>, ares_core::SliceError> {
     let filename = inputs[0].1;
     let models = inputs
@@ -270,7 +275,7 @@ async fn export_stl(
         .map_err(|failure| *failure.error)?
         .map(|plate| plate.map_err(|failure| *failure.error))
         .collect::<Result<Vec<_>, _>>()?;
-        return ares_core::export_arranged_sliced_3mf(plates);
+        return ares_core::export_arranged_sliced_3mf(plates, catalog);
     };
     if selection.is_none() {
         return ares_core::export_imported_stl_3mf(model, presets, placement);
@@ -293,7 +298,7 @@ async fn export_stl(
         filename,
         processed,
         ares_core::print_object_id(1, 1, false),
-        false,
+        (false, catalog),
     )
 }
 

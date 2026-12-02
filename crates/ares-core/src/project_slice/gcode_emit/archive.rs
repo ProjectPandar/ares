@@ -97,6 +97,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        bbl_printer: bbl,
         saved_single_nozzle_filament_map,
         saved_logical_filament,
         project_settings,
@@ -156,6 +157,7 @@ pub(super) fn sliced_archive(
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
+        bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         saved_slot_projection: facts
             .saved_logical_filament
