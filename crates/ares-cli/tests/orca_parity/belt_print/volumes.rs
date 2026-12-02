@@ -6,6 +6,14 @@ use std::{
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const CUBE_MESH: &str = "3D/Objects/cube10.stl_1.model";
+const ACROSS: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across.3mf");
+const PLACEMENT_VOLUME: Volume = Volume {
+    subtype: "normal_part",
+    scale: [1.0; 3],
+    offset: [2.0, 6.0, 0.0],
+    options: &[("wall_loops", "3")],
+};
+const PARTITION_LAYER: &str = "76.2965";
 const PART: Volume = Volume {
     subtype: "normal_part",
     scale: [1.0, 1.0, 1.0],
@@ -44,6 +52,142 @@ fn applies_one_belt_modifier_to_both_model_parts() {
             },
         ],
     );
+}
+
+#[test]
+fn placement_overlapping_parts_extend_both_copies() {
+    super::compare_project_with_native(
+        "belt-placement-overlapping-parts",
+        with_volumes(ACROSS, &[PLACEMENT_VOLUME]),
+        |native| {
+            let [left, right] = wall_x(native, "Outer wall", None);
+            assert!(left.iter().any(|x| *x < 54.0), "extended left copy");
+            assert!(right.iter().any(|x| *x < 144.0), "extended right copy");
+        },
+    );
+}
+
+#[test]
+fn placement_modifier_partitions_both_copies() {
+    let modifier = Volume {
+        subtype: "modifier_part",
+        ..PLACEMENT_VOLUME
+    };
+    super::compare_project_with_native(
+        "belt-placement-modifier",
+        with_volumes(ACROSS, &[modifier]),
+        |native| {
+            let [left, right] = wall_x(native, "Inner wall", Some(PARTITION_LAYER));
+            assert!(has_x(&left, 56.082), "modifier wall in left copy");
+            assert!(has_x(&right, 146.082), "modifier wall in right copy");
+        },
+    );
+}
+
+#[test]
+fn placement_negative_volume_cuts_both_copies() {
+    let cutter = Volume {
+        subtype: "negative_part",
+        ..PLACEMENT_VOLUME
+    };
+    super::compare_project_with_native(
+        "belt-placement-negative",
+        with_volumes(ACROSS, &[cutter]),
+        |native| {
+            let [left, right] = wall_x(native, "Outer wall", Some(PARTITION_LAYER));
+            assert!(has_x(&left, 63.225), "cut boundary in left copy");
+            assert!(has_x(&right, 153.225), "cut boundary in right copy");
+            let [left, right] = wall_x(native, "Inner wall", Some(PARTITION_LAYER));
+            assert!(!left.is_empty() && left.iter().all(|x| *x > 63.0));
+            assert!(!right.is_empty() && right.iter().all(|x| *x > 153.0));
+        },
+    );
+}
+
+#[test]
+fn placement_single_part_control_keeps_unmodified_walls() {
+    super::compare_project_with_native(
+        "belt-placement-volume-control",
+        ACROSS.to_vec(),
+        |native| {
+            let [left, right] = wall_x(native, "Outer wall", None);
+            assert!(!left.is_empty() && left.iter().all(|x| (55.0..=65.0).contains(x)));
+            assert!(!right.is_empty() && right.iter().all(|x| (145.0..=155.0).contains(x)));
+            let [left, right] = wall_x(native, "Outer wall", Some(PARTITION_LAYER));
+            assert!(!has_x(&left, 63.225) && !has_x(&right, 153.225));
+            let [left, right] = wall_x(native, "Inner wall", Some(PARTITION_LAYER));
+            assert!(has_x(&left, 55.675) && has_x(&right, 145.675));
+            assert!(!has_x(&left, 56.082) && !has_x(&right, 146.082));
+        },
+    );
+}
+
+#[test]
+fn placement_volumes_reject_second_configured_slot() {
+    let input =
+        super::rewrite_project(&with_volumes(ACROSS, &[PLACEMENT_VOLUME]), |name, bytes| {
+            if name != "Metadata/project_settings.config" {
+                return bytes;
+            }
+            let mut config = serde_json::from_slice(&bytes).unwrap();
+            super::multi_filament::configure_filaments(&mut config, 2);
+            serde_json::to_vec(&config).unwrap()
+        });
+    super::rejects_project(Some("volumes"), input);
+}
+
+#[test]
+fn placement_volumes_reject_support_enforcer() {
+    let enforcer = Volume {
+        subtype: "support_enforcer",
+        ..PLACEMENT_VOLUME
+    };
+    super::rejects_project(Some("volumes"), with_volumes(ACROSS, &[enforcer]));
+}
+
+#[test]
+fn placement_volumes_require_model_part() {
+    let input = super::rewrite_project(ACROSS, |name, bytes| {
+        if name != "Metadata/model_settings.config" {
+            return bytes;
+        }
+        let xml = std::str::from_utf8(&bytes).unwrap();
+        let part = "subtype=\"normal_part\"";
+        assert_eq!(xml.matches(part).count(), 1);
+        xml.replace(part, "subtype=\"modifier_part\"").into_bytes()
+    });
+    super::rejects_project(None, input);
+}
+
+fn wall_x(gcode: &str, wall: &str, layer: Option<&str>) -> [Vec<f64>; 2] {
+    let mut by_copy = [Vec::new(), Vec::new()];
+    let (mut role, mut z) = ("", "");
+    for line in gcode
+        .lines()
+        .take_while(|line| *line != "; CONFIG_BLOCK_START")
+    {
+        if let Some(kind) = line.strip_prefix(";TYPE:") {
+            role = kind;
+        }
+        if let Some(height) = line.strip_prefix(";Z:") {
+            z = height;
+        }
+        if role == wall
+            && layer.is_none_or(|height| height == z)
+            && super::multi_filament::extrudes(line)
+            && let Some(x) = line
+                .split_ascii_whitespace()
+                .take_while(|word| !word.starts_with(';'))
+                .find_map(|word| word.strip_prefix('X')?.parse::<f64>().ok())
+        {
+            by_copy[usize::from(x > 110.0)].push(x);
+        }
+    }
+    by_copy
+}
+
+fn has_x(xs: &[f64], x: f64) -> bool {
+    xs.iter().any(|value| (value - x).abs() < 0.0001)
 }
 
 struct Volume {
