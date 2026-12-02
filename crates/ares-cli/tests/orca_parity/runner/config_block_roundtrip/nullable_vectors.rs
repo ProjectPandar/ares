@@ -24,6 +24,8 @@ mod filament_group_nozzle_carry;
 mod filament_group_sequential;
 #[path = "nullable_vectors/filament_variant_members.rs"]
 mod filament_variant_members;
+#[path = "nullable_vectors/h2c_sequential_incoming_tool.rs"]
+mod h2c_sequential_incoming_tool;
 #[path = "nullable_vectors/inner_wall_speed.rs"]
 mod inner_wall_speed;
 
