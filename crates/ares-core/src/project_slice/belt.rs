@@ -202,8 +202,7 @@ pub(super) fn admit(
     let sin = angle.to_radians().sin();
     if !matches!(axis, BeltRotationAxis::X | BeltRotationAxis::Y)
         || !angle.is_finite()
-        || angle.abs() <= EPSILON
-        || sin.abs() <= EPSILON
+        || (angle.abs() > EPSILON && sin.abs() <= EPSILON)
     {
         return Err(unsupported("belt_slice_rotation"));
     }
