@@ -1,0 +1,7 @@
+# Eager belt lifts at unknown position
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) calls `retract(false, false, LiftType::SpiralLift, true)` before processing the custom filament-change template (`src/libslic3r/GCode.cpp:11345–11369`). `GCodeWriter.cpp:49–56,1175–1197` suppresses lifts at unknown position when kinematics would reuse logical X/Y in a full-axis move. `GCode/BeltKinematics.hpp:35–39` always opts in for belts. `GCodeWriter.cpp:967–977` skips rather than defers the hop: line 971 zeros `target_lift`, line 975 assigns it to `m_lifted`, and line 976 clears `m_to_lift`.
+
+In `motion/travel/lift.rs::append_eager`, when an eligible belt call has unknown position, emit no move; keep Z and feedrate unchanged and clear recorded and pending lift state. Leave ordinary approach travel, retraction, known-position lifts, Cartesian behavior, and lazy or vase lifts alone. This is not a change to brim or tool admission.
+
+CLI parity uses two near-height belt objects with different tools and no brim. The first T1→T0 swap happens before the first positioned model travel: Native proceeds directly to the swap, while base Ares emits a remapped lift at the stored cursor. A no-hop variant and a separated-object control with a real pre-swap lift distinguish position-dependent suppression from disabling Z-hop or changing tool order. Test whole ordered G-code in both Native lanes.
