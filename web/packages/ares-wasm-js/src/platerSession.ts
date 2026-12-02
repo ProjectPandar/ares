@@ -6,6 +6,7 @@ import type {
   ArrangeSettingsModel,
   FilamentSlotEdit,
   FilamentTarget,
+  LayerHeightProfileEdit,
   OptionMap,
   ParsedPresetBundle,
   PlaterLayout,
@@ -17,6 +18,7 @@ import type {
   Scene,
   SlicingStatus,
 } from "./types.js";
+import { profileSettingsPayload } from "./workerClient.js";
 
 type Call = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 type Vec3 = [number, number, number];
@@ -75,9 +77,7 @@ export class PlaterSession {
     return (await this.#call({
       kind: "platerProfileSettings",
       sessionId: this.#sessionId,
-      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
+      ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
     })) as OptionMap;
   }
 
@@ -312,12 +312,27 @@ export class PlaterSession {
         kind: "platerSliceWithProfiles",
         sessionId: this.#sessionId,
         plate: options.plate,
-        catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-        selection: JSON.stringify(selection),
-        options: JSON.stringify(options),
+        ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
       },
       onStatus,
     )) as SliceResult;
+  }
+
+  /** Replaces or clears the object's profile and returns the interleaved Z and thickness values. */
+  editLayerHeightProfile(
+    object: number,
+    edit: LayerHeightProfileEdit,
+    settings:
+      | Record<string, string | string[]>
+      | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions],
+  ): Promise<Float64Array<ArrayBuffer>> {
+    const payload = Array.isArray(settings)
+      ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+      : { overrides: JSON.stringify(settings) };
+    const sessionId = this.#sessionId;
+    return this.#call({ kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload }) as Promise<
+      Float64Array<ArrayBuffer>
+    >;
   }
 
   /** Saves the edited scene with the project's own presets. */
@@ -338,9 +353,7 @@ export class PlaterSession {
     return (await this.#call({
       kind: "platerSaveProjectWithProfiles",
       sessionId: this.#sessionId,
-      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
+      ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
     })) as Uint8Array<ArrayBuffer>;
   }
 

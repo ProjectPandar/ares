@@ -13,6 +13,7 @@ import { useApp } from "./store";
 
 interface Snapshot {
   id: number;
+  name?: string;
   currentPlate: number;
   selectedObject: number | null;
   selectedInstance: number | null;
@@ -35,16 +36,16 @@ useApp.subscribe(({ plater, scene }, previous) => {
   loadedObjects = scene?.objects ?? [];
 });
 
-function capture(): Snapshot {
+function capture(name?: string): Snapshot {
   const { plater, currentPlate, selectedObject, selectedInstance, filamentSelection } = useApp.getState();
-  return { id: plater!.takeSnapshot(), currentPlate, selectedObject, selectedInstance, filamentSelection };
+  return { id: plater!.takeSnapshot(), name, currentPlate, selectedObject, selectedInstance, filamentSelection };
 }
 
 /** Saves the plater before an edit (`Plater::TakeSnapshot`). */
-export function takeSnapshot() {
+export function takeSnapshot(name?: string) {
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
-  snapshots.push(capture());
+  snapshots.push(capture(name));
   active = snapshots.length;
 }
 
