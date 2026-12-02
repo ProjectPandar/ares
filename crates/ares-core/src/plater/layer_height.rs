@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use super::PlaterSession;
 use crate::{
-    ConfigOverrides, HeightProfileSmoothingParams, ProfileRequest, ProfileSliceRequest, Project,
-    SliceError, generate_adaptive_layer_height_profile,
+    ConfigOverrides, HeightProfileSmoothingParams, LayerHeightEditStamp, ProfileRequest,
+    ProfileSliceRequest, Project, SliceError, generate_adaptive_layer_height_profile,
+    project_slice::BrushDraft,
 };
 
 /// A variable layer height action on a selected model object (`GLCanvas3D.cpp:786–812`).
@@ -12,6 +13,10 @@ pub enum LayerHeightProfileEdit {
     Adaptive { quality: f32 },
     Smooth(HeightProfileSmoothingParams),
     Reset,
+    BrushStart,
+    BrushStamp(LayerHeightEditStamp),
+    BrushAccept,
+    BrushDiscard,
 }
 
 impl PlaterSession {
@@ -90,10 +95,47 @@ impl PlaterSession {
                 crate::project_slice::smooth_current_layer_height_profile(&project, index, params)?
             }
             LayerHeightProfileEdit::Reset => Vec::new(),
+            LayerHeightProfileEdit::BrushStart => {
+                let (project, index) = target()?;
+                let draft = self
+                    .layer_height_brush
+                    .insert(BrushDraft::new(&project, index)?);
+                return Ok(&draft.profile);
+            }
+            LayerHeightProfileEdit::BrushStamp(stamp) => return self.brush_for(id)?.stamp(stamp),
+            LayerHeightProfileEdit::BrushAccept => {
+                self.brush_for(id)?;
+                self.layer_height_brush.take().unwrap().profile
+            }
+            LayerHeightProfileEdit::BrushDiscard => {
+                if self
+                    .layer_height_brush
+                    .as_ref()
+                    .is_some_and(|draft| draft.object_id == id)
+                {
+                    self.layer_height_brush = None;
+                }
+                return Ok(&[]);
+            }
         };
+        self.layer_height_brush = None;
         self.project
             .set_object_layer_height_profile(object, profile);
         Ok(self.project.objects()[object].layer_height_profile())
+    }
+
+    /// Returns the open brush's object top, nominal thickness and maximum thickness.
+    pub fn layer_height_brush_dimensions(&self) -> Option<[f64; 3]> {
+        self.layer_height_brush.as_ref().map(BrushDraft::dimensions)
+    }
+
+    fn brush_for(&mut self, object_id: u32) -> Result<&mut BrushDraft, SliceError> {
+        self.layer_height_brush
+            .as_mut()
+            .filter(|draft| draft.object_id == object_id)
+            .ok_or_else(|| {
+                SliceError::InvalidInput("no layer height brush for this object".to_owned())
+            })
     }
 
     pub(super) fn layer_height_profiles(&self) -> BTreeMap<u32, Vec<f64>> {

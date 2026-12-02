@@ -91,7 +91,13 @@ export interface PlaterLayout {
 }
 
 export type LayerHeightProfileEdit =
-  { op: "adaptive"; quality: number } | { op: "smooth"; radius: number; keepMin: boolean } | { op: "reset" };
+  | { op: "adaptive"; quality: number }
+  | { op: "smooth"; radius: number; keepMin: boolean }
+  | { op: "reset" }
+  | { op: "brushStart" }
+  | { op: "brushStamp"; action: "increase" | "decrease" | "reduce" | "smooth"; z: number; bandWidth: number }
+  | { op: "brushAccept" }
+  | { op: "brushDiscard" };
 
 export type LayerHeightProfileSettings =
   Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];

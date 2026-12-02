@@ -1,6 +1,6 @@
 use ares_core::{
-    GuiProfileSliceRequest, HeightProfileSmoothingParams, LayerHeightProfileEdit,
-    ProfileSliceRequest,
+    GuiProfileSliceRequest, HeightProfileSmoothingParams, LayerHeightEditAction,
+    LayerHeightEditStamp, LayerHeightProfileEdit, ProfileSliceRequest,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -15,9 +15,31 @@ use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
     deny_unknown_fields
 )]
 enum Edit {
-    Adaptive { quality: f32 },
-    Smooth { radius: u32, keep_min: bool },
+    Adaptive {
+        quality: f32,
+    },
+    Smooth {
+        radius: u32,
+        keep_min: bool,
+    },
     Reset,
+    BrushStart,
+    BrushStamp {
+        action: BrushAction,
+        z: f64,
+        band_width: f64,
+    },
+    BrushAccept,
+    BrushDiscard,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum BrushAction {
+    Increase,
+    Decrease,
+    Reduce,
+    Smooth,
 }
 
 impl Edit {
@@ -28,6 +50,24 @@ impl Edit {
                 LayerHeightProfileEdit::Smooth(HeightProfileSmoothingParams { radius, keep_min })
             }
             Self::Reset => LayerHeightProfileEdit::Reset,
+            Self::BrushStart => LayerHeightProfileEdit::BrushStart,
+            Self::BrushAccept => LayerHeightProfileEdit::BrushAccept,
+            Self::BrushDiscard => LayerHeightProfileEdit::BrushDiscard,
+            Self::BrushStamp {
+                action,
+                z,
+                band_width,
+            } => LayerHeightProfileEdit::BrushStamp(LayerHeightEditStamp {
+                action: match action {
+                    BrushAction::Increase => LayerHeightEditAction::Increase,
+                    BrushAction::Decrease => LayerHeightEditAction::Decrease,
+                    BrushAction::Reduce => LayerHeightEditAction::Reduce,
+                    BrushAction::Smooth => LayerHeightEditAction::Smooth,
+                },
+                z,
+                band_width,
+                delta: f64::from(0.005_f32),
+            }),
         })
     }
 }
@@ -43,10 +83,13 @@ impl PlaterSession {
         overrides_json: &str,
     ) -> Result<Vec<f64>, JsValue> {
         let overrides = crate::parse_overrides(Some(overrides_json)).map_err(js_error)?;
-        self.session
-            .edit_layer_height_profile(object, Edit::parse(edit_json)?, &overrides)
+        let edit = Edit::parse(edit_json)?;
+        let profile = self
+            .session
+            .edit_layer_height_profile(object, edit, &overrides)
             .map(<[f64]>::to_vec)
-            .map_err(js_error)
+            .map_err(js_error)?;
+        Ok(self.brush_result(edit, profile))
     }
 
     /// Edits the selected object's profile with the same preset options as slicing.
@@ -62,10 +105,12 @@ impl PlaterSession {
             serde_json::from_str(request_json).map_err(js_error)?;
         let options = ProfileSliceOptions::parse(&options).map_err(js_error)?;
         let overrides = options.overrides();
-        self.session
+        let edit = Edit::parse(edit_json)?;
+        let profile = self
+            .session
             .edit_layer_height_profile_with_profiles(
                 object,
-                Edit::parse(edit_json)?,
+                edit,
                 GuiProfileSliceRequest(ProfileSliceRequest {
                     filename: &self.filename,
                     catalog_json: catalog.catalog_json(),
@@ -76,6 +121,20 @@ impl PlaterSession {
                 }),
             )
             .map(<[f64]>::to_vec)
-            .map_err(js_error)
+            .map_err(js_error)?;
+        Ok(self.brush_result(edit, profile))
+    }
+}
+
+impl PlaterSession {
+    fn brush_result(&self, edit: LayerHeightProfileEdit, profile: Vec<f64>) -> Vec<f64> {
+        if matches!(edit, LayerHeightProfileEdit::BrushStart) {
+            let mut view = Vec::with_capacity(profile.len() + 3);
+            view.extend(self.session.layer_height_brush_dimensions().unwrap());
+            view.extend(profile);
+            view
+        } else {
+            profile
+        }
     }
 }

@@ -1,5 +1,4 @@
-//! An editable plater: the loaded project, its plate list and the GUI
-//! edits on them. Slicing reads the edits (`PlaterSession::edits`).
+//! The loaded project and plate list, with edits exposed through `PlaterSession::edits`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,6 +19,7 @@ pub struct PlaterSession {
     input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
     pub(super) project: Project,
+    pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) slot_changes: Vec<super::SlotEdit>,
     pub(super) next_filament_colour: usize,
@@ -148,6 +148,7 @@ impl PlaterSession {
             input,
             import_info: None,
             project,
+            layer_height_brush: None,
             plates,
             arrange_orders: BTreeMap::new(),
             filament_edits: BTreeMap::new(),
@@ -155,7 +156,6 @@ impl PlaterSession {
             next_filament_colour: 0,
             wipe_tower: None,
             vendor_type: crate::profiles::VendorType::Unknown,
-            // The plater selects plate 0 after loading (`Plater.cpp:10222, 10229`).
             current_plate: 0,
             loaded_instances,
         }

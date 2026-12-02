@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -88,4 +88,75 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toHaveText("Ready to slice");
   expect(await save(page, info, "undo-reset")).toBe(smooth);
+});
+
+test("paint a layer height stroke, save and slice it, then undo it as one edit", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  const status = page.getByTestId("status");
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  const fixed = await slice(page, info, "brush-fixed");
+  const object = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "fixed.stl" });
+  await object.getByText("fixed.stl", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
+  await toggle.click();
+  const brush = page.getByRole("group", { name: "Layer height brush" });
+  await expect(brush).toBeVisible();
+  const curve = brush.locator("polyline");
+  await expect(curve).toBeVisible();
+  const before = (await curve.getAttribute("points"))!;
+  const rect = (await brush.boundingBox())!;
+  const x = rect.x + 10;
+  const y = rect.y + rect.height / 2;
+
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await page.mouse.move(x, y);
+  const sampledZ = await brush.evaluateHandle((bar) => {
+    const positions: number[] = [];
+    const record = (event: Event) => {
+      const bounds = bar.getBoundingClientRect();
+      const offset = Math.fround(bounds.bottom - (event as PointerEvent).clientY - 1);
+      positions.push(Math.fround(Math.fround(6 * offset) / bounds.height));
+    };
+    bar.addEventListener("pointerdown", record, { once: true });
+    bar.addEventListener("pointermove", record, { once: true });
+    return positions;
+  });
+  await page.mouse.down();
+  await page.mouse.move(x, y + 12);
+  await expect(curve).not.toHaveAttribute("points", before);
+  const dragged = (await curve.getAttribute("points"))!;
+  await page.clock.runFor(100);
+  await expect(curve).not.toHaveAttribute("points", dragged);
+  await page.mouse.up();
+  await page.clock.resume();
+  const [pressedZ, draggedZ] = await sampledZ.jsonValue();
+  expect(Number.isFinite(pressedZ) && Number.isFinite(draggedZ)).toBe(true);
+  writeFileSync(info.outputPath("brush-stamps.json"), JSON.stringify([pressedZ, draggedZ, draggedZ]));
+  await expect(status).toHaveText("Ready to slice");
+  const painted = await save(page, info, "brush-painted");
+  expect(painted).toMatch(/^object_id=1\|0\.000000;0\.300000;/);
+  expect(painted?.trimEnd()).toMatch(/;6\.000000;0\.200000$/);
+  expect(await slice(page, info, "brush-painted")).not.toEqual(fixed);
+
+  if (!(await brush.isVisible())) await toggle.click();
+  await expect(brush).toBeVisible();
+  const current = (await curve.getAttribute("points"))!;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -100);
+  await expect(page.getByText("2.2 mm", { exact: true })).toBeVisible();
+  await page.keyboard.down("Shift");
+  await page.mouse.down({ button: "right" });
+  await expect(curve).not.toHaveAttribute("points", current);
+  await brush.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse" });
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.up("Shift");
+  await expect(curve).toHaveAttribute("points", current);
+  expect(await save(page, info, "brush-cancelled")).toBe(painted);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(status).toHaveText("Ready to slice");
+  expect(await save(page, info, "brush-undone")).toBeUndefined();
 });
