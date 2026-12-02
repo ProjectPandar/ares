@@ -57,13 +57,13 @@ pub(super) fn admit(
         let source = &project.objects()[object.source_object_index];
         let volumes = source.volumes();
         if model_parts(source).next().is_none()
-            || volumes.iter().any(|volume| {
-                !matches!(
-                    volume.volume_type(),
-                    ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
-                )
+            || volumes.iter().any(|volume| match volume.volume_type() {
+                ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
+                // Negative-volume admission is limited to the witnessed placement path.
+                ProjectVolumeType::NegativeVolume => placements == 1,
+                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker => true,
             })
-            || (volumes.len() > 1 && (placements != 1 || slots != 1))
+            || (volumes.len() > 1 && slots != 1)
         {
             return Err(unsupported("volumes"));
         }
