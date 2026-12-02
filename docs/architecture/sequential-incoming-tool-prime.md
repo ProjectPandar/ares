@@ -17,6 +17,14 @@ Replace the differing-filament rejection in `crates/ares-core/src/project_slice/
 
 Include a tower-free, fixed-map change between physical tools on an ordinary non-belt printer, including the wipe, configured tool-change G-code, and first-path restart that Native emits for it. Defer automatic or dynamic grouping, same-head multimaterial and manual swaps, tower and belt purging, special object flush masking, and changes to validation, arrangement, or generic motion policy.
 
+## Sequential `is_extruder_used`
+
+In OrcaSlicer v2.5.0, `GCode::_do_export` walks the printable instances in model order (`GCode.cpp:3313–3344,3614–3642`). On the static path each instance replaces the local `ToolOrdering`, using the first printable filament as the seed once it is known. This is distinct from the emission loop, which seeds each ordering with the previous object's final filament (`GCode.cpp:4640–4654`). The logical `all_extruders()` of the last pre-scan ordering populates `is_extruder_used` (`GCode.cpp:3833–3835,3881`). The resulting vector is available to both machine templates; it is not refreshed at object boundaries. The writer's separate tool inventory remains print-wide (`GCode.cpp:3644–3648`).
+
+For ordinary fixed-map by-object output, derive this placeholder in `gcode_emit/machine/first_filaments.rs` from the last scheduled object's scoped `ToolOrdering`, using the pre-scan seed and prepared layer usage. Replace the base-config candidate union for this finalized placeholder only. Keep by-layer behavior, print-wide writer tools, initial filament metadata, and dynamic/IMEX behavior unchanged.
+
+Use synthetic projects with two sequential boxes and the same `is_extruder_used` probe in machine start and end G-code. The target assigns the boxes different logical filaments; the control assigns both to the same logical filament with the other slot still configured. Assert the mask emitted by live Native and compare the complete public API and CLI streams against it in both lanes. Keep the stock-template project below unchanged.
+
 ## Whole-G-code parity plan
 
 - **Different-tool target:** Two short, clearance-safe synthetic boxes as distinct objects, one instance and one filament each, in model order. Use the stock **Prusa XL 5T 0.4 nozzle** machine profile, with two PLA slots fixed to physical tools 1 and 2 via Manual filament mapping (not manual filament changes). Use `ByObject`, no tower, and no support or raft. Keep the machine's tool-change templates. Confirm in both Native streams that the outgoing object finishes, the active filament changes in the boundary before the origin travel, and the incoming object extrudes on the new tool without a duplicate boundary change. Inspect retract/wipe, lift, and first-path restart as emitted by the profile rather than imposing a fixed motion sequence on the fixture.
