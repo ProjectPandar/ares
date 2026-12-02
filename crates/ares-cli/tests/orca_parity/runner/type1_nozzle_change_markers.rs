@@ -1,6 +1,7 @@
-use std::fs;
+use std::{fs, io::Cursor};
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use serde_json::Value;
 
 use crate::{
     OrcaRunner,
@@ -119,6 +120,67 @@ fn type1_does_not_mark_same_head_filament_changes() {
 #[test]
 fn type1_does_not_mark_cross_head_changes_without_the_tower() {
     compare(TOWER_OFF, "type1-nozzle-tower-off-", (true, false));
+}
+
+const DEFINED_XY: &str = "G1 X80 Y265 F18000";
+
+fn with_defined_xy(project: &[u8]) -> Vec<u8> {
+    let mut source = zip::ZipArchive::new(Cursor::new(project)).unwrap();
+    let mut target = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut file = source.by_index(index).unwrap();
+        if file.name() != "Metadata/project_settings.config" {
+            target.raw_copy_file(file).unwrap();
+            continue;
+        }
+        let mut settings: Value = serde_json::from_reader(&mut file).unwrap();
+        let script = &mut settings["change_filament_gcode"];
+        // Initialize both axes consumed by the Type1 return (GCode.cpp:1521).
+        // See docs/architecture/2026-10-30-tower-return-travel-uninitialized-read.md.
+        *script = format!("{}\n{DEFINED_XY}\n", script.as_str().unwrap()).into();
+        target
+            .start_file(file.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        serde_json::to_writer(&mut target, &settings).unwrap();
+    }
+    target.finish().unwrap().into_inner()
+}
+
+fn compare_defined_xy(project: &[u8], label: &str, map: &str, expected_markers: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let case = NativeCase::slice(&runner, &with_defined_xy(project), label);
+    check_setup(&case.native, (map, true));
+    assert_eq!(markers(&case.native), expected_markers);
+    assert_eq!(
+        case.native
+            .lines()
+            .filter(|line| *line == DEFINED_XY)
+            .count(),
+        1
+    );
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn type1_defined_xy_same_head_matches_whole_stream() {
+    compare_defined_xy(
+        SAME_HEAD,
+        "h2d-defined-xy-same-head-",
+        "; filament_nozzle_map = 0,0",
+        &[],
+    );
+}
+
+#[test]
+fn type1_defined_xy_cross_head_matches_whole_stream() {
+    compare_defined_xy(
+        CROSS_HEAD,
+        "h2d-defined-xy-cross-head-",
+        "; filament_nozzle_map = 1,0",
+        &[START, END],
+    );
 }
 
 const HEAT: [&str; 4] = [
