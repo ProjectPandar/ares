@@ -1,10 +1,6 @@
-use crate::{
-    Point3d, Project, ProjectObject, ProjectVolumeType, SliceError, Transform3d,
-    project::effective_config::resolve_bounded_project_config,
-    project_slice::{bounds, extruders, parameters::slicing_parameters},
-};
+use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, SliceError, Transform3d};
 
-use super::EPSILON;
+use super::{EPSILON, profile_object, profile_slicing_parameters};
 
 const LAYER_HEIGHT_CHANGE_STEP: f64 = 0.04;
 
@@ -20,47 +16,15 @@ pub fn generate_adaptive_layer_height_profile(
     object_index: usize,
     quality: f32,
 ) -> Result<Vec<f64>, SliceError> {
-    let source = project.objects().get(object_index).ok_or_else(|| {
-        SliceError::InvalidInput(format!("invalid project object index {object_index}"))
-    })?;
+    let source = profile_object(project, object_index)?;
     if !(0.0..=1.0).contains(&quality) {
         return Err(SliceError::InvalidInput(
             "adaptive layer height quality must be in [0, 1]".to_owned(),
         ));
     }
-    let instance = source.instances().first().ok_or_else(|| {
-        SliceError::InvalidInput(format!("project object {object_index} has no instances"))
-    })?;
-    let resolved = resolve_bounded_project_config(project)?;
-    let settings = &resolved.views.full;
-    if settings.printer.remaining.belt_printer.0 {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "adaptive layer height on a belt printer".to_owned(),
-        ));
-    }
-    let (config_index, object) = resolved
-        .objects
-        .iter()
-        .enumerate()
-        .find(|(_, object)| object.source_object_index == object_index)
-        .ok_or_else(|| {
-            SliceError::InvalidInput(format!("project object {object_index} is not printable"))
-        })?;
-    let object_extruders = extruders::collect_project_object_extruders(
-        project.objects(),
-        &resolved.objects,
-        resolved.logical_filament_count,
-    );
-    // The layer editor passes its float object maximum to PrintObject::slicing_parameters.
-    let object_z = f64::from(bounds::object_height(source)? as f32);
-    let params = slicing_parameters(
-        settings,
-        &object.object,
-        object_z,
-        &object_extruders[config_index],
-    )?;
+    let params = profile_slicing_parameters(project, object_index, source)?;
 
-    let mut faces = FaceScan::prepare(source, instance.transform());
+    let mut faces = FaceScan::prepare(source, source.instances()[0].transform());
     let first = params.first_object_layer_height;
     let mut profile = vec![0.0, first];
     if params.first_object_layer_height_fixed() {
