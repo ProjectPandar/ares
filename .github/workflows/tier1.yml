@@ -120,6 +120,31 @@ jobs:
           RUST_CRATES: ${{ steps.select.outputs.rust_crates }}
         run: bash scripts/ci/run-clippy.sh
 
+  rust-cli-nonlinux-check:
+    needs: merge-scope
+    if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          persist-credentials: false
+      - name: Select PR/merge_group scope
+        id: select
+        run: bash scripts/ci/select-pr-checks.sh --event "${{ github.event_name }}" --base "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}" --github-output "$GITHUB_OUTPUT"
+      - if: steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ')
+        uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          components: clippy
+          targets: x86_64-pc-windows-msvc,aarch64-apple-darwin
+      - if: steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ')
+        run: |
+          status=0
+          cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc -- -D warnings || status=1
+          cargo clippy --locked -p ares-cli --target aarch64-apple-darwin -- -D warnings || status=1
+          exit "$status"
+
   rust-nonparity:
     needs: merge-scope
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
@@ -364,7 +389,7 @@ jobs:
   tier1-gate:
     name: tier1-gate
     if: always()
-    needs: [merge-scope, fast-checks, rust-wasm-check, rust-clippy, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
+    needs: [merge-scope, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate required Tier 1 checks
@@ -376,6 +401,7 @@ jobs:
           RES_FAST: ${{ needs.fast-checks.result }}
           RES_WASM: ${{ needs.rust-wasm-check.result }}
           RES_CLIPPY: ${{ needs.rust-clippy.result }}
+          RES_CLI_NONLINUX: ${{ needs.rust-cli-nonlinux-check.result }}
           RES_NONPARITY: ${{ needs.rust-nonparity.result }}
           RES_BUILD_PARITY: ${{ needs.build-parity.result }}
           RES_OFFICIAL: ${{ needs.parity-official.result }}
@@ -392,6 +418,7 @@ jobs:
           if [ "$IS_MERGE_GROUP" = "true" ]; then chk merge-scope "$RES_SCOPE"; fi
           if [ "$REUSE_PR_CHECKS" != "true" ]; then
             chk fast-checks "$RES_FAST"; chk rust-wasm-check "$RES_WASM"; chk rust-clippy "$RES_CLIPPY"; chk rust-nonparity "$RES_NONPARITY"
+            chk rust-cli-nonlinux-check "$RES_CLI_NONLINUX"
           fi
           if [ "$RUN_COMPLETE_SUITE" = "true" ]; then
             chk build-parity "$RES_BUILD_PARITY"; chk parity-official "$RES_OFFICIAL"; chk parity-seeded "$RES_SEEDED"

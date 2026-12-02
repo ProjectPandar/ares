@@ -75,7 +75,7 @@ impl CliFailure {
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,
         return_code: i32,
-        error_string: impl Into<String>,
+        #[cfg(target_os = "linux")] error_string: impl Into<String>,
     ) -> Self {
         Self::Family(Box::new(FamilyFailure {
             return_code,
@@ -117,6 +117,7 @@ impl CliFailure {
             output,
             format!("{error}\n"),
             -23,
+            #[cfg(target_os = "linux")]
             error,
         )
     }

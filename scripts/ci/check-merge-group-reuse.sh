@@ -163,7 +163,7 @@ if workflow == "pages":
         print("false false pr-pages-build-not-passed")
     sys.exit(0)
 
-required_pr = ["fast-checks", "rust-wasm-check", "rust-clippy", "rust-nonparity", "tier1-gate"]
+required_pr = ["fast-checks", "rust-wasm-check", "rust-clippy", "rust-cli-nonlinux-check", "rust-nonparity", "tier1-gate"]
 missing = [n for n in required_pr if not passed(n)]
 if missing:
     print(f"false false pr-checks-missing:{','.join(missing)}")
