@@ -142,7 +142,15 @@ fn placement_volumes_reject_support_enforcer() {
         subtype: "support_enforcer",
         ..PLACEMENT_VOLUME
     };
-    super::rejects_project(Some("volumes"), with_volumes(ACROSS, &[enforcer]));
+    let input = super::rewrite_project(&with_volumes(ACROSS, &[enforcer]), |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        config["enable_support"] = serde_json::json!("1");
+        serde_json::to_vec(&config).unwrap()
+    });
+    super::rejects_project(Some("volumes"), input);
 }
 
 #[test]
@@ -190,11 +198,11 @@ fn has_x(xs: &[f64], x: f64) -> bool {
     xs.iter().any(|value| (value - x).abs() < 0.0001)
 }
 
-struct Volume {
-    subtype: &'static str,
-    scale: [f64; 3],
-    offset: [f64; 3],
-    options: &'static [(&'static str, &'static str)],
+pub(super) struct Volume {
+    pub(super) subtype: &'static str,
+    pub(super) scale: [f64; 3],
+    pub(super) offset: [f64; 3],
+    pub(super) options: &'static [(&'static str, &'static str)],
 }
 
 fn compare(name: &str, volumes: &[Volume]) {
@@ -202,7 +210,7 @@ fn compare(name: &str, volumes: &[Volume]) {
     super::compare_project(name, with_volumes(&project, volumes));
 }
 
-fn with_volumes(project: &[u8], volumes: &[Volume]) -> Vec<u8> {
+pub(super) fn with_volumes(project: &[u8], volumes: &[Volume]) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(project)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     let mut mesh = String::new();

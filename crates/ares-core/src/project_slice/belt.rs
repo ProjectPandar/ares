@@ -20,6 +20,8 @@ pub(super) use active_purge::align_active_purge_plans;
 mod filament_admission;
 use filament_admission::admits_multiple_filaments;
 pub(super) mod floor_context;
+mod support_admission;
+use support_admission::admits_support;
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -61,7 +63,11 @@ pub(super) fn admit(
                 ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
                 // Negative-volume admission is limited to the witnessed placement path.
                 ProjectVolumeType::NegativeVolume => placements == 1,
-                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker => true,
+                annotation @ (ProjectVolumeType::SupportEnforcer
+                | ProjectVolumeType::SupportBlocker) => {
+                    volumes.len() != 2
+                        || !admits_support(settings, &object.object, source, Some(annotation))
+                }
             })
             || (volumes.len() > 1 && slots != 1)
         {
@@ -124,6 +130,13 @@ pub(super) fn admit(
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
+        // The volume checks above already validate the support mode of annotated objects.
+        let annotated = source.volumes().iter().any(|volume| {
+            matches!(
+                volume.volume_type(),
+                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker
+            )
+        });
         let admits_placements = match (options.support_type, options.support_style) {
             (
                 ProcessSupportType::TreeAuto,
@@ -138,12 +151,14 @@ pub(super) fn admit(
             ) => slots == 1,
             _ => false,
         };
-        if placements > 1 && options.enable_support.0 && !admits_placements {
+        if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
             return Err(unsupported("multi_placement_support"));
         }
         if options.raft_layers.0 != 0
             || (options.enable_support.0
-                && (source.volumes().len() != 1 || !automatic_support(settings, options, source)))
+                && !annotated
+                && (source.volumes().len() != 1
+                    || !admits_support(settings, options, source, None)))
         {
             return Err(unsupported("support"));
         }
@@ -198,42 +213,6 @@ pub(super) fn admit(
         return Err(unsupported("gcode_remap"));
     }
     Ok(())
-}
-
-fn automatic_support(
-    settings: &crate::ProjectSettings,
-    object: &crate::ObjectOptions,
-    source: &crate::ProjectObject,
-) -> bool {
-    let supported_style = match (object.support_type, object.support_style) {
-        (
-            ProcessSupportType::NormalAuto,
-            ProcessSupportStyle::Grid | ProcessSupportStyle::Default | ProcessSupportStyle::Snug,
-        ) => true,
-        // Support/TreeSupport.cpp:1901–1955 dispatches both tree generators on belts.
-        (
-            ProcessSupportType::TreeAuto,
-            ProcessSupportStyle::Organic
-            | ProcessSupportStyle::Default
-            | ProcessSupportStyle::TreeStrong
-            | ProcessSupportStyle::TreeHybrid,
-        ) => object.support_on_build_plate_only.0,
-        // Support/TreeSupport.cpp:2980–3029,2408–2524 retains model groups and
-        // derives their contact bands when build-plate-only is disabled.
-        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
-        _ => false,
-    };
-    let printer = &settings.printer.remaining;
-    let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
-    supported_style
-        && cos.abs() > EPSILON
-        && (sin / cos).abs() >= EPSILON
-        && source.volumes()[0]
-            .mesh()
-            .supported_facets
-            .mapping
-            .is_empty()
-        && !brim::enabled(settings, object)
 }
 
 #[derive(Clone, Copy)]
