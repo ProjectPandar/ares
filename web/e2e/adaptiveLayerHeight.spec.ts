@@ -59,7 +59,7 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await page.keyboard.press("ControlOrMeta+z");
   await expect(object).toHaveAttribute("aria-selected", "true");
   await expect(status).toContainText("Slice complete");
-  await expect(page.getByLabel("Quality / Speed")).toHaveValue("0.5");
+  await expect(page.getByRole("slider", { name: "Quality / Speed", exact: true })).toHaveValue("0.5");
   await expect(page.getByRole("slider", { name: "Radius", exact: true })).toHaveValue("5");
   await expect(page.getByRole("checkbox", { name: "Keep min" })).not.toBeChecked();
   await page.getByRole("button", { name: "Adaptive", exact: true }).click();
@@ -97,6 +97,46 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toHaveText("Ready to slice");
   expect(await save(page, info, "undo-reset")).toBe(smooth);
+});
+
+test("retain the typed quality setting and use it to generate an adaptive profile", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
+  await toggle.click();
+  const slider = page.getByRole("slider", { name: "Quality / Speed", exact: true });
+  const value = page.getByRole("spinbutton", { name: "Quality / Speed value" });
+  await expect(value).toHaveValue("0.50");
+  await value.fill("-0.1");
+  await value.press("Enter");
+  await expect(slider).toHaveValue("0");
+  await value.fill("1.1");
+  await value.press("Tab");
+  await expect(slider).toHaveValue("1");
+  await slider.press("ArrowLeft");
+  await expect(value).toHaveValue("0.99");
+  await value.fill("");
+  await value.press("Enter");
+  await expect(value).toHaveValue("0.99");
+  await value.fill("0.14");
+  await toggle.click();
+  await expect(value).toBeHidden();
+  await toggle.click();
+  await expect(value).toHaveValue("0.14");
+  await expect(slider).toHaveValue("0.14");
+  expect(await save(page, info, "quality-setting-only")).toBeUndefined();
+
+  const adaptive = page.getByRole("button", { name: "Adaptive", exact: true });
+  await adaptive.click();
+  await expect(adaptive).toBeEnabled();
+  const generated = await save(page, info, "adaptive-quality-014");
+  expect(generated).toMatch(/^object_id=1\|0\.000000;0\.300000;/);
+  expect(generated?.trimEnd().split(";")).toHaveLength(76);
+  const gui = process.env.ARES_E2E_LAYER_HEIGHT_GUI;
+  if (gui) expect(generated).toBe(profile(join(gui, "dome-q014.3mf")));
 });
 
 test("retain smoothing settings and apply numeric edits through the radius slider", async ({ page }, info) => {
