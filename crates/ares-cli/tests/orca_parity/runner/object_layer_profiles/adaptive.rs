@@ -1,15 +1,24 @@
 //! Slice a mesh-generated profile through both public slicing paths.
 
-use std::{fmt::Write, fs, io::Cursor};
+use std::{
+    env,
+    fmt::Write,
+    fs,
+    io::{Cursor, Read},
+};
 
-use ares_core::{generate_adaptive_layer_height_profile, load_project};
+use ares_core::{
+    HeightProfileSmoothingParams, generate_adaptive_layer_height_profile, load_project,
+    smooth_layer_height_profile,
+};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::runner::OrcaRunner;
 
-use super::{ABSENT, layer_lines, reference, slice};
+use super::{ABSENT, compare_case, layer_lines, reference, slice};
 
 const HEIGHT: f64 = 5.0;
+const PROFILE_MEMBER: &str = "Metadata/layer_heights_profile.txt";
 
 #[tokio::test]
 async fn adaptive_layer_profile_changes_dome_schedule_with_quality_and_matches_native() {
@@ -56,7 +65,125 @@ async fn adaptive_layer_profile_changes_dome_schedule_with_quality_and_matches_n
     assert!(fine.len() > regular.len(), "{directory:?}");
 }
 
+#[tokio::test]
+async fn smoothing_changes_dome_schedule_and_matches_native() {
+    let input = dome_project();
+    let project = load_project(&input).unwrap();
+    let generated = generate_adaptive_layer_height_profile(&project, 0, 0.5).unwrap();
+    let smoothed = smooth_layer_height_profile(
+        &project,
+        0,
+        &generated,
+        HeightProfileSmoothingParams::default(),
+    )
+    .unwrap();
+    assert_eq!(&smoothed[..4], &generated[..4]);
+    assert!(smoothed.iter().step_by(2).eq(generated.iter().step_by(2)));
+    assert_ne!(smoothed, generated);
+    compare_case(
+        "smoothed-dome",
+        &with_profile(&input, &smoothed),
+        &with_profile(&input, &generated),
+        None,
+        true,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn smoothing_matches_native_gui_saved_knots_and_slice() {
+    let (source, saved) = match (
+        env::var_os("ARES_ADAPTIVE_LAYER_SMOOTH_GUI_INPUT"),
+        env::var_os("ARES_ADAPTIVE_LAYER_SMOOTH_GUI_SAVE"),
+    ) {
+        (Some(source), Some(saved)) => (source, saved),
+        (None, None) => return,
+        _ => panic!("set both the original project and the Native GUI save for smoothing"),
+    };
+    let input = fs::read(source).unwrap();
+    let mut gui = ZipArchive::new(fs::File::open(saved).unwrap()).unwrap();
+    let mut expected = String::new();
+    gui.by_name(PROFILE_MEMBER)
+        .unwrap()
+        .read_to_string(&mut expected)
+        .unwrap();
+
+    let project = load_project(&input).unwrap();
+    let generated = generate_adaptive_layer_height_profile(&project, 0, 0.5).unwrap();
+    let smoothed = smooth_layer_height_profile(
+        &project,
+        0,
+        &generated,
+        HeightProfileSmoothingParams::default(),
+    )
+    .unwrap();
+    let actual = profile_member(&smoothed);
+    let fields = |text: &str| {
+        text.trim_end()
+            .strip_prefix("object_id=1|")
+            .unwrap()
+            .split(';')
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let (expected, actual) = (fields(&expected), fields(&actual));
+    assert_eq!(actual.len(), expected.len(), "GUI profile length");
+    let (actual, actual_remainder) = actual.as_chunks::<2>();
+    let (expected, expected_remainder) = expected.as_chunks::<2>();
+    assert!(actual_remainder.is_empty() && expected_remainder.is_empty());
+    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+        assert_eq!(actual, expected, "GUI profile knot {index}");
+    }
+    compare_case(
+        "smoothed-gui-dome",
+        &with_profile(&input, &smoothed),
+        &with_profile(&input, &generated),
+        None,
+        true,
+    )
+    .await;
+}
+
+#[test]
+fn smoothing_can_keep_minimum_heights_without_moving_knots() {
+    let project = load_project(dome_project()).unwrap();
+    let generated = generate_adaptive_layer_height_profile(&project, 0, 0.5).unwrap();
+    let params = HeightProfileSmoothingParams {
+        radius: 1,
+        keep_min: true,
+    };
+    let smoothed = smooth_layer_height_profile(&project, 0, &generated, params).unwrap();
+    assert_eq!(&smoothed[..4], &generated[..4]);
+    assert!(smoothed.iter().step_by(2).eq(generated.iter().step_by(2)));
+    assert!(
+        smoothed
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .zip(generated.iter().skip(1).step_by(2))
+            .all(|(new, old)| new <= old)
+    );
+    assert_ne!(smoothed, generated);
+    let zero_radius = HeightProfileSmoothingParams {
+        radius: 0,
+        ..params
+    };
+    assert_eq!(
+        smooth_layer_height_profile(&project, 0, &generated, zero_radius).unwrap(),
+        smoothed
+    );
+    let short = &generated[..8];
+    assert_eq!(
+        smooth_layer_height_profile(&project, 0, short, params).unwrap(),
+        short
+    );
+}
+
 fn with_profile(project: &[u8], profile: &[f64]) -> Vec<u8> {
+    replace_members(project, &[(PROFILE_MEMBER, profile_member(profile))])
+}
+
+fn profile_member(profile: &[f64]) -> String {
     let mut content = String::from("object_id=1|");
     for (i, value) in profile.iter().enumerate() {
         if i > 0 {
@@ -65,7 +192,7 @@ fn with_profile(project: &[u8], profile: &[f64]) -> Vec<u8> {
         write!(content, "{value:.6}").unwrap();
     }
     content.push('\n');
-    replace_members(project, &[("Metadata/layer_heights_profile.txt", content)])
+    content
 }
 
 fn dome_project() -> Vec<u8> {

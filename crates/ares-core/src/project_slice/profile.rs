@@ -1,11 +1,65 @@
-use crate::{LayerConfigRange, SliceError};
+use crate::{
+    LayerConfigRange, Project, ProjectObject, SliceError,
+    project::effective_config::resolve_bounded_project_config,
+};
 
-use super::parameters::SlicingParameters;
+use super::{
+    bounds, extruders,
+    parameters::{SlicingParameters, slicing_parameters},
+};
 
 mod adaptive;
+mod smooth;
 pub use adaptive::generate_adaptive_layer_height_profile;
+pub use smooth::{HeightProfileSmoothingParams, smooth_layer_height_profile};
 
 const EPSILON: f64 = 1e-4;
+
+fn profile_object(project: &Project, object_index: usize) -> Result<&ProjectObject, SliceError> {
+    project.objects().get(object_index).ok_or_else(|| {
+        SliceError::InvalidInput(format!("invalid project object index {object_index}"))
+    })
+}
+
+fn profile_slicing_parameters(
+    project: &Project,
+    object_index: usize,
+    source: &ProjectObject,
+) -> Result<SlicingParameters, SliceError> {
+    if source.instances().is_empty() {
+        return Err(SliceError::InvalidInput(format!(
+            "project object {object_index} has no instances"
+        )));
+    }
+    let resolved = resolve_bounded_project_config(project)?;
+    let settings = &resolved.views.full;
+    if settings.printer.remaining.belt_printer.0 {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "adaptive layer height on a belt printer".to_owned(),
+        ));
+    }
+    let (config_index, object) = resolved
+        .objects
+        .iter()
+        .enumerate()
+        .find(|(_, object)| object.source_object_index == object_index)
+        .ok_or_else(|| {
+            SliceError::InvalidInput(format!("project object {object_index} is not printable"))
+        })?;
+    let object_extruders = extruders::collect_project_object_extruders(
+        project.objects(),
+        &resolved.objects,
+        resolved.logical_filament_count,
+    );
+    // GLCanvas3D.cpp:854–859 passes its float object maximum to PrintObject::slicing_parameters.
+    let object_z = f64::from(bounds::object_height(source)? as f32);
+    slicing_parameters(
+        settings,
+        &object.object,
+        object_z,
+        &object_extruders[config_index],
+    )
+}
 
 // PrintObject.cpp:3805-3833: validate stored data before regenerating from ranges.
 pub(super) fn update_layer_height_profile(
