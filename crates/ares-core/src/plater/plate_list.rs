@@ -15,7 +15,7 @@ mod exclusion_filaments;
 mod extruders;
 mod imex;
 mod outside;
-pub(super) use extruders::volume_extruders;
+pub(crate) use extruders::volume_extruders;
 #[path = "plate_list/tower_default.rs"]
 mod tower_default;
 #[path = "plate_list/wipe_tower.rs"]

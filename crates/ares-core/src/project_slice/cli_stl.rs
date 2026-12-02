@@ -148,7 +148,12 @@ fn precheck(
             let state = state::apply_plate(
                 project.plate_view(id, false)?,
                 None,
-                (true, context.max_triangle_count, context.allow_mix_temp()),
+                state::PlateValidation {
+                    print: true,
+                    max_triangle_count: context.max_triangle_count,
+                    allow_mix_temp: context.allow_mix_temp(),
+                    ..Default::default()
+                },
                 Some((&preparation, source.overrides)),
                 |project| {
                     // OrcaSlicer.cpp:6925–6932 updates shared result fields after the

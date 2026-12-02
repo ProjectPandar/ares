@@ -77,6 +77,7 @@ pub struct SlicerContext<'a> {
     pub(crate) max_triangle_count: i32,
     pub(crate) no_check: bool,
     pub(crate) cli_path_conflict_check: bool,
+    pub(crate) cli_manual_filament_check: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -98,6 +99,7 @@ impl<'a> SlicerContext<'a> {
             max_triangle_count: 0,
             no_check: false,
             cli_path_conflict_check: false,
+            cli_manual_filament_check: false,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -164,6 +166,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_cli_path_conflict_check(mut self) -> Self {
         self.cli_path_conflict_check = true;
+        self
+    }
+
+    /// Enables the saved-project CLI manual filament map preflight.
+    #[must_use]
+    pub fn with_cli_manual_filament_check(mut self) -> Self {
+        self.cli_manual_filament_check = true;
         self
     }
 

@@ -19,7 +19,10 @@ pub(super) fn prepare_post_closing(
         looped_objects,
     } = match input {
         PlateInput::Applied(plate) => plate.prepare(cancel)?,
-        PlateInput::Source(mut source) => {
+        PlateInput::Source {
+            project: mut source,
+            cli_manual_filament_check,
+        } => {
             let mut report = source.sliced_plate.take();
             let state = if let Some(profile) = source.profile {
                 profile_entry::prepare_profile_slice(
@@ -28,10 +31,11 @@ pub(super) fn prepare_post_closing(
                     report
                         .as_deref_mut()
                         .map(|report| &mut report.upward_machines),
+                    cli_manual_filament_check,
                     cancel,
                 )?
             } else {
-                state::prepare_project_source(*source, cancel)?
+                state::prepare_project_source(*source, cli_manual_filament_check, cancel)?
             };
             if let Some(report) = report {
                 state::slice_report(&state.project, &state.resolved, report)?;

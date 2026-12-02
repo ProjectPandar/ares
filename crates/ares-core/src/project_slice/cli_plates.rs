@@ -219,7 +219,11 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             let state = state::apply_plate(
                 view,
                 selected_printer,
-                (true, 0, false),
+                state::PlateValidation {
+                    print: true,
+                    cli_manual_filament_check: context.cli_manual_filament_check,
+                    ..Default::default()
+                },
                 Some((&preparation, overrides)),
                 |_| {},
             )?;
