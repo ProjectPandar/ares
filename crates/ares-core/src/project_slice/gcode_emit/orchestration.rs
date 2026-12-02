@@ -354,7 +354,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &state,
         traversal,
         (&nozzle_groups, (record_moves, tower_statistics)),
-        sink,
+        (context, sink),
     )?;
     result.archive = archive_facts
         .map(|facts| {

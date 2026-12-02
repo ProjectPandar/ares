@@ -251,6 +251,13 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     let walls = prepare(sliced_plate.as_deref_mut(), context)?;
     context.check_canceled()?;
+    if archive.is_some()
+        && context.uses_plugin_step(crate::plugin::SlicingPipelineStep::GCodePostProcess)
+    {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "GCodePostProcess with sliced 3MF export".to_owned(),
+        ));
+    }
     // `Print.cpp:3461-3481` prepares and fills each object in turn (`PrintObject.cpp:631,819`);
     // Ares prepares the infill of every object, then fills every object.
     for _ in &walls.objects {

@@ -70,9 +70,6 @@ pub(super) struct ProcessorConfig<'a> {
     /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
     record_moves: bool,
     mass_locator: Option<super::object_mass::Locator<'a>>,
-    /// `GCodeProcessorResult::extruder_colors`
-    /// (`GCodeProcessor.cpp:2321-2343`).
-    extruder_colors: Vec<String>,
     /// `m_writer.extruders()` ids, sorted (`GCode.cpp:1904-1940`).
     writer_extruders: Vec<usize>,
     tower_statistics: (f64, f64),
@@ -92,7 +89,6 @@ impl ProcessorLimits {
                 || settings.project.gcode.has_scarf_joint_seam.0,
             record_moves: false,
             mass_locator: None,
-            extruder_colors: Vec::new(),
             writer_extruders: Vec::new(),
             tower_statistics: (0.0, 0.0),
             pre_heating: false,
@@ -111,13 +107,6 @@ impl<'a> ProcessorConfig<'a> {
     pub(super) fn recording_moves(self, record_moves: bool) -> Self {
         Self {
             record_moves,
-            ..self
-        }
-    }
-
-    pub(super) fn extruder_colors(self, extruder_colors: Vec<String>) -> Self {
-        Self {
-            extruder_colors,
             ..self
         }
     }
@@ -184,7 +173,7 @@ pub fn process_gcode(
             // `finalize(bool)` (`GCodeProcessor.cpp:3217,3558-3560`).
             settings.printer.gcode.machine_load_filament_time.0,
         ),
-        limits.with_settings(settings).recording_moves(true),
+        &limits.with_settings(settings).recording_moves(true),
         None,
         &mut out,
     )
@@ -195,14 +184,14 @@ pub fn process_gcode(
 pub(super) fn process_to_sink(
     output: Vec<u8>,
     (emit_progress, machine_load_filament_time): (bool, f64),
-    config: ProcessorConfig<'_>,
+    config: &ProcessorConfig<'_>,
     printable_area_check: Option<&super::PreparedPostClassicTraversal>,
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
     let limits = config.limits;
     // The injector reads the moves and the line map.
     let record_moves = config.record_moves || config.pre_heating;
-    let (bytes_written, mut processor_result, estimate) = {
+    let (bytes_written, processor_result, estimate) = {
         let text = std::str::from_utf8(&output).expect("generated G-code is UTF-8");
         let mut line_count = 0usize;
         let mut first_marker = None;
@@ -224,15 +213,15 @@ pub(super) fn process_to_sink(
         } else {
             RecordMode::StatsOnly
         };
-        let mut recorder = MoveRecorder::new(&config, record_mode);
+        let mut recorder = MoveRecorder::new(config, record_mode);
         let estimate = Estimate::record(
             text.lines(),
             machine_load_filament_time,
-            &config,
+            config,
             &mut recorder,
         );
         let materials =
-            material_statistics::MaterialStatistics::new(&estimate.print_statistics, &config);
+            material_statistics::MaterialStatistics::new(&estimate.print_statistics, config);
         let prepare_time = estimate.prepare;
         let model_time = (estimate.total - prepare_time).max(0.0);
         let deferred = stats::values(
@@ -259,16 +248,58 @@ pub(super) fn process_to_sink(
                 .check(&traversal.resolved.views.full)?;
             if error_code != 0 {
                 let mut gcode = Vec::new();
-                run_pass_two(&pass, &config, recorder, &mut gcode)?;
+                run_pass_two(&pass, config, recorder, &mut gcode)?;
                 return Err(super::retained_output::outside_printable_area(
                     error_code, gcode, traversal,
                 ));
             }
         }
-        let (bytes_written, processor_result) = run_pass_two(&pass, &config, recorder, sink)?;
+        let (bytes_written, processor_result) = run_pass_two(&pass, config, recorder, sink)?;
         (bytes_written, processor_result, estimate)
     };
     drop(output);
+    Ok(complete_result(
+        processor_result,
+        estimate,
+        config,
+        bytes_written,
+        |id| config.writer_extruders.contains(&id),
+    ))
+}
+
+pub(super) fn analyze_final_gcode(
+    text: &str,
+    machine_load_filament_time: f64,
+    config: &ProcessorConfig<'_>,
+) -> crate::StreamedGCode {
+    let mode = if config.record_moves {
+        RecordMode::Full
+    } else {
+        RecordMode::StatsOnly
+    };
+    let mut recorder = MoveRecorder::new(config, mode);
+    let estimate = Estimate::record(
+        text.lines(),
+        machine_load_filament_time,
+        config,
+        &mut recorder,
+    );
+    let result = if config.record_moves {
+        recorder.finish(std::convert::identity)
+    } else {
+        Default::default()
+    };
+    // The edit can select any resolved filament, not only ones used by the writer.
+    complete_result(result, estimate, config, text.len(), |_| true)
+}
+
+fn complete_result(
+    mut processor_result: crate::GCodeProcessorResult,
+    estimate: Estimate,
+    config: &ProcessorConfig<'_>,
+    bytes_written: usize,
+    include_filament: impl Fn(usize) -> bool,
+) -> crate::StreamedGCode {
     if config.record_moves {
         processor_result.apply_filament_config(&config.settings.filament.gcode);
     }
@@ -279,22 +310,21 @@ pub(super) fn process_to_sink(
     statistics.normal_prepare_time = estimate.prepare as f32;
     let print_statistics = estimated_stats::update_print_estimated_stats(
         &statistics,
-        &config.writer_extruders,
+        include_filament,
         config.settings,
     );
     statistics.volumes_per_color_change =
         std::mem::take(&mut processor_result.print_statistics.volumes_per_color_change);
     processor_result.print_statistics = statistics;
     processor_result.initial_layer_time = estimate.initial_layer_time;
-    processor_result.extruder_colors = config.extruder_colors;
     processor_result.custom_gcode_times = estimate.custom_gcode_times;
-    Ok(crate::StreamedGCode {
+    crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),
         result: processor_result,
         print_statistics,
         archive: None,
-    })
+    }
 }
 
 fn run_pass_two(
@@ -307,7 +337,7 @@ fn run_pass_two(
         sink.reserve_hint(pass.text.len());
         let (bytes_written, line_map) = export_stream::emit(pass, config, sink)?;
         let processor_result = line_map
-            .map(|line_map| recorder.finish(&line_map))
+            .map(|line_map| recorder.finish(|line| line_map[line as usize]))
             .filter(|_| config.record_moves)
             .unwrap_or_default();
         return Ok((bytes_written, processor_result));
@@ -315,7 +345,7 @@ fn run_pass_two(
     let mut intermediate = Vec::with_capacity(pass.text.len());
     let (_, line_map) = export_stream::emit(pass, config, &mut intermediate)?;
     let line_map = line_map.expect("pre_heating tracks line map");
-    let mut full_result = recorder.finish(&line_map);
+    let mut full_result = recorder.finish(|line| line_map[line as usize]);
     let bytes_written = pre_heating::inject_to_sink(
         (pass.text.lines(), &line_map),
         config.settings,
