@@ -155,7 +155,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 &fill,
                 (request.print_z, request.layer_height),
                 None,
-                request.call.scale,
+                (request.call.scale, Default::default()),
             )
         }
         ProcessInfillPattern::Cubic => {
@@ -207,7 +207,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 &fill,
                 (request.print_z, request.layer_height),
                 None,
-                request.call.scale,
+                (request.call.scale, Default::default()),
             )
         }
         ProcessInfillPattern::TpmsFk => {
@@ -216,7 +216,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 &fill,
                 (request.print_z, request.layer_height),
                 None,
-                request.call.scale,
+                (request.call.scale, Default::default()),
             )
         }
         ProcessInfillPattern::LateralHoneycomb => {

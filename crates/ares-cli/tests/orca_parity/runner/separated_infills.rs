@@ -5,9 +5,45 @@ use super::{
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
 
+#[path = "separated_infills/tpms_gyroid.rs"]
+mod tpms_gyroid;
+
 const CUBE: &[u8] = include_bytes!(
     "../../../../../tests/parity/plane-path-object-bounds/hilbert-compensation0.3mf"
 );
+
+const TPMS_FK_SHARED: &[u8] =
+    include_bytes!("../../../../../tests/parity/tpms-fk-multiline-shared/two-bodies.3mf");
+
+#[test]
+fn tpms_fk_shared_single_line_matches_native() {
+    let single_line = rewrite_archive(TPMS_FK_SHARED, |member, text| {
+        if member != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut settings: Value = serde_json::from_str(text).unwrap();
+        settings["fill_multiline"] = json!("1");
+        Some(settings.to_string())
+    });
+    compare_shared_tpms_fk(&single_line, "tpms-fk-shared-single-line-");
+}
+
+#[test]
+fn tpms_fk_shared_double_line_matches_native() {
+    compare_shared_tpms_fk(TPMS_FK_SHARED, "tpms-fk-shared-double-line-");
+}
+
+fn compare_shared_tpms_fk(project: &[u8], label: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("Shared TPMS-FK infill requires a Native oracle");
+        return;
+    };
+    let case = NativeCase::slice_live(&runner, project, label);
+    assert!(case.native.contains("\n; sparse_infill_pattern = tpmsfk\n"));
+    assert!(case.native.contains("\n; separated_infills = 0\n"));
+    assert!(!sparse_xy(&case.native).is_empty());
+    case.compare(metadata());
+}
 
 #[test]
 fn hilbert_infill_uses_one_box_by_default_for_disconnected_bodies() {

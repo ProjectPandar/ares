@@ -17,7 +17,7 @@ use super::{
 };
 
 pub(crate) use super::tpms_fill::{
-    AdaptiveTpmsFillParams, AdaptiveTpmsPattern, fill_adaptive_tpms, fill_adaptive_tpms_component,
+    AdaptiveTpmsFillParams, AdaptiveTpmsPattern, fill_adaptive_tpms_component,
 };
 
 const BLEND_RATIO: f64 = 2.5;

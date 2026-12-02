@@ -21,13 +21,7 @@ pub(super) fn dispatch_tail(
         crate::project_slice::group_fills::SurfaceFill,
     ),
     traversal: &crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal,
-    (object_index, layer_index, z, object_bounds, body_bounds): (
-        usize,
-        usize,
-        f64,
-        BoundingBox,
-        LayerBodyBounds<'_>,
-    ),
+    (layer_index, z, object_bounds, body_bounds): (usize, f64, BoundingBox, LayerBodyBounds<'_>),
     context: super::AnchoringContext<'_>,
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {
@@ -81,24 +75,6 @@ pub(super) fn dispatch_tail(
                         .map_err(super::super::transaction::geometry_error)?,
                 );
             }
-        }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsD) => {
-            super::tpms::append_tpms_d(
-                fill,
-                traversal,
-                (object_index, layer_index, z),
-                context.adaptive_fields,
-                result,
-            )?;
-        }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsFk) => {
-            super::tpms::append_tpms_fk(
-                fill,
-                traversal,
-                (object_index, layer_index, z),
-                context.adaptive_fields,
-                result,
-            )?;
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::SpiralInset) => {
             // Fill.cpp:1593,1646-1679 / FillBase.cpp:134: classic zero-overlap
