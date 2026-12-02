@@ -158,6 +158,95 @@ fn separated_multiline_quarter_cubic_infill_uses_each_connected_body_box() {
     compare_separated_pattern("quartercubic", "2");
 }
 
+mod honeycomb_and_lateral {
+    use super::{compare_pattern_control, compare_separated_pattern};
+
+    #[test]
+    fn honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("honeycomb", "1");
+    }
+
+    #[test]
+    fn multiline_honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("honeycomb", "2");
+    }
+
+    #[test]
+    fn separated_honeycomb_phases_cells_on_each_body() {
+        compare_separated_pattern("honeycomb", "1");
+    }
+
+    #[test]
+    fn separated_multiline_honeycomb_phases_cells_on_each_body() {
+        compare_separated_pattern("honeycomb", "2");
+    }
+
+    #[test]
+    fn three_d_honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("3dhoneycomb", "1");
+    }
+
+    #[test]
+    fn multiline_three_d_honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("3dhoneycomb", "2");
+    }
+
+    #[test]
+    fn separated_three_d_honeycomb_phases_cells_on_each_body() {
+        compare_separated_pattern("3dhoneycomb", "1");
+    }
+
+    #[test]
+    fn separated_multiline_three_d_honeycomb_phases_cells_on_each_body() {
+        compare_separated_pattern("3dhoneycomb", "2");
+    }
+
+    #[test]
+    fn lateral_honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("lateral-honeycomb", "1");
+    }
+
+    #[test]
+    fn multiline_lateral_honeycomb_uses_the_shared_box_by_default() {
+        compare_pattern_control("lateral-honeycomb", "2");
+    }
+
+    #[test]
+    fn separated_lateral_honeycomb_phases_sweeps_on_each_body() {
+        compare_separated_pattern("lateral-honeycomb", "1");
+    }
+
+    #[test]
+    fn separated_multiline_lateral_honeycomb_phases_sweeps_on_each_body() {
+        compare_separated_pattern("lateral-honeycomb", "2");
+    }
+
+    #[test]
+    fn lateral_lattice_uses_the_shared_box_by_default() {
+        compare_pattern_control("lateral-lattice", "1");
+    }
+
+    #[test]
+    fn multiline_lateral_lattice_uses_the_shared_box_by_default() {
+        compare_pattern_control("lateral-lattice", "2");
+    }
+
+    #[test]
+    fn separated_lateral_lattice_phases_sweeps_on_each_body() {
+        compare_separated_pattern("lateral-lattice", "1");
+    }
+
+    #[test]
+    fn separated_multiline_lateral_lattice_phases_sweeps_on_each_body() {
+        compare_separated_pattern("lateral-lattice", "2");
+    }
+
+    #[test]
+    fn separated_aligned_rectilinear_phases_lines_on_each_body() {
+        compare_separated_pattern("alignedrectilinear", "1");
+    }
+}
+
 fn compare_pattern_control(pattern: &str, multiline: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("Separated infill requires a Native oracle");
