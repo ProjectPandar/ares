@@ -122,7 +122,7 @@ export function ViewportView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const brushWidth = useRef(2);
-  const smoothing = useState({ radius: 5, keepMin: false });
+  const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
@@ -341,7 +341,12 @@ export function ViewportView({
         canFitObjects={scene !== null}
       />
       {editable && plater && (
-        <PlaterToolbar gizmo={gizmo} onGizmo={setGizmo} brushWidth={brushWidth} smoothing={smoothing} />
+        <PlaterToolbar
+          gizmo={gizmo}
+          onGizmo={setGizmo}
+          brushWidth={brushWidth}
+          layerHeightControls={layerHeightControls}
+        />
       )}
       {menu && (
         <ObjectMenu
