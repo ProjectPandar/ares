@@ -1,0 +1,5 @@
+# Type2 tower approach feedrates
+
+`WipeTowerIntegration::append_tcr2` retracts and sends the tower approach through `GCode::travel_to` (`GCode.cpp:1717–1745`). Each routed leg goes through the live writer (`GCode.cpp:10639–10666`). The clear-position, unlifted Cartesian XYZ leg uses the configured regular travel speed (`GCodeWriter.cpp:980–999,1117–1134`). When a pending normal hop raises the tool, the lift resolves its own Z feedrate (`GCodeWriter.cpp:1175–1197`), including first-layer travel speed when Z speed is zero. The resulting G-code must change the modal feedrate wherever these legs alternate between distinct speeds.
+
+The shipped Xplorer IDEX 0.4 mm presets use 200 mm/s first-layer travel and 250 mm/s regular travel. On a two-tool project with a Type2 tower, the first-layer approach emits `F15000` on its XYZ descents and `F12000` on the intervening Z lift. An equal-speed control sets only first-layer travel speed to 250 mm/s. Both projects must match Native through the public API and CLI over the whole stream, including the effective IMEX map, progress, and timing.
