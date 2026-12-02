@@ -7,6 +7,7 @@ pub(crate) struct PartCoolingFanRampConfig {
     pub(crate) max_speed: f64,
     pub(crate) full_speed_layer: u32,
     pub(crate) close_fan_first_layers: u32,
+    pub(crate) initial_layer_speed: Option<u8>,
     pub(crate) layer_times_s: [f64; 2],
     pub(crate) fan_kickstart_s: f64,
     pub(crate) reduce_fan_stop_start_freq: bool,
@@ -18,6 +19,7 @@ pub(crate) struct PartCoolingFanRamp {
     max_speed: f64,
     full_speed_layer: u32,
     close_fan_first_layers: u32,
+    initial_layer_speed: Option<u8>,
     slow_down_layer_time_s: f64,
     fan_cooling_layer_time_s: f64,
     fan_kickstart_s: f64,
@@ -25,12 +27,15 @@ pub(crate) struct PartCoolingFanRamp {
 }
 
 impl PartCoolingFanRamp {
-    pub(crate) const fn new(config: PartCoolingFanRampConfig) -> Self {
+    pub(crate) fn new(config: PartCoolingFanRampConfig) -> Self {
         Self {
             min_speed: config.min_speed,
             max_speed: config.max_speed,
             full_speed_layer: config.full_speed_layer,
             close_fan_first_layers: config.close_fan_first_layers,
+            initial_layer_speed: config
+                .initial_layer_speed
+                .filter(|_| config.close_fan_first_layers == 0),
             slow_down_layer_time_s: config.layer_times_s[0],
             fan_cooling_layer_time_s: config.layer_times_s[1],
             fan_kickstart_s: config.fan_kickstart_s,
@@ -42,12 +47,19 @@ impl PartCoolingFanRamp {
         self.close_fan_first_layers
     }
 
+    pub(crate) fn initial_layer_override(self, layer_index: usize) -> Option<u8> {
+        self.initial_layer_speed.filter(|_| layer_index == 0)
+    }
+
     pub(crate) fn speed_for_layer_time(
         self,
         layer_index: usize,
         layer_time_s: Option<f64>,
     ) -> Option<u8> {
-        if self.max_speed == 0.0 {
+        if let Some(speed) = self.initial_layer_override(layer_index) {
+            return Some(speed);
+        }
+        if self.max_speed == 0.0 && self.initial_layer_speed.is_none() {
             return None;
         }
         let layer_id = u32::try_from(layer_index).unwrap_or(u32::MAX);
@@ -65,6 +77,9 @@ impl PartCoolingFanRamp {
         {
             return Some(base_speed.floor().clamp(0.0, 100.0) as u8);
         }
+        if let Some(speed) = self.anchored_speed(layer_id, base_speed as f32) {
+            return Some(speed);
+        }
         let denominator = self.full_speed_layer - self.close_fan_first_layers;
         let numerator = layer_id + 1 - self.close_fan_first_layers;
         let factor = f64::from(numerator) / f64::from(denominator);
@@ -74,13 +89,18 @@ impl PartCoolingFanRamp {
 
     pub(crate) fn role_speed_for_layer(self, layer_index: usize, raw_speed: u8) -> Option<u8> {
         let layer_id = u32::try_from(layer_index).unwrap_or(u32::MAX);
-        if layer_id < self.close_fan_first_layers {
+        if layer_id < self.close_fan_first_layers
+            || self.initial_layer_override(layer_index).is_some()
+        {
             return None;
         }
         if layer_id.saturating_add(1) >= self.full_speed_layer
             || self.full_speed_layer <= self.close_fan_first_layers
         {
             return Some(raw_speed);
+        }
+        if let Some(speed) = self.anchored_speed(layer_id, f32::from(raw_speed)) {
+            return Some(speed);
         }
         let denominator = self.full_speed_layer - self.close_fan_first_layers;
         let numerator = layer_id + 1 - self.close_fan_first_layers;
@@ -90,6 +110,13 @@ impl PartCoolingFanRamp {
                 .floor()
                 .clamp(0.0, 100.0) as u8,
         )
+    }
+
+    fn anchored_speed(self, layer_id: u32, target: f32) -> Option<u8> {
+        // CoolingBuffer.cpp:825–837 anchors the in-ramp baseline and overhang speeds.
+        let anchor = f32::from(self.initial_layer_speed?);
+        let t = layer_id as f32 / (self.full_speed_layer - 1) as f32;
+        Some((anchor + t * (target - anchor) + 0.5).clamp(0.0, 255.0) as u8)
     }
 
     fn base_speed_for_layer(self, layer_index: usize) -> f64 {

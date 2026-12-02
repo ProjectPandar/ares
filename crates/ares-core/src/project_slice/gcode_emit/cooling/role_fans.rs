@@ -67,6 +67,7 @@ impl CoolingState {
         let prefix = self.feedrate.toolchange_prefix().as_bytes();
         let tool_bound = self.feedrate.tool_bound();
         let mut layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
+        let mut initial_override = self.ramp(tool).initial_layer_override(layer_index);
         let mut role_speed = None;
         let mut support_speed = None;
         let mut ironing_speed = None;
@@ -81,6 +82,7 @@ impl CoolingState {
             if let Some(new_tool) = match_set_tool(line, prefix, tool, tool_bound) {
                 tool = new_tool;
                 layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
+                initial_override = self.ramp(tool).initial_layer_override(layer_index);
                 // CoolingBuffer.cpp:840-850: TYPE_SET_TOOL runs
                 // change_extruder_set_fan(true), emitting part then
                 // auxiliary fan at the tool change's own position.
@@ -116,7 +118,8 @@ impl CoolingState {
                     BELT_BAND_END => false,
                     _ => self.belt_fan_off,
                 };
-                let target = role_speed
+                let target = initial_override
+                    .or(role_speed)
                     .or(support_speed)
                     .or(ironing_speed)
                     .unwrap_or(baseline);
@@ -144,14 +147,16 @@ impl CoolingState {
                 .and_then(|value| value.strip_suffix("__\n"));
             // CoolingBuffer.cpp:885 consumes even an inactive ironing END.
             let ironing_end = ironing_value == Some("END");
+            let role_controls = layer_open && initial_override.is_none();
             let force = if let Some(value) = ironing_value {
                 let was_active = ironing_speed.is_some();
-                ironing_speed = (!ironing_end && layer_open).then(|| value.parse::<u8>().unwrap());
+                ironing_speed =
+                    (!ironing_end && role_controls).then(|| value.parse::<u8>().unwrap());
                 ironing_end || (!was_active && ironing_speed.is_some())
             } else if let Some(value) = support_value {
                 let was_active = support_speed.is_some();
                 support_speed =
-                    (value != "END" && layer_open).then(|| value.parse::<u8>().unwrap());
+                    (value != "END" && role_controls).then(|| value.parse::<u8>().unwrap());
                 was_active != support_speed.is_some()
             } else if marker.contains("_BASE__") {
                 role_speed = None;
@@ -175,10 +180,11 @@ impl CoolingState {
                     .and_then(|value| value.strip_suffix("__\n"))
                     .unwrap();
                 let value = value.strip_prefix("FORCE_").unwrap_or(value);
-                role_speed = layer_open.then(|| value.parse::<u8>().unwrap());
+                role_speed = role_controls.then(|| value.parse::<u8>().unwrap());
                 true
             };
-            let target = role_speed
+            let target = initial_override
+                .or(role_speed)
                 .or(support_speed)
                 .or(ironing_speed)
                 .unwrap_or(baseline);
