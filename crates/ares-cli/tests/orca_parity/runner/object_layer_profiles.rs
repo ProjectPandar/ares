@@ -12,6 +12,9 @@ use crate::runner::{ExportedCase, OrcaRunner};
 mod adaptive;
 #[path = "object_layer_profiles/boundaries.rs"]
 mod boundaries;
+#[cfg(target_os = "linux")]
+#[path = "object_layer_profiles/organic_tree.rs"]
+mod organic_tree;
 
 const ABSENT: &[u8] =
     include_bytes!("../../../../../tests/parity/object-layer-profiles/absent.3mf");

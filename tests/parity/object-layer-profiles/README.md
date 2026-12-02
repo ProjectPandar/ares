@@ -12,3 +12,13 @@ The profile belongs to original ModelObject ordinal 1, not resource ID 2.
 The public validated slice must preserve the entire ordered Native stream.
 The absent variant is an inactive control; ramp and step must change its
 physical layer schedule. Runtime Native uses OrcaRunner slice_case caching.
+
+## Tree support validation
+
+`tree-support-dome.3mf` is an unsliced Native v2.5.0 export of a synthetic
+6 mm overhanging dome with Bambu Lab X1 Carbon 0.4 nozzle, 0.20mm Standard
+@BBL X1C, and Bambu PLA Basic. It enables `tree(auto)` support at a 45°
+threshold with two top interface layers. The tests use the same mesh and
+presets for all controls, set the support style, and generate the adaptive
+variant through `PlaterSession` at quality 0.15 before saving it. The fixture
+contains neither stored profile knots nor pre-sliced G-code.
