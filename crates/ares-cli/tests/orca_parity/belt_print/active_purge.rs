@@ -2,6 +2,8 @@
 
 #[path = "active_purge/fixture.rs"]
 mod fixture;
+#[path = "active_purge/placements.rs"]
+mod placements;
 
 use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
 
