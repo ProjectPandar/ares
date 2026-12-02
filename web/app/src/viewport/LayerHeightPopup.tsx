@@ -1,18 +1,20 @@
-import type { LayerHeightProfileEdit } from "@ares-slicer/wasm";
 import { useState } from "react";
-import { editLayerHeightProfile } from "../state/layerHeight";
+import { type LayerHeightDialogEdit, editLayerHeightProfile } from "../state/layerHeight";
+import { LayerHeightBrush } from "./LayerHeightBrush";
 
 export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
   const [quality, setQuality] = useState(0.5);
   const [radius, setRadius] = useState(5);
   const [keepMin, setKeepMin] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string>();
-  const apply = async (edit: LayerHeightProfileEdit) => {
+  const apply = async (edit: LayerHeightDialogEdit) => {
     setBusy(true);
     setError(undefined);
     try {
       await editLayerHeightProfile(edit);
+      setRevision((value) => value + 1);
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -81,6 +83,7 @@ export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
           >
             Smooth
           </button>
+          <LayerHeightBrush revision={revision} disabled={busy} />
           {error && <span role="alert">{error}</span>}
         </div>
       </div>

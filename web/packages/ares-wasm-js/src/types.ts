@@ -88,13 +88,16 @@ export interface PlaterLayout {
   wipeTower: [number[], number[]];
 }
 
-/**
- * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
- * millimetres) and the panel's uniform toggle, which applies the edited axis's factor to all three.
- */
 export type LayerHeightProfileEdit =
-  { op: "adaptive"; quality: number } | { op: "smooth"; radius: number; keepMin: boolean } | { op: "reset" };
+  | { op: "adaptive"; quality: number }
+  | { op: "smooth"; radius: number; keepMin: boolean }
+  | { op: "reset" }
+  | { op: "brushStart" }
+  | { op: "brushStamp"; action: "increase" | "decrease" | "reduce" | "smooth"; z: number; bandWidth: number }
+  | { op: "brushAccept" }
+  | { op: "brushDiscard" };
 
+/** One Scale or Size field edit, with its axis, new value and uniform toggle. */
 export interface ScaleEdit {
   axis: 0 | 1 | 2;
   value: number;

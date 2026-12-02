@@ -2,7 +2,10 @@ use std::f64::consts::TAU;
 
 use crate::{LayerConfigRange, Project, SliceError};
 
-use super::{EPSILON, SlicingParameters, profile_object, profile_slicing_parameters};
+use super::{
+    EPSILON, SlicingParameters, profile_object, profile_slicing_parameters,
+    update_layer_height_profile,
+};
 
 /// Local edit modes from OrcaSlicer's `Slicing.hpp:182–187`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +23,42 @@ pub struct LayerHeightEditStamp {
     pub delta: f64,
     pub band_width: f64,
     pub action: LayerHeightEditAction,
+}
+
+pub(crate) struct BrushDraft {
+    pub(crate) object_id: u32,
+    pub(crate) profile: Vec<f64>,
+    ranges: Vec<LayerConfigRange>,
+    slicing: SlicingParameters,
+}
+
+impl BrushDraft {
+    pub(crate) fn new(project: &Project, index: usize) -> Result<Self, SliceError> {
+        let source = profile_object(project, index)?;
+        let slicing = profile_slicing_parameters(project, index, source)?;
+        let ranges = source.layer_config_ranges().to_vec();
+        let profile =
+            update_layer_height_profile(&slicing, source.layer_height_profile(), &ranges)?;
+        Ok(Self {
+            object_id: source.id(),
+            profile,
+            ranges,
+            slicing,
+        })
+    }
+
+    pub(crate) fn dimensions(&self) -> [f64; 3] {
+        [
+            self.slicing.object_print_z_uncompensated_max - self.slicing.object_print_z_min,
+            self.slicing.layer_height,
+            self.slicing.max_layer_height,
+        ]
+    }
+
+    pub(crate) fn stamp(&mut self, stamp: LayerHeightEditStamp) -> Result<&[f64], SliceError> {
+        self.profile = adjust(&self.slicing, &self.ranges, &self.profile, stamp)?;
+        Ok(&self.profile)
+    }
 }
 
 /// Adjusts alternating Z and thickness values for an object without editing the project.
