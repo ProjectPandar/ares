@@ -1,0 +1,11 @@
+# Filament ordering across belt placements
+
+Reference is OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`). Upstream paths are relative to `src/libslic3r/`.
+
+`GCode/ToolOrdering.cpp:557–615` collects layer Z and filament demand from every `PrintObject`. The number of configured filaments can exceed the number assigned to extrusions. The constructor also passes plate tool changes to each object when the plate is in `MultiAsSingle` mode and only one object filament is configured. `GCode.cpp:3648–3689,7285–7290` uses the resulting plate tool list for the per-tool instance visits. In Rust, these responsibilities belong to `project_slice/gcode_emit/tool_ordering.rs::collect_layers` and `project_slice/gcode_emit/layers/`.
+
+`BeltPurge.cpp:48–61` activates purge with the enabled option, multiple configured filaments, and a marked print object. `Print.cpp:2278–2310` validates marker count and warns about unpurged tool changes. The applied marker and enable flag also let a plate with an inactive purge configuration use ordinary filament ordering. Use the active purge predicate and the existing per-model material checks in `project_slice/belt.rs::admit` in place of its two-slot multi-placement restriction. The scope is by-layer printing on one physical nozzle with unpainted, non-mixed filament assignments and one model-part volume per print object. Active purge, multi-nozzle, painted, mixed, multi-volume, and support or brim material combinations retain their separate admission checks.
+
+The CLI cases cover unused configured filaments, three extrusion filaments, an enabled purge option on an unmarked plate, a marker with purge disabled, and plate tool changes shared by copies. Each case checks Native tool use and absence of purge output, then compares complete CLI G-code with both reference modes.
+
+`GCode/ToolOrdering.cpp:847–866` schedules the inner-wall filament only when the generated perimeters contain an inner wall. `ExtrusionEntity.hpp:167–170` checks the inset index and uses the perimeter role when the index is unset. Record that presence in `project_slice/extrusion_islands/tool_regions.rs` and use it in `project_slice/gcode_emit/tool_ordering/collect.rs` so narrow layers with only an outer wall do not add a tool change.
