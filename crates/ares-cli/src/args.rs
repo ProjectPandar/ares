@@ -162,6 +162,9 @@ pub(crate) struct DirectSliceArgs {
     /// Nozzle volume types in filament order.
     #[arg(long, value_delimiter = ',')]
     pub(crate) filament_volume_map: Option<Vec<i32>>,
+    /// Comma-separated nozzle volume types in physical head order for project slicing.
+    #[arg(long)]
+    pub(crate) nozzle_volume_type: Option<String>,
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
     /// Fill empty --load-filaments entries with the first specified preset for STL slicing.
