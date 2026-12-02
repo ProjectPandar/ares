@@ -19,6 +19,7 @@ pub(super) fn polylines(
             // Fill.cpp:1814-1816 leaves FillParams::extrusion_role at 0,
             // not erInternalInfill (FillBase.hpp:116).
             sparse: false,
+            centering: crate::ProcessCenterOfSurfacePattern::EachSurface,
             spacing,
             overlap: 0.0,
             density: 1.0,

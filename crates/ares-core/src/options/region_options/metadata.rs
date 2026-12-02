@@ -43,6 +43,7 @@ lexical_codecs!(
     Percent,
     ProcessAdaptiveInfillGradient,
     ProcessAdaptiveInfillMode,
+    crate::ProcessCenterOfSurfacePattern,
     ProcessCounterboreHoleBridging,
     ProcessEnsureVerticalShellThickness,
     ProcessFuzzySkinMode,

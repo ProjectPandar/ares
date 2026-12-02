@@ -63,11 +63,11 @@ pub(in crate::project_slice) fn prepare(
         .enumerate()
         .map(|(index, print_object)| {
             let (source, _) = traversal.print_object_config(index);
-            if source
-                .all_regions
-                .iter()
-                .any(|region| region.separated_infills.0)
-            {
+            if source.all_regions.iter().any(|region| {
+                region.separated_infills.0
+                    || region.center_of_surface_pattern
+                        == crate::ProcessCenterOfSurfacePattern::EachModel
+            }) {
                 BodyBounds::prepare(
                     &traversal.project.objects()[source.source_object_index],
                     print_object,

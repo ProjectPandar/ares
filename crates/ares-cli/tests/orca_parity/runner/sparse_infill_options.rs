@@ -60,14 +60,18 @@ fn compare(label: &str, fixed: &[(&str, &str)], (key, off, on): (&str, &str, &st
 }
 
 pub(in crate::runner) fn sparse_xy(gcode: &str) -> Vec<Vec<&str>> {
-    let mut sparse = false;
+    extrusion_xy(gcode, "Sparse infill")
+}
+
+pub(in crate::runner) fn extrusion_xy<'a>(gcode: &'a str, role: &str) -> Vec<Vec<&'a str>> {
+    let mut in_role = false;
     let mut geometry = Vec::new();
     for line in gcode.lines() {
-        if let Some(role) = line.strip_prefix(";TYPE:") {
-            sparse = role == "Sparse infill";
+        if let Some(feature) = line.strip_prefix(";TYPE:") {
+            in_role = feature == role;
         } else if matches!(line, ";LAYER_CHANGE" | ";WIPE_START") {
-            sparse = false;
-        } else if sparse {
+            in_role = false;
+        } else if in_role {
             let mut words = line.split(';').next().unwrap().split_ascii_whitespace();
             if !matches!(words.next(), Some("G1" | "G2" | "G3")) {
                 continue;

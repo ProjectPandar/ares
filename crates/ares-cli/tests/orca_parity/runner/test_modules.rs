@@ -196,6 +196,9 @@ mod support_modifier;
 #[path = "support_small_perimeter_speed.rs"]
 mod support_small_perimeter_speed;
 #[cfg(test)]
+#[path = "surface_centering.rs"]
+mod surface_centering;
+#[cfg(test)]
 #[path = "template_rng.rs"]
 mod template_rng;
 #[cfg(test)]

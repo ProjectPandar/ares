@@ -42,10 +42,5 @@ pub(in crate::project_slice) fn extended(
     transform: Transform3d,
     scale: CoordinateScale,
 ) -> BoundingBox {
-    let bounds = self::object(object, transform, scale);
-    // FillBase.cpp:1569-1578 transpose-merges the centered box, then scales
-    // both corners about the origin. The resulting XY extent is square.
-    let half = bounds.max().x().max(bounds.max().y());
-    let extent = (half as f64 * std::f64::consts::SQRT_2) as i64;
-    BoundingBox::new(Point::new(-extent, -extent), Point::new(extent, extent))
+    crate::fill::extended_object_bounding_box(self::object(object, transform, scale))
 }
