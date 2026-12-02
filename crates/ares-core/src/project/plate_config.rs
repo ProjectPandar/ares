@@ -20,7 +20,7 @@ use crate::{ConfigOverrides, SliceError};
 
 pub(super) fn apply_cli_filament_maps(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     overrides: &ConfigOverrides,
 ) -> Result<(), SliceError> {
     let Some((selected, maps)) = &overrides.cli_filament_maps else {
@@ -92,6 +92,8 @@ pub(super) fn apply_cli_filament_maps(
                 *volume = *nozzle as i32;
             }
         }
+        let serialized_volumes: Vec<_> = volumes.iter().map(i32::to_string).collect();
+        raw.insert_strings("filament_volume_map", &serialized_volumes);
         gcode.filament_volume_map = OrcaInts(volumes.into_iter().map(OrcaInt).collect());
     }
     Ok(())
