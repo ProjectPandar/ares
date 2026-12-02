@@ -42,6 +42,13 @@ impl CoolingState {
                     full_speed_layer: int_at(&filament.full_fan_speed_layer.0, index) as u32,
                     close_fan_first_layers: int_at(&filament.close_fan_the_first_x_layers.0, index)
                         as u32,
+                    initial_layer_speed: filament
+                        .initial_layer_fan_speed
+                        .0
+                        .get(index)
+                        .or_else(|| filament.initial_layer_fan_speed.0.first())
+                        .filter(|value| value.0 >= 0)
+                        .map(|value| value.0.min(100) as u8),
                     layer_times_s: [
                         filament
                             .slow_down_layer_time
