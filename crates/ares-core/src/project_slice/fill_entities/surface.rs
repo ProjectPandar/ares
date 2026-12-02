@@ -118,6 +118,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 super::grid::LayerGeometry {
                     layer_id: request.call.layer_id,
                     bounds: None,
+                    body_bounds: Default::default(),
                 },
             )
         }

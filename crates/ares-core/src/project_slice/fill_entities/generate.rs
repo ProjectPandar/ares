@@ -114,6 +114,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     super::grid::LayerGeometry {
                         layer_id: layer.id,
                         bounds: grid_bounds,
+                        body_bounds,
                     },
                 )?;
             }

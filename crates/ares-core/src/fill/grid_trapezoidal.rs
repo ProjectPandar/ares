@@ -21,7 +21,10 @@ pub(crate) fn fill_surface(
 ) -> Result<Vec<Polyline>, ClipperError> {
     // FillRectilinear.cpp:3065/3070: promote the float direction before pi/4.
     let angle = f64::from(params.angle) + std::f64::consts::FRAC_PI_4;
-    let rotated = rotate_surface(surface, -angle)?;
+    let center = geometry.bounds.center();
+    let rotated = rotate_surface(surface, -angle, center)?;
+    let cover =
+        BoundingBox::from_polygon(rotated.contour()).ok_or(ClipperError::CoordinateOutOfRange)?;
     let infill_layer = if geometry.thickness_layers > 0 {
         geometry.layer_id / usize::from(geometry.thickness_layers)
     } else {
@@ -32,6 +35,12 @@ pub(crate) fn fill_surface(
     } else {
         [1.0, 0.0]
     };
-    let lines = rows::generate(params, geometry, scale);
-    finish(rotated, lines, params, (angle, row_direction), scale)
+    let lines = rows::generate(params, geometry.bounds, cover, infill_layer, scale);
+    finish(
+        rotated,
+        lines,
+        params,
+        (angle, row_direction, center),
+        scale,
+    )
 }

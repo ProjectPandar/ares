@@ -1,4 +1,4 @@
-//! PrintObject::bounding_box and Fill::extended_object_bounding_box.
+//! PrintObject::bounding_box.
 use crate::{
     Point3d, ProjectObject, ProjectVolumeType, Transform3d,
     geometry::{BoundingBox, CoordinateScale, Point},
@@ -35,12 +35,4 @@ pub(in crate::project_slice) fn object(
     let half_x = ((max[0] - min[0]) / scale.factor()) as i64 / 2;
     let half_y = ((max[1] - min[1]) / scale.factor()) as i64 / 2;
     BoundingBox::new(Point::new(-half_x, -half_y), Point::new(half_x, half_y))
-}
-
-pub(in crate::project_slice) fn extended(
-    object: &ProjectObject,
-    transform: Transform3d,
-    scale: CoordinateScale,
-) -> BoundingBox {
-    crate::fill::extended_object_bounding_box(self::object(object, transform, scale))
 }

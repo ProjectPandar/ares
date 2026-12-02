@@ -38,6 +38,63 @@ fn separated_hilbert_infill_uses_each_connected_body_box() {
     separate.compare(metadata());
 }
 
+#[test]
+fn grid_infill_uses_one_box_by_default_for_disconnected_bodies() {
+    compare_grid_control("1");
+}
+
+#[test]
+fn trapezoidal_grid_infill_uses_one_box_by_default_for_disconnected_bodies() {
+    compare_grid_control("2");
+}
+
+#[test]
+fn separated_grid_infill_uses_each_connected_body_box() {
+    compare_separated_grid("1");
+}
+
+#[test]
+fn separated_trapezoidal_grid_infill_uses_each_connected_body_box() {
+    compare_separated_grid("2");
+}
+
+fn compare_grid_control(multiline: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("Separated Grid infill requires a Native oracle");
+        return;
+    };
+    let control = grid_native(&runner, multiline, "0");
+    assert!(!sparse_xy(&control.native).is_empty());
+    control.compare(metadata());
+}
+
+fn compare_separated_grid(multiline: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("Separated Grid infill requires a Native oracle");
+        return;
+    };
+    let control = grid_native(&runner, multiline, "0");
+    let separated = grid_native(&runner, multiline, "1");
+    let shared_paths = sparse_xy(&control.native);
+    let separated_paths = sparse_xy(&separated.native);
+    assert!(!shared_paths.is_empty() && !separated_paths.is_empty());
+    assert_ne!(shared_paths, separated_paths);
+    separated.compare(metadata());
+}
+
+fn grid_native(runner: &OrcaRunner, multiline: &str, separated: &str) -> NativeCase {
+    let input = two_bodies(CUBE, |settings| {
+        settings["sparse_infill_pattern"] = json!("grid");
+        settings["fill_multiline"] = json!(multiline);
+        settings["separated_infills"] = json!(separated);
+    });
+    NativeCase::slice(
+        runner,
+        &input,
+        &format!("grid-{multiline}-separated-{separated}-"),
+    )
+}
+
 fn metadata() -> ares_core::GenerationMetadata {
     ares_core::GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0)
 }

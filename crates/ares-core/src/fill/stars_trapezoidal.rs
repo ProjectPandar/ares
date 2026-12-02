@@ -24,7 +24,7 @@ pub(crate) fn fill_surface(
     let period = ((2.0 * d1 as f64 / f64::from(params.density)) * 3.0_f64.sqrt()) as i64;
     // _infill_direction returns float; the caller adds M_PI_2 in double.
     let base_angle = f64::from(params.angle) + std::f64::consts::FRAC_PI_2;
-    let rotated = rotate_surface(surface, -base_angle)?;
+    let rotated = rotate_surface(surface, -base_angle, Point::new(0, 0))?;
     let infill_layer = if geometry.thickness_layers > 0 {
         geometry.layer_id / usize::from(geometry.thickness_layers)
     } else {
@@ -62,7 +62,7 @@ pub(crate) fn fill_surface(
         rotated,
         lines,
         params,
-        (base_angle, [angle.cos(), angle.sin()]),
+        (base_angle, [angle.cos(), angle.sin()], Point::new(0, 0)),
         scale,
     )
 }
