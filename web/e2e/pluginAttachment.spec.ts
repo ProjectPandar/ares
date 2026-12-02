@@ -78,7 +78,7 @@ const test = base.extend<{ consumer: { page: Page; artifacts: string } }>({
   },
 });
 
-function nativeSlice(artifacts: string, name: string, guest?: string) {
+function nativeSlice(artifacts: string, name: string, guest?: string, jsSource?: string) {
   const output = join(artifacts, `${name}.gcode`);
   const result = spawnSync(
     join(root, "target/release/ares"),
@@ -100,6 +100,9 @@ function nativeSlice(artifacts: string, name: string, guest?: string) {
             "--ares-plugin-declaration",
             join(artifacts, "declaration.json"),
           ]
+        : []),
+      ...(jsSource
+        ? ["--ares-js-plugin", jsSource, "--ares-plugin-declaration", join(artifacts, "declaration.json")]
         : []),
     ],
     { encoding: "utf-8" },
@@ -158,7 +161,9 @@ test("a scoped WASM plugin edits the same G-code through the CLI and browser wor
 
   const browserUnattached = await browserBytes(consumerPage, artifacts, "browser-unattached");
   expect(browserUnattached.equals(nativeUnattached), "unattached CLI and browser bytes match").toBe(true);
-  const browserAttached = await browserBytes(consumerPage, artifacts, "browser-attached", { guest: appendGuest });
+  const browserAttached = await browserBytes(consumerPage, artifacts, "browser-attached", {
+    guest: appendGuest,
+  });
   const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   writeFileSync(
     join(artifacts, "sha256.json"),
@@ -177,15 +182,100 @@ test("reuses the caller's guest bytes across attached slices without a catalog",
 }) => {
   const original = nativeBytes(artifacts, "cli-unattached");
   const expected = nativeBytes(artifacts, "cli-attached", appendGuest);
-  const outputs = await browserSlice(consumerPage, { guest: appendGuest, withCatalog: false, repeat: 2 });
+  const outputs = await browserSlice(consumerPage, {
+    guest: appendGuest,
+    withCatalog: false,
+    repeat: 2,
+  });
   for (const [index, output] of outputs.entries()) {
     const bytes = Buffer.from(output);
     writeFileSync(join(artifacts, `browser-attached-${index}.gcode`), bytes);
     expect.soft(bytes.equals(expected), `attached slice ${index + 1}`).toBe(true);
   }
-  const after = await browserBytes(consumerPage, artifacts, "browser-unattached-after", { withCatalog: false });
+  const after = await browserBytes(consumerPage, artifacts, "browser-unattached-after", {
+    withCatalog: false,
+  });
   expect(after.equals(original), "unattached slice after attached slices").toBe(true);
 });
+
+function browserJsSlice(page: Page, source: string, declaration: string) {
+  return page.evaluate(
+    (request) =>
+      (
+        window as unknown as {
+          sliceWithJsGuest: (
+            project: number[],
+            overrides: Record<string, string | string[]>,
+            plugin: { source: string; declarationJson: string },
+          ) => Promise<number[]>;
+        }
+      ).sliceWithJsGuest(request.project, request.overrides, request.plugin),
+    { project, overrides: scopedOverrides, plugin: { source, declarationJson: declaration } },
+  );
+}
+
+const jsEdit = `function gcodePostProcess(gcode, options) {
+  if (options.print.mode !== 7n || options.print.max !== 9223372036854775807n ||
+      options.printer.mode !== "fast" || options.filament.enabled !== true) throw Error("options");
+  if (typeof Date !== "undefined" || typeof Math.random !== "undefined" ||
+      typeof SharedArrayBuffer !== "undefined") throw Error("ambient state");
+  const comment = "\\n; JS scoped options received\\n";
+  const replacement = new Uint8Array(gcode.byteLength + comment.length);
+  replacement.set(gcode);
+  for (let i = 0; i < comment.length; i++) replacement[gcode.byteLength + i] = comment.charCodeAt(i);
+  return replacement;
+}`;
+const jsDeclaration = declarationJson.replace(
+  /\]\}$/,
+  ',{"key":"max","label":"Max","tooltip":"","scope":"print","kind":{"type":"integer","default":9223372036854775807}}]}',
+);
+
+test("a JavaScript hook edits the same G-code through the CLI and browser worker", async ({
+  consumer: { page, artifacts },
+}) => {
+  const original = nativeBytes(artifacts, "cli-unattached");
+  const unattached = await browserBytes(page, artifacts, "browser-unattached");
+  expect(unattached.equals(original), "unattached CLI and browser bytes match").toBe(true);
+  const expected = Buffer.concat([original, Buffer.from("\n; JS scoped options received\n")]);
+  const source = join(artifacts, "hook.js");
+  writeFileSync(source, jsEdit);
+  writeFileSync(join(artifacts, "declaration.json"), jsDeclaration);
+  const native = nativeSlice(artifacts, "cli-js", undefined, source);
+  expect.soft(native.status, native.stderr).toBe(0);
+  if (existsSync(native.output)) expect.soft(readFileSync(native.output).equals(expected)).toBe(true);
+  const browser = Buffer.from(await browserJsSlice(page, jsEdit, jsDeclaration));
+  writeFileSync(join(artifacts, "browser-js.gcode"), browser);
+  expect(browser.equals(expected), "the browser appended the scoped comment").toBe(true);
+});
+
+for (const [scenario, source, diagnostic] of [
+  ["setup fuel", "while (true) {}", "WASM plugin fuel exhausted"],
+  ["hook fuel", "function gcodePostProcess() { while (true) {} }", "WASM plugin fuel exhausted"],
+  ["memory limit", "function gcodePostProcess() { return new Uint8Array(70000000); }", "WASM plugin trapped"],
+]) {
+  test(`a JavaScript hook rejects ${scenario} without publication and the Worker recovers`, async ({
+    consumer: { page, artifacts },
+  }) => {
+    const path = join(artifacts, "hook.js");
+    writeFileSync(path, source);
+    writeFileSync(join(artifacts, "declaration.json"), jsDeclaration);
+    const native = nativeSlice(artifacts, "cli-failed", undefined, path);
+    expect.soft(native.status).not.toBe(0);
+    expect.soft(native.stderr).toContain(diagnostic);
+    expect.soft(existsSync(native.output)).toBe(false);
+    const error = await browserJsSlice(page, source, jsDeclaration).then(
+      () => "Browser unexpectedly published a slice",
+      (failure: unknown) => String(failure),
+    );
+    writeFileSync(join(artifacts, "browser-error.txt"), error);
+    expect.soft(error).toContain(diagnostic);
+    const original = nativeBytes(artifacts, "cli-unattached");
+    const expected = Buffer.concat([original, Buffer.from("\n; JS scoped options received\n")]);
+    const recovery = Buffer.from(await browserJsSlice(page, jsEdit, jsDeclaration));
+    writeFileSync(join(artifacts, "browser-recovery.gcode"), recovery);
+    expect(recovery.equals(expected)).toBe(true);
+  });
+}
 
 for (const { guest, comment } of [
   { guest: "grow-memory", comment: "\n; grew guest memory\n" },
@@ -224,7 +314,9 @@ for (const [guest, message] of [
     writeFileSync(join(artifacts, "browser-error.txt"), error);
     expect.soft(error, "browser failure reason").toContain(message);
     const expected = nativeBytes(artifacts, "cli-recovery", appendGuest);
-    const recovery = await browserBytes(consumerPage, artifacts, "browser-recovery", { guest: appendGuest });
+    const recovery = await browserBytes(consumerPage, artifacts, "browser-recovery", {
+      guest: appendGuest,
+    });
     expect(recovery.equals(expected), "browser recovered on the same worker").toBe(true);
   });
 }

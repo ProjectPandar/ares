@@ -23,6 +23,16 @@ async function slice(
   return results;
 }
 
-Object.assign(window, { sliceWithGuest: slice });
+async function sliceWithJsGuest(
+  project: number[],
+  overrides: Record<string, string | string[]>,
+  jsGCodePlugin: { source: string; declarationJson: string },
+) {
+  const options = { catalogJson: '{"vendors":[],"imports":[]}', jsGCodePlugin };
+  const output = await slicer.sliceProject(new Uint8Array(project), 1, overrides, options);
+  return Array.from(output.gcode);
+}
+
+Object.assign(window, { sliceWithGuest: slice, sliceWithJsGuest });
 await slicer.ready();
 document.querySelector("output")!.textContent = "ready";
