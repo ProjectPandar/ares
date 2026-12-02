@@ -147,11 +147,12 @@ where undo leaves colours alone: in Ares, undo never loses a later slot edit.
   deferred, and mixed slots get no picker.
 - The project dirty mark (`update_project_dirty_from_presets`). The web has no unsaved-project
   state.
-- The flush matrix in the app-config export. Upstream exports the recomputed matrix
-  (`Plater.cpp:7020`). The returned layout has no flush data, so the stored matrix stays the
-  selection's until the flush dialog item; the slice and Save Project use the recomputed one.
 - The `auto_calculate_flush` setting. The web follows the default `all` and recomputes on every
-  colour change. A setting to disable it belongs to the flush dialog item.
+  colour change. A setting to disable it belongs to a Preferences item
+  (`docs/architecture/web-flushing-volumes-dialog.md`).
+
+The flushing volumes dialog item adds the recomputed flush keys to the app-config export
+(`Plater.cpp:7020`).
 
 ## Verification
 

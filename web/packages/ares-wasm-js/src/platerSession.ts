@@ -6,7 +6,10 @@ import type {
   ArrangeSettingsModel,
   FilamentSlotEdit,
   FilamentTarget,
+  FlushingVolumes,
+  FlushingVolumesRoute,
   LayerHeightProfileEdit,
+  LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
   PlaterLayout,
@@ -18,7 +21,7 @@ import type {
   Scene,
   SlicingStatus,
 } from "./types.js";
-import { profileSettingsPayload } from "./workerClient.js";
+import * as worker from "./workerClient.js";
 
 type Call = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 type Vec3 = [number, number, number];
@@ -74,11 +77,8 @@ export class PlaterSession {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<OptionMap> {
-    return (await this.#call({
-      kind: "platerProfileSettings",
-      sessionId: this.#sessionId,
-      ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
-    })) as OptionMap;
+    const request = worker.presetRequest("platerProfileSettings", this.#sessionId, catalog, selection, options);
+    return (await this.#call(request)) as OptionMap;
   }
 
   /**
@@ -275,11 +275,8 @@ export class PlaterSession {
 
   /** `settings` as the arrange popup leaves them (`GLCanvas3D::_render_arrange_menu`). */
   async shownArrangeSettings(settings: ArrangeSettings): Promise<ArrangeSettings> {
-    return (await this.#call({
-      kind: "platerShownArrangeSettings",
-      sessionId: this.#sessionId,
-      settings,
-    })) as ArrangeSettings;
+    const request = { kind: "platerShownArrangeSettings", sessionId: this.#sessionId, settings } as const;
+    return (await this.#call(request)) as ArrangeSettings;
   }
 
   /**
@@ -312,7 +309,7 @@ export class PlaterSession {
         kind: "platerSliceWithProfiles",
         sessionId: this.#sessionId,
         plate: options.plate,
-        ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
+        ...worker.presetFields(catalog, selection, options),
       },
       onStatus,
     )) as SliceResult;
@@ -322,17 +319,10 @@ export class PlaterSession {
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,
-    settings:
-      | Record<string, string | string[]>
-      | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions],
+    settings: LayerHeightProfileSettings,
   ): Promise<Float64Array<ArrayBuffer>> {
-    const payload = Array.isArray(settings)
-      ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
-      : { overrides: JSON.stringify(settings) };
-    const sessionId = this.#sessionId;
-    return this.#call({ kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload }) as Promise<
-      Float64Array<ArrayBuffer>
-    >;
+    const request = worker.layerHeightProfileRequest(this.#sessionId, object, edit, settings);
+    return this.#call(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
   /** Saves the edited scene with the project's own presets. */
@@ -344,17 +334,19 @@ export class PlaterSession {
     })) as Uint8Array<ArrayBuffer>;
   }
 
+  /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
+  async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
+    return (await this.#call(worker.flushingVolumesRequest(this.#sessionId, route))) as FlushingVolumes;
+  }
+
   /** Saves the edited scene with the selected presets and option edits. */
   async saveProjectWithProfiles(
     catalog: string | PresetCatalog,
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
   ): Promise<Uint8Array<ArrayBuffer>> {
-    return (await this.#call({
-      kind: "platerSaveProjectWithProfiles",
-      sessionId: this.#sessionId,
-      ...profileSettingsPayload(typeof catalog === "string" ? catalog : catalog.workerId, selection, options),
-    })) as Uint8Array<ArrayBuffer>;
+    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.#sessionId, catalog, selection, options);
+    return (await this.#call(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /**

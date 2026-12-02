@@ -103,9 +103,9 @@ pub use options::{
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget,
-    LayerHeightProfileEdit, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot,
-    ScaleEdit, SlotPalette, StlFile, StlImportOptions, slice_plater_plate,
-    slice_plater_with_profiles,
+    FlushData, FlushNozzle, FlushingVolumes, LayerHeightProfileEdit, PlaterEdits, PlaterPlate,
+    PlaterSession, PlaterSlice, PlaterSnapshot, ScaleEdit, SlotPalette, StlFile, StlImportOptions,
+    slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{PrintWarning, SlicingNotificationType, WarningLevel};

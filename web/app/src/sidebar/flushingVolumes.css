@@ -1,0 +1,87 @@
+/* The "Flushing volumes" button (Plater.cpp:3330-3343) and WipingDialog.html, reduced. */
+.flushing-volumes-button {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+/* set_flushing_volume_warning (Plater.cpp:6702-6709): the regular style with an orange border. */
+.flushing-volumes-button.warning {
+  border-color: #ff6f00;
+  background: none;
+  color: var(--text);
+}
+.flushing-volumes-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.dialog.flushing-volumes {
+  --width: 560px;
+}
+.flushing-volumes .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flushing-tip {
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--dialog-muted);
+  font-size: 12px;
+}
+.flushing-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.flushing-table-scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+.flushing-table th {
+  font-size: 12px;
+  font-weight: normal;
+}
+.flushing-swatch {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.flushing-table input {
+  width: 64px;
+}
+.flushing-text {
+  font-size: 12px;
+}
+.flushing-text.warning-text {
+  color: red;
+}
+.flushing-multiplier {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.flushing-multiplier input {
+  width: 72px;
+}
+/* Touch screens keep 44x44 targets and 16px fields (touch.css, dialogs.css). */
+@media (pointer: coarse) {
+  .flushing-volumes-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .flushing-volumes :is(input, select) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

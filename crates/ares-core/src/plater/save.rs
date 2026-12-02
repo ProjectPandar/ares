@@ -1,4 +1,5 @@
 use super::{NO_EDITS, PlaterSession};
+use crate::project::Project;
 use crate::project::export::write_plater_project;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
@@ -6,11 +7,9 @@ use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, Sli
 impl PlaterSession {
     /// Saves the edited model and its project presets without slicing any plate.
     pub fn save_project(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
-        let (mut project, _) = self
-            .source()
-            .load(overrides, None, None, (false, false, None))?;
-        project.replay_slot_options(&self.slot_changes)?;
-        self.save_with_config(project.documents().project_settings_raw.clone())
+        self.with_session_project(overrides, |project| {
+            self.save_with_config(project.documents().project_settings_raw.clone())
+        })
     }
 
     /// Saves the edited model with the same preset composition as a plater slice.
@@ -18,24 +17,9 @@ impl PlaterSession {
         &self,
         request: impl ProfileRequest<'a>,
     ) -> Result<Vec<u8>, SliceError> {
-        let composition = request.composition();
-        let request = ProfileSliceRequest {
-            plate: None,
-            placement: Placement::None,
-            ..request.request()
-        };
-        crate::profiles::with_edited_profile_source(
-            self.source(),
-            (request, composition),
-            &NO_EDITS,
-            |source| {
-                let mut project = crate::project_slice::load_profile_project(&source)?;
-                if source.refresh.is_some() {
-                    project.replay_slot_options(&self.slot_changes)?;
-                }
-                self.save_with_config(project.documents().project_settings_raw.clone())
-            },
-        )
+        self.with_profile_project(request, |project| {
+            self.save_with_config(project.documents().project_settings_raw.clone())
+        })
     }
 
     fn save_with_config(&self, mut raw: ProjectSettingsRaw) -> Result<Vec<u8>, SliceError> {
@@ -49,5 +33,45 @@ impl PlaterSession {
             }
         }
         write_plater_project(self.project(), &raw, Some(&self.plates()))
+    }
+}
+
+impl PlaterSession {
+    /// Runs `work` on the session's project under `overrides`, with the slot edits.
+    pub(super) fn with_session_project<T>(
+        &self,
+        overrides: &ConfigOverrides,
+        work: impl FnOnce(&Project) -> Result<T, SliceError>,
+    ) -> Result<T, SliceError> {
+        let (mut project, _) = self
+            .source()
+            .load(overrides, None, None, (false, false, None))?;
+        project.replay_slot_options(&self.slot_changes)?;
+        work(&project)
+    }
+
+    /// Runs `work` on the project composed from the selected presets, with the slot edits replayed
+    /// on every route, as a plater slice composes it (`project_slice/profile_entry.rs`).
+    pub(super) fn with_profile_project<'a, T>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        work: impl FnOnce(&Project) -> Result<T, SliceError>,
+    ) -> Result<T, SliceError> {
+        let composition = request.composition();
+        let request = ProfileSliceRequest {
+            plate: None,
+            placement: Placement::None,
+            ..request.request()
+        };
+        crate::profiles::with_edited_profile_source(
+            self.source(),
+            (request, composition),
+            &NO_EDITS,
+            |source| {
+                let mut project = crate::project_slice::load_profile_project(&source)?;
+                project.replay_slot_options(&self.slot_changes)?;
+                work(&project)
+            },
+        )
     }
 }
