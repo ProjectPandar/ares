@@ -77,6 +77,22 @@ pub(crate) fn parse_imex_active_tools(active_tools: &str) -> Vec<(i32, ImexRole)
         .collect()
 }
 
+/// `parse_imex_head_filament_map` (IMEXHelpers.cpp:457–479), with zero-based slots.
+pub(crate) fn parse_imex_head_filament_map(source: &str) -> BTreeMap<i32, usize> {
+    source
+        .split(',')
+        .map(strip_whitespace)
+        .filter_map(|token| {
+            let (head, slot) = token.split_once(':')?;
+            let head = stoi(head)?;
+            let slot = stoi(slot)?;
+            ((0..MAXIMUM_EXTRUDER_NUMBER).contains(&head)
+                && (1..=MAXIMUM_EXTRUDER_NUMBER).contains(&slot))
+            .then(|| (head, (slot - 1) as usize))
+        })
+        .collect()
+}
+
 /// `imex_primary_tool_for_mode` (`IMEXHelpers.cpp:422-455`): the `:P` tool, else the first bare
 /// index, else -1.
 pub(crate) fn imex_primary_tool_for_mode(active_tools: &str) -> i32 {

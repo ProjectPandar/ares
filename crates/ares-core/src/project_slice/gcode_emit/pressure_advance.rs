@@ -8,8 +8,75 @@ pub(super) fn append(
     traversal: &PreparedPostClassicTraversal,
     filament: usize,
 ) {
+    append_filament(output, state, traversal, filament, None);
+}
+
+pub(super) fn append_selection(
+    output: &mut Vec<u8>,
+    state: &mut super::motion::EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    filament: usize,
+) {
+    let map = &traversal
+        .resolved
+        .views
+        .full
+        .printer
+        .gcode
+        .physical_extruder_map
+        .0;
+    let head = state
+        .template_context
+        .imex_mode()
+        .physical_head(map, filament);
+    append_filament(output, state, traversal, filament, head);
+}
+
+pub(super) fn append_secondary_heads(
+    output: &mut Vec<u8>,
+    mode: &super::template::ImexMode,
+    traversal: &PreparedPostClassicTraversal,
+    initial: usize,
+) {
+    let settings = &traversal.resolved.views.full;
+    let map = &settings.printer.gcode.physical_extruder_map.0;
+    let initial_head = mode.physical_head(map, initial);
+    let slots = settings.filament.gcode.filament_diameter.0.len();
+    let is_bbl = super::tags::Tags::of(traversal).is_bbl();
+    for &head in mode.active_heads() {
+        if Some(head) == initial_head {
+            continue;
+        }
+        if let Some(slot) = mode
+            .filament_for_head(map, head)
+            .filter(|&slot| slot < slots)
+            && let Some(pa) = filament_pa(settings, slot)
+        {
+            output.extend_from_slice(
+                command(pa, settings.printer.gcode.gcode_flavor, is_bbl, Some(head)).as_bytes(),
+            );
+        }
+    }
+}
+
+fn append_filament(
+    output: &mut Vec<u8>,
+    state: &mut super::motion::EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    filament: usize,
+    head: Option<i32>,
+) {
     let settings = &traversal.resolved.views.full;
     let is_bbl = super::tags::Tags::of(traversal).is_bbl();
+    if let Some(pa) = filament_pa(settings, filament) {
+        state.adaptive_pa_resets.push((state.adaptive_pa_layer, pa));
+        output.extend_from_slice(
+            command(pa, settings.printer.gcode.gcode_flavor, is_bbl, head).as_bytes(),
+        );
+    }
+}
+
+fn filament_pa(settings: &crate::ProjectSettings, filament: usize) -> Option<f64> {
     let enabled = settings
         .filament
         .gcode
@@ -18,22 +85,24 @@ pub(super) fn append(
         .get(filament)
         .or_else(|| settings.filament.gcode.enable_pressure_advance.0.first())
         .is_some_and(|value| value.0);
-    if enabled {
-        let pa = settings
+    enabled.then(|| {
+        settings
             .filament
             .gcode
             .pressure_advance
             .0
             .get(filament)
             .or_else(|| settings.filament.gcode.pressure_advance.0.first())
-            .map_or(0.0, |value| value.0);
-        state.adaptive_pa_resets.push((state.adaptive_pa_layer, pa));
-        output
-            .extend_from_slice(command(pa, settings.printer.gcode.gcode_flavor, is_bbl).as_bytes());
-    }
+            .map_or(0.0, |value| value.0)
+    })
 }
 
-pub(super) fn command(pa: f64, flavor: crate::GCodeFlavor, is_bbl: bool) -> String {
+pub(super) fn command(
+    pa: f64,
+    flavor: crate::GCodeFlavor,
+    is_bbl: bool,
+    head: Option<i32>,
+) -> String {
     if pa < 0.0 {
         return String::new();
     }
@@ -43,10 +112,21 @@ pub(super) fn command(pa: f64, flavor: crate::GCodeFlavor, is_bbl: bool) -> Stri
             format!("M900 K{value} L1000 M10 ; Override pressure advance value\n")
         }
         crate::GCodeFlavor::Klipper => {
-            format!("SET_PRESSURE_ADVANCE ADVANCE={value}; Override pressure advance value\n")
+            let extruder = match head {
+                None => String::new(),
+                Some(0) => " EXTRUDER=extruder".to_owned(),
+                Some(head) => format!(" EXTRUDER=extruder{head}"),
+            };
+            format!(
+                "SET_PRESSURE_ADVANCE ADVANCE={value}{extruder}; Override pressure advance value\n"
+            )
         }
         crate::GCodeFlavor::RepRapFirmware => {
-            format!("M572 D0 S{value}; Override pressure advance value\n")
+            let head = head.unwrap_or(0);
+            format!("M572 D{head} S{value}; Override pressure advance value\n")
+        }
+        crate::GCodeFlavor::MarlinFirmware if let Some(head) = head => {
+            format!("M900 K{value} T{head}; Override pressure advance value\n")
         }
         crate::GCodeFlavor::Repetier => {
             format!("M233 X{value} Y{value} ; Override pressure advance value\n")

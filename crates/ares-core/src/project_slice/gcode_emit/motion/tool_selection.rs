@@ -47,6 +47,7 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
     filament: usize,
     custom: &str,
 ) {
+    let suppress = !state.extruder_selected && state.template_context.imex_mode().is_parallel();
     select(state, traversal, filament);
     let runtime = &traversal.resolved.views.runtime_gcode;
     let is_bbl = super::super::tags::Tags::of(traversal).is_bbl();
@@ -59,7 +60,7 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
     } else {
         ""
     };
-    let supplied = custom_changes_tool(custom, prefix, filament);
+    let supplied = suppress || custom_changes_tool(custom, prefix, filament);
     if !supplied {
         let command = if is_bbl && !runtime.manual_filament_change.0 {
             format!(
