@@ -6,7 +6,7 @@ use crate::{ProjectPrimeVolumeMode, ProjectSettings, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
-use inventory::{build_nozzle_groups, check_nozzle_stats};
+use inventory::{build_nozzle_groups, check_nozzle_stats, fits_small_enumeration};
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -146,18 +146,13 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        if used.len() >= 14 {
-            return Err(unsupported());
-        }
-        if auto_multi_nozzle && !(total == 1 && used == [0]) {
-            let nozzle_count = (0..2)
-                .map(|head| nozzle_counts.get(head).copied().unwrap_or(1))
-                .sum::<usize>();
-            // FilamentGroup.cpp:215–243,955–976: restrict the new path to cases
-            // below the small-enumeration threshold even before deduplication.
-            if used.len() != 2 || nozzle_count.saturating_pow(2) >= 10_000 {
+        if auto_multi_nozzle {
+            let counts = std::array::from_fn(|head| nozzle_counts.get(head).copied().unwrap_or(1));
+            if !fits_small_enumeration(counts, volumes, used.len()) {
                 return Err(unsupported());
             }
+        } else if used.len() >= 14 {
+            return Err(unsupported());
         }
         let nozzle_groups = build_nozzle_groups(&nozzle_counts, &volumes, &print.nozzle_diameter);
         let matrices = prepare_flush_matrices(settings, total);
