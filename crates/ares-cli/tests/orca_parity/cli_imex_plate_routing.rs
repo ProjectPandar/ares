@@ -1,5 +1,8 @@
 use super::slice_pair;
 
+#[path = "cli_imex_plate_routing/validation.rs"]
+mod validation;
+
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/imex-plate-routing"
