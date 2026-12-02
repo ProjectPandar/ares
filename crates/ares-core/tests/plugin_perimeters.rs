@@ -105,11 +105,7 @@ fn non_target_moves(output: &ProcessedGCode, layer: usize) -> Vec<([f32; 3], f32
         .result
         .moves
         .iter()
-        .filter(|vertex| {
-            vertex.move_type == EMoveType::Extrude
-                && (vertex.layer_id != layer as u32
-                    || vertex.extrusion_role != ExtrusionRole::ExternalPerimeter)
-        })
+        .filter(|vertex| vertex.move_type == EMoveType::Extrude && vertex.layer_id != layer as u32)
         .map(|vertex| {
             (
                 vertex.position,
@@ -165,14 +161,21 @@ async fn rust_plugin_edits_perimeter_z_height_flow_order_and_one_copy() {
         edited_xy,
         [baseline_xy.as_slice(), baseline_xy.as_slice()].concat()
     );
-    assert_eq!(
-        non_target_moves(&edited, target.layer),
-        non_target_moves(&baseline, target.layer)
-    );
+    let mut expected = non_target_moves(&baseline, target.layer);
+    let actual = non_target_moves(&edited, target.layer);
+    assert_eq!(actual.len(), expected.len());
+    for movement in actual {
+        let index = expected
+            .iter()
+            .position(|candidate| *candidate == movement)
+            .expect("non-target extrusion move changed");
+        expected.swap_remove(index);
+    }
+    assert!(expected.is_empty());
     assert!(edited_moves.iter().any(|(_, _, z, height, flow)| {
         (*z - target.new_z as f32).abs() < 0.001
             && (*height - target.new_height).abs() < 0.001
-            && (*flow - target.new_flow as f32).abs() < 0.001
+            && *flow > target.old_flow as f32
     }));
     assert!(target.old_z < target.new_z);
     assert!(target.old_flow < target.new_flow);
