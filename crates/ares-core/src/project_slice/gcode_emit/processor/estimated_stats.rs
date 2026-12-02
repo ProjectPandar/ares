@@ -10,7 +10,7 @@ use crate::{OrcaFloats, PrintEstimatedStatistics, PrintStatistics, ProjectSettin
 
 pub(super) fn update_print_estimated_stats(
     statistics: &PrintEstimatedStatistics,
-    writer_extruders: &[usize],
+    include_filament: impl Fn(usize) -> bool,
     settings: &ProjectSettings,
 ) -> PrintStatistics {
     let filament = &settings.filament.gcode;
@@ -18,7 +18,7 @@ pub(super) fn update_print_estimated_stats(
     let mut total = PrintStatistics::default();
     for (id, &volume) in statistics.total_volumes_per_extruder.iter().enumerate() {
         total.total_extruded_volume += volume;
-        if !writer_extruders.contains(&id) {
+        if !include_filament(id) {
             continue;
         }
         let radius = 0.5 * get_at(&filament.filament_diameter, id);

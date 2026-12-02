@@ -30,6 +30,8 @@ pub enum HookInput<'a> {
     Slice(SliceInput<'a>),
     Step(PipelineStepEvent),
     PrepareInfill(PreparedInfill<'a>),
+    /// Complete finalized G-code for the current plate.
+    GCodePostProcess(&'a [u8]),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,6 +66,8 @@ pub enum HookEdit {
     Unchanged,
     ReplaceSlices(Vec<SliceEdit>),
     ReplacePreparedFill(Vec<PreparedFillEdit>),
+    /// Replace the complete export with UTF-8 G-code bytes.
+    ReplaceGCode(Vec<u8>),
 }
 
 pub struct PreparedInfill<'a> {
