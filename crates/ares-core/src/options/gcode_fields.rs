@@ -50,6 +50,7 @@ macro_rules! gcode_option_fields {
             printer => hotend_heating_rate => "hotend_heating_rate": NullableFloats,
             filament => filament_flush_volumetric_speed => "filament_flush_volumetric_speed": Vec<Nullable<OrcaFloat>>,
             filament => filament_flush_temp => "filament_flush_temp": Vec<Nullable<OrcaInt>>,
+            filament => filament_flush_temp_fast => "filament_flush_temp_fast": Vec<Nullable<OrcaInt>>,
             printer => scan_first_layer => "scan_first_layer": OrcaBool,
             printer => enable_power_loss_recovery => "enable_power_loss_recovery": PowerLossRecoveryMode,
             process => enable_wrapping_detection => "enable_wrapping_detection": OrcaBool,

@@ -1,5 +1,6 @@
 mod bounds;
 mod cut_retraction;
+mod flush;
 mod manual_nozzle;
 mod retraction;
 mod timestamp;
@@ -121,7 +122,7 @@ pub(super) fn base_config(
     );
     config.insert("first_layer_temperature", first_layer_temperatures.clone());
     config.insert("nozzle_temperature_initial_layer", first_layer_temperatures);
-    insert_flush_placeholders(&mut config, traversal);
+    flush::insert(&mut config, traversal);
     retraction::insert(&mut config, &traversal.resolved.views);
     insert_bed_temperature_placeholders(&mut config);
     bounds::insert_print_bed_bounds(&mut config);
@@ -136,66 +137,6 @@ pub(super) fn base_config(
     let base = config.into_shared_map();
     *traversal.placeholder_cache.cached.lock().unwrap() = Some((key, Arc::clone(&base)));
     Ok(value::Config::from_shared_base(base, rng.cloned()))
-}
-
-fn insert_flush_placeholders(config: &mut value::Config, traversal: &PreparedPostClassicTraversal) {
-    let filament = &traversal.resolved.views.full.filament.gcode;
-    let print = &traversal.resolved.views.full.filament.print;
-    let speeds = filament
-        .filament_flush_volumetric_speed
-        .iter()
-        .enumerate()
-        .map(|(index, value)| flush_speed(value, &filament.filament_max_volumetric_speed, index))
-        .map(Value::number)
-        .collect();
-    config.insert("flush_volumetric_speeds", Value::List(speeds));
-
-    let temperatures = filament
-        .filament_flush_temp
-        .iter()
-        .enumerate()
-        .map(|(index, value)| flush_temperature(value, &print.nozzle_temperature_range_high, index))
-        .map(|value| Value::Integer(i64::from(value)))
-        .collect();
-    config.insert("flush_temperatures", Value::List(temperatures));
-}
-
-fn flush_speed(
-    value: &crate::Nullable<crate::OrcaFloat>,
-    fallback: &crate::OrcaFloats,
-    index: usize,
-) -> f64 {
-    match value {
-        crate::Nullable::Value(value) if value.0 != 0.0 => value.0,
-        _ => float_at(fallback, index),
-    }
-}
-
-fn flush_temperature(
-    value: &crate::Nullable<crate::OrcaInt>,
-    fallback: &crate::OrcaInts,
-    index: usize,
-) -> i32 {
-    match value {
-        crate::Nullable::Value(value) if value.0 != 0 => value.0,
-        _ => int_at(fallback, index),
-    }
-}
-
-fn float_at(values: &crate::OrcaFloats, index: usize) -> f64 {
-    values
-        .0
-        .get(index)
-        .or_else(|| values.0.first())
-        .map_or(0.0, |value| value.0)
-}
-
-fn int_at(values: &crate::OrcaInts, index: usize) -> i32 {
-    values
-        .0
-        .get(index)
-        .or_else(|| values.0.first())
-        .map_or(0, |value| value.0)
 }
 
 // `layer_num`/`layer_z` belong to per-site DynamicConfig overlays only:

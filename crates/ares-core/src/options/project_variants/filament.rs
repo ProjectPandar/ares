@@ -103,6 +103,11 @@ pub(super) fn materialize(
         indices
     );
     select_vec_field!(
+        settings.filament.gcode.filament_flush_temp_fast,
+        source.filament.gcode.filament_flush_temp_fast,
+        indices
+    );
+    select_vec_field!(
         settings.filament.gcode.filament_flush_volumetric_speed,
         source.filament.gcode.filament_flush_volumetric_speed,
         indices
