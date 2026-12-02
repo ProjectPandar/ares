@@ -47,8 +47,49 @@ back, and rotate the output about the same center
 (`Fill/FillRectilinear.cpp:3100–3147,3237–3426,3479–3484`). Quarter Cubic
 uses sweeps at both multiline settings.
 
-The remaining pattern consumers, octrees and visible surface centering have
-separate implementations.
+## Honeycomb and lateral sparse patterns
+
+Both printed sparse infill and bridge anchoring select the box from the
+original fill expolygon, before any offset, rotation, or clipping
+(`Fill/Fill.cpp:1482–1486,1671–1678`). Use the existing `LayerBodyBounds`
+lookup with `SurfaceFillParams::separated_infills` and the whole-object box as
+fallback. Do not change how bodies are built, how overlap is measured, or how
+the sparse separation flag is derived (`Fill/Fill.cpp:1019–1021,1307–1329`).
+
+- **Honeycomb and 3D Honeycomb** opt into `aligned_to_origin()`
+  (`Fill/FillHoneycomb.hpp:23`, `Fill/Fill3DHoneycomb.hpp:28`).
+  `Fill::fill_surface` offsets the expolygon, translates the resulting
+  contours and holes by minus the selected box center, and translates the
+  completed paths back (`Fill/FillBase.cpp:131–147`). Honeycomb rotates about
+  its hex center and snaps to the hex module in that local frame
+  (`Fill/FillHoneycomb.cpp:49–81`). 3D Honeycomb rotates the local domain
+  around zero and snaps to the octahedral grid; its Z phase is independent of
+  the XY translation (`Fill/Fill3DHoneycomb.cpp:343–405,425–433`). Pass the
+  selected center to the existing generators in `fill/honeycomb.rs` and
+  `fill/three_d_honeycomb.rs` from their `project_slice/fill_entities`
+  materializers and the `sparse_anchoring/honeycomb.rs` and `arms.rs` adapters.
+  Keep the family's existing offsets, grid math, clipping and connection
+  rules. The whole-object box is centered at zero in print-object coordinates.
+- **Lateral Honeycomb and Lateral Lattice** use
+  `FillRectilinear::fill_surface_by_multilines`, including at multiline 1
+  (`Fill/FillRectilinear.cpp:3550–3564,3652–3709`). Their generators keep the
+  surface in print-object coordinates. `_infill_direction` supplies the
+  selected box center, then each sweep rotates that point into its scanline
+  frame before grid alignment (`Fill/FillBase.cpp:421–449`,
+  `Fill/FillRectilinear.cpp:2930–2945,3004–3024`). Set the existing
+  `MultilineFillParams::reference` per expolygon in the lateral materializers
+  and in `sparse_anchoring/arms_tail.rs`. Keep the Z-dependent sweep offsets,
+  density, odd-layer reversal, and the existing distinction between printed
+  and anchoring overlap removal. Native sets the lateral pattern on printed
+  params, while anchoring uses the default `FillParams::pattern`
+  (`Fill/Fill.cpp:1449,1646–1667`, `Fill/FillBase.hpp:109`,
+  `Fill/FillRectilinear.cpp:3040–3041`).
+
+This slice changes only these four sparse patterns and their bridge anchors.
+Other pattern consumers, visible surface centering, support, ironing and
+adaptive octrees retain their current paths. No new shared helper is needed.
+
+## Verification
 
 The public slice API and CLI test uses two 10 mm cubes in one mesh with 20%
 Hilbert infill. The control uses a common object box. Enabling `separated_infills`
@@ -59,3 +100,13 @@ with `fill_multiline` set to 1 and 2. Each setting has a shared-box control
 and a separated case whose Native sparse extrusion geometry must differ
 from the control. Line, Triangles, Stars, Cubic and Quarter Cubic use the
 same four input combinations.
+
+Honeycomb, 3D Honeycomb, Lateral Honeycomb and Lateral Lattice use the same
+public slice API and CLI fixture with multiline 1 and 2, each with separation
+on and off. The enabled cases must change Native sparse extrusion XY moves
+relative to the corresponding disabled case. The fixture also exercises
+internal bridges; retain those moves in the whole-stream comparison so a
+correct printed lattice does not mask incorrect bridge anchors. Require the
+shared-box controls and all enabled cases to match the pinned reference in
+both official and seeded runs. Compare the same named infill, bridge,
+multiline and neighboring surface tests on base and tip, with no lost passes.
