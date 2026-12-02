@@ -31,6 +31,7 @@ jobs:
     outputs:
       run_complete_suite: ${{ steps.select.outputs.run_complete_suite == 'true' && steps.reuse.outputs.reuse_complete_suite != 'true' }}
       reuse_pr_checks: ${{ steps.reuse.outputs.reuse_pr_checks }}
+      run_cli_check: ${{ steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -137,13 +138,22 @@ jobs:
         uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: clippy
-          targets: x86_64-pc-windows-msvc,aarch64-apple-darwin
+          targets: x86_64-pc-windows-msvc
       - if: steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ')
-        run: |
-          status=0
-          cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc -- -D warnings || status=1
-          cargo clippy --locked -p ares-cli --target aarch64-apple-darwin -- -D warnings || status=1
-          exit "$status"
+        run: cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc -- -D warnings
+
+  rust-cli-macos-check:
+    needs: merge-scope
+    if: "!cancelled() && github.event_name == 'merge_group' && needs.merge-scope.result == 'success' && needs.merge-scope.outputs.run_cli_check == 'true'"
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          components: clippy
+      - run: cargo clippy --locked -p ares-cli -- -D warnings
 
   rust-nonparity:
     needs: merge-scope
@@ -389,7 +399,7 @@ jobs:
   tier1-gate:
     name: tier1-gate
     if: always()
-    needs: [merge-scope, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
+    needs: [merge-scope, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate required Tier 1 checks
@@ -402,6 +412,8 @@ jobs:
           RES_WASM: ${{ needs.rust-wasm-check.result }}
           RES_CLIPPY: ${{ needs.rust-clippy.result }}
           RES_CLI_NONLINUX: ${{ needs.rust-cli-nonlinux-check.result }}
+          RUN_CLI_MACOS: ${{ github.event_name == 'merge_group' && needs.merge-scope.outputs.run_cli_check == 'true' }}
+          RES_CLI_MACOS: ${{ needs.rust-cli-macos-check.result }}
           RES_NONPARITY: ${{ needs.rust-nonparity.result }}
           RES_BUILD_PARITY: ${{ needs.build-parity.result }}
           RES_OFFICIAL: ${{ needs.parity-official.result }}
@@ -420,6 +432,7 @@ jobs:
             chk fast-checks "$RES_FAST"; chk rust-wasm-check "$RES_WASM"; chk rust-clippy "$RES_CLIPPY"; chk rust-nonparity "$RES_NONPARITY"
             chk rust-cli-nonlinux-check "$RES_CLI_NONLINUX"
           fi
+          if [ "$RUN_CLI_MACOS" = "true" ]; then chk rust-cli-macos-check "$RES_CLI_MACOS"; fi
           if [ "$RUN_COMPLETE_SUITE" = "true" ]; then
             chk build-parity "$RES_BUILD_PARITY"; chk parity-official "$RES_OFFICIAL"; chk parity-seeded "$RES_SEEDED"
             chk web-build "$RES_WEB_BUILD"; chk web-streaming "$RES_WEB_STREAM"; chk web-desktop "$RES_WEB_DESKTOP"; chk web-packages "$RES_WEB_PKGS"; chk web-mobile "$RES_WEB_MOBILE"
