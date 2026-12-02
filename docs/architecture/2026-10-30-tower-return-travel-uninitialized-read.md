@@ -52,8 +52,11 @@ route. These observations and the source read identify the UB boundary;
 they do not measure the official binary's uninitialized operands or
 establish a load/thread cause. M73 remains part of the comparison.
 
-The stock H2C 0.6 mm manual two-head witness provided Y but no X in
-its active second-layer change script. Its last parsed Y was 265 mm.
+Stock H2C dual-material projects reach this branch with
+`prime_tower_skip_points=1`. The 0.2, 0.6, and 0.8 mm same-diameter presets
+and the 0.6 mm Standard/High Flow pairing use the H2C change template.
+In the 0.6 mm Manual project, the active second-layer script provides
+Y but no X. Its last parsed Y is 265 mm.
 Both Native executables emitted an intermediate waypoint at X 202.3,
 Y 234.904 mm; Ares emitted X 202.3, Y 238.485 mm from its defined start
 at X 0, Y 265 mm. The actual wipe entry at X 224.587, Y 234.904 mm was
