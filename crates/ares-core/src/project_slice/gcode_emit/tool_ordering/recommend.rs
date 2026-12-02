@@ -26,7 +26,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&RaftSchedule>,
-    (brim, instances): (Option<&BeltBrimPlan>, &[Vec<Instance>]),
+    (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
 ) -> Result<ToolOrdering, SliceError> {
     let traversal = &mut horizontal.predecessor;
     let (layers, bottom_z, max_height) = collect_layers(
@@ -246,7 +246,7 @@ fn sequential_filament_layers(
             traversal,
             objects,
             support,
-            (raft, None),
+            (raft, &[]),
             OrderingScope::Object {
                 object,
                 seed_extruder: None,

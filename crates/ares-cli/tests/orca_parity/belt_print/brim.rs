@@ -10,6 +10,62 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const TWO_HOLES: &[u8] =
     include_bytes!("../../../../../tests/parity/inner-only-brim/two-holes.3mf");
+const ACROSS_BRIM: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/across-brim.3mf");
+
+#[test]
+fn prints_outer_brim_for_copies_across_the_belt() {
+    compare_placement_brim("outer-brim-across", ACROSS_BRIM.to_vec());
+}
+
+#[test]
+fn prints_outer_brim_on_separate_layers_along_the_belt() {
+    let input = super::rewrite_project(
+        include_bytes!("../../../../../tests/parity/belt-placement/along.3mf"),
+        |name, bytes| {
+            if name != "Metadata/project_settings.config" {
+                return bytes;
+            }
+            let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+            config["brim_type"] = json!("outer_only");
+            config["brim_width"] = json!("3");
+            serde_json::to_vec(&config).unwrap()
+        },
+    );
+    compare_placement_brim("outer-brim-along", input);
+}
+
+#[test]
+fn prints_an_apron_at_the_same_height_as_another_belt_copy() {
+    // At the 45-degree X tilt, a 2*sqrt(2) Y shift moves the grid by ten layers.
+    compare_placement_brim(
+        "outer-brim-shared-apron",
+        move_belt_copy("155 102.828427 0"),
+    );
+}
+
+#[test]
+fn clips_outer_brim_against_a_neighboring_belt_copy() {
+    compare_placement_brim("outer-brim-close", move_belt_copy("77 100 0"));
+}
+
+fn move_belt_copy(placement: &str) -> Vec<u8> {
+    super::rewrite_project(ACROSS_BRIM, |name, bytes| {
+        if name != "3D/3dmodel.model" {
+            return bytes;
+        }
+        let model = std::str::from_utf8(&bytes).unwrap();
+        assert_eq!(model.matches("155 100 0").count(), 1);
+        model.replace("155 100 0", placement).into_bytes()
+    })
+}
+
+fn compare_placement_brim(name: &str, input: Vec<u8>) {
+    super::compare_project_with_native(name, input, |gcode| {
+        assert!(gcode.lines().any(|line| line == ";TYPE:Brim"));
+        assert!(gcode.lines().any(|line| line == ";TYPE:Outer wall"));
+    });
+}
 
 #[test]
 fn belt_leading_edge_brim_matches_native() {
