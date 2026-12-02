@@ -150,6 +150,9 @@ mod command;
 #[path = "runner/command_cache.rs"]
 mod command_cache;
 #[cfg(test)]
+#[path = "runner/imex_ordinary_heaters.rs"]
+mod imex_ordinary_heaters;
+#[cfg(test)]
 #[path = "runner/native_api_cli.rs"]
 pub(crate) mod native_api_cli;
 #[path = "runner/stages.rs"]

@@ -3,7 +3,7 @@ use crate::{
     project_slice::{extruders, perimeters::classic::traversal::PreparedPostClassicTraversal},
 };
 
-use super::super::temperature::append as append_nozzle_temperature;
+use super::super::temperature::append_logical as append_nozzle_temperature;
 
 // GCode.cpp:6906–6942: parallel heads always receive an explicit heater address.
 pub(super) fn append_imex_layer_two(
@@ -203,7 +203,6 @@ pub(super) fn append_nozzle_temperatures(
     }
 
     let settings = &traversal.resolved.views.full;
-    let flavor = settings.printer.gcode.gcode_flavor;
     let runtime = &traversal.resolved.views.runtime_gcode;
     let mut used = used_filaments(traversal);
     let single_extruder_multi_material = runtime.single_extruder_multi_material.0;
@@ -230,7 +229,7 @@ pub(super) fn append_nozzle_temperatures(
         if temperature > 0 {
             append_nozzle_temperature(
                 output,
-                flavor,
+                &settings.printer.gcode,
                 temperature as u32,
                 wait,
                 multiple_extruders.then_some(tool),
