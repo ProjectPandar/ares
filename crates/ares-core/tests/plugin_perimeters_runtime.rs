@@ -3,8 +3,8 @@ mod plugin_project;
 use ares_core::{
     ConfigOverrides, GenerationMetadata, ProcessedGCode, SlicerContext,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        CapabilityReference, HookEdit, HookInput, PipelineStepEvent, PluginCapability, PluginError,
+        PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
     slice_project_plate_processed,
 };
@@ -13,9 +13,15 @@ struct TypedPerimeterInput;
 
 impl SlicingPipelineHook for TypedPerimeterInput {
     fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
-        let HookInput::Perimeters(_) = input else {
-            panic!("perimeters hook did not receive typed perimeter input");
-        };
+        let step_input = HookInput::Step(PipelineStepEvent {
+            step: SlicingPipelineStep::Perimeters,
+            object: Some(0),
+        });
+        assert_ne!(
+            std::mem::discriminant(&input),
+            std::mem::discriminant(&step_input),
+            "perimeters hook still received the read-only step input",
+        );
         Ok(HookEdit::Unchanged)
     }
 }
