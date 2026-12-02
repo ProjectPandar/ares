@@ -8,7 +8,8 @@ use std::{
 };
 
 use ares_core::{
-    HeightProfileSmoothingParams, generate_adaptive_layer_height_profile, load_project,
+    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp,
+    adjust_layer_height_profile, generate_adaptive_layer_height_profile, load_project,
     smooth_layer_height_profile,
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -177,6 +178,35 @@ fn smoothing_can_keep_minimum_heights_without_moving_knots() {
         smooth_layer_height_profile(&project, 0, short, params).unwrap(),
         short
     );
+}
+
+#[tokio::test]
+async fn manually_edited_dome_changes_the_slice_schedule_and_matches_native() {
+    let input = dome_project();
+    let project = load_project(&input).unwrap();
+    let mut profile = vec![0.0, 0.3, 0.3, 0.3, 0.3, 0.2, HEIGHT, 0.2];
+    for z in [2.7, 2.8, 2.9] {
+        profile = adjust_layer_height_profile(
+            &project,
+            0,
+            &profile,
+            LayerHeightEditStamp {
+                z,
+                delta: f64::from(0.005_f32),
+                band_width: 2.0,
+                action: LayerHeightEditAction::Decrease,
+            },
+        )
+        .unwrap();
+    }
+    compare_case(
+        "brushed-dome",
+        &with_profile(&input, &profile),
+        &input,
+        None,
+        true,
+    )
+    .await;
 }
 
 fn with_profile(project: &[u8], profile: &[f64]) -> Vec<u8> {

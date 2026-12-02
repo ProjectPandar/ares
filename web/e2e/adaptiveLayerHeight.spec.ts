@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -114,6 +114,17 @@ test("paint a layer height stroke, save and slice it, then undo it as one edit",
   await page.clock.install({ time: now });
   await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await page.mouse.move(x, y);
+  const sampledZ = await brush.evaluateHandle((bar) => {
+    const positions: number[] = [];
+    const record = (event: Event) => {
+      const bounds = bar.getBoundingClientRect();
+      const offset = Math.fround(bounds.bottom - (event as PointerEvent).clientY - 1);
+      positions.push(Math.fround(Math.fround(6 * offset) / bounds.height));
+    };
+    bar.addEventListener("pointerdown", record, { once: true });
+    bar.addEventListener("pointermove", record, { once: true });
+    return positions;
+  });
   await page.mouse.down();
   await page.mouse.move(x, y + 12);
   await expect(curve).not.toHaveAttribute("points", before);
@@ -122,6 +133,9 @@ test("paint a layer height stroke, save and slice it, then undo it as one edit",
   await expect(curve).not.toHaveAttribute("points", dragged);
   await page.mouse.up();
   await page.clock.resume();
+  const [pressedZ, draggedZ] = await sampledZ.jsonValue();
+  expect(Number.isFinite(pressedZ) && Number.isFinite(draggedZ)).toBe(true);
+  writeFileSync(info.outputPath("brush-stamps.json"), JSON.stringify([pressedZ, draggedZ, draggedZ]));
   await expect(status).toHaveText("Ready to slice");
   const painted = await save(page, info, "brush-painted");
   expect(painted).toMatch(/^object_id=1\|0\.000000;0\.300000;/);

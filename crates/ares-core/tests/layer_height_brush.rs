@@ -1,4 +1,9 @@
-use std::{env, fs::File, io::Read, path::PathBuf};
+use std::{
+    env,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use ares_core::{
     LayerHeightEditAction, LayerHeightEditStamp, SliceError, adjust_layer_height_profile,
@@ -220,28 +225,56 @@ fn manual_brush_strokes_match_the_profiles_saved_by_orcaslicer() {
             profile = adjust_layer_height_profile(&project, 0, &profile, edit).unwrap();
         }
 
-        let path = saves.join(format!("{name}.3mf"));
-        let file = File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
-        let mut archive = ZipArchive::new(file).unwrap();
-        let mut expected = String::new();
-        archive
-            .by_name("Metadata/layer_heights_profile.txt")
-            .unwrap()
-            .read_to_string(&mut expected)
-            .unwrap();
-        let expected = expected.trim_end().strip_prefix("object_id=1|").unwrap();
-        let fields = expected.split(';');
-        assert_eq!(
-            profile.len(),
-            fields.clone().count(),
-            "{name} profile length"
+        assert_saved_profile(&saves.join(format!("{name}.3mf")), &profile);
+    }
+}
+
+#[test]
+fn browser_stroke_saves_the_profile_returned_by_the_public_core_operation() {
+    let Some(output) = env::var_os("ARES_LAYER_HEIGHT_BRUSH_BROWSER_OUTPUT").map(PathBuf::from)
+    else {
+        eprintln!(
+            "SKIPPED: browser stroke capture unavailable (ARES_LAYER_HEIGHT_BRUSH_BROWSER_OUTPUT)"
         );
-        for (index, (value, expected)) in profile.iter().zip(fields).enumerate() {
-            assert_eq!(
-                format!("{value:.6}"),
-                expected,
-                "{name} profile value {index}"
-            );
-        }
+        return;
+    };
+    let positions: [f64; 3] =
+        serde_json::from_reader(File::open(output.join("brush-stamps.json")).unwrap()).unwrap();
+    let project = load_project(DOME).unwrap();
+    let mut profile = vec![0.0, 0.3, 0.3, 0.3, 0.3, 0.2, 6.0, 0.2];
+    for z in positions {
+        let edit = stamp(
+            LayerHeightEditAction::Decrease,
+            z,
+            f64::from(0.005_f32),
+            2.0,
+        );
+        profile = adjust_layer_height_profile(&project, 0, &profile, edit).unwrap();
+    }
+    assert_saved_profile(&output.join("brush-painted.3mf"), &profile);
+}
+
+fn assert_saved_profile(path: &Path, profile: &[f64]) {
+    let file = File::open(path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let mut archive = ZipArchive::new(file).unwrap();
+    let mut expected = String::new();
+    archive
+        .by_name("Metadata/layer_heights_profile.txt")
+        .unwrap()
+        .read_to_string(&mut expected)
+        .unwrap();
+    let expected = expected.trim_end().strip_prefix("object_id=1|").unwrap();
+    let fields = expected.split(';');
+    assert_eq!(
+        profile.len(),
+        fields.clone().count(),
+        "{path:?} profile length"
+    );
+    for (index, (value, expected)) in profile.iter().zip(fields).enumerate() {
+        assert_eq!(
+            format!("{value:.6}"),
+            expected,
+            "{path:?} profile value {index}"
+        );
     }
 }
