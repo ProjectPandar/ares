@@ -5,10 +5,7 @@ use crate::{
         SlicingPipelineStep,
     },
     project_slice::perimeters::{
-        classic::{
-            entity_collections::ExtrusionEntity,
-            materialize::{ExtrusionPath, ExtrusionRole as WallRole},
-        },
+        classic::{entity_collections::ExtrusionEntity, materialize::ExtrusionPath},
         layer_region::PreparedPostLayerRegionPerimeters,
     },
 };
@@ -134,7 +131,7 @@ fn project_entity(
             id,
             layer: projection.4,
             region: projection.5,
-            role: public_role(path.role),
+            role: path.role.into(),
             inset_index,
             z: projection.6 + scale.unscale(path.polyline.points[0].z),
             height: path.height,
@@ -335,17 +332,4 @@ fn duplicate_entry(
         ExtrusionEntity::Path(path) => ExtrusionEntity::Path(path.clone()),
     };
     entries.push(EntityEntry(entity, Vec::new()));
-}
-
-fn public_role(role: WallRole) -> crate::ExtrusionRole {
-    match role {
-        WallRole::ExternalPerimeter => crate::ExtrusionRole::ExternalPerimeter,
-        WallRole::Perimeter => crate::ExtrusionRole::Perimeter,
-        WallRole::OverhangPerimeter => crate::ExtrusionRole::OverhangPerimeter,
-        WallRole::GapFill => crate::ExtrusionRole::GapFill,
-        WallRole::InternalInfill => crate::ExtrusionRole::InternalInfill,
-        WallRole::SolidInfill => crate::ExtrusionRole::SolidInfill,
-        WallRole::TopSolidInfill => crate::ExtrusionRole::TopSolidInfill,
-        WallRole::BottomSurface => crate::ExtrusionRole::BottomSurface,
-    }
 }
