@@ -63,9 +63,12 @@ pub(crate) fn write(
                     settings
                         .options
                         .iter()
-                        .filter(|item| item.key != "extruder")
+                        .filter(|item| !matches!(item.key.as_str(), "enable_support" | "extruder"))
                         .cloned(),
                 );
+            }
+            if let Some(enabled) = object.object_overrides().enable_support {
+                metadata.push(field("enable_support", u8::from(enabled.0).to_string()));
             }
             if let Some(extruder) = object.region_overrides().extruder {
                 metadata.push(field("extruder", extruder.0.to_string()));

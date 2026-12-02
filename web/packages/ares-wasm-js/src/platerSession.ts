@@ -372,12 +372,10 @@ export class PlaterSession {
   async loadSnapshot(snapshotId: number): Promise<PlaterLayout> {
     return (await this.#call({ kind: "platerLoadSnapshot", sessionId: this.#sessionId, snapshotId })) as PlaterLayout;
   }
-
   /** Releases snapshots no longer needed. */
   async dropSnapshots(snapshotIds: number[]): Promise<void> {
     await this.#call({ kind: "platerDropSnapshots", sessionId: this.#sessionId, snapshotIds });
   }
-
   /** Releases the worker's session. */
   async free(): Promise<void> {
     await this.#call({ kind: "platerFree", sessionId: this.#sessionId });
@@ -392,7 +390,9 @@ export class PlaterSession {
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.#edit({ op: "setFilamentCell", target, slot, count });
   }
-
+  setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
+    return this.#edit({ op: "setObjectSupport", object, enabled });
+  }
   async #edit(edit: PlaterEdit): Promise<PlaterLayout> {
     return (await this.#call({ kind: "platerEdit", sessionId: this.#sessionId, edit })) as PlaterLayout;
   }

@@ -350,6 +350,12 @@ impl PlaterSession {
             instances: self.instance_changes(),
             deleted_objects: self.deleted_objects(),
             layer_height_profiles: self.layer_height_profiles(),
+            object_support: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| (object.id(), object.object_overrides().enable_support))
+                .collect(),
             filament: self.filament_edits.clone(),
             slot_changes: self.slot_changes.clone(),
         }
