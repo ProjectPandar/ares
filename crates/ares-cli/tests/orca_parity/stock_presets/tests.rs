@@ -136,6 +136,26 @@ fn stock_benfab_450_resolves_pla_and_matches_native_cube_gcode() {
 }
 
 #[test]
+fn stock_benfab_450_1_0_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "BenFab",
+        "BenFab 450 1.0 nozzle",
+        "0.50mm Standard @BenFab 450 1.0 nozzle",
+        "Generic PLA @System",
+    );
+}
+
+#[test]
+fn stock_prusa_core_one_indx_4t_hf_0_4_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Prusa",
+        "Prusa CORE One INDX 4T HF 0.4 nozzle",
+        "0.20mm Balanced @Prusa CORE One INDX HF 0.4",
+        "Generic PLA @Prusa CORE One INDX",
+    );
+}
+
+#[test]
 fn stock_kinarb_2hb_preserves_custom_gcode_and_matches_native_cube_gcode() {
     compare_stock_cli(
         "Pragostroj",
