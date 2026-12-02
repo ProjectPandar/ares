@@ -2,7 +2,9 @@
 
 use super::{EmitState, LayerGeometry, features::PathProperties, local_cursor, path};
 use crate::{
-    ExtrusionRole,
+    ExtrusionRole, FloatOrPercent, ObjectOptions,
+    geometry::CoordinateScale,
+    options::ProcessRegionSourceOptions,
     project_slice::support_material::{SupportExtrusionEntity, SupportExtrusionPath},
 };
 
@@ -17,12 +19,18 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
 
 pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
-    entities: &mut Vec<SupportExtrusionEntity>,
-    selected_role: ExtrusionRole,
+    (entities, selected_role): (&mut Vec<SupportExtrusionEntity>, ExtrusionRole),
     phase: super::shared_reversals::EmissionPhase<'_>,
+    (region, object): (&ProcessRegionSourceOptions, &ObjectOptions),
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
     let geometry = phase.geometry;
+    let short_paths = ShortPathSpeeds::new(
+        region,
+        object,
+        state.options.nozzle_config_index,
+        geometry.scale,
+    );
     let (selected, mut remaining): (Vec<_>, Vec<_>) =
         std::mem::take(entities).into_iter().partition(|entity| {
             let role = entity.role();
@@ -56,9 +64,15 @@ pub(in crate::project_slice::gcode_emit) fn emit(
             &mut state.force_standard_precision,
             selected_role != ExtrusionRole::Ironing,
         );
-        let result = group
-            .iter()
-            .try_for_each(|entity| emit_entity(output, entity, selected_role, geometry, state));
+        let result = group.iter().try_for_each(|entity| {
+            emit_entity(
+                output,
+                entity,
+                (selected_role, short_paths),
+                geometry,
+                state,
+            )
+        });
         state.force_standard_precision = previous;
         result?;
     }
@@ -71,25 +85,38 @@ pub(in crate::project_slice::gcode_emit) fn emit(
 fn emit_entity(
     output: &mut Vec<u8>,
     entity: &SupportExtrusionEntity,
-    selected_role: ExtrusionRole,
+    (selected_role, short_paths): (ExtrusionRole, ShortPathSpeeds),
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
     match entity {
-        SupportExtrusionEntity::Path(path) => emit_path(output, path, geometry, state, true)?,
-        SupportExtrusionEntity::Loop(loop_) => emit_loop(output, loop_, geometry, state)?,
+        SupportExtrusionEntity::Path(path) => {
+            let speed = short_paths.select(path.role, || path_length(path));
+            emit_path(output, path, geometry, state, (true, speed))?;
+        }
+        SupportExtrusionEntity::Loop(loop_) => {
+            let speed = short_paths.select(loop_.role, || path_length(loop_));
+            emit_loop(output, loop_, geometry, state, speed)?;
+        }
         SupportExtrusionEntity::NoSort(entities) => {
             for entity in entities.iter().filter(|entity| {
                 let role = entity.role();
                 role == selected_role
                     || (selected_role == ExtrusionRole::Mixed && role != ExtrusionRole::Ironing)
             }) {
-                emit_entity(output, entity, selected_role, geometry, state)?;
+                emit_entity(
+                    output,
+                    entity,
+                    (selected_role, short_paths),
+                    geometry,
+                    state,
+                )?;
             }
         }
         SupportExtrusionEntity::MultiPath(paths) => {
+            let speed = short_paths.select(entity.role(), || paths.iter().map(path_length).sum());
             for path in paths {
-                emit_path(output, path, geometry, state, false)?;
+                emit_path(output, path, geometry, state, (false, speed))?;
             }
             if state.options.wipe {
                 let mut wipe = Vec::new();
@@ -118,26 +145,29 @@ fn emit_path(
     support: &SupportExtrusionPath,
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
-    single_path: bool,
+    (single_path, speed): (bool, Option<f64>),
 ) -> Result<(), crate::SliceError> {
-    path::emit(
+    path::emit_with_speed(
         output,
         support
             .polyline
             .points
             .iter()
             .map(|point| (point.x, point.y)),
-        PathProperties {
-            contour: None,
-            mm3_per_mm: support.mm3_per_mm,
-            width: support.width,
-            height: support.height,
-            feature: feature(support.role),
-            is_perimeter: false,
-            end_clip: 0.0,
-            fitting: &support.polyline.fitting,
-            slope: None,
-        },
+        (
+            PathProperties {
+                contour: None,
+                mm3_per_mm: support.mm3_per_mm,
+                width: support.width,
+                height: support.height,
+                feature: feature(support.role),
+                is_perimeter: false,
+                end_clip: 0.0,
+                fitting: &support.polyline.fitting,
+                slope: None,
+            },
+            speed,
+        ),
         geometry,
         state,
     )?;
@@ -190,6 +220,7 @@ fn emit_loop(
     support: &SupportExtrusionPath,
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
+    speed: Option<f64>,
 ) -> Result<(), crate::SliceError> {
     let polyline = support.loop_polyline(
         local_cursor(state, geometry),
@@ -218,20 +249,23 @@ fn emit_loop(
     } else {
         std::mem::take(&mut state.wipe_path)
     };
-    path::emit(
+    path::emit_with_speed(
         output,
         polyline.points.iter().map(|point| (point.x, point.y)),
-        PathProperties {
-            contour: None,
-            mm3_per_mm: support.mm3_per_mm,
-            width: support.width,
-            height: support.height,
-            feature: feature(support.role),
-            is_perimeter: false,
-            end_clip,
-            fitting: &polyline.fitting,
-            slope: None,
-        },
+        (
+            PathProperties {
+                contour: None,
+                mm3_per_mm: support.mm3_per_mm,
+                width: support.width,
+                height: support.height,
+                feature: feature(support.role),
+                is_perimeter: false,
+                end_clip,
+                fitting: &polyline.fitting,
+                slope: None,
+            },
+            speed,
+        ),
         geometry,
         state,
     )?;
@@ -241,6 +275,62 @@ fn emit_loop(
         state.wipe_path = previous_wipe;
     }
     Ok(())
+}
+
+// GCode.cpp::extrude_support selects one speed per complete extrusion entity.
+#[derive(Clone, Copy)]
+struct ShortPathSpeeds {
+    length_limit: f64,
+    support: f64,
+    interface: f64,
+}
+
+impl ShortPathSpeeds {
+    fn new(
+        region: &ProcessRegionSourceOptions,
+        object: &ObjectOptions,
+        nozzle: usize,
+        scale: CoordinateScale,
+    ) -> Self {
+        let threshold = region.small_support_perimeter_threshold.get_at(nozzle);
+        let configured = region.small_support_perimeter_speed.get_at(nozzle);
+        let resolve = |base| match configured {
+            FloatOrPercent::Float(0.0) | FloatOrPercent::Percent(crate::Percent(0.0)) => base * 0.5,
+            FloatOrPercent::Float(value) => value,
+            FloatOrPercent::Percent(value) => base * value.0 / 100.0,
+        };
+        Self {
+            length_limit: scale.scaled_delta(threshold) * 2.0 * std::f64::consts::PI,
+            support: resolve(object.support_speed.get_at(nozzle)),
+            interface: resolve(object.support_interface_speed.get_at(nozzle)),
+        }
+    }
+
+    fn select(self, role: ExtrusionRole, length: impl FnOnce() -> f64) -> Option<f64> {
+        let speed = match role {
+            ExtrusionRole::SupportMaterial | ExtrusionRole::SupportTransition => self.support,
+            ExtrusionRole::SupportMaterialInterface => self.interface,
+            _ => return None,
+        };
+        if self.length_limit == 0.0 || length() > self.length_limit {
+            return None;
+        }
+        (speed > 0.0).then_some(speed)
+    }
+}
+
+// ExtrusionEntity.cpp::length uses the scaled XYZ point sequence.
+fn path_length(path: &SupportExtrusionPath) -> f64 {
+    path.polyline
+        .points
+        .windows(2)
+        .map(|pair| {
+            let dx = (pair[1].x - pair[0].x) as f64;
+            let dy = (pair[1].y - pair[0].y) as f64;
+            let dz = (pair[1].z - pair[0].z) as f64;
+            (dx * dx + dy * dy + dz * dz).sqrt()
+        })
+        .sum()
 }
 
 fn feature(role: ExtrusionRole) -> &'static str {
