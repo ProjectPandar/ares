@@ -17,9 +17,11 @@ fn the_fixed_dome_texture_colors_realized_layers_and_marks_their_edges() {
     let texture = session.layer_height_brush_texture(0).unwrap();
     let [detail, plain] = &texture.levels;
     let rgba = |bytes: &[u8], cell: usize| bytes[cell * 4..][..4].to_vec();
-    assert_eq!(rgba(&plain.rgba, texture.cells / 4), [236, 236, 235, 255]);
-    assert_ne!(rgba(&plain.rgba, 0), rgba(&plain.rgba, texture.cells / 4));
-    assert!(detail.rgba[0] < detail.rgba[4 * (texture.cells / 40)]);
+    assert_eq!(texture.cells, 1200);
+    assert_eq!(rgba(&plain.rgba, 300), [236, 235, 235, 255]);
+    assert_ne!(rgba(&plain.rgba, 0), rgba(&plain.rgba, 300));
+    assert_eq!(detail.rgba[0], 112);
+    assert_eq!(detail.rgba[4 * 30], 247);
     assert_eq!(detail.rgba[3], 255);
 }
 

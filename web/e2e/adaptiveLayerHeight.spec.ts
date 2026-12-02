@@ -158,7 +158,18 @@ test("paint a layer height stroke, save and slice it, then undo it as one edit",
   await expect(strip).toBeVisible();
   const pixels = () => strip.evaluate((element) => (element as HTMLCanvasElement).toDataURL());
   const stripBefore = await pixels();
+  const viewport = page.getByTestId("viewport");
+  const model = async () => {
+    await expect(viewport).not.toHaveAttribute("data-drawing", "");
+    return viewport.locator("canvas").screenshot({ style: ".popup { visibility: hidden !important }" });
+  };
+  await page.mouse.move(1, 1);
+  const textured = await model();
   await page.mouse.move(x, y);
+  const highlighted = await model();
+  expect(highlighted.equals(textured)).toBe(false);
+  writeFileSync(info.outputPath("brush-model-texture.png"), textured);
+  writeFileSync(info.outputPath("brush-model-highlight.png"), highlighted);
   await page.mouse.wheel(0, -100);
   await expect(page.getByText("2.2 mm", { exact: true })).toBeVisible();
   await page.keyboard.down("Shift");
@@ -171,6 +182,11 @@ test("paint a layer height stroke, save and slice it, then undo it as one edit",
   await expect(curve).toHaveAttribute("points", current);
   await expect.poll(pixels).toBe(stripBefore);
   expect(await save(page, info, "brush-cancelled")).toBe(painted);
+  if (await brush.isVisible()) await toggle.click();
+  await expect(strip).toHaveCount(0);
+  const normal = await model();
+  expect(normal.equals(textured)).toBe(false);
+  writeFileSync(info.outputPath("brush-model-normal.png"), normal);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toHaveText("Ready to slice");
   expect(await save(page, info, "brush-undone")).toBeUndefined();

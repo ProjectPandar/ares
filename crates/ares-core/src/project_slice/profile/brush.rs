@@ -47,6 +47,10 @@ impl BrushDraft {
         })
     }
 
+    pub(crate) fn texture(&self) -> Result<super::LayerHeightTexture, SliceError> {
+        super::texture::generate_layer_height_texture(&self.slicing, &self.profile)
+    }
+
     pub(crate) fn is_fixed(&self) -> bool {
         super::check_object_layers_fixed(&self.slicing, &self.profile)
     }

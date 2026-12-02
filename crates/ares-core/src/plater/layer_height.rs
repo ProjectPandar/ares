@@ -134,6 +134,26 @@ impl PlaterSession {
         self.layer_height_brush.as_ref().map(BrushDraft::is_fixed)
     }
 
+    /// Generates the realized layer colors of the selected object's draft.
+    pub fn layer_height_brush_texture(
+        &self,
+        object: usize,
+    ) -> Result<crate::LayerHeightTexture, SliceError> {
+        let id = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| missing_object(object))?
+            .id();
+        self.layer_height_brush
+            .as_ref()
+            .filter(|draft| draft.object_id == id)
+            .ok_or_else(|| {
+                SliceError::InvalidInput("no layer height brush for this object".to_owned())
+            })?
+            .texture()
+    }
+
     fn brush_for(&mut self, object_id: u32) -> Result<&mut BrushDraft, SliceError> {
         self.layer_height_brush
             .as_mut()

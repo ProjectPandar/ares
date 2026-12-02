@@ -132,6 +132,7 @@ export function ViewportView({
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
+  const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
@@ -274,7 +275,10 @@ export function ViewportView({
     gizmoOpen.current = gizmo !== null;
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
-  useEffect(() => viewport?.setSelected(selected), [viewport, selected]);
+  useEffect(
+    () => viewport?.setSelected(selected, editable && shown ? (layerHeightOverlay ?? null) : null),
+    [viewport, selected, layerHeightOverlay, editable, shown],
+  );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
   useEffect(() => {
     if (viewport && !editable) viewport.compileToolpathPrograms();

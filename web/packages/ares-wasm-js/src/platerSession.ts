@@ -18,7 +18,7 @@ import type {
   Scene,
   SlicingStatus,
 } from "./types.js";
-import { profileSettingsPayload } from "./workerClient.js";
+import { type LayerHeightSettings, layerHeightProfileRequest, profileSettingsPayload } from "./workerClient.js";
 
 type Call = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 type Vec3 = [number, number, number];
@@ -310,19 +310,18 @@ export class PlaterSession {
     )) as SliceResult;
   }
 
-  /** Returns the Z and thickness pairs. Brush start prefixes them with object top, nominal and maximum. */
+  layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#call({ kind: "platerLayerHeightTexture", sessionId: this.#sessionId, object }) as Promise<
+      Uint8Array<ArrayBuffer>
+    >;
+  }
+
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,
-    settings:
-      | Record<string, string | string[]>
-      | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions],
+    settings: LayerHeightSettings,
   ): Promise<Float64Array<ArrayBuffer>> {
-    const payload = Array.isArray(settings)
-      ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
-      : { overrides: JSON.stringify(settings) };
-    const sessionId = this.#sessionId;
-    return this.#call({ kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload }) as Promise<
+    return this.#call(layerHeightProfileRequest(this.#sessionId, object, edit, settings)) as Promise<
       Float64Array<ArrayBuffer>
     >;
   }

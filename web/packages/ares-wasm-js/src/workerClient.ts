@@ -1,6 +1,8 @@
+import type { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
   AresSlicerOptions,
+  LayerHeightProfileEdit,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -8,6 +10,21 @@ import type {
   StlFile,
   StlImportOptions,
 } from "./types.js";
+
+export type LayerHeightSettings =
+  Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];
+
+export function layerHeightProfileRequest(
+  sessionId: number,
+  object: number,
+  edit: LayerHeightProfileEdit,
+  settings: LayerHeightSettings,
+): RequestBody {
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload };
+}
 
 type Pending = {
   resolve: (value: unknown) => void;

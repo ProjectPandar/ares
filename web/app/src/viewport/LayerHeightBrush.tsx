@@ -2,6 +2,7 @@ import { type PointerEvent, useCallback, useEffect, useRef, useState } from "rea
 import { type LayerHeightBrushStamp, type LayerHeightReset, openLayerHeightBrush } from "../state/layerHeight";
 import { useApp } from "../state/store";
 import "../styles/layerHeight.css";
+import { decodeLayerHeightTexture, drawThicknessStrip } from "./layerHeightTexture";
 
 type Draft = NonNullable<Awaited<ReturnType<typeof openLayerHeightBrush>>>;
 type Stroke = {
@@ -31,6 +32,8 @@ export function LayerHeightBrush({
   onResetChange: (reset: LayerHeightReset | undefined) => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLCanvasElement>(null);
+  const [texture, setTexture] = useState<ReturnType<typeof decodeLayerHeightTexture>>();
   const active = useRef<Stroke>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const width = useRef(2);
@@ -56,6 +59,7 @@ export function LayerHeightBrush({
       active.current = null;
       const previous = draft.current;
       draft.current = null;
+      useApp.setState({ layerHeightOverlay: undefined });
       if (previous) enqueue(() => previous.discard());
     };
     const load = () => {
@@ -65,6 +69,7 @@ export function LayerHeightBrush({
         if (id !== generation) return;
         setView(undefined);
         setProfile(undefined);
+        setTexture(undefined);
         setHoverZ(undefined);
         setError(undefined);
         const opened = await openLayerHeightBrush();
@@ -74,8 +79,11 @@ export function LayerHeightBrush({
           return;
         }
         draft.current = opened;
+        const pixels = decodeLayerHeightTexture(await opened.texture());
+        if (id !== generation) return;
         setView({ draft: opened, revision });
         setProfile(opened.profile);
+        setTexture(pixels);
       });
     };
     const unsubscribe = useApp.subscribe((current, previous) => {
@@ -125,6 +133,16 @@ export function LayerHeightBrush({
     );
   }, [plot, finishing, onResetChange]);
 
+  useEffect(() => {
+    if (plot && strip.current && texture) drawThicknessStrip(strip.current, texture);
+  }, [texture, plot]);
+
+  useEffect(() => {
+    if (plot && plot === draft.current && texture) {
+      useApp.setState({ layerHeightOverlay: { object: plot.object, texture, top: plot.top, hoverZ, band } });
+    }
+  }, [plot, texture, hoverZ, band]);
+
   const stamp = (stroke: Stroke) => {
     const current = draft.current;
     const edit: LayerHeightBrushStamp = {
@@ -137,7 +155,11 @@ export function LayerHeightBrush({
       if (!current || current !== draft.current || stroke.failed) return;
       try {
         const latest = await current.stamp(edit);
-        if (current === draft.current) setProfile(latest);
+        if (current !== draft.current) return;
+        const pixels = decodeLayerHeightTexture(await current.texture());
+        if (current !== draft.current) return;
+        setProfile(latest);
+        setTexture(pixels);
       } catch (failure) {
         stroke.failed = true;
         throw failure;
@@ -173,8 +195,11 @@ export function LayerHeightBrush({
           return;
         }
         draft.current = opened;
+        const pixels = decodeLayerHeightTexture(await opened.texture());
+        if (opened !== draft.current) return;
         setView({ draft: opened, revision });
         setProfile(opened.profile);
+        setTexture(pixels);
       } finally {
         setFinishing(false);
       }
@@ -231,6 +256,9 @@ export function LayerHeightBrush({
         onLostPointerCapture={(event) => finish(event.pointerId, false)}
         onPointerLeave={() => setHoverZ(undefined)}
       >
+        {plot && texture && (
+          <canvas ref={strip} role="img" aria-label="Layer thickness texture" width={1} height={256} />
+        )}
         {plot && points.length > 0 && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {bandEnd > bandStart && (

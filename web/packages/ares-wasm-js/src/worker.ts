@@ -259,6 +259,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         dropPlateViewers(sessionId);
       return [profile, [profile.buffer]];
     }
+    case "platerLayerHeightTexture": {
+      const texture = sessions.get(request.sessionId)!.layerHeightBrushTexture(request.object);
+      return [texture, [texture.buffer]];
+    }
     case "platerSaveProject": {
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];

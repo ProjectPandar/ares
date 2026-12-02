@@ -15,9 +15,9 @@ with the worker API. The browser receives the cell count, dimensions and bytes f
 
 - Use the upstream logical grid of 1024×1024 with a 512×512 second level. Cap the detailed
   cell count at `1023 * 1024` and otherwise use `ceil(16 * object_print_z_height / min_layer_height)`.
-  The plain level has half the detailed cell count. Omit unused trailing rows from the transferred
-  grids. If a grid has too few samples for the upstream division, provide at least two cells in
-  each level. Clear unwritten cells to transparent black.
+  The plain level has half the detailed cell count, capped at its own grid capacity. Omit unused
+  trailing rows from the transferred grids. If a grid has too few samples for the upstream
+  division, provide at least two cells in each level. Clear unwritten cells to transparent black.
 - Map colors with the eight upstream palette entries and the nominal-centered height scale.
   Measure the interval thickness and center before clipping its upper edge to the object top.
   For each inclusive cell interval, interpolate and round RGB to the nearest byte. The detailed

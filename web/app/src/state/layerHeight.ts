@@ -46,7 +46,7 @@ async function target() {
   };
   const object = scene.objects.findIndex(({ id }) => id === selectedObject);
   if (object < 0 || !isCurrent()) return;
-  return { plater, object, settings, isCurrent };
+  return { plater, object, selectedObject, settings, isCurrent };
 }
 
 function invalidate(plater: PlaterSession) {
@@ -65,10 +65,12 @@ export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
 export async function openLayerHeightBrush() {
   const selected = await target();
   if (!selected) return;
-  const { plater, object, settings, isCurrent } = selected;
+  const { plater, object, selectedObject, settings, isCurrent } = selected;
   const view = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
   const [top, nominal, maximum, fixed] = view;
   return {
+    object: selectedObject,
+    texture: () => plater.layerHeightBrushTexture(object),
     top,
     nominal,
     maximum,
