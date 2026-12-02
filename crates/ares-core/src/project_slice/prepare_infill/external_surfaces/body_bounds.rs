@@ -48,39 +48,21 @@ impl BodyBounds {
         for (lower, pair) in layers.windows(2).enumerate() {
             cancel.check()?;
             let upper = lower + 1;
-            for (a, &(a_box, _)) in pair[0].iter().enumerate() {
-                let mut a_root = root(&mut parent, first[lower] + a);
-                for (b, &(b_box, _)) in pair[1].iter().enumerate() {
-                    if !a_box.overlap(b_box) {
-                        continue;
-                    }
-                    let b_root = root(&mut parent, first[upper] + b);
-                    if a_root != b_root
-                        && !intersection_ex(
-                            std::slice::from_ref(&slices[lower][a]),
-                            std::slice::from_ref(&slices[upper][b]),
-                        )
-                        .map_err(geometry_error)?
-                        .is_empty()
-                    {
-                        parent[a_root] = b_root;
-                        a_root = b_root;
-                    }
-                }
-            }
+            join_layers(
+                &mut parent,
+                (first[lower], slices[lower], &pair[0]),
+                (first[upper], slices[upper], &pair[1]),
+            )?;
         }
         let mut body_ids = vec![None; parent.len()];
         let mut bodies = Vec::new();
-        for (layer_index, layer) in layers.iter_mut().enumerate() {
-            for (island, (bounds, body)) in layer.iter_mut().enumerate() {
-                *body = *body_ids[root(&mut parent, first[layer_index] + island)]
-                    .get_or_insert_with(|| {
-                        bodies.push(*bounds);
-                        bodies.len() - 1
-                    });
-                bodies[*body].merge_point(bounds.min());
-                bodies[*body].merge_point(bounds.max());
-            }
+        for (index, (bounds, body)) in layers.iter_mut().flatten().enumerate() {
+            *body = *body_ids[root(&mut parent, index)].get_or_insert_with(|| {
+                bodies.push(*bounds);
+                bodies.len() - 1
+            });
+            bodies[*body].merge_point(bounds.min());
+            bodies[*body].merge_point(bounds.max());
         }
         Ok(Some(Self { layers, bodies }))
     }
@@ -118,21 +100,53 @@ impl LayerBodyBounds<'_> {
         let mut best = 0.0;
         let mut bounds = fallback;
         for (island, &(island_box, body)) in self.slices.iter().zip(self.islands) {
-            if island_box.overlap(surface_box) {
-                let overlap =
-                    intersection_ex(std::slice::from_ref(island), std::slice::from_ref(surface))
-                        .map_err(geometry_error)?
-                        .iter()
-                        .map(ExPolygon::area)
-                        .sum::<f64>();
-                if overlap > best {
-                    best = overlap;
-                    bounds = self.bodies[body];
-                }
+            if !island_box.overlap(surface_box) {
+                continue;
+            }
+            let overlap =
+                intersection_ex(std::slice::from_ref(island), std::slice::from_ref(surface))
+                    .map_err(geometry_error)?
+                    .iter()
+                    .map(ExPolygon::area)
+                    .sum::<f64>();
+            if overlap > best {
+                best = overlap;
+                bounds = self.bodies[body];
             }
         }
         Ok(bounds)
     }
+}
+
+type IslandLayer<'a> = (usize, &'a [ExPolygon], &'a [(BoundingBox, usize)]);
+
+fn join_layers(
+    parent: &mut [usize],
+    (lower_start, lower_slices, lower_boxes): IslandLayer<'_>,
+    (upper_start, upper_slices, upper_boxes): IslandLayer<'_>,
+) -> Result<(), SliceError> {
+    for (a, &(a_box, _)) in lower_boxes.iter().enumerate() {
+        let mut a_root = root(parent, lower_start + a);
+        for (b, &(b_box, _)) in upper_boxes.iter().enumerate() {
+            if !a_box.overlap(b_box) {
+                continue;
+            }
+            let b_root = root(parent, upper_start + b);
+            if a_root == b_root {
+                continue;
+            }
+            let intersection = intersection_ex(
+                std::slice::from_ref(&lower_slices[a]),
+                std::slice::from_ref(&upper_slices[b]),
+            )
+            .map_err(geometry_error)?;
+            if !intersection.is_empty() {
+                parent[a_root] = b_root;
+                a_root = b_root;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn root(parent: &mut [usize], mut id: usize) -> usize {
