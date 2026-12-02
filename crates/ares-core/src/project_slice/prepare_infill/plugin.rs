@@ -50,9 +50,9 @@ pub(in crate::project_slice) fn run(
                 regions: &regions,
             }))? {
                 HookEdit::Unchanged => Ok(()),
-                HookEdit::ReplaceSlices(_) => Err(PluginError::InvalidEdit(
-                    "slice edit is invalid at the prepare-infill step",
-                )),
+                HookEdit::ReplaceSlices(_) | HookEdit::ReplaceGCode(_) => Err(
+                    PluginError::InvalidEdit("slice edit is invalid at the prepare-infill step"),
+                ),
                 HookEdit::ReplacePreparedFill(edits) => {
                     apply_edits(object, prelude, &plan.layers, edits)
                 }

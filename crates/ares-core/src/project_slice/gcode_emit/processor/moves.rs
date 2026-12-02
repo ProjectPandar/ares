@@ -312,7 +312,7 @@ impl<'a> MoveRecorder<'a> {
     /// `finalize` wipe sizes (`:2689-2695`); `gcode_id` moves from processor
     /// input lines onto the exported file's 1-based lines
     /// (`ExportLines::synchronize_moves`, `:951-960`).
-    pub(super) fn finish(mut self, line_map: &[u32]) -> GCodeProcessorResult {
+    pub(super) fn finish(mut self, map_line: impl Fn(u32) -> u32) -> GCodeProcessorResult {
         self.flush_color_change_volume();
         for vertex in &mut self.moves {
             if vertex.move_type == EMoveType::Wipe {
@@ -326,7 +326,7 @@ impl<'a> MoveRecorder<'a> {
                     vertex.move_type,
                     EMoveType::ColorChange | EMoveType::PausePrint | EMoveType::CustomGCode
                 );
-                vertex.gcode_id = line_map[vertex.gcode_id as usize] + u32::from(marker);
+                vertex.gcode_id = map_line(vertex.gcode_id) + u32::from(marker);
             }
         }
         GCodeProcessorResult {
