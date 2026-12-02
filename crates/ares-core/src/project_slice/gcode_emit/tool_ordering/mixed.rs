@@ -135,11 +135,12 @@ impl MixedFilaments {
             return;
         }
         for &filament in filaments {
-            if let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) {
-                let present = slot.owners.entry(object).or_default();
-                if slot.gradient.is_some() && present.last() != Some(&layer) {
-                    present.push(layer);
-                }
+            let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) else {
+                continue;
+            };
+            let present = slot.owners.entry(object).or_default();
+            if slot.gradient.is_some() && present.last() != Some(&layer) {
+                present.push(layer);
             }
         }
     }
@@ -152,30 +153,26 @@ impl MixedFilaments {
         if self.0.iter().all(Option::is_none) || layers.is_empty() {
             return;
         }
-        let relevant: Vec<_> = self
-            .0
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(logical, slot)| {
-                let slot = slot.as_mut()?;
-                let mut relevant = BTreeSet::new();
-                for (&object, present) in &slot.owners {
-                    let model_layers = traversal.objects[object]
-                        .physical_layers()
-                        .iter()
-                        .map(|layer| layer_index(layers, layer.print_z))
-                        .collect::<BTreeSet<_>>();
-                    if let Some(gradient) = &mut slot.gradient {
-                        gradient.prepare_object(object, present, &model_layers);
-                    }
-                    relevant.extend(model_layers);
-                }
+        let mut relevant = Vec::new();
+        for (logical, slot) in self.0.iter_mut().enumerate() {
+            let Some(slot) = slot else { continue };
+            let mut slot_layers = BTreeSet::new();
+            for (&object, present) in &slot.owners {
+                let model_layers = traversal.objects[object]
+                    .physical_layers()
+                    .iter()
+                    .map(|layer| layer_index(layers, layer.print_z))
+                    .collect::<BTreeSet<_>>();
                 if let Some(gradient) = &mut slot.gradient {
-                    gradient.prepare_runs(logical, layers, &relevant);
+                    gradient.prepare_object(object, present, &model_layers);
                 }
-                Some(relevant)
-            })
-            .collect();
+                slot_layers.extend(model_layers);
+            }
+            if let Some(gradient) = &mut slot.gradient {
+                gradient.prepare_runs(logical, layers, &slot_layers);
+            }
+            relevant.push(slot_layers);
+        }
         let mut prev_z = 0.0;
         for (index, layer) in layers.iter_mut().enumerate() {
             self.resolve_layer(layer, prev_z, index);
