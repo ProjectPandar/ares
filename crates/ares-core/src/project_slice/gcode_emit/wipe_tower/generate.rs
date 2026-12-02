@@ -165,7 +165,7 @@ impl Generator<'_> {
         let mut results = Vec::with_capacity(self.plan.layers[layer_index].changes.len());
         for index in 0..self.plan.layers[layer_index].changes.len() {
             let tool = self.plan.layers[layer_index].changes[index].new_tool;
-            results.push(self.tool_change(Some(tool)));
+            results.push(self.tool_change(Some(tool))?);
             if finish_after == Some(index) {
                 finish = Some(self.finish_layer()?);
             }
@@ -208,7 +208,7 @@ impl Generator<'_> {
         };
         for change_index in 0..self.plan.layers[index].changes.len() {
             let tool = self.plan.layers[index].changes[change_index].new_tool;
-            self.tool_change(Some(tool));
+            self.tool_change(Some(tool))?;
             let saved = if finish_after == Some(change_index) {
                 let extrusion = self.finish_layer()?.extrusion_length();
                 Some(length_to_volume(

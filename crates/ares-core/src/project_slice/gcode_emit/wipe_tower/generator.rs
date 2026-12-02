@@ -4,13 +4,15 @@ use super::{
 };
 use crate::{
     GCodeFlavor, ProcessPrintSourceOptions, ProcessWipeTowerWallType, ProjectSettings,
-    geometry::{BoundingBox, CoordinateScale},
+    geometry::{BoundingBox, CoordinateScale, Point, Polygon},
 };
 
 pub(super) struct Generator<'a> {
     pub(super) settings: &'a ProjectSettings,
     pub(super) scale: CoordinateScale,
     pub(super) flavor: GCodeFlavor,
+    pub(super) position: [f32; 2],
+    pub(super) bed: Polygon,
     pub(super) filaments: Vec<Filament>,
     pub(super) plan: Plan,
     pub(super) wipe_volumes: Vec<Vec<f32>>,
@@ -55,7 +57,7 @@ impl<'a> Generator<'a> {
     pub(super) fn new(
         settings: &'a ProjectSettings,
         filaments: Vec<Filament>,
-        (scale, flavor): (CoordinateScale, GCodeFlavor),
+        (scale, flavor, position): (CoordinateScale, GCodeFlavor, [f32; 2]),
         initial_tool: usize,
         wipe_volumes: Vec<Vec<f32>>,
     ) -> Self {
@@ -81,6 +83,22 @@ impl<'a> Generator<'a> {
             settings,
             scale,
             flavor,
+            position,
+            bed: Polygon::new(
+                settings
+                    .printer
+                    .remaining
+                    .printable_area
+                    .0
+                    .iter()
+                    .map(|point| {
+                        Point::new(
+                            (point.x / scale.factor()) as i64,
+                            (point.y / scale.factor()) as i64,
+                        )
+                    })
+                    .collect(),
+            ),
             filaments,
             plan,
             wipe_volumes,

@@ -5,9 +5,21 @@ use super::{
     result::ToolChangeResult,
     writer::{Extrude, Writer},
 };
+use crate::geometry::ClipperError;
+use std::fmt::Write as _;
+
+pub(super) const WAIT_TAG: &str = ";_WAIT_FOR_TEMP_ON_WIPE_TOWER";
+
+pub(super) enum ThermalWait {
+    Priming(i32),
+    Tower { target: i32, park: Option<[f32; 2]> },
+}
 
 impl Generator<'_> {
-    pub(super) fn tool_change(&mut self, tool: Option<usize>) -> ToolChangeResult {
+    pub(super) fn tool_change(
+        &mut self,
+        tool: Option<usize>,
+    ) -> Result<ToolChangeResult, ClipperError> {
         let old_tool = self.current_tool;
         let interface = self
             .settings
@@ -85,11 +97,28 @@ impl Generator<'_> {
                 self.filaments[old_tool].temperature
             };
             self.unload(&mut writer, bounds, old_temperature, temperature);
-            self.change(&mut writer, tool);
+            let filament = &self.filaments[tool];
+            let interface_temp = filament.interface_temperature;
+            let target = if interface && interface_temp > 0 {
+                interface_temp
+            } else if temperature == 0 {
+                filament.first_temperature
+            } else {
+                temperature
+            };
+            let wait_enabled = super::wait_for_temp_enabled(self.settings);
+            let wait = if wait_enabled && target > 0 {
+                Some(ThermalWait::Tower {
+                    target,
+                    park: self.thermal_park(&writer)?,
+                })
+            } else {
+                None
+            };
+            self.change(&mut writer, tool, wait);
             self.load(&mut writer, bounds);
             writer.travel([writer.position[0], writer.position[1] - perimeter], 0.0);
             let filament = &self.filaments[tool];
-            let interface_temp = filament.interface_temperature;
             let cooldown = self
                 .settings
                 .process
@@ -98,7 +127,7 @@ impl Generator<'_> {
                 .0;
             let change_interface_temperature =
                 interface && interface_temp > 0 && interface_temp != temperature;
-            if change_interface_temperature {
+            if change_interface_temperature && !wait_enabled {
                 writer.set_temperature(interface_temp, true, true);
             }
             if change_interface_temperature && cooldown {
@@ -148,14 +177,14 @@ impl Generator<'_> {
             .gcode
             .push_str("G92 E0\n; CP TOOLCHANGE END\n;------------------\n\n\n");
         self.used_filament[self.current_tool] += writer.take_used_filament();
-        self.result(
+        Ok(self.result(
             writer,
             old_tool,
             super::result::Kind::Change { contact: interface },
-        )
+        ))
     }
 
-    pub(super) fn change(&mut self, writer: &mut Writer, tool: usize) {
+    pub(super) fn change(&mut self, writer: &mut Writer, tool: usize, wait: Option<ThermalWait>) {
         self.used_filament[self.current_tool] += writer.take_used_filament();
         writer
             .gcode
@@ -163,16 +192,38 @@ impl Generator<'_> {
         if self.mk4_mmu3 {
             writer.switch_filament_monitoring(true);
         }
-        let position = writer.rotated(writer.position);
-        writer.feedrate(self.travel_speed * 60.0);
-        writer.gcode.push_str(&format!(
-            "G1 X{} Y{}_GCODE_WIPE_TOWER_NEVER_SKIP_TAG\n[deretraction_from_wipe_tower_generator]\n",
-            super::super::format_processor_float(f64::from(position[0])),
-            super::super::format_processor_float(f64::from(position[1]))
-        ));
+        if let Some(ThermalWait::Tower { target, park }) = wait {
+            if let Some(park) = park {
+                self.change_travel(writer, park);
+            }
+            self.wait_for_temperature(writer, target);
+        }
+        self.change_travel(writer, writer.rotated(writer.position));
+        if let Some(ThermalWait::Priming(target)) = wait {
+            self.wait_for_temperature(writer, target);
+        }
+        writer
+            .gcode
+            .push_str("[deretraction_from_wipe_tower_generator]\n");
         writer.set_tool(tool, self.filaments[tool].max_e_speed);
         Writer::flush_planner_queue(&mut writer.gcode, self.flavor);
         self.current_tool = tool;
+    }
+
+    fn wait_for_temperature(&self, writer: &mut Writer, target: i32) {
+        Writer::flush_planner_queue(&mut writer.gcode, self.flavor);
+        writeln!(writer.gcode, "M109 S{target} {WAIT_TAG}").unwrap();
+    }
+
+    fn change_travel(&self, writer: &mut Writer, [x, y]: [f32; 2]) {
+        writer.feedrate(self.travel_speed * 60.0);
+        writeln!(
+            writer.gcode,
+            "G1 X{} Y{}_GCODE_WIPE_TOWER_NEVER_SKIP_TAG",
+            super::super::format_processor_float(f64::from(x)),
+            super::super::format_processor_float(f64::from(y)),
+        )
+        .unwrap();
     }
 
     pub(super) fn load(&self, writer: &mut Writer, bounds: BoxCoordinates) {

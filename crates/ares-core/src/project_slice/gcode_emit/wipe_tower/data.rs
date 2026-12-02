@@ -31,12 +31,12 @@ impl Planned {
         settings: &ProjectSettings,
         scale: CoordinateScale,
         (tools, last): (&[usize], &LayerTools),
-        normal_height: f64,
+        (normal_height, position): (f64, [f32; 2]),
     ) -> Result<Data, ClipperError> {
         let mut generator = Generator::new(
             settings,
             self.filaments,
-            (scale, settings.printer.gcode.gcode_flavor),
+            (scale, settings.printer.gcode.gcode_flavor, position),
             self.first_tool,
             self.matrix,
         );
@@ -49,12 +49,14 @@ impl Planned {
         generator.plan = self.plan;
         let changes = generator.generate()?;
         // `Print.cpp:5575-5594`: a tower below the last print layer gets no final purge.
-        let final_purge = (last.wipe_tower_partitions > 0).then(|| {
+        let final_purge = if last.wipe_tower_partitions > 0 {
             if generator.layer_finished {
                 generator.set_layer((last.print_z + normal_height) as f32, normal_height as f32);
             }
-            generator.tool_change(None)
-        });
+            Some(generator.tool_change(None)?)
+        } else {
+            None
+        };
         // `WipeTower2::get_z_and_depth_pairs`, cpp 2448–2459.
         let mut depth_profile = vec![(0.0, generator.plan.depth)];
         for layer in &generator.plan.layers {

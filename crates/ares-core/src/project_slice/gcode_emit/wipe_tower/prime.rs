@@ -1,6 +1,7 @@
 //! `WipeTower2::prime` and constructor bed classification.
 use super::{
-    generator::Generator, geometry::BoxCoordinates, result::ToolChangeResult, writer::Writer,
+    generator::Generator, geometry::BoxCoordinates, result::ToolChangeResult,
+    tool_change::ThermalWait, writer::Writer,
 };
 
 impl Generator<'_> {
@@ -46,7 +47,10 @@ impl Generator<'_> {
                 writer.trimpot(750);
             }
             self.left_to_right = true;
-            self.change(&mut writer, tool);
+            let target = self.filaments[tool].first_temperature;
+            let wait = (super::wait_for_temp_enabled(self.settings) && target > 0)
+                .then_some(ThermalWait::Priming(target));
+            self.change(&mut writer, tool, wait);
             self.load(&mut writer, bounds);
             if index + 1 == tools.len() {
                 // No color transition exists for a single primed tool. The source

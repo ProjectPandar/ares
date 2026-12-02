@@ -64,6 +64,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                     .0,
                 max_z: max_layer_z,
                 temperature_override: None,
+                defer_temp_wait: false,
                 by_object: true,
             },
         )?;
