@@ -91,6 +91,18 @@ fn h2c_auto_flush_eight_pla_cubes_match_native() {
     );
 }
 
+#[test]
+fn h2c_auto_flush_tpu_and_two_pla_cubes_match_native() {
+    compare_cubes(
+        "h2c-auto-flush-tpu-and-two-pla-",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_tpu_and_two_pla.3mf"
+        )),
+        3,
+    );
+}
+
 fn compare_cubes(prefix: &str, project: &[u8], count: usize) {
     let runner = OrcaRunner::from_env()
         .unwrap()
