@@ -57,8 +57,14 @@ Type1 return path without changing the script.
 
 - No travel-fix slice; `wipe_tower/type1/travel.rs` stays as the
   semantically defined port.
-- Parity fixtures for toolchange scripts on tower hosts must initialize
-  both X and Y in the change script, or use a genuinely towerless host.
+- Parity fixtures for toolchange scripts must initialize both X and Y in
+  the change script, use a genuinely towerless host, or disable the
+  perimeter-avoiding tower return when that route is not under test.
+- `tests/parity/summary/wipe-tower.3mf` keeps the tower enabled to
+  exercise Model Filament accounting in the estimation footer. Its
+  generator sets `prime_tower_skip_points` to `"0"`, selecting direct
+  return travel (`GCode.cpp:1226,1513-1524`) because the executed
+  nozzle-change script moves Y and Z but leaves X unchanged.
 
 ## Towerless fixture repair
 

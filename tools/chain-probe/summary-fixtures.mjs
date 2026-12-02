@@ -29,6 +29,7 @@ const FIXTURES = [
     edits: {
       filament_density: ["1.24", "1.31"], filament_cost: ["24.99", "31.7"], time_cost: "1.7",
       enable_prime_tower: "1",
+      prime_tower_skip_points: "0",
     },
   },
 ];
