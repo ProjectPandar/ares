@@ -24,6 +24,13 @@ pub(in crate::project_slice::gcode_emit) struct MixedSublayerGroup {
     pub(in crate::project_slice::gcode_emit) components: [(usize, Sublayer); 2],
 }
 
+impl MixedSublayerGroup {
+    fn waits_for_lower(&self, tool: usize, remaining: &[usize]) -> bool {
+        let [(lower, _), (upper, _)] = self.components;
+        tool == upper && remaining.contains(&lower)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct MixedFilaments(Vec<Option<Slot>>);
 
@@ -262,10 +269,10 @@ pub(super) fn enforce_component_order(layers: &mut [LayerTools]) {
             let next = remaining
                 .iter()
                 .position(|&tool| {
-                    layer.mixed_sublayers.iter().all(|group| {
-                        let [(lower, _), (upper, _)] = group.components;
-                        tool != upper || !remaining.contains(&lower)
-                    })
+                    !layer
+                        .mixed_sublayers
+                        .iter()
+                        .any(|group| group.waits_for_lower(tool, &remaining))
                 })
                 .expect("ascending component constraints are acyclic");
             layer.extruders.push(remaining.remove(next));
