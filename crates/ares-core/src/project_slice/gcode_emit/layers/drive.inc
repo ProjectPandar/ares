@@ -55,11 +55,11 @@
                 )?;
                 let _ = _primed;
                 cooling.reset_fans();
-                // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.
-                if state.belt.is_none() {
-                    previous_layer_z = 0.0;
-                }
                 second_layer_done = false;
+            }
+            // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.
+            if phase_index < phases.len() && state.belt.is_none() {
+                previous_layer_z = 0.0;
             }
             continue;
         }
