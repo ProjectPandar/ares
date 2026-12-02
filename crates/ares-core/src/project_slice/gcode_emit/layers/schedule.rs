@@ -142,7 +142,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         objects,
         support,
         raft.as_ref(),
-        belt_brim.as_ref(),
+        (belt_brim.as_ref(), &instances),
     )?;
     tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original
