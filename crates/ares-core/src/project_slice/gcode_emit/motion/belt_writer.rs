@@ -46,7 +46,11 @@ impl EmitState {
         }
     }
 
-    pub(super) fn xy_words(&self, (x, y): (f64, f64), z: Option<f64>) -> String {
+    pub(in crate::project_slice::gcode_emit) fn xy_words(
+        &self,
+        (x, y): (f64, f64),
+        z: Option<f64>,
+    ) -> String {
         let mut buf = Vec::with_capacity(32);
         self.push_xy_words(&mut buf, (x, y), z);
         String::from_utf8(buf).expect("XY words are ASCII")
