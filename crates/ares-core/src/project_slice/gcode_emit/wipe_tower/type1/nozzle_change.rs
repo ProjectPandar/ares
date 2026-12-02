@@ -64,11 +64,11 @@ impl Generator<'_> {
         let right = lower[0] + opening;
         let upper = lower[1] + depth;
         writer.set_position(lower, [self.plan.width, self.plan.depth], 0.0);
-        let count = (length / opening).ceil() as i32;
-        let count = if count > 0 && solid {
+        let planned_count = (length / opening).ceil() as i32;
+        let count = if planned_count > 0 && solid {
             (f64::from((upper - lower[1] + y_offset) / width) + 1e-4).floor() as i32
         } else {
-            count
+            planned_count
         };
         self.left_to_right = true;
         let mut real_count = 0;
@@ -105,7 +105,9 @@ impl Generator<'_> {
             writeln!(writer.gcode, "; LAYER_HEIGHT: {:.6}", self.height).unwrap();
         }
         writer.flow = flow;
-        self.plan.blocks[block].current += real_count as f32 * step;
+        if planned_count > 0 {
+            self.plan.blocks[block].current += depth;
+        }
         self.plan.blocks[block].last_nozzle = Some(old);
         let mut wipe_path = Vec::new();
         if tpu {
