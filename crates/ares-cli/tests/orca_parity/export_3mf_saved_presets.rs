@@ -16,6 +16,64 @@ fn export_3mf_replaces_presets_in_saved_non_bbl_project() {
     export_with_explicit_presets(false);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn unsliced_saved_project_export_rejects_out_of_range_extruder_height() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let work = runner.work_dir();
+    fs::write(work.join("mesh.3mf"), synthetic_3mf()).unwrap();
+    write_presets(work, "0.2", "200");
+    export(runner.bin(), work, "mesh.3mf", "initial.3mf");
+    let project = work.join("saved.3mf");
+    let mut archive = ZipWriter::new(fs::File::create(&project).unwrap());
+    for (name, mut bytes) in archive_members(&work.join("initial.3mf")) {
+        if name == "Metadata/project_settings.config" {
+            let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+            config["extruder_printable_height"] = json!(["2100"]);
+            bytes = serde_json::to_vec(&config).unwrap();
+        }
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut archive, &bytes).unwrap();
+    }
+    archive.finish().unwrap();
+
+    for (side, binary) in [
+        ("native", runner.bin().as_path()),
+        ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+    ] {
+        let cwd = work.join(side);
+        fs::create_dir(&cwd).unwrap();
+        let run = Command::new(binary)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--export-3mf", "export.3mf"])
+            .arg(&project)
+            .output()
+            .unwrap();
+        fs::write(cwd.join("stdout"), &run.stdout).unwrap();
+        fs::write(cwd.join("stderr"), &run.stderr).unwrap();
+        assert_eq!(run.status.code(), Some(238), "{side} at {cwd:?}");
+        assert_eq!(
+            run.stderr,
+            b"Param values in 3mf/config error: \nextruder_printable_height: 2100 not in range [0, 1000]\n",
+            "{side} at {cwd:?}"
+        );
+        let result: Value =
+            serde_json::from_slice(&fs::read(cwd.join("result.json")).unwrap()).unwrap();
+        assert_eq!(result["return_code"], -18, "{side} at {cwd:?}");
+        assert_eq!(
+            result["error_string"], "Invalid parameter value(s) included in the 3mf file.",
+            "{side} at {cwd:?}"
+        );
+        assert!(!cwd.join("export.3mf").exists(), "{side} at {cwd:?}");
+    }
+}
+
 fn export_with_explicit_presets(bbl: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
