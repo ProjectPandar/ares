@@ -225,7 +225,7 @@ pub(crate) struct SliceArgs {
     pub(crate) load_assemble_list: Option<PathBuf>,
     #[arg(long, hide = true, num_args = 0..=1, default_missing_value = "")]
     pub(crate) assemble_list: Option<String>,
-    /// Retain source placement for positional assembly (0)
+    /// Retain assembly placement (0) or arrange positional STL parts (1, with --slice 0 and --outputdir).
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) arrange: Option<i32>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]

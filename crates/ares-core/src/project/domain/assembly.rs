@@ -59,7 +59,7 @@ pub struct AssemblyFile<'a> {
     pub bytes: &'a [u8],
 }
 
-/// A fixed-placement assembly, ready for profile application and plate slicing.
+/// An assembly ready for profile application and plate slicing.
 #[derive(Debug)]
 pub struct Assembly<'a>(pub(crate) AssemblySource<'a>);
 

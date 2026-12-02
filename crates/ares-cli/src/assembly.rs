@@ -1,11 +1,13 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
-use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, ConfigOverrides};
+use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, ConfigOverrides, Placement};
 
 use crate::{
     CliFailure, SliceArgs,
     preset_sources::{as_load_settings_files, read_preset_list},
-    report_success, slice_error_to_failure, split_native_list,
+    report_success, slice_error_to_failure,
+    slice_plates::{output_directory, sources_for_slice},
+    split_native_list,
 };
 
 pub(super) fn requested(args: &SliceArgs) -> bool {
@@ -17,7 +19,7 @@ pub(super) fn requested(args: &SliceArgs) -> bool {
         || !args.load_filament_ids.is_empty()
 }
 
-fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
+fn validate(args: &SliceArgs, force_arrange: bool) -> Result<(), AssemblyError> {
     let invalid = |message: &str| AssemblyError::Invalid(message.into());
     let count = args.inputs.len();
     for (label, values) in [
@@ -97,7 +99,7 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
                 "Invalid params: --assemble needs at least one input model.",
             ));
         }
-        if args.arrange != Some(0) || args.orient.is_some() {
+        if (!force_arrange && args.arrange != Some(0)) || args.orient.is_some() {
             return Err(invalid(
                 "positional assembly requires --arrange 0 and no other transforms",
             ));
@@ -141,14 +143,30 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
         eprintln!("Invalid option --assemble-list");
         std::process::exit(-2);
     }
+    // OrcaSlicer.cpp:5051–5066 forces arrangement after volumes are assembled.
+    let directory = output_directory(args).filter(|_| {
+        args.assemble
+            && args.arrange == Some(1)
+            && args.selection == Some(0)
+            && args.inputs.iter().all(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+            })
+    });
+    let force_arrange = directory.is_some();
+    let plate_output = directory.map(|directory| directory.join("plate_1.gcode"));
+    let destination = plate_output.as_deref().unwrap_or_else(|| args.output());
     let failure = |error| {
         CliFailure::assembly(
             error,
             #[cfg(target_os = "linux")]
-            args.output(),
+            destination,
         )
     };
-    validate(args).map_err(failure)?;
+    validate(args, force_arrange).map_err(failure)?;
+    if let Some(directory) = directory.filter(|directory| !directory.exists()) {
+        fs::create_dir(directory)?;
+    }
     let list = args
         .load_assemble_list
         .as_deref()
@@ -194,6 +212,17 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
     let filament_files = read_preset_list(args.load_filaments.as_deref())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
+    let loaded_sources = if force_arrange {
+        Some(sources_for_slice(
+            args.datadir.as_deref(),
+            settings.iter().chain(&filaments).copied(),
+            destination,
+            #[cfg(target_os = "linux")]
+            0,
+        )?)
+    } else {
+        None
+    };
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut progress = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text)
@@ -211,11 +240,15 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
             settings: &settings,
             filaments: &filaments,
             catalog_json: None,
-            loaded_sources: None,
+            loaded_sources: loaded_sources.as_ref(),
             uptodate: false,
             plate: args.plate,
             overrides: &ConfigOverrides::default(),
-            placement: ares_core::Placement::None,
+            placement: if force_arrange {
+                Placement::Arrange
+            } else {
+                Placement::None
+            },
             orient: false,
             sliced_plate: &mut sliced_plate,
         },
@@ -226,12 +259,12 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
     .map_err(|error| {
         slice_error_to_failure(
             error,
-            args.output(),
+            destination,
             #[cfg(target_os = "linux")]
             args.plate.unwrap_or(1),
         )
     })?;
-    fs::write(args.output(), output)?;
+    fs::write(destination, output)?;
     let input = assembly.archive();
     report_success(
         input.map_or("Assembly", |file| file.path),
@@ -239,7 +272,7 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
         #[cfg(target_os = "linux")]
         crate::result_json::Success {
             strict_mode: false,
-            output: args.output(),
+            output: destination,
             plate: args.plate.unwrap_or(1),
             plate_index: args.plate.unwrap_or(0),
             sliced_plate,
