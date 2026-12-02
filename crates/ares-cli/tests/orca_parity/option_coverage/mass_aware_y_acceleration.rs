@@ -3,7 +3,7 @@ use crate::{
     presets::VendorProfiles,
     runner::{self, CaseInputs, native_api_cli::NativeCase},
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     fs,
     io::{Cursor, Write},
@@ -22,10 +22,11 @@ enum Preset {
     ZeroDefaults,
 }
 
-fn slice(label: &str, preset: Preset, observe: impl FnOnce(&str)) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
+pub(super) fn a2l_project(
+    runner: &OrcaRunner,
+    label: &str,
+    edit: impl FnOnce(&mut Map<String, Value>),
+) -> Vec<u8> {
     let resources = PathBuf::from(
         std::env::var_os("ARES_PARITY_PROFILE_RESOURCES_DIR").expect("pinned profile resources"),
     )
@@ -74,26 +75,8 @@ fn slice(label: &str, preset: Preset, observe: impl FnOnce(&str)) {
     ] {
         settings.insert(key.into(), machine[key].clone());
     }
-    let script = match preset {
-        Preset::Stock => template.to_owned(),
-        Preset::LowerForce | Preset::ZeroDefaults => format!("{template}\n{MASS_OBSERVATION}"),
-    };
-    settings.insert("layer_change_gcode".into(), json!(script));
-    match preset {
-        Preset::Stock => {}
-        Preset::LowerForce => {
-            settings.insert("machine_max_force_Y".into(), json!("20"));
-        }
-        Preset::ZeroDefaults => {
-            for key in [
-                "machine_max_force_Y",
-                "machine_bed_mass_Y",
-                "machine_max_printed_mass",
-            ] {
-                settings.insert(key.into(), json!("0"));
-            }
-        }
-    }
+    settings.insert("layer_change_gcode".into(), json!(template));
+    edit(&mut settings);
     let mut source = zip::ZipArchive::new(Cursor::new(exported.project)).unwrap();
     let mut target = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
@@ -109,7 +92,37 @@ fn slice(label: &str, preset: Preset, observe: impl FnOnce(&str)) {
             target.raw_copy_file(member).unwrap();
         }
     }
-    let project = target.finish().unwrap().into_inner();
+    target.finish().unwrap().into_inner()
+}
+
+fn slice(label: &str, preset: Preset, observe: impl FnOnce(&str)) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = a2l_project(&runner, label, |settings| {
+        if !matches!(preset, Preset::Stock) {
+            let template = settings["layer_change_gcode"].as_str().unwrap();
+            settings.insert(
+                "layer_change_gcode".into(),
+                json!(format!("{template}\n{MASS_OBSERVATION}")),
+            );
+        }
+        match preset {
+            Preset::Stock => {}
+            Preset::LowerForce => {
+                settings.insert("machine_max_force_Y".into(), json!("20"));
+            }
+            Preset::ZeroDefaults => {
+                for key in [
+                    "machine_max_force_Y",
+                    "machine_bed_mass_Y",
+                    "machine_max_printed_mass",
+                ] {
+                    settings.insert(key.into(), json!("0"));
+                }
+            }
+        }
+    });
     let native = NativeCase::slice(&runner, &project, &format!("{label}-"));
     observe(&native.native);
     native.compare(ares_core::GenerationMetadata::deterministic(

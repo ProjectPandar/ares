@@ -141,7 +141,7 @@ pub enum SliceError {
     GcodePathConflict([String; 2]),
     UnsupportedProjectFeature(String),
     ToolpathOutsidePrintableArea {
-        error_code: u8,
+        error_code: u16,
         gcode: Vec<u8>,
         plate_index: u32,
         layer_height: f64,

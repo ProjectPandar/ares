@@ -191,7 +191,7 @@ pub(super) fn process_to_sink(
     let limits = config.limits;
     // The injector reads the moves and the line map.
     let record_moves = config.record_moves || config.pre_heating;
-    let (bytes_written, processor_result, estimate) = {
+    let (bytes_written, processor_result, estimate, print_statistics) = {
         let text = std::str::from_utf8(&output).expect("generated G-code is UTF-8");
         let mut line_count = 0usize;
         let mut first_marker = None;
@@ -214,12 +214,15 @@ pub(super) fn process_to_sink(
             RecordMode::StatsOnly
         };
         let mut recorder = MoveRecorder::new(config, record_mode);
-        let estimate = Estimate::record(
+        let mut estimate = Estimate::record(
             text.lines(),
             machine_load_filament_time,
             config,
             &mut recorder,
         );
+        let print_statistics = summarize_estimate(&mut estimate, config.settings, |id| {
+            config.writer_extruders.contains(&id)
+        });
         let materials =
             material_statistics::MaterialStatistics::new(&estimate.print_statistics, config);
         let prepare_time = estimate.prepare;
@@ -243,9 +246,16 @@ pub(super) fn process_to_sink(
             model_time,
         };
         if let Some(traversal) = printable_area_check {
-            let error_code = estimate
+            let area_error = estimate
                 .printable_area
                 .check(&traversal.resolved.views.full)?;
+            let mass_error = estimated_stats::exceeds_printed_mass(
+                &print_statistics,
+                &estimate.print_statistics,
+                &config.writer_extruders,
+                config.settings,
+            );
+            let error_code = u16::from(area_error) | (u16::from(mass_error) << 11);
             if error_code != 0 {
                 let mut gcode = Vec::new();
                 run_pass_two(&pass, config, recorder, &mut gcode)?;
@@ -255,7 +265,7 @@ pub(super) fn process_to_sink(
             }
         }
         let (bytes_written, processor_result) = run_pass_two(&pass, config, recorder, sink)?;
-        (bytes_written, processor_result, estimate)
+        (bytes_written, processor_result, estimate, print_statistics)
     };
     drop(output);
     Ok(complete_result(
@@ -263,7 +273,7 @@ pub(super) fn process_to_sink(
         estimate,
         config,
         bytes_written,
-        |id| config.writer_extruders.contains(&id),
+        print_statistics,
     ))
 }
 
@@ -278,7 +288,7 @@ pub(super) fn analyze_final_gcode(
         RecordMode::StatsOnly
     };
     let mut recorder = MoveRecorder::new(config, mode);
-    let estimate = Estimate::record(
+    let mut estimate = Estimate::record(
         text.lines(),
         machine_load_filament_time,
         config,
@@ -290,7 +300,24 @@ pub(super) fn analyze_final_gcode(
         Default::default()
     };
     // The edit can select any resolved filament, not only ones used by the writer.
-    complete_result(result, estimate, config, text.len(), |_| true)
+    let print_statistics = summarize_estimate(&mut estimate, config.settings, |_| true);
+    complete_result(result, estimate, config, text.len(), print_statistics)
+}
+
+fn summarize_estimate(
+    estimate: &mut Estimate,
+    settings: &crate::ProjectSettings,
+    include_filament: impl Fn(usize) -> bool,
+) -> crate::PrintStatistics {
+    // `GCodeProcessor::get_time` preserves the double machine time.
+    estimate.print_statistics.normal_time = estimate.total;
+    // `estimate.prepare` is the f32 prepare-stage sum widened to f64.
+    estimate.print_statistics.normal_prepare_time = estimate.prepare as f32;
+    estimated_stats::update_print_estimated_stats(
+        &estimate.print_statistics,
+        include_filament,
+        settings,
+    )
 }
 
 fn complete_result(
@@ -298,21 +325,12 @@ fn complete_result(
     estimate: Estimate,
     config: &ProcessorConfig<'_>,
     bytes_written: usize,
-    include_filament: impl Fn(usize) -> bool,
+    print_statistics: crate::PrintStatistics,
 ) -> crate::StreamedGCode {
     if config.record_moves {
         processor_result.apply_filament_config(&config.settings.filament.gcode);
     }
     let mut statistics = estimate.print_statistics;
-    // `GCodeProcessor::get_time` preserves the double machine time.
-    statistics.normal_time = estimate.total;
-    // `estimate.prepare` is the f32 prepare-stage sum widened to f64.
-    statistics.normal_prepare_time = estimate.prepare as f32;
-    let print_statistics = estimated_stats::update_print_estimated_stats(
-        &statistics,
-        include_filament,
-        config.settings,
-    );
     statistics.volumes_per_color_change =
         std::mem::take(&mut processor_result.print_statistics.volumes_per_color_change);
     processor_result.print_statistics = statistics;

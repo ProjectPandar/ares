@@ -9,7 +9,7 @@ impl Serialize for PrinterOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(171))?;
+        let mut map = serializer.serialize_map(Some(172))?;
         map.serialize_entry(
             "adaptive_bed_mesh_margin",
             &self.remaining.adaptive_bed_mesh_margin,
@@ -197,6 +197,10 @@ impl Serialize for PrinterOptions {
         map.serialize_entry(
             "machine_max_junction_deviation",
             &self.machine.machine_max_junction_deviation,
+        )?;
+        map.serialize_entry(
+            "machine_max_printed_mass",
+            &self.machine.machine_max_printed_mass,
         )?;
         map.serialize_entry("machine_max_speed_e", &self.machine.machine_max_speed_e)?;
         map.serialize_entry("machine_max_speed_x", &self.machine.machine_max_speed_x)?;
