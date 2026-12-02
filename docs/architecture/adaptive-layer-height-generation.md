@@ -1,0 +1,59 @@
+# Object adaptive layer-height generation
+
+## Source and destination
+
+Reference: OrcaSlicer v2.5.0, `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+This adds the mesh-to-profile operation deferred by the
+[object profile boundary](2026-10-08-object-layer-height-profile-boundary.md).
+It does not change when slicing selects or consumes a stored profile.
+
+| OrcaSlicer source | Rust destination |
+| --- | --- |
+| `src/libslic3r/SlicingAdaptive.cpp:58–102`; `Model.cpp:1690–1700`; `TriangleMesh.cpp:353–362` | Private facet preparation under `ares-core/src/project_slice/profile`: model parts, volume transforms then first instance, float vertices/normals, lexicographic Z spans. |
+| `src/libslic3r/SlicingAdaptive.cpp:109–201` | Same owner: quality interpolation, current-facet scan, lookahead and both minimum-height checks. Preserve the arithmetic widths and strict comparisons. |
+| `src/libslic3r/Slicing.cpp:35,319–416` | Same owner: fixed first layer, double Z accumulator, 0.04 mm height transition limit, explicit height-range precedence and uncompensated endpoint. |
+| `src/slic3r/GUI/GLCanvas3D.cpp:338–355,795–802,854–859`; `src/libslic3r/PrintObject.cpp:4504–4555` | Core accepts a loaded `Project` and object index, and reuses resolved settings, object extruders, transformed height and `SlicingParameters`; no GUI code. |
+
+## Public operation
+
+`generate_adaptive_layer_height_profile(&Project, object_index: usize, quality: f32) -> Result<Vec<f64>, SliceError>`
+returns the alternating Z and thickness values of
+`layer_height_profile_adaptive`. The index is zero-based in `Project::objects()`.
+Quality is finite and in `[0, 1]`, with `0.5` the upstream UI default
+(`GLCanvas3D.cpp:410–413`, `GLCanvas3D.hpp:279`). The call validates its public
+inputs and does not mutate the object or round the vector to the 3MF’s
+six-decimal representation. It does not depend on a stored profile.
+
+The primary scope is an upright project object on an ordinary FFF bed, including
+model parts and their transforms in the upstream order. In an explicit range
+selected by the generator, use its configured `layer_height` after the change
+limit, at both inclusive endpoints. A selected range without a usable positive
+height is not a defined advancing case and is not given an invented height.
+The test meshes use no explicit ranges; independent comparisons of advanced
+project/range configurations, transformed placements and belt-floor semantics
+are deferred. Smoothing, painting, profile export, Plater mutations,
+Web/WASM wiring and a CLI action are not included. Upstream’s disabled
+horizontal-facet matching and Z gradation are not ported.
+
+The existing `profile.rs::update_layer_height_profile` is the `PrintObject`
+selection path, not a generator scaffold. Do not change its selection rules,
+range fallback or `layers.rs::generate_layer_pairs`. The new public operation
+stands beside it, and only an explicit caller invokes it.
+
+## Public verification
+
+Use an independently authored, closed, faceted dome in a synthetic one-object
+3MF. Through the public operation, show that default and non-default quality
+produce different actual nonuniform schedules, preserve the fixed first layer,
+and terminate the profile at the known model top. Serialize each Ares vector
+as an ordinal-keyed profile member; run Native `--slice 0` first on the same
+bytes, then the Ares validated slicing API. Compare the complete ordered G-code
+in both reference modes with the existing generator timestamp normalization.
+Use the no-profile input as the fixed-height control. This checks consumption
+of a generated profile, not independent generation by the CLI.
+
+The stock Native CLI does not invoke this algorithm (`PrintObject.cpp:4604–4629`).
+A GUI-written profile can be compared locally knot by knot at the archive’s
+six-decimal precision (`Format/bbs_3mf.cpp:7946–7973`), but neither its project
+nor its vectors belong in the repository. Analytic assertions exercise the
+public data contract rather than private facet order or scan state.
