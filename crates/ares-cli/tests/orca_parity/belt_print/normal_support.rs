@@ -2,10 +2,8 @@ use super::{ARGS, CUBE, OrcaRunner, golden, run_ares, stages};
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Cursor, Read, Write},
     path::{Path, PathBuf},
 };
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 #[test]
 fn prints_belt_support_and_interface_before_the_object() {
@@ -43,6 +41,28 @@ fn prints_build_plate_only_support_up_from_the_belt() {
     let native = native_slice(&runner, &work, &model);
     witnesses(&native, &work);
     matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_grid_support_for_belt_copies_on_shared_layers() {
+    support_copies(include_bytes!(
+        "../../../../../tests/parity/belt-placement/across.3mf"
+    ));
+}
+
+#[test]
+fn prints_grid_support_for_staggered_belt_copies() {
+    support_copies(include_bytes!(
+        "../../../../../tests/parity/belt-placement/staggered.3mf"
+    ));
+}
+
+fn support_copies(input: &[u8]) {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir();
+    let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", &[]));
+    witnesses(&native, work);
+    matches_reference(&native, work);
 }
 
 #[test]
@@ -193,18 +213,16 @@ enum Axis {
 }
 
 fn fixture(axis: Axis, offset: &str, edits: &[(&str, &str)]) -> Vec<u8> {
+    fixture_on(CUBE, axis, offset, edits)
+}
+
+fn fixture_on(input: &[u8], axis: Axis, offset: &str, edits: &[(&str, &str)]) -> Vec<u8> {
     let (axis_name, placement, remap) = match axis {
         Axis::X => ("x", "110 110", ["rev_x", "pos_z", "pos_y"]),
         Axis::Y => ("y", "90 110", ["pos_z", "pos_y", "pos_x"]),
     };
-    let mut reader = ZipArchive::new(Cursor::new(CUBE)).unwrap();
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..reader.len() {
-        let mut member = reader.by_index(i).unwrap();
-        let name = member.name().to_owned();
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        match name.as_str() {
+    super::rewrite_project(input, |name, mut bytes| {
+        match name {
             "Metadata/project_settings.config" => {
                 let mut config: serde_json::Map<String, Value> =
                     serde_json::from_slice(&bytes).unwrap();
@@ -255,12 +273,8 @@ fn fixture(axis: Axis, offset: &str, edits: &[(&str, &str)]) -> Vec<u8> {
             }
             _ => (),
         }
-        writer
-            .start_file(name, SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(&bytes).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
+        bytes
+    })
 }
 
 fn cantilever_mesh(axis: Axis) -> String {
