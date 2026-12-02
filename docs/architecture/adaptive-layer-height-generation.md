@@ -57,3 +57,40 @@ A GUI-written profile can be compared locally knot by knot at the archive’s
 six-decimal precision (`Format/bbs_3mf.cpp:7946–7973`), but neither its project
 nor its vectors belong in the repository. Analytic assertions exercise the
 public data contract rather than private facet order or scan state.
+
+## Profile smoothing
+
+`Slicing.cpp:419–525` (`smooth_height_profile`) is the source for
+`ares_core::smooth_layer_height_profile(&Project, object_index: usize, profile: &[f64], params: HeightProfileSmoothingParams) -> Result<Vec<f64>, SliceError>`.
+It takes the same object and resolved slicing parameters as generation, does
+not mutate the project, and returns unrounded alternating Z and height values.
+Input pairs must have finite, nonnegative, nondecreasing Z and finite positive
+heights; duplicate Z values can encode a step.
+
+The layer editor draws separate Adaptive and Smooth buttons
+(`GLCanvas3D.cpp:393–422`). Adaptive computes and stores the generated profile
+(`:795–802`); Smooth passes the current profile and selected parameters to
+`smooth_height_profile` and stores the result (`:805–812`). To reproduce an
+Adaptive-then-Smooth edit, call generation first and pass its vector to
+smoothing. The editor's `m_smooth_params` (`GLCanvas3D.hpp:280`) defaults to
+`radius: 5, keep_min: false` (`Slicing.hpp:169–176`); its controls expose a
+radius of 1–10 and a Keep min checkbox (`GLCanvas3D.cpp:424–458`). The core
+clamps radius zero to one as Orca does, independently of the editor controls.
+
+Preserve all Z knots and the first two pairs when the first layer is fixed.
+Leave profiles with fewer than three remaining pairs unchanged. Otherwise,
+apply six passes of Gaussian averaging over neighboring knots, limiting the
+Z band to the radius in millimeters and biasing the weights toward thinner
+layers. Clamp each averaged height to the configured limits, then limit it to
+its input height for that pass when `keep_min` is set. Do not change profile
+selection, layer generation, layer painting, or project persistence. Web/WASM
+editor wiring remains separate.
+
+Compare generation followed by default smoothing against a synthetic dome
+project saved by the Native GUI: each Z and height must equal the archive's
+six-decimal value (`Format/bbs_3mf.cpp:7946–7973`, `%f`). The original input and
+GUI save are supplied to the test externally; neither the archive nor the
+saved values are checked in. Separately, replay the Ares-smoothed profile
+through the Ares slicing API and stock Native CLI in both reference modes,
+with the unsmoothed profile as a control and the same ordered G-code comparison
+as for generation. The CLI consumes the profile, not the smoothing action.
