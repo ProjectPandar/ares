@@ -261,8 +261,6 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
-      - uses: ./.github/actions/restore-web-build-artifact
-        id: web-artifact
       - name: Resolve pinned CI browser container image
         id: toolchain
         run: bash scripts/ci/toolchain-image.sh verify-pins && echo "browsers_image=$(bash scripts/ci/toolchain-image.sh ref browsers)" >> "$GITHUB_OUTPUT"
@@ -277,6 +275,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: "pages-wasm"
+      - uses: ./.github/actions/restore-web-build-artifact
+        id: web-artifact
       - uses: ./.github/actions/setup-web-deps
       - uses: ./.github/actions/cache-web-wasm
         if: github.event_name != 'merge_group'
