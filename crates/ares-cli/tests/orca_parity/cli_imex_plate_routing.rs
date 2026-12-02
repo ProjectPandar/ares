@@ -1,5 +1,8 @@
 use super::slice_pair;
 
+#[path = "cli_imex_plate_routing/heaters.rs"]
+mod heaters;
+
 #[path = "cli_imex_plate_routing/startup.rs"]
 mod startup;
 
