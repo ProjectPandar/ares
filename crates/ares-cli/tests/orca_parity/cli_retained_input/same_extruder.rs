@@ -1,24 +1,31 @@
+#[cfg(target_os = "linux")]
 use std::{fs, path::Path, process::Command};
 
 use ares_core::GenerationMetadata;
 use serde_json::json;
 
-use super::{ALL_MAPS, INPUT, with_settings};
+#[cfg(target_os = "linux")]
+use super::ALL_MAPS;
+use super::{INPUT, with_settings};
+use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
+#[cfg(target_os = "linux")]
 use crate::{
-    artifacts, golden,
-    runner::{OrcaRunner, native_api_cli::NativeCase},
+    artifacts, case_support::cli_compatible_expression_group::stage_installed_cli, golden,
 };
 
+#[cfg(target_os = "linux")]
 #[test]
 fn explicit_selected_plate_rams_between_nozzles_on_the_same_extruder() {
     compare_direct("same-extruder-selected-", INPUT, "1", &ALL_MAPS, true);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn embedded_all_plates_ram_between_nozzles_on_the_same_extruder() {
     compare_direct("same-extruder-all-plates-", INPUT, "0", &[], true);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn zero_nozzle_change_travel_time_still_rams_on_the_same_extruder() {
     let project = with_settings(json!({"filament_ramming_travel_time_nc": ["0", "0"]}));
@@ -42,6 +49,7 @@ fn saved_manual_project_groups_nozzles_and_rams_within_the_assigned_extruder() {
     compare_saved(&project, "same-extruder-saved-manual-");
 }
 
+#[cfg(target_os = "linux")]
 fn compare_direct(prefix: &str, project: &[u8], plate: &str, flags: &[&str], reverse: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -74,7 +82,7 @@ fn compare_direct(prefix: &str, project: &[u8], plate: &str, flags: &[&str], rev
         fs::read(out.join("plate_1.gcode")).unwrap()
     };
     let native = run(runner.bin(), "native");
-    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    let ares = run(&stage_installed_cli(&root), "ares");
     assert_ramming(std::str::from_utf8(&native).unwrap(), reverse);
     golden::compare_ordered_bytes_generator_only(&native, &ares)
         .unwrap_or_else(|error| panic!("{root:?}: {error}"));

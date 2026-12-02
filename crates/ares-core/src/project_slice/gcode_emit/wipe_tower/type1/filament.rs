@@ -1,6 +1,31 @@
 //! `WipeTower.cpp:1541–1610`: Type1 filament state (no Type2 ramming setup).
 use super::super::filament::at;
-use crate::ProjectSettings;
+use crate::{Nullable, ProjectSettings, options::FilamentGCodeSourceOptions};
+
+pub(super) struct Ramming {
+    pub(super) length: [f32; 2],
+    pub(super) time: [f32; 2],
+}
+
+impl Ramming {
+    pub(super) fn new(gcode: &FilamentGCodeSourceOptions, tool: usize) -> Self {
+        Self {
+            length: [
+                &gcode.filament_change_length,
+                &gcode.filament_change_length_nc,
+            ]
+            .map(|length| at(&length.0, tool).0 as f32),
+            time: [
+                &gcode.filament_ramming_travel_time,
+                &gcode.filament_ramming_travel_time_nc,
+            ]
+            .map(|time| match at(time, tool) {
+                Nullable::Nil => 0.0,
+                Nullable::Value(time) => time.0 as f32,
+            }),
+        }
+    }
+}
 
 pub(super) struct Filament {
     pub(super) material: String,
@@ -15,6 +40,8 @@ pub(super) struct Filament {
     pub(super) interface_purge: f32,
     pub(super) area: f32,
     pub(super) max_e_speed: f32,
+    pub(super) nozzle_ramming_speed: f32,
+    pub(super) nozzle_precool_temp: i32,
     pub(super) retract_length: f32,
     pub(super) retract_speed: f32,
     pub(super) wipe_distance: f32,
@@ -34,6 +61,14 @@ impl Filament {
         let first_diameter = g.filament_diameter.0[0].0;
         let first_area = (std::f64::consts::FRAC_PI_4 * first_diameter.powi(2)) as f32;
         let maximum = at(&g.filament_max_volumetric_speed.0, index).0 as f32;
+        let nozzle_ramming_volume = match at(&g.filament_ramming_volumetric_speed_nc, index) {
+            Nullable::Value(speed) if (speed.0 + 1.0).abs() > 1e-4 => speed.0 as f32,
+            _ => maximum,
+        };
+        let nozzle_precool_temp = match at(&g.filament_pre_cooling_temperature_nc, index) {
+            Nullable::Value(temp) if settings.process.gcode.enable_pre_heating.0 => temp.0,
+            _ => 0,
+        };
         let interface = at(&g.filament_tower_interface_print_temp.0, index).0;
         Self {
             material: at(&g.filament_type.0, index).clone(),
@@ -62,6 +97,8 @@ impl Filament {
             } else {
                 maximum / first_area
             },
+            nozzle_ramming_speed: nozzle_ramming_volume / first_area,
+            nozzle_precool_temp,
             retract_length,
             retract_speed,
             wipe_distance,

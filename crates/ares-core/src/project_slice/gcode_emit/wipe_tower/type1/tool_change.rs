@@ -12,7 +12,11 @@ impl Generator<'_> {
         solid_nozzle: bool,
     ) -> std::result::Result<Result, ClipperError> {
         self.nozzle_change.gcode.clear();
-        if self.plan.nozzle_map[self.current] != self.plan.nozzle_map[new] {
+        if self.plan.needs_ramming(self.current, new)
+            && self
+                .plan
+                .is_valid_last_layer(self.current, self.index, self.z)
+        {
             self.nozzle_change = self.change_nozzle(self.current, new, solid_nozzle)?;
         }
         let old = self.current;

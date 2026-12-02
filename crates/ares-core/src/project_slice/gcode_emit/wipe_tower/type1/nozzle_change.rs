@@ -27,20 +27,30 @@ impl Generator<'_> {
         };
         let flow = flow_at(self.height);
         let bridge_flow = flow_at(0.2);
-        let mut speed = if solid {
-            2400.0
+        let same_extruder = self.plan.same_extruder(old, new);
+        let filament = &self.filaments[old];
+        let max_e_speed = if same_extruder {
+            filament.nozzle_ramming_speed
         } else {
-            60.0 * self.filaments[self.current].max_e_speed / flow
+            filament.max_e_speed
+        };
+        let mut speed = if solid {
+            if same_extruder {
+                (60.0 * max_e_speed / flow).min(2400.0)
+            } else {
+                2400.0
+            }
+        } else {
+            60.0 * max_e_speed / flow
         };
         let tpu = self.filaments[self.current].material == "TPU";
         if tpu {
             speed *= 0.25;
         }
-        let bridge_speed =
-            (60.0 * self.filaments[self.current].max_e_speed / bridge_flow).min(speed);
+        let bridge_speed = (60.0 * max_e_speed / bridge_flow).min(speed);
         let mut writer = self.new_writer(self.height, width, self.current);
         writer.flow = flow;
-        writer.max_e_speed = self.filaments[self.current].max_e_speed;
+        writer.max_e_speed = max_e_speed;
         writer.set_y_shift(self.y_shift);
         writer.configure_accelerations(self.settings, self.index == 0);
         let old_nozzle = nozzle(self.settings, old);
@@ -50,6 +60,23 @@ impl Generator<'_> {
             "; NOZZLE_CHANGE_START OF{old} NF{new} ON{old_nozzle} NN{new_nozzle}"
         )
         .unwrap();
+        if same_extruder {
+            writeln!(writer.gcode, "M632 S{new} M N").unwrap();
+            if filament.nozzle_precool_temp != 0 {
+                let head = self.plan.head_map[old];
+                let tool = self
+                    .settings
+                    .printer
+                    .gcode
+                    .physical_extruder_map
+                    .0
+                    .get(head)
+                    .map(|id| id.0);
+                writer.format_line_m104(filament.nozzle_precool_temp, tool);
+                writer.gcode.push_str("M106 S255\n");
+            }
+            writer.gcode.push_str("M633\n");
+        }
         let block = self
             .plan
             .blocks
@@ -107,10 +134,13 @@ impl Generator<'_> {
         writer.flow = flow;
         if planned_count > 0 {
             self.plan.blocks[block].current += depth;
+            self.plan.blocks[block].last_nozzle = Some(old);
         }
-        self.plan.blocks[block].last_nozzle = Some(old);
         let mut wipe_path = Vec::new();
-        if let Some(time) = self.plan.cross_head_reverse_travel_time(old) {
+        if planned_count > 0 && same_extruder {
+            writeln!(writer.gcode, "M632 S{new} M N").unwrap();
+        }
+        if let Some(time) = self.plan.reverse_travel_time(old, new) {
             self.reverse_travel(&mut writer, [lower[0], right], (count, step), (speed, time));
         } else {
             let position = writer.rotated(writer.position);
@@ -123,6 +153,9 @@ impl Generator<'_> {
                 },
                 position[1],
             ]);
+        }
+        if planned_count > 0 && same_extruder {
+            writer.gcode.push_str("M633\n");
         }
         writeln!(
             writer.gcode,
