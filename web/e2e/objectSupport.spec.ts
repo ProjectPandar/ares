@@ -73,6 +73,8 @@ test("enable support on one object, reopen the saved override, and reset to inhe
   expect(await objectKeys(page, edited)).toEqual(editedKeys);
   const gui = process.env.ARES_E2E_OBJECT_SUPPORT_GUI;
   if (gui) expect(await objectKeys(page, edited)).toEqual(await objectKeys(page, gui));
+  const enabled = await slice(page, info, "enabled");
+  expect(enabled).toMatch(/^; (?:TYPE|FEATURE):\s*Support/m);
 
   await page.reload();
   await open(page, edited);
@@ -82,10 +84,7 @@ test("enable support on one object, reopen the saved override, and reset to inhe
   await expect(reset).toBeDisabled();
   await selectObject(page, "Support target");
   await expect(support).toBeChecked();
-  expect(await slice(page, info, "enabled")).toMatch(/^; (?:TYPE|FEATURE):\s*Support/m);
-
-  await selectObject(page, "Support target");
-  if (!(await support.isVisible())) await scope.click();
+  await expect(reset).toBeEnabled();
   await reset.click();
   await expect(support).not.toBeChecked();
   await expect(reset).toBeDisabled();
