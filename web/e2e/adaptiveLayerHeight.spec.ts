@@ -53,6 +53,12 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
   await expect(toggle).toBeEnabled();
   await toggle.click();
+  const reset = page.getByRole("button", { name: "Reset", exact: true });
+  await expect(page.getByRole("group", { name: "Layer height brush" })).toHaveAttribute("aria-busy", "false");
+  await expect(reset).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(object).toHaveAttribute("aria-selected", "true");
+  await expect(status).toContainText("Slice complete");
   await expect(page.getByLabel("Quality / Speed")).toHaveValue("0.5");
   await expect(page.getByLabel("Radius")).toHaveValue("5");
   await expect(page.getByRole("checkbox", { name: "Keep min" })).not.toBeChecked();
@@ -80,9 +86,12 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
     expect(smoothSchedule).toEqual(layerSchedule(join(core, "smooth.gcode")));
   }
 
-  if (!(await page.getByRole("button", { name: "Reset", exact: true }).isVisible())) await toggle.click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  if (!(await reset.isVisible())) await toggle.click();
+  await expect(reset).toBeEnabled();
+  await reset.click();
   await expect(status).toHaveText("Ready to slice");
+  await expect(page.getByRole("group", { name: "Layer height brush" })).toHaveAttribute("aria-busy", "false");
+  await expect(reset).toBeDisabled();
   expect(await save(page, info, "reset")).toBeUndefined();
   expect(await slice(page, info, "reset")).toEqual(fixedSchedule);
   await page.keyboard.press("ControlOrMeta+z");
