@@ -1,4 +1,7 @@
 use super::{ARGS, CUBE, OrcaRunner, golden, run_ares, stages};
+
+#[path = "normal_support/tree_slot_cases.rs"]
+mod tree_slot_cases;
 use serde_json::{Value, json};
 use std::{
     fs,
