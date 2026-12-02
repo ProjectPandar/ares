@@ -37,6 +37,7 @@ pub(super) fn apply(
     let matrices = matrices(settings, count, bbl);
     let custom = custom_sequences(layers, settings, scoped);
     groups::reorder(layers, &maps, &matrices, &custom);
+    super::mixed::enforce_component_order(layers);
 }
 
 fn matrices(settings: &ProjectSettings, count: usize, bbl: bool) -> Vec<Vec<Vec<f32>>> {

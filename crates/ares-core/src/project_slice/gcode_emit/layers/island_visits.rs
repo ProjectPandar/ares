@@ -1,7 +1,7 @@
 //! GCode.cpp:7238–7362 per-filament instances_to_print and instance_visits.
 //! OrcaSlicer 345efec64c7b95a05ce5cf96df0dde66a158835c.
 
-use super::tool_buckets::Entry;
+use super::{super::tool_ordering::mixed::Sublayer, tool_buckets::Entry};
 use crate::{
     geometry::Point,
     project_slice::{
@@ -13,6 +13,24 @@ use crate::{
 pub(super) struct InstanceTour {
     pub(super) instances: Vec<Entry>,
     pub(super) visits: Vec<InstanceVisit>,
+}
+
+impl InstanceTour {
+    pub(super) fn append_sublayer(
+        &mut self,
+        entries: impl Iterator<Item = Entry>,
+        sublayer: Sublayer,
+    ) {
+        for mut entry in entries {
+            entry.sublayer = Some(sublayer);
+            self.visits.push(InstanceVisit {
+                instance_idx: self.instances.len(),
+                islands: Vec::new(),
+                first_visit: true,
+            });
+            self.instances.push(entry);
+        }
+    }
 }
 
 pub(super) fn plan(

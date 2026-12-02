@@ -30,7 +30,12 @@ pub(super) fn split<'a>(
             .iter()
             .find_map(|&(slot, physical)| (slot == logical).then_some(physical))
             .unwrap_or(logical);
-        if tools.contains(&tool) {
+        if tools.contains(&tool)
+            || layer_tools
+                .mixed_sublayers
+                .iter()
+                .any(|group| group.slot == tool)
+        {
             tool
         } else {
             *tools.last().unwrap()
