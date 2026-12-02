@@ -18,13 +18,37 @@ motions and layer changes, not just an admission change or a config echo.
 The initial slice admits `enable_support = true` with `normal(auto)`,
 `support_style = grid` or `default`, a nondegenerate X/Y belt floor, no raft,
 no active belt brim, no painted support facets, and no forced first support
-layers (`enforce_support_layers = 0`). The current one-instance,
-one-model-volume, one-filament, by-layer and other belt restrictions remain.
-Keep rejecting requests outside this support subset; support-disabled projects
+layers (`enforce_support_layers = 0`). The initial one-instance scope
+is extended below; the one-model-volume, one-filament, by-layer and other
+belt restrictions remain. Keep rejecting requests outside this support
+subset; support-disabled projects
 retain their current behavior. `Print.hpp:505–511` identifies support/raft
 requests; `PrintObject.cpp:998–1002,5088–5117` dispatches normal support to
 `PrintObjectSupportMaterial`; `Support/SupportMaterial.cpp:723–734` selects
 Grid by default. Native rejects belt raft in `Print.cpp:2145–2149`.
+
+## Multiple placements
+
+`PrintApply.cpp:193–218,1945–1959` separates printable belt copies into
+individual `PrintObject`s. `Print.cpp:3519–3537` generates support on each
+object before running brim; `PrintObject.cpp:5095–5127` handles the local
+floor and Z correction for each of those objects independently.
+`GCode.cpp:2337–2388,2492–2540` merges model and support entries by print Z
+within each object and then merges the plate's objects by print Z.
+
+In `belt.rs::admit`, let normal automatic support on multiple placements
+reach the existing normal grid or default-style checks. Keep rejecting
+multiple placements with tree or manual support. No support algorithm or
+scheduling changes are needed: `support_material/project.rs::generate`
+already produces support for each placement using its own `SupportFrame`,
+and the belt layer schedule consumes the per-placement support lists.
+Support with raft, painted facets, active brim, or multiple filament
+slots remains outside this extension.
+
+Slice two copies of the synthetic cantilever across the belt and on
+staggered layer grids. In each case require real base and interface
+extrusions in Native, then compare the complete CLI G-code stream to
+Native in both reference modes.
 
 ## Rewrite boundary
 
