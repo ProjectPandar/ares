@@ -21,6 +21,11 @@ pub(super) fn rgba(text: &str) -> [u8; 4] {
     result
 }
 
+/// The least volume of a flush dataset (`GenericFlushPredictor::get_min_flush_volume`).
+pub(super) fn minimum_volume(dataset: i32) -> i32 {
+    predictor::minimum(dataset)
+}
+
 pub(super) fn calculate(minimum: i32, dataset: i32, from: [u8; 4], to: [u8; 4]) -> i32 {
     let rgb = |[r, g, b, a]: [u8; 4]| if a == 0 { [255; 3] } else { [r, g, b] };
     let (from, to) = (rgb(from), rgb(to));

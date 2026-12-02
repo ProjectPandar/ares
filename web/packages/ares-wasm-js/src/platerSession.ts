@@ -1,12 +1,14 @@
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
-import { presetFields } from "./workerClient.js";
+import { catalogRef, presetFields } from "./workerClient.js";
 import type {
   ArrangeSettings,
   ArrangeSettingsModel,
   FilamentSlotEdit,
   FilamentTarget,
+  FlushingVolumes,
+  FlushingVolumesRoute,
   OptionMap,
   ParsedPresetBundle,
   PlaterLayout,
@@ -324,6 +326,13 @@ export class PlaterSession {
       sessionId: this.#sessionId,
       overrides: JSON.stringify(overrides),
     })) as Uint8Array<ArrayBuffer>;
+  }
+
+  /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
+  async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
+    const wire = "catalog" in route ? { ...route, catalog: catalogRef(route.catalog) } : route;
+    const request = { kind: "platerFlushingVolumes", sessionId: this.#sessionId, route: wire } as const;
+    return (await this.#call(request)) as FlushingVolumes;
   }
 
   /** Saves the edited scene with the selected presets and option edits. */

@@ -12,6 +12,7 @@ const MAX_GRADIENT_COLOURS: usize = 7;
 pub(crate) enum SlotEdit {
     Slots(SlotChange),
     Colour(SlotColour),
+    Flush(super::FlushEdit),
 }
 
 /// A physical slot's colours as `filament_color_picker_result` writes them

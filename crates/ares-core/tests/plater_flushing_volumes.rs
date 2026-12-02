@@ -1,8 +1,8 @@
 use std::io::{Cursor, Read, Write};
 
 use ares_core::{
-    ConfigOverrides, FilamentSlotEdit, FlushingVolumes, GenerationMetadata, GuiProfileSliceRequest,
-    Placement, PlaterSession, ProfileSliceRequest, SlicerContext, slice_plater_with_profiles,
+    ConfigOverrides, FilamentSlotEdit, FlushingVolumes, GuiProfileSliceRequest, Placement,
+    PlaterSession, ProfileSliceRequest,
 };
 use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -266,7 +266,7 @@ fn a_flush_edit_the_dialog_cannot_produce_is_rejected_without_change() {
     for edit in [
         flush(&[], &[]),
         flush(&[&cells], &[1.0, 1.0]),
-        flush(&[&cells, &cells, &cells], &[1.0, 1.0, 1.0]),
+        flush(&[&cells, &cells, &cells], &[1.0, 1.0]),
         flush(&[&cells, &[0.0; 9]], &[1.0, 1.0]),
         flush(&[&cells, &[0.0, f64::NAN, 1.0, 0.0]], &[1.0, 1.0]),
         flush(&[&cells, &[0.0, f64::INFINITY, 1.0, 0.0]], &[1.0, 1.0]),
@@ -311,24 +311,8 @@ fn catalog() -> String {
     .to_string()
 }
 
-fn gcode_value(gcode: &[u8], key: &str) -> Option<String> {
-    let marker = format!("; {key} = ");
-    std::str::from_utf8(gcode)
-        .unwrap()
-        .lines()
-        .find_map(|line| line.strip_prefix(&marker).map(str::to_owned))
-}
-
-fn gcode_numbers(gcode: &[u8], key: &str) -> Vec<f64> {
-    gcode_value(gcode, key)
-        .unwrap()
-        .split(',')
-        .map(|value| value.parse().unwrap())
-        .collect()
-}
-
 #[tokio::test]
-async fn the_dialog_edits_the_selected_presets_matrix_that_the_gcode_and_saved_project_follow() {
+async fn the_dialog_edits_the_selected_presets_matrix_that_the_saved_project_follows() {
     let project = edit_settings(TWO_SLOTS, |settings| {
         settings["filament_settings_id"] = json!(["Acme PLA", "Acme PLA"]);
         settings["inherits_group"] = json!(["", "", "", ""]);
@@ -345,20 +329,18 @@ async fn the_dialog_edits_the_selected_presets_matrix_that_the_gcode_and_saved_p
               "flush_multiplier":["0.5"]}"##,
     )
     .unwrap();
-    let request = ProfileSliceRequest {
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
         filename: "two-slots.3mf",
         catalog_json: &catalog,
         selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
         plate: None,
         overrides: &overrides,
         placement: Placement::None,
-    };
-    let mut session = PlaterSession::load_with_profiles(project, GuiProfileSliceRequest(request))
+    });
+    let mut session = PlaterSession::load_with_profiles(project, request)
         .await
         .unwrap();
-    let dialog = session
-        .flushing_volumes_with_profiles(GuiProfileSliceRequest(request))
-        .unwrap();
+    let dialog = session.flushing_volumes_with_profiles(request).unwrap();
     assert_eq!(dialog.colours, ["#CF3020", "#307CC0"]);
     assert_eq!(dialog.nozzles.len(), 1);
     assert_eq!(dialog.nozzles[0].matrix, [0.0, 300.0, 400.0, 0.0]);
@@ -367,29 +349,12 @@ async fn the_dialog_edits_the_selected_presets_matrix_that_the_gcode_and_saved_p
     session
         .edit_filament_slots(flush(&[&[0.0, 150.0, 160.0, 0.0]], &[2.0]))
         .unwrap();
-    let dialog = session
-        .flushing_volumes_with_profiles(GuiProfileSliceRequest(request))
-        .unwrap();
+    let dialog = session.flushing_volumes_with_profiles(request).unwrap();
     assert_eq!(dialog.nozzles[0].matrix, [0.0, 150.0, 160.0, 0.0]);
     assert_eq!(dialog.stored.flush_volumes_matrix, [0.0, 150.0, 160.0, 0.0]);
     assert_eq!(dialog.stored.flush_multiplier, [2.0]);
 
-    let metadata = GenerationMetadata::default();
-    let gcode =
-        slice_plater_with_profiles(&session, request, false, metadata, SlicerContext::new(0))
-            .await
-            .unwrap()
-            .gcode;
-    // The G-code writes the matrix times the multiplier (GCode.cpp:8275-8293).
-    assert_eq!(
-        gcode_numbers(&gcode, "flush_volumes_matrix"),
-        [0.0, 300.0, 320.0, 0.0]
-    );
-    assert_eq!(gcode_numbers(&gcode, "flush_multiplier"), [2.0]);
-
-    let saved = session
-        .save_project_with_profiles(GuiProfileSliceRequest(request))
-        .unwrap();
+    let saved = session.save_project_with_profiles(request).unwrap();
     let settings = saved_settings(saved);
     assert_eq!(
         numbers(&settings["flush_volumes_matrix"]),

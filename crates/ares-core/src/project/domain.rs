@@ -6,6 +6,7 @@ mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod filament;
+mod flushing_volumes;
 mod layer_height_profile;
 mod mesh;
 mod multipart;

@@ -61,10 +61,10 @@ Paths are relative to `src/`, except `resources/`.
   model's `model_id` (`libslic3r/Preset.cpp:1034-1048`).
   - The lookup is `get_toolhead_display_name`
     (`slic3r/GUI/DeviceCore/DevConfigUtil.cpp:379-435`). It reads `tool_head_display_names` from
-    `resources/printers/<type>.json`. Three types ship it, each with "Auxiliary"/"Main":
-    - `N6`: `N6.json:99-110`;
-    - `O1C`: `O1C.json:85`;
-    - `O1C2`: `O1C2.json:89`.
+    `resources/printers/<type>.json`. Three types ship it:
+    - `N6` (X2D): "Auxiliary" for extruder 0 and "Main" for extruder 1 (`N6.json:99-110`);
+    - `O1C` and `O1C2` (H2C): "Right" for extruder 0 and "Left" for extruder 1 (`O1C.json:85-96`,
+      `O1C2.json:89-100`), the same as the fallback.
   - Other printers fall back to "Left extruder" for extruder 1 and "Right extruder" for extruder 0.
 - OK (`storeData`, `WipeTowerDialog.cpp:568-593`, then `open_flushing_dialog` `:273-290`).
   - Each nozzle's raw cells are clamped to [0, max / multiplier].
@@ -100,20 +100,24 @@ item:
 
 ## Included behaviour
 
-- Core: `PlaterSession::flushing_volumes()`, the dialog's data. Its `nozzles` each carry:
-  - the label;
-  - the physical p x p raw matrix;
-  - the defaults (`CalcFlushingVolumes`, through the same per-pair volume as `initialize_slot`);
-  - the multiplier (resized with 1);
-  - the minimum and maximum.
+- Core: `PlaterSession::flushing_volumes(overrides)` and
+  `flushing_volumes_with_profiles(request)`, the dialog's data. They compose the project as
+  `save_project` and `save_project_with_profiles` do, with the slot edits replayed, so the dialog
+  shows the values the slice and Save Project use. A 3MF with a preset selection keeps a plain
+  session, so the session's own settings can differ from that composition. The data carries:
+  - the physical slots' colours;
+  - per nozzle (`nozzle_diameter`): the physical p x p raw matrix, the defaults
+    (`CalcFlushingVolumes`), the multiplier (resized with 1), the minimum and the maximum;
+  - `modified`, `is_flush_config_modified`;
+  - `stored`, the composed `flush_volumes_matrix`, `flush_volumes_vector` and `flush_multiplier`.
 
-  It also returns the physical slots' numbers and colours. The labels port
-  `get_toolhead_display_name` with the three shipped `tool_head_display_names` tables, keyed by the
-  vendor model's `model_id`. The predictor's minimum (`get_min_flush_volume`) is added next to
-  `predict`.
+  The predictor's minimum (`get_min_flush_volume`) is added next to `predict`. A segment is read
+  as `n x n` cells per nozzle, which is what `get_flush_volumes_matrix` gives for a matrix that
+  matches its nozzles.
 - Core: `FilamentSlotEdit::Flush { matrices, multipliers }`, the dialog's OK.
-  - It rejects a matrix or multiplier count that does not match the nozzles, a matrix that is not
-    p x p, a non-finite value, and a multiplier outside [0, 3].
+  - It rejects a matrix count that differs from the multiplier count, no nozzle, a matrix that is
+    not p x p, a non-finite value, and a multiplier outside [0, 3]. It does not check the count
+    against the session's nozzles, because the dialog's nozzles come from the composition.
   - It clamps the cells as `storeData` does. It expands each matrix over the stored segment,
     keeping mixed cells, and writes `flush_volumes_matrix` and `flush_multiplier`.
   - It is recorded as `SlotEdit::Flush` with the full values, so slice, Save Project and reopen see
@@ -121,16 +125,20 @@ item:
     transitions over the edited matrix, as upstream does.
   - It is taken with its own undo snapshot (see the decision below).
   - It returns the slot view.
-- Slot view.
-  - `FilamentSlots.flush_modified` is `is_flush_config_modified`.
-  - `palette` also carries the session's `flush_volumes_matrix`, `flush_volumes_vector` and
-    `flush_multiplier`, so `export_selections` stores them verbatim after a dialog OK and after a
-    recolour (`Plater.cpp:7020`). This closes the colour picker doc's deferred export.
-- wasm/JS: `flushingVolumes()`, and `editFilamentSlots({ kind: "flush", matrices, multipliers })`.
+- Slice. A project sliced without a preset selection writes the edit. With a selection, the web sends
+  the selection's palette as overrides, and the slice runs the CLI preparation
+  (`OrcaSlicer.cpp:3851-3949`), which rebuilds the whole matrix on a colour override. That slice
+  therefore does not show the edit yet; the dialog data and Save Project do. See Deferred.
+- Export. After a dialog OK and after a recolour (`Plater.cpp:7020`), `export_selections` stores
+  the slot view's `palette` and the data's `stored` flush keys verbatim. This closes the colour
+  picker doc's deferred export.
+- wasm/JS: `flushingVolumes(route)`, with the route Save Project takes, and `editFilamentSlots({ kind: "flush", matrices, multipliers })`.
 - Web button.
   - A "Flushing volumes" button in the filament title bar, shown on the Delete button's condition
     and disabled while a slice or arrange runs.
-  - It has the warning border while `flushModified` holds.
+  - It has the warning border while the data's `modified` holds.
+- Extruder labels, in the web from the printer panel's `model_id`: "Main extruder" and
+  "Auxiliary extruder" for `N6`, else "Left extruder" and "Right extruder".
 - Web dialog. A modal that ports `WipingDialog.html`'s behaviour listed above, with the page's
   texts:
   - the table and its colouring;
@@ -145,7 +153,8 @@ item:
 - Web follow-up after OK:
   - apply the returned layout;
   - drop the slice result;
-  - `saveSelection` with the view's `palette`, as `recolourSlot` does.
+  - `saveSelection` with the view's `palette` and the data's `stored` keys, as `recolourSlot` now
+    does.
 
 ## Architecture decision: a flush edit is undoable
 
@@ -172,6 +181,13 @@ does not exist.
 - `NozzleListTable.html` and the AMS multi-colour flush colours.
 - `flush_multiplier_fast` (prime volume mode Fast). The dialog edits `flush_multiplier` only, as
   upstream.
+- The recalculations upstream runs under `auto_calculate_flush = all`: a printer change (all cells,
+  `Plater.cpp:13035-13036`), a filament preset change and a support-flag change (that slot's row and
+  column, `13136-13137`, `12994-12996`), an added slot (`6029`), and the AMS sync (`6445-6462`).
+  Until they are ported, the slice-time rebuild above stands in for them.
+- The plater slicing `project_config` as stored (`PresetBundle::full_fff_config`), whose matrix
+  changes only on GUI edits (`Plater.cpp:7041-7128, 21755-21785`). That needs the recalculations
+  first; then the edit reaches the G-code of a slice with a selection.
 
 ## Verification
 
@@ -182,15 +198,16 @@ does not exist.
     - each nozzle's p x p matrix cut from its segment;
     - defaults equal to `initialize_slot`'s per-pair volume;
     - a missing multiplier resized with 1;
-    - the minimum, the maximum and the labels (fallback and a `tool_head_display_names` type).
+    - the minimum and the maximum.
   - The edit:
     - mixed cells kept;
     - cells clamped to max / multiplier;
     - the multiplier stored;
     - invalid counts and values rejected without change;
-    - `flush_modified` before and after.
-  - The edit is seen through save and reopen, through the profile slice's composed config, and in
-    the G-code's `flush_volumes_matrix` (`round(raw x multiplier)`) and `flush_multiplier`.
+    - `modified` before and after, and undo through the session snapshot.
+  - The edit is seen through save and reopen, and through the selected presets' composition in the
+    dialog data and Save Project. The G-code (`round(raw x multiplier)`, `GCode.cpp:8275-8293`) is
+    checked in the browser on a project without a selection.
   - A recolour after the edit changes only its slot's transitions.
 - Browser E2E (`web/e2e/flushingVolumesDialog.spec.ts`):
   - The button appears with two physical slots and is gone with one.
@@ -202,5 +219,10 @@ does not exist.
   - Cancel and Escape leave the bytes unchanged.
   - Undo reverts the edit, and redo restores it.
   - "Re-calculate" restores the defaults, and an out-of-range cell turns red.
-  - With a wipe tower, compare the browser download byte for byte with the native slice of the
-    saved 3MF. The edited matrix enters the tower, so this checks the whole route.
+  - Compare the browser download byte for byte with the native slice of an independent archive
+    that holds the edited values. The prime tower is off, as in the other native slot comparisons
+    (its arc quantization differs), so the edited values are compared in the config lines.
+  - With a remembered printer selection, the dialog shows the selection's flush data, and OK and a
+    recolour store the new flush keys under the printer.
+  - An H2D labels its tables "Left extruder" and "Right extruder" and keeps them apart; an X2D
+    labels them "Main extruder" and "Auxiliary extruder".

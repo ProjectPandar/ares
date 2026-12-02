@@ -5,8 +5,9 @@
 import type { FilamentSlots, ProjectSettings } from "@ares-slicer/wasm";
 import type { CSSProperties } from "react";
 import { editFilamentSlots } from "./filamentAssignment";
-import { projectFilamentState, saveSelection } from "./presetPersistence";
-import { type PresetSelection, useApp } from "./store";
+import { rememberSlotEdit } from "./flushingVolumes";
+import { projectFilamentState } from "./presetPersistence";
+import type { PresetSelection } from "./store";
 
 /** `FilamentColorPickerValue` (PresetComboBoxes.cpp:90-104). */
 export interface SlotColours {
@@ -44,15 +45,10 @@ export function swatchStyle(slot: SlotColours | undefined): CSSProperties {
 
 /**
  * `sync_colour_config` (PresetComboBoxes.cpp:1629-1663) through the session's slot edit, which also recomputes
- * the slot's flush transitions. `export_selections` then stores the session's colour keys verbatim: only the
- * edited slot's values change.
+ * the slot's flush transitions. `export_selections` then stores the session's colour keys and the recomputed flush
+ * keys verbatim (Plater.cpp:7020): only the edited slot's values change.
  */
 export async function recolourSlot(slot: number, colours: string[], gradient: boolean) {
   await editFilamentSlots({ kind: "colour", slot, colours, gradient });
-  const { presetSelection, scene } = useApp.getState();
-  if (!presetSelection || !scene?.filamentSlots?.edited) return;
-  saveSelection(presetSelection, {
-    ...(presetSelection.filamentProject ?? projectFilamentState(scene.settings)),
-    ...scene.filamentSlots.palette,
-  });
+  await rememberSlotEdit();
 }

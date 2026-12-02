@@ -2,6 +2,8 @@
 //! (345efec64c7b95a05ce5cf96df0dde66a158835c).
 mod context;
 pub(crate) use context::PreparationContext;
+mod table;
+pub(crate) use table::{MAX_FLUSH_VOLUME, default_matrix, min_flush_volume};
 
 use serde::Deserialize;
 

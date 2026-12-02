@@ -64,6 +64,11 @@ impl Dataset {
             .get(&[from[0], from[1], from[2], to[0], to[1], to[2]])
             .copied()
     }
+
+    /// `FlushVolPredictor::get_min_flush_volume` (`FlushVolPredictor.cpp:195-200`).
+    fn minimum(&self) -> i32 {
+        self.pairs.values().copied().fold(f32::INFINITY, f32::min) as i32
+    }
 }
 
 static DATASETS: LazyLock<[Dataset; 3]> =
@@ -76,5 +81,14 @@ pub(super) fn predict(dataset: i32, from: [u8; 3], to: [u8; 3]) -> Option<f32> {
         2 => DATASETS[2].predict(from, to),
         // Upstream has no resource file for other ids: prediction misses.
         _ => None,
+    }
+}
+
+/// `GenericFlushPredictor::get_min_flush_volume` (`FlushVolPredictor.cpp:349-354`): the least
+/// volume of the dataset, or `INT_MAX` without one.
+pub(super) fn minimum(dataset: i32) -> i32 {
+    match dataset {
+        0..=2 => DATASETS[dataset as usize].minimum(),
+        _ => i32::MAX,
     }
 }

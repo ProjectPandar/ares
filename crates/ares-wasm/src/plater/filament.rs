@@ -3,7 +3,7 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl PlaterSession {
-    /// Adds, deletes or merges a project slot in the current palette.
+    /// Adds, deletes, merges or recolours a project slot, or stores the flushing volumes.
     #[wasm_bindgen(js_name = editFilamentSlots)]
     pub fn edit_filament_slots(&mut self, json: &str) -> Result<(), JsValue> {
         let edit = serde_json::from_str(json).map_err(super::js_error)?;

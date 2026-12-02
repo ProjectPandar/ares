@@ -8,6 +8,7 @@ import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
 import { FilamentMapPanel } from "./FilamentMapPanel";
 import { FilamentSlotMenu } from "./FilamentSlotMenu";
+import { FlushingVolumesButton } from "./FlushingVolumesButton";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
 import { EditButton, type OpenTab, Section } from "./Section";
 import { stringList } from "./options";
@@ -68,6 +69,8 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       extra={slots || undefined}
       action={
         <>
+          {/* show_SEMM_buttons: with the Delete button (Plater.cpp:6583-6597). */}
+          {view?.canRemove && <FlushingVolumesButton disabled={unavailable} />}
           {view?.canRemove && (
             <button
               type="button"
