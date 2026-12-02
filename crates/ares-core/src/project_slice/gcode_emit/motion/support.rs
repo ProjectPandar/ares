@@ -50,9 +50,17 @@ pub(in crate::project_slice::gcode_emit) fn emit(
             local_cursor(state, geometry),
             geometry.scale,
         );
-        for entity in &*group {
-            emit_entity(output, entity, selected_role, geometry, state)?;
-        }
+        // GCode::extrude_support (GCode.cpp:9036–9040) also scopes the
+        // precision of the XY travels and retractions between paths.
+        let previous = std::mem::replace(
+            &mut state.force_standard_precision,
+            selected_role != ExtrusionRole::Ironing,
+        );
+        let result = group
+            .iter()
+            .try_for_each(|entity| emit_entity(output, entity, selected_role, geometry, state));
+        state.force_standard_precision = previous;
+        result?;
     }
     ordinary.append(&mut ironing);
     ordinary.append(&mut remaining);

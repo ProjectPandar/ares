@@ -35,6 +35,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     );
     let use_mach_limits = use_mach_limits(full.printer.gcode.gcode_flavor);
     let mut options = MotionOptions {
+        high_precision_gcode: full.process.gcode.high_precision_gcode.0,
         adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, filament),
         nozzle_config_index: nozzle_index,
         // `filament_crossection` (Extruder.hpp:61): `diameter*diameter*0.25*PI`

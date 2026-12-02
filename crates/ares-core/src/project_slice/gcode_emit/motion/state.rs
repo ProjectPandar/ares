@@ -83,6 +83,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) extrusion_feedrate: f64,
     pub(in crate::project_slice::gcode_emit) current_feedrate: f64,
     pub(in crate::project_slice::gcode_emit) options: MotionOptions,
+    pub(in crate::project_slice::gcode_emit) force_standard_precision: bool,
     /// Current region field in GCode::m_config; object applies do not reset it.
     pub(in crate::project_slice::gcode_emit) current_seam_gap: crate::FloatOrPercent,
     /// Current object field in GCode::m_config, applied before each instance's body.

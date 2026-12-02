@@ -30,12 +30,10 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
     } = command;
     let original_feedrate = original_speed * 60.0;
     let mut last_feedrate = processed[0].speed * 60.0;
-    // `GCode.cpp:7149` `line_length = (p - prev).norm()` — `p`/`prev`
-    // are `point_to_gcode_quantized` (XYZF_EXPORT_DIGITS=3) coordinates,
-    // so per-segment length and the sloped `path_length` accumulate over
-    // the QUANTIZED emitted positions, not the raw source geometry.
-    let quantize = |v: f64| (v * 1000.0).round() / 1000.0;
-    let mut previous = (quantize(points[0].0), quantize(points[0].1));
+    // GCode.cpp:10198–10229 measures length on points already quantized
+    // by point_to_gcode_quantized.
+    let precision = state.precision();
+    let mut previous = points[0];
     // `GCode.cpp:7114-7121`: the sloped length denominator is the PROCESSED
     // point polyline (`Polyline3 l(new_points)`) built from the RAW
     // `ProcessedPoint.p`, before `point_to_gcode_quantized`; the
@@ -48,7 +46,7 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
             .sum::<f64>();
         (slope, total_length)
     });
-    let mut previous_z = quantize(processed[0].z);
+    let mut previous_z = precision.quantize_xyz(processed[0].z);
     let mut slope_path_length = 0.0;
     for index in 1..points.len() {
         let end = arc::Point {
@@ -67,10 +65,11 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
             (processed[index - 1], processed[index], index == 1),
             state,
         );
-        let end_q = (quantize(end.x), quantize(end.y));
+        let end_q = (end.x, end.y);
+        let z = precision.quantize_xyz(processed[index].z);
         let length = ((end_q.0 - previous.0) * (end_q.0 - previous.0)
             + (end_q.1 - previous.1) * (end_q.1 - previous.1)
-            + (quantize(processed[index].z) - previous_z).powi(2))
+            + (z - previous_z).powi(2))
         .sqrt();
         if length < SOURCE_EPSILON_MM {
             continue;
@@ -145,7 +144,7 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
             timelapse_context,
         )?;
         previous = end_q;
-        previous_z = quantize(processed[index].z);
+        previous_z = z;
     }
     state.extrusion_feedrate = last_feedrate;
     // The PATH points are local mm (raw scaled points, like upstream

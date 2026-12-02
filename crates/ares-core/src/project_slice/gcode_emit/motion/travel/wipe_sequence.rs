@@ -3,7 +3,7 @@
 //! itself, the post-wipe top-up and the trailing `reset_e`.
 
 use super::super::extrusion;
-use super::super::format::{axis as format_axis, extrusion as format_extrusion};
+use super::super::format::axis as format_axis;
 use super::super::state::EmitState;
 use super::effective_retraction_length;
 use super::retract_core::firmware_retract;
@@ -201,7 +201,7 @@ fn emit_retract_e(output: &mut Vec<u8>, state: &mut EmitState, d_e: f64, comment
     output.extend_from_slice(
         format!(
             "G1 E{} F{}{comment}\n",
-            format_extrusion(d_e),
+            extrusion::format_e(state, d_e),
             format_axis(state.options.retraction_feedrate)
         )
         .as_bytes(),

@@ -1,7 +1,6 @@
 //! The post-travel z re-statement (`GCode.cpp:6381-6386`) plus the
 //! retracted-path descent of an eager-lifted nozzle.
 
-use super::super::travel_emit;
 use crate::project_slice::gcode_emit::motion::{EmitState, format::axis as format_axis, travel};
 
 /// `GCodeWriter::_travel_to_z` emission for the re-state lines
@@ -45,6 +44,7 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     // forced `travel_to_z(m_nominal_z)` — which also clears the
     // outstanding lift (`m_lifted = 0`, `GCodeWriter.cpp:824`).
     let current_z = state.writer_z.unwrap_or(state.layer_z);
+    let precision = state.configured_precision();
     // The reset also clears `m_lifted`; when a retraction is still pending
     // the lifted descend below lands at the same Z with the upstream
     // marker — suppress the double reset only for that combined case. A
@@ -57,7 +57,7 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     if !is_sloped
         && contour_z.is_none()
         && !suppressed
-        && travel_emit::quantize_axis(current_z) != travel_emit::quantize_axis(state.layer_z)
+        && precision.quantize_xyz(current_z) != precision.quantize_xyz(state.layer_z)
     {
         let reset_comment = travel::gcode_comment(state, " ; reset Z after contouring");
         emit_z_restate(output, state, state.layer_z, reset_comment);
@@ -79,8 +79,8 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     }
     // GCode.cpp:6389-6394: synchronize the path's first contour Z before unretract.
     if let Some(z) = contour_z {
-        if travel_emit::quantize_axis(z)
-            != travel_emit::quantize_axis(state.writer_z.unwrap_or(state.layer_z))
+        if precision.quantize_xyz(z)
+            != precision.quantize_xyz(state.writer_z.unwrap_or(state.layer_z))
         {
             let comment = travel::gcode_comment(state, " ; set Z for contouring");
             emit_z_restate(output, state, z, comment);

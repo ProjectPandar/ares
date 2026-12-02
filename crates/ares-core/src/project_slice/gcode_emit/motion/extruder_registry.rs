@@ -9,6 +9,7 @@ pub(in crate::project_slice::gcode_emit) struct PrivateState {
     pub(in crate::project_slice::gcode_emit) retracted: f64,
     pub(in crate::project_slice::gcode_emit) restart_extra: f64,
     absolute_e: f64,
+    e_rounding_carry: f64,
     retracted_flag: bool,
 }
 
@@ -127,6 +128,7 @@ impl ExtruderRegistry {
                 },
                 restart_extra: active.restart_extra,
                 absolute_e: active.filament_used,
+                e_rounding_carry: active.e_rounding_carry,
                 retracted_flag: active.retracted,
             }
         } else {
@@ -215,6 +217,7 @@ impl ExtruderRegistry {
             private_retracted: next.retracted,
             restart_extra: next.restart_extra,
             filament_used: next.absolute_e,
+            e_rounding_carry: next.e_rounding_carry,
         };
         self.active_id = id;
     }

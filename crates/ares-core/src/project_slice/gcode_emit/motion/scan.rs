@@ -131,7 +131,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
             output.extend_from_slice(
                 format!(
                     "G1 E{} F{}{comment}\n",
-                    format::extrusion(unretract),
+                    extrusion::format_e(state, unretract),
                     format::axis(state.options.deretraction_feedrate)
                 )
                 .as_bytes(),

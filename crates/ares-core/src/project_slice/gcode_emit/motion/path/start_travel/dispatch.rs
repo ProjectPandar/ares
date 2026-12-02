@@ -3,9 +3,7 @@
 
 use super::super::travel_emit;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LiftMode,
-    format::{axis as format_axis, z as format_z},
-    travel,
+    EmitState, LiftMode, format::axis as format_axis, travel,
 };
 
 /// The lifted first-travel description shared by the dispatch branch
@@ -49,6 +47,7 @@ pub(super) fn emit_retracted_first_travel(
     } else {
         dest_z
     };
+    let precision = state.configured_precision();
     let mode = first_travel_lift.unwrap_or_else(|| travel::lift_mode_for(state, true));
     // GCodeWriter.cpp:1063–1092: a coupled writer lifts in place only
     // when the logical source is known, then approaches in all three axes.
@@ -93,7 +92,7 @@ pub(super) fn emit_retracted_first_travel(
         output.extend_from_slice(
             format!(
                 "G1 Z{} F{}{lift_comment}\n",
-                format_z(raised_z),
+                precision.axis(raised_z),
                 format_axis(feedrate)
             )
             .as_bytes(),
@@ -114,14 +113,14 @@ pub(super) fn emit_retracted_first_travel(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                first_travel_comment,
+                (first_travel_comment, precision),
             );
             // `_travel_to_z(.., comment)` repeats the travel comment on the
             // re-statement (`GCodeWriter.cpp:777`).
             output.extend_from_slice(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
-                    format_z(raised_z),
+                    precision.axis(raised_z),
                     format_axis(travel::lift_z_feedrate(state))
                 )
                 .as_bytes(),
@@ -151,12 +150,12 @@ pub(super) fn emit_retracted_first_travel(
             state,
             (travel_x, travel_y),
             state.travel_feedrate,
-            first_travel_comment,
+            (first_travel_comment, precision),
         );
         output.extend_from_slice(
             format!(
                 "G1 Z{} F{}{first_travel_comment}\n",
-                format_z(raised_z),
+                precision.axis(raised_z),
                 format_axis(travel::lift_z_feedrate(state))
             )
             .as_bytes(),

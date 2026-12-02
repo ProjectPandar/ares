@@ -3,30 +3,46 @@ pub(super) fn push_axis(output: &mut Vec<u8>, value: f64) {
     push_fixed(output, value, 3);
 }
 
-#[inline]
-pub(super) fn push_offset(output: &mut Vec<u8>, value: f64) {
-    push_fixed(output, value, 3);
-}
+/// GCodeFormatter precision for a single writer move. Feedrate always uses three digits.
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit) struct Precision(pub(super) bool);
 
-#[inline]
-pub(super) fn push_extrusion(output: &mut Vec<u8>, value: f64) {
-    push_fixed(output, value, 5);
+impl Precision {
+    fn axis_digits(self) -> usize {
+        if self.0 { 4 } else { 3 }
+    }
+
+    fn e_digits(self) -> usize {
+        if self.0 { 6 } else { 5 }
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn axis(self, value: f64) -> String {
+        fixed_string(value, self.axis_digits())
+    }
+
+    pub(super) fn push_axis(self, output: &mut Vec<u8>, value: f64) {
+        push_fixed(output, value, self.axis_digits());
+    }
+
+    pub(super) fn extrusion(self, value: f64) -> String {
+        fixed_string(value, self.e_digits())
+    }
+
+    pub(super) fn push_extrusion(self, output: &mut Vec<u8>, value: f64) {
+        push_fixed(output, value, self.e_digits());
+    }
+
+    pub(super) fn quantize_xyz(self, value: f64) -> f64 {
+        if self.0 {
+            (value * 10_000.0).round() * 0.0001
+        } else {
+            (value * 1_000.0).round() * 0.001
+        }
+    }
 }
 
 pub(super) fn axis(value: f64) -> String {
     fixed_string(value, 3)
-}
-
-pub(super) fn offset(value: f64) -> String {
-    axis(value)
-}
-
-pub(in crate::project_slice::gcode_emit) fn z(value: f64) -> String {
-    axis(value)
-}
-
-pub(super) fn extrusion(value: f64) -> String {
-    fixed_string(value, 5)
 }
 
 fn fixed_string(value: f64, precision: usize) -> String {
@@ -44,15 +60,17 @@ fn push_fixed(output: &mut Vec<u8>, value: f64, precision: usize) {
     output.extend_from_slice(&buf[..len]);
 }
 
-/// `GCodeFormatter::emit_axis` (GCodeWriter.cpp:1224-1265):
+/// `GCodeFormatter::emit_axis` (GCodeWriter.cpp:1683-1724):
 /// `v_int = int64_t(std::round(v * pow_10[digits]))` — round-half-away
 /// in the scaled integer domain, strip trailing zeros and leading zero
 /// before the decimal point (e.g. `0.5` → `.5`, `-0.5` → `-.5`).
 fn format_fixed_buf(value: f64, precision: usize, buf: &mut [u8; 32]) -> usize {
     let (scale, scale_u64) = match precision {
         3 => (1_000.0, 1_000_u64),
+        4 => (10_000.0, 10_000_u64),
         5 => (100_000.0, 100_000_u64),
-        _ => (10f64.powi(precision as i32), 10_u64.pow(precision as u32)),
+        6 => (1_000_000.0, 1_000_000_u64),
+        _ => unreachable!("unsupported G-code precision"),
     };
     let scaled = (value * scale).round();
     let abs_int = (scaled.abs() as i64) as u64;

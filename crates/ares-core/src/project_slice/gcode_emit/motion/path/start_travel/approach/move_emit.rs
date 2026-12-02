@@ -6,9 +6,7 @@ use super::super::super::{retraction, travel_emit};
 use super::dispatch;
 use super::travel_will_move_z;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LiftMode,
-    format::{axis as format_axis, z as format_z},
-    travel,
+    EmitState, LiftMode, format::axis as format_axis, travel,
 };
 
 pub(super) struct MoveContext<'a> {
@@ -54,6 +52,8 @@ pub(super) fn emit_approach_move(
         leg_z,
         type2_entry,
     } = ctx;
+    let z_travel_precision = state.configured_precision();
+    let xy_travel_precision = state.precision();
     let mut travel_set_layer_z = false;
     let mut eager_lifted_travel = false;
     let mut unclear_position_travel = false;
@@ -115,7 +115,7 @@ pub(super) fn emit_approach_move(
             state,
             (travel_x, travel_y),
             state.travel_feedrate,
-            "",
+            ("", xy_travel_precision),
         );
         state.template_lifted = false;
     } else if state.lifted_amount > 0.0 && (lifted_for_travel || !travel_will_move_z(state, leg_z))
@@ -127,7 +127,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                "",
+                ("", xy_travel_precision),
             );
         } else {
             // The lifted nozzle travels at the raised destination —
@@ -229,11 +229,16 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                first_travel_comment,
+                (first_travel_comment, z_travel_precision),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
-                format!("G1 Z{} F{}\n", format_z(leg_z), format_axis(z_feedrate)).as_bytes(),
+                format!(
+                    "G1 Z{} F{}\n",
+                    z_travel_precision.axis(leg_z),
+                    format_axis(z_feedrate)
+                )
+                .as_bytes(),
             );
             state.current_feedrate = z_feedrate;
             state.record_z(leg_z);
@@ -292,7 +297,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                "",
+                ("", xy_travel_precision),
             );
         } else if !state.positioned {
             // Unclear position: upstream's `travel_to_xyz` splits into
@@ -303,13 +308,13 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                first_travel_comment,
+                (first_travel_comment, z_travel_precision),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
-                    format_z(leg_z),
+                    z_travel_precision.axis(leg_z),
                     format_axis(z_feedrate)
                 )
                 .as_bytes(),
@@ -353,9 +358,9 @@ pub(super) fn emit_approach_move(
             (travel_x, travel_y),
             xy_feedrate,
             if split_position {
-                first_travel_comment
+                (first_travel_comment, z_travel_precision)
             } else {
-                ""
+                ("", xy_travel_precision)
             },
         );
         // The first extrusion still synchronizes Z in `restate` after XY-only travel.
@@ -365,7 +370,7 @@ pub(super) fn emit_approach_move(
             output.extend_from_slice(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
-                    format_z(leg_z),
+                    z_travel_precision.axis(leg_z),
                     format_axis(z_feedrate)
                 )
                 .as_bytes(),

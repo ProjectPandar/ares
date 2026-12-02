@@ -189,6 +189,7 @@ fn emit_piece(
     let processed = estimated
         .filter(|estimate| estimate.segmented)
         .map(|estimate| estimate.points);
+    let precision = state.precision();
     let points = processed.as_ref().map_or_else(
         || {
             local_points
@@ -206,12 +207,8 @@ fn emit_piece(
                 .iter()
                 .map(|point| {
                     (
-                        travel_emit::quantize_axis(
-                            point.x + state.origin.0 - state.extruder_offset.0,
-                        ),
-                        travel_emit::quantize_axis(
-                            point.y + state.origin.1 - state.extruder_offset.1,
-                        ),
+                        precision.quantize_xyz(point.x + state.origin.0 - state.extruder_offset.0),
+                        precision.quantize_xyz(point.y + state.origin.1 - state.extruder_offset.1),
                     )
                 })
                 .collect::<Vec<_>>()

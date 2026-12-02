@@ -27,6 +27,7 @@ pub(in crate::project_slice::gcode_emit) struct ScarfOptions {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::project_slice::gcode_emit) struct MotionOptions {
+    pub(super) high_precision_gcode: bool,
     pub(in crate::project_slice::gcode_emit) adaptive_pa: super::super::adaptive_pa::Options,
     pub(in crate::project_slice::gcode_emit) filament_area: f64,
     pub(in crate::project_slice::gcode_emit) nozzle_config_index: usize,

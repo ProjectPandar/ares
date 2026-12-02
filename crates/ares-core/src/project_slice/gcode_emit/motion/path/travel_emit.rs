@@ -1,8 +1,4 @@
-use super::push_axis;
-
-pub(super) fn quantize_axis(value: f64) -> f64 {
-    (value * 1_000.0).round() / 1_000.0
-}
+use super::{super::format::Precision, push_axis};
 
 /// `GCodeWriter::travel_to_xy` (`GCodeWriter.cpp:873-890`): the writer subtracts its XY offset.
 pub(super) fn xy_with_comment(
@@ -10,10 +6,10 @@ pub(super) fn xy_with_comment(
     state: &super::super::EmitState,
     (x, y): (f64, f64),
     feedrate: f64,
-    comment: &str,
+    (comment, precision): (&str, Precision),
 ) {
     output.extend_from_slice(b"G1 ");
-    state.push_xy_words(output, (x, y), None);
+    state.push_xy_words(output, (x, y), None, precision);
     output.extend_from_slice(b" F");
     push_axis(output, feedrate);
     output.extend_from_slice(comment.as_bytes());
@@ -37,7 +33,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn xyz_with_comment(
                 .as_bytes(),
         );
     } else {
-        state.push_xy_words(output, (x, y), Some(z));
+        state.push_xy_words(output, (x, y), Some(z), state.configured_precision());
     }
     output.extend_from_slice(b" F");
     push_axis(output, feedrate);
