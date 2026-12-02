@@ -2,6 +2,7 @@ use std::{fs, path::Path, process::Command};
 
 use serde_json::{Value, json};
 
+use super::super::super::native_api_cli::NativeCase;
 use crate::OrcaRunner;
 
 // Saved stock H2C 0.4 settings with one synthetic 10 mm cube and one PLA slot.
@@ -36,6 +37,22 @@ fn h2c_auto_flush_uses_the_same_physical_nozzle_as_native() {
         assert_eq!(maps(&native), expected, "{name}: Native assignment");
         assert_eq!(maps(&actual), maps(&native), "{name}: Ares assignment");
     }
+}
+
+#[test]
+fn h2c_auto_flush_two_pla_cubes_match_native_without_prime_tower() {
+    let project = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_two_filaments_no_tower.3mf"
+    ));
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let native = NativeCase::slice(&runner, project, "h2c-auto-flush-two-filaments-");
+    assert_eq!(maps(&native.native), ["2,1", "0,0", "1,0"]);
+    native.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 11, 10, 2, 0, 0,
+    ));
 }
 
 #[test]
