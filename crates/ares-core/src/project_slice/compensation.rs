@@ -149,7 +149,7 @@ pub(super) fn prepare_post_compensation<'a>(
     cancel.check()?;
     if context.has_plugin_session() {
         context.select_plugins(
-            &resolved.views.full.process.print.slicing_pipeline_plugin.0,
+            &resolved.views.full,
             project.documents().project_settings_raw.get("plugins"),
         )?;
     }

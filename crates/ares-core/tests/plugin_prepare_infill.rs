@@ -4,7 +4,7 @@ use ares_core::{
     ConfigOverrides, ExtrusionRole, GenerationMetadata, ProcessedGCode, SlicerContext,
     gcode_processor::EMoveType,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError,
+        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
         PluginSliceSession, PreparedFillEdit, SlicingPipelineHook, SlicingPipelineStep,
     },
     slice_project_plate_processed,
@@ -15,7 +15,7 @@ const TARGET_Z: f32 = 1.0;
 struct RemoveFill;
 
 impl SlicingPipelineHook for RemoveFill {
-    fn run(&mut self, input: HookInput<'_>) -> Result<HookEdit, PluginError> {
+    fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
         let HookInput::PrepareInfill(input) = input else {
             panic!("only the declared hook may run");
         };
@@ -78,6 +78,8 @@ async fn rust_plugin_edits_prepared_fill_before_toolpath_generation() {
             uuid: plugin_project::UUID.to_owned(),
             capability: plugin_project::CAPABILITY.to_owned(),
         },
+        version: String::new(),
+        options: vec![],
         steps: vec![SlicingPipelineStep::PrepareInfill],
         hook: Box::new(RemoveFill),
     }]);

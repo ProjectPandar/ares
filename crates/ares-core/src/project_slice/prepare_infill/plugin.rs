@@ -42,13 +42,16 @@ pub(in crate::project_slice) fn run(
             .predecessor
             .object;
         let (plan, _, _) = prelude.object.as_parts().0.as_parts();
-        session.run_step(STEP, cancel, |hook| {
+        session.run_step(STEP, cancel, |hook, options| {
             let regions = project_regions(object, prelude, &plan.layers);
-            match hook.run(HookInput::PrepareInfill(PreparedInfill {
-                object: object_index,
-                coordinate_scale: traversal.scale.factor(),
-                regions: &regions,
-            }))? {
+            match hook.run(
+                HookInput::PrepareInfill(PreparedInfill {
+                    object: object_index,
+                    coordinate_scale: traversal.scale.factor(),
+                    regions: &regions,
+                }),
+                options,
+            )? {
                 HookEdit::Unchanged => Ok(()),
                 HookEdit::ReplaceSlices(_) | HookEdit::ReplaceGCode(_) => Err(
                     PluginError::InvalidEdit("slice edit is invalid at the prepare-infill step"),

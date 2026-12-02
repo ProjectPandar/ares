@@ -11,11 +11,14 @@ pub(super) fn object_step(
     if !context.uses_plugin_step(step) {
         return Ok(());
     }
-    context.run_plugin_step(step, |hook| {
-        match hook.run(HookInput::Step(PipelineStepEvent {
-            step,
-            object: Some(object),
-        }))? {
+    context.run_plugin_step(step, |hook, options| {
+        match hook.run(
+            HookInput::Step(PipelineStepEvent {
+                step,
+                object: Some(object),
+            }),
+            options,
+        )? {
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(_)
             | HookEdit::ReplacePreparedFill(_)
@@ -66,8 +69,11 @@ pub(super) fn plate_step(
     if !context.uses_plugin_step(step) {
         return Ok(());
     }
-    context.run_plugin_step(step, |hook| {
-        match hook.run(HookInput::Step(PipelineStepEvent { step, object: None }))? {
+    context.run_plugin_step(step, |hook, options| {
+        match hook.run(
+            HookInput::Step(PipelineStepEvent { step, object: None }),
+            options,
+        )? {
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(_)
             | HookEdit::ReplacePreparedFill(_)

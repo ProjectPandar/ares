@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use ares_core::{
     GenerationMetadata, SlicerContext,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError,
+        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
         PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
     slice_project_plate,
@@ -20,7 +20,7 @@ struct Observe {
 struct RemoveSlice;
 
 impl SlicingPipelineHook for RemoveSlice {
-    fn run(&mut self, input: HookInput<'_>) -> Result<HookEdit, PluginError> {
+    fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
         let HookInput::Slice(input) = input else {
             return Ok(HookEdit::Unchanged);
         };
@@ -40,7 +40,7 @@ impl SlicingPipelineHook for RemoveSlice {
 }
 
 impl SlicingPipelineHook for Observe {
-    fn run(&mut self, input: HookInput<'_>) -> Result<HookEdit, PluginError> {
+    fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
         let event = match input {
             HookInput::Step(event) => (event.step, event.object),
             HookInput::PrepareInfill(input) => {
@@ -72,6 +72,8 @@ async fn plugin_replaces_a_slice_before_wall_generation() {
             uuid: plugin_project::UUID.to_owned(),
             capability: plugin_project::CAPABILITY.to_owned(),
         },
+        version: String::new(),
+        options: vec![],
         steps: vec![SlicingPipelineStep::Slice],
         hook: Box::new(RemoveSlice),
     }]);
@@ -97,6 +99,8 @@ async fn plugin_observes_declared_steps_in_producer_order() {
             uuid: plugin_project::UUID.to_owned(),
             capability: plugin_project::CAPABILITY.to_owned(),
         },
+        version: String::new(),
+        options: vec![],
         steps: vec![
             SlicingPipelineStep::Slice,
             SlicingPipelineStep::Perimeters,

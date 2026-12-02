@@ -2,8 +2,10 @@ mod rng;
 pub(crate) use rng::Mt19937;
 
 use crate::{
-    SliceError, ThumbnailData,
-    plugin::{PluginError, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep},
+    ProjectSettings, SliceError, ThumbnailData,
+    plugin::{
+        PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+    },
     project::raw_settings::RawConfigValue,
 };
 use std::{
@@ -124,19 +126,19 @@ impl<'a> SlicerContext<'a> {
 
     pub(crate) fn select_plugins(
         &mut self,
-        names: &[String],
+        settings: &ProjectSettings,
         manifest: Option<&RawConfigValue>,
     ) -> Result<(), SliceError> {
         let Some(session) = self.plugin_session.as_deref_mut() else {
             return Ok(());
         };
-        session.select(names, manifest)
+        session.select(settings, manifest)
     }
 
     pub(crate) fn run_plugin_step(
         &mut self,
         step: SlicingPipelineStep,
-        run: impl FnMut(&mut dyn SlicingPipelineHook) -> Result<(), PluginError>,
+        run: impl FnMut(&mut dyn SlicingPipelineHook, &PluginOptions) -> Result<(), PluginError>,
     ) -> Result<(), SliceError> {
         let Some(session) = self.plugin_session.as_deref_mut() else {
             return Ok(());
