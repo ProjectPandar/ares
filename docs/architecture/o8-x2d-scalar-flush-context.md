@@ -325,6 +325,26 @@ For multi-head Native parity fixtures, explicitly provide one valid
 dataset lookup inputs if reconstruction is exercised. A fixture derived in
 this way is a distinct input, not evidence of parity on the original archive.
 
+### IMEX CLI parity fixtures
+
+Xplorer IDEX, Dual Gantry and IQEX archives can store one `Standard` type
+for two or four nozzles. With no CLI override, `OrcaSlicer.cpp:3866` compares
+that vector with one `Standard` entry per nozzle. The unequal vectors trigger
+reconstruction even with a supplied matrix and unchanged nozzle count.
+`OrcaSlicer.cpp:3968–3977` uses the archived vector for dataset selection.
+With printer variant lookup enabled, `volume_types[eidx]` at `:3976` reads past
+the end of the singleton vector for the second and later nozzles. Ares retains
+the supplied matrix under the rule above.
+
+Whole-file CLI parity covers IDEX Copy, firmware-frame IDEX Mirror, Dual
+Gantry Mirror and two-colour IQEX MC Copy. Each case supplies two distinct
+inputs with full per-nozzle type vectors and the same authored matrix. Full
+`Standard` makes the type vectors equal and preserves the matrix. Full
+`High Flow` triggers reconstruction and matches the configured printer
+variants for dataset selection. Compare both inputs against OrcaSlicer using
+only generator-line normalization. Original singleton archives remain
+outside the defined Native whole-file oracle.
+
 ## Included, deferred and exit
 
 Included: original-input fresh-main E2E RED, precise current/new context and
