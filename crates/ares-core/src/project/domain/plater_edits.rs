@@ -47,6 +47,11 @@ impl Project {
         if let Some(order) = &edits.object_order {
             self.order_objects(order);
         }
+        for object in &mut self.objects {
+            if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
+                object.set_layer_height_profile(profile.clone());
+            }
+        }
         for &change in &edits.slot_changes {
             self.remap_slot_references(change);
         }

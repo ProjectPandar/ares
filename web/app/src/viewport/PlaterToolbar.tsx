@@ -7,6 +7,7 @@ import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
+import { LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 
 /** `GLGizmosManager::init` (GLGizmosManager.cpp:243-260): the selectable gizmos' names, keys and icons. */
@@ -87,9 +88,11 @@ export function PlaterToolbar({
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const [arranging, setArranging] = useState(false);
+  const layerHeightBlocked = useApp(({ plater, loadingFile, arranging }) => !plater || loadingFile || arranging);
+  const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
+  const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
   const edits = instanceEdits(scene?.objects[index]);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -132,7 +135,7 @@ export function PlaterToolbar({
             enabled={false}
             title={"Auto orient all/selected objects [Q]\nAuto orient all objects on current plate [Shift+Q]"}
           />
-          <ArrangeButton open={arranging} onToggle={setArranging} />
+          <ArrangeButton open={popup === "arrange"} onToggle={(open) => setPopup(open ? "arrange" : null)} />
           <span className="toolbar-separator" />
           <Item
             name="Add instance"
@@ -157,7 +160,9 @@ export function PlaterToolbar({
             title="Variable layer height"
             icon="toolbar_variable_layer_height"
             themePair
-            enabled={false}
+            enabled={canEditLayerHeight}
+            pressed={canEditLayerHeight && popup === "layerHeight"}
+            onClick={() => setPopup(popup === "layerHeight" ? null : "layerHeight")}
           />
         </Bar>
         <span className="toolbar-separator" />
@@ -188,7 +193,8 @@ export function PlaterToolbar({
           <Item name="Assembly View" title="Assembly View" icon="toolbar_assemble" themePair enabled={false} />
         </Bar>
       </div>
-      {arranging && <ArrangePopup onClose={() => setArranging(false)} />}
+      {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
+      {popup === "layerHeight" && canEditLayerHeight && <LayerHeightPopup onClose={() => setPopup(null)} />}
     </>
   );
 }

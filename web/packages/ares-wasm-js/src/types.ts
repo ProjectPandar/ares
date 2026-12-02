@@ -92,6 +92,9 @@ export interface PlaterLayout {
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
  * millimetres) and the panel's uniform toggle, which applies the edited axis's factor to all three.
  */
+export type LayerHeightProfileEdit =
+  { op: "adaptive"; quality: number } | { op: "smooth"; radius: number; keepMin: boolean } | { op: "reset" };
+
 export interface ScaleEdit {
   axis: 0 | 1 | 2;
   value: number;

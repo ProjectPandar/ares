@@ -20,6 +20,7 @@ struct ScenePlate<'a> {
 
 pub(super) struct SceneLayout<'a> {
     plates: Vec<ScenePlate<'a>>,
+    objects: &'a [crate::ProjectObject],
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -43,9 +44,8 @@ pub(crate) fn write(
             if object.name().contains(['/', '\\', '\0']) {
                 return Err(invalid("object name cannot be used as a 3MF member name"));
             }
-            if !object.layer_height_profile().is_empty() || !object.layer_config_ranges().is_empty()
-            {
-                return Err(unsupported("layer height profiles or layer ranges"));
+            if !object.layer_config_ranges().is_empty() {
+                return Err(unsupported("layer ranges"));
             }
             if !object.brim_points.is_empty() {
                 return Err(unsupported("brim ear points"));
@@ -256,7 +256,14 @@ impl<'a> SceneLayout<'a> {
                 })
                 .collect()
         };
-        Self { plates }
+        Self {
+            plates,
+            objects: project.objects(),
+        }
+    }
+
+    pub(super) fn layer_height_profiles(&self) -> Option<(String, Vec<u8>)> {
+        crate::project::layer_height_profiles::write(self.objects)
     }
 
     pub(super) fn filament_sequence(&self) -> Vec<u8> {

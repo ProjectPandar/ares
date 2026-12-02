@@ -15,6 +15,7 @@ use crate::{SceneData, SliceOutput};
 
 mod filament;
 mod import;
+mod layer_height;
 mod layout;
 mod save;
 mod snapshot;

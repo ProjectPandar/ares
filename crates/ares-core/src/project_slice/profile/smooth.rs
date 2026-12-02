@@ -2,7 +2,9 @@ use std::f64::consts::PI;
 
 use crate::{Project, SliceError};
 
-use super::{profile_object, profile_slicing_parameters};
+use super::{
+    SlicingParameters, profile_object, profile_slicing_parameters, update_layer_height_profile,
+};
 
 /// Options from `Slicing.hpp:169–176`, used by the Smooth button in `GLCanvas3D.cpp:421–458`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +37,31 @@ pub fn smooth_layer_height_profile(
     params: HeightProfileSmoothingParams,
 ) -> Result<Vec<f64>, SliceError> {
     let source = profile_object(project, object_index)?;
+    let slicing = profile_slicing_parameters(project, object_index, source)?;
+    smooth_profile(&slicing, profile, params)
+}
+
+/// Smooth using the profile initialized by the editor (`GLCanvas3D.cpp:805–822`).
+pub(crate) fn smooth_current_layer_height_profile(
+    project: &Project,
+    object_index: usize,
+    params: HeightProfileSmoothingParams,
+) -> Result<Vec<f64>, SliceError> {
+    let source = profile_object(project, object_index)?;
+    let slicing = profile_slicing_parameters(project, object_index, source)?;
+    let profile = update_layer_height_profile(
+        &slicing,
+        source.layer_height_profile(),
+        source.layer_config_ranges(),
+    )?;
+    smooth_profile(&slicing, &profile, params)
+}
+
+fn smooth_profile(
+    slicing: &SlicingParameters,
+    profile: &[f64],
+    params: HeightProfileSmoothingParams,
+) -> Result<Vec<f64>, SliceError> {
     let (knots, remainder) = profile.as_chunks::<2>();
     if !remainder.is_empty()
         || knots
@@ -47,7 +74,7 @@ pub fn smooth_layer_height_profile(
                 .to_owned(),
         ));
     }
-    let slicing = profile_slicing_parameters(project, object_index, source)?;
+
     let skip = if slicing.first_object_layer_height_fixed() {
         4
     } else {
