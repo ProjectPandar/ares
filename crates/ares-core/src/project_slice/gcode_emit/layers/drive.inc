@@ -361,7 +361,7 @@
                         raft: &raft,
                         labels: &labels,
                         emit_labels,
-                        traditional_interlude,
+                        traditional_interlude: traditional_interlude && !has_tower,
                         traditional_timelapse: timelapse_gate.traditional_timelapse,
                         timelapse_context,
                         is_group_end: pass == tool_buckets::Pass::Normal
