@@ -1,9 +1,9 @@
-import { type RefObject, useId, useState } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useId, useState } from "react";
 import { type LayerHeightReset, editLayerHeightProfile } from "../state/layerHeight";
 import { LayerHeightBrush } from "./LayerHeightBrush";
 
-type SmoothingSettings = { radius: number; keepMin: boolean };
-export type SmoothingControls = [SmoothingSettings, (settings: SmoothingSettings) => void];
+type LayerHeightSettings = { quality: number; radius: number; keepMin: boolean };
+export type LayerHeightControls = [LayerHeightSettings, Dispatch<SetStateAction<LayerHeightSettings>>];
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 10;
 
@@ -15,20 +15,26 @@ function focusSliderInput(input: HTMLInputElement | null) {
 export function LayerHeightPopup({
   onClose,
   brushWidth,
-  smoothing,
+  controls,
 }: {
   onClose: () => void;
   brushWidth: RefObject<number>;
-  smoothing: SmoothingControls;
+  controls: LayerHeightControls;
 }) {
-  const [quality, setQuality] = useState(0.5);
-  const [{ radius, keepMin }, setSmoothing] = smoothing;
+  const [{ quality, radius, keepMin }, setControls] = controls;
+  const qualitySliderId = useId();
+  const [qualityText, setQualityText] = useState<string>();
+  const commitQuality = (value: number) => {
+    if (Number.isFinite(value)) {
+      setControls((current) => ({ ...current, quality: Math.min(1, Math.max(0, value)) }));
+    }
+  };
   const sliderId = useId();
   const [radiusText, setRadiusText] = useState<string>();
   const [editingSlider, setEditingSlider] = useState(false);
   const commitRadius = (value: number) => {
     if (Number.isFinite(value)) {
-      setSmoothing({ radius: Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.trunc(value))), keepMin });
+      setControls((current) => ({ ...current, radius: Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.trunc(value))) }));
     }
   };
   const [busy, setBusy] = useState(false);
@@ -61,18 +67,36 @@ export function LayerHeightPopup({
       </header>
       <div className="dialog-body">
         <div className="stack">
-          <label className="field">
-            <span>Quality / Speed</span>
+          <div className="field layer-height-value">
+            <label htmlFor={qualitySliderId}>Quality / Speed</label>
             <input
+              id={qualitySliderId}
               type="range"
               min={0}
               max={1}
               step={0.01}
               value={quality}
               disabled={busy}
-              onChange={(event) => setQuality(event.target.valueAsNumber)}
+              onChange={(event) => commitQuality(event.currentTarget.valueAsNumber)}
             />
-          </label>
+            <input
+              type="number"
+              aria-label="Quality / Speed value"
+              min={0}
+              max={1}
+              step={0.01}
+              value={qualityText ?? quality.toFixed(2)}
+              disabled={busy}
+              onChange={(event) => setQualityText(event.currentTarget.value)}
+              onBlur={(event) => {
+                commitQuality(event.currentTarget.valueAsNumber);
+                setQualityText(undefined);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </div>
           <button
             className="button"
             type="button"
@@ -81,7 +105,7 @@ export function LayerHeightPopup({
           >
             Adaptive
           </button>
-          <div className="field layer-height-radius">
+          <div className="field layer-height-value">
             <label htmlFor={sliderId}>Radius</label>
             {editingSlider ? (
               <input
@@ -138,7 +162,10 @@ export function LayerHeightPopup({
               type="checkbox"
               checked={keepMin}
               disabled={busy}
-              onChange={(event) => setSmoothing({ radius, keepMin: event.currentTarget.checked })}
+              onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                setControls((current) => ({ ...current, keepMin: checked }));
+              }}
             />
             <span>Keep min</span>
           </label>

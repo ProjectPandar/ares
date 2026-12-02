@@ -1,9 +1,9 @@
-.layer-height-radius {
+.layer-height-value {
   grid-template-columns: minmax(0, 1fr) 3.5rem;
   align-items: center;
 }
 
-.layer-height-radius > label {
+.layer-height-value > label {
   grid-column: 1 / -1;
   font-weight: 550;
 }
