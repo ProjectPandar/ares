@@ -5,6 +5,9 @@ use super::{
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
 
+#[path = "separated_infills/tpms_gyroid.rs"]
+mod tpms_gyroid;
+
 const CUBE: &[u8] = include_bytes!(
     "../../../../../tests/parity/plane-path-object-bounds/hilbert-compensation0.3mf"
 );
