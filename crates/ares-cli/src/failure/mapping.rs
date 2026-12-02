@@ -1,4 +1,6 @@
-use super::{CliFailure, FamilyFailure};
+mod family;
+
+use super::CliFailure;
 use ares_core::{PrintValidationKind, SliceError};
 use std::{fs, path::Path};
 
@@ -11,38 +13,7 @@ pub(crate) fn slice_error_to_failure(
     output: &Path,
     #[cfg(target_os = "linux")] selected_plate_index: u32,
 ) -> CliFailure {
-    let family = |return_code,
-                  #[cfg(target_os = "linux")] plate_index,
-                  #[cfg(target_os = "linux")] layer_height,
-                  #[cfg(target_os = "linux")] wall_loops,
-                  #[cfg(target_os = "linux")] sparse,
-                  #[cfg(target_os = "linux")] error_string: &'static str,
-                  stderr| {
-        CliFailure::Family(Box::new(FamilyFailure {
-            return_code,
-            #[cfg(target_os = "linux")]
-            plate_index,
-            #[cfg(target_os = "linux")]
-            layer_height,
-            #[cfg(target_os = "linux")]
-            wall_loops,
-            #[cfg(target_os = "linux")]
-            sparse_infill_density: sparse,
-            #[cfg(target_os = "linux")]
-            error_string: error_string.to_owned(),
-            upward_machines: Vec::new(),
-            downward_machines: Vec::new(),
-            #[cfg(target_os = "linux")]
-            warnings: Vec::new(),
-            #[cfg(target_os = "linux")]
-            plate_warning: None,
-            #[cfg(target_os = "linux")]
-            completed: Vec::new(),
-            stderr,
-            #[cfg(target_os = "linux")]
-            output: output.to_owned(),
-        }))
-    };
+    let family = family::for_output(output);
     match error {
         SliceError::FileVersionNotSupported => family(
             -24,
@@ -306,6 +277,24 @@ pub(crate) fn slice_error_to_failure(
             } else {
                 format!("{message}\n")
             },
+        ),
+        SliceError::FilamentNotSupportedByMappedExtruder {
+            #[cfg(target_os = "linux")]
+            plate_index,
+            ..
+        } => family(
+            -68,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "Some filaments cannot be printed on the extruder mapped to.",
+            String::new(),
         ),
         // OrcaSlicer.cpp:6286-6291: generic slicing/export exceptions share -100.
         SliceError::Slicing {

@@ -1,0 +1,66 @@
+use super::super::{CliFailure, FamilyFailure};
+use std::path::Path;
+
+#[cfg(target_os = "linux")]
+pub(super) fn for_output(
+    output: &Path,
+) -> impl Fn(i32, u32, f64, i32, f64, &'static str, String) -> CliFailure + '_ {
+    move |return_code, plate_index, layer_height, wall_loops, sparse, error_string, stderr| {
+        make(
+            return_code,
+            (
+                output,
+                plate_index,
+                layer_height,
+                wall_loops,
+                sparse,
+                error_string,
+            ),
+            stderr,
+        )
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn for_output(_: &Path) -> impl Fn(i32, String) -> CliFailure {
+    make
+}
+
+fn make(
+    return_code: i32,
+    #[cfg(target_os = "linux")]
+    (output, plate_index, layer_height, wall_loops, sparse, error_string): (
+        &Path,
+        u32,
+        f64,
+        i32,
+        f64,
+        &str,
+    ),
+    stderr: String,
+) -> CliFailure {
+    CliFailure::Family(Box::new(FamilyFailure {
+        return_code,
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density: sparse,
+        #[cfg(target_os = "linux")]
+        error_string: error_string.to_owned(),
+        upward_machines: Vec::new(),
+        downward_machines: Vec::new(),
+        #[cfg(target_os = "linux")]
+        warnings: Vec::new(),
+        #[cfg(target_os = "linux")]
+        plate_warning: None,
+        #[cfg(target_os = "linux")]
+        completed: Vec::new(),
+        stderr,
+        #[cfg(target_os = "linux")]
+        output: output.to_owned(),
+    }))
+}

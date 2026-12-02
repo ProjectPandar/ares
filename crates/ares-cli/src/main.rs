@@ -163,6 +163,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         .map(split_native_list)
         .unwrap_or_default();
     if extension.as_deref() == Some("3mf") {
+        let context = context.with_cli_manual_filament_check();
         let map_err = |error| {
             slice_error_to_failure(
                 error,

@@ -37,6 +37,10 @@ pub fn export_imported_stl_3mf(
         |source| {
             let project =
                 load_and_place(&source, source.profile.expect("loaded settings profile"))?;
+            // OrcaSlicer.cpp:4277–4283 validates composed settings before exporting.
+            project
+                .settings()
+                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             let model = placed_stl_model(&project)?;
             let settings = write_project_settings_raw(&direct_stl_settings(&project), false)?;
             let identify_id = (placement != Placement::None)

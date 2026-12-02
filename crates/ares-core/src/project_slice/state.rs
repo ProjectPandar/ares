@@ -7,6 +7,7 @@ use crate::{
     },
 };
 
+mod manual_filament;
 mod painted_fuzzy;
 mod print_volume;
 pub(crate) use print_volume::{
@@ -30,15 +31,17 @@ pub(super) struct ProjectSliceState {
 
 pub(super) fn prepare_project_source(
     source: super::ProjectSource<'_>,
+    cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let plate = source.plate;
-    let validation = (
-        source.validate_print,
-        source.max_triangle_count,
-        source.allow_mix_temp,
-    );
+    let validation = PlateValidation {
+        print: source.validate_print,
+        max_triangle_count: source.max_triangle_count,
+        allow_mix_temp: source.allow_mix_temp,
+        cli_manual_filament_check,
+    };
     let overrides = source.overrides;
     let (project, preparation) = load_project_source(source)?;
     cancel.check()?;
@@ -127,10 +130,18 @@ pub(super) fn load_project_source(
     Ok((project, preparation))
 }
 
+#[derive(Default)]
+pub(super) struct PlateValidation {
+    pub(super) print: bool,
+    pub(super) max_triangle_count: i32,
+    pub(super) allow_mix_temp: bool,
+    pub(super) cli_manual_filament_check: bool,
+}
+
 pub(super) fn prepare_loaded_project_slice_with_validation(
     project: Project,
     (plate, selected_printer): (Option<u32>, Option<&str>),
-    validation: (bool, i32, bool),
+    validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
@@ -155,7 +166,7 @@ pub(super) struct AppliedPlate {
 pub(super) fn apply_plate(
     mut project: Project,
     selected_printer: Option<&str>,
-    (validate_print, max_triangle_count, allow_mix_temp): (bool, i32, bool),
+    validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
     after_volume_checks: impl FnOnce(&Project),
 ) -> Result<AppliedPlate, SliceError> {
@@ -166,8 +177,11 @@ pub(super) fn apply_plate(
     if print_volume::update_print_volume_state(&mut project)? == 0 {
         return Err(no_printable_objects());
     }
-    if max_triangle_count != 0 {
-        inside_triangle_count(&project, max_triangle_count)?;
+    if validation.max_triangle_count != 0 {
+        inside_triangle_count(&project, validation.max_triangle_count)?;
+    }
+    if validation.cli_manual_filament_check {
+        manual_filament::check(&project)?;
     }
     after_volume_checks(&project);
     if let Some((_, overrides)) = preparation {
@@ -179,13 +193,13 @@ pub(super) fn apply_plate(
     };
     super::belt::admit(&project, &resolved)?;
     painted_fuzzy::validate(&project, &resolved)?;
-    if validate_print {
+    if validation.print {
         crate::print::validate::validate_applied_project(
             &project,
             &resolved,
             plate_id,
             selected_printer,
-            allow_mix_temp,
+            validation.allow_mix_temp,
         )?;
     }
     // OrcaSlicer.cpp:7047–7055 checks `Print::empty()` after apply and
