@@ -108,6 +108,7 @@ name = "ares-cli"
 version = "0.1.75"
 dependencies = [
  "ares-core",
+ "ares-plugin-host",
  "ares-vgcode",
  "ares-wasm",
  "assert_cmd",
@@ -123,6 +124,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "tokio",
+ "wat",
  "windows-sys",
  "zip 8.6.0",
 ]
