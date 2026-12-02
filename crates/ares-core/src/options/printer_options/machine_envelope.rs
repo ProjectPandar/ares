@@ -83,6 +83,8 @@ declare_option_group! {
         machine_max_junction_deviation => "machine_max_junction_deviation": OrcaFloats = floats(&[0.01]),
         machine_min_travel_rate => "machine_min_travel_rate": OrcaFloats = floats(&[0.0, 0.0]),
         machine_min_extruding_rate => "machine_min_extruding_rate": OrcaFloats = floats(&[0.0, 0.0]),
+        machine_max_force_y => "machine_max_force_Y": OrcaFloat = OrcaFloat(0.0),
+        machine_bed_mass_y => "machine_bed_mass_Y": OrcaFloat = OrcaFloat(0.0),
         resonance_avoidance => "resonance_avoidance": OrcaBool = OrcaBool(false),
         min_resonance_avoidance_speed => "min_resonance_avoidance_speed": OrcaFloat = OrcaFloat(70.0),
         max_resonance_avoidance_speed => "max_resonance_avoidance_speed": OrcaFloat = OrcaFloat(120.0),
@@ -96,7 +98,7 @@ declare_option_group! {
 }
 
 impl MachineEnvelopeOptions {
-    pub const DECLARATION_ORDER: [&'static str; 28] = [
+    pub const DECLARATION_ORDER: [&'static str; 30] = [
         "emit_machine_limits_to_gcode",
         "machine_max_acceleration_x",
         "machine_max_acceleration_y",
@@ -116,6 +118,8 @@ impl MachineEnvelopeOptions {
         "machine_max_junction_deviation",
         "machine_min_travel_rate",
         "machine_min_extruding_rate",
+        "machine_max_force_Y",
+        "machine_bed_mass_Y",
         "resonance_avoidance",
         "min_resonance_avoidance_speed",
         "max_resonance_avoidance_speed",
@@ -139,7 +143,7 @@ impl Serialize for MachineEnvelopeOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(28))?;
+        let mut map = serializer.serialize_map(Some(30))?;
         map.serialize_entry(
             "emit_machine_limits_to_gcode",
             &self.emit_machine_limits_to_gcode,
@@ -150,6 +154,7 @@ impl Serialize for MachineEnvelopeOptions {
         map.serialize_entry("input_shaping_freq_x", &self.input_shaping_freq_x)?;
         map.serialize_entry("input_shaping_freq_y", &self.input_shaping_freq_y)?;
         map.serialize_entry("input_shaping_type", &self.input_shaping_type)?;
+        map.serialize_entry("machine_bed_mass_Y", &self.machine_bed_mass_y)?;
         map.serialize_entry(
             "machine_max_acceleration_e",
             &self.machine_max_acceleration_e,
@@ -178,6 +183,7 @@ impl Serialize for MachineEnvelopeOptions {
             "machine_max_acceleration_z",
             &self.machine_max_acceleration_z,
         )?;
+        map.serialize_entry("machine_max_force_Y", &self.machine_max_force_y)?;
         map.serialize_entry("machine_max_jerk_e", &self.machine_max_jerk_e)?;
         map.serialize_entry("machine_max_jerk_x", &self.machine_max_jerk_x)?;
         map.serialize_entry("machine_max_jerk_y", &self.machine_max_jerk_y)?;

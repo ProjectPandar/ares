@@ -250,6 +250,17 @@ impl ExtruderRegistry {
         &self,
         id: usize,
         active: &ExtruderState,
+        active_properties: (f64, f64),
+        sharing: bool,
+    ) -> (f64, f64) {
+        let (volume, density) = self.volume_and_density(id, active, active_properties, sharing);
+        (volume, volume * density * 0.001)
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn volume_and_density(
+        &self,
+        id: usize,
+        active: &ExtruderState,
         (active_area, active_density): (f64, f64),
         sharing: bool,
     ) -> (f64, f64) {
@@ -259,8 +270,7 @@ impl ExtruderRegistry {
         } else {
             self.properties[id]
         };
-        let volume = used * area;
-        (volume, volume * density * 0.001)
+        (used * area, density)
     }
 }
 

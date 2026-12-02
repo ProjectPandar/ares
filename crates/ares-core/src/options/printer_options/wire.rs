@@ -9,7 +9,7 @@ impl Serialize for PrinterOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(169))?;
+        let mut map = serializer.serialize_map(Some(171))?;
         map.serialize_entry(
             "adaptive_bed_mesh_margin",
             &self.remaining.adaptive_bed_mesh_margin,
@@ -155,6 +155,7 @@ impl Serialize for PrinterOptions {
             "long_retractions_when_cut",
             &self.gcode.long_retractions_when_cut,
         )?;
+        map.serialize_entry("machine_bed_mass_Y", &self.machine.machine_bed_mass_y)?;
         map.serialize_entry("machine_end_gcode", &self.gcode.machine_end_gcode)?;
         map.serialize_entry(
             "machine_load_filament_time",
@@ -188,6 +189,7 @@ impl Serialize for PrinterOptions {
             "machine_max_acceleration_z",
             &self.machine.machine_max_acceleration_z,
         )?;
+        map.serialize_entry("machine_max_force_Y", &self.machine.machine_max_force_y)?;
         map.serialize_entry("machine_max_jerk_e", &self.machine.machine_max_jerk_e)?;
         map.serialize_entry("machine_max_jerk_x", &self.machine.machine_max_jerk_x)?;
         map.serialize_entry("machine_max_jerk_y", &self.machine.machine_max_jerk_y)?;

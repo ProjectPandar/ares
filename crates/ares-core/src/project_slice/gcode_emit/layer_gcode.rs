@@ -146,7 +146,7 @@ pub(super) fn append_layer_change(
     output: &mut Vec<u8>,
     state: &mut super::motion::EmitState,
     template_context: LayerTemplateContext<'_>,
-    mark_fan_change: bool,
+    (mark_fan_change, has_wipe_tower): (bool, bool),
 ) -> Result<(), SliceError> {
     let LayerTemplateContext {
         traversal,
@@ -165,6 +165,7 @@ pub(super) fn append_layer_change(
             (state.total_layer_count, state.writer_temperatures),
         )?;
         super::motion::refresh_writer_state(&mut config, state);
+        insert_layer_mass(&mut config, state, traversal, has_wipe_tower);
         config.insert("layer_num", value::Value::Integer(layer_index as i64));
         config.insert("layer_z", value::Value::number(layer_z));
         config.insert(
@@ -229,4 +230,52 @@ pub(super) fn append_layer_change(
         output.extend_from_slice(b";_SET_FAN_SPEED_CHANGING_LAYER\n");
     }
     Ok(())
+}
+
+/// `GCode::process_layer_change_gcode` and `mass_load_limited_machine_acceleration`.
+fn insert_layer_mass(
+    config: &mut value::Config,
+    state: &mut super::motion::EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    has_wipe_tower: bool,
+) {
+    const EPSILON: f64 = 1e-4;
+    let tower = state.wipe_tower.as_ref().filter(|_| has_wipe_tower);
+    let mut accumulated = 0.0;
+    for &id in state.extruders.ids() {
+        let (volume, density) = state.extruders.volume_and_density(
+            id,
+            &state.extruder,
+            (state.options.filament_area, state.options.filament_density),
+            state.options.single_extruder_multi_material,
+        );
+        let tower_volume = tower.map_or(0.0, |tower| {
+            f64::from(tower.used_filament(id) as f32 * 2.4052_f32)
+        });
+        let weight = (volume + tower_volume) * density * 0.001;
+        if weight > 0.0 {
+            accumulated += weight;
+        }
+    }
+    let machine = &traversal.resolved.views.full.printer.machine;
+    let limit = machine
+        .machine_max_acceleration_y
+        .0
+        .iter()
+        .fold(1e10_f64, |limit, value| limit.min(value.0));
+    let force = machine.machine_max_force_y.0;
+    let bed_mass = machine.machine_bed_mass_y.0;
+    let limit = if force > EPSILON && bed_mass > EPSILON && accumulated > EPSILON {
+        limit.min(force * 1e6 / (bed_mass + accumulated))
+    } else {
+        limit
+    };
+    let previous =
+        accumulated - std::mem::replace(&mut state.last_layer_accumulated_mass, accumulated);
+    let previous = if previous <= EPSILON { 0.0 } else { previous };
+
+    config.insert("curr_y_acceleration_limit", value::Value::number(limit));
+    config.insert("curr_accumulated_mass", value::Value::number(accumulated));
+    config.insert("previous_layer_mass", value::Value::number(previous));
+    config.insert("curr_layer_mass", value::Value::number(previous));
 }
