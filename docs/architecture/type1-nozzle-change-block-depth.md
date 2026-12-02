@@ -20,7 +20,10 @@ ToolOrdering, volume or head maps, templates, or the time estimator.
 
 Compare the stock H2C 0.6 mm machine, Standard process and two Bambu PLA
 Basic slots on two synthetic cubes, manually assigned to opposite heads.
-Use the same saved project with only the prime tower disabled as a control.
+Disable `prime_tower_skip_points` so `GCode.cpp:1514–1520` returns
+without parsing the stock change script's unset X coordinate. Leave the
+script intact. Use the same settings with the prime tower disabled as a
+control.
 Both runs must use both filaments and issue `T0` and `T1`. Compare Native,
 public API and CLI through the strict ordered G-code comparison with the
 existing generator normalization, in the official and seeded reference

@@ -6,7 +6,7 @@ use std::io::{Cursor, Write};
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/h2c-0.6-two-heads.3mf");
 
-fn without_tower() -> Vec<u8> {
+fn project(with_tower: bool) -> Vec<u8> {
     let mut input = zip::ZipArchive::new(Cursor::new(PROJECT)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..input.len() {
@@ -16,8 +16,14 @@ fn without_tower() -> Vec<u8> {
                 .start_file(entry.name(), zip::write::SimpleFileOptions::default())
                 .unwrap();
             let mut config: serde_json::Value = serde_json::from_reader(entry).unwrap();
-            assert_eq!(config["enable_prime_tower"], "1");
-            config["enable_prime_tower"] = "0".into();
+            // GCode.cpp:1226,1514–1538: the stock script can omit X, so
+            // take the direct return path without scanning an uninitialized axis.
+            assert_eq!(config["prime_tower_skip_points"], "1");
+            config["prime_tower_skip_points"] = "0".into();
+            if !with_tower {
+                assert_eq!(config["enable_prime_tower"], "1");
+                config["enable_prime_tower"] = "0".into();
+            }
             output
                 .write_all(&serde_json::to_vec(&config).unwrap())
                 .unwrap();
@@ -28,12 +34,13 @@ fn without_tower() -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
-fn compare(project: &[u8], with_tower: bool, prefix: &str) {
+fn compare(with_tower: bool, prefix: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let case = NativeCase::slice(&runner, project, prefix);
+    let case = NativeCase::slice(&runner, &project(with_tower), prefix);
     let native = &case.native;
+    assert!(native.contains("; prime_tower_skip_points = 0\n"));
     assert!(native.contains("; filament_map = 1,2\n"));
     assert!(native.contains("; filament_nozzle_map = 0,1\n"));
     assert!(native.lines().any(|line| line == "T0"));
@@ -54,10 +61,10 @@ fn compare(project: &[u8], with_tower: bool, prefix: &str) {
 
 #[test]
 fn h2c_manual_type1_wipe_starts_after_reserved_nozzle_depth() {
-    compare(PROJECT, true, "h2c-manual-type1-depth-");
+    compare(true, "h2c-manual-type1-depth-");
 }
 
 #[test]
 fn h2c_manual_two_head_changes_match_native_without_tower() {
-    compare(&without_tower(), false, "h2c-manual-without-tower-");
+    compare(false, "h2c-manual-without-tower-");
 }
