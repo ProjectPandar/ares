@@ -3,7 +3,11 @@ import AresWorker from "@ares-slicer/wasm/worker?worker";
 import jsRunnerUrl from "@ares-slicer/wasm/ares-gcode-js-runner.wasm?url";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 
-const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl, jsRunnerUrl });
+const slicer = new AresSlicer({
+  worker: new AresWorker(),
+  wasmUrl,
+  jsRunnerUrl,
+});
 
 async function slice(
   project: number[],
@@ -34,6 +38,65 @@ async function sliceWithJsGuest(
   return Array.from(output.gcode);
 }
 
-Object.assign(window, { sliceWithGuest: slice, sliceWithJsGuest });
+type Overrides = Record<string, string | string[]>;
+export async function exerciseHotReload(request: {
+  project: number[];
+  overrides: Overrides;
+  declarationJson: string;
+  guests: { first: number[]; second: number[]; trap: number[] };
+}) {
+  const resident = await slicer.openProjectSliceSession(new Uint8Array(request.project), 1, {
+    catalogJson: '{"vendors":[],"imports":[]}',
+  });
+  const attach = (wasm: number[]) =>
+    resident.replaceGCodePlugin({
+      wasm: new Uint8Array(wasm),
+      declarationJson: request.declarationJson,
+    });
+  const error = (action: Promise<unknown>) =>
+    action.then(
+      () => null,
+      (failure: unknown) => String(failure),
+    );
+  const residentSlice = (overrides = request.overrides) =>
+    resident.slice(overrides).then(({ output, ...metadata }) => ({
+      ...metadata,
+      gcode: Array.from(output.gcode),
+    }));
+  const first = await attach(request.guests.first);
+  const [earlier, second, later] = await Promise.all([residentSlice(), attach(request.guests.second), residentSlice()]);
+  const rejected = await error(attach([0]));
+  const afterRejection = await residentSlice();
+  await attach(request.guests.trap);
+  const trapped = await error(resident.slice(request.overrides));
+  await attach(request.guests.first);
+  const recovered = await residentSlice();
+  const detached = await resident.replaceGCodePlugin(null);
+  const staleSelection = await error(resident.slice(request.overrides));
+  const overrides = { ...request.overrides, slicing_pipeline_plugin: [] };
+  const unattached = await residentSlice(overrides);
+  const reference = await slicer.sliceProject(new Uint8Array(request.project), 1, overrides);
+  await resident.close();
+  const closed = await error(resident.slice(overrides));
+  return {
+    revisions: [first.pluginRevision, second.pluginRevision, detached.pluginRevision],
+    earlier,
+    later,
+    rejected,
+    afterRejection,
+    trapped,
+    recovered,
+    staleSelection,
+    unattached,
+    reference: Array.from(reference.gcode),
+    closed,
+  };
+}
+
+Object.assign(window, {
+  sliceWithGuest: slice,
+  sliceWithJsGuest,
+  exerciseHotReload,
+});
 await slicer.ready();
 document.querySelector("output")!.textContent = "ready";

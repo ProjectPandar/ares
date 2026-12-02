@@ -1,6 +1,53 @@
 use super::*;
 use crate::plugin::{HookEdit, HookInput, PluginError, SlicingPipelineStep};
 
+pub(in crate::project_slice) struct FinalAnalysis {
+    limits: processor::ProcessorLimits,
+    settings: Box<crate::ProjectSettings>,
+}
+
+impl FinalAnalysis {
+    pub(in crate::project_slice) fn process(&self, text: String) -> crate::ProcessedGCode {
+        let mut result = analyze_replacement(&text, self.limits, &self.settings, true);
+        result.result.extruder_colors = processor::extruder_colors(&self.settings.filament.gcode);
+        result.into_processed(text.into_bytes())
+    }
+}
+
+fn analyze_replacement(
+    text: &str,
+    limits: processor::ProcessorLimits,
+    settings: &crate::ProjectSettings,
+    record_moves: bool,
+) -> crate::StreamedGCode {
+    let config = limits.with_settings(settings).recording_moves(record_moves);
+    let load_time = settings.printer.gcode.machine_load_filament_time.0;
+    processor::analyze_final_gcode(text, load_time, &config)
+}
+
+pub(in crate::project_slice) fn final_gcode_replacement(
+    pristine: &[u8],
+    context: &mut crate::SlicerContext<'_>,
+) -> Result<Option<String>, SliceError> {
+    let mut replacement: Option<String> = None;
+    context.run_plugin_step(SlicingPipelineStep::GCodePostProcess, |hook, options| {
+        let current = replacement.as_ref().map_or(pristine, String::as_bytes);
+        match hook.run(HookInput::GCodePostProcess(current), options)? {
+            HookEdit::Unchanged => Ok(()),
+            HookEdit::ReplaceGCode(bytes) => {
+                let invalid_utf8 = PluginError::InvalidEdit("replacement G-code must be UTF-8");
+                replacement = Some(String::from_utf8(bytes).map_err(|_| invalid_utf8)?);
+                Ok(())
+            }
+            HookEdit::ReplaceSlices(_) | HookEdit::ReplacePreparedFill(_) => Err(
+                PluginError::InvalidEdit("final G-code hook requires a G-code replacement"),
+            ),
+        }
+    })?;
+    context.check_canceled()?;
+    Ok(replacement)
+}
+
 pub(super) fn finish_to_sink(
     mut output: Vec<u8>,
     state: &motion::EmitState,
@@ -25,7 +72,8 @@ pub(super) fn finish_to_sink(
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
     let progress = (!settings.printer.gcode.disable_m73.0, load_time);
-    let config = processor::ProcessorLimits::from_traversal(traversal, state.tags.is_bbl())
+    let limits = processor::ProcessorLimits::from_traversal(traversal, state.tags.is_bbl());
+    let config = limits
         .with_settings(settings)
         .writer_extruders(state.extruders.ids().to_vec())
         .tower_statistics(tower_statistics)
@@ -35,32 +83,20 @@ pub(super) fn finish_to_sink(
         .nozzle_groups(nozzle_groups)
         .nozzle_counts(&nozzle_counts);
     let step = SlicingPipelineStep::GCodePostProcess;
-    let mut result = if context.uses_plugin_step(step) {
+    if let Some(capture) = context.export_capture.as_deref_mut() {
+        capture.analysis = Some(FinalAnalysis {
+            limits,
+            settings: Box::new(settings.clone()),
+        });
+    }
+    let mut result = if context.export_capture.is_none() && context.uses_plugin_step(step) {
         // `GUI/PostProcessor.cpp:266–331,502–510` edits the completed export
         // on a working file. Stage the bytes until all selected hooks succeed.
         let mut pristine = Vec::new();
         let mut result =
             processor::process_to_sink(output, progress, &config, Some(traversal), &mut pristine)?;
-        let mut replacement: Option<String> = None;
-        context.run_plugin_step(step, |hook, options| {
-            let current = replacement
-                .as_ref()
-                .map_or(pristine.as_slice(), String::as_bytes);
-            match hook.run(HookInput::GCodePostProcess(current), options)? {
-                HookEdit::Unchanged => Ok(()),
-                HookEdit::ReplaceGCode(bytes) => {
-                    let invalid_utf8 = PluginError::InvalidEdit("replacement G-code must be UTF-8");
-                    replacement = Some(String::from_utf8(bytes).map_err(|_| invalid_utf8)?);
-                    pristine = Vec::new();
-                    Ok(())
-                }
-                HookEdit::ReplaceSlices(_) | HookEdit::ReplacePreparedFill(_) => Err(
-                    PluginError::InvalidEdit("final G-code hook requires a G-code replacement"),
-                ),
-            }
-        })?;
-        let gcode = if let Some(text) = replacement {
-            result = processor::analyze_final_gcode(&text, load_time, &config.mass_locator(None));
+        let gcode = if let Some(text) = final_gcode_replacement(&pristine, context)? {
+            result = analyze_replacement(&text, limits, settings, record_moves);
             text.into_bytes()
         } else {
             pristine
