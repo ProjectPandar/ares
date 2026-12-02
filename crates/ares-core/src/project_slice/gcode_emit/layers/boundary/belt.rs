@@ -14,6 +14,12 @@ pub(in crate::project_slice::gcode_emit::layers) fn prepare(
         .iter()
         .filter(|entry| entry.object_layer.is_some())
         .min_by_key(|entry| entry.object_index)
+        .or_else(|| {
+            entries
+                .iter()
+                .filter(|entry| entry.support_layer.is_some())
+                .min_by_key(|entry| entry.object_index)
+        })
         .or_else(|| entries.first())?;
     let object = &traversal.objects[entry.object_index];
     let object_z = entry

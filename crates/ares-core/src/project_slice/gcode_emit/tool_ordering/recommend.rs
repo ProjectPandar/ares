@@ -24,7 +24,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&RaftSchedule>,
-    brim: Option<&BeltBrimPlan>,
+    brim: &[Option<BeltBrimPlan>],
 ) -> Result<ToolOrdering, SliceError> {
     let traversal = &mut horizontal.predecessor;
     let (layers, bottom_z, max_height) = collect_layers(

@@ -7,14 +7,16 @@ use crate::project_slice::{
 };
 use crate::{ObjectOptions, PrintWarning, SlicingNotificationType, WarningLevel};
 
+type LayerExtrusions<'a> = (
+    &'a [Vec<OrderedExtrusionLayer>],
+    &'a [Vec<InstalledSupportLayer>],
+    &'a [Option<BeltBrimPlan>],
+);
+
 pub(super) fn collect(
     merged: &[(f64, LayerToPrint)],
     traversal: &PreparedPostClassicTraversal,
-    (objects, support, brim): (
-        &[Vec<OrderedExtrusionLayer>],
-        &[Vec<InstalledSupportLayer>],
-        Option<&BeltBrimPlan>,
-    ),
+    (objects, support, brim): LayerExtrusions<'_>,
     raft: Option<&raft_schedule::RaftSchedule>,
     options: &[ObjectOptions],
 ) -> Vec<PrintWarning> {
@@ -58,7 +60,11 @@ pub(super) fn collect(
         } else if let Some(layer) = entry.support_layer {
             support[object][layer].height
         } else if let Some(index) = entry.belt_prologue {
-            brim.expect("prologue entry retains its brim plan").prologue[index].height
+            brim[object]
+                .as_ref()
+                .expect("prologue entry retains its brim plan")
+                .prologue[index]
+                .height
         } else {
             raft.expect("raft entry retains its adapter").plans[object][entry
                 .raft_layer

@@ -214,7 +214,7 @@ pub(super) fn build(
 ) -> Result<ToolOrdering, crate::SliceError> {
     let scoped = matches!(scope, OrderingScope::Object { .. });
     let (layers, bottom_z, max_height) =
-        collect_layers(traversal, objects, support, (raft, None), scope)?;
+        collect_layers(traversal, objects, support, (raft, &[]), scope)?;
     finish_layers(traversal, layers, bottom_z, max_height, scoped)
 }
 
@@ -222,7 +222,7 @@ fn collect_layers(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    (raft, brim): (Option<&RaftSchedule>, Option<&BeltBrimPlan>),
+    (raft, brim): (Option<&RaftSchedule>, &[Option<BeltBrimPlan>]),
     scope: OrderingScope,
 ) -> Result<(Vec<LayerTools>, f64, f64), crate::SliceError> {
     let (scoped_object, seed_extruder) = match scope {
@@ -321,7 +321,7 @@ fn collect_layers(
                 );
             }
         }
-        if let Some(brim) = brim {
+        if let Some(Some(brim)) = brim.get(object) {
             initialize::collect_belt_brim(&mut layers, brim);
         }
         for layer in &mut layers {

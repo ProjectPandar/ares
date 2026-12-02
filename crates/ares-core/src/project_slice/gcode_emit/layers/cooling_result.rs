@@ -12,13 +12,13 @@ pub(super) fn metadata(
     support: &[Vec<InstalledSupportLayer>],
     last_layer: bool,
 ) -> (usize, bool) {
-    if entries[0].belt_prologue.is_some() {
-        return (0, true);
-    }
     let object = entries.iter().find(|entry| entry.object_layer.is_some());
     let first_support = entries
         .iter()
         .find(|entry| entry.support_layer.is_some() || entry.raft_layer.is_some());
+    if object.is_none() && first_support.is_none() {
+        return (0, true);
+    }
     let support_id = first_support.map(|entry| {
         entry
             .raft_layer

@@ -175,9 +175,7 @@ pub(super) fn admit(
         }
     }
     if placements > 1
-        && objects
-            .clone()
-            .any(|object| brim::enabled(settings, &object.object))
+        && !brim::admits_placements(settings, slots, objects.clone().map(|o| &o.object))
     {
         return Err(unsupported("multi_placement_brim"));
     }

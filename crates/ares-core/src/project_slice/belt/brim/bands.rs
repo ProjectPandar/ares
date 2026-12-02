@@ -3,7 +3,7 @@
 use super::{Band, BandPath, BeltFloorContext, CoordinateScale, Frame, cutoff_band, geometry};
 use crate::{
     geometry::{
-        BoundingBox, ClipperError, ExPolygon, JoinType, Polygon, Polyline,
+        BoundingBox, ClipperError, ExPolygon, JoinType, Point, Polygon, Polyline,
         difference_open_polylines, intersection_open_polylines, offset_open_paths,
         union_polygons_paths,
     },
@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-pub(super) struct Context {
+pub(super) struct Context<'a> {
     pub(super) floor: BeltFloorContext,
     pub(super) frame: Frame,
     pub(super) bounds: BoundingBox,
@@ -22,12 +22,14 @@ pub(super) struct Context {
     pub(super) pitch: i64,
     pub(super) anchor: i64,
     pub(super) region: Vec<Polygon>,
+    pub(super) objects: &'a [PostClassicTraversalPrintObject],
+    pub(super) shifts: &'a [Point],
+    pub(super) owner_shift: Point,
 }
 
-impl Context {
+impl Context<'_> {
     pub(super) fn band(
         &self,
-        object: &PostClassicTraversalPrintObject,
         (print_z, height): (f64, f64),
         inset: f64,
     ) -> Result<Band, ClipperError> {
@@ -54,7 +56,7 @@ impl Context {
             lo + (self.anchor - lo).rem_euclid(self.pitch)
         };
         let end_u = if steep { wall_u + 1 } else { scaled(hi) };
-        let obstacles = self.obstacles(object, (print_z, 0.5 * height))?;
+        let obstacles = self.obstacles((print_z, 0.5 * height))?;
         let margin = scaled(EPSILON) + 1;
         let v0 = self.frame.v(self.bounds.min()) - margin;
         let v1 = self.frame.v(self.bounds.max()) + margin;
@@ -108,24 +110,33 @@ impl Context {
         Ok(band)
     }
 
-    fn obstacles(
-        &self,
-        object: &PostClassicTraversalPrintObject,
-        (print_z, tolerance): (f64, f64),
-    ) -> Result<Vec<Polygon>, ClipperError> {
-        let layers = object.physical_layers();
-        let index = layers.partition_point(|layer| layer.print_z < print_z - tolerance);
-        if layers
-            .get(index)
-            .is_none_or(|layer| layer.print_z > print_z + tolerance)
-        {
-            return Ok(Vec::new());
+    fn obstacles(&self, (print_z, tolerance): (f64, f64)) -> Result<Vec<Polygon>, ClipperError> {
+        let mut paths = Vec::new();
+        for (object, shift) in self.objects.iter().zip(self.shifts) {
+            let layers = object.physical_layers();
+            let index = layers.partition_point(|layer| layer.print_z < print_z - tolerance);
+            if layers
+                .get(index)
+                .is_none_or(|layer| layer.print_z > print_z + tolerance)
+            {
+                continue;
+            }
+            let slices = object.slices(index).unwrap_or_default();
+            let dx = shift.x() - self.owner_shift.x();
+            let dy = shift.y() - self.owner_shift.y();
+            let translate = |p: Point| Point::new(p.x() + dx, p.y() + dy);
+            let Some(bounds) = BoundingBox::from_expolygons(slices) else {
+                continue;
+            };
+            if !BoundingBox::new(translate(bounds.min()), translate(bounds.max()))
+                .overlap(self.bounds)
+            {
+                continue;
+            }
+            paths.extend(geometry::rings(slices).map(|polygon| {
+                Polygon::new(polygon.points().iter().copied().map(translate).collect())
+            }));
         }
-        let slices = object.slices(index).unwrap_or_default();
-        if !BoundingBox::from_expolygons(slices).is_some_and(|bounds| bounds.overlap(self.bounds)) {
-            return Ok(Vec::new());
-        }
-        let paths = geometry::rings(slices).cloned().collect::<Vec<_>>();
         if paths.len() < 2 {
             Ok(paths)
         } else {

@@ -36,7 +36,8 @@ impl FirstLayerIslands {
                 .collect::<Vec<_>>();
             if let Some(lowest) = schedule
                 .belt_brim
-                .as_ref()
+                .get(index)
+                .and_then(Option::as_ref)
                 .and_then(|brim| brim.prologue.first())
             {
                 local.extend(

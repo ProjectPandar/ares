@@ -4,7 +4,8 @@ use super::super::{
     SliceError, brim::BrimPlan, motion, object::ObjectLabels, spiral_vase, timelapse,
 };
 use super::{
-    brim_emit, entry_builder::EntryBuilder, object_entry, raft_entry, support_entry, tool_buckets,
+    belt_brim, brim_emit, entry_builder::EntryBuilder, object_entry, raft_entry, support_entry,
+    tool_buckets,
 };
 use crate::{
     geometry::ExPolygon,
@@ -33,6 +34,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) chunk_slices: &'a [ExPolygon],
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) brim: &'a [Option<BrimPlan>],
+    pub(super) belt_band: Option<&'a crate::project_slice::belt::brim::Band>,
     pub(super) skirt: &'a Option<super::super::skirt::SkirtPlan>,
     pub(super) object_skirt_done: &'a mut [(usize, f64)],
     pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
@@ -66,6 +68,7 @@ pub(super) fn emit(
         chunk_slices,
         chunk_perimeter_spacing,
         brim,
+        belt_band,
         skirt,
         object_skirt_done,
         spiral,
@@ -127,6 +130,19 @@ pub(super) fn emit(
         )?;
     }
     let shift = bucket.instance.shift;
+    if let Some(band) = belt_band {
+        let layer = entry
+            .object_layer
+            .expect("coincident belt brim has an object layer");
+        let geometry = entry_builder.geometry(object_index, layer, chunk_perimeter_spacing);
+        belt_brim::emit_coincident(
+            output,
+            state,
+            timelapse_context,
+            band,
+            (shift, [object_index, layer], &geometry),
+        )?;
+    }
     // `set_origin(unscale(offset))` (`GCode.cpp:7643`): the global instance shift; the writer
     // subtracts the plate origin.
     motion::set_origin(
