@@ -97,6 +97,7 @@ pub(super) fn honeycomb(
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     let params = HoneycombFillParams {
+        origin: crate::geometry::Point::new(0, 0),
         dont_alternate_fill_direction: false,
         spacing: spec.spacing,
         density: spec.density,

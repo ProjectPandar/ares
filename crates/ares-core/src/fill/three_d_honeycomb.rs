@@ -18,6 +18,7 @@ const EPSILON: f64 = 1.0e-4;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Params {
+    pub(crate) origin: Point,
     pub(crate) z: f64,
     pub(crate) layer_height: f64,
     pub(crate) thickness_layers: u16,
@@ -55,8 +56,9 @@ fn fill_component(
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     let rotate = f64::from(params.angle.abs()) >= EPSILON;
-    let expolygon = if rotate {
-        rotate_expolygon(surface, -f64::from(params.angle))?
+    let expolygon = if rotate || params.origin != Point::new(0, 0) {
+        let angle = rotate.then_some(-f64::from(params.angle));
+        rotate_expolygon(surface, params.origin, angle)?
     } else {
         surface.clone()
     };
@@ -105,6 +107,11 @@ fn fill_component(
     if rotate {
         rotate_polylines(&mut connected, f64::from(params.angle))?;
     }
+    if params.origin != Point::new(0, 0) {
+        for polyline in &mut connected {
+            translate(polyline, params.origin)?;
+        }
+    }
     Ok(connected)
 }
 
@@ -143,9 +150,22 @@ fn grid_request(params: Params, scale: CoordinateScale) -> Option<grid::Grid> {
     })
 }
 
-fn rotate_expolygon(expolygon: &ExPolygon, angle: f64) -> Result<ExPolygon, ClipperError> {
-    let rotate =
-        |polygon: &Polygon| rotate_points(polygon.points().to_vec(), angle).map(Polygon::new);
+fn rotate_expolygon(
+    expolygon: &ExPolygon,
+    origin: Point,
+    angle: Option<f64>,
+) -> Result<ExPolygon, ClipperError> {
+    let rotate = |polygon: &Polygon| {
+        let points = polygon
+            .points()
+            .iter()
+            .map(|p| Point::new(p.x() - origin.x(), p.y() - origin.y()))
+            .collect();
+        match angle {
+            Some(angle) => rotate_points(points, angle).map(Polygon::new),
+            None => Ok(Polygon::new(points)),
+        }
+    };
     Ok(ExPolygon::new(
         rotate(expolygon.contour())?,
         expolygon

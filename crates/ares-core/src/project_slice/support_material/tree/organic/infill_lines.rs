@@ -101,6 +101,7 @@ pub(super) fn generate(
             }
             RaftFillPattern::Honeycomb => {
                 let params = HoneycombFillParams {
+                    origin: crate::geometry::Point::new(0, 0),
                     dont_alternate_fill_direction: false,
                     spacing,
                     density,

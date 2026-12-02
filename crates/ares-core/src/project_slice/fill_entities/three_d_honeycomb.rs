@@ -2,7 +2,7 @@ use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
     SliceError,
     fill::three_d_honeycomb::{Params, fill_surface},
-    geometry::CoordinateScale,
+    geometry::{CoordinateScale, Point},
     project_slice::group_fills::SurfaceFill,
 };
 
@@ -13,8 +13,10 @@ pub(super) fn polylines(
     print_z: f64,
     layer_height: f64,
     scale: CoordinateScale,
+    origin: Point,
 ) -> Result<Vec<crate::geometry::Polyline>, SliceError> {
     let params = Params {
+        origin,
         z: print_z,
         layer_height,
         thickness_layers: fill.representative.thickness_layers,
@@ -42,14 +44,15 @@ pub(super) fn polylines(
 pub(super) fn append(
     output: &mut LayerFillEntities,
     mut fill: SurfaceFill,
-    print_z: f64,
-    layer_height: f64,
+    layer: &crate::project_slice::layers::PlannedLayer,
     scale: CoordinateScale,
+    (object_bounds, body_bounds): super::types::FillBounds<'_>,
 ) -> Result<(), SliceError> {
     let expolygons = std::mem::take(&mut fill.expolygons);
     for expolygon in expolygons {
+        let origin = body_bounds.for_surface(&expolygon, object_bounds)?.center();
         fill.expolygons = vec![expolygon];
-        let polylines = polylines(&fill, print_z, layer_height, scale)?;
+        let polylines = polylines(&fill, layer.print_z, layer.height, scale, origin)?;
         if polylines.is_empty() {
             continue;
         }
