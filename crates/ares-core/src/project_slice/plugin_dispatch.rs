@@ -29,6 +29,9 @@ pub(super) fn object_steps(
     steps: &[SlicingPipelineStep],
     count: usize,
 ) -> Result<(), SliceError> {
+    if !steps.iter().any(|&step| context.uses_plugin_step(step)) {
+        return Ok(());
+    }
     for object in 0..count {
         for &step in steps {
             object_step(context, step, object)?;
@@ -43,6 +46,9 @@ pub(super) fn object_steps_if(
     count: usize,
     mut selected: impl FnMut(usize) -> bool,
 ) -> Result<(), SliceError> {
+    if !context.uses_plugin_step(step) {
+        return Ok(());
+    }
     for object in 0..count {
         if selected(object) {
             object_step(context, step, object)?;
