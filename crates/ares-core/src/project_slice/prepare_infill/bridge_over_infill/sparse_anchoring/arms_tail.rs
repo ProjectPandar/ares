@@ -19,7 +19,7 @@ pub(super) fn dispatch_tail(
         crate::project_slice::group_fills::SurfaceFill,
     ),
     traversal: &crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal,
-    (object_index, layer_index, z, object_reference): (usize, usize, f64, Point),
+    (layer_index, z, object_reference): (usize, f64, Point),
     context: super::AnchoringContext<'_>,
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {

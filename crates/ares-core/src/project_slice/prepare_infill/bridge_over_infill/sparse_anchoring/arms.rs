@@ -311,7 +311,7 @@ pub(super) fn dispatch(
             return super::arms_tail::dispatch_tail(
                 (pattern, fill),
                 traversal,
-                (object_index, layer_index, z, object_reference),
+                (layer_index, z, object_reference),
                 super::AnchoringContext {
                     lightning_generator,
                     adaptive_fields,
