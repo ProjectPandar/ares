@@ -38,7 +38,7 @@
                         .min(instances[phase.object].len().saturating_sub(1))..],
                     traversal.scale.factor(),
                 );
-                let _primed = transition::emit(
+                let changed_tool = transition::emit(
                     output,
                     state,
                     transition::Transition {
@@ -47,14 +47,13 @@
                         first_layer_bounds,
                         finished_objects: phase_index,
                         initial_extruder: phase.tool_ordering.first_extruder.unwrap_or(0),
-                        printing_extruders: phase.tool_ordering.all_extruders().to_vec(),
-                        lift_z: max_layer_z + state.options.z_hop,
+                        layer_num: chunk_index as i64 - 1,
+                        max_layer_z,
                         origin,
                         bed_cache: &mut bed_cache,
                     },
                 )?;
-                let _ = _primed;
-                cooling.reset_fans();
+                cooling.reset_for_object(state, changed_tool);
                 previous_layer_z = 0.0;
                 second_layer_done = false;
             }

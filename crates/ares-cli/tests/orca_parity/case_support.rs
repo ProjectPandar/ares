@@ -196,6 +196,8 @@ mod normal_raft_interface_arcs;
 #[path = "organic_vertical_enforcer.rs"]
 mod organic_vertical_enforcer;
 
+#[path = "sequential_incoming_tool.rs"]
+mod sequential_incoming_tool;
 #[path = "sequential_origin_label_flush.rs"]
 mod sequential_origin_label_flush;
 

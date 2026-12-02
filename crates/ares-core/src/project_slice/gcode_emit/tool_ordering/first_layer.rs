@@ -2,20 +2,57 @@
 
 use std::collections::BTreeMap;
 
-use super::LayerTools;
+use super::{LayerTools, OrderingScope};
 use crate::geometry::{ExPolygon, JoinType, fixed_gcc_sort_by, offset_expolygon};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::project_slice::perimeters::types::PostPerimeterInputPrintObject;
 use crate::{FloatOrPercent, SliceError};
 
-pub(super) fn generate(traversal: &PreparedPostClassicTraversal) -> Result<Vec<usize>, SliceError> {
-    let configured = traversal
-        .resolved
-        .views
-        .full
-        .process
-        .print
-        .initial_layer_line_width;
+pub(super) fn resolve_tools(
+    layers: &mut [LayerTools],
+    traversal: &PreparedPostClassicTraversal,
+    scope: OrderingScope,
+) -> Result<(), SliceError> {
+    match scope {
+        OrderingScope::ObjectPrescan {
+            seed_extruder: Some(seed),
+            ..
+        } => handle_dontcare(layers, &[], traversal, Some(seed + 1)),
+        OrderingScope::ObjectPrescan { object, .. } => {
+            let order = generate(traversal, Some(object))?;
+            handle_dontcare(layers, &order, traversal, None);
+        }
+        OrderingScope::All | OrderingScope::Object { .. } => {
+            let order = generate(traversal, None)?;
+            handle_dontcare(layers, &order, traversal, None);
+            if let OrderingScope::Object {
+                seed_extruder: Some(seed),
+                ..
+            } = scope
+            {
+                handle_dontcare_seed(layers, Some(seed));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn generate(
+    traversal: &PreparedPostClassicTraversal,
+    scoped: Option<usize>,
+) -> Result<Vec<usize>, SliceError> {
+    let settings = &traversal.resolved.views.full;
+    let (objects, configured) = match scoped {
+        // ToolOrdering.cpp:703–752 uses the object's slices and line width.
+        Some(object) => (
+            &traversal.objects[object..=object],
+            super::object_options(traversal, object).line_width,
+        ),
+        None => (
+            traversal.objects.as_slice(),
+            settings.process.print.initial_layer_line_width,
+        ),
+    };
     let (raw_width, width) = match configured {
         FloatOrPercent::Float(value) => (value, value),
         FloatOrPercent::Percent(value) => (
@@ -34,7 +71,7 @@ pub(super) fn generate(traversal: &PreparedPostClassicTraversal) -> Result<Vec<u
         ),
     };
     let mut areas = BTreeMap::<usize, f64>::new();
-    for object in &traversal.objects {
+    for object in objects {
         let input = &object
             .predecessor
             .predecessor
@@ -137,10 +174,11 @@ fn apply_configured_order(tools: &mut [usize], traversal: &PreparedPostClassicTr
     }
 }
 
-pub(super) fn handle_dontcare(
+fn handle_dontcare(
     layers: &mut [LayerTools],
     first_order: &[usize],
     traversal: &PreparedPostClassicTraversal,
+    raw_seed: Option<usize>,
 ) {
     let Some(first) = layers.first_mut() else {
         return;
@@ -169,12 +207,14 @@ pub(super) fn handle_dontcare(
             .expect("first-layer preference seeds tools");
         start = 1;
     } else {
-        let Some(id) = layers
-            .iter()
-            .flat_map(|layer| &layer.extruders)
-            .copied()
-            .find(|&id| id > 0)
-        else {
+        // ToolOrdering.cpp:334–415 resolves dontcare in the one-based domain.
+        let Some(id) = raw_seed.or_else(|| {
+            layers
+                .iter()
+                .flat_map(|layer| &layer.extruders)
+                .copied()
+                .find(|&id| id > 0)
+        }) else {
             return;
         };
         last = id;
@@ -234,7 +274,7 @@ fn prefer_first_layer(tools: &mut [usize], traversal: &PreparedPostClassicTraver
 /// the seeded extruder leads every layer's tool order and resolves the
 /// dontcare placeholder. Ares stores 0-based ids (upstream is 1-based
 /// with 0 as dontcare), so the caller's `++` conversion is absorbed.
-pub(super) fn handle_dontcare_seed(layers: &mut [LayerTools], seed: Option<usize>) {
+fn handle_dontcare_seed(layers: &mut [LayerTools], seed: Option<usize>) {
     // `ToolOrdering.cpp:258-271`: an unset seed resolves to the first
     // extruder used anywhere in the print; with none, nothing changes.
     let seed = match seed {

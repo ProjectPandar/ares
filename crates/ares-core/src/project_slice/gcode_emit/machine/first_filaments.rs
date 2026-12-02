@@ -1,8 +1,14 @@
 use crate::{
-    OrcaInts, project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+    OrcaInts, ProcessPrintSequence, SliceError,
+    project_slice::{
+        island_print_order::PreparedPostIslandPrintOrder,
+        perimeters::classic::traversal::PreparedPostClassicTraversal,
+    },
 };
 
-use super::super::{tool_ordering::ToolOrdering, value};
+use super::super::{layers::Schedule, value};
+
+mod used_mask;
 
 /// `ToolOrdering::cal_non_support_filaments` and the physical-hotend remap in
 /// `GCode.cpp:2721-2851`. Unused physical hotends remain `-1`.
@@ -140,8 +146,10 @@ impl InitialFilaments {
 
 pub(in crate::project_slice::gcode_emit) fn resolve(
     traversal: &PreparedPostClassicTraversal,
-    ordering: &ToolOrdering,
-) -> InitialFilaments {
+    prepared: &PreparedPostIslandPrintOrder,
+    schedule: &Schedule,
+) -> Result<InitialFilaments, SliceError> {
+    let ordering = &schedule.tool_ordering;
     let settings = &traversal.resolved.views.full;
     let physical_count = settings.project.print.nozzle_diameter.0.len().max(1);
     let mut first = vec![-1; physical_count];
@@ -263,7 +271,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     });
     let initial_bed_temperature =
         super::temperature::first_layer_bed_temperature(traversal, initial, &first_layer_tools);
-    InitialFilaments {
+    Ok(InitialFilaments {
         initial,
         initial_bed_temperature,
         first_layer_tools,
@@ -282,26 +290,13 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .iter()
             .map(|group| group.diameter)
             .collect(),
-        // `GCode.cpp:2901-2904`: by-layer export uses finalized logical tools,
-        // not the configured object-extruder candidate set.
-        used_extruders: (settings.process.print.print_sequence
-            == crate::ProcessPrintSequence::ByLayer)
-            .then(|| {
-                let mut used = vec![
-                    value::Value::option_bool(false);
-                    settings.filament.gcode.filament_diameter.0.len().max(64)
-                ];
-                for &id in ordering.all_extruders() {
-                    used[id] = value::Value::option_bool(true);
-                }
-                value::Value::List(used)
-            }),
+        used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
-            crate::ProcessPrintSequence::ByLayer => ordering.total_toolchanges(),
-            crate::ProcessPrintSequence::ByObject => 0,
+            ProcessPrintSequence::ByLayer => ordering.total_toolchanges(),
+            ProcessPrintSequence::ByObject => 0,
         },
-    }
+    })
 }
 
 fn int_at(values: &OrcaInts, index: usize) -> i32 {

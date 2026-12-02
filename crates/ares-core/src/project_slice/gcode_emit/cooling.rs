@@ -72,8 +72,15 @@ pub(super) struct CoolingState {
 }
 
 impl CoolingState {
-    pub(super) fn reset_fans(&mut self) {
-        // CoolingBuffer.cpp:62–64; GCode.cpp:4678 resets between sequential instances.
+    pub(super) fn reset_for_object(
+        &mut self,
+        writer: &super::motion::EmitState,
+        changed_tool: bool,
+    ) {
+        // GCode.cpp:4704–4706: the change is outside cooling's layer stream.
+        if changed_tool {
+            self.feedrate.reset_tool(writer);
+        }
         self.part_speed = None;
         self.additional_speed = None;
         self.current_part_speed = None;
