@@ -49,9 +49,8 @@ pub(super) fn finish_to_sink(
             match hook.run(HookInput::GCodePostProcess(current))? {
                 HookEdit::Unchanged => Ok(()),
                 HookEdit::ReplaceGCode(bytes) => {
-                    replacement = Some(String::from_utf8(bytes).map_err(|_| {
-                        PluginError::InvalidEdit("replacement G-code must be UTF-8")
-                    })?);
+                    let invalid_utf8 = PluginError::InvalidEdit("replacement G-code must be UTF-8");
+                    replacement = Some(String::from_utf8(bytes).map_err(|_| invalid_utf8)?);
                     pristine = Vec::new();
                     Ok(())
                 }
