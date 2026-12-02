@@ -3,6 +3,7 @@ use super::{
     native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive,
 };
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext, SlicingNotificationType};
+use regex::{Captures, Regex};
 use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
@@ -35,6 +36,34 @@ fn plate_y_tilt_moves_organic_support_paths() {
         level_support != tilted_support,
         "plate Y tilt must move Native organic support extrusions"
     );
+    tilted.compare(metadata());
+}
+
+#[test]
+fn rotated_organic_cantilever_reports_its_klipper_exclusion_center() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("Plate tilt requires a Native oracle");
+        return;
+    };
+    let level = rotated_cantilever(&runner, "0");
+    assert!(level.native.lines().any(|line| {
+        line.starts_with("EXCLUDE_OBJECT_DEFINE ") && line.contains(" CENTER=101.75,123 ")
+    }));
+    level.compare(metadata());
+}
+
+#[test]
+fn plate_x_tilt_moves_organic_support_paths() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("Plate tilt requires a Native oracle");
+        return;
+    };
+    let level = rotated_cantilever(&runner, "0");
+    let tilted = rotated_cantilever(&runner, "25");
+    let level_support = extrusion_xy(&level.native, "Support");
+    let tilted_support = extrusion_xy(&tilted.native, "Support");
+    assert!(!level_support.is_empty() && !tilted_support.is_empty());
+    assert_ne!(level_support, tilted_support);
     tilted.compare(metadata());
 }
 
@@ -170,6 +199,30 @@ fn native(runner: &OrcaRunner, y_tilt: &str) -> NativeCase {
         })
     });
     NativeCase::slice(runner, &input, &format!("organic-plate-y-tilt-{y_tilt}-"))
+}
+
+fn rotated_cantilever(runner: &OrcaRunner, angle: &str) -> NativeCase {
+    let vertex = Regex::new(r#"<vertex x="([^"]+)" y="([^"]+)""#).unwrap();
+    let input = rewrite_archive(CANTILEVER, |member, text| {
+        if member == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_str(text).unwrap();
+            settings["build_plate_tilt_x"] = json!(angle);
+            Some(settings.to_string())
+        } else if member.starts_with("3D/Objects/") && member.ends_with(".model") {
+            Some(vertex.replace_all(text, rotate_vertex).into_owned())
+        } else {
+            None
+        }
+    });
+    NativeCase::slice(runner, &input, &format!("organic-plate-x-tilt-{angle}-"))
+}
+
+fn rotate_vertex(point: &Captures<'_>) -> String {
+    // Rotate around Z and round the rotated mesh to six significant digits.
+    let x = -point[2].parse::<f64>().unwrap();
+    let y = point[1].parse::<f64>().unwrap();
+    let decimals = if y >= 10.0 { 4 } else { 5 };
+    format!(r#"<vertex x="{x}" y="{y:.decimals$}""#)
 }
 
 fn metadata() -> GenerationMetadata {
