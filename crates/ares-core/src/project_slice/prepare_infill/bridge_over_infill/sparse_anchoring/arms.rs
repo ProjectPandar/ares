@@ -194,7 +194,11 @@ pub(super) fn dispatch(
             // Fill.cpp:1444-1446: use the anchoring fill's printing region.
             let (resolved_object, _) = traversal.print_object_config(object_index);
             let region = &resolved_object.all_regions[fill.region_id];
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
             for expolygon in fill.expolygons {
+                let reference = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
                 result.extend(
                     crate::fill::line::fill_line(
                         &expolygon,
@@ -209,7 +213,7 @@ pub(super) fn dispatch(
                             thickness_layers: fill.representative.thickness_layers.max(1),
                             fixed_angle: fill.params.fixed_angle,
                             bridge_angle: fill.params.bridge.then_some(fill.params.bridge_angle),
-                            reference: object_reference,
+                            reference,
                             dont_adjust: fill.params.bridge,
                         },
                         traversal.scale,
