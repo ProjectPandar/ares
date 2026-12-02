@@ -139,6 +139,8 @@ item:
   - A "Flushing volumes" button in the filament title bar, shown on the Delete button's condition
     and disabled while a slice or arrange runs.
   - It has the warning border while the data's `modified` holds.
+  - A press opens the dialog on the data loaded for the current slots and inputs, and the open dialog keeps it
+    (`web-flushing-volumes-dialog-current-data.md`).
 - Extruder labels, in the web from the printer panel's `model_id`: "Main extruder" and
   "Auxiliary extruder" for `N6`, else "Left extruder" and "Right extruder".
 - Web dialog. A modal that ports `WipingDialog.html`'s behaviour listed above, with the page's
