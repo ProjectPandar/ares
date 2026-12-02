@@ -86,6 +86,9 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
   - A printer change records `Recalculate(None)`, which discards every earlier matrix edit
     (`Plater.cpp:13035-13036`, after `update_selections` reloaded the stored matrix).
   - The multiplier and colour edits are kept.
+  - It writes only the matrix (`Plater.cpp:7127`), so it never marks the session's slots as edited: the sidebar
+    and the slice keep the selection's slot list and palette. A slot the session's own project lacks (the
+    selection can have more slots than the 3MF) recalculates nothing there.
 - **Core: Add** resizes with `vector[2i] + vector[2j+1]` (`PresetBundle.cpp:8663-8666`), then runs
   `initialize_slot(.., Recoloured)` for the new slot (`Plater.cpp:6029`), instead of `Added`. The `Added` variant
   is removed.
@@ -98,8 +101,13 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
   - **Filament change.** `selectFilament` recalculates its slot the same way, with `Recalculate(Some(slot + 1))`
     for a held 3MF session.
   - Both then store the result under the printer (`export_selections`, 7020), as `rememberSlotEdit` does.
-- **G-code: unchanged.** The slice-time rebuild above stays, so every existing G-code expectation and the CLI are
-  byte-identical.
+  - **Model load.** Loading a file other than a 3MF with project presets keeps the selection's `filamentProject`:
+    `load_files` loads a project config only from a 3MF carrying one (`Plater.cpp:9451, 9622`), and an STL adds
+    its model only (`Model::read_from_file`, 9835). Before, the web reset the palette and flush data to the
+    defaults on such a load.
+- **G-code: toolpaths unchanged.** The slice-time rebuild above stays, so the CLI is byte-identical. A preset slice
+  prints the stored `flush_volumes_matrix` in its config header, which now holds the recalculated values after a
+  printer or filament pick, as the GUI's saved project does.
 
 ## Not yet in G-code: explicit selections
 
@@ -140,6 +148,8 @@ not change the slice composition.
     the dialog, in Save Project and in the stored selection;
   - with no model loaded, a printer change stores the recalculated matrix under the printer;
   - after a slot is added, the new cells match upstream's.
-- **Native.** Where the preset-select probe can replay the steps (printer change, filament change, add), compare
-  the composed `flush_volumes_matrix` with its `full_fff_config(false)` result after the same events. Otherwise the
-  Rust cases above check the upstream rule directly.
+- **Native.** The preset-select probe's printer pick also runs the recalculation `on_select_preset` runs
+  (`Plater.cpp:13035-13036`): `tools/chain-probe/preset-select-flush.hpp` carries `auto_calc_flushing_volumes`
+  (6988-7020), its internal step (7029-7128) and their GUI helpers verbatim, and calls `get_min_flush_volumes` and
+  `FlushVolCalculator` directly. The printer-switch G-code comparison therefore includes the recalculated header.
+  The filament change and add steps are checked by the Rust cases above.
