@@ -35,6 +35,18 @@ reference from the box center (`Fill/FillBase.cpp:421–449`), then Line rotates
 that reference into its scanline frame before aligning the grid
 (`Fill/FillLine.cpp:25–49`). Both Line multiline settings use this reference.
 
+Triangles, Stars (`tri-hexagon`), Cubic and Quarter Cubic select the same
+connected-body box per expolygon for printed fill and sparse anchors
+(`Fill/Fill.cpp:1482–1486,1671–1674`). Their sweep generator rotates the box
+center into each sweep frame without changing the pattern-specific offsets
+(`Fill/FillRectilinear.cpp:3004–3026,3567–3647`). For multiline greater than
+one, Triangles, Stars and Cubic instead use trapezoidal modes 1, 2 and 3.
+Those modes rotate the surface about the box center, lay out rows relative
+to it with the existing layer and Z phases, translate the generated rows
+back, and rotate the output about the same center
+(`Fill/FillRectilinear.cpp:3100–3147,3237–3426,3479–3484`). Quarter Cubic
+uses sweeps at both multiline settings.
+
 The remaining pattern consumers, octrees and visible surface centering have
 separate implementations.
 
@@ -45,4 +57,5 @@ exercises an internal bridge on the second body. Both inputs must match Native
 through the whole-output comparator. The Grid tests use the same two cubes
 with `fill_multiline` set to 1 and 2. Each setting has a shared-box control
 and a separated case whose Native sparse extrusion geometry must differ
-from the control. Line uses the same four input combinations.
+from the control. Line, Triangles, Stars, Cubic and Quarter Cubic use the
+same four input combinations.
