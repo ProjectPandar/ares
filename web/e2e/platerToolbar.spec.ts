@@ -35,7 +35,7 @@ const UNSELECTED: Item[] = [
   ["Remove instance", "Remove instance [-]", "instance_remove", false],
   ["Split to objects", "Split to objects", "split_objects", false],
   ["Split to parts", "Split to parts", "split_parts", false],
-  ["Variable layer height", "Variable layer height", "toolbar_variable_layer_height", false],
+  ["Variable layer height", "Variable layer height", "toolbar_variable_layer_height", false, false],
   "|",
   ["Move", `Move${SELECT} [M]`, "toolbar_move", false, false],
   ["Rotate", `Rotate${SELECT} [R]`, "toolbar_rotate", false, false],
@@ -55,11 +55,12 @@ const UNSELECTED: Item[] = [
   ["Assembly View", "Assembly View", "toolbar_assemble", false],
 ];
 
-/** With one cube of one instance selected: the instance and Move/Rotate/Scale items enable. */
+/** One selected cube enables instance, layer-height, and transform tools. */
 const SELECTED = UNSELECTED.map((item): Item => {
   if (typeof item === "string") return item;
-  const [name, , icon, , pressed] = item;
-  if (name === "Add instance") return [name, "Add instance [+]", icon, true];
+  const [name, tooltip, icon, , pressed] = item;
+  if (name === "Add instance") return [name, tooltip, icon, true];
+  if (name === "Variable layer height") return [name, tooltip, icon, true, false];
   if (["Move", "Rotate", "Scale"].includes(name)) return [name, `${name} [${name[0]}]`, icon, true, pressed];
   return item;
 });
