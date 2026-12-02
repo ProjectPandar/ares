@@ -22,7 +22,7 @@ pub(super) fn initialize_layers(
     traversal: &PreparedPostClassicTraversal,
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&[Vec<crate::project_slice::raft::RaftLayerPlan>]>,
-    brim: Option<&BeltBrimPlan>,
+    brims: &[Option<BeltBrimPlan>],
 ) -> Vec<LayerTools> {
     let mut zs = traversal
         .objects
@@ -33,7 +33,7 @@ pub(super) fn initialize_layers(
     if let Some(plans) = raft {
         zs.extend(plans.iter().flatten().map(|plan| plan.z.print_z));
     }
-    if let Some(brim) = brim {
+    for brim in brims.iter().flatten() {
         zs.extend(brim.prologue.iter().map(|band| band.print_z));
     }
     initialize_layers_on_zs(zs)

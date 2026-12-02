@@ -39,7 +39,9 @@ pub(in crate::project_slice) use arc::{simplify_linear_points, simplify_points};
 pub(super) use belt_writer::BeltWriter;
 pub(super) use extruder_registry::ExtruderRegistry;
 pub(super) use layer::emit_layer;
-pub(super) use origin::{set_origin, travel_to_changed_tool_origin, writer_xy_offset};
+pub(super) use origin::{
+    set_origin, set_projected_origin, travel_to_changed_tool_origin, writer_xy_offset,
+};
 pub(in crate::project_slice) use overhang::{
     CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object,
 };

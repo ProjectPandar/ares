@@ -58,6 +58,13 @@ pub(in crate::project_slice::gcode_emit) fn set_origin(state: &mut EmitState, or
         .belt
         .as_ref()
         .map_or(origin, |belt| belt.origin(origin));
+    set_projected_origin(state, origin);
+}
+
+pub(in crate::project_slice::gcode_emit) fn set_projected_origin(
+    state: &mut EmitState,
+    origin: (f64, f64),
+) {
     // Point3's double constructor rounds the scaled translation (`Point.hpp:280`).
     let translation = (
         ((state.origin.0 - origin.0) / state.scale_factor).round() as i64,

@@ -41,7 +41,7 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     for polygon in first_slice {
         include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
     }
-    if let Some(belt) = &schedule.belt_brim {
+    if let Some(Some(belt)) = schedule.belt_brim.get(index) {
         for area in belt
             .by_layer
             .iter()

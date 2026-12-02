@@ -17,6 +17,7 @@ pub(super) fn on_first_layer(
     let entry = entries
         .iter()
         .find(|entry| entry.object_layer.is_some())
+        .or_else(|| entries.iter().find(|entry| entry.support_layer.is_some()))
         .unwrap_or(&entries[0]);
     if let Some(index) = entry.object_layer {
         let layer = &traversal.objects[entry.object_index].physical_layers()[index];

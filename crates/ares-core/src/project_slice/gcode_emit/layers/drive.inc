@@ -68,6 +68,7 @@
             .iter()
             .map(|&(_, entry)| entry)
             .collect();
+        let mut brims = belt_brim::Chunk::new(&belt_brim, &entries);
         let (cooling_layer_index, cooling_buffer_flush) = cooling_result::metadata(
             &entries,
             traversal,
@@ -88,6 +89,7 @@
         let layer_object = entries
             .iter()
             .find(|entry| entry.object_layer.is_some())
+            .or_else(|| entries.iter().find(|entry| entry.support_layer.is_some()))
             .unwrap_or(&entries[0])
             .object_index;
         state.apply_object_config(&traversal.print_object_config(layer_object).0.object);
@@ -148,14 +150,21 @@
         let slicing = traversal.objects[entries[0].object_index].slicing_parameters();
         let object_layer_over_raft = entries[0].object_layer == Some(0)
             && slicing.base_raft_layers + slicing.interface_raft_layers > 0;
-        let layer_z = if state.belt.is_some() && entries.len() > 1 {
+        let apron = brims.apron_boundary();
+        let prologue = apron.is_some();
+        let layer_z = if let Some(band) = apron {
+            band.print_z
+        } else if state.belt.is_some() && entries.len() > 1 {
             group::leading_print_z(traversal, &entries, support_layers).unwrap_or(group_z)
-        } else { group_z };
-        let (prologue, belt_band) = belt_brim::band(belt_brim.as_ref(), entries[0]);
+        } else {
+            group_z
+        };
         // The HEIGHT header keeps the f32-difference quirk (upstream
         // `;HEIGHT:0.200001` artifacts) while layer_z itself stays the
         // f64 print_z for template comparisons.
-        let layer_height = if prologue { f64::from(belt_band.unwrap().height as f32) } else {
+        let layer_height = if let Some(band) = apron {
+            f64::from(band.height as f32)
+        } else {
             f64::from(layer_z as f32) - f64::from(previous_layer_z as f32)
         };
         // `GCode.cpp:4589`: `first_layer` is per-object — the leading
@@ -223,38 +232,18 @@
         let timelapse_context = boundary.timelapse_context;
         state.layer_index = cooling_layer_index;
         state.on_first_layer = first_layer;
-        let mut brim_tool = belt_band.and(belt_brim.as_ref()).map(|plan| plan.filament);
         if prologue {
-            let shift = instances[layer_object][0].shift;
-            belt_brim::select(output, state, brim_tool.unwrap(), timelapse_context)?;
-            belt_brim::emit(output, state, belt_band.unwrap(), timelapse_context, (shift, None))?;
+            brims.emit_pure_aprons(
+                output, state, (timelapse_context, &instances), &layer_tools.extruders,
+            )?;
             cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
             previous_layer_z = layer_z;
             chunk_index += 1;
             state.adaptive_pa_layer = chunk_index;
             continue;
         }
-        // The skirt prints once per layer before any object content
-        // (`GCode.cpp:4388+`), gated by the `skirt_done` vector:
-        // `Skirt::make_skirt_loops_per_extruder_1st_layer` emits when the
-        // vector is empty and records the print z
-        // (`GCode.cpp:4292-4295`); `..._other_layers` keeps emitting while
-        // `skirt_done.size() < skirt_height` (`GCode.cpp:4311-4315`). The
-        // vector is shared across the sequential by-object instances, so a
-        // later object restarting at the same z does not re-emit. Raft
-        // chunks emit the skirt around the raft polygons (the skirt layer
-        // index is the raft layer index — with a raft, the covered layers
-        // start at the raft flange).
-        // `GCode.cpp:4306-4328`: `make_skirt_extrusion` also requires the
-        // NEW print z to advance past the last recorded one
-        // (`skirt_done.back() < print_z - EPSILON`) — a later object
-        // restarting at a lower z neither re-emits nor consumes budget.
-        // The per-group accounting drives emission: `m_skirt_group_done[group_idx]`
-        // (`GCode.cpp:5240-5250`, cleared once per export at :2036) is
-        // threaded through `generate_skirt`, whose `make_skirt_extrusion`
-        // gates on has_skirt, the skirt_height budget and print-z advance
-        // (`GCode.cpp:4306-4330`) — SkirtSchedule::next is that port, so
-        // the chunk position never gates the skirt.
+        // SkirtSchedule tracks print-Z advance across sequential instances
+        // (`GCode.cpp:4292–4330`), including raft chunks.
         skirt_emit::emit(
             output,
             state,
@@ -282,10 +271,7 @@
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
         let mut final_entry = entries[0];
         let mut wrapping_inserted = false;
-        let mut belt_band = belt_band.map(|band| {
-            let index = entries[0].object_layer.unwrap();
-            (band, [layer_object, index], entry_builder.geometry(layer_object, index, chunk_perimeter_spacing))
-        });
+
         for (tool, tool_entries) in &mut by_tool {
             if let Some(instances) = &filament_instances {
                 state.filament_instances_code = Some(
@@ -336,9 +322,7 @@
                 last_object_copy = None;
             }
             let entry_count = tool_entries.visits.len();
-            if entry_count > 0 && brim_tool.take_if(|id| id == tool).is_some() {
-                belt_brim::emit_coincident(output, state, timelapse_context, instances[layer_object][0].shift, belt_band.take())?;
-            }
+            brims.emit_aprons(output, state, (*tool, timelapse_context), &instances)?;
             for (pass, entry_position) in [tool_buckets::Pass::Wiping, tool_buckets::Pass::Normal]
                 .into_iter()
                 .filter(|pass| *pass == tool_buckets::Pass::Normal || wiping.has_overrides())
@@ -346,6 +330,11 @@
             {
                 let visit = &tool_entries.visits[entry_position];
                 final_entry = tool_entries.instances[visit.instance_idx].source;
+                let belt_band = brims.take_coincident(
+                    final_entry.object_index,
+                    *tool,
+                    visit.first_visit && (pass == tool_buckets::Pass::Wiping || !wiping.has_overrides()),
+                );
                 tool_entry::emit(
                     output,
                     state,
@@ -373,6 +362,7 @@
                         chunk_slices: &chunk_slices,
                         chunk_perimeter_spacing,
                         brim,
+                        belt_band,
                         skirt,
                         object_skirt_done: &mut object_skirt_done,
                         spiral: &mut spiral,
@@ -383,10 +373,12 @@
                 )?;
             }
         }
-        if let Some(tool) = brim_tool {
-            belt_brim::select(output, state, tool, timelapse_context)?;
-            belt_brim::emit_coincident(output, state, timelapse_context, instances[layer_object][0].shift, belt_band)?;
-        }
+        brims.sweep(
+            output,
+            state,
+            (timelapse_context, &instances),
+            (&mut entry_builder, chunk_perimeter_spacing),
+        )?;
         // An empty final visit can bypass the per-entry tail.
         layer_end::append_farthest_fallback(output, state, timelapse_context)?;
         cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);

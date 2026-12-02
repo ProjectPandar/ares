@@ -35,7 +35,7 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(super) object_layer_counts: Vec<usize>,
     pub(super) layer_count: usize,
     pub(super) skirt_schedule: super::skirt_schedule::SkirtSchedule,
-    pub(in crate::project_slice::gcode_emit) belt_brim: Option<BeltBrimPlan>,
+    pub(in crate::project_slice::gcode_emit) belt_brim: Vec<Option<BeltBrimPlan>>,
 }
 
 impl Schedule {
@@ -87,6 +87,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor;
     let object_count = objects.len();
     let settings = &traversal.resolved.views.full;
+    let belt_printer = settings.printer.remaining.belt_printer.0;
     let object_options = traversal
         .objects
         .iter()
@@ -131,7 +132,15 @@ pub(in crate::project_slice::gcode_emit) fn build(
         &slicing_parameters,
         traversal.scale,
     )?;
-    let belt_brim = BeltBrimPlan::generate(traversal)?;
+    let belt_brim = if belt_printer {
+        let shifts = instances
+            .iter()
+            .map(|copies| copies[0].shift)
+            .collect::<Vec<_>>();
+        BeltBrimPlan::generate(traversal, &shifts)?
+    } else {
+        Vec::new()
+    };
     let mut tool_ordering = super::super::tool_ordering::build_recommended(
         &mut original
             .predecessor
@@ -142,7 +151,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         objects,
         support,
         raft.as_ref(),
-        (belt_brim.as_ref(), &instances),
+        (&belt_brim, &instances),
     )?;
     tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original
@@ -153,7 +162,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor
         .predecessor;
     let settings = &traversal.resolved.views.full;
-    let belt_printer = settings.printer.remaining.belt_printer.0;
+
     tool_ordering.install_tower_support_layers(support);
     let mut merged = Vec::new();
     let mut raw_zs = Vec::new();
@@ -206,7 +215,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         belt_brim::schedule(
             (&mut merged, &mut raw_zs),
             (objects, support),
-            belt_brim.as_ref(),
+            &belt_brim,
             traversal,
         );
     }
@@ -274,7 +283,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let warnings = empty_layers::collect(
         &merged,
         traversal,
-        (objects, support, belt_brim.as_ref()),
+        (objects, support, &belt_brim),
         raft.as_ref(),
         &object_options,
     );

@@ -1,4 +1,4 @@
-//! `BeltBrim.cpp::make_belt_brim` for an admitted single belt object.
+//! `BeltBrim.cpp::make_belt_brim` in each print object's local coordinates.
 
 mod bands;
 mod geometry;
@@ -8,7 +8,7 @@ use super::floor_context::BeltFloorContext;
 use crate::{
     ObjectOptions, ProcessBrimType, ProjectSettings, SliceError,
     geometry::{
-        BoundingBox, CoordinateScale, ExPolygon, Polyline, intersection_ex_polygons,
+        BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
     },
     project_slice::{
@@ -42,20 +42,11 @@ pub(in crate::project_slice) struct BeltBrimPlan {
 impl BeltBrimPlan {
     pub(in crate::project_slice) fn generate(
         traversal: &PreparedPostClassicTraversal,
-    ) -> Result<Option<Self>, SliceError> {
-        if traversal.objects.len() != 1
-            || !traversal
-                .resolved
-                .views
-                .full
-                .printer
-                .remaining
-                .belt_printer
-                .0
-        {
-            return Ok(None);
-        }
-        generate(traversal)
+        shifts: &[Point],
+    ) -> Result<Vec<Option<Self>>, SliceError> {
+        (0..traversal.objects.len())
+            .map(|owner| generate(traversal, shifts, owner))
+            .collect::<Result<_, _>>()
             .map_err(|_| SliceError::InvalidInput("invalid belt brim geometry".into()))
     }
 }
@@ -73,13 +64,30 @@ pub(super) fn enabled(settings: &ProjectSettings, options: &ObjectOptions) -> bo
                 && (leading > 0.0 || lateral > 0.0)))
 }
 
+pub(super) fn admits_placements<'a>(
+    settings: &ProjectSettings,
+    slots: usize,
+    mut options: impl Iterator<Item = &'a ObjectOptions> + Clone,
+) -> bool {
+    let mut active = options
+        .clone()
+        .filter(|object| enabled(settings, object))
+        .peekable();
+    active.peek().is_none()
+        || (slots == 1
+            && active.all(|object| object.brim_type == ProcessBrimType::OuterOnly)
+            && !options.any(|object| object.enable_support.0))
+}
+
 fn generate(
     traversal: &PreparedPostClassicTraversal,
+    shifts: &[Point],
+    owner: usize,
 ) -> Result<Option<BeltBrimPlan>, crate::geometry::ClipperError> {
     let full = &traversal.resolved.views.full;
     let printer = &full.printer.remaining;
-    let object = &traversal.objects[0];
-    let options = &traversal.print_object_config(0).0.object;
+    let object = &traversal.objects[owner];
+    let options = &traversal.print_object_config(owner).0.object;
     let leading = full.process.object.leading_brim_length.0;
     let lateral = full.process.object.extra_brim_width.0;
     if !enabled(full, options) {
@@ -125,7 +133,7 @@ fn generate(
         return Ok(None);
     };
     let print = &full.process.print;
-    let region = &traversal.print_object_config(0).0.all_regions[0];
+    let region = &traversal.print_object_config(owner).0.all_regions[0];
     let mut width = print.initial_layer_line_width;
     if width.is_non_positive() {
         width = region.inner_wall_line_width;
@@ -181,6 +189,9 @@ fn generate(
         pitch,
         region: geometry::rings(&region).cloned().collect(),
         anchor: frame.leading_u(footprint_box),
+        objects: &traversal.objects,
+        shifts,
+        owner_shift: shifts[owner],
     };
     let mut width = wall_width.iter().copied().flatten().next().unwrap_or(0.0);
     let first_inset = 0.5 * width - options.xy_contour_compensation.0;
@@ -190,7 +201,6 @@ fn generate(
             width = contact_width;
         }
         by_layer.push(context.band(
-            object,
             (layer.print_z, layer.height),
             0.5 * width - options.xy_contour_compensation.0,
         )?);
@@ -201,7 +211,7 @@ fn generate(
     let mut z = layers[0].print_z - h;
     if h > EPSILON {
         while z > limit {
-            let band = context.band(object, (z, h), first_inset)?;
+            let band = context.band((z, h), first_inset)?;
             if !band.paths.is_empty() {
                 prologue.push(band);
             }
@@ -211,7 +221,7 @@ fn generate(
     prologue.reverse();
     // PrintObject::belt_brim_filament uses configured walls, not the layer override.
     let filament = traversal
-        .print_object_config(0)
+        .print_object_config(owner)
         .0
         .all_regions
         .iter()
