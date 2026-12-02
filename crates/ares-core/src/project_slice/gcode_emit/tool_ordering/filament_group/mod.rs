@@ -103,6 +103,9 @@ pub(super) fn apply(
         &refreshed.project.gcode.filament_map,
         &refreshed,
     )?;
+    // Config export reads the refreshed full view. Preserve the applied volume
+    // vector when the source project supplied a short nullable vector.
+    views.full.project.gcode.filament_volume_map = volumes.clone();
     if context.manual_multi_nozzle {
         views.full.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();
