@@ -79,7 +79,7 @@ Paths are relative to `src/`, except `resources/`.
   - `flush_volumes_matrix` invalidates the wipe tower (`libslic3r/Print.cpp:573, 603`).
     `flush_multiplier` is not listed, so it invalidates every step (`:642-645`).
   - The G-code applies the multiplier when it writes the matrix (`GCode.cpp:8275-8293`).
-- Undo. The dialog takes no undo snapshot.
+- Undo. The dialog takes no undo snapshot (see the decision below).
 
 ## Current Ares shell
 
@@ -119,6 +119,7 @@ item:
   - It is recorded as `SlotEdit::Flush` with the full values, so slice, Save Project and reopen see
     it, in order with the colour and Add/Delete edits. A later recolour recomputes only its slot's
     transitions over the edited matrix, as upstream does.
+  - It is taken with its own undo snapshot (see the decision below).
   - It returns the slot view.
 - Slot view.
   - `FilamentSlots.flush_modified` is `is_flush_config_modified`.
@@ -146,18 +147,23 @@ item:
   - drop the slice result;
   - `saveSelection` with the view's `palette`, as `recolourSlot` does.
 
-## Decisions for the spec review
+## Architecture decision: a flush edit is undoable
 
-1. **Undo.** Upstream takes no snapshot. In Ares the flush edit lives in the session's slot edits,
-   which the snapshot restores. Under the 2026-12-02 colour decision, an edit without its own
-   snapshot would be dropped by undoing an earlier slot edit.
-   - Proposal: the flush edit takes its own snapshot, like the colour edit.
-   - This is a deliberate divergence, so it needs a user decision.
-2. **The `auto_calculate_flush` setting** (`slic3r/GUI/Preferences.cpp:1885`). The web has no
-   Preferences dialog.
-   - Proposal: keep following the default `all`, and leave the setting for a Preferences item.
-   - The tip panel then drops its last sentence ("You could disable the auto-calculate in Orca
-     Slicer > Preferences"), which would point at a setting that does not exist.
+**Context.** Upstream's dialog takes no undo snapshot (`open_flushing_dialog`,
+`slic3r/GUI/WipeTowerDialog.cpp:273-290`), and undo does not restore `project_config`. In Ares the
+flush edit is one of the session's slot edits, which the undo snapshot restores (`plater/snapshot.rs`).
+A flush edit taken without its own snapshot would be dropped when an earlier slot edit is undone.
+
+**Decision (user, 2026-12-02).** A flush edit takes its own snapshot (`takeSnapshot`), the same as the
+colour edit (`docs/architecture/web-slot-colour-picker.md`). Undo reverts it and redo restores it. This
+deliberately diverges from upstream, where undo leaves the flushing volumes alone.
+
+## Decision: no `auto_calculate_flush` setting
+
+The web has no Preferences dialog (`slic3r/GUI/Preferences.cpp:1885`). It keeps following the default
+`all`, and the setting is left for a Preferences item. The tip panel drops its last sentence ("You
+could disable the auto-calculate in Orca Slicer > Preferences"), which would point at a setting that
+does not exist.
 
 ## Deferred
 
@@ -194,6 +200,7 @@ item:
     - the saved 3MF's keys;
     - the stored selection.
   - Cancel and Escape leave the bytes unchanged.
+  - Undo reverts the edit, and redo restores it.
   - "Re-calculate" restores the defaults, and an out-of-range cell turns red.
   - With a wipe tower, compare the browser download byte for byte with the native slice of the
     saved 3MF. The edited matrix enters the tower, so this checks the whole route.
