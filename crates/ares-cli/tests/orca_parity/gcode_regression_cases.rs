@@ -71,6 +71,9 @@ mod rear_seam_visibility;
 #[path = "retract_after_wipe.rs"]
 mod retract_after_wipe;
 
+#[path = "retraction_option_witnesses.rs"]
+mod retraction_option_witnesses;
+
 #[path = "type1_tower_retraction.rs"]
 mod type1_tower_retraction;
 
