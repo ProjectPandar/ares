@@ -32,6 +32,29 @@ requires a separate change to those prerequisites and its own positive Native
 comparison. The existing failure in `belt.rs` is an admission check, not a
 purge strategy to preserve.
 
+## Inactive flags on multiple placements
+
+The original single-placement scope extends to by-layer, single-slot belt
+projects with multiple printable placements. With the enable flag off, a
+marked model slices normally. With the flag on, a plate with zero or one
+marked placement also slices normally in this scope (`BeltPurge.cpp:48–61`).
+
+`PrintApply.cpp:193–218,1945–1959` gives every printable belt copy its own
+`PrintObject`. `Print::validate` counts marked `PrintObject`s whenever the
+enable flag is on and rejects a count above one (`Print.cpp:2304–2309`).
+This validation applies even when the filament count prevents purge planning.
+In `project_slice/belt.rs::admit`, sum the resolved printable placements of
+marked models. Use the generic print-validation error and its existing CLI
+translation for duplicate markers (result `-51`, Linux exit `205`). Run this
+check before selecting the existing purge-planning branch.
+
+The CLI witnesses cover enabled purge with an unmarked pair or one marked
+model, disabled purge with two copies of a marked model, and rejection of
+those two copies with purge enabled. Compare complete G-code on success and
+the validation result, diagnostic and absence of G-code on rejection against
+both Native modes. Multiple-slot admission and the missing-prism warning
+remain outside this extension.
+
 ## Included source behavior and Rust destinations
 
 | Upstream owner | Behavior | Ares destination (relative to `crates/ares-core/src/`) |
@@ -75,8 +98,8 @@ A future active fixture must supply the mesh and object options in the project.
 
 Belt support, raft, multi-object or multi-instance belt output, multi-material
 belt output, spiral/by-object belt output, and all active planning above remain
-outside the admitted slice. This also defers the by-object/missing-prism
-warnings and multiple-prism error from `Print.cpp:2278–2310`, `Print::validate`.
+outside the original slice. The by-object and missing-prism warnings from
+`Print.cpp:2278–2301`, `Print::validate`, remain deferred.
 Do not introduce synthetic tool changes to make the planner reachable, or copy
 undefined upstream behavior.
 
