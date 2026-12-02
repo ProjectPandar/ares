@@ -1,5 +1,8 @@
 //! Whole-G-code parity for `BeltFloorContext` and `BeltBrim` (`BeltBrim.cpp`, `GCode.cpp`).
 
+#[path = "brim/placement_styles.rs"]
+mod placement_styles;
+
 use crate::{OrcaRunner, golden, runner::stages};
 use serde_json::{Value, json};
 use std::{

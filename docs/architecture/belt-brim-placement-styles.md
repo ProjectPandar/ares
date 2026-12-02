@@ -1,0 +1,7 @@
+# Single-slot belt brim styles across placements
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) defines belt brim activation in `src/libslic3r/PrintObject.cpp:1369–1393`. `BeltBrim.cpp:504–524` treats Auto, Mouse ear, and Painted as outer-only, adds the inner ring for Inner-only and Outer-and-inner, and clips Leading-edge-only at the first belt contact. `BeltBrim.cpp:403–435,561–595` clips and generates each owner's bands; `GCode.cpp:6253–6287,7609–7616,8134–8159` emits them on the owner's tool.
+
+For by-layer belt prints with multiple placements and one configured logical filament slot, admit these additional styles when no object enables support or enforces support layers. Keep the existing outer-only behavior, including its existing admission with enforced layers and automatic support off. Keep activation, geometry, tool ordering, and the multi-slot restriction unchanged. A solid Inner-only placement with no holes emits no brim. Brim with support and the independent multi-tool eager-lift difference are outside this slice.
+
+CLI parity covers outer fallbacks (including a painted point), leading-edge-only across and along the belt, and active inner contours on two copies. No-brim, outer-only, the hole-free inner case, and the out-of-scope admission guards serve as controls. Compare complete ordered G-code in Official and Seeded modes after confirming Native witnesses before the admission fix.
