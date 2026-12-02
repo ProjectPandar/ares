@@ -99,7 +99,7 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
 }
 mod centering;
 mod raw_intersections;
-mod region_slices;
+pub(crate) mod region_slices;
 #[cfg_attr(
     not(test),
     allow(dead_code, reason = "pure O97 topology activates with seam placement")
@@ -256,8 +256,11 @@ fn slice_plate_to_sink(
         context.set_status(35, format_args!("Generating infill toolpath"), 0);
         context.check_canceled()?;
     }
-    let prepared = prepare_infill::prepare(walls, context.cancel_ref())?;
+    let mut prepared = prepare_infill::prepare(walls, context.cancel_ref())?;
     context.check_canceled()?;
+    if let Some((session, cancel)) = context.plugin_session() {
+        prepare_infill::plugin::run(&mut prepared, session, cancel)?;
+    }
     // `get_boundary` consumes current Top fill surfaces after prepare_infill
     // (`AvoidCrossingPerimeters.cpp:1116-1130`), not the classification snapshot.
     let top_surfaces = extract_top_surfaces(&prepared.predecessor.predecessor.predecessor);
