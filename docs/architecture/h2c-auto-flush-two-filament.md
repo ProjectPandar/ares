@@ -13,7 +13,12 @@ and selects its result. `955–976` selects the small enumeration, which
 visits physical nozzle assignments in mask order, deduplicates equivalent
 nozzle assignments, and ranks by placement and capacity preference followed
 by flush score and the master penalty (`272–416`). Equal-ranked assignments
-keep the first candidate.
+keep the first candidate. The static context unconditionally sets `BestCost`
+(`ToolOrdering.cpp:1623`), so the `BestFit` capacity bonus does not apply.
+The context copies `filament_is_support` into `is_support` but never sets
+`usage_type` (`ToolOrdering.cpp:1593–1602`), which defaults to `ModelOnly`
+(`FilamentGroupUtils.hpp:34–42`). Even a filament used only for support does
+not receive the `SupportOnly` preference in this call path.
 
 ## Rust scope
 

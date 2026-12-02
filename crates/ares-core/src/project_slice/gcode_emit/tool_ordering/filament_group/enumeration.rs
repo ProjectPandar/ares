@@ -181,6 +181,9 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
             .iter()
             .zip(context.capacity)
             .all(|(bits, limit)| bits.count_ones() as usize <= limit);
+        // ToolOrdering.cpp:1623 always selects BestCost. Its filament records
+        // set is_support but leave usage_type at ModelOnly (1593–1602;
+        // FilamentGroupUtils.hpp:34–42), so neither extra reward can apply.
         let preference = placeable * 10000 + if size_ok { 5000 } else { 0 };
         let mut score = sequence::score_multi_nozzle(context, &map);
         // The in-enumeration penalty indexes by nozzle ID; the later swap uses heads.
