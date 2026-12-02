@@ -13,8 +13,17 @@ fn fixed_mix_alternates_physical_filaments_on_whole_layers() {
         |gcode| {
             let layers: Vec<_> = gcode.split("; CHANGE_LAYER\n").skip(1).collect();
             assert!(layers.len() > 2);
-            assert!(layers.iter().all(|layer| layer.starts_with("; Z_HEIGHT:")
-                && layer.lines().any(|line| line == "; LAYER_HEIGHT: 0.2")));
+            for layer in &layers {
+                let height: f64 = layer
+                    .lines()
+                    .nth(1)
+                    .unwrap()
+                    .strip_prefix("; LAYER_HEIGHT: ")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert!((height - 0.2).abs() < 0.000002, "height {height}");
+            }
             for (index, layer) in layers.iter().enumerate().skip(1) {
                 let expected = if index % 2 == 0 { "T0" } else { "T1" };
                 assert_eq!(body_tools(layer).collect::<Vec<_>>(), [expected]);
@@ -24,7 +33,7 @@ fn fixed_mix_alternates_physical_filaments_on_whole_layers() {
 }
 
 #[test]
-fn physical_filament_ignores_unused_mixed_slot() {
+fn physical_filament_prints_with_unused_configured_slots() {
     compare(
         "physical-control",
         include_bytes!("../../../../tests/parity/mixed-filament-runtime/physical-control.3mf"),

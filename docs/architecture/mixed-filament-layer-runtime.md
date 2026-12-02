@@ -10,7 +10,7 @@ Upstream is OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`. Sou
 
 The Rust destinations are `project_slice/gcode_emit/tool_ordering` between zero-based conversion and tool reordering, and `project_slice/gcode_emit/layers/tool_buckets` for the role lookup. The current logical-only tool list acts as the input to the `ToolOrdering::resolve_mixed_filaments` port. `LayerTools` owns its resolution through emission. The existing CLI metadata cardinality and config serializers supply the logical inputs. Physical-only jobs continue through the same collection and emission boundaries.
 
-The synthetic X1 Carbon CLI witnesses cover a fixed 50/50 mix with sublayers disabled, and an object using one physical filament with mixed metadata present for an unused slot. Check physical tool selections and compare the complete normalized G-code stream against official and seeded Native.
+The synthetic X1 Carbon CLI witnesses cover a fixed 50/50 mix with sublayers disabled, and an object using one physical filament with two unused configured slots. Check physical tool selections and compare the complete normalized G-code stream against official and seeded Native.
 
 ## Linear two-component gradient on one object
 
