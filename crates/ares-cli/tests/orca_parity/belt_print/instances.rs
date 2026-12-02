@@ -4,6 +4,9 @@ use serde_json::Value;
 
 use super::{ARGS, OrcaRunner, golden, run_ares, stages};
 
+#[path = "instances/sequential.rs"]
+mod sequential;
+
 #[test]
 fn prints_along_belt_copies_at_their_own_layer_heights() {
     compare(include_bytes!(
@@ -41,10 +44,11 @@ fn follows_shifted_layer_height_after_reversing_model_order() {
 
 #[test]
 fn rejects_by_object_sequence_for_multiple_belt_placements() {
-    rejects(
-        include_bytes!("../../../../../tests/parity/belt-placement/by-object.3mf"),
-        "instances",
-    );
+    let input = sequential::with_settings(sequential::DISTINCT, |config| {
+        super::multi_filament::configure_filaments(config, 2);
+        config.insert("internal_solid_filament_id".into(), serde_json::json!("2"));
+    });
+    rejects(&input, "instances");
 }
 
 fn compare(input: &[u8]) {
