@@ -31,11 +31,11 @@ pub(super) fn run_slice_hook(
         match edit {
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(edits) => apply_slice_edits(object, lslices, edits),
-            HookEdit::ReplacePreparedFill(_) | HookEdit::ReplaceGCode(_) => {
-                Err(crate::plugin::PluginError::InvalidEdit(
-                    "prepared fill edit is invalid at the slice step",
-                ))
-            }
+            HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplacePerimeters(_)
+            | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
+                "prepared fill edit is invalid at the slice step",
+            )),
         }
     })
 }

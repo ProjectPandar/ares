@@ -36,6 +36,7 @@ pub enum HookInput<'a> {
     Slice(SliceInput<'a>),
     Step(PipelineStepEvent),
     PrepareInfill(PreparedInfill<'a>),
+    Perimeters(PreparedPerimeters<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }
@@ -72,6 +73,7 @@ pub enum HookEdit {
     Unchanged,
     ReplaceSlices(Vec<SliceEdit>),
     ReplacePreparedFill(Vec<PreparedFillEdit>),
+    ReplacePerimeters(Vec<PerimeterEdit>),
     /// Replace the complete export with UTF-8 G-code bytes.
     ReplaceGCode(Vec<u8>),
 }
@@ -107,6 +109,34 @@ pub struct PreparedFillEdit {
     pub layer: usize,
     pub region: usize,
     pub surfaces: Vec<FillSurface>,
+}
+
+pub struct PreparedPerimeters<'a> {
+    pub object: usize,
+    pub coordinate_scale: f64,
+    pub paths: &'a [PerimeterPath],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PerimeterPath {
+    pub id: usize,
+    pub layer: usize,
+    pub region: usize,
+    pub role: crate::ExtrusionRole,
+    pub inset_index: Option<u32>,
+    pub z: f64,
+    pub height: f32,
+    pub mm3_per_mm: f64,
+    pub order: usize,
+}
+
+pub struct PerimeterEdit {
+    pub id: usize,
+    pub z: Option<f64>,
+    pub height: Option<f32>,
+    pub flow_multiplier: Option<f64>,
+    pub order: Option<usize>,
+    pub duplicate: bool,
 }
 
 pub trait SlicingPipelineHook {

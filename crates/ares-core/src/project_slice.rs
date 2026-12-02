@@ -35,6 +35,7 @@ mod load_stages;
 mod looped_intersections;
 mod parameters;
 mod path_simplification;
+mod perimeter_plugin;
 mod raft;
 pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) mod option_stl;

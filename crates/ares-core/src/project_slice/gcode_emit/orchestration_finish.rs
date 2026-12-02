@@ -40,9 +40,11 @@ pub(in crate::project_slice) fn final_gcode_replacement(
                 replacement = Some(String::from_utf8(bytes).map_err(|_| invalid_utf8)?);
                 Ok(())
             }
-            HookEdit::ReplaceSlices(_) | HookEdit::ReplacePreparedFill(_) => Err(
-                PluginError::InvalidEdit("final G-code hook requires a G-code replacement"),
-            ),
+            HookEdit::ReplaceSlices(_)
+            | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplacePerimeters(_) => Err(PluginError::InvalidEdit(
+                "final G-code hook requires a G-code replacement",
+            )),
         }
     })?;
     context.check_canceled()?;
