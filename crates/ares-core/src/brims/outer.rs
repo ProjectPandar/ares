@@ -29,11 +29,7 @@ pub(crate) fn area(
                 .map_err(geometry_error)?;
         area.extend(difference_ex(&outer_boundary, &inner_boundary).map_err(geometry_error)?);
         let holes = inner::reversed_holes(polygon);
-        // make_brim passes spacing as no_brim_offset; the inset keeps
-        // offset_ex's default Miter3, independently of the Round outer ring.
-        let inset =
-            offset_expolygons(&holes, -spacing, JoinType::Miter, 3.0).map_err(geometry_error)?;
-        forbidden.extend(difference_ex(&holes, &inset).map_err(geometry_error)?);
+        forbidden.extend(inner::no_inner_hole_strip(&holes, spacing)?);
     }
     let object_islands =
         offset_expolygons(source, gap, JoinType::Round, resolution).map_err(geometry_error)?;

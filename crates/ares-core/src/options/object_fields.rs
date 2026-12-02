@@ -131,6 +131,7 @@ macro_rules! object_option_fields {
             // PrintConfig.cpp:7121-7125, declared at PrintConfig.hpp:1437.
             imex_head_filament_map => "imex_head_filament_map": OrcaString = OrcaString(String::new()),
             imex_parallel_mode => "imex_parallel_mode": OrcaString = OrcaString("primary".to_owned()),
+            brim_ears_outer_only => "brim_ears_outer_only": OrcaBool = OrcaBool(false),
         }
     };
 }
