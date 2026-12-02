@@ -43,6 +43,7 @@ pub(super) fn slicing_parameters(
     settings: &ProjectSettings,
     object: &ObjectOptions,
     object_height: f64,
+    shrinkage_z: f64,
     object_extruders: &[usize],
 ) -> Result<SlicingParameters, SliceError> {
     let layer_height = object.layer_height.0;
@@ -197,9 +198,10 @@ pub(super) fn slicing_parameters(
         raft_interface_top_z,
         raft_contact_top_z,
         object_print_z_min,
-        object_print_z_max: object_print_z_min + object_height,
+        // Slicing.cpp:121–124,234–235 keep both ceilings above the raft.
+        object_print_z_max: object_print_z_min + object_height * shrinkage_z,
         object_print_z_uncompensated_max: object_print_z_min + object_height,
-        object_shrinkage_compensation_z: 1.0,
+        object_shrinkage_compensation_z: shrinkage_z,
     })
 }
 

@@ -1,4 +1,4 @@
-//! Print.cpp:1354-1396: validate generated object-layer upper bounds.
+//! Print.cpp:2365–2422: validate generated object-layer upper bounds.
 
 use crate::{
     PrintValidationKind, Project, ProjectSettings, SliceError,
@@ -27,23 +27,24 @@ pub(crate) fn validate(
         let Some(last) = object.layers.last() else {
             continue;
         };
-        let upper = last.print_z - object.slicing_parameters.object_print_z_min;
-        let shrinkage = object.slicing_parameters.object_shrinkage_compensation_z;
+        // Print.cpp:2387–2405 uses the compensated schedule with the raft offset.
+        if last.print_z <= height + EPSILON {
+            continue;
+        }
+        let parameters = &object.slicing_parameters;
         let name = project.objects()[object.source_object_index].name();
-        let message = if shrinkage != 1.0 && upper > height / shrinkage + EPSILON {
+        let message = if parameters.object_shrinkage_compensation_z != 1.0
+            && parameters.object_print_z_uncompensated_max <= height + EPSILON
+        {
             format!(
                 "While the object {name} itself fits the build volume, it exceeds the maximum build volume height because of material shrinkage compensation."
             )
-        } else if upper > height + EPSILON {
-            if upper - 0.5 * last.height > height + EPSILON {
-                format!("The object {name} exceeds the maximum build volume height.")
-            } else {
-                format!(
-                    "While the object {name} itself fits the build volume, its last layer exceeds the maximum build volume height. You might want to reduce the size of your model or change current print settings and retry."
-                )
-            }
+        } else if last.print_z - 0.5 * last.height <= height + EPSILON {
+            format!(
+                "While the object {name} itself fits the build volume, its last layer exceeds the maximum build volume height. You might want to reduce the size of your model or change current print settings and retry."
+            )
         } else {
-            continue;
+            format!("The object {name} exceeds the maximum build volume height.")
         };
         return Err(height_error(settings, plate_index, message));
     }

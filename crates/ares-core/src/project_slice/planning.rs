@@ -1,7 +1,10 @@
 use crate::{
     Project, SliceError,
     geometry::CoordinateScale,
-    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
+    project::effective_config::{
+        candidates::z_shrinkage_compensation,
+        types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
+    },
 };
 
 use super::{
@@ -21,17 +24,21 @@ pub(super) fn plan_project(
         resolved.logical_filament_count,
     );
     let rotation = BeltRotation::from_printer(&resolved.views.full.printer.remaining);
+    let planar_shrinkage_z = rotation
+        .is_none()
+        .then(|| z_shrinkage_compensation(&resolved.views.full, resolved.logical_filament_count));
     let mut planned_objects = Vec::new();
     for (object_index, resolved_object) in resolved.objects.iter().enumerate() {
         if resolved_object.print_objects.is_empty() {
             continue;
         }
         let source = &project.objects()[resolved_object.source_object_index];
-        let prepare = |height| -> Result<_, SliceError> {
+        let prepare = |height, shrinkage_z| -> Result<_, SliceError> {
             let parameters = parameters::slicing_parameters(
                 &resolved.views.full,
                 &resolved_object.object,
                 height,
+                shrinkage_z,
                 &object_extruders[object_index],
             )?;
             let profile = profile::update_layer_height_profile(
@@ -41,15 +48,16 @@ pub(super) fn plan_project(
             )?;
             Ok((parameters, profile))
         };
-        let flat = rotation
-            .is_none()
-            .then(|| prepare(bounds::object_height(source)?))
+        let flat = planar_shrinkage_z
+            .map(|factor| prepare(bounds::object_height(source)?, factor))
             .transpose()?;
         for (transform_index, group) in resolved_object.print_objects.iter().enumerate() {
             let belt_slice = rotation
                 .map(|rotation| BeltSlice::new(rotation, source, group, scale))
                 .transpose()?;
-            let belt = belt_slice.map(|slice| prepare(slice.height)).transpose()?;
+            let belt = belt_slice
+                .map(|slice| prepare(slice.height, 1.0))
+                .transpose()?;
             let (parameters, profile) = belt
                 .as_ref()
                 .or(flat.as_ref())
