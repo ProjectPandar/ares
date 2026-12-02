@@ -156,22 +156,7 @@ impl MixedFilaments {
         let mut relevant = Vec::new();
         for (logical, slot) in self.0.iter_mut().enumerate() {
             let Some(slot) = slot else { continue };
-            let mut slot_layers = BTreeSet::new();
-            for (&object, present) in &slot.owners {
-                let model_layers = traversal.objects[object]
-                    .physical_layers()
-                    .iter()
-                    .map(|layer| layer_index(layers, layer.print_z))
-                    .collect::<BTreeSet<_>>();
-                if let Some(gradient) = &mut slot.gradient {
-                    gradient.prepare_object(object, present, &model_layers);
-                }
-                slot_layers.extend(model_layers);
-            }
-            if let Some(gradient) = &mut slot.gradient {
-                gradient.prepare_runs(logical, layers, &slot_layers);
-            }
-            relevant.push(slot_layers);
+            relevant.push(slot.prepare_runs(logical, layers, traversal));
         }
         let mut prev_z = 0.0;
         for (index, layer) in layers.iter_mut().enumerate() {
@@ -226,6 +211,30 @@ enum LayerMix {
 }
 
 impl Slot {
+    fn prepare_runs(
+        &mut self,
+        logical: usize,
+        layers: &[LayerTools],
+        traversal: &PreparedPostClassicTraversal,
+    ) -> BTreeSet<usize> {
+        let mut slot_layers = BTreeSet::new();
+        for (&object, present) in &self.owners {
+            let model_layers = traversal.objects[object]
+                .physical_layers()
+                .iter()
+                .map(|layer| layer_index(layers, layer.print_z))
+                .collect::<BTreeSet<_>>();
+            if let Some(gradient) = &mut self.gradient {
+                gradient.prepare_object(object, present, &model_layers);
+            }
+            slot_layers.extend(model_layers);
+        }
+        if let Some(gradient) = &mut self.gradient {
+            gradient.prepare_runs(logical, layers, &slot_layers);
+        }
+        slot_layers
+    }
+
     fn resolve(&mut self, slot: usize, print_z: f64, height: f64, index: usize) -> LayerMix {
         let Some(gradient) = &mut self.gradient else {
             return LayerMix::Whole(self.select(height));
