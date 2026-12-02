@@ -104,7 +104,32 @@ fn prints_with_an_empty_mixed_ratio() {
         "cartesian-empty-ratio",
         cartesian_ratios("1,2", ""),
         |native| {
-            assert_eq!(Witness::of(native).tools("Outer wall"), [0, 1]);
+            let (_, layers) = native.split_once("; CHANGE_LAYER\n").unwrap();
+            let (mut tool, mut outer_wall) = (None, false);
+            let mut printed = [false; 2];
+            for line in layers
+                .lines()
+                .take_while(|line| *line != "; CONFIG_BLOCK_START")
+            {
+                if let Some(feature) = line.strip_prefix("; FEATURE: ") {
+                    outer_wall = feature == "Outer wall";
+                } else if let Some(id) = line
+                    .strip_prefix('T')
+                    .and_then(|id| id.parse::<usize>().ok())
+                {
+                    tool = Some(id);
+                } else if outer_wall
+                    && super::extrudes(line)
+                    && let Some(printed) = tool.and_then(|id| printed.get_mut(id))
+                {
+                    *printed = true;
+                }
+            }
+            assert_eq!(
+                printed,
+                [true, true],
+                "expected Native outer-wall extrusion with T0 and T1"
+            );
         },
     );
 }
