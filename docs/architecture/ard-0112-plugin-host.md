@@ -121,6 +121,18 @@ slices exactly as today unless the caller explicitly attaches a plugin host.
     stacks or host allocations, so those need their own limits. Measurements:
     [runtime spike](../plugin-runtime-spike.md#metering-follow-up).
 
+    A release may identify one standalone JavaScript runtime module by the
+    SHA-256 of its exact raw bytes. Before compilation, the host validates
+    that digest and the fixed runtime ABI. Only those bytes qualify for the
+    runner profile, which allows up to 2 MiB raw and 4 MiB after rewriting.
+    The runner may use scalar floating point and guarded indirect calls through
+    one fixed, element-initialized `funcref` table with at most 1,024 entries.
+    Imports, start functions, table mutation, tail calls, threads and shared
+    memory are prohibited. Both engines apply the same transform and budgets.
+    Replacing the runner requires a new pinned digest and repeat verification.
+    Public WASM attachments keep the 1 MiB cap and their integer, table-free
+    profile. See [the final G-code runner spec](plugin-js-meta.md).
+
 ## Rewrite rule amendment
 
 `AGENTS.md` requires every milestone to be an upstream rewrite slice. Plugin
