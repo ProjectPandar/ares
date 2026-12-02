@@ -111,6 +111,9 @@ mod native_availability_tests;
 #[path = "nearest_seam_gaussian.rs"]
 mod nearest_seam_gaussian;
 #[cfg(test)]
+#[path = "normal_support_plate_tilt.rs"]
+mod normal_support_plate_tilt;
+#[cfg(test)]
 #[path = "object_layer_height_ranges.rs"]
 mod object_layer_height_ranges;
 #[cfg(test)]
