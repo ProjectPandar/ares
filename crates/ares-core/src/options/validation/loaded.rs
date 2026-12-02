@@ -344,11 +344,7 @@ impl crate::ProjectSettings {
         let mut errors = raw.loaded_range_options(validate_print)?;
         // O2 (firmware/wipe) writes the same std::map (PrintConfig.cpp:10391).
         merge_first(&mut errors, self.validate_loaded_retraction_map()?);
-        if let Some(message) = mixed_components::reference_error(raw) {
-            errors
-                .entry("filament_mixed_components".to_owned())
-                .or_insert(message);
-        }
+        merge_first(&mut errors, mixed_components::validation_errors(raw));
         Ok(errors)
     }
 }
