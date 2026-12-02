@@ -1,8 +1,6 @@
 use super::SOURCE_EPSILON_MM;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, arc, extrusion, fan,
-    features::PathProperties,
-    format::{push_axis, push_extrusion, push_offset},
+    EmitState, arc, extrusion, fan, features::PathProperties,
 };
 use crate::project_slice::perimeters::classic::materialize::FittedMove;
 
@@ -151,15 +149,15 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
                 } else {
                     b"G3 X"
                 });
-                push_axis(output, arc_segment.end.x - state.xy_offset.0);
+                let precision = state.precision();
+                precision.push_axis(output, arc_segment.end.x - state.xy_offset.0);
                 output.extend_from_slice(b" Y");
-                push_axis(output, arc_segment.end.y - state.xy_offset.1);
+                precision.push_axis(output, arc_segment.end.y - state.xy_offset.1);
                 output.extend_from_slice(b" I");
-                push_offset(output, arc_segment.center.x - arc_segment.start.x);
+                precision.push_axis(output, arc_segment.center.x - arc_segment.start.x);
                 output.extend_from_slice(b" J");
-                push_offset(output, arc_segment.center.y - arc_segment.start.y);
-                output.extend_from_slice(b" E");
-                push_extrusion(output, extrusion);
+                precision.push_axis(output, arc_segment.center.y - arc_segment.start.y);
+                extrusion::push_e(output, state, extrusion);
                 extrusion::push_feature_comment(
                     output,
                     state.options.gcode_comments,

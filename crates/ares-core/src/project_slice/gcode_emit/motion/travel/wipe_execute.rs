@@ -1,6 +1,6 @@
 //! GCode.cpp:677-756 Wipe::wipe movement, independent of retraction bookkeeping.
 
-use super::super::format::{axis as format_axis, extrusion as format_extrusion};
+use super::super::format::axis as format_axis;
 use super::super::{extrusion, state::EmitState};
 use super::wipe_path::WipePath;
 use super::wipe_sequence::gcode_comment;
@@ -38,12 +38,15 @@ pub(super) fn emit(
             let comment = gcode_comment(state, " ; wipe and retract");
             format!(
                 "G1 {} E{}{comment}\n",
-                state.xy_words((point.x, point.y), None),
-                format_extrusion(retract)
+                state.xy_words((point.x, point.y), None, state.precision()),
+                extrusion::format_e(state, retract)
             )
         } else {
             let comment = gcode_comment(state, " ; wipe and retract");
-            format!("G1 {}{comment}\n", state.xy_words((point.x, point.y), None))
+            format!(
+                "G1 {}{comment}\n",
+                state.xy_words((point.x, point.y), None, state.precision())
+            )
         };
         output.extend_from_slice(line.as_bytes());
         state.x = point.x;

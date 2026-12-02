@@ -1,8 +1,5 @@
 //! `GCodeWriter.cpp:1056–1094`: writer-only E restoration and unlift.
-use super::super::{
-    EmitState, extrusion,
-    format::{axis, extrusion as format_extrusion},
-};
+use super::super::{EmitState, extrusion, format::axis};
 
 pub(in crate::project_slice::gcode_emit::motion) fn unlift(
     output: &mut Vec<u8>,
@@ -66,7 +63,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn unretract(
         output.extend_from_slice(
             format!(
                 "G1 E{} F{}{comment}\n",
-                format_extrusion(coordinate),
+                extrusion::format_e(state, coordinate),
                 axis(state.options.deretraction_feedrate)
             )
             .as_bytes(),

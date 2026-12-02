@@ -1,7 +1,8 @@
 //! `GCodeWriter.cpp::_spiral_travel_to_z:1200-1275` (345efec64c7b).
 
-use super::{EmitState, format_axis, format_offset, format_z, z_feedrate};
+use super::{EmitState, format_axis, z_feedrate};
 use crate::geometry::arc_welder::arc_discretization_steps;
+use crate::project_slice::gcode_emit::motion::format::Precision;
 
 pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64, i: f64, j: f64) {
     // GCodeWriter.cpp:1200–1208; BeltKinematics always requires coupled XYZ.
@@ -11,6 +12,7 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
         return;
     }
     let feedrate = z_feedrate(state);
+    let precision = state.configured_precision();
     let comment = if state.options.gcode_comments {
         " ; spiral lift Z"
     } else {
@@ -25,9 +27,9 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
         output.extend_from_slice(
             format!(
                 "G3 Z{} I{} J{} P1  F{}{comment}\n",
-                format_z(raised_z),
-                format_offset(i),
-                format_offset(j),
+                precision.axis(raised_z),
+                precision.axis(i),
+                precision.axis(j),
                 format_axis(feedrate)
             )
             .as_bytes(),
@@ -57,21 +59,22 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
                 center_x + radius * angle.cos(),
                 center_y + radius * angle.sin(),
                 z_start + (raised_z - z_start) * progress,
+                precision,
             );
         }
-        append_point(output, x, y, raised_z);
+        append_point(output, x, y, raised_z, precision);
     }
     state.current_feedrate = feedrate;
     state.record_z(raised_z);
 }
 
-fn append_point(output: &mut Vec<u8>, x: f64, y: f64, z: f64) {
+fn append_point(output: &mut Vec<u8>, x: f64, y: f64, z: f64, precision: Precision) {
     output.extend_from_slice(
         format!(
             "G1 X{} Y{} Z{}\n",
-            format_axis(x),
-            format_axis(y),
-            format_z(z)
+            precision.axis(x),
+            precision.axis(y),
+            precision.axis(z)
         )
         .as_bytes(),
     );

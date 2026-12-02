@@ -3,7 +3,6 @@
 //! object's last layer flush and the next object's first layer.
 
 use super::super::motion;
-use super::super::motion::format::z as format_z;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 /// The transition inputs beyond the writer state (`GCode.cpp:3309-3342`).
@@ -137,12 +136,13 @@ pub(in crate::project_slice::gcode_emit) fn emit(
             state.lifted_amount = 0.0;
         }
     }
+    let precision = state.configured_precision();
     output.extend_from_slice(
         format!(
             "G1 X{} Y{} Z{} F{}{comment}\n",
-            format_z(state.offset.0 - state.xy_offset.0),
-            format_z(state.offset.1 - state.xy_offset.1),
-            format_z(destination_z),
+            precision.axis(state.offset.0 - state.xy_offset.0),
+            precision.axis(state.offset.1 - state.xy_offset.1),
+            precision.axis(destination_z),
             motion::tower::format_feedrate(feedrate)
         )
         .as_bytes(),

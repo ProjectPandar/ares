@@ -41,7 +41,7 @@ pub(super) fn emit_detour_waypoints(
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}\n",
-                        state.xy_words((point.x, point.y), None),
+                        state.xy_words((point.x, point.y), None, state.precision()),
                         format_axis(feedrate)
                     )
                     .as_bytes(),
@@ -50,7 +50,7 @@ pub(super) fn emit_detour_waypoints(
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}{route_comment}\n",
-                        state.xy_words((point.x, point.y), Some(z)),
+                        state.xy_words((point.x, point.y), Some(z), state.configured_precision()),
                         format_axis(feedrate)
                     )
                     .as_bytes(),
@@ -69,7 +69,7 @@ pub(super) fn emit_detour_waypoints(
             output.extend_from_slice(
                 format!(
                     "G1 {} F{}{route_comment}\n",
-                    state.xy_words((point.x, point.y), None),
+                    state.xy_words((point.x, point.y), None, state.precision()),
                     format_axis(state.pointwise_travel_feedrate([
                         point.x,
                         point.y,

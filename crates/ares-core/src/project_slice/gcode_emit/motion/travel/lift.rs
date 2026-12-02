@@ -1,7 +1,4 @@
-use super::super::{
-    EmitState, LiftMode, arc,
-    format::{axis as format_axis, offset as format_offset, z as format_z},
-};
+use super::super::{EmitState, LiftMode, arc, format::axis as format_axis};
 
 mod printable_area;
 mod spiral;
@@ -261,12 +258,13 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
                 // `travel_to_xyz` forwards the path comment on slope XYZ moves
                 // (`GCodeWriter.cpp:743`), unlike the standalone normal lift.
                 let comment = travel_comment;
+                let precision = state.configured_precision();
                 output.extend_from_slice(
                     format!(
                         "G1 X{} Y{} Z{} F{}{comment}\n",
-                        format_axis(x),
-                        format_axis(y),
-                        format_z(raised_z),
+                        precision.axis(x),
+                        precision.axis(y),
+                        precision.axis(raised_z),
                         format_axis(state.travel_feedrate)
                     )
                     .as_bytes(),

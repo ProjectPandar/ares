@@ -14,6 +14,8 @@ mod filament_is_mixed_echo;
 mod filament_volume_map;
 #[path = "option_coverage/filament_volume_map_contrasts.rs"]
 mod filament_volume_map_contrasts;
+#[path = "option_coverage/high_precision_gcode.rs"]
+mod high_precision_gcode;
 #[path = "option_coverage/hotend_rate_variants.rs"]
 mod hotend_rate_variants;
 #[path = "option_coverage/initial_bed_temperature.rs"]

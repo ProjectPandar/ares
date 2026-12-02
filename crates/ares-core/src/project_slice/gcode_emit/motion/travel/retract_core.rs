@@ -4,7 +4,7 @@
 //! assigned on every call — even a no-op (`Extruder.cpp:77`).
 
 use super::super::extrusion;
-use super::super::format::{axis as format_axis, extrusion as format_extrusion};
+use super::super::format::axis as format_axis;
 use super::super::state::EmitState;
 
 pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
@@ -38,7 +38,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
         output.extend_from_slice(
             format!(
                 "G1 E{} F{}{comment}\n",
-                format_extrusion(retract),
+                extrusion::format_e(state, retract),
                 format_axis(state.options.retraction_feedrate)
             )
             .as_bytes(),

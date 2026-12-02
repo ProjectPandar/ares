@@ -1,7 +1,7 @@
 use super::{
     EmitState, arc,
     features::{PathProperties, feature_description, is_bridge_feature},
-    format::{push_axis, push_extrusion},
+    format::push_axis,
 };
 
 pub(super) fn push_feature_comment(output: &mut Vec<u8>, gcode_comments: bool, feature: &str) {
@@ -33,8 +33,9 @@ pub(super) fn extrude_to_xyz(
         delta,
         properties,
     } = command;
-    // `GCodeWriter.hpp:226-228::quantize_xyzf` and writer line 982.
-    let quantize = |value: f64| (value * 1000.0).round() * 0.001;
+    // GCodeWriter.cpp:1423–1427 tests whether Z changed at export precision.
+    let precision = state.precision();
+    let quantize = |value| precision.quantize_xyz(value);
     let z_changed = state
         .writer_z
         .is_none_or(|previous| quantize(z) != quantize(previous));
@@ -44,9 +45,9 @@ pub(super) fn extrude_to_xyz(
         output,
         (end.x, end.y),
         (z_changed || state.belt.is_some()).then_some(z),
+        precision,
     );
-    output.extend_from_slice(b" E");
-    push_extrusion(output, value);
+    push_e(output, state, value);
     push_feature_comment(output, state.options.gcode_comments, properties.feature);
     output.push(b'\n');
     state.x = end.x;
@@ -63,7 +64,7 @@ pub(super) fn force_no_extrusion_segment(
     state: &mut EmitState,
 ) {
     output.extend_from_slice(b"G1 ");
-    state.push_xy_words(output, (end.x, end.y), None);
+    state.push_xy_words(output, (end.x, end.y), None, state.precision());
     if state.options.gcode_comments {
         output.extend_from_slice(b" ; move inwards before retraction/seam");
     }
@@ -87,11 +88,10 @@ pub(super) fn linear_segment(
         state.options.filament_area,
     ) * small_area_multiplier(state, properties.feature, uncut_length);
     output.extend_from_slice(b"G1 ");
-    state.push_xy_words(output, (end.x, end.y), None);
+    state.push_xy_words(output, (end.x, end.y), None, state.precision());
     if extrusion.abs() > f64::EPSILON {
         let extrusion = coordinate(state, extrusion);
-        output.extend_from_slice(b" E");
-        push_extrusion(output, extrusion);
+        push_e(output, state, extrusion);
     }
     push_feature_comment(output, state.options.gcode_comments, properties.feature);
     output.push(b'\n');
@@ -110,6 +110,22 @@ pub(super) fn small_area_multiplier(state: &EmitState, feature: &str, length: f6
     state
         .small_area_flow
         .multiplier_for_feature(feature, state.path_on_first_layer(), length)
+}
+
+pub(super) fn push_e(output: &mut Vec<u8>, state: &mut EmitState, coordinate: f64) {
+    output.extend_from_slice(b" E");
+    let value = e_to_emit(state, coordinate);
+    state.precision().push_extrusion(output, value);
+}
+
+pub(super) fn format_e(state: &mut EmitState, coordinate: f64) -> String {
+    let value = e_to_emit(state, coordinate);
+    state.precision().extrusion(value)
+}
+
+fn e_to_emit(state: &mut EmitState, coordinate: f64) -> f64 {
+    let carry_rounding = state.precision().0 && state.options.use_relative_e_distances;
+    state.extruder.e_to_emit(coordinate, carry_rounding)
 }
 
 pub(super) fn coordinate(state: &mut EmitState, delta: f64) -> f64 {
