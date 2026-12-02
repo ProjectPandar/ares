@@ -97,7 +97,7 @@ fn prepare_object(
             .expect("bridge transaction retains its resolved object")
             .object;
         candidates.lightning_generator = build_lightning_generator(
-            &candidates.lightning_expanded_surfaces,
+            candidates,
             horizontal,
             regions,
             prelude,
@@ -114,11 +114,7 @@ fn prepare_object(
         crate::project_slice::fill_entities::adaptive::SupportPreparation {
             traversal: &predecessor.predecessor.predecessor,
             object_index,
-            bridges: candidates
-                .surfaces_by_layer
-                .values()
-                .flatten()
-                .map(|c| c.source),
+            candidates,
             horizontal,
             prelude,
             spacing: &predecessor.object_spacings[object_index],
@@ -271,10 +267,7 @@ pub(super) struct LightningConfiguration<'a> {
 /// `stInternal`/`stInternalVoid` expolygons of every region's fill surfaces.
 /// Expanded surfaces replace only their matching canonical region/layer slot.
 pub(super) fn build_lightning_generator(
-    expanded_surfaces: &std::collections::BTreeMap<
-        usize,
-        Vec<crate::project_slice::region_slices::RegionSurface>,
-    >,
+    candidates: &BridgeCandidateObject,
     horizontal: &PreparedSurfaceTypeObject,
     regions: &[crate::project_slice::region_slices::PostRegion],
     prelude: &PostPerimeterInputPrintObject,
@@ -332,7 +325,7 @@ pub(super) fn build_lightning_generator(
                     layer_index: layer_id,
                 });
                 let surfaces: &[crate::project_slice::region_slices::RegionSurface] =
-                    match expanded_surfaces.get(&slot) {
+                    match candidates.lightning_expanded_surfaces.get(&slot) {
                         Some(expanded) => expanded.as_slice(),
                         None => horizontal.records[slot]
                             .as_ref()

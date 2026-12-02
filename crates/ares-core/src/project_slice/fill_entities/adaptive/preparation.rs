@@ -9,7 +9,7 @@ use crate::{
             types::{PostPerimeterInputPrintObject, RegionLayerIndex},
         },
         prepare_infill::{
-            bridge_over_infill::CandidateSource,
+            bridge_over_infill::BridgeCandidateObject,
             surface_type_detection::types::{PreparedSurfaceTypeObject, PreparedSurfaceTypeRecord},
         },
     },
@@ -110,17 +110,17 @@ pub(in crate::project_slice) fn active_region_ids(
         .collect()
 }
 
-pub(in crate::project_slice) struct SupportPreparation<'a, Bridges> {
+pub(in crate::project_slice) struct SupportPreparation<'a> {
     pub(in crate::project_slice) traversal: &'a PreparedPostClassicTraversal,
     pub(in crate::project_slice) object_index: usize,
-    pub(in crate::project_slice) bridges: Bridges,
+    pub(in crate::project_slice) candidates: &'a BridgeCandidateObject,
     pub(in crate::project_slice) horizontal: &'a PreparedSurfaceTypeObject,
     pub(in crate::project_slice) prelude: &'a PostPerimeterInputPrintObject,
     pub(in crate::project_slice) spacing: &'a ObjectSpacing,
 }
 
 pub(in crate::project_slice) fn prepare_octrees(
-    context: SupportPreparation<'_, impl Iterator<Item = CandidateSource> + Clone>,
+    context: SupportPreparation<'_>,
 ) -> Result<(), crate::SliceError> {
     super::body_trees::prepare(&context)?;
     if context.spacing.body_trees.get().is_none() {
@@ -129,11 +129,11 @@ pub(in crate::project_slice) fn prepare_octrees(
     Ok(())
 }
 
-fn prepare_support(context: SupportPreparation<'_, impl Iterator<Item = CandidateSource>>) {
+fn prepare_support(context: SupportPreparation<'_>) {
     let SupportPreparation {
         traversal,
         object_index,
-        bridges,
+        candidates,
         horizontal,
         prelude,
         spacing,
@@ -151,7 +151,8 @@ fn prepare_support(context: SupportPreparation<'_, impl Iterator<Item = Candidat
     }
     let mut triangles = Vec::new();
     // Source map/layer order and each candidate vector's original order.
-    for source in bridges {
+    for candidate in candidates.surfaces_by_layer.values().flatten() {
+        let source = candidate.source;
         let slot = prelude.region_layer_record_index(RegionLayerIndex {
             region_index: source.region_index,
             layer_index: source.layer_index,

@@ -67,7 +67,7 @@ before the calculation and completed in this pass.
 | `Slice` (`posSlice`) | `Print.cpp:3425–3442`, after `slice()` and before the untyped backup | `compensation.rs:195–252`, after polyholes, before publishing the raw backup; before `perimeters.rs:32–37` consumes the result | Region slice contours and holes at existing planes. Replace a region/layer's polygon set (including additions or removals). Rebuild affected merged slices and bounds and make the untyped backup from the edited regions; preserve untouched and source-volume data. Walls and all later consumers see this result. |
 | `Perimeters` (`posPerimeters`) | `Print.cpp:3446–3451`, after `make_perimeters()` | `perimeters.rs:90–115`, after materialization and redistribution, before infill prep | Wall extrusion paths with role, points and bead dimensions by region and layer. Read-only. |
 | `EstimateCurledExtrusions` (`posEstimateCurledExtrusions`) | `Print.cpp:3456–3464`, after `estimate_curled_extrusions()` | `project_slice.rs:277–282`, after `curl_estimation::estimate` | Per-layer curled lines, endpoints and estimated height. Read-only. |
-| `PrepareInfill` (`posPrepareInfill`) | `Print.cpp:3467–3476`, after `prepare_infill()` and before `infill()` | `project_slice.rs:259–264`, after `prepare_infill/combine_infill.rs:11–28` and before top-surface capture and fill generation | Prepared region fill surfaces (polygons, supported classifications, bridge angle and thickness attributes). Replace a region/layer's surface set. Rebuild affected derived inputs that consume those surfaces, including the travel top-surface view and any affected fill grouping and adaptive/Lightning inputs, before they are used. No wall or layer-schedule edits. |
+| `PrepareInfill` (`posPrepareInfill`) | `Print.cpp:3467–3476`, after `prepare_infill()` and before `infill()` | `project_slice.rs:259–264`, after `prepare_infill/combine_infill.rs:11–28` and before top-surface capture and fill generation | Prepared region fill surfaces (polygons, supported classifications, bridge angle and thickness attributes). Replace a region/layer's surface set. Use the edited surfaces for fill grouping and the travel top-surface view. Keep the Lightning and adaptive caches prepared before this callback. No wall or layer-schedule edits. |
 | `Infill` (`posInfill`) | `Print.cpp:3476–3478`, after `infill()` | `fill_entities/generate.rs:345–355`, after fill collections are complete and before ironing; expose the joined object result on the attached path | Ordinary fill extrusion collections by layer and region. Read-only. |
 | `Ironing` (`posIroning`) | `Print.cpp:3488–3491`, after `ironing()` | `fill_entities/generate.rs:354–382`, after `append_spans` and before local simplification; expose the joined object result on the attached path | Ironing extrusion collections by layer and region. Read-only. |
 | `Contouring` (`posContouring`) | `Print.cpp:3499–3506`, for objects needing Z contouring | `project_slice.rs:266`, completed object results of `contour_z.rs:11–59` | Contoured wall/fill paths for objects where the stage ran. Read-only. |
@@ -85,6 +85,11 @@ For infill and ironing, make the existing joined results observable at the two b
 the attached path; the inactive path keeps the fused layer generation. The existing
 `Prepared*` stages remain implementations of the corresponding upstream producers, not
 an additional public graph or a replacement slicing pipeline.
+
+`PrintObject.cpp:788–794,3339–3365` computes the Lightning generator and adaptive
+inputs in `bridge_over_infill`, before the final infill combination and the hook.
+`PrintObject.cpp:813–827` then passes the existing generator and octrees to `make_fills`.
+The Rust hook edits the surfaces consumed there, not those earlier caches.
 
 Only a declared, selected post-process hook uses an intermediate byte buffer for finalized
 export. Run callbacks on that buffer before handing bytes to `GCodeSink` or returning them.

@@ -99,7 +99,8 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
 }
 mod centering;
 mod raw_intersections;
-pub(crate) mod region_slices;
+mod region_slices;
+pub use region_slices::RegionSurfaceKind;
 #[cfg_attr(
     not(test),
     allow(dead_code, reason = "pure O97 topology activates with seam placement")
