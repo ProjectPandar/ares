@@ -108,6 +108,7 @@ name = "ares-cli"
 version = "0.1.74"
 dependencies = [
  "ares-core",
+ "ares-plugin-host",
  "ares-vgcode",
  "ares-wasm",
  "assert_cmd",

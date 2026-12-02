@@ -36,11 +36,11 @@ The declaration is UTF-8 JSON with `reference` (`name`, `uuid`, `capability`), `
 }
 ```
 
-Attachment makes this capability available to the slice. The project selects it through `plugins` (a `name;uuid;capability` manifest entry) and `slicing_pipeline_plugin` (the selected capability names). Values are read from the existing `print_plugin_config_overrides`, `printer_plugin_config_overrides` and `filament_plugin_config_overrides`. To supply the settings per invocation, pass the following JSON as `--overrides`.
+Attachment makes this capability available to the slice. The project selects it through `plugins` (a `name;uuid;capability` manifest entry) and `slicing_pipeline_plugin` (the selected capability names). Values are read from the existing `print_plugin_config_overrides`, `printer_plugin_config_overrides` and `filament_plugin_config_overrides`. To supply the settings per invocation, pass the following JSON as `--overrides`. The manifest uses Orca's serialized string-vector form, with quotes around the entry to keep its semicolons together.
 
 ```json
 {
-  "plugins": ["Comment Tools;1c53a7e0-7ccf-4f59-9f05-3ee741486b16;append-comment"],
+  "plugins": "\"Comment Tools;1c53a7e0-7ccf-4f59-9f05-3ee741486b16;append-comment\"",
   "slicing_pipeline_plugin": ["append-comment"],
   "print_plugin_config_overrides": "[{\"plugin_key\":\"1c53a7e0-7ccf-4f59-9f05-3ee741486b16\",\"capability\":\"append-comment\",\"capability_type\":\"slicing-pipeline\",\"plugin_version\":\"1.0.0\",\"cap_config\":{\"mode\":7}}]"
 }

@@ -14,6 +14,7 @@ mod installed_resources;
 mod load_settings;
 mod moves_csv;
 mod native_refresh;
+mod plugin;
 mod positional_warnings;
 mod preset_sources;
 mod project_presets;
@@ -35,6 +36,9 @@ async fn main() {
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();
     let result = match cli.command {
+        Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(&args) => {
+            Err(plugin::unsupported_route().into())
+        }
         Some(Commands::Slice(args)) => {
             if args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some() {
                 export_stl::run(&args)
@@ -136,10 +140,14 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     let mut print_status = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text);
     };
+    let mut plugin_session = args.plugin.load()?;
     let mut context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0))
         .with_allow_mix_temp(args.allow_mix_temp);
+    if let Some(session) = &mut plugin_session {
+        context = context.with_plugin_session(session);
+    }
     if args.progress {
         context.set_status_callback(&mut print_status);
     }

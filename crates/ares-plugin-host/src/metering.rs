@@ -6,11 +6,10 @@ use wasmparser::{
     BinaryReader, CodeSectionReader, Operator, Parser, Payload, Validator, WasmFeatures,
 };
 
-use crate::LoadError;
+use crate::{LoadError, MAX_MODULE_BYTES};
 
 pub(super) const FUEL_EXPORT: &str = "__ares_fuel";
 pub(super) const EXHAUSTED: i64 = -1;
-const MAX_MODULE_BYTES: usize = 1 << 20;
 const MAX_MEMORY_PAGES: u64 = 1_024;
 const MEMORY_OPERATION_COST: i64 = 65_536;
 
