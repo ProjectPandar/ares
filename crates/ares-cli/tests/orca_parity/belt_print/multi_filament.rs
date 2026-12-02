@@ -227,7 +227,7 @@ fn with_tool_changes(input: Vec<u8>, switches: &[(u32, u32)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn configure_filaments(config: &mut serde_json::Map<String, Value>, slots: usize) {
+pub(super) fn configure_filaments(config: &mut serde_json::Map<String, Value>, slots: usize) {
     for (key, value) in &mut *config {
         if key.starts_with("filament_")
             && let Some([only]) = value.as_array().map(Vec::as_slice)
