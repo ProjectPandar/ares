@@ -117,12 +117,14 @@ impl PlaterSession {
 }
 
 impl PlaterSession {
-    /// A recalculation after a preset change, kept in order with the other slot edits.
+    /// A recalculation after a preset change, kept in order with the other slot edits. The slot is
+    /// one of the selection's, which the session's own project may lack; there it recalculates
+    /// nothing.
     pub(super) fn recalculate_flush(
         &mut self,
         slot: Option<i32>,
     ) -> Result<FilamentSlots, SliceError> {
-        let slot = recalculated_slot(slot, self.project.filament_slots().len())?;
+        let slot = recalculated_slot(slot, usize::MAX)?;
         self.project.recalculate_flush(slot);
         self.slot_changes.push(SlotEdit::Recalculate(slot));
         Ok(self.filament_slots())

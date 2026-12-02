@@ -123,7 +123,11 @@ impl PlaterSession {
         FilamentSlots {
             can_add: editable && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
-            edited: !self.slot_changes.is_empty(),
+            // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
+            edited: self
+                .slot_changes
+                .iter()
+                .any(|edit| !matches!(edit, super::SlotEdit::Recalculate(_))),
             slots,
             palette: SlotPalette {
                 filament_colour: settings.filament.gcode.filament_colour.0.clone(),

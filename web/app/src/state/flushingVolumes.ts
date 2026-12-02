@@ -86,20 +86,24 @@ export function extruderLabels(modelId: string | undefined): [string, string] {
  * reopened for each selection (an STL or STEP) drops its edits, as upstream keeps project_config.
  */
 export function selectionProject(selection: PresetSelection) {
+  const { filamentProject } = selection;
   const reopens = useApp.getState().scene?.format !== "3mf";
-  return reopens && remembered?.selection === selection ? remembered.project : selection.filamentProject;
+  return filamentProject && reopens && remembered?.selection === selection
+    ? { ...filamentProject, ...remembered.project }
+    : filamentProject;
 }
 
 /**
  * `auto_calc_flushing_volumes` with auto_calculate_flush = all (Plater.cpp:6988-7026): the 1-based `slot`'s
  * transitions after a filament preset change (13136-13137), else every slot's after a printer change (13035-13036).
- * It runs on the preset bundle's project config whether or not a model is loaded; a 3MF session, which outlives the
- * change, also recalculates over its own slot edits. export_selections then stores the result (7020).
+ * It runs on the preset bundle's project config, which update_compatible has filled, whether or not a model is
+ * loaded. A 3MF session, which outlives the change, records the recalculation after its own slot edits, which it
+ * overwrites as on the one project config upstream keeps. export_selections then stores the result (7020).
  */
 export async function recalculateFlushingVolumes(slot?: number, stillSelected = () => true) {
-  const { presetSelection: selection, scene } = useApp.getState();
-  if (!selection) return;
-  const project = selection.filamentProject ?? projectFilamentState(scene?.settings ?? null);
+  const selection = useApp.getState().presetSelection;
+  const project = selection?.filamentProject;
+  if (!selection || !project) return;
   const overrides = await overrideTokens({
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...project,
@@ -116,7 +120,7 @@ export async function recalculateFlushingVolumes(slot?: number, stillSelected = 
   const recalculated = { ...selection, filamentProject: { ...project, ...stored } };
   useApp.setState({ presetSelection: recalculated });
   saveSelection(recalculated);
-  const { plater, currentPlate } = useApp.getState();
+  const { plater, currentPlate, scene } = useApp.getState();
   if (plater && scene?.format === "3mf") {
     const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);

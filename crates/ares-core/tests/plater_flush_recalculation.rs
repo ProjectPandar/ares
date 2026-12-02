@@ -113,11 +113,11 @@ fn recalculating_a_slot_rewrites_only_its_row_and_column_over_a_dialog_edit() {
     recalculate(&mut session, Some(2));
     let dialog = data(&session);
     for nozzle in &dialog.nozzles {
-        for cell in 0..9 {
+        for (cell, &edited) in EDITED.iter().enumerate() {
             let expected = if touches(cell, 3, 1) {
                 nozzle.defaults[cell]
             } else {
-                EDITED[cell]
+                edited
             };
             assert_eq!(nozzle.matrix[cell], expected, "cell {cell}");
         }
@@ -311,4 +311,29 @@ async fn the_selection_is_recalculated_without_a_model() {
         };
         assert_eq!(one.flush_volumes_matrix[cell], expected, "cell {cell}");
     }
+}
+
+// auto_calc_flushing_volumes writes only flush_volumes_matrix (Plater.cpp:7127), so a recalculation
+// leaves the slot list and palette the selection's, and a slot of the selection that the session's
+// own project lacks recalculates nothing there.
+#[test]
+fn a_recalculation_leaves_the_slots_unedited_and_skips_a_missing_slot() {
+    let mut session = PlaterSession::load(project(&COLOURS, &["0", "0", "0"])).unwrap();
+    let before = data(&session);
+    let slots = session
+        .edit_filament_slots(FilamentSlotEdit::Recalculate { slot: Some(4) })
+        .unwrap();
+    assert!(!slots.edited);
+    assert_eq!(data(&session), before);
+    recalculate(&mut session, None);
+    assert!(!session.filament_slots().edited);
+    let dialog = data(&session);
+    for nozzle in &dialog.nozzles {
+        assert_eq!(nozzle.matrix, nozzle.defaults);
+    }
+    assert!(
+        session
+            .edit_filament_slots(FilamentSlotEdit::Recalculate { slot: Some(0) })
+            .is_err()
+    );
 }
