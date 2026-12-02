@@ -1,4 +1,4 @@
-# Printable-copy validation for belt spiral vase
+# Printable-copy validation for spiral vase
 
 ## OrcaSlicer boundary
 
@@ -31,39 +31,47 @@ filtering for printability. The count runs on belt projects too, so it
 rejects one printable copy plus one disabled copy after belt admission
 accepts the single placement.
 
-Reuse the existing spiral count predicate and diagnostic in
-`print/validate.rs:112–124`, not the raw count. On the belt path, feed the
-predicate the sum of `instance_indices.len()` in the resolved print
-objects. `project/effective_config/grouping.rs:36–64` already filters
-nonprintable instances and creates one group per printable belt copy.
-Use this count after the active-brim check and before the remaining
-unsupported spiral conditions. Return the existing generic
-`SliceError::Validate` with the selected plate and its process values. Do
-not run the raw-instance check again on belt projects. The non-belt path
-keeps its existing count and validation order in this slice.
+Replace the raw count at `print/validate.rs:106–111` for **all** projects
+with the sum of `instance_indices.len()` in the resolved print objects.
+`project/effective_config/grouping.rs:36–64` already filters nonprintable
+instances. It separates belt copies but can group several non-belt copies
+under the same transform, so count the instances, not the groups. Keep
+one spiral copy-count rule and the existing generic `SliceError::Validate`
+with the selected plate and its process values.
 
-The former blanket multi-placement rejection is replaced only for the
-by-layer copy-count case. By Object belt spiral, multiple filament slots,
-support and other unsupported belt combinations remain outside this
-slice. Do not change belt brim generation, vase motion, or CLI exit
-mapping. Non-belt printable-copy counting is separate.
+A belt project in the supported configuration must reach that shared
+validation rather than fail as unsupported for its By Layer copy count.
+Check active belt brim before the shared rule, including when validating
+without slicing. Do not let a route that skips general print validation
+start generating belt vase output for multiple printable copies.
+
+By Object belt spiral, multiple filament slots, support and other
+unsupported belt combinations remain outside this slice. Do not change
+belt brim generation, vase motion, or CLI exit mapping.
 
 ## Public CLI parity
 
-Use a synthetic X45 belt project with one logical filament slot, By Layer
-sequencing, spiral vase enabled, and no support. Use the same part and
-placements in the two-copy witnesses; for the disabled-copy witness,
-change only the second build item's `printable` flag. Run with the
-pinned official and seeded Native oracles:
+Use synthetic projects with one logical filament slot, By Layer
+sequencing, spiral vase enabled, and no support. For the X45 belt
+witnesses, keep the part and placements fixed and change only the second
+build item's `printable` flag. Include a flat-bed witness with one
+printable and one disabled copy. Run with the pinned official and seeded
+Native oracles:
 
 | Case | Required observable behavior |
 | --- | --- |
-| Two printable copies, no brim | Native and Ares exit 205, `result.json` reports -51, stderr contains the exact diagnostic as its own line, and neither writes G-code. |
-| One printable copy and one disabled copy, no brim | Both succeed and emit `plate_1.gcode`. Compare the whole ordered file with the existing generator-only comparator, without adding exclusions. |
-| One copy, no brim | Both succeed and emit `plate_1.gcode`; compare the whole ordered file with the same comparator. |
-| Two printable copies, active outer brim | Both exit 205 with `result.json` reporting -51 and the exact active-brim incompatibility diagnostic, not the copy diagnostic. Neither writes G-code. |
+| Belt: two printable copies, no brim | Native and Ares exit 205, `result.json` reports -51, stderr contains the exact copy diagnostic as its own line, and neither writes G-code. |
+| Belt: one printable copy and one disabled copy, no brim | Both succeed and emit `plate_1.gcode`. Compare the whole ordered file with the existing generator-only comparator, without adding exclusions. |
+| Flat bed: one printable copy and one disabled copy, no brim | Both succeed and emit `plate_1.gcode`. Compare the whole ordered file with the same comparator. |
+| Belt: one copy, no brim | Both succeed and emit `plate_1.gcode`; compare the whole ordered file with the same comparator. |
+| Belt: two printable copies, active outer brim | Both exit 205 with `result.json` reporting -51 and the exact active-brim incompatibility diagnostic, not the copy diagnostic. Neither writes G-code. |
 
-The two-copy witness distinguishes a print validation failure from an
-unsupported route. The disabled-copy witness distinguishes applied copies
-from raw build items. The one-copy and active-brim controls protect the
-existing single-placement output and error order.
+The disabled-copy witnesses distinguish applied copies from raw build
+items. The one-copy and active-brim controls protect the existing
+single-placement output and error order.
+
+In both oracle modes, also run the spiral and vase parity families at
+the base and changed revisions, selecting all test names matching
+`test(/spiral|vase/)`. Compare sorted outcomes by test name, accounting
+for the new cases and reporting any previously passing test that no
+longer passes. Existing cases must not regress.
