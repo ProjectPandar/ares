@@ -1,6 +1,6 @@
 //! `WipeTower.cpp:3623–3802`: old-nozzle extrusion before Type1 filament change.
 use super::super::super::motion::tool_selection::nozzle;
-use super::{generator::Generator, result::NozzleChange};
+use super::{generator::Generator, result::NozzleChange, writer::Writer};
 use crate::geometry::ClipperError;
 use std::fmt::Write;
 
@@ -110,15 +110,8 @@ impl Generator<'_> {
         }
         self.plan.blocks[block].last_nozzle = Some(old);
         let mut wipe_path = Vec::new();
-        if tpu {
-            let count = (real_count + 1) / 2;
-            speed *= 2.0;
-            writer.travel([writer.position[0], writer.position[1] - width], 0.0);
-            writer.travel_lines(
-                [lower[0] + self.plan.perimeter, right - self.plan.perimeter],
-                (count, !self.left_to_right),
-                (speed, -step),
-            );
+        if let Some(time) = self.plan.cross_head_reverse_travel_time(old) {
+            self.reverse_travel(&mut writer, [lower[0], right], (count, step), (speed, time));
         } else {
             let position = writer.rotated(writer.position);
             wipe_path.push(position);
@@ -142,5 +135,40 @@ impl Generator<'_> {
             gcode: writer.gcode,
             wipe_path,
         })
+    }
+
+    fn reverse_travel(
+        &self,
+        writer: &mut Writer,
+        [left, right]: [f32; 2],
+        (count, step): (i32, f32),
+        (mut speed, time): (f32, f32),
+    ) {
+        let perimeter = self.plan.perimeter;
+        let span = right - left - 2.0 * perimeter;
+        speed *= 2.0;
+        let mut remaining = time * speed / 60.0;
+        let available = count as f32 * span;
+        if available < remaining {
+            speed *= available / remaining;
+        }
+        writer.travel([writer.position[0], writer.position[1] + step / 2.0], 0.0);
+
+        let mut rightward = !self.left_to_right;
+        for row in 0.. {
+            remaining -= span;
+            let offset = (-remaining).max(0.0);
+            let x = if rightward {
+                right - perimeter - offset
+            } else {
+                left + perimeter + offset
+            };
+            writer.travel([x, writer.position[1]], speed);
+            if remaining < 1e-4 || row == count - 1 {
+                break;
+            }
+            writer.travel([writer.position[0], writer.position[1] - step], 0.0);
+            rightward = !rightward;
+        }
     }
 }

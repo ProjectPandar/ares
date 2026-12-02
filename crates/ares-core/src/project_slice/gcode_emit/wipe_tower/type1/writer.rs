@@ -150,21 +150,6 @@ impl Writer {
         self.position = point;
     }
 
-    pub(super) fn travel_lines(
-        &mut self,
-        x: [f32; 2],
-        (count, mut rightward): (i32, bool),
-        (speed, step): (f32, f32),
-    ) {
-        for i in 0..count {
-            self.travel([x[usize::from(rightward)], self.position[1]], speed);
-            if i + 1 != count {
-                self.travel([self.position[0], self.position[1] + step], 0.0);
-                rightward = !rightward;
-            }
-        }
-    }
-
     pub(super) fn travel(&mut self, point: [f32; 2], speed: f32) {
         self.explicit(point, 0.0, speed, (false, true));
     }

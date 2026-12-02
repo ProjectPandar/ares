@@ -134,7 +134,7 @@ fn compare_reverse_travel(project: &[u8], case_name: &str, reverse: bool) {
                 .any(|word| word.starts_with('E'))),
             "ramming must still extrude"
         );
-        let last_is_travel = motion.last().is_some_and(|line| {
+        let last_is_travel = motion.next_back().is_some_and(|line| {
             !line
                 .split_ascii_whitespace()
                 .any(|word| word.starts_with('E'))
