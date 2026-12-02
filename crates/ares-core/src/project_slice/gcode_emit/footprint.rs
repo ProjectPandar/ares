@@ -207,18 +207,16 @@ fn klipper_body(
                 matrix[0][0] * vertex.x + matrix[0][1] * vertex.y + matrix[0][2] * vertex.z;
             let rotated_y =
                 matrix[1][0] * vertex.x + matrix[1][1] * vertex.y + matrix[1][2] * vertex.z;
+            // The exclusion center uses the transformed mesh bounds (Model.cpp:1782–1794).
+            let transformed = [rotated_x + matrix[0][3], rotated_y + matrix[1][3]];
+            for (axis, coordinate) in transformed.into_iter().enumerate() {
+                min[axis] = min[axis].min(coordinate);
+                max[axis] = max[axis].max(coordinate);
+            }
             let x = (rotated_x / 1e-6) as i64 + offset.0;
             let y = (rotated_y / 1e-6) as i64 + offset.1;
-            let transformed = crate::Point3d::new(scale.unscale(x), scale.unscale(y), vertex.z);
-            if !transformed.x.is_finite() || !transformed.y.is_finite() {
-                return None;
-            }
-            min[0] = min[0].min(transformed.x);
-            min[1] = min[1].min(transformed.y);
-            max[0] = max[0].max(transformed.x);
-            max[1] = max[1].max(transformed.y);
-            let x = scale.checked_scale(transformed.x)?;
-            let y = scale.checked_scale(transformed.y)?;
+            let x = scale.checked_scale(scale.unscale(x))?;
+            let y = scale.checked_scale(scale.unscale(y))?;
             points.push(Point::new(x, y));
         }
     }
