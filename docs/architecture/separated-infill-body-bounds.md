@@ -1,0 +1,25 @@
+# Connected-body bounds for separated infill
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`)
+prepares connected bodies in `src/libslic3r/PrintObject.cpp:740–784` before
+bridge anchoring. `ConnectedBodies.cpp:27–83` joins islands whose polygons
+intersect on consecutive layers. It assigns a body to each layer island and
+merges the bounds of all islands belonging to a body. `Fill/Fill.cpp:1307–1329`
+selects the body of the island with the greatest positive overlap with the
+fill surface. The whole-object box applies when there is no match.
+
+The Rust preparation boundary is `project_slice/prepare_infill/external_surfaces`.
+It can use the merged layer slices from `project_slice/perimeters/classic/traversal.rs`.
+The `separated_infills` region option follows the pattern and role predicates
+in `PrintConfig.hpp:141–171` and `Fill/Fill.cpp:1019–1021` into fill grouping.
+`project_slice/fill_entities/plane_path.rs` uses the selected bounds for
+materialization, following `Fill/Fill.cpp:1482–1486` and
+`Fill/FillPlanePath.cpp:99–115`. The sparse plane-path anchoring adapter uses
+the same bounds. This slice covers the reusable body bounds and the sparse
+plane-path consumer. Other pattern consumers, octrees and visible surface
+centering are separate work.
+
+The public slice API and CLI test uses two 10 mm cubes in one mesh with 20%
+Hilbert infill. The control uses a common object box. Enabling `separated_infills`
+changes the sparse extrusion geometry in Native G-code. Both inputs must match
+Native through the whole-output comparator.
