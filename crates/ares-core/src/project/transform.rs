@@ -97,6 +97,16 @@ impl Transform3d {
         transform
     }
 
+    pub(crate) fn with_shrinkage_compensation(self, (xy, z): (f64, f64)) -> Self {
+        let mut transform = self;
+        for row in &mut transform.0[..2] {
+            for coefficient in &mut row[..3] {
+                *coefficient *= xy;
+            }
+        }
+        transform.with_z_shrinkage_compensation(z)
+    }
+
     pub(crate) fn with_z_shrinkage_compensation(self, factor: f64) -> Self {
         let mut transform = self;
         for coefficient in &mut transform.0[2] {

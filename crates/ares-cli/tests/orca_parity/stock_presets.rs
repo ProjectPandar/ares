@@ -17,6 +17,8 @@ mod sweep;
 mod tests;
 #[path = "stock_presets/timelapse.rs"]
 mod timelapse;
+#[path = "stock_presets/tiq8_shrinkage.rs"]
+mod tiq8_shrinkage;
 
 fn export(
     runner: &OrcaRunner,
