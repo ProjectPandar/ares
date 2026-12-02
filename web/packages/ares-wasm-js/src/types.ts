@@ -133,7 +133,6 @@ export interface ArrangeSettings {
   alignToYAxis: boolean;
 }
 
-/** The arrange settings model of a plater session. */
 export interface ArrangeSettingsModel {
   /** The settings after "Reset" and a printer change. */
   defaults: ArrangeSettings;
@@ -201,7 +200,9 @@ export type FilamentSlotEdit =
   /** The colour picker's selection: one colour, or 2 to 7 gradient colours, each `#RRGGBB` or `#RRGGBBAA`. */
   | { kind: "colour"; slot: number; colours: string[]; gradient: boolean }
   /** The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier per nozzle. */
-  | { kind: "flush"; matrices: number[][]; multipliers: number[] };
+  | { kind: "flush"; matrices: number[][]; multipliers: number[] }
+  /** `auto_calc_flushing_volumes` after a preset change: the slot's transitions, or every slot's without one. */
+  | { kind: "recalculate"; slot?: number };
 
 /** The Flushing volumes dialog's data (`WipingDialog::BuildTableObjStr`, WipeTowerDialog.cpp:335-401). */
 export interface FlushingVolumes {

@@ -29,7 +29,7 @@ pub use plater::{
     PlaterSession, PlaterSnapshot, create_plater_session_from_step,
     create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
     create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
-    import_three_mf,
+    import_three_mf, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 

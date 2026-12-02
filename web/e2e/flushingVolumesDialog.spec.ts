@@ -238,13 +238,16 @@ test("the selected printer remembers the flushing volumes of the dialog and of a
       printer,
     );
 
-  // The dialog shows the selection's flush data (export_selections, PresetBundle.cpp:4279-4292).
+  // Choosing the printer recalculates the flush data it remembers (Plater.cpp:13035-13036), which the dialog shows
+  // (export_selections, PresetBundle.cpp:4279-4292).
+  await expect.poll(async () => (await remembered()).flushVolumesMatrix).not.toEqual([0, 205, 229, 0]);
+  const recalculated = (await remembered()).flushVolumesMatrix;
   let dialog = await openDialog(page);
-  await expect(cell(dialog, 1, 2)).toHaveValue("62");
+  await expect(cell(dialog, 1, 2)).toHaveValue(String(Math.round(recalculated[1] * 0.3)));
   await cell(dialog, 1, 2).fill("100");
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(async () => (await remembered()).flushVolumesMatrix).toEqual([0, 333, 229, 0]);
+  await expect.poll(async () => (await remembered()).flushVolumesMatrix).toEqual([0, 333, recalculated[2], 0]);
   expect((await remembered()).flushMultiplier).toEqual([0.3]);
 
   // A recolour stores its recomputed transitions too (Plater.cpp:7020).

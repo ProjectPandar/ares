@@ -103,6 +103,14 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "recalculateFlushingVolumes";
+      catalogId: number;
+      selection: string;
+      options: string;
+      slot?: number;
+    }
   | { id: number; kind: "sliceStl"; input: Uint8Array; options: string }
   | { id: number; kind: "exportPlateSlicedFile"; input: Uint8Array; filename: string }
   | { id: number; kind: "parsePresetBundle"; input: Uint8Array; filename: string }

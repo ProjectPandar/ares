@@ -1,6 +1,6 @@
 use super::Project;
 use super::slot_options::{set_values, text};
-use crate::options::flush_matrix::{SlotTransitions, initialize_slot};
+use crate::options::flush_matrix::initialize_slot;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{SliceError, plater::SlotColour};
 
@@ -46,15 +46,28 @@ impl Project {
         }
         self.refresh_slot_settings(&raw)?;
         let mixed: Vec<_> = slots.iter().map(|slot| slot.is_mixed).collect();
-        initialize_slot(
-            &mut self.settings,
-            &raw,
-            (index, SlotTransitions::Recoloured),
-            &mixed,
-        );
+        initialize_slot(&mut self.settings, &raw, index, &mixed);
         self.store_flush_matrix(&mut raw);
         self.documents.project_settings_raw = raw;
         Ok(())
+    }
+
+    /// `Sidebar::auto_calc_flushing_volumes` (`Plater.cpp:6988-7026`): recomputes the transitions
+    /// of the 0-based `slot`, or of every slot in order, for every nozzle. A mixed slot keeps its
+    /// cells (`Plater.cpp:7032-7035`), and a slot past the last one recalculates nothing.
+    pub(crate) fn recalculate_flush(&mut self, slot: Option<usize>) {
+        let mixed: Vec<_> = self
+            .filament_slots()
+            .iter()
+            .map(|slot| slot.is_mixed)
+            .collect();
+        let mut raw = std::mem::take(&mut self.documents.project_settings_raw);
+        let slots = slot.map_or(0..mixed.len(), |slot| slot..slot + 1);
+        for index in slots.filter(|&index| mixed.get(index) == Some(&false)) {
+            initialize_slot(&mut self.settings, &raw, index, &mixed);
+        }
+        self.store_flush_matrix(&mut raw);
+        self.documents.project_settings_raw = raw;
     }
 
     /// The typed settings of `raw` after a slot edit.
