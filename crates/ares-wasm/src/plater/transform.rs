@@ -173,4 +173,17 @@ impl PlaterSession {
             .mirror(object, instance, axis)
             .map_err(js_error)
     }
+
+    /// Places the selected grouped face down (`GLGizmoFlatten::on_mouse`, `LayOnFace.cpp`).
+    #[wasm_bindgen(js_name = layOnFace)]
+    pub fn lay_on_face(
+        &mut self,
+        object: usize,
+        instance: usize,
+        normal: Vec<f64>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .lay_on_face(object, instance, vector(&normal)?)
+            .map_err(js_error)
+    }
 }

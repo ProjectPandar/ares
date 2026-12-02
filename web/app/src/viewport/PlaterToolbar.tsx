@@ -30,7 +30,12 @@ const GIZMOS: [name: string, key: string, icon: string][] = [
 ];
 
 /** The gizmos this app opens. */
-const MODES: Record<string, GizmoMode> = { Move: "move", Rotate: "rotate", Scale: "scale" };
+const MODES: Record<string, GizmoMode> = {
+  Move: "move",
+  Rotate: "rotate",
+  Scale: "scale",
+  "Lay on Face": "flatten",
+};
 
 function Item({
   name,
@@ -93,6 +98,7 @@ export function PlaterToolbar({
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
+  const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const edits = instanceEdits(scene?.objects[index]);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -181,7 +187,7 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0}
+                enabled={!!mode && index >= 0 && (mode !== "flatten" || canFlatten)}
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />

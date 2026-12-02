@@ -19,6 +19,9 @@ const plater = {
     session.setPosition(object, instance, axis, value),
   rotate: (object: number, instance: number, radians: [number, number, number]) =>
     session.rotate(object, instance, radians),
+  layOnFacePlanes: (object: number, instance: number) => session.layOnFacePlanes(object, instance),
+  layOnFace: (object: number, instance: number, normal: [number, number, number]) =>
+    session.layOnFace(object, instance, normal),
   absoluteRotation: (object: number, instance: number) => session.absoluteRotation(object, instance),
   setAbsoluteRotation: (object: number, instance: number, axis: 0 | 1 | 2, degrees: number) =>
     session.setAbsoluteRotation(object, instance, axis, degrees),

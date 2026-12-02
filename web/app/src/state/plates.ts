@@ -102,6 +102,13 @@ export async function rotateInstance(target: InstanceRef, radians: Vec3) {
   applyLayout(await plater!.rotate(target.object, target.instance, radians), currentPlate);
 }
 
+/** A selected grouped face rotates down and the one instance is placed on the bed. */
+export async function layOnFaceInstance(target: InstanceRef, normal: Vec3) {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot();
+  applyLayout(await plater!.layOnFace(target.object, target.instance, normal), currentPlate);
+}
+
 /** A scale gizmo drag's total, relative world factors (Selection::scale_and_translate, then GLCanvas3D::do_scale). */
 export async function scaleInstance(target: InstanceRef, factor: Vec3) {
   const { plater, currentPlate } = useApp.getState();

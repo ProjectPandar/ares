@@ -5,6 +5,7 @@ import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import type { BedShape } from "./bedShape";
 import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
 import { disposeGeometries } from "./dispose";
+import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
@@ -26,11 +27,7 @@ export interface ViewportColors {
   current: number;
 }
 
-/**
- * Three.js plater canvas: bed (3DBed) plus object instances (GLVolumes),
- * orbit camera, picking. Renders on demand, after the task that changed it.
- * Draws with the application's one context (`sharedGl`), whose canvas it holds while its tab is shown.
- */
+/** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
   readonly #gl: SharedGl;
   readonly #renderer: THREE.WebGLRenderer;
@@ -50,34 +47,32 @@ export class Viewport {
     ],
     height: 256,
   };
-  /** Plate grid origins (PartPlateList::compute_origin) and the current plate's index. */
   #plateOrigins: readonly (readonly [number, number])[] = [[0, 0]];
   #currentPlate = 0;
-  /** The plate and instance materials of the context, kept so their shader programs stay compiled. */
   readonly #plateMaterials: PlateMaterials;
   readonly #modelMaterials: ModelMaterials;
-  /** This viewport's listeners on the shared canvas, while it holds the canvas. */
   #listeners: AbortController | null = null;
   #attached = false;
   /** A zoom requested while hidden, applied with the shown size (`Camera::requires_zoom_to_*`). */
   #pendingZoom: ZoomTarget | null = null;
-  /** Delivers the render after the requesting task; `#dirty` while one is queued. */
+  /** Delivers the render after the requesting task. */
   readonly #renderTask = new MessageChannel();
   #dirty = false;
-  /** The container size the canvas was last fitted to. */
+  /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   #selected: number | null = null;
+  readonly #flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
-  /** A right click without a drag where instances can be edited, at its client position (GLCanvas3D::on_mouse RightUp). */
+  /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
-  /** Where instances can be edited: drags and gizmo moves and turns of one instance. */
+  /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
-  /** The mesh data of the drawn scene; a scene with the same data only moves instances. */
+  /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
-  /** The user started orbiting/panning/zooming away from a preset view. */
+  /** The user started orbiting away from a preset view. */
   onOrbit?: () => void;
-  /** The camera's world-to-view rotation (column-major 3x3) as last drawn; the view cube follows it. */
+  /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
 
@@ -108,15 +103,13 @@ export class Viewport {
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
+    this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
   }
 
-  /**
-   * Its tab is shown (`GLCanvas3D::bind_event_handlers`, Plater.cpp:12759, 12787): takes the shared
-   * canvas and its events, fits it and draws.
-   */
+  /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
   attach() {
     const canvas = this.#renderer.domElement;
     this.container.appendChild(canvas);
@@ -133,6 +126,7 @@ export class Viewport {
       },
       signal,
     );
+    this.#flatten.attach(canvas, signal);
     attachInstanceDrag(
       canvas,
       this.#controls,
@@ -146,7 +140,7 @@ export class Viewport {
     this.#fitCanvas();
   }
 
-  /** Its tab is hidden (`unbind_event_handlers`): the canvas's events leave it and it draws nothing. */
+  /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
     this.#listeners!.abort();
@@ -214,6 +208,14 @@ export class Viewport {
     return group
       ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
       : null;
+  }
+
+  setFlattenPlanes(
+    planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
+    instanceMatrix: readonly number[],
+    pick?: (plane: import("@ares-slicer/wasm").LayOnFacePlane) => void,
+  ) {
+    this.#flatten.set(planes, instanceMatrix, pick);
   }
 
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
@@ -375,6 +377,7 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    this.#flatten.dispose();
     this.#gizmos.dispose();
     this.#toolpaths.dispose();
   }

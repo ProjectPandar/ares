@@ -242,6 +242,52 @@ impl PlaterSession {
     /// about the world axes: `Selection::rotate` then `GLCanvas3D::do_rotate`
     /// (`GLCanvas3D.cpp:5026-5110`). The gizmo rings and the relative rotation
     /// fields both rotate this way.
+    pub fn lay_on_face_planes(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> Result<Vec<super::LayOnFacePlane>, SliceError> {
+        let instance_matrix = self.instance_transform(object, instance)?;
+        Ok(super::lay_on_face_planes(
+            &self.project.objects()[object],
+            instance_matrix.without_translation(),
+        ))
+    }
+
+    pub fn lay_on_face(
+        &mut self,
+        object: usize,
+        instance: usize,
+        normal: [f64; 3],
+    ) -> Result<(), SliceError> {
+        self.check(object, instance)?;
+        let key = (object, instance);
+        let old = self.project.objects()[object].instances()[instance].transform();
+        let rotation = super::lay_on_face_rotation(normal, old.without_translation());
+        let matrix = old.as_matrix();
+        let offset = Transform3d::from_rows([
+            [1., 0., 0., matrix[0][3]],
+            [0., 1., 0., matrix[1][3]],
+            [0., 0., 1., matrix[2][3]],
+            [0., 0., 0., 1.],
+        ]);
+        self.project.set_instance_transform(
+            object,
+            instance,
+            offset.then(rotation).then(old.without_translation()),
+        );
+        let bbox = selection::instance_bounding_box(&self.project, key);
+        let mut placed = *self.project.objects()[object].instances()[instance]
+            .transform()
+            .as_matrix();
+        placed[2][3] -= bbox.0[2];
+        self.project
+            .set_instance_transform(object, instance, Transform3d::from_rows(placed));
+        self.plates
+            .notify_instance_update(&Model(&mut self.project), key);
+        Ok(())
+    }
+
     pub fn rotate_instance(
         &mut self,
         object: usize,
