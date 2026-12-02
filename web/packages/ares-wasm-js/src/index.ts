@@ -24,24 +24,7 @@ import type {
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ViewerMethods } from "./viewerMethods.js";
 
-export * from "./toolpaths.js";
-export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
-export { PlaterSession } from "./platerSession.js";
-export {
-  PresetCatalog,
-  type AmsNoticeCode,
-  type AmsSyncMode,
-  type AmsSyncRequest,
-  type AmsSyncResult,
-  type AmsSyncState,
-  type AmsTray,
-  type AmsTrayMapping,
-  type AmsTrayNotice,
-  type AmsTrayRef,
-  type FilamentSlotState,
-} from "./presetCatalog.js";
-export type * from "./configDef.js";
-export type * from "./types.js";
+export * from "./publicExports.js";
 
 /**
  * Promise client for the Ares WebAssembly slicer. Every call runs in the
