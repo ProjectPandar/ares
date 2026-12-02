@@ -87,11 +87,23 @@ fn prints_hybrid_support_for_belt_copies() {
 
 #[test]
 fn prints_organic_support_for_belt_copies() {
-    organic_support_copies(
+    tree_support_copies(
         include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
         &[
             ("support_type", "tree(auto)"),
             ("support_style", "organic"),
+            ("support_on_build_plate_only", "1"),
+        ],
+    );
+}
+
+#[test]
+fn prints_tree_slim_support_for_belt_copies() {
+    tree_support_copies(
+        include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
+        &[
+            ("support_type", "tree(auto)"),
+            ("support_style", "tree_slim"),
             ("support_on_build_plate_only", "1"),
         ],
     );
@@ -109,7 +121,7 @@ fn support_copies_with_edits(input: &[u8], edits: &[(&str, &str)]) {
     matches_reference(&native, work);
 }
 
-fn organic_support_copies(input: &[u8], edits: &[(&str, &str)]) {
+fn tree_support_copies(input: &[u8], edits: &[(&str, &str)]) {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir();
     let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", edits));
