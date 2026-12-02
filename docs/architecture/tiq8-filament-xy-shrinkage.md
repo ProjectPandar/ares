@@ -1,0 +1,7 @@
+# Apply uniform filament shrinkage to planar print objects
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) resolves a uniform filament's XY and Z scale factors as `100 / percentage` in `Print::update_shrinkage_compensation` (`src/libslic3r/PrintApply.cpp:1267–1287`). `print_objects_from_model_object` applies them to the print-object transform before slicing (`:193–209`). `Transformation::get_matrix_with_applied_shrinkage_compensation` preserves the XY placement translation while scaling the geometry and the Z translation (`src/libslic3r/Geometry.cpp:655–667`).
+
+The Rust destination is the planar print-object transform in `crates/ares-core/src/project/effective_config/candidates.rs` and `crates/ares-core/src/project/transform.rs`. Apply the uniform XY factor at the same boundary as the existing planar Z factor. Belt geometry and the nonuniform active-filament selection in `PrintApply.cpp:1289–1333` are outside this slice.
+
+The stock TiQ8 0.4 mm filament specifies 99.2% XY shrinkage. On a centered 10 mm cube, the corresponding contour expansion is about 0.0403 mm on each side before `Print::_make_skirt` collects the contours (`src/libslic3r/Print.cpp:4063–4084`). A paired CLI test compares travel to the first skirt and the emitted skirt moves from the same centered stock project. The stock project also exercises downstream travel beyond the skirt, which is a separate slice.
