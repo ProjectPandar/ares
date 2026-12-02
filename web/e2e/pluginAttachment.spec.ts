@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test as base } from "@playwright/test";
 import { build, preview } from "vite";
+import { verifyHotReloadCloseout } from "./pluginHotReloadCloseout.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const consumer = join(root, "web/e2e/plugin-attachment-page");
@@ -326,6 +327,12 @@ test("Worker hot reload captures the revision at slice start and reuses pristine
   expect(outcome.trapped).toContain("WASM plugin fuel exhausted");
   expect(outcome.staleSelection).toContain("not attached");
   expect(outcome.closed).toContain("closed");
+});
+
+test("Worker hot reload rebuilds for override changes and restores the unedited viewer", async ({
+  consumer: { page, artifacts },
+}) => {
+  await verifyHotReloadCloseout(page, { artifacts, consumer, project, scopedOverrides, declarationJson });
 });
 
 for (const { guest, comment } of [

@@ -2,6 +2,7 @@ import { AresSlicer } from "@ares-slicer/wasm";
 import AresWorker from "@ares-slicer/wasm/worker?worker";
 import jsRunnerUrl from "@ares-slicer/wasm/ares-gcode-js-runner.wasm?url";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
+import { type CloseoutRequest, exerciseHotReloadCloseout } from "./hotReloadCloseout.js";
 
 const slicer = new AresSlicer({
   worker: new AresWorker(),
@@ -97,6 +98,7 @@ Object.assign(window, {
   sliceWithGuest: slice,
   sliceWithJsGuest,
   exerciseHotReload,
+  exerciseHotReloadCloseout: (request: CloseoutRequest) => exerciseHotReloadCloseout(slicer, request),
 });
 await slicer.ready();
 document.querySelector("output")!.textContent = "ready";

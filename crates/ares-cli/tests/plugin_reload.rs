@@ -367,3 +367,5 @@ fn failed_native_candidates_preserve_the_destination_and_repair_in_session() {
 #[cfg(target_os = "linux")]
 #[path = "plugin_reload/capture.rs"]
 mod capture;
+#[path = "plugin_reload/detach.rs"]
+mod detach;
