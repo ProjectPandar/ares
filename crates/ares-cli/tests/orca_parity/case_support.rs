@@ -236,6 +236,8 @@ mod cyclic_toolchange_ordering;
 mod fast_purge_temperature;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
+#[path = "traditional_timelapse_tower_layer.rs"]
+mod traditional_timelapse_tower_layer;
 #[path = "type1_compacted_exit.rs"]
 mod type1_compacted_exit;
 #[path = "type1_fast_purge_multiplier.rs"]
