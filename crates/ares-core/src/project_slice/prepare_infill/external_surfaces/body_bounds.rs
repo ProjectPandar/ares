@@ -15,7 +15,7 @@ pub(super) struct BodyBounds {
     bodies: Vec<BoundingBox>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(in crate::project_slice) struct LayerBodyBounds<'a> {
     slices: &'a [ExPolygon],
     islands: &'a [(BoundingBox, usize)],
@@ -78,16 +78,16 @@ impl BodyBounds {
                 islands: &bounds.layers[index],
                 bodies: &bounds.bodies,
             },
-            None => LayerBodyBounds {
-                slices: &[],
-                islands: &[],
-                bodies: &[],
-            },
+            None => LayerBodyBounds::default(),
         }
     }
 }
 
 impl LayerBodyBounds<'_> {
+    pub(in crate::project_slice) fn when_separated(self, separated: bool) -> Self {
+        if separated { self } else { Self::default() }
+    }
+
     pub(in crate::project_slice) fn for_surface(
         self,
         surface: &ExPolygon,

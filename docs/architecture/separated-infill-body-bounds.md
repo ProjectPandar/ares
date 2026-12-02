@@ -15,11 +15,16 @@ in `PrintConfig.hpp:141–171` and `Fill/Fill.cpp:1019–1021` into fill groupin
 `project_slice/fill_entities/plane_path.rs` uses the selected bounds for
 materialization, following `Fill/Fill.cpp:1482–1486` and
 `Fill/FillPlanePath.cpp:99–115`. The sparse plane-path anchoring adapter uses
-the same bounds. This slice covers the reusable body bounds and the sparse
-plane-path consumer. Other pattern consumers, octrees and visible surface
-centering are separate work.
+the same bounds. The rectilinear materializer and sparse anchoring adapter pass
+the selected center to the grid snap, following `Fill/FillBase.cpp:421–449`
+and `Fill/FillRectilinear.cpp:2786–2811`. Consistent patterns extend that box
+about its center and follow its rotation. Symmetric zig-zag paths use the
+extended box's X center before rotation, following `Fill/FillBase.cpp:1715–1728`
+and `Fill/Fill.cpp:1496–1499`. Other pattern consumers, octrees and visible
+surface centering are separate work.
 
 The public slice API and CLI test uses two 10 mm cubes in one mesh with 20%
 Hilbert infill. The control uses a common object box. Enabling `separated_infills`
-changes the sparse extrusion geometry in Native G-code. Both inputs must match
-Native through the whole-output comparator.
+changes the sparse extrusion geometry in Native G-code. The enabled case also
+exercises an internal bridge on the second body. Both inputs must match Native
+through the whole-output comparator.

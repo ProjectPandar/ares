@@ -1,4 +1,4 @@
-use crate::geometry::{ClipperError, CoordinateScale, ExPolygon, Point, Polyline};
+use crate::geometry::{BoundingBox, ClipperError, CoordinateScale, ExPolygon, Point, Polyline};
 
 use super::segments::{populate_vertical_lines, prepare_rectilinear_contours};
 use super::{
@@ -49,6 +49,24 @@ pub(crate) struct MonotonicFillParams {
     /// by an additional 90°. The skin pass clears it (`:3919`).
     pub(crate) locked_zag: bool,
 }
+
+impl MonotonicFillParams {
+    pub(crate) fn with_bounding_box(mut self, bounds: BoundingBox) -> Self {
+        self.reference_point = bounds.center();
+        if self.consistent_pattern {
+            // FillBase.cpp:1715–1728 extends the box about its center after merging its transpose.
+            let center = self.reference_point;
+            let min = (bounds.min().x() - center.x()).min(bounds.min().y() - center.y());
+            let max = (bounds.max().x() - center.x()).max(bounds.max().y() - center.y());
+            self.extended_object_min_x =
+                Some(center.x() + (min as f64 * std::f64::consts::SQRT_2) as i64);
+            self.extended_object_max_x =
+                Some(center.x() + (max as f64 * std::f64::consts::SQRT_2) as i64);
+        }
+        self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MonotonicFillOutput {
     pub(crate) polylines: Vec<Polyline>,
@@ -96,9 +114,14 @@ fn fill_surface(
     // : bounding_box_src` (FillRectilinear.cpp:2785) — for zig-zag/locked-zag
     // the vertical-line grid (and its `i_vline2 % 2` serpentine parity) spans
     // the whole object, not each surface's own bbox.
+    let rotation = -f64::from(direction);
+    let reference = rotate_point(params.reference_point, rotation)?;
     let (grid_source_min_x, grid_maximum_x) =
         match (params.extended_object_min_x, params.extended_object_max_x) {
-            (Some(min_x), Some(max_x)) if params.consistent_pattern => (min_x, max_x),
+            (Some(min_x), Some(max_x)) if params.consistent_pattern => {
+                let shift = reference.x() - params.reference_point.x();
+                (min_x + shift, max_x + shift)
+            }
             _ => (source_minimum_x, source_maximum_x),
         };
     let mut line_spacing = scaled_line_spacing(params.spacing, params.density, scale);
@@ -114,7 +137,6 @@ fn fill_surface(
         line_spacing = adjust_solid_spacing(source_width, line_spacing);
         grid_minimum_x
     } else {
-        let reference = rotate_point(params.reference_point, -f64::from(direction))?;
         // `bounding_box.merge(align_to_grid(bounding_box.min, spacing, refpt))`
         // — snap the (possibly object-wide) grid minimum onto the reference grid.
         align_to_grid(grid_source_min_x, line_spacing, reference.x())?

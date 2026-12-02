@@ -35,14 +35,10 @@ pub(super) fn expolygon_polylines(
     // `FillRectilinear::fill_surface` and its monotonic subclasses share
     // `fill_surface_by_lines` (`FillRectilinear.cpp:3386-3419`).
     pattern: ProcessInfillPattern,
-    object_geometry: &super::types::ObjectFillGeometry,
+    (object_bounds, body_bounds): super::types::FillBounds<'_>,
     call: &super::types::SurfaceCall,
 ) -> Result<Vec<crate::fill::rectilinear::MonotonicFillOutput>, SliceError> {
-    let super::types::ObjectFillGeometry {
-        scale,
-        extended_object_min_x,
-        extended_object_max_x,
-    } = *object_geometry;
+    let scale = call.scale;
     let layer_id = call.layer_id;
     let (horiz_move, symmetric) = runtime_controls(
         pattern,
@@ -66,20 +62,13 @@ pub(super) fn expolygon_polylines(
         thickness_layers: fill.representative.thickness_layers.max(1),
         fixed_angle: fill.params.fixed_angle,
         bridge_angle: fill.params.bridge.then_some(fill.params.bridge_angle),
-        // PrintObject::bounding_box() is symmetric about the centered object origin.
         reference_point: Point::new(0, 0),
         dont_adjust: call.dont_adjust,
         anchor_length_max,
         link_max_length: call.link_max_length,
         consistent_pattern: pattern.has_consistent_pattern(),
-        // `extended_object_bounding_box` x-bounds — only meaningful when
-        // `consistent_pattern` (`FillRectilinear.cpp:2785` gates the swap).
-        extended_object_min_x: pattern
-            .has_consistent_pattern()
-            .then_some(extended_object_min_x),
-        extended_object_max_x: pattern
-            .has_consistent_pattern()
-            .then_some(extended_object_max_x),
+        extended_object_min_x: None,
+        extended_object_max_x: None,
         // Keep the upstream f32 shift in scaled coordinate units.
         horiz_move,
         locked_zag: false,
@@ -89,11 +78,7 @@ pub(super) fn expolygon_polylines(
     // `_fill_surface_single`; `no_overlap_expolygons` keeps the un-mirrored
     // surface (`Fill.cpp:1328` intersects before the mirror). The output
     // polylines are mirrored back by `FillRectilinear.cpp:2905`.
-    let symmetric_y_axis = if symmetric {
-        Some((extended_object_min_x + extended_object_max_x) / 2)
-    } else {
-        None
-    };
+
     let generate = if matches!(
         pattern,
         ProcessInfillPattern::Monotonic | ProcessInfillPattern::MonotonicLine
@@ -104,6 +89,11 @@ pub(super) fn expolygon_polylines(
     };
     let mut surfaces = Vec::with_capacity(fill.expolygons.len());
     for expolygon in &fill.expolygons {
+        let bounds = body_bounds.for_surface(expolygon, object_bounds)?;
+        let params = params.with_bounding_box(bounds);
+        let symmetric_y_axis = symmetric.then(|| {
+            (params.extended_object_min_x.unwrap() + params.extended_object_max_x.unwrap()) / 2
+        });
         let mut fill_expolygon = expolygon.clone();
         if let Some(axis) = symmetric_y_axis {
             fill_expolygon.symmetric_y(axis);
@@ -143,25 +133,13 @@ pub(super) fn append(
     // `fill_surface_by_lines` (`FillRectilinear.cpp:3386-3419`).
     pattern: ProcessInfillPattern,
     call: super::types::SurfaceCall,
-    super::types::ObjectFillGeometry {
-        scale,
-        extended_object_min_x,
-        extended_object_max_x,
-    }: super::types::ObjectFillGeometry,
+    bounds: super::types::FillBounds<'_>,
 ) -> Result<(), SliceError> {
+    let scale = call.scale;
     let no_overlap_expolygons = fill.no_overlap_expolygons.clone();
     let fill_params = fill.params;
     let fill_kind = fill.representative.kind;
-    let surfaces = expolygon_polylines(
-        &fill,
-        pattern,
-        &super::types::ObjectFillGeometry {
-            scale,
-            extended_object_min_x,
-            extended_object_max_x,
-        },
-        &call,
-    )?;
+    let surfaces = expolygon_polylines(&fill, pattern, bounds, &call)?;
     let no_sort = matches!(
         pattern,
         ProcessInfillPattern::Monotonic | ProcessInfillPattern::MonotonicLine

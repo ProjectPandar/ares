@@ -283,7 +283,12 @@ pub(super) fn dispatch(
                 link_max_length: 0.0,
                 dont_adjust: false,
             };
-            super::linear::append((fill, pattern), call, object_bounding_box, result)?;
+            super::linear::append(
+                (fill, pattern),
+                call,
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
         }
         SurfaceFillPattern::Configured(
             pattern @ (ProcessInfillPattern::AdaptiveCubic | ProcessInfillPattern::SupportCubic),
