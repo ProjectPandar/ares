@@ -93,6 +93,7 @@ stage_rootfs() {
   rm -rf "$out_dir"
   mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles/appdir" "$out_dir/opt/ares-oracles/moonraker"
   cp -a "$appdir/." "$out_dir/opt/ares-oracles/appdir/"
+  chmod -R a+rX "$out_dir/opt/ares-oracles/appdir"
   cp -a "$moonraker_dir/." "$out_dir/opt/ares-oracles/moonraker/"
 
   # Generate read-only immutable preset catalog (source-r3).
