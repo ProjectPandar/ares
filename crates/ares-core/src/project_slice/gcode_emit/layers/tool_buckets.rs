@@ -137,7 +137,7 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
             };
             object::split(
                 layer,
-                (tools, input.layer_tools.extruder_override),
+                input.layer_tools,
                 |region| &regions[region].options,
                 |collection| wiping.entity(source.object_index, collection, instance.copy),
             )
