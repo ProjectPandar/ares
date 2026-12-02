@@ -55,9 +55,11 @@ pub use profile::{
     smooth_layer_height_profile,
 };
 mod profile_entry;
+pub(crate) mod resident;
 mod validated;
 pub(crate) use profile_entry::validate_profile_source;
 pub(crate) use profile_entry::{bed_center, center_profile_project, load_and_place};
+pub use resident::{ResidentProjectOutput, ResidentProjectSlice};
 
 pub use source::{CliUpwardMachine, SlicedPlate};
 mod cli_plates;

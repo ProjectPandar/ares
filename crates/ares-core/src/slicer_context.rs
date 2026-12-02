@@ -71,6 +71,7 @@ pub struct SlicerContext<'a> {
     rng: Mt19937,
     cancel: CancelToken,
     plugin_session: Option<&'a mut PluginSliceSession>,
+    pub(crate) export_capture: Option<&'a mut crate::project_slice::resident::ExportCapture>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
@@ -93,6 +94,7 @@ impl<'a> SlicerContext<'a> {
             rng: Mt19937::new(seed),
             cancel: CancelToken::new(),
             plugin_session: None,
+            export_capture: None,
             status: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
@@ -116,6 +118,14 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    pub(crate) fn with_export_capture(
+        mut self,
+        capture: &'a mut crate::project_slice::resident::ExportCapture,
+    ) -> Self {
+        self.export_capture = Some(capture);
+        self
+    }
+
     pub(crate) fn has_plugin_session(&self) -> bool {
         self.plugin_session.is_some()
     }
@@ -134,7 +144,11 @@ impl<'a> SlicerContext<'a> {
         let Some(session) = self.plugin_session.as_deref_mut() else {
             return Ok(());
         };
-        session.select(settings, manifest)
+        session.select(settings, manifest)?;
+        if let Some(capture) = self.export_capture.as_deref_mut() {
+            capture.selection = Some((Box::new(settings.clone()), manifest.cloned()));
+        }
+        Ok(())
     }
 
     pub(crate) fn run_plugin_step(

@@ -62,6 +62,22 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "projectSessionOpen";
+      sessionId: number;
+      input: Uint8Array;
+      plate: number | undefined;
+      catalogJson: string | undefined;
+    }
+  | {
+      id: number;
+      kind: "projectSessionReplace";
+      sessionId: number;
+      plugin: NonNullable<DirectProjectSliceOptions["gcodePlugin"]> | null;
+    }
+  | { id: number; kind: "projectSessionSlice"; sessionId: number; overrides: string }
+  | { id: number; kind: "projectSessionClose"; sessionId: number }
+  | {
+      id: number;
       kind: "sliceWithProfiles";
       input: Uint8Array;
       filename: string;
