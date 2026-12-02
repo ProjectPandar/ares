@@ -88,6 +88,7 @@ pub(super) fn run(
     let mut admitted =
         ares_core::CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
     admitted.check_post_process(&context).map_err(map_err)?;
+    let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args
         .project_preset_catalog

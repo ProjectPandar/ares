@@ -95,6 +95,9 @@ mod j1_used_extruder_mask_follows_emitted_tools;
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod lifecycle_tests;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "manual_filament_admission.rs"]
+mod manual_filament_admission;
 #[cfg(test)]
 #[path = "multi_object_skirt.rs"]
 mod multi_object_skirt;
@@ -162,6 +165,9 @@ mod simple_rotation_list;
 #[cfg(test)]
 #[path = "small_loop_speed.rs"]
 mod small_loop_speed;
+#[cfg(test)]
+#[path = "snapmaker_u1.rs"]
+mod snapmaker_u1;
 #[cfg(test)]
 #[path = "stage_tests.rs"]
 mod stage_tests;

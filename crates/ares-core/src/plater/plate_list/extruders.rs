@@ -11,10 +11,7 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::{
 use crate::{ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
 
 /// `ModelVolume::get_extruders`: the painted filaments, then the volume's own one.
-pub(in crate::plater) fn volume_extruders(
-    object: &ProjectObject,
-    volume: &ProjectVolume,
-) -> Vec<i32> {
+pub(crate) fn volume_extruders(object: &ProjectObject, volume: &ProjectVolume) -> Vec<i32> {
     if matches!(
         volume.volume_type(),
         ProjectVolumeType::NegativeVolume

@@ -247,7 +247,10 @@ fn apply_direct_catalog(
 }
 
 pub(super) enum PlateInput<'a> {
-    Source(Box<ProjectSource<'a>>),
+    Source {
+        project: Box<ProjectSource<'a>>,
+        cli_manual_filament_check: bool,
+    },
     Applied(Box<super::state::AppliedPlate>),
 }
 
@@ -263,7 +266,10 @@ impl<'a> ProjectBytes<'a> for PlateInput<'a> {
 
 impl<'a> ProjectBytes<'a> for ProjectSource<'a> {
     fn into_plate_input(self) -> PlateInput<'a> {
-        PlateInput::Source(Box::new(self))
+        PlateInput::Source {
+            project: Box::new(self),
+            cli_manual_filament_check: false,
+        }
     }
 }
 

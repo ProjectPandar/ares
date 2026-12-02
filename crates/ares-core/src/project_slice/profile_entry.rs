@@ -178,6 +178,7 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
+    cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
@@ -186,11 +187,12 @@ pub(super) fn prepare_profile_slice(
     state::prepare_loaded_project_slice_with_validation(
         loaded,
         (project.plate, Some(profile.printer_name())),
-        (
-            project.validate_print,
-            project.max_triangle_count,
-            project.allow_mix_temp,
-        ),
+        state::PlateValidation {
+            print: project.validate_print,
+            max_triangle_count: project.max_triangle_count,
+            allow_mix_temp: project.allow_mix_temp,
+            cli_manual_filament_check,
+        },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
         profile

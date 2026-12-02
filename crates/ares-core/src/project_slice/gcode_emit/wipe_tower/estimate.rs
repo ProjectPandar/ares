@@ -43,7 +43,7 @@ pub(crate) fn new_scale(x: f64, y: f64) -> Point {
 }
 
 /// `parse_mixed_components`: the comma-separated non-negative ids that parse.
-fn parse_mixed_components(text: &str) -> Vec<u32> {
+pub(crate) fn parse_mixed_components(text: &str) -> Vec<u32> {
     if text.is_empty() {
         return Vec::new();
     }

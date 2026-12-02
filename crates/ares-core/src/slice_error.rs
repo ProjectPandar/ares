@@ -136,6 +136,10 @@ pub enum SliceError {
         step: crate::plugin::SlicingPipelineStep,
         error: crate::plugin::PluginError,
     },
+    /// Saved-project CLI manual mapping rejects a used filament on its assigned extruder.
+    FilamentNotSupportedByMappedExtruder {
+        plate_index: u32,
+    },
     ProjectSlicingIncomplete,
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
@@ -202,6 +206,9 @@ impl fmt::Display for SliceError {
             | Self::Slicing { message, .. } => f.write_str(message),
             Self::Plugin { capability, step, error } => {
                 write!(f, "slicing plugin '{capability}' at {step:?}: {error}")
+            }
+            Self::FilamentNotSupportedByMappedExtruder { .. } => {
+                f.write_str("Some filaments cannot be printed on the extruder mapped to.")
             }
             Self::ProjectSlicingIncomplete => f.write_str("ProjectSlicingIncomplete"),
             Self::Canceled => f.write_str("Background processing has been canceled"),

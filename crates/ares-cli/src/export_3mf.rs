@@ -179,6 +179,7 @@ pub(super) async fn run_direct(
             )
         };
         match err {
+            SliceError::InvalidValuesInProject(_) if stl && !sliced => slice_failure(err),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }

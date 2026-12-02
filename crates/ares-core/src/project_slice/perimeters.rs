@@ -74,7 +74,15 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     // context spine and arachne records materialize through
     // `PerimeterGenerator::process_arachne` (`PerimeterGenerator.cpp:2093`).
     context.check_canceled()?;
-    let prelude = prepare_post_classic_prelude(project, context)?;
+    let mut input = project.into_plate_input();
+    if let super::source::PlateInput::Source {
+        cli_manual_filament_check,
+        ..
+    } = &mut input
+    {
+        *cli_manual_filament_check = context.cli_manual_filament_check;
+    }
+    let prelude = prepare_post_classic_prelude(input, context)?;
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
     for _ in &prelude.objects {
