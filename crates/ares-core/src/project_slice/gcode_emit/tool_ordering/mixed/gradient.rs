@@ -70,12 +70,12 @@ impl LinearGradient {
         self.object_ratios.remove(&layer).unwrap_or_default()
     }
 
-    fn ratio(&self, index: usize, length: usize) -> f64 {
+    pub(super) fn ratio(&self, index: usize, length: usize) -> f64 {
         let t = (2.0 * index as f64 + 1.0) / (2.0 * length as f64);
         self.start + (self.end - self.start) * t
     }
 
-    pub(super) fn next(&mut self, components: [usize; 2]) -> Result<f64, usize> {
+    pub(super) fn next(&mut self, components: [usize; 2], collapse: bool) -> Result<f64, usize> {
         let length = self.run_lengths[0];
         let ratio = self.ratio(self.index, length);
         self.index += 1;
@@ -83,7 +83,7 @@ impl LinearGradient {
             self.run_lengths.pop_front();
             self.index = 0;
             let dominant = usize::from(ratio < 0.5);
-            if components[dominant] < components[1 - dominant] {
+            if collapse && components[dominant] < components[1 - dominant] {
                 return Err(components[dominant]);
             }
         }
@@ -91,7 +91,7 @@ impl LinearGradient {
     }
 }
 
-fn runs<'a>(
+pub(super) fn runs<'a>(
     present: &'a [usize],
     relevant: &'a BTreeSet<usize>,
 ) -> impl Iterator<Item = &'a [usize]> {

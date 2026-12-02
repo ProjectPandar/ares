@@ -42,6 +42,7 @@ impl PostRegionPrintObject {
 pub(super) struct PostRegion {
     pub(super) id: usize,
     pub(super) options: RegionOptions,
+    pub(super) gradient_volume_id: Option<usize>,
     pub(super) layers: Vec<RegionLayer>,
 }
 
@@ -219,9 +220,10 @@ pub(super) fn prepare_region_slices(
     let regions = all_regions
         .into_iter()
         .enumerate()
-        .map(|(id, options)| PostRegion {
+        .map(|(id, region)| PostRegion {
             id,
-            options,
+            options: region.options,
+            gradient_volume_id: region.gradient_volume_id,
             layers: (0..layer_count)
                 .map(|_| RegionLayer {
                     surfaces: Vec::new(),

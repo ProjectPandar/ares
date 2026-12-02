@@ -202,7 +202,7 @@ fn split_walls(
     })
 }
 
-fn append<K: Ord>(
+pub(super) fn append<K: Ord>(
     buckets: &mut BTreeMap<K, OrderedExtrusionLayer>,
     tool: K,
     position: (usize, usize, usize, usize),

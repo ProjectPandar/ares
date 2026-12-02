@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
 use crate::project::raw_settings::RawConfigValue;
+use crate::project::region_graph::gradient::supports_per_part;
 use crate::project_slice::{
     gcode_emit::wipe_tower_estimate::parse_mixed_components,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -11,6 +12,8 @@ use crate::project_slice::{
 
 mod gradient;
 use gradient::LinearGradient;
+mod volumes;
+use volumes::{VolumeLayers, VolumeRuns};
 
 #[derive(Clone, Copy)]
 pub(in crate::project_slice::gcode_emit) struct Sublayer {
@@ -23,6 +26,7 @@ pub(in crate::project_slice::gcode_emit) struct MixedSublayerGroup {
     pub(in crate::project_slice::gcode_emit) slot: usize,
     pub(in crate::project_slice::gcode_emit) components: [(usize, Sublayer); 2],
     object_components: Vec<(usize, [Sublayer; 2])>,
+    volume_components: VolumeLayers,
 }
 
 impl MixedSublayerGroup {
@@ -52,6 +56,7 @@ struct Slot {
     ratios: Vec<f64>,
     deficits: Vec<i64>,
     gradient: Option<LinearGradient>,
+    volumes: Option<VolumeRuns>,
     owners: BTreeMap<usize, Vec<usize>>,
     last_z: Option<f64>,
     last_relevant_z: f64,
@@ -60,14 +65,9 @@ struct Slot {
 impl MixedFilaments {
     pub(super) fn from_config(traversal: &PreparedPostClassicTraversal) -> Self {
         let raw = &traversal.project.documents().project_settings_raw;
-        let sublayers = traversal
-            .resolved
-            .views
-            .full
-            .process
-            .print
-            .enable_mixed_color_sublayer
-            .0;
+        let settings = &traversal.resolved.views.full;
+        let sublayers = settings.process.print.enable_mixed_color_sublayer.0;
+        let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
         };
@@ -105,22 +105,27 @@ impl MixedFilaments {
                         return None;
                     }
                     let enabled = |key| matches!(wire(key, index).as_str(), "1" | "true");
+                    let per_part = enabled("filament_mixed_gradient_per_part");
                     let gradient = (sublayers
                         && count == 2
                         && components[0] != components[1]
                         && enabled("filament_mixed_gradient")
                         && wire("filament_mixed_gradient_curve", index).is_empty()
-                        && !enabled("filament_mixed_gradient_per_part"))
-                    .then(|| LinearGradient::new(&wire("filament_mixed_gradient_range", index)));
+                        && (!per_part || supports_per_part))
+                        .then(|| {
+                            LinearGradient::new(&wire("filament_mixed_gradient_range", index))
+                        });
                     if sublayers && gradient.is_none() {
                         return None;
                     }
                     let ratios = ratios(&wire("filament_mixed_sublayer_ratios", index), count);
+                    let volumes = (gradient.is_some() && per_part).then(VolumeRuns::default);
                     Some(Slot {
                         components,
                         ratios,
                         deficits: vec![0; count],
                         gradient,
+                        volumes,
                         owners: BTreeMap::new(),
                         last_z: None,
                         last_relevant_z: 0.0,
@@ -232,6 +237,9 @@ impl Slot {
         if let Some(gradient) = &mut self.gradient {
             gradient.prepare_runs(logical, layers, &slot_layers);
         }
+        if let Some(volumes) = &mut self.volumes {
+            volumes.prepare(layers, traversal);
+        }
         slot_layers
     }
 
@@ -245,7 +253,8 @@ impl Slot {
             self.ratios.copy_from_slice(&[start, 1.0 - start]);
             return LayerMix::Whole(self.select(height));
         }
-        let ratio = match gradient.next(components) {
+        let collapse = !self.volumes.as_ref().is_some_and(VolumeRuns::active);
+        let ratio = match gradient.next(components, collapse) {
             Ok(ratio) => ratio,
             Err(dominant) => return LayerMix::Whole(dominant),
         };
@@ -268,6 +277,9 @@ impl Slot {
         let mut tools = components;
         tools.sort_unstable();
         let [lower, upper] = sublayers(ratio);
+        let volume_components = self.volumes.as_mut().map_or_else(Vec::new, |volumes| {
+            volumes.sublayers((index, print_z, height), components, gradient, sublayers)
+        });
         LayerMix::Split(MixedSublayerGroup {
             slot,
             components: [(tools[0], lower), (tools[1], upper)],
@@ -276,6 +288,7 @@ impl Slot {
                 .into_iter()
                 .map(|(object, ratio)| (object, sublayers(ratio)))
                 .collect(),
+            volume_components,
         })
     }
 

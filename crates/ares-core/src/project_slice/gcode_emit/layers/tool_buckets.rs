@@ -2,6 +2,7 @@
 
 mod object;
 pub(super) mod support;
+pub(super) mod volume;
 
 use std::collections::BTreeMap;
 
@@ -26,6 +27,7 @@ pub(super) enum Pass {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
+    pub(super) volume_passes: Option<Vec<volume::Pass>>,
     pub(super) ends_sublayer_group: bool,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
@@ -39,6 +41,7 @@ impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
             sublayer: None,
+            volume_passes: None,
             ends_sublayer_group: false,
             source,
             instance,
@@ -120,18 +123,7 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
                 .map(|(tool, layer)| ((tool, false), layer))
                 .collect()
         } else if let Some(index) = source.object_layer {
-            let regions = input.traversal.objects[source.object_index]
-                .predecessor
-                .predecessor
-                .predecessor
-                .predecessor
-                .object
-                .as_parts()
-                .0
-                .as_parts()
-                .0
-                .as_parts()
-                .2;
+            let regions = input.traversal.objects[source.object_index].regions();
             let layer = &mut input.objects[source.object_index][index];
             // The consuming adapter replays additional copies, moving the last
             // one. A single instance retains its allocation-free move path.
@@ -188,7 +180,13 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
                 input.traversal,
                 input.copy_filter,
             );
-            append_sublayers(&mut tour, tool, input.layer_tools, &mut buckets);
+            append_sublayers(
+                &mut tour,
+                tool,
+                input.layer_tools,
+                &mut buckets,
+                input.traversal,
+            );
             (tool, tour)
         })
         .collect()
@@ -200,6 +198,7 @@ fn append_sublayers(
     tool: usize,
     layer: &super::super::tool_ordering::LayerTools,
     buckets: &mut BTreeMap<usize, BTreeMap<usize, Entry>>,
+    traversal: &PreparedPostClassicTraversal,
 ) {
     for group in &layer.mixed_sublayers {
         let [(lower, _), (upper, _)] = group.components;
@@ -208,10 +207,10 @@ fn append_sublayers(
                 .get(&group.slot)
                 .into_iter()
                 .flat_map(BTreeMap::values);
-            tour.append_sublayer(entries.cloned(), group, 0);
+            tour.append_sublayer(entries.cloned(), group, 0, traversal);
         } else if tool == upper {
             let entries = buckets.remove(&group.slot).unwrap_or_default();
-            tour.append_sublayer(entries.into_values(), group, 1);
+            tour.append_sublayer(entries.into_values(), group, 1, traversal);
         }
     }
 }
