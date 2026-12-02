@@ -1,6 +1,6 @@
-//! Linear two-component runs from `ToolOrdering.cpp:2314–2399,2535–2579`.
+//! Linear two-component runs from `ToolOrdering.cpp:2314–2460,2535–2579`.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::LayerTools;
 
@@ -9,6 +9,7 @@ pub(super) struct LinearGradient {
     end: f64,
     run_lengths: VecDeque<usize>,
     index: usize,
+    object_ratios: BTreeMap<usize, Vec<(usize, f64)>>,
 }
 
 impl LinearGradient {
@@ -28,21 +29,55 @@ impl LinearGradient {
             end,
             run_lengths: VecDeque::new(),
             index: 0,
+            object_ratios: BTreeMap::new(),
         }
     }
 
-    pub(super) fn prepare_runs(&mut self, slot: usize, layers: &[LayerTools]) {
-        self.run_lengths = layers[1..]
-            .chunk_by(|a, b| a.extruders.contains(&slot) == b.extruders.contains(&slot))
-            .filter(|run| run[0].extruders.contains(&slot))
-            .map(<[LayerTools]>::len)
-            .collect();
+    pub(super) fn prepare_runs(
+        &mut self,
+        slot: usize,
+        layers: &[LayerTools],
+        relevant: &BTreeSet<usize>,
+    ) {
+        let present = layers
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter_map(|(index, layer)| layer.extruders.contains(&slot).then_some(index))
+            .collect::<Vec<_>>();
+        self.run_lengths = runs(&present, relevant).map(<[usize]>::len).collect();
+    }
+
+    pub(super) fn prepare_object(
+        &mut self,
+        object: usize,
+        present: &[usize],
+        relevant: &BTreeSet<usize>,
+    ) {
+        let present = &present[present.partition_point(|&index| index == 0)..];
+        for run in runs(present, relevant) {
+            for (index, &layer) in run.iter().enumerate() {
+                let ratio = self.ratio(index, run.len());
+                self.object_ratios
+                    .entry(layer)
+                    .or_default()
+                    .push((object, ratio));
+            }
+        }
+    }
+
+    pub(super) fn take_object_ratios(&mut self, layer: usize) -> Vec<(usize, f64)> {
+        self.object_ratios.remove(&layer).unwrap_or_default()
+    }
+
+    fn ratio(&self, index: usize, length: usize) -> f64 {
+        let t = (2.0 * index as f64 + 1.0) / (2.0 * length as f64);
+        self.start + (self.end - self.start) * t
     }
 
     pub(super) fn next(&mut self, components: [usize; 2]) -> Result<f64, usize> {
         let length = self.run_lengths[0];
-        let t = (2.0 * self.index as f64 + 1.0) / (2.0 * length as f64);
-        let ratio = self.start + (self.end - self.start) * t;
+        let ratio = self.ratio(self.index, length);
         self.index += 1;
         if self.index == length {
             self.run_lengths.pop_front();
@@ -54,4 +89,11 @@ impl LinearGradient {
         }
         Ok(ratio)
     }
+}
+
+fn runs<'a>(
+    present: &'a [usize],
+    relevant: &'a BTreeSet<usize>,
+) -> impl Iterator<Item = &'a [usize]> {
+    present.chunk_by(|&previous, &current| relevant.range(previous + 1..current).next().is_none())
 }

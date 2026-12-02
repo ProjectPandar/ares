@@ -1,6 +1,6 @@
 //! `ToolOrdering::resolve_mixed_filaments`: whole-layer selection and sublayer groups.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
 use crate::project::raw_settings::RawConfigValue;
@@ -22,9 +22,22 @@ pub(in crate::project_slice::gcode_emit) struct Sublayer {
 pub(in crate::project_slice::gcode_emit) struct MixedSublayerGroup {
     pub(in crate::project_slice::gcode_emit) slot: usize,
     pub(in crate::project_slice::gcode_emit) components: [(usize, Sublayer); 2],
+    object_components: Vec<(usize, [Sublayer; 2])>,
 }
 
 impl MixedSublayerGroup {
+    pub(in crate::project_slice::gcode_emit) fn sublayer(
+        &self,
+        object: usize,
+        component: usize,
+    ) -> Sublayer {
+        self.object_components
+            .binary_search_by_key(&object, |&(object, _)| object)
+            .map_or(self.components[component].1, |index| {
+                self.object_components[index].1[component]
+            })
+    }
+
     fn waits_for_lower(&self, tool: usize, remaining: &[usize]) -> bool {
         let [(lower, _), (upper, _)] = self.components;
         tool == upper && remaining.contains(&lower)
@@ -39,7 +52,7 @@ struct Slot {
     ratios: Vec<f64>,
     deficits: Vec<i64>,
     gradient: Option<LinearGradient>,
-    owners: BTreeSet<usize>,
+    owners: BTreeMap<usize, Vec<usize>>,
     last_z: Option<f64>,
     last_relevant_z: f64,
 }
@@ -93,7 +106,6 @@ impl MixedFilaments {
                     }
                     let enabled = |key| matches!(wire(key, index).as_str(), "1" | "true");
                     let gradient = (sublayers
-                        && traversal.objects.len() == 1
                         && count == 2
                         && components[0] != components[1]
                         && enabled("filament_mixed_gradient")
@@ -109,7 +121,7 @@ impl MixedFilaments {
                         ratios,
                         deficits: vec![0; count],
                         gradient,
-                        owners: BTreeSet::new(),
+                        owners: BTreeMap::new(),
                         last_z: None,
                         last_relevant_z: 0.0,
                     })
@@ -118,13 +130,17 @@ impl MixedFilaments {
         )
     }
 
-    pub(super) fn record_object(&mut self, object: usize, filaments: &[usize]) {
+    pub(super) fn record_object(&mut self, object: usize, layer: usize, filaments: &[usize]) {
         if self.0.is_empty() {
             return;
         }
         for &filament in filaments {
-            if let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) {
-                slot.owners.insert(object);
+            let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) else {
+                continue;
+            };
+            let present = slot.owners.entry(object).or_default();
+            if slot.gradient.is_some() && present.last() != Some(&layer) {
+                present.push(layer);
             }
         }
     }
@@ -137,26 +153,14 @@ impl MixedFilaments {
         if self.0.iter().all(Option::is_none) || layers.is_empty() {
             return;
         }
+        let mut relevant = Vec::new();
         for (logical, slot) in self.0.iter_mut().enumerate() {
-            if let Some(gradient) = slot.as_mut().and_then(|slot| slot.gradient.as_mut()) {
-                gradient.prepare_runs(logical, layers);
-            }
+            let Some(slot) = slot else { continue };
+            relevant.push(slot.prepare_runs(logical, layers, traversal));
         }
-        let relevant: Vec<BTreeSet<_>> = self
-            .0
-            .iter()
-            .flatten()
-            .map(|slot| {
-                slot.owners
-                    .iter()
-                    .flat_map(|&object| traversal.objects[object].physical_layers())
-                    .map(|layer| layer_index(layers, layer.print_z))
-                    .collect()
-            })
-            .collect();
         let mut prev_z = 0.0;
         for (index, layer) in layers.iter_mut().enumerate() {
-            self.resolve_layer(layer, prev_z, index == 0);
+            self.resolve_layer(layer, prev_z, index);
             for (slot, _) in self
                 .0
                 .iter_mut()
@@ -170,7 +174,7 @@ impl MixedFilaments {
         }
     }
 
-    fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64, first: bool) {
+    fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64, index: usize) {
         for tool in &mut layer.extruders {
             let Some(Some(slot)) = self.0.get_mut(*tool) else {
                 continue;
@@ -179,7 +183,7 @@ impl MixedFilaments {
             let height = layer.print_z - base;
             let height = if height > 0.0 { height } else { 0.2 };
             slot.last_z = Some(layer.print_z);
-            match slot.resolve(*tool, layer.print_z, height, first) {
+            match slot.resolve(*tool, layer.print_z, height, index) {
                 LayerMix::Whole(physical) => {
                     layer.mixed_resolution.push((*tool, physical));
                     *tool = physical;
@@ -207,12 +211,36 @@ enum LayerMix {
 }
 
 impl Slot {
-    fn resolve(&mut self, slot: usize, print_z: f64, height: f64, first: bool) -> LayerMix {
+    fn prepare_runs(
+        &mut self,
+        logical: usize,
+        layers: &[LayerTools],
+        traversal: &PreparedPostClassicTraversal,
+    ) -> BTreeSet<usize> {
+        let mut slot_layers = BTreeSet::new();
+        for (&object, present) in &self.owners {
+            let model_layers = traversal.objects[object]
+                .physical_layers()
+                .iter()
+                .map(|layer| layer_index(layers, layer.print_z))
+                .collect::<BTreeSet<_>>();
+            if let Some(gradient) = &mut self.gradient {
+                gradient.prepare_object(object, present, &model_layers);
+            }
+            slot_layers.extend(model_layers);
+        }
+        if let Some(gradient) = &mut self.gradient {
+            gradient.prepare_runs(logical, layers, &slot_layers);
+        }
+        slot_layers
+    }
+
+    fn resolve(&mut self, slot: usize, print_z: f64, height: f64, index: usize) -> LayerMix {
         let Some(gradient) = &mut self.gradient else {
             return LayerMix::Whole(self.select(height));
         };
         let components = [self.components[0], self.components[1]];
-        if first {
+        if index == 0 {
             let start = gradient.start;
             self.ratios.copy_from_slice(&[start, 1.0 - start]);
             return LayerMix::Whole(self.select(height));
@@ -221,25 +249,33 @@ impl Slot {
             Ok(ratio) => ratio,
             Err(dominant) => return LayerMix::Whole(dominant),
         };
-        let mut components = [
-            (components[0], ratio * height),
-            (components[1], (1.0 - ratio) * height),
-        ];
-        components.sort_unstable_by_key(|&(id, _)| id);
-        let mut z = print_z - height;
+        let reversed = components[0] > components[1];
+        let sublayers = |ratio: f64| {
+            let mut heights = [ratio * height, (1.0 - ratio) * height];
+            if reversed {
+                heights.swap(0, 1);
+            }
+            let mut z = print_z - height;
+            heights.map(|height_part| {
+                z += height_part;
+                Sublayer {
+                    print_z: z,
+                    height: height_part,
+                    flow: height_part / height,
+                }
+            })
+        };
+        let mut tools = components;
+        tools.sort_unstable();
+        let [lower, upper] = sublayers(ratio);
         LayerMix::Split(MixedSublayerGroup {
             slot,
-            components: components.map(|(id, sub_height)| {
-                z += sub_height;
-                (
-                    id,
-                    Sublayer {
-                        print_z: z,
-                        height: sub_height,
-                        flow: sub_height / height,
-                    },
-                )
-            }),
+            components: [(tools[0], lower), (tools[1], upper)],
+            object_components: gradient
+                .take_object_ratios(index)
+                .into_iter()
+                .map(|(object, ratio)| (object, sublayers(ratio)))
+                .collect(),
         })
     }
 

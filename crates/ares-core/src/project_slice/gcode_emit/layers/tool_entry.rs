@@ -303,7 +303,10 @@ pub(super) fn emit(
         layer_output_start,
     );
     if state.mixed_sublayer.take().is_some() {
-        motion::append_exclude_end(output, state);
+        // GCode.cpp:8120–8129 flushes pending labels after the mixed instances.
+        if bucket.ends_sublayer_group {
+            motion::append_exclude_end(output, state);
+        }
         state.layer_z = nominal_z;
         state.layer_change_travel_pending = true;
     }
