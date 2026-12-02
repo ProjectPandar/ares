@@ -1,8 +1,9 @@
 import { AresSlicer } from "@ares-slicer/wasm";
 import AresWorker from "@ares-slicer/wasm/worker?worker";
+import jsRunnerUrl from "@ares-slicer/wasm/ares-gcode-js-runner.wasm?url";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 
-const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
+const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl, jsRunnerUrl });
 
 async function slice(
   project: number[],

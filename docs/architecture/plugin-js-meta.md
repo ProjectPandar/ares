@@ -16,7 +16,9 @@ Use the same instrumented bytes in Wasmtime and browser WebAssembly. Allocation,
 
 ## Separate release asset
 
-Distribute `ares-gcode-js-runner.wasm` alongside the CLI executable and as a versioned asset of `@ares-slicer/wasm`. The CLI reads it when explicitly attaching JS. The Worker fetches it on demand via the package asset URL. The host rejects missing or mismatched assets and verifies the digest before instrumentation. The CLI and `ares_wasm_bg.wasm` carry the loader and digest. Record the standalone asset's raw, gzip-9 and Brotli-11 byte counts separately from changes to the CLI, core Wasm and Worker script.
+Distribute `ares-gcode-js-runner.wasm` alongside the CLI executable and as a versioned asset of `@ares-slicer/wasm`. The CLI reads it when explicitly attaching JS. Set `AresSlicerOptions.jsRunnerUrl` to the package asset URL. The Worker fetches it on demand. The host rejects missing or mismatched assets and verifies the digest before instrumentation. The CLI and `ares_wasm_bg.wasm` carry the loader and digest. Record the standalone asset's raw, gzip-9 and Brotli-11 byte counts separately from changes to the CLI, core Wasm and Worker script.
+
+The package builds copy the release asset from `tools/gcode-js-runner/assets/`. Native distributors copy the same file and its license notice next to the executable. Rebuild the asset from the locked standalone crate with Rust 1.99.0 and Clang 21.1.8 using `ARES_RUNNER_CLANG=/path/to/clang bash tools/gcode-js-runner/build.sh /absolute/path/ares-gcode-js-runner.wasm`. Update the host's digest pin when releasing a rebuilt asset.
 
 ## Verification
 

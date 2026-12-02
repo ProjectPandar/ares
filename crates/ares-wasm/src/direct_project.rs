@@ -103,6 +103,20 @@ impl GCodePlugin {
             .map(Self)
             .map_err(|error| js_sys::Error::new(&error.to_string()).into())
     }
+
+    #[wasm_bindgen(js_name = fromJavaScript)]
+    pub fn from_javascript(
+        runner: &[u8],
+        source: &str,
+        declaration_json: &str,
+    ) -> Result<Self, JsValue> {
+        use ares_plugin_host::{PluginDeclaration, load_js_gcode_plugin};
+
+        PluginDeclaration::from_json(declaration_json.as_bytes())
+            .and_then(|declaration| load_js_gcode_plugin(runner, source, declaration))
+            .map(Self)
+            .map_err(|error| js_sys::Error::new(&error.to_string()).into())
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

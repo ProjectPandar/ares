@@ -1,26 +1,48 @@
 use wasmparser::types::TypesRef;
 use wasmparser::{
     ExportSectionReader, ExternalKind, FuncToValidate, FuncValidatorAllocations, FunctionBody,
-    Parser, Payload, ValType, ValidPayload, Validator, ValidatorResources, WasmFeatures,
+    Operator, Parser, Payload, ValType, ValidPayload, Validator, ValidatorResources, WasmFeatures,
 };
 
 use crate::{ALLOC, LoadError, MAX_MODULE_BYTES, MEMORY, POST_PROCESS};
 
-pub(super) const FEATURES: WasmFeatures = WasmFeatures::WASM1
+const FEATURES: WasmFeatures = WasmFeatures::WASM1
     .union(WasmFeatures::BULK_MEMORY)
     .union(WasmFeatures::SIGN_EXTENSION)
     .difference(WasmFeatures::FLOATS);
 const MAX_FUNCTION_SLOTS: u32 = 128;
 const MAX_CONTROL_FRAMES: u32 = 128;
 
-pub(super) fn validate(wasm: &[u8]) -> Result<(), LoadError> {
-    if wasm.len() > MAX_MODULE_BYTES {
+#[derive(Clone, Copy)]
+pub(super) enum Profile {
+    Guest,
+    Runner,
+}
+
+impl Profile {
+    pub(super) const fn features(self) -> WasmFeatures {
+        match self {
+            Self::Guest => FEATURES,
+            Self::Runner => FEATURES
+                .union(WasmFeatures::FLOATS)
+                .union(WasmFeatures::SATURATING_FLOAT_TO_INT)
+                .union(WasmFeatures::CALL_INDIRECT_OVERLONG),
+        }
+    }
+}
+
+pub(super) fn validate(wasm: &[u8], profile: Profile) -> Result<(), LoadError> {
+    let max_bytes = match profile {
+        Profile::Guest => MAX_MODULE_BYTES,
+        Profile::Runner => crate::javascript::MAX_RUNNER_BYTES,
+    };
+    if wasm.len() > max_bytes {
         return Err(LoadError("WASM module exceeds the size limit".into()));
     }
     if !Parser::is_core_wasm(wasm) {
         return Err(LoadError("expected a binary core WASM module".into()));
     }
-    let mut validator = Validator::new_with_features(FEATURES);
+    let mut validator = Validator::new_with_features(profile.features());
     let mut allocations = FuncValidatorAllocations::default();
     let mut exports = GuestExports::default();
     for payload in Parser::new(0).parse_all(wasm) {
@@ -34,18 +56,54 @@ pub(super) fn validate(wasm: &[u8]) -> Result<(), LoadError> {
             Payload::ImportSection(reader) if reader.count() != 0 => {
                 return Err(LoadError("WASM guest cannot import external values".into()));
             }
-            Payload::TableSection(reader) if reader.count() != 0 => {
-                return Err(LoadError("WASM guest cannot define tables".into()));
+            Payload::TableSection(reader) => check_tables(reader.clone(), profile)?,
+            Payload::ElementSection(reader) if matches!(profile, Profile::Runner) => {
+                check_elements(reader.clone())?;
             }
             Payload::ExportSection(reader) => exports.read(reader.clone())?,
             _ => {}
         }
         match validator.payload(&payload)? {
             ValidPayload::Func(function, body) => {
-                allocations = validate_function(function, body, allocations)?;
+                allocations = validate_function(function, body, allocations, profile)?;
             }
             ValidPayload::End(types) => exports.check(types.as_ref())?,
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn check_tables(
+    reader: wasmparser::TableSectionReader<'_>,
+    profile: Profile,
+) -> Result<(), LoadError> {
+    if reader.count() == 0 {
+        return Ok(());
+    }
+    if matches!(profile, Profile::Guest) {
+        return Err(LoadError("WASM guest cannot define tables".into()));
+    }
+    if reader.count() == 1 {
+        let ty = reader.into_iter().next().unwrap()?.ty;
+        if ty.element_type == wasmparser::RefType::FUNCREF
+            && ty.initial <= 1_024
+            && ty.maximum == Some(ty.initial)
+        {
+            return Ok(());
+        }
+    }
+    Err(LoadError(
+        "WASM runner requires a fixed function table".into(),
+    ))
+}
+
+fn check_elements(reader: wasmparser::ElementSectionReader<'_>) -> Result<(), LoadError> {
+    for element in reader {
+        if !matches!(element?.kind, wasmparser::ElementKind::Active { .. }) {
+            return Err(LoadError(
+                "WASM runner requires active table elements".into(),
+            ));
         }
     }
     Ok(())
@@ -55,7 +113,12 @@ fn validate_function(
     function: FuncToValidate<ValidatorResources>,
     body: FunctionBody<'_>,
     allocations: FuncValidatorAllocations,
+    profile: Profile,
 ) -> Result<FuncValidatorAllocations, LoadError> {
+    let max_controls = match profile {
+        Profile::Guest => MAX_CONTROL_FRAMES,
+        Profile::Runner => 320,
+    };
     let mut function = function.into_validator(allocations);
     function.read_locals(&mut body.get_binary_reader())?;
     let locals = function.len_locals();
@@ -67,13 +130,22 @@ fn validate_function(
     let mut operators = body.get_operators_reader()?;
     while !operators.eof() {
         let offset = operators.original_position();
-        function.op(offset, &operators.read()?)?;
+        let op = operators.read()?;
+        if matches!(profile, Profile::Runner)
+            && matches!(
+                op,
+                Operator::TableInit { .. } | Operator::ElemDrop { .. } | Operator::TableCopy { .. }
+            )
+        {
+            return Err(LoadError("WASM guest cannot mutate tables".into()));
+        }
+        function.op(offset, &op)?;
         if locals + function.operand_stack_height() > MAX_FUNCTION_SLOTS {
             return Err(LoadError(
                 "WASM guest function exceeds the slot limit".into(),
             ));
         }
-        if function.control_stack_height() > MAX_CONTROL_FRAMES {
+        if function.control_stack_height() > max_controls {
             return Err(LoadError(
                 "WASM guest function exceeds the control frame limit".into(),
             ));

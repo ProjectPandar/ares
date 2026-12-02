@@ -2,6 +2,7 @@
 
 mod admission;
 mod declaration;
+mod javascript;
 mod metering;
 mod options;
 #[cfg(target_arch = "wasm32")]
@@ -12,6 +13,7 @@ mod runtime;
 mod runtime;
 
 pub use declaration::MAX_DECLARATION_BYTES;
+pub use javascript::{JS_RUNNER_FILE, MAX_JS_SOURCE_BYTES, MAX_RUNNER_BYTES, load_js_gcode_plugin};
 
 use std::{fmt, ops::Range};
 
@@ -61,7 +63,16 @@ pub fn load_gcode_plugin(
     wasm: &[u8],
     declaration: PluginDeclaration,
 ) -> Result<PluginCapability, LoadError> {
-    let wasm = metering::instrument(wasm)?;
+    load(wasm, declaration, admission::Profile::Guest, Vec::new())
+}
+
+fn load(
+    wasm: &[u8],
+    declaration: PluginDeclaration,
+    profile: admission::Profile,
+    arguments: Vec<u8>,
+) -> Result<PluginCapability, LoadError> {
+    let wasm = metering::instrument(wasm, profile)?;
     let module = GuestModule::compile(&wasm)?;
     let keys = OptionKeys::from_declarations(&declaration.options);
     Ok(PluginCapability {
@@ -69,13 +80,18 @@ pub fn load_gcode_plugin(
         version: declaration.version,
         options: declaration.options,
         steps: vec![SlicingPipelineStep::GCodePostProcess],
-        hook: Box::new(GCodeHook { module, keys }),
+        hook: Box::new(GCodeHook {
+            module,
+            keys,
+            arguments,
+        }),
     })
 }
 
 struct GCodeHook {
     module: GuestModule,
     keys: OptionKeys,
+    arguments: Vec<u8>,
 }
 
 impl SlicingPipelineHook for GCodeHook {
@@ -92,18 +108,20 @@ impl SlicingPipelineHook for GCodeHook {
         }
         let options = self.keys.encode(options)?;
         let mut guest = self.module.instantiate()?;
-        let total = gcode.len() + options.len();
+        let args_len = self.arguments.len() + options.len();
+        let total = gcode.len() + args_len;
         let ptr = guest.alloc(total as u32)? as usize;
         bounded_range(ptr, total, guest.memory_size())
             .ok_or_else(|| execution("WASM plugin allocation range is out of bounds"))?;
         let options_ptr = ptr + gcode.len();
         guest.write(ptr, gcode);
-        guest.write(options_ptr, &options);
+        guest.write(options_ptr, &self.arguments);
+        guest.write(options_ptr + self.arguments.len(), &options);
         let result = guest.process((
             ptr as u32,
             gcode.len() as u32,
             options_ptr as u32,
-            options.len() as u32,
+            args_len as u32,
         ))?;
         if result == u64::MAX {
             return Ok(HookEdit::Unchanged);

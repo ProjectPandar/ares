@@ -8,6 +8,7 @@ rust-version.workspace = true
 ares-core = { path = "../ares-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 wasm-encoder = { version = "=0.263.0", default-features = false }
 wasmparser = { version = "=0.263.0", default-features = false, features = ["features", "validate"] }
 
