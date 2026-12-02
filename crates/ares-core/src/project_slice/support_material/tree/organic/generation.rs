@@ -53,6 +53,7 @@ pub(in crate::project_slice::support_material) struct TreeInput<'a> {
     pub(in crate::project_slice::support_material) layers: &'a [LayerInput<'a>],
     pub(in crate::project_slice::support_material) planned: &'a [PlannedLayer],
     pub(in crate::project_slice::support_material) floor: Option<BeltFloorContext>,
+    pub(in crate::project_slice::support_material) tilt_slope: [f64; 2],
     pub(in crate::project_slice::support_material) bridges: &'a [Vec<RegionBridges<'a>>],
     pub(in crate::project_slice::support_material) enforcers: &'a [Vec<Polygon>],
     pub(in crate::project_slice::support_material) vertical_enforcers: &'a [VerticalEnforcer],
@@ -221,6 +222,7 @@ fn detect(
                 .floor
                 .map(|floor| (floor, input.planned[layer].print_z))
         },
+        input.tilt_slope,
         cancel,
         error,
     )?;

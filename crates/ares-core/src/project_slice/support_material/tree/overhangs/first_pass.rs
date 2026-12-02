@@ -9,7 +9,8 @@ use crate::{
         union_ex, union_expolygons,
     },
     project_slice::{
-        belt::floor_context::BeltFloorContext, support_material::layer_input::to_polygons,
+        belt::{EPSILON, floor_context::BeltFloorContext},
+        support_material::layer_input::to_polygons,
     },
 };
 
@@ -17,15 +18,20 @@ impl SmartOverhangs<'_> {
     pub(in super::super) fn detect_first_pass(
         &mut self,
         floor_at: impl Fn(usize) -> Option<(BeltFloorContext, f64)>,
+        tilt_slope: [f64; 2],
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
     ) -> Result<(), SliceError> {
         cancel.check()?;
+        let tilt_slope = tilt_slope
+            .iter()
+            .any(|slope| slope.abs() > EPSILON)
+            .then_some(tilt_slope);
         let start = web_time::Instant::now();
         for layer in 0..self.layers.len() {
             cancel.check()?;
             self.detect_layer(
-                (layer, floor_at(layer)),
+                (layer, floor_at(layer), tilt_slope),
                 || start.elapsed().as_secs_f64(),
                 cancel,
                 map_error,
@@ -36,7 +42,11 @@ impl SmartOverhangs<'_> {
 
     fn detect_layer(
         &mut self,
-        (layer_index, floor): (usize, Option<(BeltFloorContext, f64)>),
+        (layer_index, floor, tilt_slope): (
+            usize,
+            Option<(BeltFloorContext, f64)>,
+            Option<[f64; 2]>,
+        ),
         elapsed_seconds: impl FnOnce() -> f64,
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
@@ -60,8 +70,19 @@ impl SmartOverhangs<'_> {
             .map(|floor| self.belt_lower(layer_index, floor))
             .transpose()
             .map_err(map_error)?;
+        let tilted_lower = match (floor, tilt_slope) {
+            (None, Some(slope)) => {
+                let [dx, dy] =
+                    slope.map(|value| self.scale.scaled_delta(value * previous.height) as i64);
+                Some(translate_lower(&previous.extrudable, Point::new(dx, dy)))
+            }
+            _ => None,
+        };
         let lower = offset_expolygons(
-            belt_lower.as_deref().unwrap_or(&previous.extrudable),
+            belt_lower
+                .as_deref()
+                .or(tilted_lower.as_deref())
+                .unwrap_or(&previous.extrudable),
             self.scale.scaled_delta(lower_offset) as f32,
             JoinType::Square,
             0.0,
@@ -98,25 +119,7 @@ impl SmartOverhangs<'_> {
         let previous = &self.layers[layer_index - 1];
         let current = &self.layers[layer_index];
         let shift = floor.lower_layer_shift(previous.height, self.scale);
-        let translate = |polygon: &Polygon| {
-            Polygon::new(
-                polygon
-                    .points()
-                    .iter()
-                    .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
-                    .collect(),
-            )
-        };
-        let shifted: Vec<_> = previous
-            .extrudable
-            .iter()
-            .map(|region| {
-                ExPolygon::new(
-                    translate(region.contour()),
-                    region.holes().iter().map(translate).collect(),
-                )
-            })
-            .collect();
+        let shifted = translate_lower(&previous.extrudable, shift);
         let lower = BoundingBox::from_expolygons(&previous.extrudable);
         let mut bounds = BoundingBox::from_expolygons(&current.extrudable);
         if let Some(lower) = lower {
@@ -235,6 +238,27 @@ impl SmartOverhangs<'_> {
             },
         )
     }
+}
+
+fn translate_lower(lower: &[ExPolygon], shift: Point) -> Vec<ExPolygon> {
+    let translate = |polygon: &Polygon| {
+        Polygon::new(
+            polygon
+                .points()
+                .iter()
+                .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
+                .collect(),
+        )
+    };
+    lower
+        .iter()
+        .map(|region| {
+            ExPolygon::new(
+                translate(region.contour()),
+                region.holes().iter().map(translate).collect(),
+            )
+        })
+        .collect()
 }
 
 fn visit_polygons<T: Send>(

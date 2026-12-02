@@ -36,12 +36,9 @@ impl<'a> SupportFrame<'a> {
             .and_then(|slice| slice.floor)
             .map(|floor| BeltFloorContext::new(floor, printer.belt_support_floor_offset.0));
         let floor = global_floor.map(|floor| floor.local(offset));
-        let tilt_slope = if plan.belt_slice.is_some() {
-            [printer.build_plate_tilt_y.0, printer.build_plate_tilt_x.0]
-                .map(|tilt| (std::f64::consts::PI * tilt.clamp(-89.0, 89.0) / 180.0).tan())
-        } else {
-            [0.0; 2]
-        };
+        // SupportCommon.cpp:2195–2198 maps the tilt around each axis to the other axis's slope.
+        let tilt_slope = [printer.build_plate_tilt_y.0, printer.build_plate_tilt_x.0]
+            .map(|tilt| (std::f64::consts::PI * tilt.clamp(-89.0, 89.0) / 180.0).tan());
         Self {
             layers,
             floor,
