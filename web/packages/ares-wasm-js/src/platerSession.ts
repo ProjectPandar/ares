@@ -315,7 +315,7 @@ export class PlaterSession {
     )) as SliceResult;
   }
 
-  /** Replaces or clears the object's profile and returns the interleaved Z and thickness values. */
+  /** Returns the Z and thickness pairs. Brush start prefixes them with object top, nominal and maximum. */
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,

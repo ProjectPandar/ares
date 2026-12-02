@@ -255,7 +255,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
               catalogHandleFor(settings.catalog, catalogs),
               JSON.stringify([settings.selection, settings.options]),
             );
-      dropPlateViewers(sessionId);
+      if (edit.op === "adaptive" || edit.op === "smooth" || edit.op === "reset" || edit.op === "brushAccept")
+        dropPlateViewers(sessionId);
       return [profile, [profile.buffer]];
     }
     case "platerSaveProject": {

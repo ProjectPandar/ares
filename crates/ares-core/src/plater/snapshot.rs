@@ -37,6 +37,7 @@ impl PlaterSession {
     }
 
     pub fn load_snapshot(&mut self, snapshot: &PlaterSnapshot) {
+        self.layer_height_brush = None;
         self.project.load_model_snapshot(&snapshot.model);
         self.filament_edits.clone_from(&snapshot.filament);
         self.slot_changes.clone_from(&snapshot.slot_changes);
