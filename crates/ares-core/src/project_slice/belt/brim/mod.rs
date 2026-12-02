@@ -6,11 +6,12 @@ mod geometry;
 use self::geometry::Frame;
 use super::floor_context::BeltFloorContext;
 use crate::{
-    ObjectOptions, ProcessBrimType, ProjectSettings, SliceError,
+    ObjectOptions, ProcessBrimType, ProjectSettings, RegionOptions, SliceError,
     geometry::{
         BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
     },
+    project::effective_config::types::ResolvedProjectObject,
     project_slice::{
         belt::EPSILON,
         perimeters::{
@@ -67,18 +68,45 @@ pub(super) fn enabled(settings: &ProjectSettings, options: &ObjectOptions) -> bo
 pub(super) fn admits_placements<'a>(
     settings: &ProjectSettings,
     slots: usize,
-    mut options: impl Iterator<Item = &'a ObjectOptions> + Clone,
+    shared_tool_outer_brim: bool,
+    mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
 ) -> bool {
-    let mut active = options
+    let mut active = objects
         .clone()
-        .filter(|object| enabled(settings, object))
+        .filter(|owner| enabled(settings, &owner.object))
         .peekable();
-    // Preserve existing outer-only admission when support layers are enforced.
-    active.peek().is_none()
-        || (slots == 1
-            && !options.clone().any(|object| object.enable_support.0)
-            && (active.all(|object| object.brim_type == ProcessBrimType::OuterOnly)
-                || !options.any(|object| object.enforce_support_layers.0 > 0)))
+    let Some(first) = active.peek() else {
+        return true;
+    };
+    if objects.clone().any(|owner| owner.object.enable_support.0) {
+        return false;
+    }
+    if slots == 1 {
+        // Preserve outer-only admission when support layers are enforced.
+        return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
+            || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
+    }
+    shared_tool_outer_brim && {
+        let filament = brim_filament(&first.all_regions);
+        objects.all(|owner| {
+            let options = &owner.object;
+            options.brim_type == ProcessBrimType::OuterOnly
+                && options.brim_width.0 > 0.0
+                && enabled(settings, options)
+                && options.enforce_support_layers.0 == 0
+                && brim_filament(&owner.all_regions) == filament
+        })
+    }
+}
+
+fn brim_filament(regions: &[RegionOptions]) -> usize {
+    // PrintObject::belt_brim_filament uses configured walls, not the layer override.
+    regions
+        .iter()
+        .map(|region| region.outer_wall_filament_id.0)
+        .filter(|&id| id > 0)
+        .min()
+        .map_or(0, |id| id as usize - 1)
 }
 
 fn generate(
@@ -221,16 +249,7 @@ fn generate(
         }
     }
     prologue.reverse();
-    // PrintObject::belt_brim_filament uses configured walls, not the layer override.
-    let filament = traversal
-        .print_object_config(owner)
-        .0
-        .all_regions
-        .iter()
-        .map(|region| region.outer_wall_filament_id.0)
-        .filter(|&id| id > 0)
-        .min()
-        .map_or(0, |id| id as usize - 1);
+    let filament = brim_filament(&traversal.print_object_config(owner).0.all_regions);
     Ok(Some(BeltBrimPlan {
         filament,
         by_layer,
