@@ -73,3 +73,15 @@
 .flushing-multiplier input {
   width: 72px;
 }
+/* Touch screens keep 44x44 targets and 16px fields (touch.css, dialogs.css). */
+@media (pointer: coarse) {
+  .flushing-volumes-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .flushing-volumes :is(input, select) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
