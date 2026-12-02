@@ -33,7 +33,7 @@ use crate::{
 };
 
 pub(in crate::project_slice) use stage::PreparedPostBridgeCandidates;
-pub(in crate::project_slice) use types::CandidateSource;
+pub(in crate::project_slice) use types::BridgeCandidateObject;
 
 pub(in crate::project_slice) fn prepare(
     predecessor: PreparedPostExternalSurfaces,

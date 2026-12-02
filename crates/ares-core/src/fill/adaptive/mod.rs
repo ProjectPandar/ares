@@ -57,13 +57,6 @@ impl AdaptiveOctreeCache {
         }
     }
 
-    pub(crate) fn invalidate_object(&self, object: usize) {
-        self.0
-            .lock()
-            .expect("adaptive octree cache poisoned")
-            .retain(|&(index, _, _), _| index != object);
-    }
-
     pub(crate) fn get(&self, key: (usize, u64, OctreeKind)) -> Arc<octree::Octree> {
         self.0.lock().expect("adaptive octree cache poisoned")[&key].clone()
     }

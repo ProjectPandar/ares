@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::{
-    bridge_over_infill::transaction, combine_infill::PreparedPostInfillCombination,
+    combine_infill::PreparedPostInfillCombination,
     surface_type_detection::PreparedSurfaceTypeObject,
 };
 
@@ -23,7 +23,7 @@ pub(in crate::project_slice) fn run(
     cancel: &CancelToken,
 ) -> Result<(), SliceError> {
     const STEP: SlicingPipelineStep = SlicingPipelineStep::PrepareInfill;
-    let external = &prepared.predecessor.predecessor;
+    let external = &mut prepared.predecessor.predecessor;
     let traversal = &external.predecessor.predecessor;
     session.select(
         &traversal
@@ -44,18 +44,19 @@ pub(in crate::project_slice) fn run(
         return Ok(());
     }
 
-    for object_index in 0..traversal.objects.len() {
-        let external = &mut prepared.predecessor.predecessor;
-        let traversal = &external.predecessor.predecessor;
-        let prelude = &traversal.objects[object_index]
+    for (object_index, (source, object)) in traversal
+        .objects
+        .iter()
+        .zip(&mut external.predecessor.objects)
+        .enumerate()
+    {
+        let prelude = &source
             .predecessor
             .predecessor
             .predecessor
             .predecessor
             .object;
         let (plan, _, _) = prelude.object.as_parts().0.as_parts();
-        let object = &mut external.predecessor.objects[object_index];
-        let mut edited = false;
         session.run_step(STEP, cancel, |hook| {
             let regions = project_regions(object, prelude, &plan.layers);
             match hook.run(HookInput::PrepareInfill(PreparedInfill {
@@ -65,14 +66,10 @@ pub(in crate::project_slice) fn run(
             }))? {
                 HookEdit::Unchanged => Ok(()),
                 HookEdit::ReplacePreparedFill(edits) => {
-                    edited |= !edits.is_empty();
                     apply_edits(object, prelude, &plan.layers, edits)
                 }
             }
         })?;
-        if edited {
-            transaction::refresh_edited_object(&mut prepared.predecessor, object_index)?;
-        }
     }
     Ok(())
 }

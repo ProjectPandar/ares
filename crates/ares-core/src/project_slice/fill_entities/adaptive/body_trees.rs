@@ -40,17 +40,11 @@ impl BodyTrees {
     }
 }
 
-pub(super) fn prepare(
-    context: &SupportPreparation<
-        '_,
-        impl Iterator<Item = crate::project_slice::prepare_infill::bridge_over_infill::CandidateSource>
-        + Clone,
-    >,
-) -> Result<(), SliceError> {
+pub(super) fn prepare(context: &SupportPreparation<'_>) -> Result<(), SliceError> {
     let SupportPreparation {
         traversal,
         object_index,
-        bridges,
+        candidates,
         horizontal,
         prelude,
         spacing,
@@ -82,7 +76,8 @@ pub(super) fn prepare(
     // object-wide copy, and attach each original candidate to its body.
     let mut overhangs = vec![Vec::new(); layout.count + 1];
     let rotation = octree::octree_rotation_to_octree();
-    for source in bridges.clone() {
+    for candidate in candidates.surfaces_by_layer.values().flatten() {
+        let source = candidate.source;
         let layer = source.layer_index;
         let slot = prelude.region_layer_record_index(RegionLayerIndex {
             region_index: source.region_index,

@@ -5,7 +5,7 @@ use std::fmt;
 use crate::{CancelToken, SliceError, project::raw_settings::RawConfigValue};
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
-pub use crate::project_slice::region_slices::RegionSurfaceKind as FillSurfaceKind;
+pub use crate::project_slice::RegionSurfaceKind as FillSurfaceKind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
