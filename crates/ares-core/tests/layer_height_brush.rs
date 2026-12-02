@@ -201,6 +201,7 @@ fn editing_at_the_base_with_a_variable_first_layer_requires_a_preceding_knot() {
 #[test]
 fn manual_brush_strokes_match_the_profiles_saved_by_orcaslicer() {
     let Some(saves) = env::var_os("ARES_LAYER_HEIGHT_BRUSH_GUI_SAVES").map(PathBuf::from) else {
+        eprintln!("SKIPPED: OrcaSlicer GUI saves unavailable (ARES_LAYER_HEIGHT_BRUSH_GUI_SAVES)");
         return;
     };
     let project = load_project(DOME).unwrap();
