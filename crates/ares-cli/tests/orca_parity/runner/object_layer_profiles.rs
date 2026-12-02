@@ -8,6 +8,8 @@ use serde_json::json;
 
 use crate::runner::{ExportedCase, OrcaRunner};
 
+#[path = "object_layer_profiles/adaptive.rs"]
+mod adaptive;
 #[path = "object_layer_profiles/boundaries.rs"]
 mod boundaries;
 
