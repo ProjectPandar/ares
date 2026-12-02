@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 
 use crate::{OrcaRunner, golden};
 
+#[path = "cli_imex_plate_routing.rs"]
+mod cli_imex_plate_routing;
+
 const CUBE: &[u8] = include_bytes!("../../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
 const START: &str = "; imex-start={imex_mode}:{imex_mode_index}:{imex_mode_gcode}";
 
