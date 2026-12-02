@@ -6,9 +6,7 @@ pub(super) mod support;
 use std::collections::BTreeMap;
 
 use super::{
-    super::tool_ordering::mixed::{MixedSublayerGroup, Sublayer},
-    island_visits::InstanceTour,
-    schedule::LayerToPrint,
+    super::tool_ordering::mixed::Sublayer, island_visits::InstanceTour, schedule::LayerToPrint,
 };
 use crate::{
     ExtrusionRole,
@@ -28,6 +26,7 @@ pub(super) enum Pass {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
+    pub(super) ends_sublayer_group: bool,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
     pub(super) body: Option<OrderedExtrusionLayer>,
@@ -40,6 +39,7 @@ impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
             sublayer: None,
+            ends_sublayer_group: false,
             source,
             instance,
             body: None,

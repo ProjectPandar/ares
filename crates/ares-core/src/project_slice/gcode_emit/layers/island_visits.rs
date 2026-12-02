@@ -22,8 +22,10 @@ impl InstanceTour {
         group: &MixedSublayerGroup,
         component: usize,
     ) {
-        for mut entry in entries {
+        let mut entries = entries.peekable();
+        while let Some(mut entry) = entries.next() {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
+            entry.ends_sublayer_group = entries.peek().is_none();
             self.visits.push(InstanceVisit {
                 instance_idx: self.instances.len(),
                 islands: Vec::new(),
