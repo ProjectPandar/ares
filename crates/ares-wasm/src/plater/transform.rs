@@ -74,12 +74,13 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The rotate gizmo's pivot, the instance's bounding-sphere centre (`Selection::setup_cache`).
-    #[wasm_bindgen(js_name = rotationPivot)]
-    pub fn rotation_pivot(&self, object: usize, instance: usize) -> Result<Vec<f64>, JsValue> {
+    /// The instance's bounding sphere `[x, y, z, radius]`: the rotate gizmo's pivot and rings
+    /// (`Selection::get_bounding_sphere`).
+    #[wasm_bindgen(js_name = boundingSphere)]
+    pub fn bounding_sphere(&self, object: usize, instance: usize) -> Result<Vec<f64>, JsValue> {
         self.session
-            .rotation_pivot(object, instance)
-            .map(Vec::from)
+            .bounding_sphere(object, instance)
+            .map(|([x, y, z], radius)| vec![x, y, z, radius])
             .map_err(js_error)
     }
 

@@ -35,8 +35,8 @@ visibly slow.
 
 - The press, the hit test and the per-step pointer geometry are unchanged
   (`web/app/src/viewport/instanceDrag.ts`).
-- A press on a Rotate gizmo ring asks the core once for the instance's rotation pivot,
-  `PlaterSession.rotationPivot`. This is `Selection::setup_cache` storing
+- A press on a Rotate gizmo ring asks the core once for the instance's rotation pivot, the
+  centre of `PlaterSession.boundingSphere`. This is `Selection::setup_cache` storing
   `m_cache.rotation_pivot = get_bounding_sphere().first` (`Selection.cpp:2548`), the point
   `Selection::rotate` turns about (`:1391`). The web does not compute the sphere. The answer
   is the only worker message before the release. The preview starts turning when it arrives.

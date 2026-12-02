@@ -7,17 +7,20 @@ import { grabberAxes, scaleRatio } from "./scaleGizmo";
 export type InstanceRef = { object: number; instance: number };
 
 type Vec3 = [number, number, number];
+/** `Selection::get_bounding_sphere`: centre `[x, y, z]` and radius. */
+export type Sphere = [number, number, number, number];
 
 /**
  * `start` runs on the first step of a drag (the press selects the instance, GLCanvas3D::on_mouse).
- * `pivot` answers, once per rotate gizmo press, the point the turn is about.
+ * `sphere` answers the instance's bounding sphere: the rotate gizmo's rings and, once per ring
+ * press, the point the turn is about (its centre).
  * On release one call commits the drag's total since the press, as GLCanvas3D::do_move /
  * do_rotate / do_scale do: a world displacement, world-axis angles in radians, or relative world
  * factors.
  */
 export type EditHandlers = {
   start: (target: InstanceRef) => void;
-  pivot: (target: InstanceRef) => Promise<Vec3>;
+  sphere: (target: InstanceRef) => Promise<Sphere>;
   move: (target: InstanceRef, displacement: Vec3) => void;
   rotate: (target: InstanceRef, radians: Vec3) => void;
   scale: (target: InstanceRef, factor: Vec3) => void;
@@ -112,9 +115,9 @@ export function attachInstanceDrag(
       controls.enabled = false;
       if (gizmo?.kind === "ring") {
         void edit()!
-          .pivot(pressed.target)
-          .then((pivot) => {
-            current.pivot = new THREE.Vector3(...pivot);
+          .sphere(pressed.target)
+          .then(([x, y, z]) => {
+            current.pivot = new THREE.Vector3(x, y, z);
             if (drag === current && current.started) preview(current);
           });
       }

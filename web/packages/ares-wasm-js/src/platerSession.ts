@@ -121,9 +121,17 @@ export class PlaterSession {
     await this.#call({ kind: "platerSetInstalledVendors", sessionId: this.#sessionId, catalogId: catalog.workerId });
   }
 
-  /** The point a rotate gizmo drag turns the instance about, its bounding-sphere centre (`Selection::setup_cache`). */
-  async rotationPivot(object: number, instance: number): Promise<Vec3> {
-    return (await this.#call({ kind: "platerRotationPivot", sessionId: this.#sessionId, object, instance })) as Vec3;
+  /**
+   * The instance's bounding sphere `[x, y, z, radius]` (`Selection::get_bounding_sphere`): its centre is the point a
+   * rotate gizmo drag turns the instance about (`Selection::setup_cache`), and the gizmo's rings circle it.
+   */
+  async boundingSphere(object: number, instance: number): Promise<[number, number, number, number]> {
+    return (await this.#call({ kind: "platerBoundingSphere", sessionId: this.#sessionId, object, instance })) as [
+      number,
+      number,
+      number,
+      number,
+    ];
   }
 
   /** The instance's absolute rotation fields in degrees (`GizmoObjectManipulation`). */

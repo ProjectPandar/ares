@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { selectObject } from "../state/actions";
-import { moveInstance, rotateInstance, rotationPivot, scaleInstance } from "../state/plates";
+import { boundingSphere, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
@@ -252,7 +252,7 @@ export function ViewportView({
       editable && plater
         ? {
             start: (target) => select(target.object),
-            pivot: rotationPivot,
+            sphere: boundingSphere,
             move: (target, displacement) => {
               takeSnapshot();
               void moveInstance(target, displacement);

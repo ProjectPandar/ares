@@ -46,6 +46,8 @@ test("an instance turns by the rotate gizmo ring and rotation fields, drops onto
   // the cube counter-clockwise about Z through its centre, leaving its offset and the other angles
   // alone. (A clockwise turn reads as X 180, Y 180: get_rotation_by_quaternion, Geometry.cpp:481-489.)
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Rotate" }).click();
+  // The rings show once the core answers the bounding sphere (GLGizmoRotate::init_data_from_selection).
+  await expect(shownTab(page).getByTestId("viewport")).toHaveAttribute("data-gizmo", /"ring":/);
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
   const gizmo = JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo"))!) as Record<
     "center" | "z",
