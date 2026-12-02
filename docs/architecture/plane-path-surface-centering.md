@@ -24,6 +24,7 @@ and `Fill/FillBase.cpp:1715–1728`.
 
 The public slice API and CLI comparison uses Archimedean Chords on two
 disconnected cubes in one mesh. The per-surface control must match Native.
+The per-model case shears both cubes so the top and body centers differ.
 The per-model and per-assembly settings must change the Native top extrusion
 paths relative to the control and match Native through the whole-output
 comparator.
