@@ -1,4 +1,8 @@
 #[cfg(target_os = "linux")]
+#[path = "cli_retained_input/manual_head.rs"]
+mod manual_head;
+
+#[cfg(target_os = "linux")]
 #[path = "cli_retained_input/nozzle_manual.rs"]
 mod nozzle_manual;
 

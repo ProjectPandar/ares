@@ -292,14 +292,10 @@ pub(super) async fn run(
             }
             _ => None,
         };
-        let failure = slice_error_to_failure(
-            error,
-            &output,
-            #[cfg(target_os = "linux")]
-            plate,
-        )
-        .with_upward_report(upward_machines.clone())
-        .with_downward_report(downward_machines.clone());
+        let failure =
+            CliFailure::selected_project_error(error, &output, (plate, files == (None, None)))
+                .with_upward_report(upward_machines.clone())
+                .with_downward_report(downward_machines.clone());
         #[cfg(target_os = "linux")]
         let failure = failure.with_validation_detail(detail);
         failure

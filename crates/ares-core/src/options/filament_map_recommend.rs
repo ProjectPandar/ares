@@ -66,12 +66,12 @@ pub(crate) fn apply_used_tpu_map(
     true
 }
 
-/// ToolOrdering.cpp:67-82,1304-1308: check used filaments only, on BBL only.
-pub(crate) fn check_filament_printable_after_group(
-    settings: &ProjectSettings,
+/// ToolOrdering.cpp:102–115,3095: check used filaments only, on BBL only.
+pub(crate) fn check_filament_printable_after_group<'a>(
+    settings: &'a ProjectSettings,
     used: &[usize],
     is_bbl: bool,
-) -> Result<(), String> {
+) -> Result<(), (usize, &'a str, i32)> {
     if !is_bbl {
         return Ok(());
     }
@@ -91,10 +91,7 @@ pub(crate) fn check_filament_printable_after_group(
                 .0
                 .get(id)
                 .unwrap_or(&filament.filament_type.0[0]);
-            let name = if nozzle == 0 { "left" } else { "right" };
-            return Err(format!(
-                "Grouping error: {kind} cannot be placed in the {name} nozzle"
-            ));
+            return Err((id, kind, nozzle));
         }
     }
     Ok(())

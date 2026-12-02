@@ -173,15 +173,15 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             )?;
             traversal.config_block = (!block.is_empty()).then_some(block);
         }
-        if let Err(message) = filament_map_recommend::check_filament_printable_after_group(
-            &traversal.resolved.views.full,
-            &used,
-            is_bbl,
-        ) {
-            // OrcaSlicer.cpp:6286-6291 catches slicing exceptions, not Print::validate.
-            let settings = &traversal.resolved.views.full;
-            return Err(SliceError::Slicing {
-                message,
+        let settings = &traversal.resolved.views.full;
+        if let Err((filament_id, filament_type, extruder)) =
+            filament_map_recommend::check_filament_printable_after_group(settings, &used, is_bbl)
+        {
+            return Err(SliceError::FilamentHeadGrouping {
+                filament_id,
+                filament_type: filament_type.to_owned(),
+                extruder,
+                mode: settings.project.gcode.filament_map_mode,
                 plate_index: traversal.project.first_plate_id(),
                 layer_height: f64::from(settings.process.object.layer_height.0 as f32),
                 wall_loops: settings.process.region.wall_loops.0,
