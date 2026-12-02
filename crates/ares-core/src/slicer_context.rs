@@ -1,7 +1,11 @@
 mod rng;
 pub(crate) use rng::Mt19937;
 
-use crate::{SliceError, ThumbnailData, plugin::PluginSliceSession};
+use crate::{
+    SliceError, ThumbnailData,
+    plugin::{PluginError, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep},
+    project::raw_settings::RawConfigValue,
+};
 use std::{
     fmt,
     sync::{
@@ -106,6 +110,38 @@ impl<'a> SlicerContext<'a> {
     pub fn with_plugin_session(mut self, session: &'a mut PluginSliceSession) -> Self {
         self.plugin_session = Some(session);
         self
+    }
+
+    pub(crate) fn has_plugin_session(&self) -> bool {
+        self.plugin_session.is_some()
+    }
+
+    pub(crate) fn uses_plugin_step(&self, step: SlicingPipelineStep) -> bool {
+        self.plugin_session
+            .as_deref()
+            .is_some_and(|session| session.uses(step))
+    }
+
+    pub(crate) fn select_plugins(
+        &mut self,
+        names: &[String],
+        manifest: Option<&RawConfigValue>,
+    ) -> Result<(), SliceError> {
+        let Some(session) = self.plugin_session.as_deref_mut() else {
+            return Ok(());
+        };
+        session.select(names, manifest)
+    }
+
+    pub(crate) fn run_plugin_step(
+        &mut self,
+        step: SlicingPipelineStep,
+        run: impl FnMut(&mut dyn SlicingPipelineHook) -> Result<(), PluginError>,
+    ) -> Result<(), SliceError> {
+        let Some(session) = self.plugin_session.as_deref_mut() else {
+            return Ok(());
+        };
+        session.run_step(step, &self.cancel, run)
     }
 
     pub(crate) fn plugin_session(&mut self) -> Option<(&mut PluginSliceSession, &CancelToken)> {

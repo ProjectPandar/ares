@@ -1,7 +1,7 @@
 use std::mem;
 
 use crate::{
-    FloatOrPercent, ObjectOptions, OrcaFloats, Project, SliceError,
+    FloatOrPercent, ObjectOptions, OrcaFloats, Project, SliceError, SlicerContext,
     geometry::{CoordinateScale, ExPolygon, FillRule, union_ex},
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
@@ -16,6 +16,7 @@ use super::{
 };
 
 mod multi_region;
+mod plugin;
 mod preflight;
 mod prepare;
 mod xy;
@@ -134,8 +135,9 @@ pub(super) struct PreparedPostCompensation {
 
 pub(super) fn prepare_post_compensation<'a>(
     project: impl ProjectBytes<'a>,
-    cancel: &crate::CancelToken,
+    context: &mut SlicerContext<'_>,
 ) -> Result<PreparedPostCompensation, SliceError> {
+    let cancel = context.cancel_ref();
     let PreparedPostRegions {
         project,
         resolved,
@@ -145,6 +147,12 @@ pub(super) fn prepare_post_compensation<'a>(
         painting,
     } = prepare_post_interlocking(project.into_plate_input(), cancel)?;
     cancel.check()?;
+    if context.has_plugin_session() {
+        context.select_plugins(
+            &resolved.views.full.process.print.slicing_pipeline_plugin.0,
+            project.documents().project_settings_raw.get("plugins"),
+        )?;
+    }
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
     let nozzle_diameters = &resolved.views.full.project.print.nozzle_diameter;
     let objects = apply_project_compensation(
@@ -152,7 +160,11 @@ pub(super) fn prepare_post_compensation<'a>(
         &resolved.objects,
         initial_layer_width,
         nozzle_diameters,
-        (scale, painting.iter().map(|metadata| metadata.active)),
+        (
+            scale,
+            painting.iter().map(|metadata| metadata.active),
+            context,
+        ),
     )?;
     Ok(PreparedPostCompensation {
         project,
@@ -179,9 +191,13 @@ fn validate_structures(objects: &[PostRegionPrintObject]) {
 fn apply_object_compensation(
     mut object: PostRegionPrintObject,
     prepared: PreparedObjectCompensation,
-    nozzle_diameters: &OrcaFloats,
-    scale: CoordinateScale,
-    closing_epsilon: &mut Option<f32>,
+    (object_index, nozzle_diameters, scale, closing_epsilon, context): (
+        usize,
+        &OrcaFloats,
+        CoordinateScale,
+        &mut Option<f32>,
+        &mut SlicerContext<'_>,
+    ),
 ) -> Result<PostCompensationPrintObject, SliceError> {
     let volume_slices = object
         .as_parts()
@@ -220,11 +236,12 @@ fn apply_object_compensation(
     };
     hole_to_polyhole::transform(&mut wrapped, nozzle_diameters, scale);
     let PostCompensationPrintObject {
-        post_regions: object,
-        volume_slices: _,
-        lslices,
+        post_regions: mut object,
+        volume_slices,
+        mut lslices,
         ..
     } = wrapped;
+    plugin::run_slice_hook(object_index, &mut object, &mut lslices, scale, context)?;
     // Layer::backup_untyped_slices saves regions, not the elephant-foot lslices backup.
     let raw_slices = object
         .regions

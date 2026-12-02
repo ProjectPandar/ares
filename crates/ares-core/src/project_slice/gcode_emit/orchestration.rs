@@ -33,6 +33,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
     let mut schedule = layers::build_schedule(prepared, instances)?;
     warnings.append(&mut schedule.warnings);
+    crate::project_slice::plugin_dispatch::plate_step(
+        context,
+        crate::plugin::SlicingPipelineStep::WipeTower,
+    )?;
     let traversal = &prepared
         .predecessor
         .predecessor
@@ -71,6 +75,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     let islands =
         footprint::FirstLayerIslands::collect(traversal, &prepared.support_layers, &schedule)?;
+    crate::project_slice::plugin_dispatch::plate_step(
+        context,
+        crate::plugin::SlicingPipelineStep::SkirtBrim,
+    )?;
     // `PrintObject.cpp:1061,1079,1097`: three per object; walls and infill ran in `path_simplification`.
     for _ in 0..3 * prepared.objects.len() {
         context.set_status(75, format_args!("Optimizing toolpath"), 0);
@@ -84,6 +92,13 @@ pub(in crate::project_slice) fn emit_to_sink(
             && !process.print.spiral_mode.0,
     );
     schedule.simplify_raft(traversal);
+    for object_index in 0..prepared.objects.len() {
+        crate::project_slice::plugin_dispatch::object_step(
+            context,
+            crate::plugin::SlicingPipelineStep::SimplifyPath,
+            object_index,
+        )?;
+    }
     conflict::check_print(
         traversal,
         &prepared.objects,
@@ -163,6 +178,13 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
+    for object_index in 0..prepared.objects.len() {
+        crate::project_slice::plugin_dispatch::object_step(
+            context,
+            crate::plugin::SlicingPipelineStep::DetectOverhangsForLift,
+            object_index,
+        )?;
+    }
     let mut output = Vec::new();
     let mode_gcode = file_start::append(
         &mut output,

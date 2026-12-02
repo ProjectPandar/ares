@@ -25,21 +25,6 @@ pub(in crate::project_slice) fn run(
     const STEP: SlicingPipelineStep = SlicingPipelineStep::PrepareInfill;
     let external = &mut prepared.predecessor.predecessor;
     let traversal = &external.predecessor.predecessor;
-    session.select(
-        &traversal
-            .resolved
-            .views
-            .full
-            .process
-            .print
-            .slicing_pipeline_plugin
-            .0,
-        traversal
-            .project
-            .documents()
-            .project_settings_raw
-            .get("plugins"),
-    )?;
     if !session.uses(STEP) {
         return Ok(());
     }
@@ -65,6 +50,9 @@ pub(in crate::project_slice) fn run(
                 regions: &regions,
             }))? {
                 HookEdit::Unchanged => Ok(()),
+                HookEdit::ReplaceSlices(_) => Err(PluginError::InvalidEdit(
+                    "slice edit is invalid at the prepare-infill step",
+                )),
                 HookEdit::ReplacePreparedFill(edits) => {
                     apply_edits(object, prelude, &plan.layers, edits)
                 }

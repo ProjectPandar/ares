@@ -27,12 +27,42 @@ pub enum SlicingPipelineStep {
 
 #[non_exhaustive]
 pub enum HookInput<'a> {
+    Slice(SliceInput<'a>),
+    Step(PipelineStepEvent),
     PrepareInfill(PreparedInfill<'a>),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PipelineStepEvent {
+    pub step: SlicingPipelineStep,
+    pub object: Option<usize>,
+}
+
+pub struct SliceInput<'a> {
+    pub object: usize,
+    pub coordinate_scale: f64,
+    pub regions: &'a [SliceRegion],
+}
+
+pub struct SliceRegion {
+    pub layer: usize,
+    pub region: usize,
+    pub print_z: f64,
+    pub slice_z: f64,
+    pub height: f64,
+    pub polygons: Vec<ExPolygon>,
+}
+
+pub struct SliceEdit {
+    pub layer: usize,
+    pub region: usize,
+    pub polygons: Vec<ExPolygon>,
 }
 
 #[non_exhaustive]
 pub enum HookEdit {
     Unchanged,
+    ReplaceSlices(Vec<SliceEdit>),
     ReplacePreparedFill(Vec<PreparedFillEdit>),
 }
 
