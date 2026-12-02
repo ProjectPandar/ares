@@ -217,6 +217,9 @@ mod tiq2_restores_retained_role_fan;
 #[path = "tree_support.rs"]
 mod tree_support;
 #[cfg(test)]
+#[path = "tree_support_plate_tilt.rs"]
+mod tree_support_plate_tilt;
+#[cfg(test)]
 #[path = "wipe_tags.rs"]
 mod wipe_tags;
 #[cfg(test)]

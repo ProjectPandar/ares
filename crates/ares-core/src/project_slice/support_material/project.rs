@@ -259,6 +259,7 @@ pub(in crate::project_slice) fn generate(
                 counts: &counts,
                 slices,
                 layers: &layers,
+                tilt_slope: frame.tilt_slope,
                 // PrintObject.cpp:5130–5144: only Organic needs its installed Z shifted.
                 planned: if organic { &frame.layers } else { &plan.layers },
                 floor: if organic {
@@ -338,7 +339,11 @@ pub(in crate::project_slice) fn generate(
                     layers: &frame.layers,
                 },
                 floor: frame.floor,
-                tilt_slope: frame.tilt_slope,
+                tilt_slope: if plan.belt_slice.is_some() {
+                    frame.tilt_slope
+                } else {
+                    [0.0; 2]
+                },
                 layers: &layers,
                 enforcers: &enforcers,
                 blockers: &blockers,
