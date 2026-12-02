@@ -7,6 +7,11 @@ export type SmoothingControls = [SmoothingSettings, (settings: SmoothingSettings
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 10;
 
+function focusSliderInput(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 export function LayerHeightPopup({
   onClose,
   brushWidth,
@@ -20,10 +25,10 @@ export function LayerHeightPopup({
   const [{ radius, keepMin }, setSmoothing] = smoothing;
   const sliderId = useId();
   const [radiusText, setRadiusText] = useState<string>();
+  const [editingSlider, setEditingSlider] = useState(false);
   const commitRadius = (value: number) => {
-    setRadiusText(undefined);
     if (Number.isFinite(value)) {
-      setSmoothing({ radius: Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.round(value))), keepMin });
+      setSmoothing({ radius: Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.trunc(value))), keepMin });
     }
   };
   const [busy, setBusy] = useState(false);
@@ -78,16 +83,41 @@ export function LayerHeightPopup({
           </button>
           <div className="field layer-height-radius">
             <label htmlFor={sliderId}>Radius</label>
-            <input
-              id={sliderId}
-              type="range"
-              min={MIN_RADIUS}
-              max={MAX_RADIUS}
-              step={1}
-              value={radius}
-              disabled={busy}
-              onChange={(event) => commitRadius(event.currentTarget.valueAsNumber)}
-            />
+            {editingSlider ? (
+              <input
+                id={sliderId}
+                type="number"
+                min={MIN_RADIUS}
+                max={MAX_RADIUS}
+                step={1}
+                defaultValue={radius}
+                ref={focusSliderInput}
+                onBlur={(event) => {
+                  commitRadius(event.currentTarget.valueAsNumber);
+                  setEditingSlider(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+            ) : (
+              <input
+                id={sliderId}
+                type="range"
+                min={MIN_RADIUS}
+                max={MAX_RADIUS}
+                step={1}
+                value={radius}
+                disabled={busy}
+                onChange={(event) => commitRadius(event.currentTarget.valueAsNumber)}
+                onPointerDown={(event) => {
+                  if (event.button === 0 && event.ctrlKey) {
+                    event.preventDefault();
+                    setEditingSlider(true);
+                  }
+                }}
+              />
+            )}
             <input
               type="number"
               aria-label="Radius value"
@@ -97,7 +127,7 @@ export function LayerHeightPopup({
               value={radiusText ?? radius}
               disabled={busy}
               onChange={(event) => setRadiusText(event.currentTarget.value)}
-              onBlur={(event) => commitRadius(event.currentTarget.valueAsNumber)}
+              onBlur={() => setRadiusText(undefined)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
