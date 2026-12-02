@@ -1,6 +1,6 @@
 use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
-    SliceError,
+    ProcessSurfaceFillOrder, SliceError,
     geometry::{
         CoordinateScale, ExPolygon, JoinType, ThickPolyline, intersection_ex_with_safety_offset,
         offset_expolygon,
@@ -9,7 +9,8 @@ use crate::{
         group_fills::SurfaceFill,
         perimeters::{
             classic::{
-                gap_extrusion::variable_width, materialize::ExtrusionRole as MaterializedRole,
+                gap_extrusion::{GapFillEntity, variable_width},
+                materialize::ExtrusionRole as MaterializedRole,
                 shortest_path::reorder_thick_polylines,
             },
             flow::with_spacing,
@@ -157,17 +158,27 @@ pub(super) fn append_configured(
             3.0,
         )
         .map_err(geometry_error)?;
+        let forced_order = params.fill_order != ProcessSurfaceFillOrder::Default;
+        let loop_clipping = params.loop_clipping as f64;
         let mut generated = Vec::new();
+        let mut polylines = Vec::new();
         for domain in generation_domains {
-            generated.extend(generate_standard_thick_polylines(
+            let walls = generate_standard_thick_polylines(
                 domain,
                 spacing,
                 layer_height,
                 minimum_nozzle_diameter,
-                scale,
-            )?);
+                (scale, params.fill_order),
+            )?;
+            if forced_order {
+                polylines.extend(finalize_standard_polylines(walls, loop_clipping, true));
+            } else {
+                generated.extend(walls);
+            }
         }
-        let polylines = finalize_standard_polylines(generated, params.loop_clipping as f64);
+        if !forced_order {
+            polylines = finalize_standard_polylines(generated, loop_clipping, false);
+        }
         let materialized_role = match params.extrusion_role {
             crate::ExtrusionRole::TopSolidInfill => MaterializedRole::TopSolidInfill,
             crate::ExtrusionRole::BottomSurface => MaterializedRole::BottomSurface,
@@ -181,7 +192,12 @@ pub(super) fn append_configured(
         )?
         .entities
         .into_iter()
-        .map(FillExtrusionEntity::VariableWidth)
+        .map(|mut entity| {
+            if forced_order && let GapFillEntity::Path(path) = &mut entity {
+                path.can_reverse = false;
+            }
+            FillExtrusionEntity::VariableWidth(entity)
+        })
         .collect::<Vec<_>>();
         super::gap_residual::append_residual(super::gap_residual::ResidualInput {
             output_entities: &mut entities,

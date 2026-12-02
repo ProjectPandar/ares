@@ -10,8 +10,9 @@ use crate::project_slice::perimeters::classic::shortest_path::reorder_thick_poly
 pub(super) fn finalize_standard_polylines(
     polylines: Vec<(ThickPolyline, bool)>,
     loop_clipping: f64,
+    forced_order: bool,
 ) -> Vec<ThickPolyline> {
-    // `FillConcentric.cpp:110-121`: rotate closed rings to the junction
+    // `FillConcentric.cpp:170-179`: rotate closed rings to the junction
     // nearest the previous end; open rings keep the raw walk start.
     let mut last = Point::new(0, 0);
     let mut polylines = polylines
@@ -33,7 +34,9 @@ pub(super) fn finalize_standard_polylines(
         polyline.clip_end(loop_clipping);
     }
     polylines.retain(|polyline| polyline.points.len() >= 2);
-    reorder_thick_polylines(&mut polylines);
+    if !forced_order {
+        reorder_thick_polylines(&mut polylines);
+    }
     polylines
 }
 
