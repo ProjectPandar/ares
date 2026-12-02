@@ -224,7 +224,7 @@ fn compose_with_project(
         }
     }
     let mut filament_slots = Vec::new();
-    let mut authored_user_ids = Vec::new();
+    let mut authored_ids = Vec::new();
     let mut loaded_indices = Vec::new();
     for (slot, file) in request.filaments.iter().enumerate() {
         if file.json.is_empty() {
@@ -237,14 +237,8 @@ fn compose_with_project(
                 file.label
             )));
         }
-        let inherited_user = document
-            .inherits
-            .as_deref()
-            .is_some_and(|name| !name.is_empty())
-            && matches!(document.fields.get("from"), Some(RawConfigValue::Text(from)) if matches!(from.as_str(), "User" | "user"));
-        // OrcaSlicer.cpp:2238–2255 resolves config without replacing the per-file ID.
-        authored_user_ids
-            .push(inherited_user.then(|| super::catalog::document_text(&document, "filament_id")));
+        // OrcaSlicer.cpp:2238–2255,3616–3622 takes the ID from the explicit file.
+        authored_ids.push(super::catalog::document_text(&document, "filament_id"));
         let document = catalog.admit_document(
             ProfileKind::Filament,
             document,
@@ -268,10 +262,8 @@ fn compose_with_project(
         catalog.compose(&selection)?
     };
     let ids = &mut composed.profile.settings.project.gcode.filament_ids.0;
-    for (index, (slot, authored)) in loaded_indices.iter().zip(authored_user_ids).enumerate() {
-        if let Some(authored) = authored {
-            ids[if sparse { *slot } else { index }] = authored;
-        }
+    for (index, (slot, authored)) in loaded_indices.iter().zip(authored_ids).enumerate() {
+        ids[if sparse { *slot } else { index }] = authored;
     }
     Ok((composed, loaded_indices))
 }
