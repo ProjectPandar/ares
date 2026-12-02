@@ -19,33 +19,45 @@ export function FlushingVolumesButton({ disabled }: { disabled: boolean }) {
   const selection = useApp((state) => state.presetSelection);
   const overrides = useApp((state) => state.overrides);
   const draft = useApp((state) => state.processDraft);
-  const [data, setData] = useState<FlushingVolumes>();
-  const [open, setOpen] = useState(false);
+  // The last loaded data, with the inputs it was loaded for.
+  const [loaded, setLoaded] = useState<{ inputs: unknown[]; data?: FlushingVolumes }>();
+  const [pressed, setPressed] = useState(false);
+  const [shown, setShown] = useState<FlushingVolumes>();
   useEffect(() => {
     let current = true;
     const inputs = { plater, presetSelection: selection, overrides, processDraft: draft };
+    const loadedFor = [plater, slots, selection, overrides, draft];
     // The data follows the session's slot edits, which change the slots but not the session.
     (slots ? loadFlushingVolumes(inputs) : Promise.resolve(undefined)).then(
-      (loaded) => current && setData(loaded),
-      () => current && setData(undefined),
+      (data) => current && setLoaded({ inputs: loadedFor, data }),
+      () => current && setLoaded({ inputs: loadedFor }),
     );
     return () => {
       current = false;
     };
   }, [plater, slots, selection, overrides, draft]);
+  const data = loaded?.data;
+  // open_flushing_dialog builds a modal over the config at the press (WipeTowerDialog.cpp:273-278, 335-345): a press
+  // opens on the data loaded for the current inputs, once a reload in flight lands, and the dialog keeps that data.
+  const inputs = [plater, slots, selection, overrides, draft];
+  const upToDate = loaded?.inputs.every((value, index) => value === inputs[index]);
+  if (pressed && upToDate) {
+    setPressed(false);
+    setShown(data);
+  }
   return (
     <>
       <button
         type="button"
         className={`flushing-volumes-button${data?.modified ? " warning" : ""}`}
         disabled={disabled || !data}
-        onClick={() => setOpen(true)}
+        onClick={() => setPressed(true)}
       >
         Flushing volumes
       </button>
-      {open && data && (
+      {shown && (
         <Suspense>
-          <FlushingVolumesDialog data={data} onClose={() => setOpen(false)} />
+          <FlushingVolumesDialog data={shown} onClose={() => setShown(undefined)} />
         </Suspense>
       )}
     </>
