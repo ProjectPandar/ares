@@ -49,9 +49,13 @@ pub(super) fn dispatch(
                 anchor_length_max: fill.params.anchor_length_max,
                 dont_sort: false,
             };
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
             for expolygon in fill.expolygons {
+                let shift = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
                 result.extend(
-                    fill_cross_hatch(&expolygon, params, traversal.scale)
+                    fill_cross_hatch(&expolygon, params, shift, traversal.scale)
                         .map_err(super::super::transaction::geometry_error)?,
                 );
             }

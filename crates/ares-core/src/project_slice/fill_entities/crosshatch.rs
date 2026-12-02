@@ -2,19 +2,20 @@ use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
     SliceError,
     fill::cross_hatch::{CrossHatchFillParams, fill_surface},
-    geometry::CoordinateScale,
+    geometry::{CoordinateScale, Point},
     project_slice::group_fills::{SurfaceFill, SurfaceFillParams},
 };
 
 use super::{
     FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath, LayerFillEntities,
-    geometry_error,
+    geometry_error, types::FillBounds,
 };
 
 pub(super) fn expolygon_polylines(
     expolygon: &crate::geometry::ExPolygon,
     params: SurfaceFillParams,
     z: f64,
+    shift: Point,
     scale: CoordinateScale,
 ) -> Result<Vec<crate::geometry::Polyline>, SliceError> {
     let params = CrossHatchFillParams {
@@ -28,7 +29,7 @@ pub(super) fn expolygon_polylines(
         anchor_length_max: params.anchor_length_max,
         dont_sort: false,
     };
-    fill_surface(expolygon, params, scale).map_err(geometry_error)
+    fill_surface(expolygon, params, shift, scale).map_err(geometry_error)
 }
 
 pub(super) fn append(
@@ -36,9 +37,11 @@ pub(super) fn append(
     fill: SurfaceFill,
     z: f64,
     scale: CoordinateScale,
+    (object_bounds, body_bounds): FillBounds<'_>,
 ) -> Result<(), SliceError> {
     for expolygon in fill.expolygons {
-        let polylines = expolygon_polylines(&expolygon, fill.params, z, scale)?;
+        let shift = body_bounds.for_surface(&expolygon, object_bounds)?.center();
+        let polylines = expolygon_polylines(&expolygon, fill.params, z, shift, scale)?;
         if polylines.is_empty() {
             continue;
         }
