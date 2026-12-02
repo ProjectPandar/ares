@@ -128,11 +128,10 @@ async fn smoothing_matches_native_gui_saved_knots_and_slice() {
     };
     let (expected, actual) = (fields(&expected), fields(&actual));
     assert_eq!(actual.len(), expected.len(), "GUI profile length");
-    for (index, (actual, expected)) in actual
-        .chunks_exact(2)
-        .zip(expected.chunks_exact(2))
-        .enumerate()
-    {
+    let (actual, actual_remainder) = actual.as_chunks::<2>();
+    let (expected, expected_remainder) = expected.as_chunks::<2>();
+    assert!(actual_remainder.is_empty() && expected_remainder.is_empty());
+    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
         assert_eq!(actual, expected, "GUI profile knot {index}");
     }
     compare_case(
@@ -147,7 +146,7 @@ async fn smoothing_matches_native_gui_saved_knots_and_slice() {
 
 #[test]
 fn smoothing_can_keep_minimum_heights_without_moving_knots() {
-    let project = load_project(&dome_project()).unwrap();
+    let project = load_project(dome_project()).unwrap();
     let generated = generate_adaptive_layer_height_profile(&project, 0, 0.5).unwrap();
     let params = HeightProfileSmoothingParams {
         radius: 1,
