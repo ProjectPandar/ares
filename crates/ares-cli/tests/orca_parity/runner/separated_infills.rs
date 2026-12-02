@@ -79,6 +79,26 @@ fn separated_multiline_line_infill_uses_each_connected_body_box() {
 }
 
 #[test]
+fn crosshatch_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("crosshatch", "1");
+}
+
+#[test]
+fn multiline_crosshatch_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("crosshatch", "2");
+}
+
+#[test]
+fn separated_crosshatch_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("crosshatch", "1");
+}
+
+#[test]
+fn separated_multiline_crosshatch_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("crosshatch", "2");
+}
+
+#[test]
 fn triangles_infill_uses_the_shared_box_by_default() {
     compare_pattern_control("triangles", "1");
 }
