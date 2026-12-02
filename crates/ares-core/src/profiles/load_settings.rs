@@ -257,7 +257,9 @@ fn compose_with_project(
     };
     let sparse = embedded.is_none() && sparse && loaded_indices.len() < request.filaments.len();
     let mut composed = if sparse {
-        catalog.compose_with_slots(&selection, Some((request.filaments.len(), &loaded_indices)))?
+        catalog.compose_cli_stl(&selection, Some((request.filaments.len(), &loaded_indices)))?
+    } else if direct_stl && embedded.is_none() {
+        catalog.compose_cli_stl(&selection, None)?
     } else {
         catalog.compose(&selection)?
     };

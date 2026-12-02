@@ -1,5 +1,6 @@
 mod chain;
 mod cli_metadata;
+mod cli_slots;
 mod compose;
 mod defaults;
 mod document;
@@ -13,7 +14,6 @@ mod printer_models;
 #[allow(unused_imports)]
 mod raw;
 mod source_records;
-mod sparse_slots;
 mod store;
 pub use source_records::LoadedPresetSources;
 mod vendor_models;
