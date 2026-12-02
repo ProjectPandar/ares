@@ -2,12 +2,12 @@ use super::super::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use super::{header, layers::Schedule, tags::Tags};
 use crate::{SliceError, SlicerContext, gcode_thumbnails};
 
-/// `GCode.cpp:4233-4334`: header, BBL config or compatible thumbnails, widths.
+/// `GCode.cpp:4233-4334`: header, BBL config or thumbnails, widths.
 pub(super) fn append(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
-    export_config: &[u8],
+    export_config: Option<&[u8]>,
     context: &SlicerContext<'_>,
 ) -> Result<Tags, SliceError> {
     let max_print_z = if traversal
@@ -36,12 +36,11 @@ pub(super) fn append(
     if header::enabled(traversal) {
         header::append_header(output, traversal, schedule, max_print_z);
     }
-    // GCode.cpp:4285-4300/4882-4935: BBL keeps config up front;
-    // non-BBL writes it after executable output and before statistics.
-    if tags.is_bbl() {
-        output.extend_from_slice(export_config);
-    }
-    if !tags.is_bbl() {
+    if tags.is_bbl()
+        && let Some(config) = export_config
+    {
+        output.extend_from_slice(config);
+    } else {
         let settings = &traversal.resolved.views.full;
         let definitions = settings.printer.remaining.thumbnails.as_str();
         let images = context.thumbnail_images();
