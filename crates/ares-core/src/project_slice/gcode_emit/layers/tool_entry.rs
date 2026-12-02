@@ -182,13 +182,9 @@ pub(super) fn emit(
     // `instance_to_print`, `GCode.cpp:5343-5345`); drop the cached
     // boundary so each entry rebuilds it from its own slices.
     state.avoid_boundary = None;
-    // `GCode.cpp:5380-5384`: when a new object copy starts, the
-    // first travel uses the external motion planner
-    // (`use_external_mp_once`).
     let object_copy = (object_index, bucket.instance.copy);
-    if *last_object_copy != Some(object_copy) {
-        state.use_external_mp_once = true;
-        *last_object_copy = Some(object_copy);
+    let new_object_copy = *last_object_copy != Some(object_copy);
+    if new_object_copy {
         // The `_retract` Hilbert suppression reads the
         // DESTINATION object's region config (`GCode.cpp:7670`,
         // `config()` is the current PrintRegionConfig) — refresh
@@ -245,6 +241,12 @@ pub(super) fn emit(
             timelapse_context,
             chunk_perimeter_spacing,
         )?;
+    }
+    // GCode.cpp:7665–7670 arms the external planner for the object
+    // approach after brim emission has consumed its own travel modifiers.
+    if new_object_copy {
+        state.use_external_mp_once = true;
+        *last_object_copy = Some(object_copy);
     }
     // GCode.cpp:5334-5342 resets region config only AFTER skirt and brim.
     state.current_seam_gap = traversal.resolved.views.full.process.region.seam_gap;
