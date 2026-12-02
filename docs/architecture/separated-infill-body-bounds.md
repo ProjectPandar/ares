@@ -29,6 +29,12 @@ box center into each sweep frame (`Fill/FillBase.cpp:421–449`,
 around its center and uses that center to phase and transpose the grid
 (`Fill/FillBase.cpp:1715–1728`, `Fill/FillRectilinear.cpp:3165–3175`). The whole
 object supplies the box when separation is disabled or no body overlaps.
+Line uses the selected box center for both printed sparse lines and sparse
+anchors (`Fill/Fill.cpp:1482–1486,1671–1674`). The fill direction takes its
+reference from the box center (`Fill/FillBase.cpp:421–449`), then Line rotates
+that reference into its scanline frame before aligning the grid
+(`Fill/FillLine.cpp:25–49`). Both Line multiline settings use this reference.
+
 The remaining pattern consumers, octrees and visible surface centering have
 separate implementations.
 
@@ -39,4 +45,4 @@ exercises an internal bridge on the second body. Both inputs must match Native
 through the whole-output comparator. The Grid tests use the same two cubes
 with `fill_multiline` set to 1 and 2. Each setting has a shared-box control
 and a separated case whose Native sparse extrusion geometry must differ
-from the control.
+from the control. Line uses the same four input combinations.
