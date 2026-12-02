@@ -2,6 +2,7 @@
 members = [
     "crates/ares-core",
     "crates/ares-cli",
+    "crates/ares-plugin-host",
     "crates/ares-vgcode",
     "crates/ares-wasm",
 ]
