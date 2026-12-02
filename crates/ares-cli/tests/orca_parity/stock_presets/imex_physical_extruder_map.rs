@@ -1,6 +1,10 @@
-use super::{CaseInputs, OrcaRunner, VendorProfiles};
-use crate::runner::{application, repo_root};
+use super::{CaseInputs, OrcaRunner, VendorProfiles, export};
+use crate::{
+    golden,
+    runner::{application, native_api_cli::NativeCase, repo_root},
+};
 use serde_json::{Map, json};
+use std::fs;
 
 const DUAL_GANTRY: &str = "Xplorer Dual Gantry 0.4 nozzle";
 const IDEX: &str = "Xplorer IDEX 0.4 nozzle";
@@ -99,4 +103,69 @@ fn non_imex_preserves_a_singleton_map_on_two_nozzles() {
         None,
         (false, 2, "0"),
     );
+}
+
+fn compare_stock_cli(printer: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = repo_root();
+    let vendor = "Vivedino";
+    let profiles =
+        VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), vendor).unwrap();
+    let selected = crate::select_printer(&profiles, vendor, printer).unwrap();
+    let exported = export(
+        &runner,
+        &profiles,
+        &selected,
+        &repo.join("tests/parity/cube10.stl"),
+    )
+    .unwrap();
+    let native = NativeCase::slice(&runner, &exported.project, "xplorer-stock-");
+    let output = native.root.join("ares.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&output)
+        .arg(native.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(native.root.join("ares.stdout"), &cli.stdout).unwrap();
+    fs::write(native.root.join("ares.stderr"), &cli.stderr).unwrap();
+    assert!(cli.status.success(), "CLI at {:?}: {}", output, cli.status);
+    golden::compare_ordered_bytes_generator_only(
+        native.native.as_bytes(),
+        &fs::read(&output).unwrap(),
+    )
+    .unwrap_or_else(|difference| panic!("{printer} at {output:?}: {difference}"));
+    eprintln!("{printer}: compared complete CLI output at {output:?}");
+}
+
+#[test]
+fn xplorer_dual_gantry_06_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer Dual Gantry 0.6 nozzle");
+}
+
+#[test]
+fn xplorer_dual_gantry_08_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer Dual Gantry 0.8 nozzle");
+}
+
+#[test]
+fn xplorer_idex_06_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer IDEX 0.6 nozzle");
+}
+
+#[test]
+fn xplorer_idex_08_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer IDEX 0.8 nozzle");
+}
+
+#[test]
+fn xplorer_iqex_06_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer IQEX 0.6 nozzle");
+}
+
+#[test]
+fn xplorer_iqex_08_matches_native_whole_stream() {
+    compare_stock_cli("Xplorer IQEX 0.8 nozzle");
 }
