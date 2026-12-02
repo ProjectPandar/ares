@@ -138,7 +138,6 @@ impl Generator<'_> {
         .unwrap();
         Ok(NozzleChange {
             start: writer.start,
-            origin_start: lower,
             end: writer.rotated(writer.position),
             gcode: writer.gcode,
             wipe_path,
