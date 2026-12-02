@@ -49,19 +49,14 @@ pub(crate) fn slice_error_to_failure(
             "Invalid parameters to the slicer.",
             String::new(),
         ),
-        SliceError::NozzleManualAdmission => family(
+        SliceError::NozzleManualAdmission => CliFailure::admission_error(
+            #[cfg(target_os = "linux")]
+            output,
+            String::new(),
             -2,
             #[cfg(target_os = "linux")]
             selected_plate_index,
-            #[cfg(target_os = "linux")]
-            0.0,
-            #[cfg(target_os = "linux")]
-            0,
-            #[cfg(target_os = "linux")]
-            0.0,
-            #[cfg(target_os = "linux")]
             "Invalid parameters to the slicer.",
-            String::new(),
         ),
         SliceError::FilamentSupportCount => CliFailure::invalid_preset_file(output),
         SliceError::FilamentSupportPaletteMismatch { .. } => CliFailure::config_file_error(
@@ -296,9 +291,8 @@ pub(crate) fn slice_error_to_failure(
             "Some filaments cannot be printed on the extruder mapped to.",
             String::new(),
         ),
-        // OrcaSlicer.cpp:6286-6291: generic slicing/export exceptions share -100.
+        // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.
         SliceError::Slicing {
-            message,
             #[cfg(target_os = "linux")]
             plate_index,
             #[cfg(target_os = "linux")]
@@ -310,7 +304,17 @@ pub(crate) fn slice_error_to_failure(
             ..
         }
         | SliceError::CustomGCode {
-            message,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            layer_height,
+            #[cfg(target_os = "linux")]
+            wall_loops,
+            #[cfg(target_os = "linux")]
+            sparse_infill_density,
+            ..
+        }
+        | SliceError::FilamentHeadGrouping {
             #[cfg(target_os = "linux")]
             plate_index,
             #[cfg(target_os = "linux")]
@@ -332,7 +336,7 @@ pub(crate) fn slice_error_to_failure(
             sparse_infill_density,
             #[cfg(target_os = "linux")]
             "Failed slicing the model. Please verify the slicing of all plates on Orca Slicer before uploading.",
-            format!("{message}\n"),
+            format!("{error}\n"),
         ),
         SliceError::ToolpathOutsidePrintableArea {
             gcode,

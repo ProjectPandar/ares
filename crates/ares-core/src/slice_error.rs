@@ -123,6 +123,18 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// `ToolOrdering.cpp:102–115`: a used filament cannot print on its mapped extruder.
+    /// `filament_id` and `extruder` are zero-based.
+    FilamentHeadGrouping {
+        filament_id: usize,
+        filament_type: String,
+        extruder: i32,
+        mode: crate::ProjectFilamentMapMode,
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     /// OrcaSlicer.cpp:6286-6291: a slicing/export exception, returned as CLI -100.
     Slicing {
         message: String,
@@ -197,6 +209,14 @@ impl fmt::Display for SliceError {
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
             Self::InvalidValuesInProject(message) => f.write_str(message),
+            Self::FilamentHeadGrouping {
+                filament_type,
+                extruder,
+                ..
+            } => {
+                let head = if *extruder == 0 { "left" } else { "right" };
+                write!(f, "Grouping error: {filament_type} cannot be placed in the {head} nozzle")
+            }
             Self::Validate { message, .. }
             | Self::FilamentsDifferentTemperature { message, .. }
             | Self::SequentialPrintCollision { message, .. }

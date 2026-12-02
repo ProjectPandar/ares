@@ -47,12 +47,13 @@ impl CliFailure {
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,
     ) -> Self {
-        Self::preset_input_error(
+        Self::admission_error(
             #[cfg(target_os = "linux")]
             output,
             stderr,
             -5,
             #[cfg(target_os = "linux")]
+            0,
             "The input preset file is invalid and can not be parsed.",
         )
     }
@@ -61,26 +62,63 @@ impl CliFailure {
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,
     ) -> Self {
-        Self::preset_input_error(
+        Self::admission_error(
             #[cfg(target_os = "linux")]
             output,
             stderr,
             -2,
             #[cfg(target_os = "linux")]
+            0,
             "Invalid parameters to the slicer.",
         )
     }
 
-    fn preset_input_error(
+    pub(super) fn selected_project_error(
+        error: ares_core::SliceError,
+        output: &Path,
+        (plate, saved): (u32, bool),
+    ) -> Self {
+        // OrcaSlicer.cpp:6891–6907 reports this Manual assignment before tool ordering.
+        if saved
+            && matches!(
+                error,
+                ares_core::SliceError::FilamentHeadGrouping {
+                    mode: ares_core::ProjectFilamentMapMode::Manual,
+                    ..
+                }
+            )
+        {
+            return Self::admission_error(
+                #[cfg(target_os = "linux")]
+                output,
+                String::new(),
+                -68,
+                #[cfg(target_os = "linux")]
+                plate,
+                "Some filaments cannot be printed on the extruder mapped to.",
+            );
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = plate;
+        slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            plate,
+        )
+    }
+
+    fn admission_error(
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,
         return_code: i32,
-        #[cfg(target_os = "linux")] error_string: impl Into<String>,
+        #[cfg(target_os = "linux")] plate_index: u32,
+        _error_string: impl Into<String>,
     ) -> Self {
         Self::Family(Box::new(FamilyFailure {
             return_code,
             #[cfg(target_os = "linux")]
-            plate_index: 0,
+            plate_index,
             #[cfg(target_os = "linux")]
             layer_height: 0.0,
             #[cfg(target_os = "linux")]
@@ -88,7 +126,7 @@ impl CliFailure {
             #[cfg(target_os = "linux")]
             sparse_infill_density: 0.0,
             #[cfg(target_os = "linux")]
-            error_string: error_string.into(),
+            error_string: _error_string.into(),
             upward_machines: Vec::new(),
             downward_machines: Vec::new(),
             #[cfg(target_os = "linux")]
@@ -112,12 +150,13 @@ impl CliFailure {
         let error = format!(
             "Printer Settings: the printable size {{{width}, {depth}, {height}}} exceeds the default size."
         );
-        Self::preset_input_error(
+        Self::admission_error(
             #[cfg(target_os = "linux")]
             output,
             format!("{error}\n"),
             -23,
             #[cfg(target_os = "linux")]
+            0,
             error,
         )
     }
