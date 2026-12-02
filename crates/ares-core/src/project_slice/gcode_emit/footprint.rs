@@ -209,10 +209,10 @@ fn klipper_body(
                 matrix[1][0] * vertex.x + matrix[1][1] * vertex.y + matrix[1][2] * vertex.z;
             // The exclusion center uses the transformed mesh bounds (Model.cpp:1782–1794).
             let transformed = [rotated_x + matrix[0][3], rotated_y + matrix[1][3]];
+            if transformed.iter().any(|coordinate| !coordinate.is_finite()) {
+                return None;
+            }
             for (axis, coordinate) in transformed.into_iter().enumerate() {
-                if !coordinate.is_finite() {
-                    return None;
-                }
                 min[axis] = min[axis].min(coordinate);
                 max[axis] = max[axis].max(coordinate);
             }
