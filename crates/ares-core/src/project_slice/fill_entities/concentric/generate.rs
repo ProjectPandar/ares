@@ -3,7 +3,7 @@
 //! (standard vs. internal) sharing explicit geometry and mode inputs.
 
 use crate::{
-    SliceError,
+    ProcessSurfaceFillOrder, SliceError,
     arachne::wall_toolpaths::{RawWallToolPathConfig, generate},
     geometry::{CoordinateScale, ExPolygon, JoinType, ThickPolyline, offset_expolygon},
 };
@@ -22,8 +22,7 @@ pub(super) fn generate_thick_polylines(
         spacing,
         layer_height,
         minimum_nozzle_diameter,
-        scale,
-        false,
+        (scale, None),
     )
 }
 
@@ -32,30 +31,25 @@ pub(in crate::project_slice::fill_entities) fn generate_standard_thick_polylines
     spacing: i64,
     layer_height: f64,
     minimum_nozzle_diameter: f64,
-    scale: CoordinateScale,
+    (scale, order): (CoordinateScale, ProcessSurfaceFillOrder),
 ) -> Result<Vec<(ThickPolyline, bool)>, SliceError> {
     generate_with_mode(
         expolygon,
         spacing,
         layer_height,
         minimum_nozzle_diameter,
-        scale,
-        true,
+        (scale, Some(order)),
     )
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the two source concentric variants share explicit geometry and mode inputs"
-)]
 fn generate_with_mode(
     expolygon: ExPolygon,
     spacing: i64,
     layer_height: f64,
     minimum_nozzle_diameter: f64,
-    scale: CoordinateScale,
-    standard: bool,
+    (scale, order): (CoordinateScale, Option<ProcessSurfaceFillOrder>),
 ) -> Result<Vec<(ThickPolyline, bool)>, SliceError> {
+    let standard = order.is_some();
     let (contour, holes) = expolygon.into_parts();
     let (minimum_x, maximum_x, minimum_y, maximum_y) = contour.points().iter().fold(
         (i64::MAX, i64::MIN, i64::MAX, i64::MIN),
@@ -115,11 +109,27 @@ fn generate_with_mode(
     let generated = generate(&polygons, config).map_err(|error| {
         SliceError::InvalidInput(format!("concentric Arachne generation failed: {error:?}"))
     })?;
-    Ok(generated
+    let lines = generated
         .toolpaths
         .into_iter()
         .flatten()
-        .filter(|line| line.junctions.len() >= 2)
+        .filter(|line| line.junctions.len() >= 2);
+    if let Some(order @ (ProcessSurfaceFillOrder::Inward | ProcessSurfaceFillOrder::Outward)) =
+        order
+    {
+        let mut lines: Vec<_> = lines.collect();
+        // FillConcentric.cpp:156–165 preserves source order for equal insets.
+        if order == ProcessSurfaceFillOrder::Outward {
+            lines.sort_by_key(|line| std::cmp::Reverse(line.inset_index));
+        } else {
+            lines.sort_by_key(|line| line.inset_index);
+        }
+        return Ok(lines
+            .into_iter()
+            .map(|line| (line.to_thick_polyline(), line.is_closed))
+            .collect());
+    }
+    Ok(lines
         .map(|line| (line.to_thick_polyline(), line.is_closed))
         .collect())
 }

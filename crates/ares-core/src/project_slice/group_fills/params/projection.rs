@@ -94,7 +94,12 @@ pub(super) fn project_surface(
     }
     params.extrusion_role = extrusion_role(kind, solid, is_bridge);
     use crate::ProcessSurfaceFillOrder::Default;
-    params.fill_order = if params.pattern == configured(ProcessInfillPattern::SpiralInset) {
+    params.fill_order = if matches!(
+        params.pattern,
+        SurfaceFillPattern::Configured(
+            ProcessInfillPattern::Concentric | ProcessInfillPattern::SpiralInset
+        )
+    ) {
         match params.extrusion_role {
             ExtrusionRole::TopSolidInfill => context.region.top_surface_fill_order,
             ExtrusionRole::BottomSurface => context.region.bottom_surface_fill_order,

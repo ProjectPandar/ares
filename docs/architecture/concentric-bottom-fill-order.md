@@ -9,10 +9,11 @@ clipping, forced orders keep the resulting sequence. Default order uses the
 shortest-traverse pass. `Fill/FillBase.cpp:202–222` preserves forced collection
 order and marks the converted paths non-reversible.
 
-The Rust entry is `crates/ares-core/src/project_slice/fill_entities/concentric.rs`
-`append_configured`, with the Arachne generation and finalization steps in
-`concentric/generate.rs` and `concentric/finalize.rs`. Use the projected order
-through those steps, then preserve it in the existing fixed-order collection.
+Bind the current region's order for Concentric in
+`crates/ares-core/src/project_slice/group_fills/params/projection.rs`.
+`fill_entities/concentric.rs::append_configured` carries that order through
+`concentric/generate.rs` and `concentric/finalize.rs` and retains it in the
+existing fixed-order collection.
 The scope is the full-density Concentric route, with bottom surface behavior
 verified through the public slice API and CLI.
 
