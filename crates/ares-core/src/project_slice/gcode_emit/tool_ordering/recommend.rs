@@ -90,6 +90,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         || non_bbl_multi_head_auto_for_flush
     {
         let changed = manual_group.is_none()
+            && !multiple_nozzles
             && filament_map_recommend::apply_used_tpu_map(
                 &mut traversal.resolved.views.full,
                 &used,
