@@ -15,7 +15,11 @@ pub(in crate::project_slice) fn apply_project_compensation(
     resolved_objects: &[ResolvedProjectObject],
     initial_layer_width: FloatOrPercent,
     nozzle_diameters: &OrcaFloats,
-    (scale, painting): (CoordinateScale, impl Iterator<Item = bool>),
+    (scale, painting, context): (
+        CoordinateScale,
+        impl Iterator<Item = bool>,
+        &mut crate::SlicerContext<'_>,
+    ),
 ) -> Result<Vec<PostCompensationPrintObject>, SliceError> {
     let contexts = resolved_objects
         .iter()
@@ -70,13 +74,18 @@ pub(in crate::project_slice) fn apply_project_compensation(
     objects
         .into_iter()
         .zip(prepared)
-        .map(|(object, prepared)| {
+        .enumerate()
+        .map(|(object_index, (object, prepared))| {
             apply_object_compensation(
                 object,
                 prepared,
-                nozzle_diameters,
-                scale,
-                &mut closing_epsilon,
+                (
+                    object_index,
+                    nozzle_diameters,
+                    scale,
+                    &mut closing_epsilon,
+                    context,
+                ),
             )
         })
         .collect()
