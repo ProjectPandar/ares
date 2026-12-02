@@ -9,6 +9,8 @@ use serde_json::Map;
 mod elegoo_m6211;
 #[path = "stock_presets/imex_physical_extruder_map.rs"]
 mod imex_physical_extruder_map;
+#[path = "stock_presets/mainstream.rs"]
+mod mainstream;
 #[path = "stock_presets/sweep.rs"]
 mod sweep;
 #[path = "stock_presets/tests.rs"]
