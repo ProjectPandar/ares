@@ -27,7 +27,7 @@ const UNSELECTED: Item[] = [
     "Auto orient",
     "Auto orient all/selected objects [Q]\nAuto orient all objects on current plate [Shift+Q]",
     "toolbar_orient",
-    false,
+    true,
   ],
   ["Arrange", "Arrange all objects [A]\nArrange objects on selected plates [Shift+A]", "toolbar_arrange", true, false],
   "|",
