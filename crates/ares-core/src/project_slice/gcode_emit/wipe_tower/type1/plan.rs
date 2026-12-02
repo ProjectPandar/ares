@@ -229,6 +229,11 @@ impl Plan {
         self.spacing = 1.0;
     }
 
+    pub(super) fn cross_head_reverse_travel_time(&self, tool: usize) -> Option<f32> {
+        let time = self.ramming_travel_times[tool];
+        (time > 1e-4 && self.change_lengths[tool] > 1e-4).then_some(time)
+    }
+
     fn record_nozzle_depth(
         &self,
         change: &Change,
@@ -241,8 +246,7 @@ impl Plan {
         order.add(source, 0.0);
         let depth = depths.entry(source).or_default();
         depth.ramming = true;
-        depth.reverse |=
-            self.ramming_travel_times[change.old] > 1e-4 && self.change_lengths[change.old] > 1e-4;
+        depth.reverse |= self.cross_head_reverse_travel_time(change.old).is_some();
         depth.layer += change.nozzle_depth;
     }
 
