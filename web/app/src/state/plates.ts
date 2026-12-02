@@ -90,9 +90,9 @@ export async function moveInstance(target: InstanceRef, displacement: Vec3) {
   applyLayout(await plater!.translate(target.object, target.instance, displacement), currentPlate);
 }
 
-/** The point a rotate gizmo drag turns the instance about (`Selection::setup_cache`'s rotation pivot). */
-export function rotationPivot(target: InstanceRef) {
-  return useApp.getState().plater!.rotationPivot(target.object, target.instance);
+/** The instance's bounding sphere: the rotate gizmo's rings and the pivot of its drags (`Selection::get_bounding_sphere`). */
+export function boundingSphere(target: InstanceRef) {
+  return useApp.getState().plater!.boundingSphere(target.object, target.instance);
 }
 
 /** A rotate gizmo drag's total or a relative rotation, about world axes in radians (Selection::rotate, then GLCanvas3D::do_rotate). */

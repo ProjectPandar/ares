@@ -107,7 +107,7 @@ export class Viewport {
     fill.position.set(1, 0.8, 0.6);
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
-    this.#gizmos = new Gizmos(this.#scene, this.#camera, container);
+    this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
@@ -196,7 +196,7 @@ export class Viewport {
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
     const group = this.#edit && this.#models.visible ? this.#selectedGroup() : undefined;
-    this.#gizmos.place(group ? new THREE.Box3().setFromObject(group) : null);
+    this.#gizmos.place(group ?? null);
     this.render();
   }
 
@@ -219,11 +219,13 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
+    this.#gizmos.refresh(this.#selectedGroup(), edit?.sphere);
     this.#placeGizmo();
   }
 
   setSelected(objectId: number | null) {
     this.#selected = objectId;
+    this.#gizmos.refresh(this.#selectedGroup(), this.#edit?.sphere);
     this.#placeGizmo();
     applySelectionMaterials(this.#models, this.#modelMaterials, objectId);
     this.render();

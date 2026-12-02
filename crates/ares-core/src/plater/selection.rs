@@ -2,7 +2,7 @@
 //! them to the model (`GLCanvas3D::do_move` / `do_rotate` / `do_scale`).
 
 use super::eigen::{rotation_transform, scale_transform, translation_transform};
-use super::min_sphere::bounding_sphere_center;
+use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::transformation::{synchronized, without_scaling_factor};
 use crate::{Point3d, Project, ProjectVolumeType, Transform3d};
@@ -30,7 +30,7 @@ pub(super) fn translate(project: &mut Project, key: InstanceKey, displacement: [
 /// (`Selection.cpp:1331-1384`): `T(p) · R · T(-p) · M` with `p` the
 /// bounding-sphere pivot and `R` = `Geometry::rotation_transform(rotation)`.
 pub(super) fn rotate(project: &mut Project, key: InstanceKey, rotation: [f64; 3]) {
-    let pivot = rotation_pivot(project, key);
+    let (pivot, _) = bounding_sphere(project, key);
     let trafo = translation_transform(pivot)
         .then(rotation_transform(rotation))
         .then(translation_transform(pivot.map(|value| -value)));
@@ -243,8 +243,9 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     bbox
 }
 
-/// The rotation pivot over every volume of the instance (`Selection.cpp:1188-1205`).
-pub(super) fn rotation_pivot(project: &Project, key: InstanceKey) -> [f64; 3] {
+/// `Selection::get_bounding_sphere` over every volume of the instance
+/// (`Selection.cpp:1203-1236`): its centre and radius.
+pub(super) fn bounding_sphere(project: &Project, key: InstanceKey) -> ([f64; 3], f64) {
     let transform = instance_transform(project, key);
     let mut points = Vec::new();
     for volume in project.objects()[key.0].volumes() {
@@ -254,12 +255,27 @@ pub(super) fn rotation_pivot(project: &Project, key: InstanceKey) -> [f64; 3] {
             [point.x as f32, point.y as f32, point.z as f32]
         }));
     }
-    bounding_sphere_center(&points)
+    min_sphere::bounding_sphere(&points)
 }
 
 fn merge(bbox: &mut BoundingBox, point: Point3d) {
     for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
         bbox.0[axis] = bbox.0[axis].min(value);
         bbox.1[axis] = bbox.1[axis].max(value);
+    }
+}
+
+impl super::PlaterSession {
+    /// The instance's `Selection::get_bounding_sphere`, centre and radius. The centre is
+    /// `Selection::setup_cache`'s rotation pivot (`Selection.cpp:2548`), about which
+    /// `rotate_instance` turns it (`:1391`); the rotate gizmo circles the sphere
+    /// (`GLGizmoRotate.cpp:240-242`).
+    pub fn bounding_sphere(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> Result<([f64; 3], f64), crate::SliceError> {
+        self.check(object, instance)?;
+        Ok(bounding_sphere(&self.project, (object, instance)))
     }
 }

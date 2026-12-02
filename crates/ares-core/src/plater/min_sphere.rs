@@ -1,9 +1,10 @@
-//! The rotation pivot of `Selection::set_caches` (`Selection.cpp:2516-2531`):
-//! the centre of the smallest sphere enclosing the selected volumes' hull
-//! points (`Selection::get_bounding_sphere`, `Selection.cpp:1177-1210`,
-//! `CGAL::Min_sphere_of_spheres_d` over `float` points). The sphere is
-//! unique, so this exact incremental construction (Welzl's move-to-front
-//! bounds on a fixed shuffle) finds the same centre up to float rounding.
+//! `Selection::get_bounding_sphere` (`Selection.cpp:1203-1236`): the smallest
+//! sphere enclosing the selected volumes' hull points
+//! (`CGAL::Min_sphere_of_spheres_d` over `float` points). Its centre is the
+//! rotation pivot (`:2548`); centre and radius place the rotate gizmo
+//! (`GLGizmoRotate.cpp:240-242`). The sphere is unique, so this exact
+//! incremental construction (Welzl's move-to-front bounds on a fixed shuffle)
+//! finds the same sphere up to float rounding.
 
 type Point = [f64; 3];
 
@@ -20,18 +21,21 @@ impl Ball {
     }
 }
 
-/// The sphere centre as `float` coordinates, as CGAL returns it.
-pub(super) fn bounding_sphere_center(points: &[[f32; 3]]) -> [f64; 3] {
+/// The sphere centre and radius as `float` values, as CGAL returns them.
+pub(super) fn bounding_sphere(points: &[[f32; 3]]) -> ([f64; 3], f64) {
     let mut points = points
         .iter()
         .map(|point| point.map(f64::from))
         .collect::<Vec<_>>();
     if points.is_empty() {
-        return [0.0; 3];
+        return ([0.0; 3], 0.0);
     }
     shuffle(&mut points);
     let ball = enclose(&points, &mut Vec::with_capacity(4));
-    ball.center.map(|value| f64::from(value as f32))
+    (
+        ball.center.map(|value| f64::from(value as f32)),
+        f64::from(ball.squared_radius.sqrt() as f32),
+    )
 }
 
 /// The smallest ball enclosing `points` with `boundary` on its surface

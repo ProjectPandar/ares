@@ -25,6 +25,9 @@ const gizmoButton = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name, exact: true });
 const handles = async (page: Page) =>
   JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo"))!) as Handles;
+// GLGizmoRotate::init_data_from_selection: the rings show once the core answers the bounding sphere.
+const rotateRings = (page: Page) =>
+  expect(shownTab(page).getByTestId("viewport")).toHaveAttribute("data-gizmo", /"ring":/);
 const probe = (page: Page) => page.evaluate(() => (window as unknown as { dragProbe: Probe }).dragProbe);
 
 async function matrices(page: Page): Promise<Matrices> {
@@ -141,7 +144,7 @@ async function check(page: Page, name: string, op: string, result: Drag, before:
   expect(
     result.during.map(({ kind }) => kind),
     `${name}: worker messages while dragging`,
-  ).toEqual(op === "rotate" ? ["platerRotationPivot"] : []);
+  ).toEqual(op === "rotate" ? ["platerBoundingSphere"] : []);
   expect(
     result.after.filter(({ kind }) => kind === "platerTakeSnapshot"),
     `${name}: undo snapshots`,
@@ -180,6 +183,7 @@ test("a rotate drag previews the turn about the core's rotation pivot, like Sele
   await expect(object).toHaveAttribute("aria-selected", "true");
   await shownTab(page).getByRole("button", { name: "Top", exact: true }).click();
   await gizmoButton(page, "Rotate").click();
+  await rotateRings(page);
   // A quarter turn about Z, pressed where no other ring crosses. About the box centre instead of
   // the bounding-sphere centre (`m_cache.rotation_pivot`, Selection.cpp:2548) the instance would
   // land about 2 mm away from the preview.
@@ -237,6 +241,7 @@ test("drags preview in the viewport without the worker and commit once on releas
   );
   // GLGizmoRotate3D: 45 degrees round the Z ring.
   await gizmoButton(page, "Rotate").click();
+  await rotateRings(page);
   await record("rotate-gizmo", "rotate", await drag(page, zTurn(await handles(page), 0, 45), STEPS));
   // GLGizmoScale3D: the X grabber pulled out by half its distance from the centre.
   await gizmoButton(page, "Scale").click();
