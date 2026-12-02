@@ -129,7 +129,15 @@ pub(super) fn admit(
         let source = &project.objects()[object.source_object_index];
         if placements > 1
             && options.enable_support.0
-            && (slots != 1 || options.support_type != ProcessSupportType::NormalAuto)
+            && (slots != 1
+                || (options.support_type != ProcessSupportType::NormalAuto
+                    && !matches!(
+                        (options.support_type, options.support_style),
+                        (
+                            ProcessSupportType::TreeAuto,
+                            ProcessSupportStyle::TreeHybrid
+                        )
+                    )))
         {
             return Err(unsupported("multi_placement_support"));
         }
