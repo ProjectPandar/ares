@@ -65,6 +65,7 @@ pub(in crate::project_slice::support_material) fn generate(
                 tree.floor
                     .map(|floor| (floor, input.planned[layer].print_z))
             },
+            tree.tilt_slope,
             context.cancel_ref(),
             error,
         )?;

@@ -36,17 +36,11 @@ impl<'a> SupportFrame<'a> {
             .and_then(|slice| slice.floor)
             .map(|floor| BeltFloorContext::new(floor, printer.belt_support_floor_offset.0));
         let floor = global_floor.map(|floor| floor.local(offset));
-        let tilt_slope = if plan.belt_slice.is_some() {
-            [printer.build_plate_tilt_y.0, printer.build_plate_tilt_x.0]
-                .map(|tilt| (std::f64::consts::PI * tilt.clamp(-89.0, 89.0) / 180.0).tan())
-        } else {
-            [0.0; 2]
-        };
         Self {
             layers,
             floor,
             global_floor,
-            tilt_slope,
+            tilt_slope: super::super::build_plate_tilt_slope(printer),
             offset,
         }
     }
