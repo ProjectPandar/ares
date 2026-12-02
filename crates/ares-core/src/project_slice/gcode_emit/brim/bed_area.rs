@@ -84,7 +84,7 @@ fn clip_collision_volumes(
     let settings = &traversal.resolved.views.full;
     let printer = &settings.printer.remaining;
     if area.is_empty()
-        || printer.bed_exclude_volumes.as_str().trim().is_empty()
+        || printer.bed_exclude_volumes.0.trim().is_empty()
         || printer.bed_exclude_volume_mode != BedExcludeVolumeMode::Shared
         || settings.project.print.nozzle_diameter.0.len() != 1
         || traversal.objects.len() != 1
