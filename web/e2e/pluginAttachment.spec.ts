@@ -277,6 +277,57 @@ for (const [scenario, source, diagnostic] of [
   });
 }
 
+test("Worker hot reload captures the revision at slice start and reuses pristine G-code", async ({
+  consumer: { page, artifacts },
+}) => {
+  const guests = {
+    first: Array.from(readFileSync(join(consumer, appendGuest + ".wasm"))),
+    second: Array.from(readFileSync(join(consumer, "grow-memory.wasm"))),
+    trap: Array.from(readFileSync(join(consumer, "hook-fuel.wasm"))),
+  };
+  const expectedFirst = await browserBytes(page, artifacts, "reference-first", { guest: appendGuest });
+  const expectedSecond = await browserBytes(page, artifacts, "reference-second", { guest: "grow-memory" });
+  const outcome = await page.evaluate(
+    (request) =>
+      (
+        window as unknown as {
+          exerciseHotReload: typeof import("./plugin-attachment-page/main").exerciseHotReload;
+        }
+      ).exerciseHotReload(request),
+    { project, overrides: scopedOverrides, declarationJson, guests },
+  );
+  function revision(wasm: number[]) {
+    const hash = createHash("sha256").update("ares-gcode-attachment-v1");
+    for (const bytes of [Buffer.from(wasm), Buffer.from(declarationJson)]) {
+      const length = Buffer.alloc(8);
+      length.writeBigUInt64BE(BigInt(bytes.length));
+      hash.update(length).update(bytes);
+    }
+    return hash.digest("hex");
+  }
+  const first = revision(guests.first);
+  const second = revision(guests.second);
+  expect(outcome.revisions).toEqual([first, second, null]);
+  for (const [name, result, expected, pluginRevision, pristineExport] of [
+    ["earlier", outcome.earlier, expectedFirst, first, "built"],
+    ["later", outcome.later, expectedSecond, second, "reused"],
+    ["after-rejection", outcome.afterRejection, expectedSecond, second, "reused"],
+    ["recovered", outcome.recovered, expectedFirst, first, "reused"],
+    ["unattached", outcome.unattached, Buffer.from(outcome.reference), null, "built"],
+  ] as const) {
+    const bytes = Buffer.from(result.gcode);
+    writeFileSync(join(artifacts, name + ".gcode"), bytes);
+    expect.soft(bytes.equals(expected), name).toBe(true);
+    expect.soft(result.pluginRevision, name).toBe(pluginRevision);
+    expect.soft(result.pristineExport, name).toBe(pristineExport);
+  }
+  writeFileSync(join(artifacts, "reference-unattached.gcode"), Buffer.from(outcome.reference));
+  expect(outcome.rejected).toContain("binary core WASM module");
+  expect(outcome.trapped).toContain("WASM plugin fuel exhausted");
+  expect(outcome.staleSelection).toContain("not attached");
+  expect(outcome.closed).toContain("closed");
+});
+
 for (const { guest, comment } of [
   { guest: "grow-memory", comment: "\n; grew guest memory\n" },
   { guest: "depth-32", comment: "\n; guest ran\n" },
