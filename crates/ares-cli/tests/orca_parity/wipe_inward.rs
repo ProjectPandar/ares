@@ -1,6 +1,11 @@
 //! Public Native premises for beta `WipePathHelpers` and `GCode.cpp:8729-8801`.
 
-use crate::runner::native_stream_case;
+use ares_core::GenerationMetadata;
+
+use crate::{
+    OrcaRunner,
+    runner::{native_api_cli::NativeCase, native_stream_case},
+};
 
 #[derive(Clone)]
 struct Wipe {
@@ -194,6 +199,41 @@ fn enabled_inner_outer_offset_matches_native_complete_output() {
         ),
         Premise::AcceptedOffset,
     );
+}
+
+#[test]
+fn larger_offset_moves_inward_wipe_farther_from_the_outer_wall() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native slicing oracle");
+    let control = NativeCase::slice_live(
+        &runner,
+        include_bytes!("../../../../tests/parity/wipe-inward/enabled-inner-outer.3mf"),
+        "inward-wipe-default-distance-",
+    );
+    let larger = NativeCase::slice_live(
+        &runner,
+        include_bytes!("../../../../tests/parity/wipe-inward/larger-offset.3mf"),
+        "inward-wipe-larger-distance-",
+    );
+    let inset = |native: &str| {
+        let wipes = observe(native);
+        let wipe = wipes
+            .iter()
+            .find(|wipe| {
+                wipe.closed_outer() && wipe.inner_before && wipe.interior_move() && wipe.negative_e
+            })
+            .expect("outer wall with an inward retraction path");
+        let (min, max) = wipe.bounds();
+        wipe.moves
+            .iter()
+            .map(|&(x, y)| (x - min.0).min(max.0 - x).min(y - min.1).min(max.1 - y))
+            .fold(0.0, f64::max)
+    };
+    assert!(inset(&larger.native) > inset(&control.native));
+    let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
+    control.compare(metadata);
+    larger.compare(metadata);
 }
 
 #[test]

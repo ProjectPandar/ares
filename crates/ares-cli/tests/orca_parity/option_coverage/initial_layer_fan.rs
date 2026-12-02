@@ -1,5 +1,6 @@
 use super::*;
-use crate::runner::CaseInputs;
+use crate::runner::{CaseInputs, native_api_cli::NativeCase};
+use ares_core::GenerationMetadata;
 use serde_json::json;
 use std::collections::BTreeSet;
 
@@ -21,8 +22,18 @@ fn first_layer_part_fan_matches_native_and_resumes_layer_cooling() {
         .collect::<Vec<_>>();
     parity::normalize_filament_defaults(&mut filaments);
 
-    let mut failures = Vec::new();
+    let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
     for (label, initial, closed, ramp, pwm) in [
+        ("immediate-fan", "-1", "0", "0", [204, 204, 204, 204]),
+        ("one-closed-layer", "-1", "1", "0", [0, 204, 204, 204]),
+        ("two-closed-layers", "-1", "2", "0", [0, 0, 204, 204]),
+        (
+            "forty-percent-first-layer",
+            "40",
+            "0",
+            "0",
+            [102, 204, 204, 204],
+        ),
         ("anchored-ramp", "40", "0", "4", [102, 135, 171, 204]),
         ("default-ramp", "-1", "0", "4", [51, 102, 153, 204]),
         ("explicit-off", "0", "0", "0", [0, 204, 204, 204]),
@@ -56,19 +67,16 @@ fn first_layer_part_fan_matches_native_and_resumes_layer_cooling() {
         for (key, value) in settings {
             runner::application::verify_value(&exported.project, key, &json!([value])).unwrap();
         }
-        let sliced = runner.slice_case(&exported).unwrap();
-        let outcome = parity::compare_case(&sliced);
-        if outcome.status != "PASS" {
-            failures.push(format!("{label}: {}", outcome.detail));
-        }
-        let observed = first_four_part_fan_speeds(std::str::from_utf8(&sliced.reference).unwrap());
-        if observed != pwm.map(|speed| BTreeSet::from([speed])) {
-            failures.push(format!(
-                "{label}: native extrusion PWM {observed:?}, expected {pwm:?}"
-            ));
-        }
+        let sliced =
+            NativeCase::slice_live(&runner, &exported.project, &format!("part-fan-{label}-"));
+        let observed = first_four_part_fan_speeds(&sliced.native);
+        assert_eq!(
+            observed,
+            pwm.map(|speed| BTreeSet::from([speed])),
+            "{label}: part fan during Native extrusion"
+        );
+        sliced.compare(metadata);
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 fn first_four_part_fan_speeds(gcode: &str) -> [BTreeSet<u8>; 4] {
