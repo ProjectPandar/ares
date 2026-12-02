@@ -85,6 +85,18 @@ fn prints_hybrid_support_for_belt_copies() {
     );
 }
 
+#[test]
+fn prints_organic_support_for_belt_copies() {
+    organic_support_copies(
+        include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
+        &[
+            ("support_type", "tree(auto)"),
+            ("support_style", "organic"),
+            ("support_on_build_plate_only", "1"),
+        ],
+    );
+}
+
 fn support_copies(input: &[u8]) {
     support_copies_with_edits(input, &[]);
 }
@@ -94,6 +106,14 @@ fn support_copies_with_edits(input: &[u8], edits: &[(&str, &str)]) {
     let work = runner.work_dir();
     let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", edits));
     witnesses(&native, work);
+    matches_reference(&native, work);
+}
+
+fn organic_support_copies(input: &[u8], edits: &[(&str, &str)]) {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir();
+    let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", edits));
+    organic_witness(&native, work);
     matches_reference(&native, work);
 }
 
@@ -171,6 +191,32 @@ struct Extrusions<'a> {
 }
 
 fn witnesses<'a>(gcode: &'a str, work: &Path) -> Extrusions<'a> {
+    let result = extract_extrusions(gcode);
+    assert!(
+        !result.base.is_empty() && !result.interface.is_empty(),
+        "expected printed reference support: base={}, interface={} at {work:?}",
+        result.base.len(),
+        result.interface.len()
+    );
+    assert!(
+        result
+            .first_model_layer
+            .is_some_and(|model| result.base[0].0.min(result.interface[0].0) < model),
+        "expected a printed support-only layer before model extrusion at {work:?}"
+    );
+    result
+}
+
+fn organic_witness(gcode: &str, work: &Path) {
+    let result = extract_extrusions(gcode);
+    assert!(
+        !result.base.is_empty(),
+        "expected organic support at {work:?}"
+    );
+    assert_support_before_model(&result, work);
+}
+
+fn extract_extrusions<'a>(gcode: &'a str) -> Extrusions<'a> {
     let mut result = Extrusions::default();
     let (mut layer, mut role, mut relative, mut extruder) = (0, "", false, 0.0);
     for line in gcode.lines() {
@@ -212,19 +258,16 @@ fn witnesses<'a>(gcode: &'a str, work: &Path) -> Extrusions<'a> {
             _ => (),
         }
     }
-    assert!(
-        !result.base.is_empty() && !result.interface.is_empty(),
-        "expected printed reference support: base={}, interface={} at {work:?}",
-        result.base.len(),
-        result.interface.len()
-    );
+    result
+}
+
+fn assert_support_before_model(result: &Extrusions<'_>, work: &Path) {
     assert!(
         result
             .first_model_layer
-            .is_some_and(|model| { result.base[0].0.min(result.interface[0].0) < model }),
+            .is_some_and(|model| result.base[0].0 < model),
         "expected a printed support-only layer before model extrusion at {work:?}"
     );
-    result
 }
 
 fn extrusion_words<'a>(words: impl Iterator<Item = &'a str>) -> (Option<f64>, bool) {
