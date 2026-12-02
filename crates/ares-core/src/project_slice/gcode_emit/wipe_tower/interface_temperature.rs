@@ -1,5 +1,5 @@
 //! Contact-temperature command rewriting in `GCode.cpp::append_tcr2`.
-use super::writer::Writer;
+use super::{tool_change::WAIT_TAG, writer::Writer};
 use crate::GCodeFlavor;
 
 pub(super) fn rewrite(
@@ -36,7 +36,11 @@ pub(super) fn rewrite(
         }
         let trimmed = line.trim_start_matches([' ', '\t']);
         let matches = !trimmed.contains('T') || trimmed.contains(&token);
-        if trimmed.starts_with("M109") && matches && number(trimmed, 'S') == Some(interface) {
+        if trimmed.starts_with("M109")
+            && !trimmed.contains(WAIT_TAG)
+            && matches
+            && number(trimmed, 'S') == Some(interface)
+        {
             if rewritten.ends_with(flush) {
                 rewritten.truncate(rewritten.len() - flush.len());
             }

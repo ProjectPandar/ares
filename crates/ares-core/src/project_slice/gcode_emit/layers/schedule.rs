@@ -333,10 +333,13 @@ pub(in crate::project_slice::gcode_emit) fn build(
                         .last()
                         .expect("active tower retains its last layer"),
                 ),
-                // Print.cpp owns final purge height in Print::objects().front().
-                super::super::tool_ordering::object_options(traversal, 0)
-                    .layer_height
-                    .0,
+                (
+                    // Print.cpp owns final purge height in Print::objects().front().
+                    super::super::tool_ordering::object_options(traversal, 0)
+                        .layer_height
+                        .0,
+                    super::super::wipe_tower::plate_position(traversal).map(|axis| axis as f32),
+                ),
             )
         })
         .transpose()
