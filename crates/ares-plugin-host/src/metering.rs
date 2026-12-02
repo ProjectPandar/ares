@@ -4,17 +4,20 @@ use wasm_encoder::{
 };
 use wasmparser::{BinaryReader, CodeSectionReader, Operator, Parser, Payload, Validator};
 
-use crate::{LoadError, admission};
+use crate::{
+    LoadError,
+    admission::{self, Profile},
+};
 
 pub(super) const FUEL_EXPORT: &str = "__ares_fuel";
 pub(super) const EXHAUSTED: i64 = -1;
 pub(super) const DEPTH_EXHAUSTED: i64 = -2;
-const NESTED_CALL_LIMIT: i32 = 31;
+const MAX_METERED_RUNNER_BYTES: usize = 4 << 20;
 const MAX_MEMORY_PAGES: u64 = 1_024;
 const MEMORY_OPERATION_COST: i64 = 65_536;
 
-pub(super) fn instrument(wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
-    admission::validate(wasm)?;
+pub(super) fn instrument(wasm: &[u8], profile: Profile) -> Result<Vec<u8>, LoadError> {
+    admission::validate(wasm, profile)?;
 
     let mut module = Module::new();
     let mut fuel_index = None;
@@ -35,6 +38,7 @@ pub(super) fn instrument(wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
                     &mut module,
                     reader.count(),
                     &wasm[reader.original_position() as usize..range.end as usize],
+                    profile,
                 );
             }
             Payload::ExportSection(reader) => {
@@ -42,7 +46,7 @@ pub(super) fn instrument(wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
                 let start = reader.original_position() as usize;
                 reject_reserved_export(reader)?;
                 let index = *fuel_index.get_or_insert_with(|| {
-                    append_meter_globals(&mut module, 0, &[]);
+                    append_meter_globals(&mut module, 0, &[], profile);
                     0
                 });
                 let mut data = Vec::new();
@@ -67,7 +71,7 @@ pub(super) fn instrument(wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
                     output.extend_from_slice(
                         &wasm[function.range().start as usize..ops.original_position() as usize],
                     );
-                    meter_body(&mut output, &mut ops, wasm, index)?;
+                    meter_body(&mut output, &mut ops, wasm, index, profile)?;
                     code.raw(&output);
                 }
                 module.section(&code);
@@ -82,7 +86,12 @@ pub(super) fn instrument(wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
         return Err(missing_exports());
     }
     let bytes = module.finish();
-    Validator::new_with_features(admission::FEATURES).validate_all(&bytes)?;
+    if matches!(profile, Profile::Runner) && bytes.len() > MAX_METERED_RUNNER_BYTES {
+        return Err(LoadError(
+            "metered WASM runner exceeds the size limit".into(),
+        ));
+    }
+    Validator::new_with_features(profile.features()).validate_all(&bytes)?;
     Ok(bytes)
 }
 
@@ -120,9 +129,10 @@ fn missing_exports() -> LoadError {
     LoadError("WASM guest has no ABI exports".into())
 }
 
-fn append_meter_globals(module: &mut Module, count: u32, globals: &[u8]) {
+fn append_meter_globals(module: &mut Module, count: u32, globals: &[u8], profile: Profile) {
+    let runner = matches!(profile, Profile::Runner);
     let mut data = Vec::new();
-    (count + 2).encode(&mut data);
+    (count + if runner { 4 } else { 2 }).encode(&mut data);
     data.extend_from_slice(globals);
     GlobalType {
         val_type: ValType::I64,
@@ -137,7 +147,21 @@ fn append_meter_globals(module: &mut Module, count: u32, globals: &[u8]) {
         shared: false,
     }
     .encode(&mut data);
-    ConstExpr::i32_const(NESTED_CALL_LIMIT).encode(&mut data);
+    ConstExpr::i32_const(if runner { 127 } else { 31 }).encode(&mut data);
+    if runner {
+        for (val_type, init) in [
+            (ValType::F32, ConstExpr::f32_const(0.0.into())),
+            (ValType::F64, ConstExpr::f64_const(0.0.into())),
+        ] {
+            GlobalType {
+                val_type,
+                mutable: true,
+                shared: false,
+            }
+            .encode(&mut data);
+            init.encode(&mut data);
+        }
+    }
     module.section(&RawSection {
         id: SectionId::Global.into(),
         data: &data,
@@ -149,6 +173,7 @@ fn meter_body(
     ops: &mut wasmparser::OperatorsReader<'_>,
     wasm: &[u8],
     fuel: u32,
+    profile: Profile,
 ) -> Result<(), LoadError> {
     let mut start = ops.original_position() as usize;
     let mut cost = 0;
@@ -161,7 +186,7 @@ fn meter_body(
                 debit(output, fuel, cost);
                 output.extend_from_slice(&wasm[start..end]);
             }
-            Operator::Call { .. } => {
+            Operator::Call { .. } | Operator::CallIndirect { .. } => {
                 debit(output, fuel, cost + 1);
                 let depth = fuel + 1;
                 enter_call(output, fuel, depth);
@@ -184,6 +209,13 @@ fn meter_body(
                 cost += MEMORY_OPERATION_COST;
                 continue;
             }
+            _ if matches!(profile, Profile::Runner)
+                && let Some(ty) = nan_result(&op) =>
+            {
+                debit(output, fuel, cost + 1);
+                output.extend_from_slice(&wasm[start..end]);
+                canonicalize(output, fuel + 2, ty);
+            }
             _ => {
                 cost += 1;
                 continue;
@@ -193,6 +225,46 @@ fn meter_body(
         start = end;
     }
     Ok(())
+}
+
+fn nan_result(op: &Operator<'_>) -> Option<ValType> {
+    use Operator::*;
+    match op {
+        F32Add | F32Sub | F32Mul | F32Div | F32Min | F32Max | F32Sqrt | F32Ceil | F32Floor
+        | F32Trunc | F32Nearest | F32DemoteF64 => Some(ValType::F32),
+        F64Add | F64Sub | F64Mul | F64Div | F64Min | F64Max | F64Sqrt | F64Ceil | F64Floor
+        | F64Trunc | F64Nearest | F64PromoteF32 => Some(ValType::F64),
+        _ => None,
+    }
+}
+
+fn canonicalize(output: &mut Vec<u8>, scratch: u32, ty: ValType) {
+    let (global, ne, nan) = if ty == ValType::F32 {
+        (
+            scratch,
+            Instruction::F32Ne,
+            Instruction::F32Const(f32::NAN.into()),
+        )
+    } else {
+        (
+            scratch + 1,
+            Instruction::F64Ne,
+            Instruction::F64Const(f64::NAN.into()),
+        )
+    };
+    for instruction in [
+        Instruction::GlobalSet(global),
+        Instruction::GlobalGet(global),
+        Instruction::GlobalGet(global),
+        ne,
+        Instruction::If(BlockType::Result(ty)),
+        nan,
+        Instruction::Else,
+        Instruction::GlobalGet(global),
+        Instruction::End,
+    ] {
+        instruction.encode(output);
+    }
 }
 
 fn enter_call(output: &mut Vec<u8>, fuel: u32, depth: u32) {

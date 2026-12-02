@@ -32,6 +32,7 @@ import type { SliceResult } from "./toolpaths.js";
 import type { Scene } from "./types.js";
 import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
+import { loadJsRunner } from "./workerJsRunner.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import {
   activatePlateViewer,
@@ -49,6 +50,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const snapshots = new Map<number, Map<number, PlaterSnapshot>>();
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+let jsRunnerUrl: string | undefined;
 
 /** G-code and libvgcode toolpaths of a processed slice; its vertices stay loaded for `viewRange`. */
 function sceneResult(data: SceneData): [Scene, Transferable[]] {
@@ -69,6 +71,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
+      jsRunnerUrl = request.jsRunnerUrl;
       return [undefined, []];
     case "printConfigDef": {
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
@@ -87,10 +90,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
     }
     case "sliceProject": {
-      if (request.plugin) {
+      const { plugin: wasm, jsPlugin: js } = request;
+      if (wasm && js) throw new Error("Attach either a WASM or a JavaScript plugin");
+      if (wasm || js) {
         const { input, plate, overrides } = request;
         const catalog = request.catalog === undefined ? undefined : catalogHandleFor(request.catalog, catalogs);
-        const plugin = new GCodePlugin(request.plugin.wasm, request.plugin.declarationJson);
+        const plugin = js
+          ? GCodePlugin.fromJavaScript(await loadJsRunner(jsRunnerUrl), js.source, js.declarationJson)
+          : new GCodePlugin(wasm!.wasm, wasm!.declarationJson);
         return processedResult(
           catalog === undefined
             ? sliceProjectPlateProcessedWithPlugin(input, plate, overrides, plugin)

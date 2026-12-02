@@ -116,6 +116,7 @@ export class AresSlicer extends ViewerMethods {
       overrides: JSON.stringify(overrides),
       catalog: options?.catalogJson,
       plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
+      jsPlugin: options?.jsGCodePlugin,
     });
   }
 

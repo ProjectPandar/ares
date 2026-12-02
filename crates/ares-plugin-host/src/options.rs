@@ -8,7 +8,7 @@ use serde::ser::{Serialize, SerializeMap, Serializer};
 use crate::execution;
 
 const MAX_OPTION_BYTES: usize = 64 << 10;
-const SCOPES: [(PluginOptionScope, &str); 3] = [
+pub(super) const SCOPES: [(PluginOptionScope, &str); 3] = [
     (PluginOptionScope::Filament, "filament"),
     (PluginOptionScope::Print, "print"),
     (PluginOptionScope::Printer, "printer"),

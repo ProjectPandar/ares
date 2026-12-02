@@ -6,6 +6,8 @@ export interface DirectProjectSliceOptions {
   catalogJson?: string;
   /** Binary final G-code guest and its CLI-compatible JSON declaration. */
   gcodePlugin?: { wasm: Uint8Array; declarationJson: string };
+  /** Explicit JavaScript final G-code attachment. Requires a configured JS runner URL. */
+  jsGCodePlugin?: { source: string; declarationJson: string };
 }
 
 export interface StlFile {
@@ -390,6 +392,8 @@ export interface AresSlicerOptions {
   worker: Worker;
   /** URL of `@ares-slicer/wasm/ares_wasm_bg.wasm`. */
   wasmUrl: string | URL;
+  /** URL of the separate `@ares-slicer/wasm/ares-gcode-js-runner.wasm` asset. */
+  jsRunnerUrl?: string | URL;
   /** Called once with the HardCrash text when the module traps; every call fails with it from then on. */
   onCrash?: (message: string) => void;
 }

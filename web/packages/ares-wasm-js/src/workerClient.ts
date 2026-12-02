@@ -27,7 +27,7 @@ export class WorkerClient {
   #nextId = 0;
   #crash: string | undefined;
 
-  constructor({ worker, wasmUrl, onCrash }: AresSlicerOptions) {
+  constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
     this.#worker = worker;
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       // Statuses of a running request arrive before its response.
@@ -52,7 +52,11 @@ export class WorkerClient {
       for (const pending of this.#pending.values()) pending.reject(error);
       this.#pending.clear();
     };
-    this.#ready = this.send({ kind: "init", wasmUrl: String(wasmUrl) }).then(() => undefined);
+    this.#ready = this.send({
+      kind: "init",
+      wasmUrl: String(wasmUrl),
+      jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
+    }).then(() => undefined);
   }
 
   ready(): Promise<void> {

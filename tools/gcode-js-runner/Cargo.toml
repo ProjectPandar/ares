@@ -1,0 +1,19 @@
+[package]
+name = "ares-gcode-js-runner"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rquickjs = { version = "=0.14.0", default-features = false, features = ["array-buffer"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = "symbols"

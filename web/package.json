@@ -14,7 +14,7 @@
     "fmt:check": "bun fmt --no-script --check packages app e2e pages",
     "typecheck": "bun check --no-script -p packages/ares-wasm-js/tsconfig.json && bun check --no-script -p app/tsconfig.json && bun check --no-script -p tsconfig.json",
     "test:unit": "bun test --randomize packages/ares-profiles/scripts/build-profiles.test.mjs scripts/extract-process-layout.test.mjs",
-    "prepare:e2e": "cargo build --release -p ares-cli --bin ares -p ares-core --example print_config_def && cargo nextest run -p ares-wasm --test compatible_presets --test decoded_settings --test encode_roundtrip && bun scripts/build-panic-probe.mjs && bun run build:wasm && bun run build && cargo nextest list -p ares-cli --test orca_parity -E 'test(=runner::config_block_roundtrip::config_block_encode_inverts_decode)'",
+    "prepare:e2e": "cargo build --release -p ares-cli --bin ares -p ares-core --example print_config_def && cp ../tools/gcode-js-runner/assets/ares-gcode-js-runner.wasm ../target/release/ && cargo nextest run -p ares-wasm --test compatible_presets --test decoded_settings --test encode_roundtrip && bun scripts/build-panic-probe.mjs && bun run build:wasm && bun run build && cargo nextest list -p ares-cli --test orca_parity -E 'test(=runner::config_block_roundtrip::config_block_encode_inverts_decode)'",
     "test:e2e": "bun run prepare:e2e && bunx playwright test",
     "lighthouse": "bun e2e/lighthouse.mjs",
     "build:pages": "bun run build:wasm && bun run build && bun scripts/package-pages.mjs",

@@ -1,4 +1,5 @@
 use std::{
+    env,
     fs::File,
     io::{self, Read as _},
     path::{Path, PathBuf},
@@ -6,7 +7,8 @@ use std::{
 
 use ares_core::plugin::PluginSliceSession;
 use ares_plugin_host::{
-    MAX_DECLARATION_BYTES, MAX_MODULE_BYTES, PluginDeclaration, load_gcode_plugin,
+    JS_RUNNER_FILE, MAX_DECLARATION_BYTES, MAX_JS_SOURCE_BYTES, MAX_MODULE_BYTES, MAX_RUNNER_BYTES,
+    PluginDeclaration, load_gcode_plugin, load_js_gcode_plugin,
 };
 
 #[derive(clap::Args)]
@@ -15,37 +17,54 @@ pub(crate) struct PluginArgs {
     #[arg(
         long = "ares-wasm-plugin",
         value_name = "WASM",
-        requires = "plugin_declaration"
+        requires = "plugin_declaration",
+        group = "plugin_source"
     )]
     wasm_plugin: Option<PathBuf>,
-    /// JSON declaration for the attached WASM plugin.
+    /// Attach a JavaScript final G-code plugin to this 3MF slice.
+    #[arg(
+        long = "ares-js-plugin",
+        value_name = "SOURCE",
+        requires = "plugin_declaration",
+        group = "plugin_source",
+        conflicts_with = "wasm_plugin"
+    )]
+    js_plugin: Option<PathBuf>,
+    /// JSON declaration for the attached plugin.
     #[arg(
         long = "ares-plugin-declaration",
         value_name = "JSON",
-        requires = "wasm_plugin"
+        requires = "plugin_source"
     )]
     plugin_declaration: Option<PathBuf>,
 }
 
 impl PluginArgs {
     pub(crate) fn requested(&self) -> bool {
-        self.wasm_plugin.is_some()
+        self.wasm_plugin.is_some() || self.js_plugin.is_some()
     }
 
     pub(crate) fn load(&self) -> io::Result<Option<PluginSliceSession>> {
-        let Some((module, declaration)) = self
-            .wasm_plugin
-            .as_deref()
-            .zip(self.plugin_declaration.as_deref())
-        else {
+        let Some(declaration) = self.plugin_declaration.as_deref() else {
             return Ok(None);
         };
         let config = read_bounded(declaration, MAX_DECLARATION_BYTES)?;
         let config = PluginDeclaration::from_json(&config)
             .map_err(|error| file_error(declaration, io::ErrorKind::InvalidData, error))?;
-        let wasm = read_bounded(module, MAX_MODULE_BYTES)?;
-        let capability = load_gcode_plugin(&wasm, config)
-            .map_err(|error| file_error(module, io::ErrorKind::InvalidData, error))?;
+        let capability = if let Some(module) = self.wasm_plugin.as_deref() {
+            let wasm = read_bounded(module, MAX_MODULE_BYTES)?;
+            load_gcode_plugin(&wasm, config)
+                .map_err(|error| file_error(module, io::ErrorKind::InvalidData, error))?
+        } else {
+            let path = self.js_plugin.as_deref().unwrap();
+            let bytes = read_bounded(path, MAX_JS_SOURCE_BYTES)?;
+            let source = std::str::from_utf8(&bytes)
+                .map_err(|error| file_error(path, io::ErrorKind::InvalidData, error))?;
+            let runner = env::current_exe()?.with_file_name(JS_RUNNER_FILE);
+            let wasm = read_bounded(&runner, MAX_RUNNER_BYTES)?;
+            load_js_gcode_plugin(&wasm, source, config)
+                .map_err(|error| file_error(&runner, io::ErrorKind::InvalidData, error))?
+        };
         Ok(Some(PluginSliceSession::new(vec![capability])))
     }
 }
@@ -65,7 +84,7 @@ pub(crate) fn supports(args: &crate::SliceArgs) -> bool {
 pub(crate) fn unsupported_route() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
-        "--ares-wasm-plugin and --ares-plugin-declaration require a single-plate 3MF slice to G-code",
+        "plugin attachments require a single-plate 3MF slice to G-code",
     )
 }
 

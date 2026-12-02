@@ -44,7 +44,7 @@ export type PlaterEdit =
   | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings };
 
 export type WorkerRequest =
-  | { id: number; kind: "init"; wasmUrl: string }
+  | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
@@ -58,6 +58,7 @@ export type WorkerRequest =
       overrides: string;
       catalog: string | number | undefined;
       plugin?: DirectProjectSliceOptions["gcodePlugin"];
+      jsPlugin?: DirectProjectSliceOptions["jsGCodePlugin"];
     }
   | {
       id: number;
