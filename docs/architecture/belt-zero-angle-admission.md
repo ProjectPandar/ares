@@ -6,7 +6,7 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) treats a configur
 
 ## Rust boundary
 
-`crates/ares-core/src/project_slice/belt.rs::validate` currently rejects the same finite identity angles that `BeltRotation::from_printer` already treats as inactive. Admit the finite X/Y identity-angle interval. Preserve the small-sine rejection for non-identity rotations and the non-finite-angle and singular-remap checks. The admission scaffold only limits the supported upstream path; it does not define new geometry or kinematics.
+`crates/ares-core/src/project_slice/belt.rs::admit` currently rejects the same finite identity angles that `BeltRotation::from_printer` already treats as inactive. Admit the finite X/Y identity-angle interval. Preserve the small-sine rejection for non-identity rotations and the non-finite-angle and singular-remap checks. The admission scaffold only limits the supported upstream path; it does not define new geometry or kinematics.
 
 This change does not modify layer planning, forward/back transforms, machine-frame selection, configured axis remap, or output serialization. `none` and Z remain out of scope, as do additional support, brim, and purge combinations. The verified fixtures use coupled frame settings; there is no change to how decoupled configurations select their existing frame transform.
 
