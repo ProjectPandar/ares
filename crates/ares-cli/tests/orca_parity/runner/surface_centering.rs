@@ -54,7 +54,7 @@ fn sheared_cube() -> Vec<u8> {
     rewrite_archive(CUBE, |member, text| {
         (member.starts_with("3D/Objects/") && member.ends_with(".model")).then(|| {
             vertices
-                .replace_all(text, |vertex: Captures<'_>| {
+                .replace_all(text, |vertex: &Captures<'_>| {
                     let x = vertex[1].parse::<f64>().unwrap();
                     let z = vertex[3].parse::<f64>().unwrap();
                     let shifted_x = x + 0.2 * z;
