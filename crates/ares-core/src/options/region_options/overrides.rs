@@ -34,6 +34,8 @@ macro_rules! declare_region_option_overrides {
             #[serde(rename = "bottom_surface_fill_order", skip_serializing_if = "Option::is_none")]
             pub(crate) bottom_surface_fill_order: Option<ProcessSurfaceFillOrder>,
             #[serde(skip_serializing_if = "Option::is_none")]
+            pub(crate) center_of_surface_pattern: Option<crate::ProcessCenterOfSurfacePattern>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             pub(crate) separated_infills: Option<OrcaBool>,
             #[serde(rename = "adaptive_infill_mode", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_mode: Option<ProcessAdaptiveInfillMode>,
@@ -62,6 +64,10 @@ macro_rules! declare_region_option_overrides {
                     }
                     "bottom_surface_fill_order" => {
                         self.bottom_surface_fill_order = Some(deserialize_value(key, value)?);
+                        Ok(true)
+                    }
+                    "center_of_surface_pattern" => {
+                        self.center_of_surface_pattern = Some(deserialize_value(key, value)?);
                         Ok(true)
                     }
                     "separated_infills" => {
