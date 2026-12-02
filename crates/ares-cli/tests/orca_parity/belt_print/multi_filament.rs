@@ -161,6 +161,9 @@ fn compare(
     );
 }
 
+#[path = "multi_filament/placements.rs"]
+mod placements;
+
 pub(super) fn project(
     slots: usize,
     object_slot: u32,
@@ -172,35 +175,11 @@ pub(super) fn project(
         "Metadata/project_settings.config" => {
             let mut config: serde_json::Map<String, Value> =
                 serde_json::from_slice(&bytes).unwrap();
-            for (key, value) in &mut config {
-                if key.starts_with("filament_")
-                    && let Some([only]) = value.as_array().map(Vec::as_slice)
-                {
-                    *value = json!(vec![only.clone(); slots]);
-                }
-            }
-            let matrix = (0..slots)
-                .flat_map(|i| (0..slots).map(move |j| if i == j { "0" } else { "280" }))
-                .collect::<Vec<_>>();
-            let starts = (0..slots)
-                .map(|i| format!("; filament start {i}"))
-                .collect::<Vec<_>>();
+            configure_filaments(&mut config, slots);
             for (key, value) in [
                 ("belt_slice_rotation_angle", json!("45")),
                 ("brim_type", json!("outer_only")),
                 ("brim_width", json!("5")),
-                (
-                    "change_filament_gcode",
-                    json!("; swap [previous_extruder] -> [next_extruder]"),
-                ),
-                (
-                    "filament_colour",
-                    json!(["#ff0000", "#0000ff", "#00ff00"][..slots]),
-                ),
-                ("filament_start_gcode", json!(starts)),
-                ("flush_volumes_matrix", json!(matrix)),
-                ("flush_volumes_vector", json!(vec!["140"; slots * 2])),
-                ("inherits_group", json!(vec![""; slots + 2])),
             ] {
                 config.insert(key.to_owned(), value);
             }
@@ -242,6 +221,38 @@ pub(super) fn project(
     .unwrap();
     zip.write_all(xml.as_bytes()).unwrap();
     zip.finish().unwrap().into_inner()
+}
+
+fn configure_filaments(config: &mut serde_json::Map<String, Value>, slots: usize) {
+    for (key, value) in &mut *config {
+        if key.starts_with("filament_")
+            && let Some([only]) = value.as_array().map(Vec::as_slice)
+        {
+            *value = json!(vec![only.clone(); slots]);
+        }
+    }
+    let matrix = (0..slots)
+        .flat_map(|i| (0..slots).map(move |j| if i == j { "0" } else { "280" }))
+        .collect::<Vec<_>>();
+    let starts = (0..slots)
+        .map(|i| format!("; filament start {i}"))
+        .collect::<Vec<_>>();
+    for (key, value) in [
+        (
+            "change_filament_gcode",
+            json!("; swap [previous_extruder] -> [next_extruder]"),
+        ),
+        (
+            "filament_colour",
+            json!(["#ff0000", "#0000ff", "#00ff00"][..slots]),
+        ),
+        ("filament_start_gcode", json!(starts)),
+        ("flush_volumes_matrix", json!(matrix)),
+        ("flush_volumes_vector", json!(vec!["140"; slots * 2])),
+        ("inherits_group", json!(vec![""; slots + 2])),
+    ] {
+        config.insert(key.to_owned(), value);
+    }
 }
 
 pub(super) fn extrudes(line: &str) -> bool {
