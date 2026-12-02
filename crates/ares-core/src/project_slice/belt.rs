@@ -76,11 +76,27 @@ pub(super) fn admit(
     {
         return Err(unsupported("materials"));
     }
+    let validation_error = |message: &str| SliceError::Validate {
+        kind: PrintValidationKind::Generic,
+        message: message.to_owned(),
+        plate_index: project.first_plate_id(),
+        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+        wall_loops: settings.process.region.wall_loops.0,
+        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+    };
+    // PrintApply.cpp:1956–1959 separates belt copies for the Print.cpp:2304–2309 count.
     let marked_count = objects
         .clone()
         .filter(|object| object.object.belt_purge_tower_object.0)
-        .count();
-    let active_purge = printer.enable_belt_purge_tower.0 && slots > 1 && marked_count == 1;
+        .map(|object| object.print_objects.len())
+        .sum::<usize>();
+    let purge_enabled = printer.enable_belt_purge_tower.0;
+    if purge_enabled && marked_count > 1 {
+        return Err(validation_error(
+            "The project contains multiple managed belt purge towers. Reload the plate or toggle the belt purge tower off and on to regenerate it.",
+        ));
+    }
+    let active_purge = purge_enabled && slots > 1 && marked_count == 1;
     let lone_prism = active_purge && placements == 1;
     let paired_purge = active_purge && !lone_prism;
     if paired_purge && (placements != 2 || objects.clone().count() != 2) {
@@ -129,16 +145,9 @@ pub(super) fn admit(
     }
     let print = &settings.process.print;
     if print.draft_shield != ProcessDraftShield::Disabled {
-        return Err(SliceError::Validate {
-            kind: PrintValidationKind::Generic,
-            message: "Draft shield is not compatible with belt printer mode.".to_owned(),
-            plate_index: project.first_plate_id(),
-            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: f64::from(
-                settings.process.region.sparse_infill_density.0 as f32,
-            ),
-        });
+        return Err(validation_error(
+            "Draft shield is not compatible with belt printer mode.",
+        ));
     }
     if print.spiral_mode.0 {
         // Print::validate queries PrintObject::has_belt_brim before the vase checks.
@@ -146,17 +155,9 @@ pub(super) fn admit(
             .clone()
             .any(|object| brim::enabled(settings, &object.object))
         {
-            return Err(SliceError::Validate {
-                kind: PrintValidationKind::Generic,
-                message: "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them."
-                    .to_owned(),
-                plate_index: project.first_plate_id(),
-                layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                wall_loops: settings.process.region.wall_loops.0,
-                sparse_infill_density: f64::from(
-                    settings.process.region.sparse_infill_density.0 as f32,
-                ),
-            });
+            return Err(validation_error(
+                "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
+            ));
         }
         if placements != 1
             || slots != 1
@@ -172,12 +173,7 @@ pub(super) fn admit(
         {
             return Err(unsupported("multi_placement_brim"));
         }
-        if !active_purge
-            && (printer.enable_belt_purge_tower.0
-                || objects
-                    .clone()
-                    .any(|object| object.object.belt_purge_tower_object.0))
-        {
+        if slots > 1 && !active_purge && (purge_enabled || marked_count != 0) {
             return Err(unsupported("instances: multi_placement_purge"));
         }
     }
