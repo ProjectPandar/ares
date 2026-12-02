@@ -1,5 +1,5 @@
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
-import { type LayerHeightBrushStamp, openLayerHeightBrush } from "../state/layerHeight";
+import { type LayerHeightBrushStamp, type LayerHeightReset, openLayerHeightBrush } from "../state/layerHeight";
 import { useApp } from "../state/store";
 import "../styles/layerHeight.css";
 
@@ -21,7 +21,15 @@ function brushAction(shift: boolean, right: boolean): Stroke["action"] {
   return right ? "increase" : "decrease";
 }
 
-export function LayerHeightBrush({ revision, disabled }: { revision: number; disabled: boolean }) {
+export function LayerHeightBrush({
+  revision,
+  disabled,
+  onResetChange,
+}: {
+  revision: number;
+  disabled: boolean;
+  onResetChange: (reset: LayerHeightReset | undefined) => void;
+}) {
   const bar = useRef<HTMLDivElement>(null);
   const active = useRef<Stroke>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -103,6 +111,19 @@ export function LayerHeightBrush({ revision, disabled }: { revision: number; dis
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
   }, []);
+
+  useEffect(() => {
+    const reset = plot?.reset;
+    onResetChange(
+      reset && !finishing
+        ? {
+            async run() {
+              if (plot === draft.current && !active.current) await reset();
+            },
+          }
+        : undefined,
+    );
+  }, [plot, finishing, onResetChange]);
 
   const stamp = (stroke: Stroke) => {
     const current = draft.current;

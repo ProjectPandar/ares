@@ -165,6 +165,27 @@ fn append(profile: &mut Vec<f64>, z: f64, height: f64) {
     profile.extend([z, height]);
 }
 
+// Slicing.cpp:883–914: recognize the fixed first-layer and nominal-height steps.
+fn check_object_layers_fixed(slicing: &SlicingParameters, profile: &[f64]) -> bool {
+    if !matches!(profile.len(), 4 | 8) || profile[0] != 0.0 {
+        return false;
+    }
+    if !approximately_equal(profile[1], profile[3])
+        || (profile.len() == 8
+            && (profile[2] != profile[4] || !approximately_equal(profile[5], profile[7])))
+    {
+        return false;
+    }
+    let first = slicing.first_object_layer_height;
+    if profile[2] < 0.5 * first + EPSILON || !approximately_equal(profile[3], first) {
+        return false;
+    }
+    let next_midpoint = first + 0.5 * slicing.layer_height;
+    next_midpoint > profile[profile.len() - 2]
+        || (next_midpoint >= profile[profile.len() - 4] + EPSILON
+            && approximately_equal(profile[profile.len() - 1], slicing.layer_height))
+}
+
 fn approximately_equal(left: f64, right: f64) -> bool {
     (left - right).abs() < EPSILON
 }

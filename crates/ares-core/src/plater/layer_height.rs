@@ -129,6 +129,11 @@ impl PlaterSession {
         self.layer_height_brush.as_ref().map(BrushDraft::dimensions)
     }
 
+    /// Reports whether the open brush profile is already fixed for its resolved settings.
+    pub fn layer_height_brush_is_fixed(&self) -> Option<bool> {
+        self.layer_height_brush.as_ref().map(BrushDraft::is_fixed)
+    }
+
     fn brush_for(&mut self, object_id: u32) -> Result<&mut BrushDraft, SliceError> {
         self.layer_height_brush
             .as_mut()

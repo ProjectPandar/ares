@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type LayerHeightDialogEdit, editLayerHeightProfile } from "../state/layerHeight";
+import { type LayerHeightReset, editLayerHeightProfile } from "../state/layerHeight";
 import { LayerHeightBrush } from "./LayerHeightBrush";
 
 export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
@@ -9,11 +9,13 @@ export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string>();
-  const apply = async (edit: LayerHeightDialogEdit) => {
+  const [reset, setReset] = useState<LayerHeightReset>();
+  const apply = async (run: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
     try {
-      await editLayerHeightProfile(edit);
+      await run();
+      setReset(undefined);
       setRevision((value) => value + 1);
     } catch (failure) {
       setError(String(failure));
@@ -50,7 +52,7 @@ export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
             className="button"
             type="button"
             disabled={busy}
-            onClick={() => void apply({ op: "adaptive", quality })}
+            onClick={() => void apply(() => editLayerHeightProfile({ op: "adaptive", quality }))}
           >
             Adaptive
           </button>
@@ -79,16 +81,21 @@ export function LayerHeightPopup({ onClose }: { onClose: () => void }) {
             className="button"
             type="button"
             disabled={busy}
-            onClick={() => void apply({ op: "smooth", radius, keepMin })}
+            onClick={() => void apply(() => editLayerHeightProfile({ op: "smooth", radius, keepMin }))}
           >
             Smooth
           </button>
-          <LayerHeightBrush revision={revision} disabled={busy} />
+          <LayerHeightBrush revision={revision} disabled={busy} onResetChange={setReset} />
           {error && <span role="alert">{error}</span>}
         </div>
       </div>
       <footer className="dialog-footer">
-        <button className="button" type="button" disabled={busy} onClick={() => void apply({ op: "reset" })}>
+        <button
+          className="button"
+          type="button"
+          disabled={busy || !reset}
+          onClick={() => reset && void apply(reset.run)}
+        >
           Reset
         </button>
       </footer>
