@@ -130,7 +130,9 @@ pub(super) fn dispatch(
             )?;
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::ThreeDHoneycomb) => {
-            let params = Honeycomb3dParams {
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
+            let mut params = Honeycomb3dParams {
+                origin: object_bounding_box.center(),
                 z,
                 layer_height: {
                     let prepared = &traversal.objects[object_index].predecessor.predecessor;
@@ -152,6 +154,9 @@ pub(super) fn dispatch(
                 dont_sort: false,
             };
             for expolygon in fill.expolygons {
+                params.origin = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
                 result.extend(
                     fill_honeycomb_3d(&expolygon, params, traversal.scale)
                         .map_err(super::super::transaction::geometry_error)?,
@@ -262,7 +267,13 @@ pub(super) fn dispatch(
             let _ = pattern;
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Honeycomb) => {
-            super::honeycomb::append(fill, traversal, object_index, layer_index, result)?;
+            super::honeycomb::append(
+                fill,
+                traversal,
+                (object_index, layer_index),
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Concentric) => {
             // Fill.cpp:1479,1497 / FillBase.cpp:105-117: anchoring uses the
@@ -307,7 +318,13 @@ pub(super) fn dispatch(
             return super::arms_tail::dispatch_tail(
                 (pattern, fill),
                 traversal,
-                (object_index, layer_index, z, object_reference),
+                (
+                    object_index,
+                    layer_index,
+                    z,
+                    object_bounding_box,
+                    body_bounds,
+                ),
                 super::AnchoringContext {
                     lightning_generator,
                     adaptive_fields,

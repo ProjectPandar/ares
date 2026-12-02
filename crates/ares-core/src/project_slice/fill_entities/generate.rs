@@ -174,13 +174,18 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                 super::three_d_honeycomb::append(
                     &mut output,
                     fill,
-                    layer.print_z,
-                    layer.height,
+                    layer,
                     traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::Honeycomb) => {
-                super::honeycomb::append(&mut output, fill, call)?;
+                super::honeycomb::append(
+                    &mut output,
+                    fill,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::Line) => {
                 super::line::append(
@@ -240,7 +245,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     layer,
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds.when_separated(separated)),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::LateralHoneycomb) => {
@@ -249,7 +254,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
                     fill,
                     layer,
                     traversal.scale,
-                    object_reference,
+                    (object_bounds(), body_bounds.when_separated(separated)),
                 )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::QuarterCubic) => {

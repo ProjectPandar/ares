@@ -57,12 +57,13 @@ pub(super) fn append(
     mut fill: SurfaceFill,
     layer: &crate::project_slice::layers::PlannedLayer,
     scale: CoordinateScale,
-    object_reference: crate::geometry::Point,
+    (object_bounds, body_bounds): super::types::FillBounds<'_>,
 ) -> Result<(), SliceError> {
     let expolygons = std::mem::take(&mut fill.expolygons);
     for expolygon in expolygons {
+        let reference = body_bounds.for_surface(&expolygon, object_bounds)?.center();
         fill.expolygons = vec![expolygon];
-        let polylines = polylines(&fill, layer.id, layer.print_z, scale, object_reference)?;
+        let polylines = polylines(&fill, layer.id, layer.print_z, scale, reference)?;
         if polylines.is_empty() {
             continue;
         }

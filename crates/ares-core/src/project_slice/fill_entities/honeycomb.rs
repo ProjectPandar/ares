@@ -37,6 +37,7 @@ pub(super) fn polylines_params(
     call: &super::types::SurfaceCall,
 ) -> HoneycombFillParams {
     HoneycombFillParams {
+        origin: crate::geometry::Point::new(0, 0),
         dont_alternate_fill_direction: call.dont_alternate_fill_direction,
         spacing: fill.params.spacing,
         density: (0.01_f64 * f64::from(fill.params.density)) as f32,
@@ -57,8 +58,9 @@ pub(super) fn append(
     output: &mut LayerFillEntities,
     fill: SurfaceFill,
     call: super::types::SurfaceCall,
+    (object_bounds, body_bounds): super::types::FillBounds<'_>,
 ) -> Result<(), SliceError> {
-    let params = polylines_params(&fill, &call);
+    let mut params = polylines_params(&fill, &call);
     let scale = call.scale;
     let no_overlap_expolygons = fill.no_overlap_expolygons.clone();
     let fill_params = fill.params;
@@ -67,6 +69,7 @@ pub(super) fn append(
     // (`FillBase.cpp:108`) before `_fill_surface_single`.
     let delta = ((fill_params.overlap - 0.5 * fill_params.spacing) / scale.factor()) as f32;
     for expolygon in fill.expolygons {
+        params.origin = body_bounds.for_surface(&expolygon, object_bounds)?.center();
         for polylines in expolygon_polylines(&expolygon, delta, params, scale)? {
             if polylines.is_empty() {
                 continue;

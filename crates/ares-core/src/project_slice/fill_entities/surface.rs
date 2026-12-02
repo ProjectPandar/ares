@@ -186,6 +186,7 @@ pub(in crate::project_slice) fn surface_polylines(
                 request.print_z,
                 request.layer_height,
                 request.call.scale,
+                crate::geometry::Point::new(0, 0),
             )
         }
         // `tri-hexagon` maps to `ipStars` (`PrintConfig.cpp:238`).

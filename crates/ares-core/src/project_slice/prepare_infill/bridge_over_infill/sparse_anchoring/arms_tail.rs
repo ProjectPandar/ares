@@ -5,8 +5,10 @@
 use crate::{
     ProcessInfillPattern, SliceError,
     fill::multiline::{MultilineFillParams, fill_surface as fill_multiline_surface},
-    geometry::{JoinType, Point, Polyline, offset_expolygon},
-    project_slice::group_fills::SurfaceFillPattern,
+    geometry::{BoundingBox, JoinType, Polyline, offset_expolygon},
+    project_slice::{
+        group_fills::SurfaceFillPattern, prepare_infill::external_surfaces::LayerBodyBounds,
+    },
 };
 
 mod lightning;
@@ -19,22 +21,29 @@ pub(super) fn dispatch_tail(
         crate::project_slice::group_fills::SurfaceFill,
     ),
     traversal: &crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal,
-    (object_index, layer_index, z, object_reference): (usize, usize, f64, Point),
+    (object_index, layer_index, z, object_bounds, body_bounds): (
+        usize,
+        usize,
+        f64,
+        BoundingBox,
+        LayerBodyBounds<'_>,
+    ),
     context: super::AnchoringContext<'_>,
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {
-    let multiline_params =
-        |params: crate::project_slice::group_fills::SurfaceFillParams| MultilineFillParams {
-            spacing: params.spacing,
-            overlap: 0.0,
-            angle: params.angle + std::f32::consts::FRAC_PI_2,
-            reference: object_reference,
-            density: (0.01_f64 * f64::from(params.density)) as f32,
-            multiline: params.multiline,
-            anchor_length: params.anchor_length,
-            anchor_length_max: params.anchor_length_max,
-            dont_sort: false,
-        };
+    let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
+    let multiline_params = |params: crate::project_slice::group_fills::SurfaceFillParams,
+                            reference| MultilineFillParams {
+        spacing: params.spacing,
+        overlap: 0.0,
+        angle: params.angle + std::f32::consts::FRAC_PI_2,
+        reference,
+        density: (0.01_f64 * f64::from(params.density)) as f32,
+        multiline: params.multiline,
+        anchor_length: params.anchor_length,
+        anchor_length_max: params.anchor_length_max,
+        dont_sort: false,
+    };
     match pattern {
         SurfaceFillPattern::Configured(ProcessInfillPattern::LateralLattice) => {
             let sweeps = crate::fill::multiline::lateral_lattice_sweeps(
@@ -43,10 +52,11 @@ pub(super) fn dispatch_tail(
                 z,
             );
             for expolygon in fill.expolygons {
+                let reference = body_bounds.for_surface(&expolygon, object_bounds)?.center();
                 result.extend(
                     fill_multiline_surface(
                         &expolygon,
-                        multiline_params(fill.params),
+                        multiline_params(fill.params, reference),
                         &sweeps,
                         traversal.scale,
                     )
@@ -62,9 +72,10 @@ pub(super) fn dispatch_tail(
                 fill.params.infill_overhang_angle,
                 z,
             );
-            let mut params = multiline_params(fill.params);
-            params.density = density;
             for expolygon in fill.expolygons {
+                let reference = body_bounds.for_surface(&expolygon, object_bounds)?.center();
+                let mut params = multiline_params(fill.params, reference);
+                params.density = density;
                 result.extend(
                     fill_multiline_surface(&expolygon, params, &sweeps, traversal.scale)
                         .map_err(super::super::transaction::geometry_error)?,
