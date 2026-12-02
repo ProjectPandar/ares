@@ -55,23 +55,21 @@ in both reference modes with the existing generator timestamp normalization.
 Use the no-profile input as the fixed-height control. This checks consumption
 of a generated profile, not independent generation by the CLI.
 
-For generation parity, add a core integration test in
-`crates/ares-core/tests/adaptive_layer_height.rs`. Open the same synthetic dome
-in two fresh OrcaSlicer v2.5.0 GUI sessions. Press Adaptive at the default
-quality `0.50` in one session and at `0.14` in the other, then Save As before
-applying any further edits (`GLCanvas3D.cpp:394–419,795–803`). Record the
-original input, exact slider values and both GUI saves. Repeat the capture
-from the original input and verify that the profile members are reproducible.
+The core integration test in `crates/ares-core/tests/adaptive_layer_height.rs`
+uses `tests/parity/object-layer-profiles/dome.3mf`. For each reference save,
+open that original fixture in OrcaSlicer v2.5.0, press Adaptive at quality
+`0.50` or `0.14`, and use Save As before further edits
+(`GLCanvas3D.cpp:394–419,795–803`). Name the saves `dome-q050.3mf` and
+`dome-q014.3mf`.
 
 The test loads the original fixture with `ares_core::load_project` and
 calls `generate_adaptive_layer_height_profile` for each recorded quality.
 Compare the complete ordered `(Z, height)` pairs against the `object_id=1`
 record in each GUI save’s `Metadata/layer_heights_profile.txt`, including the
 pair count, fixed first layer and top endpoint. Format returned values to six
-decimal places to match the writer (`Format/bbs_3mf.cpp:7946–7973`). Supply
-GUI saves from outside the repository as in `layer_height_brush.rs`. Record
-the focused comparison with the saves supplied so a skipped test cannot
-count as GUI parity.
+decimal places to match the writer (`Format/bbs_3mf.cpp:7946–7973`). Set
+`ARES_ADAPTIVE_LAYER_GUI_SAVES` to the external directory containing the two
+saves and run `cargo nextest run -p ares-core --test adaptive_layer_height`.
 
 The Adaptive action in `GLCanvas3D.cpp:795–803` supplies the independent
 reference for generation. The stock CLI replay verifies that slicing consumes
