@@ -8,10 +8,10 @@ use super::{
     multiline_offset,
 };
 use crate::geometry::{
-    ClipperError, CoordinateScale, ExPolygon, JoinType, Polyline, intersection_open_polylines,
-    offset_expolygon,
+    ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polyline,
+    intersection_open_polylines, offset_expolygon,
 };
-use transform::{rotate_expolygon, rotate_polylines, translate_polylines};
+use transform::{rotate_expolygon, rotate_polylines, translate_expolygon, translate_polylines};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CrossHatchFillParams {
@@ -29,6 +29,7 @@ pub(crate) struct CrossHatchFillParams {
 pub(crate) fn fill_surface(
     surface: &ExPolygon,
     params: CrossHatchFillParams,
+    shift: Point,
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     // FillBase.hpp:52 / FillBase.cpp:1820-1828 admits small anchor maxima:
@@ -36,13 +37,31 @@ pub(crate) fn fill_surface(
 
     let offset_delta = ((params.overlap - 0.5 * params.spacing) / scale.factor()) as f32;
     let components = offset_expolygon(surface, offset_delta, JoinType::Miter, 3.0)?;
+    // FillBase.cpp:131–148 shifts the offset polygons before Cross Hatch rotates them.
+    let shift_origin = shift != Point::new(0, 0);
+    let inverse_shift = Point::new(
+        shift
+            .x()
+            .checked_neg()
+            .ok_or(ClipperError::CoordinateOutOfRange)?,
+        shift
+            .y()
+            .checked_neg()
+            .ok_or(ClipperError::CoordinateOutOfRange)?,
+    );
     let mut result = Vec::new();
-
     for component in components {
+        let component = if shift_origin {
+            translate_expolygon(component, inverse_shift)?
+        } else {
+            component
+        };
         let mut component_paths = fill_component(component, params, scale)?;
         result.append(&mut component_paths);
     }
-
+    if shift_origin {
+        translate_polylines(&mut result, shift)?;
+    }
     Ok(result)
 }
 
