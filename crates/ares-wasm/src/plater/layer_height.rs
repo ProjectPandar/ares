@@ -129,8 +129,10 @@ impl PlaterSession {
 impl PlaterSession {
     fn brush_result(&self, edit: LayerHeightProfileEdit, profile: Vec<f64>) -> Vec<f64> {
         if matches!(edit, LayerHeightProfileEdit::BrushStart) {
-            let mut view = Vec::with_capacity(profile.len() + 3);
+            let mut view = Vec::with_capacity(profile.len() + 4);
             view.extend(self.session.layer_height_brush_dimensions().unwrap());
+            let fixed = self.session.layer_height_brush_is_fixed().unwrap();
+            view.push(if fixed { 1.0 } else { 0.0 });
             view.extend(profile);
             view
         } else {

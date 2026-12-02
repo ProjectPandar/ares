@@ -47,6 +47,10 @@ impl BrushDraft {
         })
     }
 
+    pub(crate) fn is_fixed(&self) -> bool {
+        super::check_object_layers_fixed(&self.slicing, &self.profile)
+    }
+
     pub(crate) fn dimensions(&self) -> [f64; 3] {
         [
             self.slicing.object_print_z_uncompensated_max - self.slicing.object_print_z_min,

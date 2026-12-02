@@ -12,24 +12,23 @@ const snapshotNames = {
 };
 
 type Settings = Parameters<PlaterSession["editLayerHeightProfile"]>[2];
-export type LayerHeightDialogEdit = Extract<LayerHeightProfileEdit, { op: keyof typeof snapshotNames }>;
+export type LayerHeightDialogEdit = Extract<LayerHeightProfileEdit, { op: "adaptive" | "smooth" }>;
+export type LayerHeightReset = { run(): Promise<void> };
 export type LayerHeightBrushStamp = Extract<LayerHeightProfileEdit, { op: "brushStamp" }>;
 
-async function target(resolveSettings: boolean) {
+async function target() {
   const { plater, scene, selectedObject, file, overrides, presetSelection, processDraft } = useApp.getState();
   if (!plater || !file || !scene || selectedObject === null) return;
-  let settings: Settings = {};
-  if (resolveSettings) {
-    if (presetSelection) {
-      const { profiles, request } = await profileSliceRequest(scene, presetSelection, processDraft);
-      settings = [await presetCatalog(), profiles, request];
-    } else {
-      const tokens = await overrideTokens(overrides);
-      settings =
-        file.kind === "stl-batch" || file.kind === "step"
-          ? tokens
-          : [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
-    }
+  let settings: Settings;
+  if (presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene, presetSelection, processDraft);
+    settings = [await presetCatalog(), profiles, request];
+  } else {
+    const tokens = await overrideTokens(overrides);
+    settings =
+      file.kind === "stl-batch" || file.kind === "step"
+        ? tokens
+        : [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
   }
   const isCurrent = () => {
     const current = useApp.getState();
@@ -55,7 +54,7 @@ function invalidate(plater: PlaterSession) {
 }
 
 export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
-  const selected = await target(edit.op !== "reset");
+  const selected = await target();
   if (!selected) return;
   const { plater, object, settings } = selected;
   takeSnapshot(snapshotNames[edit.op]);
@@ -64,16 +63,25 @@ export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
 }
 
 export async function openLayerHeightBrush() {
-  const selected = await target(true);
+  const selected = await target();
   if (!selected) return;
   const { plater, object, settings, isCurrent } = selected;
   const view = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
-  const [top, nominal, maximum] = view;
+  const [top, nominal, maximum, fixed] = view;
   return {
     top,
     nominal,
     maximum,
-    profile: view.subarray(3),
+    profile: view.subarray(4),
+    reset:
+      fixed === 0
+        ? async () => {
+            if (!isCurrent()) return;
+            takeSnapshot(snapshotNames.reset);
+            await plater.editLayerHeightProfile(object, { op: "reset" }, {});
+            invalidate(plater);
+          }
+        : undefined,
     stamp: (edit: LayerHeightBrushStamp) => plater.editLayerHeightProfile(object, edit, {}),
     async accept() {
       if (!isCurrent()) {
