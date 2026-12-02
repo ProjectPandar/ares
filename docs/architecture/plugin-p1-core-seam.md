@@ -179,13 +179,13 @@ subsequent slice; automatic detection, reload UI and JS engine choice are later 
 ## Byte identity and failing-first tests
 
 With no attachment or an empty selection, the slice exports the same bytes as before,
-including when a project retains plugin manifest/override keys. Keep existing callers on a
-statically dispatched no-hook specialization of the shared producers: no per-step branches,
-trait dispatch, plugin config decoding, copies, checkpoints, buffering or analysis pass.
-Core has no hosted runtime dependencies in either specialization. An explicit empty selection enters that same path before
-allocating plugin slice state. Keep both existing Orca parity suites unchanged (official
-and seeded); run with their reference checks enabled. Output with an active plugin makes no
-OrcaSlicer parity claim.
+including when a project retains plugin manifest/override keys. The unattached path does no
+plugin allocation, copying, checkpointing, buffering, config decoding or analysis. A single
+`Option` check per step boundary is acceptable; do not make producers generic over hook
+types just to remove that check. An explicit empty selection takes the same path without
+allocating plugin slice state. Prove byte identity with the base comparison below and keep
+both existing Orca parity suites unchanged (official and seeded), with reference checks
+enabled. Output with an active plugin makes no OrcaSlicer parity claim.
 
 Write public-interface E2E cases before their implementations, in vertical slices:
 
