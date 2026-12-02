@@ -10,7 +10,7 @@ const ADD_COLOURS: [&str; 16] = [
 ];
 
 /// An edit of the ordered project palette. Slot IDs are 1-based, in the order before the edit.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FilamentSlotEdit {
     Add,
@@ -23,6 +23,12 @@ pub enum FilamentSlotEdit {
         #[serde(default)]
         confirmed: bool,
     },
+    /// The colour picker's selection for a physical slot: one colour, or 2 to 7 gradient colours.
+    Colour {
+        slot: i32,
+        colours: Vec<String>,
+        gradient: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -30,6 +36,10 @@ pub enum FilamentSlotEdit {
 pub struct FilamentSlot {
     pub preset: String,
     pub colour: String,
+    /// `filament_multi_colour`, else the primary colour (`PresetComboBoxes.cpp:90-104`).
+    pub colours: Vec<String>,
+    /// `filament_colour_type` "0" with more than one colour.
+    pub gradient: bool,
     pub is_mixed: bool,
     pub components: Vec<i32>,
 }
@@ -41,6 +51,16 @@ pub struct FilamentSlots {
     pub can_add: bool,
     pub can_remove: bool,
     pub edited: bool,
+    pub palette: SlotPalette,
+}
+
+/// The session's stored colour keys, which `export_selections` (`PresetBundle.cpp:4264-4273`)
+/// writes verbatim.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SlotPalette {
+    pub filament_colour: Vec<String>,
+    pub filament_multi_colour: Vec<String>,
+    pub filament_colour_type: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -87,11 +107,18 @@ impl PlaterSession {
             .0
             || self.vendor_type == VendorType::MarlinBbl;
         let physical = slots.iter().filter(|slot| !slot.is_mixed).count();
+        let settings = self.project.settings();
+        let preset = &settings.project.preset;
         FilamentSlots {
             can_add: editable && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
             edited: !self.slot_changes.is_empty(),
             slots,
+            palette: SlotPalette {
+                filament_colour: settings.filament.gcode.filament_colour.0.clone(),
+                filament_multi_colour: preset.filament_multi_colour.0.clone(),
+                filament_colour_type: preset.filament_colour_type.0.clone(),
+            },
         }
     }
 
@@ -99,6 +126,14 @@ impl PlaterSession {
         &mut self,
         edit: FilamentSlotEdit,
     ) -> Result<FilamentSlots, SliceError> {
+        let edit = match edit {
+            FilamentSlotEdit::Colour {
+                slot,
+                colours,
+                gradient,
+            } => return self.recolour_slot(slot, colours, gradient),
+            edit => edit,
+        };
         let view = self.filament_slots();
         let physical = |slot: i32| {
             slot > 0
@@ -149,7 +184,7 @@ impl PlaterSession {
         for slot in self.filament_edits.values_mut().flatten() {
             *slot = change.assignment(*slot, 1);
         }
-        self.slot_changes.push(change);
+        self.slot_changes.push(super::SlotEdit::Slots(change));
         if matches!(edit, FilamentSlotEdit::Add) {
             self.next_filament_colour += 1;
         }

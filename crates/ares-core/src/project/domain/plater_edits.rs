@@ -47,8 +47,10 @@ impl Project {
         if let Some(order) = &edits.object_order {
             self.order_objects(order);
         }
-        for &change in &edits.slot_changes {
-            self.remap_slot_references(change);
+        for edit in &edits.slot_changes {
+            if let crate::plater::SlotEdit::Slots(change) = edit {
+                self.remap_slot_references(*change);
+            }
         }
         self.replay_filament_edits(&edits.filament);
         for change in &edits.instances {

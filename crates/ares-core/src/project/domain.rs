@@ -12,6 +12,7 @@ mod multipart;
 mod placement;
 mod shared_mesh;
 mod sharing;
+mod slot_colour;
 mod slot_options;
 mod slot_references;
 pub use mesh::ProjectMesh;

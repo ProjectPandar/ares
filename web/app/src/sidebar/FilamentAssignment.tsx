@@ -1,10 +1,6 @@
 import { useState } from "react";
-import {
-  activeFilamentNames,
-  assignFilament,
-  filamentPalette,
-  type FilamentSelection,
-} from "../state/filamentAssignment";
+import { activeFilamentNames, assignFilament, type FilamentSelection } from "../state/filamentAssignment";
+import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
 
 import "./filamentAssignment.css";
@@ -22,7 +18,7 @@ export function FilamentAssignment({
   const available = useApp((state) => Boolean(state.plater) && !state.arranging && state.slice.status !== "slicing");
   const settings = scene?.settings ?? null;
   const names = activeFilamentNames(selection, scene);
-  const colours = filamentPalette(selection, settings, scene?.filamentSlots);
+  const swatches = slotColours(selection, settings, scene?.filamentSlots);
   if (!available || names.length < 2) return null;
   if (targets.every(({ instance, object }) => instance !== undefined && object === targets[0].object)) return null;
   const volumes = targets.map(({ object, volume }) =>
@@ -74,7 +70,7 @@ export function FilamentAssignment({
               onClick={() => choose(index + 1)}
               aria-label={name ? `Filament ${index + 1}: ${name}` : `Filament ${index + 1}`}
             >
-              <span className="filament-swatch" aria-hidden="true" style={{ background: colours[index] ?? "#888" }}>
+              <span className="filament-swatch" aria-hidden="true" style={swatchStyle(swatches[index])}>
                 {index + 1}
               </span>
               {name || `Filament ${index + 1}`}

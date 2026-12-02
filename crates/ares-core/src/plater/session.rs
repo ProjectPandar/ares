@@ -21,7 +21,7 @@ pub struct PlaterSession {
     import_info: Option<crate::ThreeMfImportInfo>,
     pub(super) project: Project,
     pub(super) filament_edits: super::FilamentEdits,
-    pub(super) slot_changes: Vec<super::SlotChange>,
+    pub(super) slot_changes: Vec<super::SlotEdit>,
     pub(super) next_filament_colour: usize,
     pub(super) plates: PlateList,
     /// `ModelInstance::arrange_order` by `(object_id, instance_id)`; 0 until an arrange.

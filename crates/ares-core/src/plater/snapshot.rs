@@ -12,7 +12,7 @@ use crate::project::{ModelSnapshot, SlotOptionsSnapshot};
 pub struct PlaterSnapshot {
     model: ModelSnapshot,
     filament: super::FilamentEdits,
-    slot_changes: Vec<super::SlotChange>,
+    slot_changes: Vec<super::SlotEdit>,
     slot_options: SlotOptionsSnapshot,
     next_filament_colour: usize,
     plates: PlateList,

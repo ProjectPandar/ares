@@ -2,6 +2,7 @@ import type { FilamentSlotEdit, ProjectSettings } from "@ares-slicer/wasm";
 import { lazy, Suspense, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { activeFilamentNames, editFilamentSlots, filamentPalette } from "../state/filamentAssignment";
+import { slotColours, swatchStyle } from "../state/filamentColours";
 import { importedNames, selectFilament } from "../state/presets";
 import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
@@ -10,7 +11,11 @@ import { FilamentSlotMenu } from "./FilamentSlotMenu";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
 import { EditButton, type OpenTab, Section } from "./Section";
 import { stringList } from "./options";
+import "./filamentSwatch.css";
 
+const ColourPickerDialog = lazy(() =>
+  import("./ColourPickerDialog").then((module) => ({ default: module.ColourPickerDialog })),
+);
 const FilamentDialog = lazy(() => import("./FilamentDialog").then((module) => ({ default: module.FilamentDialog })));
 
 export function FilamentSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
@@ -21,11 +26,13 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
   const [dialog, setDialog] = useState(false);
+  const [picker, setPicker] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
   const view = scene?.filamentSlots;
   const names = activeFilamentNames(selection, scene);
   const colours = filamentPalette(selection, settings, view);
+  const swatches = slotColours(selection, settings, view);
   const types = stringList(settings?.filament, "filament_type");
   const slots = names.length;
   // Each preset once, drawn in the colour of its first slot.
@@ -93,13 +100,29 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       {slots === 0 && <div className="side-empty">No filament preset</div>}
       {Array.from({ length: slots }, (_, index) => names[index]).map((name, index) => (
         <div className="filament-row" key={index}>
-          <span
-            className="filament-swatch"
-            data-testid={`filament-swatch-${index + 1}`}
-            style={{ background: colours[index] ?? "#888" }}
-          >
-            {index + 1}
-          </span>
+          {view?.slots[index] && !view.slots[index].isMixed ? (
+            // PresetComboBoxes.cpp:913-981: the physical slot's colour button.
+            <button
+              type="button"
+              className="filament-swatch"
+              data-testid={`filament-swatch-${index + 1}`}
+              title="Click to select filament color"
+              aria-label="Click to select filament color"
+              disabled={unavailable}
+              style={swatchStyle(swatches[index])}
+              onClick={() => setPicker(index)}
+            >
+              {index + 1}
+            </button>
+          ) : (
+            <span
+              className="filament-swatch"
+              data-testid={`filament-swatch-${index + 1}`}
+              style={swatchStyle(swatches[index])}
+            >
+              {index + 1}
+            </span>
+          )}
           <PresetCombo
             label={`Filament ${index + 1} preset`}
             value={name}
@@ -129,6 +152,11 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
         </div>
       ))}
       <FilamentMapPanel settings={settings} />
+      {picker !== null && swatches[picker] && (
+        <Suspense>
+          <ColourPickerDialog slot={picker + 1} value={swatches[picker]} onClose={() => setPicker(null)} />
+        </Suspense>
+      )}
       {dialog && selection && (
         <Suspense>
           <FilamentDialog printer={selection.printer} onClose={() => setDialog(false)} />

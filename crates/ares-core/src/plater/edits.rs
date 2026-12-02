@@ -40,7 +40,7 @@ pub struct PlaterEdits {
     /// The ids of the objects "Delete" removed.
     pub(crate) deleted_objects: Vec<u32>,
     pub(crate) filament: super::FilamentEdits,
-    pub(crate) slot_changes: Vec<super::SlotChange>,
+    pub(crate) slot_changes: Vec<super::SlotEdit>,
 }
 
 impl PlaterEdits {
