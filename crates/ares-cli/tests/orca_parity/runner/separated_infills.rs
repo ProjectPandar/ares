@@ -78,6 +78,86 @@ fn separated_multiline_line_infill_uses_each_connected_body_box() {
     compare_separated_pattern("line", "2");
 }
 
+#[test]
+fn triangles_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("triangles", "1");
+}
+
+#[test]
+fn multiline_triangles_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("triangles", "2");
+}
+
+#[test]
+fn separated_triangles_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("triangles", "1");
+}
+
+#[test]
+fn separated_multiline_triangles_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("triangles", "2");
+}
+
+#[test]
+fn stars_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("tri-hexagon", "1");
+}
+
+#[test]
+fn multiline_stars_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("tri-hexagon", "2");
+}
+
+#[test]
+fn separated_stars_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("tri-hexagon", "1");
+}
+
+#[test]
+fn separated_multiline_stars_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("tri-hexagon", "2");
+}
+
+#[test]
+fn cubic_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("cubic", "1");
+}
+
+#[test]
+fn multiline_cubic_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("cubic", "2");
+}
+
+#[test]
+fn separated_cubic_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("cubic", "1");
+}
+
+#[test]
+fn separated_multiline_cubic_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("cubic", "2");
+}
+
+#[test]
+fn quarter_cubic_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("quartercubic", "1");
+}
+
+#[test]
+fn multiline_quarter_cubic_infill_uses_the_shared_box_by_default() {
+    compare_pattern_control("quartercubic", "2");
+}
+
+#[test]
+fn separated_quarter_cubic_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("quartercubic", "1");
+}
+
+#[test]
+fn separated_multiline_quarter_cubic_infill_uses_each_connected_body_box() {
+    compare_separated_pattern("quartercubic", "2");
+}
+
 fn compare_pattern_control(pattern: &str, multiline: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("Separated infill requires a Native oracle");
