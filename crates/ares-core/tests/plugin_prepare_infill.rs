@@ -1,7 +1,8 @@
 mod plugin_project;
 
 use ares_core::{
-    ConfigOverrides, EMoveType, ExtrusionRole, GenerationMetadata, ProcessedGCode, SlicerContext,
+    ConfigOverrides, ExtrusionRole, GenerationMetadata, ProcessedGCode, SlicerContext,
+    gcode_processor::EMoveType,
     plugin::{
         CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError,
         PluginSliceSession, PreparedFillEdit, SlicingPipelineHook, SlicingPipelineStep,
@@ -9,7 +10,7 @@ use ares_core::{
     slice_project_plate_processed,
 };
 
-const TARGET_Z: f32 = 4.0;
+const TARGET_Z: f32 = 1.0;
 
 struct RemoveFill;
 
@@ -51,11 +52,16 @@ fn extrusions(output: &ProcessedGCode, role: ExtrusionRole, z: f32) -> usize {
 }
 
 async fn slice(input: &[u8], context: SlicerContext<'_>) -> ProcessedGCode {
+    // Leave sparse fill between the shells of the 2 mm-high fixture.
+    let overrides = ConfigOverrides::from_json(
+        br#"{"bottom_shell_layers":"1","top_shell_layers":"1","top_shell_thickness":"0"}"#,
+    )
+    .unwrap();
     slice_project_plate_processed(
         input,
         GenerationMetadata::default(),
         None,
-        &ConfigOverrides::default(),
+        &overrides,
         context,
     )
     .await
@@ -82,7 +88,7 @@ async fn rust_plugin_edits_prepared_fill_before_toolpath_generation() {
     .await;
 
     let fill = ExtrusionRole::InternalInfill;
-    let wall = ExtrusionRole::OuterWall;
+    let wall = ExtrusionRole::ExternalPerimeter;
     assert!(extrusions(&baseline, fill, TARGET_Z) > 0);
     assert_eq!(extrusions(&edited, fill, TARGET_Z), 0);
     assert!(extrusions(&baseline, wall, TARGET_Z) > 0);
@@ -90,7 +96,7 @@ async fn rust_plugin_edits_prepared_fill_before_toolpath_generation() {
         extrusions(&edited, wall, TARGET_Z),
         extrusions(&baseline, wall, TARGET_Z)
     );
-    for z in [3.8, 4.2] {
+    for z in [0.8, 1.2] {
         assert!(extrusions(&baseline, fill, z) > 0);
         assert_eq!(extrusions(&edited, fill, z), extrusions(&baseline, fill, z));
     }

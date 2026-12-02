@@ -4,11 +4,17 @@ mod extra_bridge;
 mod surface_rewrite;
 
 use crate::{
-    CancelToken, SliceError, geometry::ClipperError,
-    project_slice::prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
+    CancelToken, SliceError,
+    geometry::ClipperError,
+    project_slice::{
+        fill_entities::adaptive::{self, SupportPreparation},
+        prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
+        region_slices::RegionSurfaceKind,
+    },
 };
 
-use super::{PreparedPostBridgeCandidates, types::BridgeCandidateObject};
+use super::{CandidateSource, PreparedPostBridgeCandidates, types::BridgeCandidateObject};
+use candidate_expansion::{LightningConfiguration, build_lightning_generator};
 
 pub(in crate::project_slice) struct PreparedPostBridgeOverInfill {
     pub(in crate::project_slice) predecessor: PreparedPostExternalSurfaces,
@@ -51,6 +57,68 @@ pub(in crate::project_slice) fn prepare(
         lightning_generators,
         adaptive_infill_fields,
     })
+}
+
+/// Refresh the fill generator inputs that were derived before a hook edited the final surfaces.
+pub(in crate::project_slice) fn refresh_edited_object(
+    prepared: &mut PreparedPostBridgeOverInfill,
+    object_index: usize,
+) -> Result<(), SliceError> {
+    let external = &mut prepared.predecessor;
+    let horizontal = &external.predecessor;
+    let traversal = &horizontal.predecessor;
+    let prelude = &traversal.objects[object_index]
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let (plan, _, regions) = prelude.object.as_parts().0.as_parts();
+    let object = &horizontal.objects[object_index];
+    let (resolved, _) = traversal.print_object_config(object_index);
+    prepared.lightning_generators[object_index] = build_lightning_generator(
+        &Default::default(),
+        object,
+        regions,
+        prelude,
+        LightningConfiguration {
+            nozzles: &traversal.resolved.views.full.project.print.nozzle_diameter,
+            object_options: &resolved.object,
+            scale: traversal.scale,
+        },
+    )?;
+
+    let spacing = adaptive::object_spacings(traversal, prelude, &object.records, plan.layers.len());
+    let bridges =
+        object
+            .records
+            .iter()
+            .zip(&prelude.records)
+            .filter_map(|(record, input)| Some((record.as_ref()?, input.as_ref()?.current)))
+            .flat_map(|(record, slot)| {
+                record.fill_surfaces.iter().enumerate().filter_map(
+                    move |(surface_index, surface)| {
+                        (surface.as_parts().0 == RegionSurfaceKind::InternalBridge).then_some(
+                            CandidateSource {
+                                layer_index: slot.layer_index,
+                                region_index: slot.region_index,
+                                surface_index,
+                            },
+                        )
+                    },
+                )
+            });
+    traversal.adaptive_octrees.invalidate_object(object_index);
+    adaptive::prepare_octrees(SupportPreparation {
+        traversal,
+        object_index,
+        bridges,
+        horizontal: object,
+        prelude,
+        spacing: &spacing,
+    })?;
+    external.object_spacings[object_index] = spacing;
+    Ok(())
 }
 
 fn validate_capabilities(

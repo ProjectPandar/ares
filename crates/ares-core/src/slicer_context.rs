@@ -1,7 +1,7 @@
 mod rng;
 pub(crate) use rng::Mt19937;
 
-use crate::{SliceError, ThumbnailData};
+use crate::{SliceError, ThumbnailData, plugin::PluginSliceSession};
 use std::{
     fmt,
     sync::{
@@ -64,6 +64,7 @@ pub struct SlicerContext<'a> {
     seed: u32,
     rng: Mt19937,
     cancel: CancelToken,
+    plugin_session: Option<&'a mut PluginSliceSession>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
@@ -84,6 +85,7 @@ impl<'a> SlicerContext<'a> {
             seed,
             rng: Mt19937::new(seed),
             cancel: CancelToken::new(),
+            plugin_session: None,
             status: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
@@ -97,6 +99,19 @@ impl<'a> SlicerContext<'a> {
             skip_modified_gcodes: false,
             allow_mix_temp: false,
         }
+    }
+
+    /// Attaches caller-supplied hooks for the capabilities selected by this slice.
+    #[must_use]
+    pub fn with_plugin_session(mut self, session: &'a mut PluginSliceSession) -> Self {
+        self.plugin_session = Some(session);
+        self
+    }
+
+    pub(crate) fn plugin_session(&mut self) -> Option<(&mut PluginSliceSession, &CancelToken)> {
+        self.plugin_session
+            .as_deref_mut()
+            .map(|session| (session, &self.cancel))
     }
 
     /// Sets the print's action-local `no_check` flag (OrcaSlicer.cpp:6988).
