@@ -236,12 +236,9 @@ fn mixed_sublayer_prints_disjoint_islands_in_native_order() {
                 for motion in body.lines().filter_map(|line| line.strip_prefix("G1 X")) {
                     let mut axes = motion.split_ascii_whitespace();
                     let x = axes.next().unwrap().parse::<f64>().unwrap();
-                    if axes
+                    islands[usize::from(x >= 128.0)] |= axes
                         .filter_map(|axis| axis.strip_prefix('E'))
-                        .any(|value| value.parse::<f64>().unwrap() > 0.0)
-                    {
-                        islands[usize::from(x >= 128.0)] = true;
-                    }
+                        .any(|value| value.parse::<f64>().unwrap() > 0.0);
                 }
                 assert_eq!(islands, [true, true], "component height {height}");
             }
