@@ -18,13 +18,16 @@ pub(super) fn run_slice_hook(
     if !context.uses_plugin_step(STEP) {
         return Ok(());
     }
-    context.run_plugin_step(STEP, |hook| {
+    context.run_plugin_step(STEP, |hook, options| {
         let input_regions = slice_regions(object);
-        let edit = hook.run(HookInput::Slice(SliceInput {
-            object: object_index,
-            coordinate_scale: scale.factor(),
-            regions: &input_regions,
-        }))?;
+        let edit = hook.run(
+            HookInput::Slice(SliceInput {
+                object: object_index,
+                coordinate_scale: scale.factor(),
+                regions: &input_regions,
+            }),
+            options,
+        )?;
         match edit {
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(edits) => apply_slice_edits(object, lslices, edits),

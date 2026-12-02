@@ -42,11 +42,11 @@ pub(super) fn finish_to_sink(
         let mut result =
             processor::process_to_sink(output, progress, &config, Some(traversal), &mut pristine)?;
         let mut replacement: Option<String> = None;
-        context.run_plugin_step(step, |hook| {
+        context.run_plugin_step(step, |hook, options| {
             let current = replacement
                 .as_ref()
                 .map_or(pristine.as_slice(), String::as_bytes);
-            match hook.run(HookInput::GCodePostProcess(current))? {
+            match hook.run(HookInput::GCodePostProcess(current), options)? {
                 HookEdit::Unchanged => Ok(()),
                 HookEdit::ReplaceGCode(bytes) => {
                     let invalid_utf8 = PluginError::InvalidEdit("replacement G-code must be UTF-8");
