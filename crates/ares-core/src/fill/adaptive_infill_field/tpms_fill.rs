@@ -11,8 +11,8 @@ use crate::{
         multiline_offset,
     },
     geometry::{
-        BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, Polyline,
-        intersection_open_polylines, offset_expolygon,
+        BoundingBox, ClipperError, CoordinateScale, ExPolygon, Polygon, Polyline,
+        intersection_open_polylines,
     },
     scalar_math::sincosf,
 };
@@ -72,7 +72,6 @@ impl AdaptiveTpmsPattern {
 pub(crate) struct AdaptiveTpmsFillParams {
     pub(crate) z: f64,
     pub(crate) spacing: f64,
-    pub(crate) overlap: f64,
     pub(crate) angle: f32,
     pub(crate) density: f32,
     pub(crate) interior_density: f32,
@@ -108,24 +107,6 @@ fn fischer_koch_equation(x: f32, y: f32, z: f32) -> f32 {
     sincosf::cos(2.0 * x) * sin_y * cos_z
         + sincosf::cos(2.0 * y) * sin_z * cos_x
         + sincosf::cos(2.0 * z) * sin_x * cos_y
-}
-
-pub(crate) fn fill_adaptive_tpms(
-    surface: &ExPolygon,
-    pattern: AdaptiveTpmsPattern,
-    params: AdaptiveTpmsFillParams,
-    field: &AdaptiveInfillField,
-    scale: CoordinateScale,
-) -> Result<Vec<Polyline>, ClipperError> {
-    let offset = ((params.overlap - 0.5 * params.spacing) / scale.factor()) as f32;
-    let components = offset_expolygon(surface, offset, JoinType::Miter, 3.0)?;
-    let mut output = Vec::new();
-    for component in components {
-        output.extend(fill_adaptive_tpms_component(
-            &component, pattern, params, field, scale,
-        )?);
-    }
-    Ok(output)
 }
 
 pub(crate) fn fill_adaptive_tpms_component(

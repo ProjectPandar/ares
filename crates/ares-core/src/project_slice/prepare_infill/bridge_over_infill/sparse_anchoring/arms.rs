@@ -124,12 +124,16 @@ pub(super) fn dispatch(
                 (object_bounding_box, body_bounds),
             )?);
         }
-        SurfaceFillPattern::Configured(ProcessInfillPattern::Gyroid) => {
-            super::gyroid::append(
+        SurfaceFillPattern::Configured(
+            ProcessInfillPattern::TpmsD
+            | ProcessInfillPattern::TpmsFk
+            | ProcessInfillPattern::Gyroid,
+        ) => {
+            super::tpms::append(
                 fill,
                 traversal,
                 (object_index, layer_index, z),
-                adaptive_fields,
+                (adaptive_fields, body_bounds),
                 result,
             )?;
         }
@@ -322,13 +326,7 @@ pub(super) fn dispatch(
             return super::arms_tail::dispatch_tail(
                 (pattern, fill),
                 traversal,
-                (
-                    object_index,
-                    layer_index,
-                    z,
-                    object_bounding_box,
-                    body_bounds,
-                ),
+                (layer_index, z, object_bounding_box, body_bounds),
                 super::AnchoringContext {
                     lightning_generator,
                     adaptive_fields,

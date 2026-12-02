@@ -125,9 +125,9 @@ pub(crate) fn fill_tpmsfk_surface(
     let vari_t = 4.18_f32 as f64 * params.spacing * f64::from(params.multiline) / density_factor;
 
     let (mut min, mut max) = contour_bounds(rotated.contour());
-    // Enlarge the box by `(multiline+1)*spacing` (FillTpmsFK.cpp:131).
+    // BoundingBox::offset rounds its scaled delta through Point(double, double).
     let pad = scale
-        .checked_scale((f64::from(params.multiline) + 1.0) * params.spacing)
+        .checked_scale_rounded((f64::from(params.multiline) + 1.0) * params.spacing)
         .ok_or(ClipperError::CoordinateOutOfRange)?;
     min = Point::new(min.x() - pad, min.y() - pad);
     max = Point::new(max.x() + pad, max.y() + pad);

@@ -13,8 +13,8 @@ use crate::{
         },
         tpms_d::{TpmsDFillParams, fill_tpmsd_surface},
     },
-    geometry::{CoordinateScale, ExPolygon, JoinType, Polyline, offset_expolygon},
-    project_slice::group_fills::SurfaceFill,
+    geometry::{CoordinateScale, ExPolygon, Polyline},
+    project_slice::{group_fills::SurfaceFill, prepare_infill::external_surfaces::LayerBodyBounds},
 };
 
 use super::{FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath, LayerFillEntities};
@@ -69,11 +69,11 @@ fn fill_component(
     Ok(())
 }
 
-pub(super) fn polylines(
+pub(in crate::project_slice) fn polylines(
     fill: &SurfaceFill,
     (print_z, layer_height): (f64, f64),
     adaptive_field: Option<&AdaptiveInfillField>,
-    scale: CoordinateScale,
+    (scale, body_bounds): (CoordinateScale, LayerBodyBounds<'_>),
 ) -> Result<Vec<Polyline>, SliceError> {
     let density = (0.01_f64 * f64::from(fill.params.density)) as f32;
     let interior_density =
@@ -93,7 +93,6 @@ pub(super) fn polylines(
     let adaptive_params = AdaptiveTpmsFillParams {
         z: print_z,
         spacing: fill.params.spacing,
-        overlap: fill.params.overlap,
         angle: fill.params.angle,
         density,
         interior_density,
@@ -104,23 +103,25 @@ pub(super) fn polylines(
         anchor_length_max: fill.params.anchor_length_max,
         dont_sort: false,
     };
-    // `Fill::fill_surface` offsets the surface by `overlap - spacing/2`
-    // (`FillBase.cpp:134`) before `_fill_surface_single`; each resulting
-    // component is filled independently.
     let delta = ((fill.params.overlap - 0.5 * fill.params.spacing) / scale.factor()) as f32;
+    let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
     let mut polylines = Vec::new();
     for expolygon in &fill.expolygons {
-        let components =
-            offset_expolygon(expolygon, delta, JoinType::Miter, 3.0).map_err(tpmsd_error)?;
-        for component in &components {
-            fill_component(
-                component,
-                fill.params.adaptive_infill_mode,
-                adaptive_field,
-                (params, adaptive_params),
-                (scale, &mut polylines),
-            )?;
-        }
+        super::origin_aligned::fill_surface(
+            expolygon,
+            body_bounds,
+            delta,
+            &mut polylines,
+            |component, output| {
+                fill_component(
+                    component,
+                    fill.params.adaptive_infill_mode,
+                    adaptive_field,
+                    (params, adaptive_params),
+                    (scale, output),
+                )
+            },
+        )?;
     }
     Ok(polylines)
 }
@@ -130,13 +131,14 @@ pub(super) fn append(
     mut fill: SurfaceFill,
     (print_z, layer_height): (f64, f64),
     adaptive_fields: &AdaptiveInfillFields,
-    scale: CoordinateScale,
+    frame: (CoordinateScale, LayerBodyBounds<'_>),
 ) -> Result<(), SliceError> {
+    let (scale, _) = frame;
     let adaptive_field = adaptive_fields.get(fill.params.adaptive_infill_mode);
     let expolygons = std::mem::take(&mut fill.expolygons);
     for expolygon in expolygons {
         fill.expolygons = vec![expolygon];
-        let polylines = polylines(&fill, (print_z, layer_height), adaptive_field, scale)?;
+        let polylines = polylines(&fill, (print_z, layer_height), adaptive_field, frame)?;
         if polylines.is_empty() {
             continue;
         }
