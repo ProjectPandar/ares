@@ -124,6 +124,7 @@ pub(super) fn admit(
         }
     }
 
+    let grid_support_brim = brim::admits_grid_support(resolved, placements, objects.clone());
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -146,7 +147,9 @@ pub(super) fn admit(
         }
         if options.raft_layers.0 != 0
             || (options.enable_support.0
-                && (source.volumes().len() != 1 || !automatic_support(settings, options, source)))
+                && (source.volumes().len() != 1
+                    || !automatic_support(settings, options, source)
+                    || (!grid_support_brim && brim::enabled(settings, options))))
         {
             return Err(unsupported("support"));
         }
@@ -179,6 +182,7 @@ pub(super) fn admit(
         && resolved.usage.supported_used_filaments.len() == 2
         && !purge_enabled;
     if placements > 1
+        && !grid_support_brim
         && !brim::admits_placements(settings, slots, two_slot_outer_brim, objects.clone())
     {
         return Err(unsupported("multi_placement_brim"));
@@ -241,7 +245,6 @@ fn automatic_support(
             .supported_facets
             .mapping
             .is_empty()
-        && !brim::enabled(settings, object)
 }
 
 #[derive(Clone, Copy)]

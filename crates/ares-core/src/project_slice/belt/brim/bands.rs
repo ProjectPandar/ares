@@ -10,7 +10,9 @@ use crate::{
     project_slice::{
         belt::EPSILON,
         chain_polylines,
+        extrusion_coverage::support_by_spacing,
         perimeters::{classic::traversal::PostClassicTraversalPrintObject, flow::ordinary_volume},
+        support_material::InstalledSupportLayer,
     },
 };
 
@@ -24,7 +26,8 @@ pub(super) struct Context<'a> {
     pub(super) region: Vec<Polygon>,
     pub(super) objects: &'a [PostClassicTraversalPrintObject],
     pub(super) shifts: &'a [Point],
-    pub(super) owner_shift: Point,
+    pub(super) owner: usize,
+    pub(super) support: &'a [InstalledSupportLayer],
 }
 
 impl Context<'_> {
@@ -112,35 +115,57 @@ impl Context<'_> {
 
     fn obstacles(&self, (print_z, tolerance): (f64, f64)) -> Result<Vec<Polygon>, ClipperError> {
         let mut paths = Vec::new();
-        for (object, shift) in self.objects.iter().zip(self.shifts) {
-            let layers = object.physical_layers();
-            let index = layers.partition_point(|layer| layer.print_z < print_z - tolerance);
-            if layers
+        let bounds = (print_z - tolerance, print_z + tolerance);
+        for (index, (object, &shift)) in self.objects.iter().zip(self.shifts).enumerate() {
+            self.append_model_obstacles(&mut paths, object, shift, bounds);
+            if index != self.owner {
+                continue;
+            }
+            // BeltBrim.cpp adds the owner's support even on a support-only layer.
+            let index = self
+                .support
+                .partition_point(|layer| layer.print_z < bounds.0);
+            if let Some(layer) = self
+                .support
                 .get(index)
-                .is_none_or(|layer| layer.print_z > print_z + tolerance)
+                .filter(|layer| layer.print_z <= bounds.1)
             {
-                continue;
+                paths.extend(support_by_spacing(&layer.support_fills, 0.0, self.scale)?);
             }
-            let slices = object.slices(index).unwrap_or_default();
-            let dx = shift.x() - self.owner_shift.x();
-            let dy = shift.y() - self.owner_shift.y();
-            let translate = |p: Point| Point::new(p.x() + dx, p.y() + dy);
-            let Some(bounds) = BoundingBox::from_expolygons(slices) else {
-                continue;
-            };
-            if !BoundingBox::new(translate(bounds.min()), translate(bounds.max()))
-                .overlap(self.bounds)
-            {
-                continue;
-            }
-            paths.extend(geometry::rings(slices).map(|polygon| {
-                Polygon::new(polygon.points().iter().copied().map(translate).collect())
-            }));
         }
         if paths.len() < 2 {
             Ok(paths)
         } else {
             union_polygons_paths(&paths)
         }
+    }
+
+    fn append_model_obstacles(
+        &self,
+        paths: &mut Vec<Polygon>,
+        object: &PostClassicTraversalPrintObject,
+        shift: Point,
+        (lower, upper): (f64, f64),
+    ) {
+        let layers = object.physical_layers();
+        let index = layers.partition_point(|layer| layer.print_z < lower);
+        if layers.get(index).is_none_or(|layer| layer.print_z > upper) {
+            return;
+        }
+        let slices = object.slices(index).unwrap_or_default();
+        let owner_shift = self.shifts[self.owner];
+        let dx = shift.x() - owner_shift.x();
+        let dy = shift.y() - owner_shift.y();
+        let translate = |p: Point| Point::new(p.x() + dx, p.y() + dy);
+        let Some(bounds) = BoundingBox::from_expolygons(slices) else {
+            return;
+        };
+        if !BoundingBox::new(translate(bounds.min()), translate(bounds.max())).overlap(self.bounds)
+        {
+            return;
+        }
+        paths.extend(geometry::rings(slices).map(|polygon| {
+            Polygon::new(polygon.points().iter().copied().map(translate).collect())
+        }));
     }
 }

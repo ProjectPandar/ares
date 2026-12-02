@@ -23,6 +23,7 @@ mod contour_z;
 mod curl_estimation;
 mod elephant_foot;
 mod extruders;
+mod extrusion_coverage;
 mod extrusion_islands;
 mod fill_entities;
 pub(crate) mod gcode_emit;
