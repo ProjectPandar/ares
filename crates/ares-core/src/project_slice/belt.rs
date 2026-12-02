@@ -103,26 +103,34 @@ pub(super) fn admit(
         return Err(unsupported("active_purge"));
     }
     if slots > 1 {
-        if !active_purge && placements != 1 {
+        if !active_purge
+            && placements > 1
+            && (slots != 2
+                || resolved.usage.supported_used_filaments.len() != 2
+                || purge_enabled
+                || marked_count != 0
+                || !project.curr_plate_custom_gcodes().gcodes.is_empty())
+        {
             return Err(unsupported("multi_placement_materials"));
         }
-        let object = objects
+        for object in objects
             .clone()
-            .find(|object| !paired_purge || !object.object.belt_purge_tower_object.0)
-            .expect("admitted belt print has a material object");
-        let source = &project.objects()[object.source_object_index];
-        // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
-        if lone_prism
-            && (resolved.usage.supported_used_filaments.len() != 1
-                || !project.curr_plate_custom_gcodes().gcodes.is_empty()
-                || object.object.enable_support.0
-                || !source.layer_height_profile().is_empty()
-                || !source.layer_config_ranges().is_empty())
+            .filter(|object| !paired_purge || !object.object.belt_purge_tower_object.0)
         {
-            return Err(unsupported("active_purge"));
-        }
-        if !admits_multiple_filaments(project, resolved, source) {
-            return Err(unsupported("materials"));
+            let source = &project.objects()[object.source_object_index];
+            // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
+            if lone_prism
+                && (resolved.usage.supported_used_filaments.len() != 1
+                    || !project.curr_plate_custom_gcodes().gcodes.is_empty()
+                    || object.object.enable_support.0
+                    || !source.layer_height_profile().is_empty()
+                    || !source.layer_config_ranges().is_empty())
+            {
+                return Err(unsupported("active_purge"));
+            }
+            if !admits_multiple_filaments(project, resolved, source) {
+                return Err(unsupported("materials"));
+            }
         }
     }
 
@@ -166,16 +174,12 @@ pub(super) fn admit(
             return Err(unsupported("spiral_mode"));
         }
     }
-    if placements > 1 {
-        if objects
+    if placements > 1
+        && objects
             .clone()
             .any(|object| brim::enabled(settings, &object.object))
-        {
-            return Err(unsupported("multi_placement_brim"));
-        }
-        if slots > 1 && !active_purge && (purge_enabled || marked_count != 0) {
-            return Err(unsupported("instances: multi_placement_purge"));
-        }
+    {
+        return Err(unsupported("multi_placement_brim"));
     }
     if objects
         .flat_map(|object| &object.all_regions)
