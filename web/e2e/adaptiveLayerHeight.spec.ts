@@ -59,7 +59,7 @@ test("adapt, smooth and reset the selected object's saved and sliced layer heigh
   await page.keyboard.press("ControlOrMeta+z");
   await expect(object).toHaveAttribute("aria-selected", "true");
   await expect(status).toContainText("Slice complete");
-  await expect(page.getByLabel("Quality / Speed")).toHaveValue("0.5");
+  await expect(page.getByRole("slider", { name: "Quality / Speed", exact: true })).toHaveValue("0.5");
   await expect(page.getByRole("slider", { name: "Radius", exact: true })).toHaveValue("5");
   await expect(page.getByRole("checkbox", { name: "Keep min" })).not.toBeChecked();
   await page.getByRole("button", { name: "Adaptive", exact: true }).click();
