@@ -97,7 +97,7 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
           onSelect={(name, group) =>
             void (group === "System presets"
               ? selectPrinterModel(name, { name: current ?? "", printer_variant: variant })
-              : selectPrinter(group === "Project presets" ? null : name))
+              : selectPrinter(group === "Project presets" ? null : name, undefined, true))
           }
           actions={[{ label: "Select/Remove printers (system presets)", run: openModelsPage }]}
         />

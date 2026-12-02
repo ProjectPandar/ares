@@ -114,7 +114,7 @@ impl Project {
         Ok(Self::from_stl_objects(files[0].name, objects))
     }
 
-    fn from_stl_objects(name: &str, objects: Vec<ProjectObject>) -> Self {
+    pub(crate) fn from_stl_objects(name: &str, objects: Vec<ProjectObject>) -> Self {
         Self::new(
             vec![ProjectModel::new(
                 name.to_owned(),

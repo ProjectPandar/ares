@@ -13,6 +13,8 @@ pub(crate) enum SlotEdit {
     Slots(SlotChange),
     Colour(SlotColour),
     Flush(super::FlushEdit),
+    /// A recalculation after a preset change, of a 0-based slot or of every slot.
+    Recalculate(Option<usize>),
 }
 
 /// A physical slot's colours as `filament_color_picker_result` writes them

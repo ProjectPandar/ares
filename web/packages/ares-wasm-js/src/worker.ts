@@ -14,6 +14,7 @@ import init, {
   placementScene,
   printConfigDef,
   profileSettings,
+  recalculateFlushingVolumes,
   resolveDefaultBedType,
   sliceProjectPlateProcessedWithCatalog,
   sliceProjectPlateProcessedWithCatalogHandle,
@@ -108,6 +109,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         JSON.parse(profileSettings(input, filename, catalogHandleFor(catalog, catalogs), selection, options)),
         [],
       ];
+    }
+    case "recalculateFlushingVolumes": {
+      const { catalogId, selection, options, slot } = request;
+      return [JSON.parse(recalculateFlushingVolumes(catalogs.get(catalogId)!, selection, options, slot)), []];
     }
     case "sliceStl": {
       replaceViewer();
