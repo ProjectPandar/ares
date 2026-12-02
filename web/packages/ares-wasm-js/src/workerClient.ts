@@ -1,6 +1,10 @@
+import type { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
   AresSlicerOptions,
+  FlushingVolumesRoute,
+  LayerHeightProfileEdit,
+  LayerHeightProfileSettings,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -101,6 +105,46 @@ export function profileSettingsPayload<Catalog extends string | number>(
   options: ProfileSliceOptions,
 ) {
   return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(options) };
+}
+
+/** A catalog as a request names it: the worker's catalog id, or the catalog JSON. */
+export const catalogRef = (catalog: string | { workerId: number }) =>
+  typeof catalog === "string" ? catalog : catalog.workerId;
+
+/** The selected-preset fields of a plater request. */
+export function presetFields(
+  catalog: string | { workerId: number },
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return profileSettingsPayload(catalogRef(catalog), selection, options);
+}
+
+export function presetRequest<Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles">(
+  kind: Kind,
+  sessionId: number,
+  catalog: string | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return { kind, sessionId, ...presetFields(catalog, selection, options) };
+}
+
+export function layerHeightProfileRequest(
+  sessionId: number,
+  object: number,
+  edit: LayerHeightProfileEdit,
+  settings: LayerHeightProfileSettings,
+) {
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
+}
+
+export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {
+  const wire = "catalog" in route ? { ...route, catalog: catalogRef(route.catalog) } : route;
+  return { kind: "platerFlushingVolumes", sessionId, route: wire } as const;
 }
 
 export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {

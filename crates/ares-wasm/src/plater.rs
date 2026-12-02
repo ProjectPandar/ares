@@ -14,6 +14,7 @@ use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
 mod filament;
+mod flushing_volumes;
 mod import;
 mod layer_height;
 mod layout;

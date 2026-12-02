@@ -1,3 +1,5 @@
+import type { PresetCatalog } from "./presetCatalog.js";
+
 /** Direct BBL/Orca projects require the installed system preset bundle. */
 export interface DirectProjectSliceOptions {
   /** Same `{vendors, imports}` JSON transport as `sliceWithProfiles`. */
@@ -88,13 +90,16 @@ export interface PlaterLayout {
   wipeTower: [number[], number[]];
 }
 
+export type LayerHeightProfileEdit =
+  { op: "adaptive"; quality: number } | { op: "smooth"; radius: number; keepMin: boolean } | { op: "reset" };
+
+export type LayerHeightProfileSettings =
+  Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];
+
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
  * millimetres) and the panel's uniform toggle, which applies the edited axis's factor to all three.
  */
-export type LayerHeightProfileEdit =
-  { op: "adaptive"; quality: number } | { op: "smooth"; radius: number; keepMin: boolean } | { op: "reset" };
-
 export interface ScaleEdit {
   axis: 0 | 1 | 2;
   value: number;
@@ -183,7 +188,26 @@ export type FilamentSlotEdit =
   | { kind: "delete"; slot: number }
   | { kind: "merge"; source: number; target: number; confirmed?: boolean }
   /** The colour picker's selection: one colour, or 2 to 7 gradient colours, each `#RRGGBB` or `#RRGGBBAA`. */
-  | { kind: "colour"; slot: number; colours: string[]; gradient: boolean };
+  | { kind: "colour"; slot: number; colours: string[]; gradient: boolean }
+  /** The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier per nozzle. */
+  | { kind: "flush"; matrices: number[][]; multipliers: number[] };
+
+/** The Flushing volumes dialog's data (`WipingDialog::BuildTableObjStr`, WipeTowerDialog.cpp:335-401). */
+export interface FlushingVolumes {
+  /** The physical slots' primary colours, in table order. */
+  colours: string[];
+  /** One table per nozzle: the stored volumes before the multiplier, and the "Re-calculate" defaults. */
+  nozzles: { matrix: number[]; defaults: number[]; multiplier: number; minVolume: number; maxVolume: number }[];
+  /** `is_flush_config_modified` (WipeTowerDialog.cpp:239-271), the button's warning. */
+  modified: boolean;
+  /** The stored flush keys, which `export_selections` writes (PresetBundle.cpp:4279-4292). */
+  stored: { flush_volumes_matrix: number[]; flush_volumes_vector: number[]; flush_multiplier: number[] };
+}
+
+/** How the dialog's data is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
+export type FlushingVolumesRoute<Catalog = number> =
+  | { overrides: Record<string, string | string[]> }
+  | { catalog: string | Catalog; selection: ProfileSelection | ProjectPresetSelection; options: ProfileSliceOptions };
 
 /** Selected preset names (`ProfileSelection`); filament order is the extruder order. */
 export interface ProfileSelection {
