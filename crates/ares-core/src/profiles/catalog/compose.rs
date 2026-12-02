@@ -41,13 +41,22 @@ impl Catalog {
         &self,
         selection: &ProfileSelection,
     ) -> Result<ComposedSelection, SliceError> {
-        self.compose_with_slots(selection, None)
+        self.compose_with_slots(selection, None, false)
     }
 
-    pub(in crate::profiles) fn compose_with_slots(
+    pub(in crate::profiles) fn compose_cli_stl(
         &self,
         selection: &ProfileSelection,
         sparse_slots: Option<(usize, &[usize])>,
+    ) -> Result<ComposedSelection, SliceError> {
+        self.compose_with_slots(selection, sparse_slots, sparse_slots.is_none())
+    }
+
+    fn compose_with_slots(
+        &self,
+        selection: &ProfileSelection,
+        sparse_slots: Option<(usize, &[usize])>,
+        dense_cli_stl: bool,
     ) -> Result<ComposedSelection, SliceError> {
         let mut raw = ProjectSettingsRaw::default();
         let mut runtime = ProjectRuntimeOptionsBuilder::default();
@@ -75,6 +84,11 @@ impl Catalog {
         // Each filament keeps its own merged raw for the 3MF per-slot overlay
         // (`OrcaSlicer.cpp:3301` set_at per loaded filament index).
         let mut filament_raws = Vec::with_capacity(selection.filaments().len());
+        let keep_raw = |key: &str| {
+            !dense_cli_stl
+                || (key != super::cli_slots::SELF_INDEX
+                    && !crate::filament_options_with_variant().contains(&key))
+        };
         let filaments = selection
             .filaments()
             .iter()
@@ -96,7 +110,12 @@ impl Catalog {
                     insert_default_options(&mut filament_raw, &["filament_extruder_variant"]);
                 }
                 if sparse_slots.is_none() {
-                    raw.extend_raw(&filament_raw);
+                    raw.extend(
+                        filament_raw
+                            .entries()
+                            .filter(|(key, _)| keep_raw(key))
+                            .map(|(key, value)| (key.clone(), value.clone())),
+                    );
                 }
                 filament_raws.push(filament_raw);
                 Ok(merged)
@@ -149,7 +168,9 @@ impl Catalog {
             filament_raw.handle_legacy();
         }
         if let Some(slots) = sparse_slots {
-            super::sparse_slots::merge(&mut composed, &mut raw, &filament_raws, slots)?;
+            super::cli_slots::merge_sparse(&mut composed, &mut raw, &filament_raws, slots)?;
+        } else if dense_cli_stl && !filament_raws.is_empty() {
+            super::cli_slots::merge_dense_variants(&mut composed, &mut raw, &filament_raws)?;
         }
         Ok(ComposedSelection {
             profile: composed,
