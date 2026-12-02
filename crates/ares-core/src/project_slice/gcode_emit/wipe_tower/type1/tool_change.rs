@@ -1,4 +1,4 @@
-//! `WipeTower.cpp:2760–2913`: Type1 tool-change result and stock template slots.
+//! `WipeTower.cpp:3509–3604`: Type1 tool-change result and new-head wipe.
 use super::super::{geometry::BoxCoordinates, writer::Writer as CommandWriter};
 use super::{generator::Generator, result::Result};
 use crate::geometry::ClipperError;
@@ -24,9 +24,6 @@ impl Generator<'_> {
             .map_or((0.0, 0.0, 0.0, 0.0), |c| {
                 (c.length, c.depth, c.purge, c.nozzle_depth)
             });
-        let nozzle_width = self.plan.nozzle_perimeter;
-        let nozzle_lines =
-            ((nozzle_depth + 1e-3) / nozzle_width / if self.plan.tpu { 2.0 } else { 1.0 }) as i32;
         let interface = solid
             && self
                 .settings
@@ -60,10 +57,10 @@ impl Generator<'_> {
             .gcode
             .push_str(";--------------------\n; CP TOOLCHANGE START\n");
         writeln!(writer.gcode, "; toolchange #{}", self.changes + 1).unwrap();
+        let material = &self.filaments[new].material;
         writeln!(
             writer.gcode,
-            "; material : {} -> {}\n;--------------------",
-            self.filaments[old].material, self.filaments[new].material
+            "; material : {material} -> {material}\n;--------------------"
         )
         .unwrap();
         if matches!(
@@ -136,27 +133,6 @@ impl Generator<'_> {
                     (false, true),
                 );
             }
-        }
-        if self.settings.project.print.nozzle_diameter.0.len() > 1
-            && self.filaments[new].material == "TPU"
-        {
-            let step = self.plan.layers[self.index].spacing.max(2.0) * nozzle_width;
-            let speed = 60.0 * self.filaments[new].max_e_speed / self.flow * 0.25;
-            let start = [
-                self.nozzle_change.origin_start[0],
-                self.nozzle_change.origin_start[1] + nozzle_width,
-            ];
-            writer.travel(start, 0.0);
-            let count = (nozzle_lines + 1) / 2;
-            writer.travel_lines(
-                [
-                    bounds.lower[0] + self.plan.perimeter,
-                    bounds.upper[0] - self.plan.perimeter,
-                ],
-                (count, true),
-                (speed, step),
-            );
-            writer.travel(initial, 0.0);
         }
         self.wipe(&mut writer, bounds, length, solid);
         if interface && !cooldown && interface_temp > 0 && interface_temp != base {

@@ -8,7 +8,6 @@ pub(super) struct NozzleChange {
     pub(super) gcode: String,
     pub(super) start: [f32; 2],
     pub(super) end: [f32; 2],
-    pub(super) origin_start: [f32; 2],
     pub(super) wipe_path: Vec<[f32; 2]>,
 }
 
