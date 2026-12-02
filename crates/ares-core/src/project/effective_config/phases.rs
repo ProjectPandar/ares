@@ -66,8 +66,26 @@ fn resolve_with_observer(
     observer.normalize_fdm_1(&normalized_source);
     super::scarf_joint_seam::apply(&mut normalized_source, project.objects());
 
+    let has_mixed_filament = project
+        .documents()
+        .project_settings_raw
+        .get("filament_is_mixed")
+        .is_some_and(|flags| {
+            (0..flags.len()).any(|index| {
+                flags
+                    .element(index)
+                    .and_then(|value| value.token())
+                    .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+            })
+        });
     let mut first = normalized_source;
-    call_normalize_fdm_2(&mut first, NormalizeFdm2Pass::ColdFirst, 0, 0, observer);
+    call_normalize_fdm_2(
+        &mut first,
+        NormalizeFdm2Pass::ColdFirst,
+        (0, 0),
+        has_mixed_filament,
+        observer,
+    );
     // The raw-map entry guard must run before materialization rewrites the
     // slots (grow + single-extruder reset, `OrcaSlicer.cpp:6027-6034`).
     super::cardinality::validate_source_filament_map_entries(&first)?;
@@ -118,8 +136,11 @@ fn resolve_with_observer(
     let first_changed_keys = call_normalize_fdm_2(
         &mut first,
         NormalizeFdm2Pass::FirstLate,
-        print_object_count,
-        first_pre_region.supported_used_filaments.len(),
+        (
+            print_object_count,
+            first_pre_region.supported_used_filaments.len(),
+        ),
+        has_mixed_filament,
         observer,
     );
     // CLI calls Print::apply once (OrcaSlicer.cpp:6040); its late
@@ -155,8 +176,11 @@ fn resolve_with_observer(
     let mut changed_keys = call_normalize_fdm_2(
         &mut unnormalized,
         NormalizeFdm2Pass::PostRegion,
-        print_object_count,
-        post_region_usage.supported_used_filaments.len(),
+        (
+            print_object_count,
+            post_region_usage.supported_used_filaments.len(),
+        ),
+        has_mixed_filament,
         observer,
     );
     changed_keys.extend(first_changed_keys);
@@ -271,11 +295,16 @@ fn materialize(
 fn call_normalize_fdm_2(
     settings: &mut ProjectSettings,
     pass: NormalizeFdm2Pass,
-    object_count: usize,
-    used_filament_count: usize,
+    (object_count, used_filament_count): (usize, usize),
+    has_mixed_filament: bool,
     observer: &mut impl PhaseObserver,
 ) -> Vec<ProjectFdmNormalizationKey> {
-    let keys = normalize_fdm_2(settings, object_count, used_filament_count);
+    let keys = normalize_fdm_2(
+        settings,
+        object_count,
+        used_filament_count,
+        has_mixed_filament,
+    );
     observer.normalize_fdm_2(pass, (object_count, used_filament_count), &keys, settings);
     keys
 }
