@@ -18,8 +18,8 @@ pub(crate) fn resolve_project_objects(
     grouped: &GroupedPrintObjects,
     process_variant_indices: &[usize],
 ) -> Result<Vec<ResolvedProjectObject>, SliceError> {
-    let z_compensation = (!settings.printer.remaining.belt_printer.0)
-        .then(|| z_shrinkage_compensation(settings, validated.logical_filament_count));
+    let compensation = (!settings.printer.remaining.belt_printer.0)
+        .then(|| uniform_shrinkage_compensation(settings, validated.logical_filament_count));
     grouped
         .by_object
         .iter()
@@ -40,8 +40,8 @@ pub(crate) fn resolve_project_objects(
                     .iter()
                     .cloned()
                     .map(|mut group| {
-                        if let Some(factor) = z_compensation {
-                            group.transform = group.transform.with_z_shrinkage_compensation(factor);
+                        if let Some(factors) = compensation {
+                            group.transform = group.transform.with_shrinkage_compensation(factors);
                         }
                         group
                     })
@@ -54,6 +54,10 @@ pub(crate) fn resolve_project_objects(
 }
 
 pub(crate) fn z_shrinkage_compensation(settings: &ProjectSettings, logical_count: usize) -> f64 {
+    uniform_shrinkage_compensation(settings, logical_count).1
+}
+
+fn uniform_shrinkage_compensation(settings: &ProjectSettings, logical_count: usize) -> (f64, f64) {
     let xy = &settings.filament.print.filament_shrink.0;
     let z = &settings.filament.print.filament_shrinkage_compensation_z.0;
     let first = (xy[0].0, z[0].0);
@@ -62,7 +66,11 @@ pub(crate) fn z_shrinkage_compensation(settings: &ProjectSettings, logical_count
         let current_z = z.get(index).unwrap_or(&z[0]).0;
         (current_xy, current_z) == first
     });
-    if same { 100.0 / first.1 } else { 1.0 }
+    if same {
+        (100.0 / first.0, 100.0 / first.1)
+    } else {
+        (1.0, 1.0)
+    }
 }
 
 pub(crate) fn resolve_project_candidates(
