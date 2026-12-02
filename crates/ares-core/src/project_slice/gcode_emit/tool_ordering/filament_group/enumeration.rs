@@ -135,39 +135,76 @@ fn calc_one_change_budget(context: &Context) -> f64 {
     f64::from(*median) * sequence::FLUSH_VOLUME_TO_SCORE * 1.2
 }
 
-// FilamentGroup.cpp:286-402: with one filament the candidate key reduces to
-// volume and whether the nozzle ID is nonzero. Every candidate fits the AMS limit.
-pub(super) fn solve_single_filament(context: &Context) -> usize {
+// FilamentGroup.cpp:272–416,1314–1329: enumerate physical nozzle assignments.
+// Without loaded filaments, the primary result wins over all remembered maps.
+pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
+    let nozzle_count = context.nozzle_groups.len();
+    let hashes = context
+        .nozzle_groups
+        .iter()
+        .map(|nozzle| nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0)))
+        .collect::<Vec<_>>();
     let mut seen = BTreeSet::new();
-    let mut best = (false, f64::MAX, 0);
-    for nozzle in &context.nozzle_groups {
-        let id = nozzle.group_id;
-        if !seen.insert((nozzle.volume, id != 0)) {
+    let mut bits = vec![0_u64; nozzle_count];
+    let mut map = vec![context.master; context.total];
+    let mut best = map.clone();
+    let mut best_preference = 0;
+    let mut best_score = f64::MAX;
+    for mut mask in 0..nozzle_count.pow(context.used.len() as u32) {
+        bits.fill(0);
+        let mut placeable = 0;
+        for (index, &id) in context.used.iter().enumerate() {
+            let group = mask % nozzle_count;
+            mask /= nozzle_count;
+            map[id] = group;
+            bits[group] |= 1 << index;
+            let nozzle = &context.nozzle_groups[group];
+            if !context.limits[nozzle.extruder].contains(&id)
+                && !context.volume_limits[id].contains(&nozzle.volume)
+            {
+                placeable += 1;
+            }
+        }
+        let mut key = hashes
+            .iter()
+            .copied()
+            .zip(bits.iter().copied())
+            .filter(|(_, bits)| *bits != 0)
+            .map(assignment_hash)
+            .collect::<Vec<_>>();
+        key.sort_unstable();
+        if !seen.insert(key) {
             continue;
         }
-        let printable = !context.limits[nozzle.extruder].contains(&0)
-            && !context.volume_limits[0].contains(&nozzle.volume);
-        let mut score = sequence::score_multi_nozzle(context, &[id]);
-        if id != context.master {
+        // Native applies any available size entry by nozzle ID, not by head.
+        let size_ok = bits
+            .iter()
+            .zip(context.capacity)
+            .all(|(bits, limit)| bits.count_ones() as usize <= limit);
+        // ToolOrdering.cpp:1623 always selects BestCost. Its filament records
+        // set is_support but leave usage_type at ModelOnly (1593–1602;
+        // FilamentGroupUtils.hpp:34–42), so neither extra reward can apply.
+        let preference = placeable * 10000 + if size_ok { 5000 } else { 0 };
+        let mut score = sequence::score_multi_nozzle(context, &map);
+        // The in-enumeration penalty indexes by nozzle ID; the later swap uses heads.
+        if (bits[context.master].count_ones() as usize) < context.used.len().div_ceil(2) {
             score += 10.0;
         }
-        if (printable && !best.0) || (printable == best.0 && score < best.1) {
-            best = (printable, score, id);
+        if preference > best_preference || (preference == best_preference && score < best_score) {
+            best_preference = preference;
+            best_score = score;
+            best.clone_from(&map);
         }
     }
+    best
+}
 
-    // ToolOrdering.cpp:1682-1745,1842-1856: in the absence of loaded
-    // filaments, keep the master-preferred candidate whenever the swap is legal.
-    if context.nozzle_groups[best.2].extruder != context.master
-        && !context.limits[context.master].contains(&0)
-        && let Some(nozzle) = context
-            .nozzle_groups
-            .iter()
-            .find(|nozzle| nozzle.extruder == context.master)
-    {
-        return nozzle.group_id;
-    }
-    best.2
+fn assignment_hash((nozzle, bits): (u64, u64)) -> u64 {
+    nozzle
+        ^ bits
+            .wrapping_add(0x9e37_79b9)
+            .wrapping_add(nozzle << 6)
+            .wrapping_add(nozzle >> 2)
 }
 
 pub(super) fn solve(context: &Context) -> Vec<usize> {
@@ -198,13 +235,7 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
         }
         let mut key = (0..2)
             .filter(|head| occupancy[*head] > 0)
-            .map(|head| {
-                let h = hashes[head];
-                h ^ bits[head]
-                    .wrapping_add(0x9e37_79b9)
-                    .wrapping_add(h << 6)
-                    .wrapping_add(h >> 2)
-            })
+            .map(|head| assignment_hash((hashes[head], bits[head])))
             .collect::<Vec<_>>();
         key.sort_unstable();
         if !seen.insert(key) {
