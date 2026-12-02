@@ -127,7 +127,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         initial_filaments,
         offset,
         origin,
-        xy_offset: traversal.project.plate_origin(),
+        xy_offset: motion::writer_xy_offset(traversal)?,
         extruder_offset,
         scale_factor: traversal.scale.factor(),
         travel_feedrate: options.first_layer_travel_feedrate,
