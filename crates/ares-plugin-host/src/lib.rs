@@ -1,26 +1,33 @@
-//! The native WASM adapter for the final G-code hook.
-#![cfg(not(target_arch = "wasm32"))]
+//! Native and browser WASM adapters for the final G-code hook.
 
+mod admission;
 mod declaration;
 mod metering;
 mod options;
+#[cfg(target_arch = "wasm32")]
+#[path = "browser.rs"]
+mod runtime;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "native.rs"]
+mod runtime;
 
 pub use declaration::MAX_DECLARATION_BYTES;
 
-use std::fmt;
+use std::{fmt, ops::Range};
 
 use ares_core::plugin::{
     CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOption,
     PluginOptions, SlicingPipelineHook, SlicingPipelineStep,
 };
-use wasmtime::{Config, Engine, ExternType, Global, Instance, Module, Store, Val, ValType};
 
-use metering::{EXHAUSTED, FUEL_EXPORT};
+use metering::{DEPTH_EXHAUSTED, EXHAUSTED, FUEL_EXPORT};
 use options::OptionKeys;
+use runtime::GuestModule;
 
 /// Maximum size of an uninstrumented binary guest module.
 pub const MAX_MODULE_BYTES: usize = 1 << 20;
 
+const MEMORY: &str = "memory";
 const ALLOC: &str = "ares_alloc_v1";
 const POST_PROCESS: &str = "ares_gcode_post_process_v1";
 const FUEL: i64 = 100_000_000;
@@ -55,15 +62,7 @@ pub fn load_gcode_plugin(
     declaration: PluginDeclaration,
 ) -> Result<PluginCapability, LoadError> {
     let wasm = metering::instrument(wasm)?;
-    let engine = Engine::new(Config::new().max_wasm_stack(512 << 10))
-        .map_err(|error| LoadError(format!("WASM engine setup failed: {error}")))?;
-    let module = Module::from_binary(&engine, &wasm)
-        .map_err(|error| LoadError(format!("WASM module compilation failed: {error}")))?;
-    if !matches!(module.get_export("memory"), Some(ExternType::Memory(_))) {
-        return Err(LoadError("WASM guest must export memory".into()));
-    }
-    check_export(&module, ALLOC, 1, ValType::I32)?;
-    check_export(&module, POST_PROCESS, 4, ValType::I64)?;
+    let module = GuestModule::compile(&wasm)?;
     let keys = OptionKeys::from_declarations(&declaration.options);
     Ok(PluginCapability {
         reference: declaration.reference,
@@ -74,30 +73,8 @@ pub fn load_gcode_plugin(
     })
 }
 
-fn check_export(
-    module: &Module,
-    name: &str,
-    arity: usize,
-    result: ValType,
-) -> Result<(), LoadError> {
-    if let Some(ExternType::Func(function)) = module.get_export(name)
-        && function.params().len() == arity
-        && function.params().all(|param| param.is_i32())
-    {
-        let mut results = function.results();
-        if let (Some(actual), None) = (results.next(), results.next())
-            && ValType::eq(&actual, &result)
-        {
-            return Ok(());
-        }
-    }
-    Err(LoadError(format!(
-        "WASM guest has no {name} export with the required signature"
-    )))
-}
-
 struct GCodeHook {
-    module: Module,
+    module: GuestModule,
     keys: OptionKeys,
 }
 
@@ -114,43 +91,20 @@ impl SlicingPipelineHook for GCodeHook {
             return Err(execution("WASM plugin input exceeds the G-code size limit"));
         }
         let options = self.keys.encode(options)?;
-        let mut store = Store::new(self.module.engine(), ());
-        let instance = Instance::new(&mut store, &self.module, &[])
-            .map_err(|_| execution("WASM plugin instantiation failed"))?;
-        let memory = instance
-            .get_memory(&mut store, "memory")
-            .expect("validated memory export");
-        let fuel = instance
-            .get_global(&mut store, FUEL_EXPORT)
-            .expect("injected fuel global");
-        fuel.set(&mut store, Val::I64(FUEL))
-            .expect("injected mutable i64 fuel global");
-        let alloc = instance
-            .get_typed_func::<u32, u32>(&mut store, ALLOC)
-            .expect("validated allocator export");
-        let process = instance
-            .get_typed_func::<(u32, u32, u32, u32), u64>(&mut store, POST_PROCESS)
-            .expect("validated post-processing export");
-
+        let mut guest = self.module.instantiate()?;
         let total = gcode.len() + options.len();
-        let ptr = alloc
-            .call(&mut store, total as u32)
-            .map_err(|_| guest_trap(&mut store, fuel))?;
-        let request = (ptr as usize)
-            .checked_add(total)
-            .and_then(|end| memory.data_mut(&mut store).get_mut(ptr as usize..end))
+        let ptr = guest.alloc(total as u32)? as usize;
+        bounded_range(ptr, total, guest.memory_size())
             .ok_or_else(|| execution("WASM plugin allocation range is out of bounds"))?;
-        let (gcode_slot, options_slot) = request.split_at_mut(gcode.len());
-        gcode_slot.copy_from_slice(gcode);
-        options_slot.copy_from_slice(&options);
-        // The validated request is entirely within the capped wasm32 memory.
-        let options_ptr = ptr + gcode.len() as u32;
-        let result = process
-            .call(
-                &mut store,
-                (ptr, gcode.len() as u32, options_ptr, options.len() as u32),
-            )
-            .map_err(|_| guest_trap(&mut store, fuel))?;
+        let options_ptr = ptr + gcode.len();
+        guest.write(ptr, gcode);
+        guest.write(options_ptr, &options);
+        let result = guest.process((
+            ptr as u32,
+            gcode.len() as u32,
+            options_ptr as u32,
+            options.len() as u32,
+        ))?;
         if result == u64::MAX {
             return Ok(HookEdit::Unchanged);
         }
@@ -161,20 +115,25 @@ impl SlicingPipelineHook for GCodeHook {
             ));
         }
         let ptr = (result >> 32) as usize;
-        let bytes = ptr
-            .checked_add(len)
-            .and_then(|end| memory.data(&store).get(ptr..end))
+        let range = bounded_range(ptr, len, guest.memory_size())
             .ok_or_else(|| execution("WASM plugin replacement range is out of bounds"))?;
-        Ok(HookEdit::ReplaceGCode(bytes.to_vec()))
+        Ok(HookEdit::ReplaceGCode(guest.read(range)))
     }
 }
 
-fn guest_trap(store: &mut Store<()>, fuel: Global) -> PluginError {
-    if matches!(fuel.get(store), Val::I64(EXHAUSTED)) {
-        execution("WASM plugin fuel exhausted")
-    } else {
-        execution("WASM plugin trapped")
-    }
+fn bounded_range(start: usize, len: usize, limit: usize) -> Option<Range<usize>> {
+    start
+        .checked_add(len)
+        .filter(|&end| end <= limit)
+        .map(|end| start..end)
+}
+
+fn guest_trap(status: i64) -> PluginError {
+    execution(match status {
+        EXHAUSTED => "WASM plugin fuel exhausted",
+        DEPTH_EXHAUSTED => "WASM plugin call depth limit exceeded",
+        _ => "WASM plugin trapped",
+    })
 }
 
 fn execution(message: &str) -> PluginError {

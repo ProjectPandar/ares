@@ -5,6 +5,7 @@ import type {
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
+  DirectProjectSliceOptions,
   InstalledPrinters,
   PresetKind,
   LayerHeightProfileEdit,
@@ -56,6 +57,7 @@ export type WorkerRequest =
       plate: number | undefined;
       overrides: string;
       catalog: string | number | undefined;
+      plugin?: DirectProjectSliceOptions["gcodePlugin"];
     }
   | {
       id: number;

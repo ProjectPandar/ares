@@ -161,9 +161,11 @@ name = "ares-plugin-host"
 version = "0.1.75"
 dependencies = [
  "ares-core",
+ "js-sys",
  "serde",
  "serde_json",
  "tokio",
+ "wasm-bindgen",
  "wasm-encoder 0.263.0",
  "wasmparser 0.263.0",
  "wasmtime",
@@ -185,6 +187,7 @@ name = "ares-wasm"
 version = "0.1.75"
 dependencies = [
  "ares-core",
+ "ares-plugin-host",
  "ares-vgcode",
  "js-sys",
  "serde",

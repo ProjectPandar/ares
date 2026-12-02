@@ -16,6 +16,9 @@ serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ares-plugin-host = { path = "../ares-plugin-host" }
+
 [dev-dependencies]
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio = { workspace = true }
