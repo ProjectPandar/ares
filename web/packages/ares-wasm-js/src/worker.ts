@@ -34,6 +34,7 @@ import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { handleProjectSession } from "./workerProjectSession.js";
 import {
   activatePlateViewer,
   dropPlateViewers,
@@ -116,6 +117,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
           : await sliceProjectPlateProcessedWithCatalog(request.input, request.plate, request.overrides, undefined);
       return processedResult(output);
     }
+    case "projectSessionOpen":
+    case "projectSessionReplace":
+    case "projectSessionSlice":
+    case "projectSessionClose":
+      return handleProjectSession(request);
     case "sliceWithProfiles": {
       const { input, filename, catalog, selection, options } = request;
       return processedResult(

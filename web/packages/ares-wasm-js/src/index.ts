@@ -2,6 +2,7 @@ import type { PrintConfigDef } from "./configDef.js";
 import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
+import { ProjectSliceSession } from "./projectSliceSession.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
@@ -24,6 +25,7 @@ import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js
 import { ViewerMethods } from "./viewerMethods.js";
 
 export * from "./toolpaths.js";
+export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export {
   PresetCatalog,
@@ -118,6 +120,23 @@ export class AresSlicer extends ViewerMethods {
       plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
       jsPlugin: options?.jsGCodePlugin,
     });
+  }
+
+  /** Opens a resident direct-project session for one project, plate and catalog snapshot. */
+  async openProjectSliceSession(
+    input: Uint8Array,
+    plate?: number,
+    options?: Pick<DirectProjectSliceOptions, "catalogJson">,
+  ): Promise<ProjectSliceSession> {
+    const sessionId = this.#nextSessionId++;
+    await this.#client.call({
+      kind: "projectSessionOpen",
+      sessionId,
+      input: input.slice(),
+      plate,
+      catalogJson: options?.catalogJson,
+    });
+    return new ProjectSliceSession(this.#client, sessionId);
   }
 
   /**

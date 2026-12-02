@@ -33,7 +33,8 @@ const MEMORY: &str = "memory";
 const ALLOC: &str = "ares_alloc_v1";
 const POST_PROCESS: &str = "ares_gcode_post_process_v1";
 const FUEL: i64 = 100_000_000;
-const MAX_GCODE_BYTES: usize = 24 << 20;
+/// Maximum input and replacement size for a hosted final G-code hook.
+pub const MAX_GCODE_BYTES: usize = 24 << 20;
 
 /// The project capability and typed options implemented by the guest module.
 pub struct PluginDeclaration {
@@ -64,6 +65,25 @@ pub fn load_gcode_plugin(
     declaration: PluginDeclaration,
 ) -> Result<PluginCapability, LoadError> {
     load(wasm, declaration, admission::Profile::Guest, Vec::new())
+}
+
+/// Identifies the exact admitted module and declaration bytes of an attachment.
+#[must_use]
+pub fn gcode_attachment_revision(module: &[u8], declaration: &[u8]) -> String {
+    use sha2::{Digest as _, Sha256};
+
+    let mut hash = Sha256::new();
+    hash.update(b"ares-gcode-attachment-v1");
+    for bytes in [module, declaration] {
+        hash.update((bytes.len() as u64).to_be_bytes());
+        hash.update(bytes);
+    }
+    use std::fmt::Write as _;
+    let mut revision = String::with_capacity(64);
+    for byte in hash.finalize() {
+        write!(revision, "{byte:02x}").expect("formatting into a String is infallible");
+    }
+    revision
 }
 
 fn load(

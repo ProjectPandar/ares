@@ -13,6 +13,8 @@ mod panic_probe;
 mod plater;
 mod profiles;
 mod raw_moves;
+#[cfg(target_arch = "wasm32")]
+mod resident_project;
 mod role_times;
 mod scene;
 mod status;
