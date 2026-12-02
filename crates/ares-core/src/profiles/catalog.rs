@@ -123,6 +123,17 @@ pub(super) fn document_text(document: &ProfileDocument, key: &str) -> String {
 /// records without re-parsing vendor data per call.
 pub struct PresetCatalogHandle {
     catalog: Catalog,
+    bambu_filament_ids: BambuFilamentIds,
+}
+
+#[derive(Default, Deserialize)]
+struct BambuFilamentIds {
+    filaments: BTreeMap<String, BambuFilamentId>,
+}
+
+#[derive(Deserialize)]
+struct BambuFilamentId {
+    bambu_id: String,
 }
 
 impl PresetCatalogHandle {
@@ -133,6 +144,7 @@ impl PresetCatalogHandle {
     pub fn new() -> Self {
         Self {
             catalog: Catalog::empty(),
+            bambu_filament_ids: BambuFilamentIds::default(),
         }
     }
 
@@ -140,7 +152,21 @@ impl PresetCatalogHandle {
     pub fn from_json(input: &str) -> Result<Self, SliceError> {
         Ok(Self {
             catalog: Catalog::from_json(input)?,
+            bambu_filament_ids: BambuFilamentIds::default(),
         })
+    }
+
+    /// Installed printer catalog from BBLPrinterAgent.cpp:36–65. An unreadable
+    /// mapping leaves the print-job projection in Orca's ID space.
+    pub fn load_bambu_filament_ids(&mut self, input: &[u8]) {
+        self.bambu_filament_ids = serde_json::from_slice(input).unwrap_or_default();
+    }
+
+    pub(crate) fn bambu_filament_id<'a>(&'a self, orca_id: &'a str) -> &'a str {
+        self.bambu_filament_ids
+            .filaments
+            .get(orca_id)
+            .map_or(orca_id, |entry| entry.bambu_id.as_str())
     }
 
     /// One vendor envelope `{id, index, files}` as JSON bytes, exactly the

@@ -19,7 +19,7 @@ pub fn export_sliced_3mf(
     filename: &str,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    min_save: bool,
+    (min_save, catalog): (bool, Option<&PresetCatalogHandle>),
 ) -> Result<Vec<u8>, SliceError> {
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -49,7 +49,7 @@ pub fn export_sliced_3mf(
         model,
         processed,
         first_print_object_id,
-        (min_save, false),
+        (min_save, false, catalog),
         SavedArchiveExtras::default(),
     )
 }
@@ -58,7 +58,7 @@ fn write_sliced_3mf_package(
     model: SavedModel,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    (min_save, full_saved_cli_slice): (bool, bool),
+    (min_save, full_saved_cli_slice, catalog): (bool, bool, Option<&PresetCatalogHandle>),
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
     let archive = processed
@@ -98,7 +98,8 @@ fn write_sliced_3mf_package(
             .map(|object| (object.model_index, object.identify_id))
             .collect(),
         plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
-        slice_info: xml::slice_info(&archive, &processed, 1, filament_map, slot).into_bytes(),
+        slice_info: xml::slice_info(&archive, &processed, 1, filament_map, (slot, catalog))
+            .into_bytes(),
         filament_map: filament_map.to_vec(),
         logical_filament,
         gcode: processed.gcode,
@@ -248,7 +249,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             model,
             processed,
             first_id,
-            (min_save, full_saved_cli_slice),
+            (min_save, full_saved_cli_slice, system_catalog),
             extras,
         )
     }

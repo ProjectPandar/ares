@@ -63,6 +63,20 @@ pub(super) fn retained_printer_catalog(
     Ok(None)
 }
 
+pub(super) fn sliced_export_catalog(
+    resources: &Path,
+    source: Option<&ares_core::UpwardMachineSource>,
+) -> Result<Option<ares_core::PresetCatalogHandle>, CliFailure> {
+    let mut catalog = retained_printer_catalog(resources, source, false)?;
+    // BBLPrinterAgent.cpp:46–62 leaves IDs untranslated when the map cannot be read.
+    if let Ok(bytes) = fs::read(resources.join("printers/bambu_filament_ids.json")) {
+        catalog
+            .get_or_insert_with(ares_core::PresetCatalogHandle::new)
+            .load_bambu_filament_ids(&bytes);
+    }
+    Ok(catalog)
+}
+
 pub(super) enum Entry<'a> {
     Catalog(&'a Path),
     Native(&'a ares_core::NativeRefreshPresets),

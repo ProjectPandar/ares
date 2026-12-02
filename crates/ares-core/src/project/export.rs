@@ -23,7 +23,7 @@ use std::io::{Cursor, Seek, Write};
 use md5::{Digest, Md5};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use crate::{LoadSettingsRequest, SliceError};
+use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
 pub(crate) use project_settings::direct_stl_settings;
 use saved_assets::{PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW};
@@ -93,6 +93,7 @@ pub fn export_3mf(
 
 pub fn export_arranged_sliced_3mf(
     mut plates: Vec<crate::SlicedStlPlate>,
+    catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
@@ -169,7 +170,7 @@ pub fn export_arranged_sliced_3mf(
                 &source.processed,
                 *plate,
                 DEFAULT_SLICED_FILAMENT_MAP,
-                None,
+                (None, catalog),
             )
             .into_bytes(),
             filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
