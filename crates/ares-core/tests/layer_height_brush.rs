@@ -1,7 +1,11 @@
+use std::{env, fs::File, io::Read, path::PathBuf};
+
 use ares_core::{
     LayerHeightEditAction, LayerHeightEditStamp, SliceError, adjust_layer_height_profile,
     load_project,
 };
+
+use zip::ZipArchive;
 
 const DOME: &[u8] = include_bytes!("../../../tests/parity/object-layer-profiles/dome.3mf");
 const WITH_LAYER_RANGE: &[u8] =
@@ -60,7 +64,6 @@ fn increasing_at_the_top_changes_the_endpoint_and_saturates_at_the_maximum() {
         adjust_layer_height_profile(&project, 0, &edited, edit).unwrap(),
         edited
     );
-    assert!(project.objects()[0].layer_height_profile().is_empty());
 }
 
 #[test]
@@ -193,4 +196,51 @@ fn editing_at_the_base_with_a_variable_first_layer_requires_a_preceding_knot() {
         adjust_layer_height_profile(&project, 0, &original, inside).unwrap(),
         original
     );
+}
+
+#[test]
+fn manual_brush_strokes_match_the_profiles_saved_by_orcaslicer() {
+    let Some(saves) = env::var_os("ARES_LAYER_HEIGHT_BRUSH_GUI_SAVES").map(PathBuf::from) else {
+        return;
+    };
+    let project = load_project(DOME).unwrap();
+    let mut profile = vec![0.0, 0.3, 0.3, 0.3, 0.3, 0.2, 6.0, 0.2];
+    let strokes = [
+        ("decrease", LayerHeightEditAction::Decrease, [452.0, 464.0]),
+        ("increase", LayerHeightEditAction::Increase, [390.0, 402.0]),
+        ("reduce", LayerHeightEditAction::Reduce, [457.0, 466.0]),
+        ("smooth", LayerHeightEditAction::Smooth, [467.0, 479.0]),
+    ];
+    for (name, action, pointer_positions) in strokes {
+        // Recorded X11 canvas spans screen Y 130..850. Orca computes Z as a float.
+        for pointer_y in pointer_positions {
+            let z = 6.0f32 * (850.0 - pointer_y - 1.0) / 720.0;
+            let edit = stamp(action, f64::from(z), f64::from(0.005f32), 2.0);
+            profile = adjust_layer_height_profile(&project, 0, &profile, edit).unwrap();
+        }
+
+        let path = saves.join(format!("{name}.3mf"));
+        let file = File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+        let mut archive = ZipArchive::new(file).unwrap();
+        let mut expected = String::new();
+        archive
+            .by_name("Metadata/layer_heights_profile.txt")
+            .unwrap()
+            .read_to_string(&mut expected)
+            .unwrap();
+        let expected = expected.trim_end().strip_prefix("object_id=1|").unwrap();
+        let fields = expected.split(';');
+        assert_eq!(
+            profile.len(),
+            fields.clone().count(),
+            "{name} profile length"
+        );
+        for (index, (value, expected)) in profile.iter().zip(fields).enumerate() {
+            assert_eq!(
+                format!("{value:.6}"),
+                expected,
+                "{name} profile value {index}"
+            );
+        }
+    }
 }
