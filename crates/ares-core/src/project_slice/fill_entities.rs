@@ -4,7 +4,7 @@ mod crosshatch;
 mod cubic;
 mod flow;
 mod gap_residual;
-mod grid;
+pub(in crate::project_slice) mod grid;
 mod gyroid;
 mod honeycomb;
 mod ironing;
@@ -27,9 +27,7 @@ mod tpms_fk;
 
 pub(in crate::project_slice) use flow::materialized_flow;
 
-pub(in crate::project_slice) use object_bounds::{
-    extended as extended_object_bounds, object as print_object_bounds,
-};
+pub(in crate::project_slice) use object_bounds::object as print_object_bounds;
 
 pub(in crate::project_slice) use surface::{SurfaceRequest, surface_polylines};
 
@@ -116,7 +114,7 @@ fn prepare_object_layers(
                 && region.fill_multiline.0 > 1
         })
         .then(|| {
-            object_bounds::extended(
+            object_bounds::object(
                 &traversal.project.objects()[plan.source_object_index],
                 resolved.print_objects[plan.transform_index].transform,
                 traversal.scale,

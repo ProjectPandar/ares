@@ -64,7 +64,7 @@ pub(super) fn prepare_infill_lines(
                 && region.fill_multiline.0 > 1
         })
         .then(|| {
-            crate::project_slice::fill_entities::extended_object_bounds(
+            crate::project_slice::fill_entities::print_object_bounds(
                 &predecessor.predecessor.predecessor.project.objects()[plan.source_object_index],
                 resolved.print_objects[plan.transform_index].transform,
                 view.scale,

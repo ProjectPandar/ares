@@ -1,11 +1,11 @@
 //! `FillRectilinear.cpp:3429-3485`: shared trapezoidal fill post-row tail.
 use super::{
-    checked_rotate::rotate_points,
+    checked_rotate::checked_point,
     connect::{FillBoundary, FillConnectionParams, connect_infill_polygons},
     multiline::MultilineFillParams,
 };
 use crate::geometry::{
-    BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, Polyline,
+    BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
     intersection_open_polylines, offset_expolygon,
 };
 
@@ -13,7 +13,7 @@ pub(super) fn finish(
     rotated: ExPolygon,
     mut lines: Vec<Polyline>,
     params: MultilineFillParams,
-    (angle, row_direction): (f64, [f64; 2]),
+    (angle, row_direction, center): (f64, [f64; 2], Point),
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     // The scoped zero-factor smoothing path returns before touching points
@@ -103,19 +103,38 @@ pub(super) fn finish(
     )?;
     if angle.abs() >= 1.0e-4 {
         for line in &mut lines {
-            let points = std::mem::replace(line, Polyline::new(Vec::new())).into_points();
-            *line = Polyline::new(rotate_points(points, angle)?);
+            *line = Polyline::new(rotate_points(line.points(), angle, center)?);
         }
     }
     Ok(lines)
 }
 
-pub(super) fn rotate_surface(surface: &ExPolygon, angle: f64) -> Result<ExPolygon, ClipperError> {
+fn rotate_points(points: &[Point], angle: f64, center: Point) -> Result<Vec<Point>, ClipperError> {
+    // MultiPoint.cpp:48–57 adds the center before rounding each coordinate.
+    let (sine, cosine) = (angle.sin(), angle.cos());
+    points
+        .iter()
+        .map(|point| {
+            let x = (point.x() - center.x()) as f64;
+            let y = (point.y() - center.y()) as f64;
+            checked_point(
+                center.x() as f64 + cosine * x - sine * y,
+                center.y() as f64 + cosine * y + sine * x,
+            )
+        })
+        .collect()
+}
+
+pub(super) fn rotate_surface(
+    surface: &ExPolygon,
+    angle: f64,
+    center: Point,
+) -> Result<ExPolygon, ClipperError> {
     if angle.abs() < 1.0e-4 {
         return Ok(surface.clone());
     }
     let rotate =
-        |polygon: &Polygon| rotate_points(polygon.points().to_vec(), angle).map(Polygon::new);
+        |polygon: &Polygon| rotate_points(polygon.points(), angle, center).map(Polygon::new);
     Ok(ExPolygon::new(
         rotate(surface.contour())?,
         surface

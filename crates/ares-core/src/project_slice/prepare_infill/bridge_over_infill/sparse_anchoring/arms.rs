@@ -13,18 +13,7 @@ use crate::{
     project_slice::group_fills::SurfaceFillPattern,
 };
 
-use super::{GRID_SWEEPS, TRIANGLE_SWEEPS};
-
-fn orient_grid_anchors(mut lines: Vec<Polyline>, layer_index: usize) -> Vec<Polyline> {
-    // Fill.cpp:1611 assigns the object-relative layer ID, excluding raft layers.
-    // FillRectilinear.cpp:3543–3545 reverses only ordinary Grid.
-    if layer_index % 2 == 1 {
-        for line in &mut lines {
-            line.reverse();
-        }
-    }
-    lines
-}
+use super::TRIANGLE_SWEEPS;
 
 /// `match fill.params.pattern` dispatch — first half of the sparse-anchoring
 /// pattern arms. Extracted verbatim from
@@ -71,42 +60,21 @@ pub(super) fn dispatch(
             }
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Grid) => {
-            let params = MultilineFillParams {
-                spacing: fill.params.spacing,
-                overlap: 0.0,
-                // `Fill::_infill_direction` (FillBase.cpp:329) adds π/2
-                // to the frame angle once per fill call.
-                angle: fill.params.angle + std::f32::consts::FRAC_PI_2,
-                reference: object_reference,
-                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
-                multiline: fill.params.multiline,
-                anchor_length: fill.params.anchor_length,
-                anchor_length_max: fill.params.anchor_length_max,
-                dont_sort: false,
-            };
-            for expolygon in fill.expolygons {
-                let lines = match (params.multiline > 1, grid_bounds) {
-                    (true, Some(bounds)) => crate::fill::grid_trapezoidal::fill_surface(
-                        &expolygon,
-                        params,
-                        crate::fill::grid_trapezoidal::SurfaceGeometry {
-                            // Fill.cpp:1611 subtracts the first object's layer ID for anchors.
-                            layer_id: layer_index,
-                            thickness_layers: fill.representative.thickness_layers,
-                            bounds,
-                        },
-                        traversal.scale,
-                    ),
-                    (true, None) => {
-                        unreachable!("Grid anchoring retains its object box")
-                    }
-                    (false, _) => {
-                        fill_multiline_surface(&expolygon, params, &GRID_SWEEPS, traversal.scale)
-                            .map(|lines| orient_grid_anchors(lines, layer_index))
-                    }
-                };
-                result.extend(lines.map_err(super::super::transaction::geometry_error)?);
-            }
+            use crate::project_slice::fill_entities::grid;
+
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(grid::polylines(
+                &fill,
+                traversal.scale,
+                object_reference,
+                grid::LayerGeometry {
+                    // Fill.cpp:1611 assigns the object-relative layer ID.
+                    layer_id: layer_index,
+                    bounds: grid_bounds,
+                    body_bounds,
+                },
+            )?);
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::Triangles) => {
             let params = MultilineFillParams {

@@ -19,16 +19,6 @@ use crate::{
     },
 };
 
-const GRID_SWEEPS: [Sweep; 2] = [
-    Sweep {
-        angle: 0.0,
-        shift: 0.0,
-    },
-    Sweep {
-        angle: std::f32::consts::FRAC_PI_2,
-        shift: 0.0,
-    },
-];
 const TRIANGLE_SWEEPS: [Sweep; 3] = [
     Sweep {
         angle: 0.0,
