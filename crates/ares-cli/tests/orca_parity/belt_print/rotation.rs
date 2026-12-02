@@ -34,6 +34,16 @@ fn slices_stock_belt_without_rotation_and_preserves_configured_angle() {
 }
 
 #[test]
+fn slices_standard_belt_with_in_plane_z_rotation() {
+    compare("standard-z-spin", STANDARD, "z", "45");
+}
+
+#[test]
+fn slices_stock_belt_with_in_plane_z_rotation() {
+    compare("stock-z-spin", STOCK, "z", "45");
+}
+
+#[test]
 fn preserves_standard_belt_slicing_at_forty_five_degrees() {
     compare("standard-x-tilted", STANDARD, "x", "45");
 }
@@ -58,6 +68,13 @@ fn compare(name: &str, source: &[u8], axis: &str, angle: &str) {
         assert!(body.contains(&format!(
             "; belt_slice_rotation = {axis}\n; belt_slice_rotation_angle = {angle}.0\n"
         )));
-        assert!(body.lines().any(|line| line == ";TYPE:Outer wall"));
+        let (_, executable) = body.split_once("; EXECUTABLE_BLOCK_START\n").unwrap();
+        let mut outer_wall = false;
+        assert!(executable.lines().any(|line| {
+            if let Some(role) = line.strip_prefix(";TYPE:") {
+                outer_wall = role == "Outer wall";
+            }
+            outer_wall && super::multi_filament::extrudes(line)
+        }));
     });
 }
