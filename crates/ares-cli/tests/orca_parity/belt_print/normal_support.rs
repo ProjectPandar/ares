@@ -57,10 +57,22 @@ fn prints_grid_support_for_staggered_belt_copies() {
     ));
 }
 
+#[test]
+fn prints_enforced_support_layers_for_belt_copies() {
+    support_copies_with_edits(
+        include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
+        &[("enable_support", "0"), ("enforce_support_layers", "2")],
+    );
+}
+
 fn support_copies(input: &[u8]) {
+    support_copies_with_edits(input, &[]);
+}
+
+fn support_copies_with_edits(input: &[u8], edits: &[(&str, &str)]) {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir();
-    let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", &[]));
+    let native = native_slice(&runner, work, &fixture_on(input, Axis::X, "0", edits));
     witnesses(&native, work);
     matches_reference(&native, work);
 }
