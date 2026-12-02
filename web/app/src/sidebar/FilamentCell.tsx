@@ -1,6 +1,7 @@
 import type { FilamentTarget } from "@ares-slicer/wasm";
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { activeFilamentNames, assignFilament, filamentPalette } from "../state/filamentAssignment";
+import { activeFilamentNames, assignFilament } from "../state/filamentAssignment";
+import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
 
 import "./filamentAssignment.css";
@@ -28,9 +29,9 @@ export function FilamentCell({
   const menuId = useId();
   const count = activeFilamentNames(selection, scene).length;
   if (count < 2) return null;
-  const palette = filamentPalette(selection, scene?.settings ?? null, scene?.filamentSlots);
+  const swatches = slotColours(selection, scene?.settings ?? null, scene?.filamentSlots);
   const choices = Array.from({ length: count + Number(modifier) }, (_, index) => index + Number(!modifier));
-  const background = (value: number) => palette[value - 1] ?? "#888";
+  const background = (value: number) => swatchStyle(swatches[value - 1]);
 
   const close = () => {
     popup.current!.hidePopover();
@@ -96,7 +97,7 @@ export function FilamentCell({
           role="img"
           aria-label={slotLabel(slot)}
           title={slotLabel(slot)}
-          style={{ background: background(slot) }}
+          style={background(slot)}
         >
           {slot || "–"}
         </span>
@@ -127,7 +128,7 @@ export function FilamentCell({
             }}
           >
             {value ? (
-              <span className="filament-swatch" aria-hidden="true" style={{ background: background(value) }}>
+              <span className="filament-swatch" aria-hidden="true" style={background(value)}>
                 {value}
               </span>
             ) : (

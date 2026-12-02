@@ -28,16 +28,16 @@ export function projectFilamentState(settings: ProjectSettings | null): Partial<
 
 /**
  * PresetBundle::export_selections (PresetBundle.cpp:4232-4292): the selection, also under its printer with the
- * project palette and flush data.
+ * project palette and flush data: `palette`, else the selection's.
  */
-export function saveSelection(selection = useApp.getState().presetSelection) {
+export function saveSelection(selection = useApp.getState().presetSelection, palette?: Partial<FilamentSlotState>) {
   const { scene } = useApp.getState();
   if (!selection) {
     saveConfig({ printer: null });
     return;
   }
   const { printer, process, filaments, bedType } = selection;
-  const project = selection.filamentProject ?? projectFilamentState(scene?.settings ?? null);
+  const project = palette ?? selection.filamentProject ?? projectFilamentState(scene?.settings ?? null);
   const settings = {
     ...storedConfig.printers[printer],
     process,

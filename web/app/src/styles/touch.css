@@ -27,6 +27,11 @@
     width: 44px;
     height: 44px;
   }
+  /* The physical slot's colour button; the other swatches are not controls. */
+  button.filament-swatch {
+    width: 44px;
+    height: 44px;
+  }
   .wizard-vendor-check,
   .filament-map-mode,
   .filament-map-chip {

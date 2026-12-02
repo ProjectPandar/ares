@@ -1,6 +1,8 @@
 use super::Project;
+use crate::options::flush_matrix::SlotTransitions;
+use crate::plater::{SlotChange, SlotEdit};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{FilamentSlot, FilamentSlotState, ProjectSettings, SliceError, plater::SlotChange};
+use crate::{FilamentSlot, FilamentSlotState, ProjectSettings, SliceError};
 
 const MIXED_FIELDS: [(&str, &str); 7] = [
     ("filament_is_mixed", "0"),
@@ -17,11 +19,11 @@ const MAP_FIELDS: [(&str, &str); 3] = [
     ("filament_volume_map", "0"),
 ];
 
-fn set_values(raw: &mut ProjectSettingsRaw, key: &str, values: Vec<RawConfigValue>) {
+pub(super) fn set_values(raw: &mut ProjectSettingsRaw, key: &str, values: Vec<RawConfigValue>) {
     raw.insert(key.to_owned(), RawConfigValue::List(values));
 }
 
-fn text(value: impl ToString) -> RawConfigValue {
+pub(super) fn text(value: impl ToString) -> RawConfigValue {
     RawConfigValue::Text(value.to_string())
 }
 
@@ -32,9 +34,12 @@ pub(crate) struct SlotOptionsSnapshot {
 }
 
 impl Project {
-    pub(crate) fn replay_slot_options(&mut self, changes: &[SlotChange]) -> Result<(), SliceError> {
-        for &change in changes {
-            self.apply_slot_options(change)?;
+    pub(crate) fn replay_slot_options(&mut self, edits: &[SlotEdit]) -> Result<(), SliceError> {
+        for edit in edits {
+            match edit {
+                SlotEdit::Slots(change) => self.apply_slot_options(*change)?,
+                SlotEdit::Colour(colour) => self.apply_slot_colour(colour)?,
+            }
         }
         Ok(())
     }
@@ -59,9 +64,12 @@ impl Project {
                     .and_then(|flags| flags.element(index))
                     .and_then(RawConfigValue::token)
                     .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"));
+                let (colours, gradient) = self.slot_colours(index, colour);
                 FilamentSlot {
                     preset: names.get(index).cloned().unwrap_or_default(),
                     colour: colour.clone(),
+                    colours,
+                    gradient,
                     is_mixed,
                     components: components
                         .filter(|_| is_mixed)
@@ -191,14 +199,7 @@ impl Project {
                 set_values(&mut raw, key, ids.into_iter().map(text).collect());
             }
         }
-        let mut typed = raw.clone();
-        typed.complete_filament_variant_defaults()?;
-        self.settings =
-            crate::options::json_deserialize::deserialize_refreshed_config(typed.into_object())
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!("invalid filament slot settings: {error}"))
-                })?
-                .resolve();
+        self.refresh_slot_settings(&raw)?;
         if let SlotChange::Insert { at, .. } = change {
             let mixed: Vec<_> = (0..count)
                 .map(|index| {
@@ -207,25 +208,13 @@ impl Project {
                         .is_some_and(|old| slots[old].is_mixed)
                 })
                 .collect();
-            crate::options::flush_matrix::initialize_added_slot(
+            crate::options::flush_matrix::initialize_slot(
                 &mut self.settings,
                 &raw,
-                at as usize - 1,
+                (at as usize - 1, SlotTransitions::Added),
                 &mixed,
             );
-            set_values(
-                &mut raw,
-                "flush_volumes_matrix",
-                self.settings
-                    .project
-                    .print
-                    .flush_volumes_matrix
-                    .0
-                    .iter()
-                    .copied()
-                    .map(text)
-                    .collect(),
-            );
+            self.store_flush_matrix(&mut raw);
         }
         self.documents.project_settings_raw = raw;
         Ok(())

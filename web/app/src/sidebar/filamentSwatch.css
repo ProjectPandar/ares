@@ -1,0 +1,8 @@
+/* A physical slot's swatch is the colour picker button (PresetComboBoxes.cpp:1618-1627). */
+button.filament-swatch {
+  padding: 0;
+  cursor: pointer;
+}
+button.filament-swatch:disabled {
+  cursor: default;
+}

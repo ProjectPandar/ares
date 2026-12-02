@@ -152,16 +152,35 @@ export interface Scene {
 }
 
 export interface FilamentSlots {
-  slots: { preset: string; colour: string; isMixed: boolean; components: number[] }[];
+  /**
+   * Each slot's primary colour, its `filament_multi_colour` colours (else the primary) and whether they are a
+   * gradient (`filament_color_picker_value`, PresetComboBoxes.cpp:90-104).
+   */
+  slots: {
+    preset: string;
+    colour: string;
+    colours: string[];
+    gradient: boolean;
+    isMixed: boolean;
+    components: number[];
+  }[];
   canAdd: boolean;
   canRemove: boolean;
   edited: boolean;
+  /** The session's stored colour keys, which `export_selections` (PresetBundle.cpp:4264-4273) writes verbatim. */
+  palette: {
+    filament_colour: string[];
+    filament_multi_colour: string[];
+    filament_colour_type: string[];
+  };
 }
 
 export type FilamentSlotEdit =
   | { kind: "add" }
   | { kind: "delete"; slot: number }
-  | { kind: "merge"; source: number; target: number; confirmed?: boolean };
+  | { kind: "merge"; source: number; target: number; confirmed?: boolean }
+  /** The colour picker's selection: one colour, or 2 to 7 gradient colours, each `#RRGGBB` or `#RRGGBBAA`. */
+  | { kind: "colour"; slot: number; colours: string[]; gradient: boolean };
 
 /** Selected preset names (`ProfileSelection`); filament order is the extruder order. */
 export interface ProfileSelection {
