@@ -142,6 +142,7 @@ impl Area {
             (area, no_brim_area.to_vec()),
             tower_exclusions,
             self.resolution,
+            self.flow,
         )?;
         if self.retain_contact {
             crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
