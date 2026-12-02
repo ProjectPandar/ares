@@ -65,6 +65,14 @@ fn prints_enforced_support_layers_for_belt_copies() {
     );
 }
 
+#[test]
+fn prints_snug_support_for_belt_copies() {
+    support_copies_with_edits(
+        include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
+        &[("support_style", "snug")],
+    );
+}
+
 fn support_copies(input: &[u8]) {
     support_copies_with_edits(input, &[]);
 }
