@@ -3,7 +3,7 @@ use super::{context::Context, sequence};
 use std::collections::BTreeSet;
 
 mod manual;
-pub(super) use manual::solve as solve_manual;
+pub(super) use manual::{solve as solve_manual, solve_auto};
 
 #[derive(Clone)]
 struct Remembered {

@@ -306,9 +306,13 @@ fn applied_filament_maps(
         .join(",");
     lines.retain(|(key, _)| key != "filament_nozzle_map");
     lines.push(("filament_nozzle_map".to_owned(), nozzles));
-    // ToolOrdering.cpp:3058–3084 writes the applied volume map for Nozzle Manual.
+    // ToolOrdering.cpp:3058–3084 writes the applied volume map for static grouping.
     if !multiple_nozzles
-        || settings.project.gcode.filament_map_mode == crate::ProjectFilamentMapMode::NozzleManual
+        || matches!(
+            settings.project.gcode.filament_map_mode,
+            crate::ProjectFilamentMapMode::AutoForFlush
+                | crate::ProjectFilamentMapMode::NozzleManual
+        )
     {
         let volumes = settings
             .project
