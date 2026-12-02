@@ -109,9 +109,12 @@ pub(super) fn emit(
     state.belt_bands = super::boundary::belt::bands(traversal, object_index, layer.print_z);
     let emitted = motion::emit_support(
         output,
-        &mut layer.support_fills,
-        selected_role,
+        (&mut layer.support_fills, selected_role),
         phase,
+        (
+            &traversal.resolved.views.full.process.region,
+            &resolved.object,
+        ),
         state,
     );
     state.belt_bands = saved_bands;

@@ -187,6 +187,9 @@ mod support_annotations;
 #[path = "support_modifier.rs"]
 mod support_modifier;
 #[cfg(test)]
+#[path = "support_small_perimeter_speed.rs"]
+mod support_small_perimeter_speed;
+#[cfg(test)]
 #[path = "template_rng.rs"]
 mod template_rng;
 #[cfg(test)]
