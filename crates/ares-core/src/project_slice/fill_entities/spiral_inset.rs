@@ -73,7 +73,7 @@ pub(super) fn append(
                     scaled_spacing,
                     layer_height,
                     min_nozzle,
-                    scale,
+                    (scale, ProcessSurfaceFillOrder::Default),
                 )?;
                 paths.extend(
                     spiral_inset::spiral_walls(walls, scaled_spacing, params.fill_order, &domain)
