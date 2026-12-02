@@ -107,7 +107,20 @@ pub(in crate::project_slice) fn emit_to_sink(
     let by_object = traversal.resolved.views.full.process.print.print_sequence
         == crate::ProcessPrintSequence::ByObject;
     let tail_layer_count = if by_object {
-        schedule.m73_layer_count().max(sliced_layer_count)
+        let belt = traversal
+            .resolved
+            .views
+            .full
+            .printer
+            .remaining
+            .belt_printer
+            .0;
+        let sequential_count = schedule.m73_layer_count(belt);
+        if belt {
+            sequential_count
+        } else {
+            sequential_count.max(sliced_layer_count)
+        }
     } else {
         sliced_layer_count
     };

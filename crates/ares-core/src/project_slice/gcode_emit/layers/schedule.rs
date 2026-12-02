@@ -53,10 +53,16 @@ impl Schedule {
         self.layer_count
     }
 
-    /// The sequential by-object `m_layer_count`: every instance of every
-    /// object runs the full layer stack (`GCode.cpp:2505`,
-    /// `instances().size() * temp_layer_count`).
-    pub(in crate::project_slice::gcode_emit) fn m73_layer_count(&self) -> usize {
+    /// The sequential by-object `m_layer_count` (`GCode.cpp:3500–3529`).
+    pub(in crate::project_slice::gcode_emit) fn m73_layer_count(&self, belt: bool) -> usize {
+        if belt {
+            // The belt schedule has already removed the empty lead-in.
+            return self
+                .merged
+                .iter()
+                .map(|(_, entry)| self.instances[entry.object_index].len())
+                .sum();
+        }
         self.object_layer_counts
             .iter()
             .zip(&self.instances)
