@@ -134,7 +134,6 @@ pub(super) fn admit(
             return Err(unsupported("multi_placement_support"));
         }
         if options.raft_layers.0 != 0
-            || options.enforce_support_layers.0 != 0
             || (options.enable_support.0
                 && (source.volumes().len() != 1 || !automatic_support(settings, options, source)))
         {
