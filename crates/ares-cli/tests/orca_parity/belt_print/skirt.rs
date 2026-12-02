@@ -20,6 +20,43 @@ fn per_object_skirt_does_not_displace_the_belt_brim() {
     compare("skirt-with-brim", "perobject", "4", true);
 }
 
+#[test]
+fn echoes_combined_skirt_without_extruding_it_for_belt_copies() {
+    copies("combined");
+}
+
+#[test]
+fn echoes_per_object_skirt_without_extruding_it_for_belt_copies() {
+    copies("perobject");
+}
+
+fn copies(kind: &str) {
+    let input = super::rewrite_project(
+        include_bytes!("../../../../../tests/parity/belt-placement/across.3mf"),
+        |name, bytes| {
+            if name != "Metadata/project_settings.config" {
+                return bytes;
+            }
+            let mut config: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            config["skirt_loops"] = json!("3");
+            config["skirt_height"] = json!("4");
+            config["skirt_type"] = json!(kind);
+            serde_json::to_vec(&config).unwrap()
+        },
+    );
+    super::compare_project_with_native(kind, input, |gcode| {
+        assert!(!gcode.lines().any(|line| line == ";TYPE:Skirt"));
+        for (key, value) in [
+            ("skirt_loops", "3"),
+            ("skirt_height", "4"),
+            ("skirt_type", kind),
+        ] {
+            let entry = format!("; {key} = {value}");
+            assert!(gcode.lines().any(|line| line == entry), "missing {entry}");
+        }
+    });
+}
+
 fn compare(name: &str, kind: &str, height: &str, brim: bool) {
     let mut settings = vec![
         ("skirt_loops", json!("3")),
