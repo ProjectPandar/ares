@@ -147,6 +147,7 @@ impl Filler {
                     lines.extend(fill_honeycomb(
                         &component,
                         HoneycombFillParams {
+                            origin: crate::geometry::Point::new(0, 0),
                             dont_alternate_fill_direction: false,
                             spacing: self.spacing,
                             density,

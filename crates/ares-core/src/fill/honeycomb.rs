@@ -16,6 +16,7 @@ use crate::geometry::{
 /// params the upstream `FillParams` provides.
 #[derive(Clone, Copy)]
 pub(crate) struct HoneycombFillParams {
+    pub(crate) origin: Point,
     /// Regional runtime flag from Fill.cpp:1235-1242 / FillBase.cpp:311-313.
     pub(crate) dont_alternate_fill_direction: bool,
     /// Line spacing in mm (unscaled).
@@ -137,6 +138,25 @@ pub(crate) fn fill_honeycomb(
     params: HoneycombFillParams,
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
+    // FillBase.cpp:131–147 places the offset component in the selected box's frame.
+    let centered;
+    let expolygon = if params.origin == Point::new(0, 0) {
+        expolygon
+    } else {
+        let shift = |ring: &Polygon| {
+            Polygon::new(
+                ring.points()
+                    .iter()
+                    .map(|p| Point::new(p.x() - params.origin.x(), p.y() - params.origin.y()))
+                    .collect(),
+            )
+        };
+        centered = ExPolygon::new(
+            shift(expolygon.contour()),
+            expolygon.holes().iter().map(shift).collect(),
+        );
+        &centered
+    };
     // Cache math (`CacheData`, FillHoneycomb.cpp:21-32):
     let min_spacing = (params.spacing / scale.factor()) as i64 * i64::from(params.multiline);
     let distance = (min_spacing as f32 / params.density) as i64;
@@ -225,7 +245,7 @@ pub(crate) fn fill_honeycomb(
     if clipped.is_empty() {
         return Ok(Vec::new());
     }
-    crate::fill::connect::connect_infill(
+    let mut connected = crate::fill::connect::connect_infill(
         clipped,
         expolygon,
         params.spacing,
@@ -236,5 +256,13 @@ pub(crate) fn fill_honeycomb(
             dont_sort: false,
         },
         scale,
-    )
+    )?;
+    if params.origin != Point::new(0, 0) {
+        for polyline in &mut connected {
+            for point in polyline.points_mut() {
+                *point = Point::new(point.x() + params.origin.x(), point.y() + params.origin.y());
+            }
+        }
+    }
+    Ok(connected)
 }
