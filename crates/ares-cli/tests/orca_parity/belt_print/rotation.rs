@@ -24,6 +24,16 @@ fn slices_stock_belt_at_zero_degrees_about_y() {
 }
 
 #[test]
+fn slices_standard_belt_without_rotation_and_preserves_configured_angle() {
+    compare("standard-no-rotation", STANDARD, "none", "45");
+}
+
+#[test]
+fn slices_stock_belt_without_rotation_and_preserves_configured_angle() {
+    compare("stock-no-rotation", STOCK, "none", "45");
+}
+
+#[test]
 fn preserves_standard_belt_slicing_at_forty_five_degrees() {
     compare("standard-x-tilted", STANDARD, "x", "45");
 }
