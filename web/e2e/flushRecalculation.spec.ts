@@ -15,7 +15,8 @@ const PRINTER = "Bambu Lab X1 Carbon 0.4 nozzle";
 const PLA = "Bambu PLA Basic @BBL X1C";
 const STORED = [0, 205, 229, 211, 0, 237, 241, 253, 0];
 
-async function rememberPrinter(page: Page) {
+/** Stores the X1C's selection with the `STORED` flush data, and also makes it the selected printer when `selected`. */
+async function rememberPrinter(page: Page, selected = false) {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
@@ -25,8 +26,9 @@ async function rememberPrinter(page: Page) {
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
   await page.evaluate(
-    ({ name, pla, matrix }) => {
+    ({ name, pla, matrix, select }) => {
       const config = JSON.parse(localStorage.getItem("ares.config")!);
+      if (select) config.printer = name;
       config.printers = {
         ...config.printers,
         [name]: {
@@ -42,7 +44,7 @@ async function rememberPrinter(page: Page) {
       };
       localStorage.setItem("ares.config", JSON.stringify(config));
     },
-    { name: PRINTER, pla: PLA, matrix: STORED },
+    { name: PRINTER, pla: PLA, matrix: STORED, select: selected },
   );
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
@@ -193,4 +195,29 @@ test("an added slot recalculates its own transitions and keeps the others", asyn
   expect(shown["1-2"]).toBe("100");
   const fresh = await recalculated(dialog, 4);
   for (const key of ["1-4", "2-4", "3-4", "4-1", "4-2", "4-3"]) expect(shown[key], key).toBe(fresh[key]);
+});
+
+// Plater::load_files loads a file's project config only for a 3MF carrying one (Plater.cpp:9451, 9622); an STL adds
+// its model only (Model::read_from_file, 9835), so project_config keeps the colours and flushing volumes that
+// load_selections restored for the printer (PresetBundle.cpp:4082-4164).
+test("loading an STL keeps the selected printer's remembered filament colours and flushing volumes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page, true);
+  const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
+  await expect(printerPreset).toHaveAttribute("title", PRINTER, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await importCube(page);
+  const swatches = page.getByTestId(/^filament-swatch-\d+$/);
+  await expect(swatches).toHaveCount(3);
+  for (const [index, colour] of ["rgb(207, 48, 32)", "rgb(48, 124, 192)", "rgb(0, 193, 174)"].entries())
+    await expect(swatches.nth(index)).toHaveCSS("background-color", colour);
+  const dialog = await openDialog(page);
+  const expected: Record<string, string> = {};
+  for (let from = 1; from <= 3; from++)
+    for (let to = 1; to <= 3; to++)
+      if (from !== to) expected[`${from}-${to}`] = String(Math.round(STORED[(from - 1) * 3 + to - 1] * 0.3));
+  expect(await cells(dialog, 3)).toEqual(expected);
+  expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });

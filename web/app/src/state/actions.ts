@@ -104,13 +104,10 @@ export async function importFile(file: File, strategy = 30) {
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
-    // Plater.cpp:9451–9622 only loads the project presets when config was loaded.
+    // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
+    // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
-      presetSelection: geometry
-        ? selection
-        : !projectPresets && selection
-          ? { ...selection, filamentProject: undefined }
-          : null,
+      presetSelection: projectPresets ? null : selection,
       ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
