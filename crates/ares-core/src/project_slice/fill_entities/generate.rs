@@ -103,7 +103,13 @@ pub(in crate::project_slice) fn generate_layer_with_active(
         };
         match fill.params.pattern {
             SurfaceFillPattern::Configured(ProcessInfillPattern::CrossHatch) => {
-                super::crosshatch::append(&mut output, fill, layer.print_z, traversal.scale)?;
+                super::crosshatch::append(
+                    &mut output,
+                    fill,
+                    layer.print_z,
+                    traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
             }
             SurfaceFillPattern::Configured(ProcessInfillPattern::Grid) => {
                 super::grid::append(

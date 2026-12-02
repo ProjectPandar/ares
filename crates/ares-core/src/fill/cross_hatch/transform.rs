@@ -91,28 +91,38 @@ fn align_to_grid(coordinate: i64, spacing: i64) -> Result<i64, ClipperError> {
         .ok_or(ClipperError::CoordinateOutOfRange)
 }
 
+pub(super) fn translate_expolygon(
+    expolygon: ExPolygon,
+    delta: Point,
+) -> Result<ExPolygon, ClipperError> {
+    let (mut contour, mut holes) = expolygon.into_parts();
+    for polygon in std::iter::once(&mut contour).chain(&mut holes) {
+        translate_points(polygon.points_mut(), delta)?;
+    }
+    Ok(ExPolygon::new(contour, holes))
+}
+
 pub(super) fn translate_polylines(
     polylines: &mut [Polyline],
     delta: Point,
 ) -> Result<(), ClipperError> {
     for polyline in polylines {
-        let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
-        *polyline = Polyline::new(
-            points
-                .into_iter()
-                .map(|point| {
-                    Ok(Point::new(
-                        point
-                            .x()
-                            .checked_add(delta.x())
-                            .ok_or(ClipperError::CoordinateOutOfRange)?,
-                        point
-                            .y()
-                            .checked_add(delta.y())
-                            .ok_or(ClipperError::CoordinateOutOfRange)?,
-                    ))
-                })
-                .collect::<Result<_, _>>()?,
+        translate_points(polyline.points_mut(), delta)?;
+    }
+    Ok(())
+}
+
+fn translate_points(points: &mut [Point], delta: Point) -> Result<(), ClipperError> {
+    for point in points {
+        *point = Point::new(
+            point
+                .x()
+                .checked_add(delta.x())
+                .ok_or(ClipperError::CoordinateOutOfRange)?,
+            point
+                .y()
+                .checked_add(delta.y())
+                .ok_or(ClipperError::CoordinateOutOfRange)?,
         );
     }
     Ok(())

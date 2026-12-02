@@ -260,6 +260,7 @@ pub(in crate::project_slice) fn surface_polylines(
             &request.expolygon,
             request.params,
             request.print_z,
+            crate::geometry::Point::new(0, 0),
             request.call.scale,
         ),
         // At ironing density the plane-path generator runs unaligned on the
