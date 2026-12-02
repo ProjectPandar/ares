@@ -297,7 +297,7 @@ export function LayerHeightBrush({
       </div>
       <div id="layer-height-brush-help" className="layer-height-brush-help">
         <strong>Brush width</strong>
-        <output>{band.toFixed(1)} mm</output>
+        <output aria-label="Brush width">{band.toFixed(1)} mm</output>
         <span>Scroll to adjust width.</span>
         {thickness > 0 && (
           <>

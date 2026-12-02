@@ -174,7 +174,7 @@ test("adjust and retain brush width without editing the layer profile", async ({
   await object.getByText("fixed.stl", { exact: true }).click();
   const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
   const brush = page.getByRole("group", { name: "Layer height brush" });
-  const width = page.getByRole("status").filter({ hasText: / mm$/ });
+  const width = page.getByRole("status", { name: "Brush width" });
   await toggle.click();
   await expect(brush).toHaveAttribute("aria-busy", "false");
   await expect(width).toHaveText("2.0 mm");
