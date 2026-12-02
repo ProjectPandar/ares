@@ -128,12 +128,13 @@ impl Generator<'_> {
             let change_interface_temperature =
                 interface && interface_temp > 0 && interface_temp != temperature;
             if change_interface_temperature && !wait_enabled {
-                writer.set_temperature(interface_temp, true, true);
+                writer.set_temperature(interface_temp, true, None, true);
             }
             if change_interface_temperature && cooldown {
                 writer.set_temperature(
                     temperature,
                     false,
+                    None,
                     self.flavor != crate::GCodeFlavor::Klipper,
                 );
             }
@@ -157,6 +158,7 @@ impl Generator<'_> {
                 writer.set_temperature(
                     temperature,
                     false,
+                    None,
                     self.flavor != crate::GCodeFlavor::Klipper,
                 );
             }
@@ -196,11 +198,11 @@ impl Generator<'_> {
             if let Some(park) = park {
                 self.change_travel(writer, park);
             }
-            self.wait_for_temperature(writer, target);
+            writer.set_temperature(target, true, Some(WAIT_TAG), true);
         }
         self.change_travel(writer, writer.rotated(writer.position));
         if let Some(ThermalWait::Priming(target)) = wait {
-            self.wait_for_temperature(writer, target);
+            writer.set_temperature(target, true, Some(WAIT_TAG), true);
         }
         writer
             .gcode
@@ -208,11 +210,6 @@ impl Generator<'_> {
         writer.set_tool(tool, self.filaments[tool].max_e_speed);
         Writer::flush_planner_queue(&mut writer.gcode, self.flavor);
         self.current_tool = tool;
-    }
-
-    fn wait_for_temperature(&self, writer: &mut Writer, target: i32) {
-        Writer::flush_planner_queue(&mut writer.gcode, self.flavor);
-        writeln!(writer.gcode, "M109 S{target} {WAIT_TAG}").unwrap();
     }
 
     fn change_travel(&self, writer: &mut Writer, [x, y]: [f32; 2]) {

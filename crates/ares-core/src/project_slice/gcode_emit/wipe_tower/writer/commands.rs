@@ -61,17 +61,27 @@ impl Writer {
             .push_str(if enabled { "M591 R\n" } else { "M591 S0\n" });
     }
 
-    pub(in super::super) fn set_temperature(&mut self, temperature: i32, wait: bool, sync: bool) {
+    pub(in super::super) fn set_temperature(
+        &mut self,
+        temperature: i32,
+        wait: bool,
+        comment: Option<&str>,
+        sync: bool,
+    ) {
         if sync {
             self.gcode
                 .push_str(Self::flush_planner_queue_command(self.flavor));
         }
-        writeln!(
+        write!(
             self.gcode,
             "M{} S{temperature}",
             if wait { 109 } else { 104 }
         )
         .unwrap();
+        if let Some(comment) = comment {
+            write!(self.gcode, " {comment}").unwrap();
+        }
+        self.gcode.push('\n');
     }
 
     pub(in super::super) fn wait(&mut self, seconds: f32) {
