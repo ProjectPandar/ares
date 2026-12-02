@@ -161,6 +161,9 @@ mod seam_visibility_eigen_distance;
 #[path = "seam_visibility_search_radius.rs"]
 mod seam_visibility_search_radius;
 #[cfg(test)]
+#[path = "separated_infills.rs"]
+mod separated_infills;
+#[cfg(test)]
 #[path = "short_curled_entity.rs"]
 mod short_curled_entity;
 #[path = "simple_rotation_list.rs"]

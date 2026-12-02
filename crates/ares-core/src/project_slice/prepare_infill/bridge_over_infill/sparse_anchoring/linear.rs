@@ -2,13 +2,16 @@ use crate::{
     ProcessInfillPattern, SliceError,
     fill::rectilinear::{MonotonicFillParams, fill_monotonic_surface, fill_rectilinear_surface},
     geometry::{BoundingBox, Point, Polyline},
-    project_slice::{fill_entities::SurfaceCall, group_fills::SurfaceFill},
+    project_slice::{
+        fill_entities::SurfaceCall, group_fills::SurfaceFill,
+        prepare_infill::external_surfaces::LayerBodyBounds,
+    },
 };
 
 pub(super) fn append(
     (fill, pattern): (SurfaceFill, ProcessInfillPattern),
     call: SurfaceCall,
-    object_bounding_box: BoundingBox,
+    (object_bounds, body_bounds): (BoundingBox, LayerBodyBounds<'_>),
     result: &mut Vec<Polyline>,
 ) -> Result<(), SliceError> {
     // Upstream `generate_sparse_infill_polylines_for_anchoring`
@@ -41,18 +44,8 @@ pub(super) fn append(
         consistent_pattern: pattern.has_consistent_pattern(),
         // Fill.cpp:1645–1679 leaves the layer shift at the fresh FillParams default.
         horiz_move: 0.0,
-        // `extended_object_bounding_box` (FillRectilinear.cpp:2741-2750) —
-        // same transpose-merge + sqrt(2) origin-scale as the main fill
-        // path, so anchored zig-zag/locked-zag keeps the object-wide
-        // grid parity.
-        extended_object_min_x: pattern.has_consistent_pattern().then(|| {
-            crate::project_slice::fill_entities::extended_object_bounding_box_x(object_bounding_box)
-                .0
-        }),
-        extended_object_max_x: pattern.has_consistent_pattern().then(|| {
-            crate::project_slice::fill_entities::extended_object_bounding_box_x(object_bounding_box)
-                .1
-        }),
+        extended_object_min_x: None,
+        extended_object_max_x: None,
         locked_zag: false,
     };
     let generate = if matches!(
@@ -63,7 +56,9 @@ pub(super) fn append(
     } else {
         fill_rectilinear_surface
     };
+    let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
     for expolygon in fill.expolygons {
+        let params = params.with_bounding_box(body_bounds.for_surface(&expolygon, object_bounds)?);
         let generated = if crate::fill::rectilinear_multiline::enabled(
             pattern,
             fill.params.multiline,

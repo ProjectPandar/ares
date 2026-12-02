@@ -1,3 +1,4 @@
+mod body_bounds;
 mod detect_bridge_directions;
 mod expand_bridges_detect_orientations;
 mod expand_expolygons;
@@ -15,6 +16,7 @@ use crate::{
     project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
 };
 
+pub(in crate::project_slice) use body_bounds::LayerBodyBounds;
 pub(in crate::project_slice) use stage::PreparedPostExternalSurfaces;
 pub(in crate::project_slice) use types::{Bridge, ExpansionResult, ExpansionZone};
 

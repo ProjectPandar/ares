@@ -59,7 +59,7 @@ fn compare(label: &str, fixed: &[(&str, &str)], (key, off, on): (&str, &str, &st
     enabled.compare(metadata);
 }
 
-fn sparse_xy(gcode: &str) -> Vec<Vec<&str>> {
+pub(in crate::runner) fn sparse_xy(gcode: &str) -> Vec<Vec<&str>> {
     let mut sparse = false;
     let mut geometry = Vec::new();
     for line in gcode.lines() {
