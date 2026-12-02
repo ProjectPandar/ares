@@ -153,6 +153,15 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) load_settings: Option<String>,
     #[arg(long)]
     pub(crate) load_filaments: Option<String>,
+    /// One-based extruder assignments in filament order.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    pub(crate) filament_map: Option<Vec<i32>>,
+    /// Nozzle group labels in filament order.
+    #[arg(long, value_delimiter = ',')]
+    pub(crate) filament_nozzle_map: Option<Vec<i32>>,
+    /// Nozzle volume types in filament order.
+    #[arg(long, value_delimiter = ',')]
+    pub(crate) filament_volume_map: Option<Vec<i32>>,
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
     /// Fill empty --load-filaments entries with the first specified preset for STL slicing.

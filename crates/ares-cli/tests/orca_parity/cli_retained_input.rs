@@ -1,4 +1,8 @@
 #[cfg(target_os = "linux")]
+#[path = "cli_retained_input/nozzle_manual.rs"]
+mod nozzle_manual;
+
+#[cfg(target_os = "linux")]
 use std::{
     fs,
     io::{Cursor, Read, Write},
