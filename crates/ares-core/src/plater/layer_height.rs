@@ -1,0 +1,121 @@
+use std::collections::BTreeMap;
+
+use super::PlaterSession;
+use crate::{
+    ConfigOverrides, HeightProfileSmoothingParams, ProfileRequest, ProfileSliceRequest, Project,
+    SliceError, generate_adaptive_layer_height_profile,
+};
+
+/// A variable layer height action on a selected model object (`GLCanvas3D.cpp:786–812`).
+#[derive(Clone, Copy, Debug)]
+pub enum LayerHeightProfileEdit {
+    Adaptive { quality: f32 },
+    Smooth(HeightProfileSmoothingParams),
+    Reset,
+}
+
+impl PlaterSession {
+    /// Replaces or clears the object's stored profile, using the project's presets and overrides.
+    /// Returns the resulting unrounded pairs of Z and layer height.
+    pub fn edit_layer_height_profile(
+        &mut self,
+        object: usize,
+        edit: LayerHeightProfileEdit,
+        overrides: &ConfigOverrides,
+    ) -> Result<&[f64], SliceError> {
+        self.edit_profile(object, edit, |session| {
+            let (mut project, _) =
+                session
+                    .source()
+                    .load(overrides, None, None, (false, false, None))?;
+            project.apply_plater_edits(&session.edits());
+            project.replay_slot_options(&session.slot_changes)?;
+            Ok(project)
+        })
+    }
+
+    /// Replaces or clears the object's stored profile using the same preset selection as slicing.
+    pub fn edit_layer_height_profile_with_profiles<'a>(
+        &mut self,
+        object: usize,
+        edit: LayerHeightProfileEdit,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<&[f64], SliceError> {
+        let request = (
+            ProfileSliceRequest {
+                plate: None,
+                placement: crate::Placement::None,
+                ..request.request()
+            },
+            request.composition(),
+        );
+        self.edit_profile(object, edit, |session| {
+            crate::profiles::with_edited_profile_source(
+                session.source(),
+                request,
+                &session.edits(),
+                load_edited_profile_project,
+            )
+        })
+    }
+
+    fn edit_profile(
+        &mut self,
+        object: usize,
+        edit: LayerHeightProfileEdit,
+        load: impl FnOnce(&Self) -> Result<Project, SliceError>,
+    ) -> Result<&[f64], SliceError> {
+        let id = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| missing_object(object))?
+            .id();
+        let target = || -> Result<_, SliceError> {
+            let project = load(self)?;
+            let index = project
+                .objects()
+                .iter()
+                .position(|item| item.id() == id)
+                .ok_or_else(|| missing_object(object))?;
+            Ok((project, index))
+        };
+        let profile = match edit {
+            LayerHeightProfileEdit::Adaptive { quality } => {
+                let (project, index) = target()?;
+                generate_adaptive_layer_height_profile(&project, index, quality)?
+            }
+            LayerHeightProfileEdit::Smooth(params) => {
+                let (project, index) = target()?;
+                crate::project_slice::smooth_current_layer_height_profile(&project, index, params)?
+            }
+            LayerHeightProfileEdit::Reset => Vec::new(),
+        };
+        self.project
+            .set_object_layer_height_profile(object, profile);
+        Ok(self.project.objects()[object].layer_height_profile())
+    }
+
+    pub(super) fn layer_height_profiles(&self) -> BTreeMap<u32, Vec<f64>> {
+        self.project
+            .objects()
+            .iter()
+            .map(|object| (object.id(), object.layer_height_profile().to_vec()))
+            .collect()
+    }
+}
+
+fn missing_object(object: usize) -> SliceError {
+    SliceError::InvalidInput(format!("invalid project object index {object}"))
+}
+
+fn load_edited_profile_project(
+    source: crate::project_slice::ProjectSource<'_>,
+) -> Result<Project, SliceError> {
+    let mut project = crate::project_slice::load_profile_project(&source)?;
+    if source.refresh.is_some() {
+        project.apply_plater_edits(source.edits);
+        project.replay_slot_options(&source.edits.slot_changes)?;
+    }
+    Ok(project)
+}

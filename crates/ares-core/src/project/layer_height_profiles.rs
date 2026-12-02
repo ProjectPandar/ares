@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 
 use super::numeric::{atof, atoi};
 use crate::SliceError;
@@ -6,6 +7,23 @@ use crate::SliceError;
 use super::{PackagePath, ProjectArchive, domain::ProjectObject};
 
 const PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
+
+/// `bbs_3mf.cpp:7946–7978` writes alternating values by one-based object ordinal.
+pub(super) fn write(objects: &[ProjectObject]) -> Option<(String, Vec<u8>)> {
+    let mut text = String::new();
+    for (index, object) in objects.iter().enumerate() {
+        let profile = object.layer_height_profile();
+        if profile.len() < 4 || !profile.len().is_multiple_of(2) {
+            continue;
+        }
+        write!(text, "object_id={}|{:.6}", index + 1, profile[0]).unwrap();
+        for value in &profile[1..] {
+            write!(text, ";{value:.6}").unwrap();
+        }
+        text.push('\n');
+    }
+    (!text.is_empty()).then(|| (PROFILE_PATH.to_owned(), text.into_bytes()))
+}
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,

@@ -18,6 +18,8 @@ mod edits;
 mod filament;
 pub(crate) use filament::FilamentEdits;
 pub use filament::FilamentTarget;
+mod layer_height;
+pub use layer_height::LayerHeightProfileEdit;
 mod physical_slots;
 pub(crate) use physical_slots::SlotChange;
 mod slot_colour;

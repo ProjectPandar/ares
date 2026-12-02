@@ -94,3 +94,39 @@ saved values are checked in. Separately, replay the Ares-smoothed profile
 through the Ares slicing API and stock Native CLI in both reference modes,
 with the unsmoothed profile as a control and the same ordered G-code comparison
 as for generation. The CLI consumes the profile, not the smoothing action.
+
+## Web variable layer height editor
+
+The Prepare toolbar opens the editor for the selected model object. Selection
+follows `GLCanvas3D.cpp:338–355,9613–9615`, so the profile belongs to the object
+shared by its instances. Adaptive exposes quality from 0 to 1 with a default of
+0.5 (`GLCanvas3D.cpp:394–419`, `GLCanvas3D.hpp:279`). Smooth exposes radius 1–10
+with a default of 5 and an unchecked Keep min (`GLCanvas3D.cpp:421–458`,
+`GLCanvas3D.hpp:280`, `Slicing.hpp:169–176`). It smooths the current effective
+profile, initialized through the existing stored-profile and range selection
+(`GLCanvas3D.cpp:805–822`). Reset clears the stored profile
+(`GLCanvas3D.cpp:475–477,786–792`).
+
+`Plater.cpp:8128–8130` routes the three events to actions that take undo
+snapshots named `Variable layer height - Adaptive`,
+`Variable layer height - Smooth all`, and `Variable layer height - Reset`
+respectively (`GLCanvas3D.cpp:2301–2322`). The web plater records these before
+replacing or clearing the profile. Like the background-process scheduling in
+`GLCanvas3D.cpp:786–812` and `Plater.cpp:8078–8081`, the web edit invalidates
+cached slice results. Slicing on demand uses the new profile.
+
+`ares-wasm::PlaterSession` accepts edit parameters and returns knots as a
+numeric array at the binding boundary. Its core plater session resolves the
+same project and preset options as slicing, delegates to the existing core
+operations, and keeps the stored vector in the model and its snapshots.
+The worker passes the edit to that session. The slicing adapter replays the
+profile by object identity alongside other model edits. The existing project
+writer emits `Metadata/layer_heights_profile.txt` using the one-based model
+object ordinal and six decimal places (`Format/bbs_3mf.cpp:7946–7978`).
+Manual painting, the profile texture overlay, and layer-range export are deferred.
+
+A desktop browser test opens a synthetic dome, saves after Adaptive and after
+Smooth, and checks the persisted knots and the resulting G-code layer schedule.
+It also checks that Reset removes the stored profile and that undo restores it.
+Local runs can supply the original synthetic GUI input and the two GUI saves
+for six-decimal comparisons of both steps.

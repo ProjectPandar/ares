@@ -3,6 +3,8 @@
 //! transforms, `:7918` plate map). Slicing loads the input and applies these
 //! before plate selection.
 
+use std::collections::BTreeMap;
+
 use crate::Transform3d;
 
 /// One plate of an edited plate list, in plate order.
@@ -39,6 +41,8 @@ pub struct PlaterEdits {
     pub(crate) instances: Vec<InstanceChange>,
     /// The ids of the objects "Delete" removed.
     pub(crate) deleted_objects: Vec<u32>,
+    /// Current object profiles by model id, including empty profiles after Reset.
+    pub(crate) layer_height_profiles: BTreeMap<u32, Vec<f64>>,
     pub(crate) filament: super::FilamentEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
 }
@@ -51,6 +55,7 @@ impl PlaterEdits {
         wipe_tower: None,
         instances: Vec::new(),
         deleted_objects: Vec::new(),
+        layer_height_profiles: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
     };

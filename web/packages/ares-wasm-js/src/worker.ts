@@ -242,6 +242,22 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       keepPlateViewer(sessionId, plate);
       return result;
     }
+    case "platerLayerHeightProfile": {
+      const { sessionId, object, edit, settings } = request;
+      const session = sessions.get(sessionId)!;
+      const json = JSON.stringify(edit);
+      const profile =
+        "overrides" in settings
+          ? session.editLayerHeightProfile(object, json, settings.overrides)
+          : session.editLayerHeightProfileWithProfiles(
+              object,
+              json,
+              catalogHandleFor(settings.catalog, catalogs),
+              JSON.stringify([settings.selection, settings.options]),
+            );
+      dropPlateViewers(sessionId);
+      return [profile, [profile.buffer]];
+    }
     case "platerSaveProject": {
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];

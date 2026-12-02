@@ -91,10 +91,16 @@ export function profilePayload(
   return {
     input: input.slice(),
     filename,
-    catalog,
-    selection: JSON.stringify(selection),
-    options: JSON.stringify(options),
+    ...profileSettingsPayload(catalog, selection, options),
   };
+}
+
+export function profileSettingsPayload<Catalog extends string | number>(
+  catalog: Catalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(options) };
 }
 
 export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {

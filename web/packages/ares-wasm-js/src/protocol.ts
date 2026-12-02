@@ -6,6 +6,7 @@ import type {
   CurrentPrinter,
   InstalledPrinters,
   PresetKind,
+  LayerHeightProfileEdit,
   ScaleEdit,
   SlicingStatus,
 } from "./types.js";
@@ -199,6 +200,14 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
+  | {
+      id: number;
+      kind: "platerLayerHeightProfile";
+      sessionId: number;
+      object: number;
+      edit: LayerHeightProfileEdit;
+      settings: { overrides: string } | { catalog: number; selection: string; options: string };
+    }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerScaleAndSize"; sessionId: number; object: number; instance: number }
