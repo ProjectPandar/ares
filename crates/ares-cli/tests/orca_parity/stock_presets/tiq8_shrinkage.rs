@@ -13,18 +13,59 @@ fn stock_tiq8_skirt_follows_the_shrinkage_compensated_cube() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    let (native, actual) = slice_centered_tiq8(&runner, "tiq8-skirt-");
+    let (native_start, native_moves) = skirt(&native.native);
+    let (ares_start, ares_moves) = skirt(&actual);
+    assert_eq!(
+        ares_start, native_start,
+        "skirt travel at {:?}",
+        native.root
+    );
+    assert_eq!(ares_moves.len(), native_moves.len(), "{:?}", native.root);
+    for (actual, expected) in ares_moves.into_iter().zip(native_moves) {
+        assert_eq!(actual, expected, "skirt extrusion at {:?}", native.root);
+    }
+}
+
+#[test]
+fn stock_tiq8_travel_from_brim_wipe_to_outer_wall_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (native, actual) = slice_centered_tiq8(&runner, "tiq8-brim-travel-");
+    assert_eq!(
+        post_brim_wipe_travel(&actual),
+        post_brim_wipe_travel(&native.native),
+        "post-brim wipe travel at {:?}",
+        native.root
+    );
+}
+
+fn post_brim_wipe_travel(gcode: &str) -> Vec<&str> {
+    let (before_wall, _) = gcode.split_once(";TYPE:Outer wall\n").unwrap();
+    let (_, brim) = before_wall.split_once(";TYPE:Brim\n").unwrap();
+    let (_, after_wipe) = brim.rsplit_once(";WIPE_END\n").unwrap();
+    let moves = after_wipe
+        .lines()
+        .filter(|line| line.starts_with("G1 ") && (line.contains(" X") || line.contains(" Y")))
+        .collect::<Vec<_>>();
+    assert!(!moves.is_empty());
+    moves
+}
+
+fn slice_centered_tiq8(runner: &OrcaRunner, prefix: &str) -> (NativeCase, String) {
     let repo = repo_root();
     let profiles = VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), "iQ").unwrap();
     let selected = crate::select_printer(&profiles, "iQ", "iQ TiQ8 0.4 Nozzle").unwrap();
     let exported = export(
-        &runner,
+        runner,
         &profiles,
         &selected,
         &repo.join("tests/parity/cube10.stl"),
     )
     .unwrap();
     let project = center_cube(&exported.project);
-    let native = NativeCase::slice_live(&runner, &project, "tiq8-skirt-");
+    let native = NativeCase::slice_live(runner, &project, prefix);
     let output = native.root.join("ares");
     fs::create_dir(&output).unwrap();
     let cli = Command::new(env!("CARGO_BIN_EXE_ares"))
@@ -38,13 +79,7 @@ fn stock_tiq8_skirt_follows_the_shrinkage_compensated_cube() {
     fs::write(output.join("stderr"), &cli.stderr).unwrap();
     assert!(cli.status.success(), "CLI at {output:?}: {}", cli.status);
     let actual = fs::read_to_string(output.join("plate_1.gcode")).unwrap();
-    let (native_start, native_moves) = skirt(&native.native);
-    let (ares_start, ares_moves) = skirt(&actual);
-    assert_eq!(ares_start, native_start, "skirt travel at {output:?}");
-    assert_eq!(ares_moves.len(), native_moves.len(), "{output:?}");
-    for (actual, expected) in ares_moves.into_iter().zip(native_moves) {
-        assert_eq!(actual, expected, "skirt extrusion at {output:?}");
-    }
+    (native, actual)
 }
 
 fn skirt(gcode: &str) -> (&str, Vec<&str>) {
