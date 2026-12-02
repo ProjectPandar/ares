@@ -61,6 +61,8 @@ pub(super) fn apply(
     )?;
     let mut result = if context.manual_multi_nozzle {
         enumeration::solve_manual(&context)?
+    } else if context.auto_multi_nozzle && context.used.len() > 1 {
+        enumeration::solve_auto(&context)?
     } else if context.auto_multi_nozzle {
         vec![enumeration::solve_single_filament(&context)]
     } else {
@@ -117,6 +119,9 @@ pub(super) fn apply(
         &refreshed.project.gcode.filament_map,
         &refreshed,
     )?;
+    // Config export reads the refreshed full view. Preserve the applied volume
+    // vector when the source project supplied a short nullable vector.
+    views.full.project.gcode.filament_volume_map = volumes.clone();
     if context.manual_multi_nozzle {
         views.full.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();

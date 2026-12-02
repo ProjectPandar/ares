@@ -147,7 +147,9 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        if used.len() >= 14 || (auto_multi_nozzle && (total != 1 || used != [0])) {
+        // FilamentGroup.cpp:237–239 overflows its int factorial at 13!. Keep
+        // the admission boundary below that undefined operation.
+        if used.len() >= 13 {
             return Err(unsupported());
         }
         let matrices = prepare_flush_matrices(settings, total);

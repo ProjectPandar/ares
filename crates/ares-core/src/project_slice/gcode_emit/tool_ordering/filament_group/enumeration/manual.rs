@@ -7,6 +7,14 @@ use crate::SliceError;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceError> {
+    solve_with_mode(context, true)
+}
+
+pub(in super::super) fn solve_auto(context: &Context) -> Result<Vec<usize>, SliceError> {
+    solve_with_mode(context, false)
+}
+
+fn solve_with_mode(context: &Context, manual: bool) -> Result<Vec<usize>, SliceError> {
     let k = context.nozzle_groups.len();
     // The source hashes group_id > 0, not the owning extruder index.
     let hashes = context
@@ -15,7 +23,7 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         .map(|nozzle| nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0)))
         .collect::<Vec<_>>();
     let total = enumeration_count(context.used.len(), &hashes)?;
-    let limits = nozzle_limits(context);
+    let limits = nozzle_limits(context, manual);
     let one_change_budget = calc_one_change_budget(context);
     let mut seen = BTreeSet::new();
     let mut memory = Memory::default();
@@ -74,10 +82,11 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
     }
     primary = select_best_group_for_ams(context, primary, memory);
     // ToolOrdering.cpp:1842–1853: an unsatisfiable manual extruder map is an error.
-    if context
-        .used
-        .iter()
-        .any(|&id| context.nozzle_groups[primary[id]].extruder != context.manual_extruders[id])
+    if manual
+        && context
+            .used
+            .iter()
+            .any(|&id| context.nozzle_groups[primary[id]].extruder != context.manual_extruders[id])
     {
         return Err(SliceError::InvalidInput(
             "Group error in manual mode. Please check nozzle count or regroup.".to_owned(),
@@ -110,19 +119,20 @@ fn enumeration_count(n: usize, hashes: &[u64]) -> Result<usize, SliceError> {
     Ok(total)
 }
 
-fn nozzle_limits(context: &Context) -> Vec<BTreeSet<usize>> {
+fn nozzle_limits(context: &Context, manual: bool) -> Vec<BTreeSet<usize>> {
     context
         .used
         .iter()
         .map(|&id| {
             let mut forbidden = std::array::from_fn::<_, 2, _>(|head| {
-                context.limits[head].contains(&id) || head != context.manual_extruders[id]
+                context.limits[head].contains(&id)
+                    || (manual && head != context.manual_extruders[id])
             });
             // extract_unprintable_limit_indices removes the cross-head intersection.
-            if forbidden == [true; 2] {
+            if manual && forbidden == [true; 2] {
                 forbidden = [false; 2];
             }
-            let expected = context.requested_volumes[id];
+            let expected = context.requested_volumes.get(id).copied().unwrap_or(0);
             context
                 .nozzle_groups
                 .iter()
