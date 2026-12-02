@@ -53,11 +53,11 @@ impl CliFailure {
 
     pub(crate) fn export_failure(
         #[cfg(target_os = "linux")] output: &Path,
-        (return_code, message): (i32, &'static str),
+        result: (i32, &'static str),
         stderr: String,
     ) -> Self {
         Self::Family(Box::new(FamilyFailure {
-            return_code,
+            return_code: result.0,
             #[cfg(target_os = "linux")]
             plate_index: 0,
             #[cfg(target_os = "linux")]
@@ -67,7 +67,7 @@ impl CliFailure {
             #[cfg(target_os = "linux")]
             sparse_infill_density: 0.0,
             #[cfg(target_os = "linux")]
-            error_string: message.to_owned(),
+            error_string: result.1.to_owned(),
             upward_machines: Vec::new(),
             downward_machines: Vec::new(),
             #[cfg(target_os = "linux")]
