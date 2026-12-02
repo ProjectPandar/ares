@@ -74,6 +74,19 @@ impl State {
         self.toolchange_prefix
     }
 
+    pub(super) fn reset_tool(&mut self, writer: &super::super::motion::EmitState) {
+        self.current_tool = writer.extruders.active_id();
+        self.position = [
+            writer.x as f32,
+            writer.y as f32,
+            writer.writer_z.unwrap_or(writer.layer_z) as f32,
+            0.0,
+            (writer.options.travel_feedrate / 60.0) as f32,
+            0.0,
+            0.0,
+        ];
+    }
+
     /// Accepted tool id bound, matching `parse::layer`'s
     /// `tool < tool_map.len()` gate.
     pub(super) fn tool_bound(&self) -> usize {

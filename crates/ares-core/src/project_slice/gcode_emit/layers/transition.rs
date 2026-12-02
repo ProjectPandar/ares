@@ -1,8 +1,8 @@
 //! The sequential by-object instance transition
-//! (`GCode.cpp:3300-3372`): everything written between the previous
-//! object's last layer flush and the next object's first layer.
+//! (`GCode.cpp:4664–4716`): between the previous object's last layer
+//! and the next object's first layer.
 
-use super::super::motion;
+use super::super::{motion, tool_transition};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 /// The transition inputs beyond the writer state (`GCode.cpp:3309-3342`).
@@ -13,8 +13,8 @@ pub(in crate::project_slice::gcode_emit) struct Transition<'a> {
         Option<super::super::footprint::FirstLayerBounds>,
     pub(in crate::project_slice::gcode_emit) finished_objects: usize,
     pub(in crate::project_slice::gcode_emit) initial_extruder: usize,
-    pub(in crate::project_slice::gcode_emit) printing_extruders: Vec<usize>,
-    pub(in crate::project_slice::gcode_emit) lift_z: f64,
+    pub(in crate::project_slice::gcode_emit) layer_num: i64,
+    pub(in crate::project_slice::gcode_emit) max_layer_z: f64,
     pub(in crate::project_slice::gcode_emit) origin: [f64; 2],
     /// The live writer bed-temperature cache
     /// (`GCodeWriter::m_last_bed_temperature`, GCodeWriter.cpp:168-175):
@@ -23,13 +23,8 @@ pub(in crate::project_slice::gcode_emit) struct Transition<'a> {
     pub(in crate::project_slice::gcode_emit) bed_cache: &'a mut i32,
 }
 
-/// `GCode.cpp:3309-3342`: the transition block for the instance about to
-/// print (`finished_objects > 0`). `lift_z` is
-/// `m_max_layer_z + z_hop[initial_extruder]` (:3326); `origin` is the
-/// incoming instance's origin — the upstream travels to `(0, 0)` after
-/// `set_origin(shift)` (:3303/:3327), which is the shift point in plate
-/// coordinates. Returns whether the incoming extruder was primed here
-/// (`prime_extruder`, :3310-3325).
+/// `GCode.cpp:4664–4716`: write the between-object block and report whether
+/// the active filament changed outside the cooling stream.
 pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
@@ -39,27 +34,57 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         traversal,
         metadata,
         first_layer_bounds,
-        finished_objects,
         initial_extruder,
-        printing_extruders,
-        lift_z,
+        layer_num,
+        max_layer_z,
         origin,
-        bed_cache,
+        ..
     } = transition;
-    // `GCode.cpp:3310-3325`: `need_toolchange(initial_extruder_id)` primes
-    // the incoming extruder before the travels. Ares defers the prime
-    // flush to its toolchange machinery; until the multi-filament
-    // by-object fixtures land, a priming boundary is an explicit error
-    // instead of a silent retract.
-    let prime_extruder = state.extruders.active_id() != initial_extruder;
-    if prime_extruder {
-        return Err(crate::SliceError::InvalidInput(
-            "sequential by-object printing with a priming toolchange at the object boundary is not supported yet".into(),
-        ));
-    }
-    // GCode.cpp:3298 sets the incoming instance frame before retract/travel.
+    // GCode.cpp:4664–4688: translate the outgoing wipe path before retracting.
     motion::set_origin(state, (origin[0], origin[1]));
+    let changed_tool = state.extruders.active_id() != initial_extruder;
+    if changed_tool {
+        tool_transition::set_extruder(
+            output,
+            state,
+            initial_extruder,
+            tool_transition::Context {
+                traversal,
+                tool_ordering: None,
+                metadata,
+                first_layer_bounds,
+                layer_num,
+                print_z: traversal
+                    .resolved
+                    .views
+                    .full
+                    .process
+                    .print
+                    .initial_layer_print_height
+                    .0,
+                max_z: max_layer_z,
+                temperature_override: None,
+                by_object: true,
+            },
+        )?;
+        motion::travel_to_changed_tool_origin(output, state, max_layer_z);
+    } else {
+        same_tool_origin_travel(output, state, max_layer_z);
+    }
+    state.x = state.offset.0;
+    state.y = state.offset.1;
+    state.last_scaled_position = (0, 0);
+    state.last_position_defined = true;
+    state.positioned = true;
+    // GCode.cpp:4692–4693: approach the first print point without the planner.
+    state.avoid_crossing_disabled_once = true;
+    restart_object(output, state, transition)?;
+    Ok(changed_tool)
+}
+
+fn same_tool_origin_travel(output: &mut Vec<u8>, state: &mut motion::EmitState, max_layer_z: f64) {
     motion::tower::transition_retract(output, state);
+    let lift_z = max_layer_z + state.options.z_hop;
     // `GCode.cpp:3326`: the safety lift above every printed layer.
     motion::tower::writer_z(output, state, lift_z, "", true);
     // `GCode.cpp:3327` runs `GCode::travel_to` (GCode.cpp:7350) for the
@@ -147,12 +172,6 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         )
         .as_bytes(),
     );
-    state.x = state.offset.0;
-    state.y = state.offset.1;
-    // GCode.cpp:3322/7506: travel_to ends at (0, 0) in the incoming frame.
-    state.last_scaled_position = (0, 0);
-    state.last_position_defined = true;
-    state.positioned = true;
     state.current_feedrate = feedrate;
     // The move's destination is the live writer Z in both branches.
     state.record_z(destination_z);
@@ -161,11 +180,22 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     // origin travel — the deferred slot is consumed by it, not re-fired
     // on the incoming instance's first travel.
     state.pending_lift = None;
-    // `GCode.cpp:3330`: the instance's first travel runs once without the
-    // crossing avoidance — the direct combined move to the first print
-    // point (the native `G1 X… Y… Z.2 F9000`).
-    state.avoid_crossing_disabled_once = true;
-    // `GCode.cpp:3333-3335`: the placeholder parser carries
+}
+
+fn restart_object(
+    output: &mut Vec<u8>,
+    state: &mut motion::EmitState,
+    Transition {
+        traversal,
+        metadata,
+        first_layer_bounds,
+        finished_objects,
+        initial_extruder,
+        bed_cache,
+        ..
+    }: Transition<'_>,
+) -> Result<(), crate::SliceError> {
+    // `GCode.cpp:4697–4698`: the placeholder parser carries
     // `current_object_idx` while processing printing_by_object_gcode.
     let settings = &traversal.resolved.views.full;
     let raw = &settings.printer.gcode.printing_by_object_gcode.0;
@@ -225,10 +255,8 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         }
         *bed_cache = bed_temperature;
     }
-    // `GCode.cpp:3338` (`_print_first_layer_extruder_temperatures`): the
-    // first-layer nozzle temperatures without waiting — the current
-    // extruder only under SEMM/ooze prevention, otherwise every printing
-    // extruder with the ooze standby adjustment.
+    // GCode.cpp:5581–5613: restart temperatures cover the print-wide
+    // tool set, with the standby adjustment on inactive tools.
     let nozzle_set_by_gcode = machine_sets_temperature(&rendered, &["M104", "M109"], include_g10);
     if !nozzle_set_by_gcode {
         let single_extruder_multi_material = traversal
@@ -239,7 +267,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
             .0;
         let ooze_prevention = settings.process.print.ooze_prevention.0;
         let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
-        if single_extruder_multi_material || ooze_prevention {
+        if single_extruder_multi_material {
             write_nozzle_temperature(
                 output,
                 flavor,
@@ -247,7 +275,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                 multiple_extruders.then_some(initial_extruder),
             );
         } else {
-            for &tool in &printing_extruders {
+            for &tool in state.extruders.ids() {
                 let temperature = ooze_adjusted(
                     settings,
                     super::super::machine::initial_layer_nozzle_temperature(settings, tool),
@@ -272,7 +300,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
             output.push(b'\n');
         }
     }
-    Ok(prime_extruder)
+    Ok(())
 }
 
 fn write_nozzle_temperature(
