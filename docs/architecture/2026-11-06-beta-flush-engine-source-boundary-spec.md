@@ -8,14 +8,14 @@ of the [enumeration ARD](2026-11-06-beta-filament-group-flush-auto-map-ard.md)
 and [implementation plan](2026-11-06-beta-filament-group-flush-auto-map-implementation-plan.md),
 not an independent optimizer. No production engine is added by this spec.
 
-Included: Auto For Flush, two physical heads with one nozzle/volume type per
-head, actual by-layer usage or one-object by-object usage, source deduplicated
-estimate below `10000`, no mixed filaments, switcher or preload. Preserve both
-`group_algo_with_time` values. Manual, single-head, non-BBL and TPU behavior
-remain independent controls. Dynamic/multi-nozzle, top-level MatchMode,
-K-medoids, multi-object sequential production and nonempty inventory are
-outside this verified slice; do not silently return an uncomputed seed or
-all-master result for unsupported automatic contexts.
+Included: Auto For Flush, two physical head entries expanded into their
+configured stock nozzle groups, more than one used non-TPU filament, actual
+by-layer usage or one-object by-object usage, and source-deduplicated bounded
+enumeration below `10000`. Preserve both `group_algo_with_time` values. Manual,
+single-head, non-BBL and TPU behavior remain independent controls. Top-level
+MatchMode, K-medoids, multi-object sequential production and nonempty inventory
+are outside this verified slice. Unsupported automatic contexts use the public
+slicing-error channel rather than an uncomputed seed or all-master result.
 
 ## Upstream ownership, in execution order
 
@@ -99,10 +99,15 @@ second mapping implementation or a promise of time-header/full-output parity.
   or claim nonempty matching verification from these tests.
 - Use the unchanged `refresh_filament_map(checkpoint, map, current)`. Merge used
   head/volume entries into correctly sized seeds; synthesize defaults only on
-  length mismatch. Publish the full derived nozzle map directly. Compare all
+  length mismatch. Publish the full derived nozzle map directly and include the
+  applied volume vector in Auto For Flush multi-nozzle export. Compare all
   three maps and refresh even if heads are unchanged. Prepublish into current
   and checkpoint, rebuild columns/nullable overlays, regenerate the config
   block, and preserve the immutable application-time map used by ironing.
+- `FilamentGroup.cpp:215–243` checks the raw assignment count against `10000000`
+  before dividing by the factorial of each equivalent-nozzle count. The
+  enumeration threshold is a deduplicated estimate below `10000`; the factorial
+  is not computed from the number of used filaments.
 - Protected filament/printer materializers, motion, custom G-code, toolchange,
   wipe, Z-hop and printable-area validation are not edited by this slice.
   Preserve exact malformed-matrix text and its precedence before dispatch.
@@ -122,11 +127,13 @@ fixture bytes, assertions, order, skips, mode or validation outcomes.
 | [Remembered map pair](2026-11-06-beta-flush-remembered-map-pair.md) | Native `111→121` versus all-master `111→111`, both endpoints sampled before map equality; composed remembered/empty-inventory seam, not isolated heap/relative-gap/nonempty AMS coverage |
 | Exclusion-prism case and paired second-head height/area cases | Real geometry-driven assignment; three original first-head validation errors remain separate residuals, not successful slices or scoring failing |
 
-An exploratory Standard/High Flow declaration pair returned the same Native
-map and effective variants at both endpoints. It does not establish a public
-volume-restriction failing. The declaration/import checkpoint boundary and any
-additional shared access require investigation before that mechanism is
-claimed; do not reinterpret unchanged maps as verification or broaden scope.
+The supported automatic multi-nozzle witness uses two stock physical head
+entries, Auto For Flush, defined X/Y change coordinates and four distinct
+synthetic filament colours. Its Native assignment is compared through the
+published extruder, volume and global-nozzle maps. Standard/High Flow
+single-head declaration behavior remains a separate control. Top-level
+MatchMode, TPU, unsupported nozzle-vector counts and non-enumerable estimates
+remain controlled rejections.
 
 Preserve all 23 retraction identities, both public controls, exact malformed
 controls, four independent import tests and nominal strict matrix comparisons.

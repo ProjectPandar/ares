@@ -1,4 +1,9 @@
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    io::{Cursor, Write},
+    path::Path,
+    process::Command,
+};
 
 use serde_json::{Value, json};
 
@@ -11,6 +16,107 @@ const PROJECT: &[u8] = include_bytes!(concat!(
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_one_filament.3mf"
 ));
 const ARGV: [&str; 5] = ["--slice", "1", "--outputdir", "out", "input.3mf"];
+const TWO_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_two_defined_xy.3mf"
+));
+const FOUR_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_four_flush_split_defined_xy.3mf"
+));
+const THIRTEEN_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_thirteen_defined_xy.3mf"
+));
+
+#[test]
+fn h2c_auto_flush_groups_two_used_filaments_with_defined_change_position() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = prepare(
+        runner.work_dir(),
+        "two-used-filaments",
+        TWO_FILAMENT_PROJECT,
+        json!({}),
+    );
+    let native = slice(runner.bin(), &case, "native");
+    let actual = slice(Path::new(env!("CARGO_BIN_EXE_ares")), &case, "ares");
+    assert!(native.contains("G1 X250 Y265 F12000"));
+    assert_eq!(maps(&actual), maps(&native));
+}
+
+#[test]
+fn h2c_auto_flush_uses_flush_cost_for_a_nontrivial_multicolor_split() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = prepare(
+        runner.work_dir(),
+        "four-flush-split",
+        FOUR_FILAMENT_PROJECT,
+        json!({}),
+    );
+    let native = slice(runner.bin(), &case, "native");
+    let actual = slice(Path::new(env!("CARGO_BIN_EXE_ares")), &case, "ares");
+    assert!(native.contains("G1 X250 Y265 F12000"));
+    assert_ne!(maps(&native)[0], "1,1,1,1");
+    assert_eq!(maps(&actual), maps(&native));
+}
+
+#[test]
+fn h2c_auto_for_match_remains_rejected_for_multi_nozzle_grouping() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = prepare(
+        runner.work_dir(),
+        "auto-for-match",
+        TWO_FILAMENT_PROJECT,
+        json!({"filament_map_mode": "Auto For Match"}),
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args(ARGV)
+        .current_dir(&case)
+        .output()
+        .unwrap();
+    fs::write(case.join("ares.stderr"), &output.stderr).unwrap();
+    assert!(
+        !output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("unsupported automatic filament grouping context")
+    );
+}
+
+#[test]
+fn h2c_auto_flush_rejects_thirteen_used_filaments_that_need_kmedoids() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = prepare(
+        runner.work_dir(),
+        "thirteen-used-filaments",
+        THIRTEEN_FILAMENT_PROJECT,
+        json!({}),
+    );
+    let native = slice(runner.bin(), &case, "native");
+    assert!(native.contains("G1 X250 Y265 F12000"));
+    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args(ARGV)
+        .current_dir(&case)
+        .output()
+        .unwrap();
+    fs::write(case.join("ares.stderr"), &output.stderr).unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("unsupported automatic filament grouping context")
+    );
+}
 
 #[test]
 fn h2c_auto_flush_uses_the_same_physical_nozzle_as_native() {
@@ -172,10 +278,49 @@ fn h2c_auto_flush_rejects_detailed_multi_nozzle_inventory() {
 fn prepare(root: &Path, name: &str, source: &[u8], update: Value) -> std::path::PathBuf {
     let case = root.join(name);
     fs::create_dir_all(case.join("out")).unwrap();
+    let mode = update
+        .get("filament_map_mode")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let project = super::input::settings_variant(source, update.as_object().unwrap());
+    let project = mode
+        .as_deref()
+        .map_or(project.clone(), |mode| plate_mode_variant(&project, mode));
     fs::write(case.join("input.3mf"), project).unwrap();
     fs::write(case.join("argv.txt"), ARGV.join("\n") + "\n").unwrap();
     case
+}
+
+fn plate_mode_variant(project: &[u8], mode: &str) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(project)).unwrap();
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let name = entry.name().to_owned();
+        writer
+            .start_file(&name, zip::write::SimpleFileOptions::DEFAULT)
+            .unwrap();
+        let mut bytes = Vec::new();
+        std::io::copy(&mut entry, &mut bytes).unwrap();
+        if name == "Metadata/model_settings.config" {
+            let from = b"value=\"Auto For Flush\"";
+            let to = format!("value=\"{mode}\"");
+            let mut replaced = Vec::with_capacity(bytes.len());
+            let mut remaining = bytes.as_slice();
+            while let Some(position) = remaining
+                .windows(from.len())
+                .position(|window| window == from)
+            {
+                replaced.extend_from_slice(&remaining[..position]);
+                replaced.extend_from_slice(to.as_bytes());
+                remaining = &remaining[position + from.len()..];
+            }
+            replaced.extend_from_slice(remaining);
+            bytes = replaced;
+        }
+        writer.write_all(&bytes).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
 }
 
 fn slice(bin: &Path, cwd: &Path, producer: &str) -> String {

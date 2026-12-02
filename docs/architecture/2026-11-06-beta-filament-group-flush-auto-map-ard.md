@@ -40,24 +40,24 @@ Move the existing `prepare_multi_extruder_cli_defaults` policy to `options/filam
 
 | Included | Deferred |
 | --- | --- |
-| Two BBL extruders, one physical nozzle each, static mapping, non-TPU used filaments, Auto For Flush | Other head/nozzle counts, dynamic reassignment, mixed nozzle inventory and hardware search |
+| Two BBL physical head entries with configured stock nozzle groups, static mapping, more than one non-TPU used filament, Auto For Flush | Dynamic reassignment, mixed nozzle inventory and hardware search |
 | Existing late ToolOrdering gate: by-layer, or one object in by-object mode | Multi-object by-object production in `Print.cpp` |
-| `estimate_dedup_enum_count < 10000` and its enumeration branch | K-medoids (`FilamentGroup.cpp:376–404`), stochastic restarts, wall-clock budgets and estimates at least `10000` |
+| `estimate_dedup_enum_count < 10000`, its bounded enumeration branch and the two-head multi-nozzle assignment | K-medoids (`FilamentGroup.cpp:376–404`), stochastic restarts, wall-clock budgets and estimates at least `10000` |
 | FlushMode preference ranking, remembered candidates, AMS postselection and master preference | Top-level MatchMode (`FilamentGroup.cpp:1053–1251`) and its exception dispatch |
 | `MatchModeGroupSolver` as the helper called by FlushMode AMS postselection | Exposing that helper as top-level MatchMode support |
 | Supplied static nozzle/volume and physical/geometric constraints | New collision analysis or a replacement constraint producer |
 | No-switcher/no-preload context; configured `group_algo_with_time` values 0 and 1 | Enabled switcher/preload context |
 | Actual load/unload change-time simulation | General G-code processor time estimation or time-header changes |
 | Normal/Fast multiplier selection for grouping cost | Prime-tower geometry, purge commands and exporter-format changes |
-| Used-entry map/volume/nozzle publication, selected columns, nullable overrides and config-block regeneration | General dynamic variant migration, process/printer reselection and getter-selector changes |
+| Used-entry map/volume/nozzle publication, selected columns, nullable overrides and config-block regeneration, including Auto For Flush multi-nozzle volume-map export | General dynamic variant migration, process/printer reselection and getter-selector changes |
 
-Preserve existing Manual, single-head, non-BBL and TPU branches as controls. Do not claim they are newly rewritten by this slice. The upstream estimator, not an arbitrary filament-count limit, defines the enumeration boundary. Outside the included automatic path, use the public slicing-error channel rather than all-master success, an uncomputed seed, another mode or unbounded enumeration.
+Preserve existing Manual, single-head, non-BBL and TPU branches as controls. For the thirteen-used-filament fixture, Native's raw count exceeds `ENUM_EARLY_EXIT` (`FilamentGroup.cpp:220–223`) and it dispatches K-medoids (`FilamentGroup.cpp:965–972`). K-medoids is not ported, so Ares rejects this case at the [raw-search bound](h2c-auto-flush-small-enumeration.md). Outside the included automatic path, use the public slicing-error channel rather than all-master success, an uncomputed seed, another mode or unbounded enumeration.
 
 ## Algorithm contract
 
 1. Collect sorted, deduplicated used filament IDs from actual layers. Use the source wrapper's BestCost strategy, gap `0.01`, zero-based master and Hybrid volume requests. Do not invent omitted usage-type or print-time producers.
 2. Build static nozzle records and constraints with source handling of conflicting unprintable sets, volume exclusions and capacity rewards. Do not convert every preference into hard rejection.
-3. Compute the deduplicated estimate and enter enumeration only below `10000`. Do not turn the deferred K-medoids dispatch into all-master success.
+3. Compute the deduplicated estimate and enter bounded enumeration only below `10000`. For automatic multi-nozzle FlushMode, enumerate assignments over the configured stock nozzle groups, apply physical-head and declared-volume restrictions, and publish the selected global nozzle IDs. Do not turn the deferred K-medoids dispatch into all-master success.
 4. Traverse assignments in source order: the lowest used-filament position changes fastest. Preserve nozzle/group fingerprints and fixed-width hash arithmetic independently of Rust `usize` width. Random container iteration must not change the first winner.
 5. Preserve preference arithmetic: printable placement reward `10000`, capacity reward `5000`, and support preference `100` only where supplied by the source context. BestFit is not an independently exposed feature of this wrapper.
 6. Preserve `full_evaluate`: cost-only sequence ordering across actual layers, custom sequence, initial/nozzle state and prior filament; then static extruder sequence assembly and load/unload simulation. Forecast is disabled in `ToolOrderUtils.cpp:1025–1141`; do not enable its dormant search.
