@@ -42,7 +42,8 @@ pub(super) fn check_scope(
         && !tpu_outside_flush_solver;
     let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
     if automatic
-        && ((sequential && objects > 1) || settings.project.print.nozzle_diameter.0.len() != 2)
+        && ((sequential && objects > 1 && mode != ProjectFilamentMapMode::AutoForFlush)
+            || nozzle_diameters != 2)
     {
         return Err(context::unsupported());
     }
