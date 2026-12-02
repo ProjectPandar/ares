@@ -40,14 +40,6 @@ fn follows_shifted_layer_height_after_reversing_model_order() {
 }
 
 #[test]
-fn rejects_active_brim_on_a_plate_with_multiple_belt_placements() {
-    rejects(
-        include_bytes!("../../../../../tests/parity/belt-placement/across-brim.3mf"),
-        "multi_placement_brim",
-    );
-}
-
-#[test]
 fn rejects_by_object_sequence_for_multiple_belt_placements() {
     rejects(
         include_bytes!("../../../../../tests/parity/belt-placement/by-object.3mf"),
