@@ -176,7 +176,7 @@ fn emit_inner(
             FilamentTemplate::Start { close_mask: false },
             context,
         )?;
-        super::pressure_advance::append(output, state, context.traversal, filament);
+        super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
         return Ok(());
     }
@@ -240,7 +240,7 @@ fn emit_inner(
         context,
     )?;
     temperature::post(output, state, context);
-    super::pressure_advance::append(output, state, context.traversal, filament);
+    super::pressure_advance::append_selection(output, state, context.traversal, filament);
     state.last_position_defined = false;
     Ok(())
 }

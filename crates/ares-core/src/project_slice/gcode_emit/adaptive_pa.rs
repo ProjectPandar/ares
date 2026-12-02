@@ -227,6 +227,7 @@ impl Processor<'_> {
                     predicted,
                     self.full.printer.gcode.gcode_flavor,
                     self.is_bbl,
+                    None,
                 )
                 .as_bytes(),
             );

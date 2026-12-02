@@ -8,6 +8,7 @@ use parser::{Arm, Node, parse};
 
 mod error;
 mod imex;
+pub(super) use imex::Mode as ImexMode;
 mod macro_block;
 mod parser;
 
@@ -23,6 +24,10 @@ impl ExportContext {
             mode: imex::Mode::resolve(traversal),
             ..Self::default()
         }
+    }
+
+    pub(super) fn imex_mode(&self) -> &ImexMode {
+        &self.mode
     }
 
     pub(super) fn mode_script(&self) -> &str {
