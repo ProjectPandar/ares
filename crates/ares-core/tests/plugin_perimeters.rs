@@ -106,8 +106,9 @@ fn non_target_moves(output: &ProcessedGCode, layer: usize) -> Vec<([f32; 3], f32
         .moves
         .iter()
         .filter(|vertex| {
-            vertex.layer_id != layer as u32
-                || vertex.extrusion_role != ExtrusionRole::ExternalPerimeter
+            vertex.move_type == EMoveType::Extrude
+                && (vertex.layer_id != layer as u32
+                    || vertex.extrusion_role != ExtrusionRole::ExternalPerimeter)
         })
         .map(|vertex| {
             (
