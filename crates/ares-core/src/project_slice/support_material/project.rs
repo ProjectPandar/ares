@@ -339,11 +339,7 @@ pub(in crate::project_slice) fn generate(
                     layers: &frame.layers,
                 },
                 floor: frame.floor,
-                tilt_slope: if plan.belt_slice.is_some() {
-                    frame.tilt_slope
-                } else {
-                    [0.0; 2]
-                },
+                tilt_slope: frame.tilt_slope,
                 layers: &layers,
                 enforcers: &enforcers,
                 blockers: &blockers,
