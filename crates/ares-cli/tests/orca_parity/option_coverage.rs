@@ -49,6 +49,9 @@ mod retraction_values;
 #[path = "option_coverage/variant_retraction.rs"]
 mod variant_retraction;
 
+#[path = "brim_ears_outer_only.rs"]
+mod brim_ears_outer_only;
+
 #[path = "classic_narrow_island_guard.rs"]
 mod classic_narrow_island_guard;
 

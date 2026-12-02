@@ -246,7 +246,8 @@ impl BrimPlan {
             // auto ears with per-point discs (make_brim_ears :354-412;
             // empty point set keeps the plan empty, :359-361).
             let points = owner::painted_points(traversal, object_index);
-            if points.is_empty() {
+            // Outer-only still contributes a hole mask without painted points.
+            if points.is_empty() && !options.brim_ears_outer_only.0 {
                 return Ok(None);
             }
             // Brim.cpp:363-367: raw lslices for island matching and the
@@ -258,7 +259,9 @@ impl BrimPlan {
             let area = crate::brims::ears::painted(
                 &source,
                 crate::brims::ears::PaintedParameters {
+                    outer_only: options.brim_ears_outer_only.0,
                     gap,
+                    spacing,
                     width: brim_width,
                     resolution,
                     scale,
@@ -267,14 +270,15 @@ impl BrimPlan {
                     efc_outline,
                 },
             )?;
-            object_islands = area.1.clone();
-            let mut forbidden = area.1;
+            object_islands = area.object_islands;
+            let mut forbidden = area.forbidden;
             forbidden.extend(support_mask);
-            (area.0, forbidden)
+            (area.area, forbidden)
         } else if options.brim_type == ProcessBrimType::BrimEars {
-            let (area, mut forbidden) = crate::brims::ears::area(
+            let mut area = crate::brims::ears::area(
                 &source,
                 crate::brims::ears::AreaParameters {
+                    outer_only: options.brim_ears_outer_only.0,
                     gap,
                     width: brim_width,
                     spacing,
@@ -285,8 +289,8 @@ impl BrimPlan {
                     max_angle: options.brim_ears_max_angle.0,
                 },
             )?;
-            forbidden.extend(support_mask);
-            (area, forbidden)
+            area.forbidden.extend(support_mask);
+            (area.area, area.forbidden)
         } else if options.brim_type == ProcessBrimType::AutoBrim {
             // Brim.cpp:565–576 applies brim_width_mod independently to each
             // ExPolygon before make_brim, so islands do not share a clamp.
