@@ -53,6 +53,23 @@ const IQEX_PA: [&str; 4] = [
 ];
 
 #[test]
+fn template_free_idex_primary_selects_its_tool_at_startup() {
+    let case = "idex-primary-generated";
+    let input = std::fs::read(format!("{FIXTURES}/{case}.3mf")).unwrap();
+    let Some([(_, native), (_, ares)]) = slice_pair(case, &input, 0) else {
+        return;
+    };
+    for gcode in [native.unwrap(), ares.unwrap()] {
+        let (startup, layers) = gcode.split_once(";LAYER_CHANGE").unwrap();
+        assert_eq!(
+            commands(startup).collect::<Vec<_>>(),
+            ["SET_PRESSURE_ADVANCE ADVANCE=0.021", "T0"]
+        );
+        assert_eq!(commands(layers).next(), None);
+    }
+}
+
+#[test]
 fn idex_copy_starts_with_per_head_pressure_advance_and_no_selection() {
     assert_parallel_startup("idex-copy-generated", &IDEX_PA, false);
 }
