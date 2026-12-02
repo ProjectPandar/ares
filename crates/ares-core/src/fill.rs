@@ -44,3 +44,19 @@ pub(crate) mod tpms_d;
 pub(crate) mod tpms_fk;
 mod trapezoidal_tail;
 pub(crate) mod triangles_trapezoidal;
+
+/// `Fill::extended_object_bounding_box` (FillBase.cpp:1715–1728).
+pub(crate) fn extended_object_bounding_box(
+    bounds: crate::geometry::BoundingBox,
+) -> crate::geometry::BoundingBox {
+    use crate::geometry::{BoundingBox, Point};
+    let center = bounds.center();
+    let min = (bounds.min().x() - center.x()).min(bounds.min().y() - center.y());
+    let max = (bounds.max().x() - center.x()).max(bounds.max().y() - center.y());
+    let min = (min as f64 * std::f64::consts::SQRT_2) as i64;
+    let max = (max as f64 * std::f64::consts::SQRT_2) as i64;
+    BoundingBox::new(
+        Point::new(center.x() + min, center.y() + min),
+        Point::new(center.x() + max, center.y() + max),
+    )
+}

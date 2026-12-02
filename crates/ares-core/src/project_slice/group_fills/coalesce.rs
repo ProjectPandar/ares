@@ -143,6 +143,9 @@ fn compare(left: &SurfaceFillParams, right: &SurfaceFillParams) -> Ordering {
                 .cmp(&gradient_rank(right.adaptive_infill_gradient))
         })
         .then_with(|| compare_f64(left.smooth_factor, right.smooth_factor))
+        .then_with(|| {
+            (left.center_of_surface_pattern as u8).cmp(&(right.center_of_surface_pattern as u8))
+        })
         .then_with(|| left.separated_infills.cmp(&right.separated_infills))
         .then_with(|| (left.fill_order as u8).cmp(&(right.fill_order as u8)))
 }

@@ -54,14 +54,9 @@ impl MonotonicFillParams {
     pub(crate) fn with_bounding_box(mut self, bounds: BoundingBox) -> Self {
         self.reference_point = bounds.center();
         if self.consistent_pattern {
-            // FillBase.cpp:1715–1728 extends the box about its center after merging its transpose.
-            let center = self.reference_point;
-            let min = (bounds.min().x() - center.x()).min(bounds.min().y() - center.y());
-            let max = (bounds.max().x() - center.x()).max(bounds.max().y() - center.y());
-            self.extended_object_min_x =
-                Some(center.x() + (min as f64 * std::f64::consts::SQRT_2) as i64);
-            self.extended_object_max_x =
-                Some(center.x() + (max as f64 * std::f64::consts::SQRT_2) as i64);
+            let extended = crate::fill::extended_object_bounding_box(bounds);
+            self.extended_object_min_x = Some(extended.min().x());
+            self.extended_object_max_x = Some(extended.max().x());
         }
         self
     }

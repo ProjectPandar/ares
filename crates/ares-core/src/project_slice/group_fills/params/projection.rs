@@ -109,6 +109,7 @@ pub(super) fn project_surface(
         Default
     };
     params.extruder = output_selector(context.region, params.extrusion_role, params.extruder);
+    params.center_of_surface_pattern = context.region.center_of_surface_pattern;
     params.separated_infills = context.region.separated_infills.0
         && super::is_separable(params.pattern)
         && !matches!(
@@ -207,6 +208,7 @@ pub(super) fn source_defaults() -> SurfaceFillParams {
         extruder: 0,
         pattern: configured(ProcessInfillPattern::Monotonic),
         fill_order: crate::ProcessSurfaceFillOrder::Default,
+        center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern::EachSurface,
         separated_infills: false,
         spacing: 0.0,
         overlap: 0.0,

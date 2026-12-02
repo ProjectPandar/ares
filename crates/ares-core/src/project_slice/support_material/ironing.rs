@@ -57,6 +57,7 @@ impl IroningSurface {
         let params = SurfaceFillParams {
             extruder: 0,
             separated_infills: false,
+            center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern::EachSurface,
             pattern: SurfaceFillPattern::Configured(input.object.support_ironing_pattern),
             spacing,
             overlap: 0.0,

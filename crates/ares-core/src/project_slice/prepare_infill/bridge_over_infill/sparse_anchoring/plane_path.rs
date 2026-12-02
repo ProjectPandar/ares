@@ -33,6 +33,7 @@ pub(super) fn append(
     let params = fill.params;
     let fill_params = crate::fill::plane_path::PlanePathFillParams {
         sparse: params.extrusion_role == crate::ExtrusionRole::InternalInfill,
+        centering: crate::ProcessCenterOfSurfacePattern::EachSurface,
         spacing: params.spacing,
         overlap: params.overlap,
         density: (0.01 * f64::from(params.density)) as f32,
