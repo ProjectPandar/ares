@@ -93,7 +93,7 @@ fn run_case(project: &[u8], expect_process_group: bool) {
 }
 
 #[cfg(unix)]
-fn stage_installed_cli(directory: &Path) -> PathBuf {
+pub(crate) fn stage_installed_cli(directory: &Path) -> PathBuf {
     let installation = directory.join("installation");
     let bin_dir = installation.join("bin");
     fs::create_dir_all(&bin_dir).unwrap();

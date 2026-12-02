@@ -4,10 +4,11 @@ use super::{
     plan::{Layer, Plan},
 };
 
-fn category_depths(layer: &Layer, nozzles: &[usize], ids: &[i32]) -> Depths {
+fn category_depths(layer: &Layer, plan: &Plan) -> Depths {
+    let ids = &plan.categories;
     let mut categories = Depths::default();
     for change in &layer.changes {
-        if nozzles[change.old] == nozzles[change.new] {
+        if !plan.needs_ramming(change.old, change.new) {
             categories.add(ids[change.new], change.depth);
         } else {
             categories.add(ids[change.old], change.nozzle_depth);
@@ -82,7 +83,7 @@ impl Plan {
         let depths = self
             .layers
             .iter()
-            .map(|layer| category_depths(layer, &self.nozzle_map, &self.categories))
+            .map(|layer| category_depths(layer, self))
             .collect::<Vec<_>>();
         self.blocks.clear();
         for (layer, categories) in depths.iter().enumerate() {

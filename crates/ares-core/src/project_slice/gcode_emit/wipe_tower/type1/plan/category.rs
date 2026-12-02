@@ -41,3 +41,16 @@ impl CategoryDepth {
         }
     }
 }
+pub(super) fn minimum_depth(height: f32) -> f32 {
+    let points = [(5.0, 5.0), (100.0, 20.0), (250.0, 40.0), (350.0, 60.0)];
+    for (index, &(h, depth)) in points.iter().enumerate() {
+        if h >= height || index == points.len() - 1 {
+            return depth;
+        }
+        let (next_h, next_depth) = points[index + 1];
+        if next_h > height {
+            return depth + (height - h) / (next_h - h) * (next_depth - depth);
+        }
+    }
+    unreachable!()
+}

@@ -160,7 +160,7 @@ impl Generator<'_> {
                         .gcode
                         .physical_extruder_map
                         .0
-                        .get(self.plan.nozzle_map[self.current])
+                        .get(self.plan.head_map[self.current])
                         .map(|tool| tool.0),
                 );
             }

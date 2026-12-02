@@ -25,8 +25,7 @@ pub(super) fn prepare(generator: &mut Generator<'_>) {
         };
         let wipe_depth = change.depth - change.nozzle_depth;
         let mut depth = *depths.entry(new).or_insert(block.start);
-        let nozzle_change =
-            generator.plan.nozzle_map[change.old] != generator.plan.nozzle_map[change.new];
+        let nozzle_change = generator.plan.needs_ramming(change.old, change.new);
         if nozzle_change && old == new {
             depth += nozzle_depth;
         }

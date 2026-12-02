@@ -90,6 +90,10 @@ where
         &NullableVectorRef::new(&value.gcode.filament_preheat_temperature_delta),
     )?;
     map.serialize_entry("filament_prime_volume", &value.gcode.filament_prime_volume)?;
+    map.serialize_entry(
+        "filament_prime_volume_nc",
+        &value.gcode.filament_prime_volume_nc,
+    )?;
     map.serialize_entry("filament_printable", &value.gcode.filament_printable)?;
     map.serialize_entry(
         "filament_ramming_parameters",

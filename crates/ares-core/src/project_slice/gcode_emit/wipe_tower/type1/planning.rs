@@ -53,11 +53,16 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     let first_tool = ordering
         .first_extruder
         .expect("active tower has a first tool");
-    let mut plan = Plan::new(settings, ordering.all_extruders());
+    let group_ids = traversal
+        .resolved
+        .process_nozzle_assignments
+        .as_ref()
+        .map(|_| &settings.project.gcode.filament_nozzle_map);
+    let mut plan = Plan::new(settings, ordering.all_extruders(), group_ids);
     let mut used = std::collections::BTreeSet::new();
     let mut current = first_tool;
-    let mut nozzle_filaments = vec![None; nozzle_count];
-    nozzle_filaments[plan.nozzle_map[current]] = Some(current);
+    let mut nozzle_filaments = std::collections::BTreeMap::new();
+    nozzle_filaments.insert((plan.head_map[current], plan.nozzle_map[current]), current);
     let mut layers = ordering.layers.iter_mut().peekable();
     while let Some(tools) = layers.next() {
         if !tools.has_wipe_tower {
@@ -78,20 +83,37 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
             if next == current {
                 continue;
             }
-            let nozzle = plan.nozzle_map[next];
+            let head = plan.head_map[next];
+            let nozzle = (head, plan.nozzle_map[next]);
             let mut purge = 0.0;
-            if let Some(previous) = nozzle_filaments[nozzle]
+            if let Some(&previous) = nozzle_filaments.get(&nozzle)
                 && previous != next
             {
-                purge = scaled_purge(settings, nozzle, matrices[nozzle][previous * count + next]);
+                purge = scaled_purge(settings, head, matrices[head][previous * count + next]);
                 purge = wiping.mark(&layer, (current, next), purge);
             }
-            let grab = (at(&settings.printer.remaining.grab_length.0, nozzle).0 * 2.4) as f32;
+            let grab = (at(&settings.printer.remaining.grab_length.0, head).0 * 2.4) as f32;
             purge = (purge - grab).max(0.0);
-            let prime = at(&config.filament_prime_volume.0, next).0 as f32;
+            let volumes = if plan.same_extruder(current, next) && plan.needs_ramming(current, next)
+            {
+                &config.filament_prime_volume_nc
+            } else {
+                &config.filament_prime_volume
+            };
+            let prime = if settings.project.print.prime_volume_mode
+                == crate::ProjectPrimeVolumeMode::Saving
+            {
+                15.0
+            } else {
+                volumes
+                    .0
+                    .get(next)
+                    .unwrap_or(&settings.process.print.prime_volume)
+                    .0 as f32
+            };
             plan.add(position, (current, next), prime, purge);
             current = next;
-            nozzle_filaments[nozzle] = Some(current);
+            nozzle_filaments.insert(nozzle, current);
         }
         wiping.ensure_order(&layer);
         tools.wiping = wiping;

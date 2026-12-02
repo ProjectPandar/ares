@@ -52,6 +52,10 @@ where
         &value.filament_change_extrusion_role_gcode,
     )?;
     map.serialize_entry("filament_change_length", &value.filament_change_length)?;
+    map.serialize_entry(
+        "filament_change_length_nc",
+        &value.filament_change_length_nc,
+    )?;
     map.serialize_entry("filament_colour", &value.filament_colour)?;
     map.serialize_entry(
         "filament_cooling_before_tower",
@@ -120,6 +124,7 @@ where
         &NullableVectorRef::new(&value.filament_preheat_temperature_delta),
     )?;
     map.serialize_entry("filament_prime_volume", &value.filament_prime_volume)?;
+    map.serialize_entry("filament_prime_volume_nc", &value.filament_prime_volume_nc)?;
     map.serialize_entry("filament_printable", &value.filament_printable)?;
     map.serialize_entry(
         "filament_ramming_parameters",

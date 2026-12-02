@@ -5,7 +5,7 @@ use crate::{Nullable, NullableFloats, ProjectSettings};
 use std::collections::BTreeMap;
 
 mod category;
-use category::{CategoryDepth, CategoryGap};
+use category::{CategoryDepth, CategoryGap, minimum_depth};
 
 pub(super) struct Change {
     pub(super) old: usize,
@@ -47,12 +47,12 @@ pub(super) struct Plan {
     pub(super) smooth: bool,
     pub(super) wrapping: bool,
     pub(super) framework: bool,
-    pub(super) nozzle_map: Vec<usize>,
+    pub(super) head_map: Vec<usize>,
+    pub(super) nozzle_map: Vec<i64>,
     printable_height: NullableFloats,
     last_change_layer: Vec<Option<usize>>,
     pub(super) categories: Vec<i32>,
-    pub(super) change_lengths: Vec<f32>,
-    ramming_travel_times: Vec<f32>,
+    ramming: Vec<super::filament::Ramming>,
     pub(super) area: f32,
     pub(super) tpu: bool,
     no_sparse: bool,
@@ -60,7 +60,11 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn new(settings: &ProjectSettings, used: &[usize]) -> Self {
+    pub(super) fn new(
+        settings: &ProjectSettings,
+        used: &[usize],
+        groups: Option<&crate::OrcaInts>,
+    ) -> Self {
         use super::super::filament::at;
         let p = &settings.process.print;
         let g = &settings.filament.gcode;
@@ -86,7 +90,7 @@ impl Plan {
             smooth: p.timelapse_type == crate::ProcessTimelapseType::Smooth,
             wrapping: settings.process.gcode.enable_wrapping_detection.0,
             framework: p.prime_tower_enable_framework.0,
-            nozzle_map: settings
+            head_map: settings
                 .project
                 .gcode
                 .filament_map
@@ -94,19 +98,21 @@ impl Plan {
                 .iter()
                 .map(|id| (id.0 - 1) as usize)
                 .collect(),
+            nozzle_map: (0..count)
+                .map(|tool| {
+                    groups.and_then(|map| map.0.get(tool)).map_or_else(
+                        || i64::from(at(&settings.project.gcode.filament_map.0, tool).0 - 1),
+                        |group| i64::from(group.0),
+                    )
+                })
+                .collect(),
             printable_height: settings.printer.remaining.extruder_printable_height.clone(),
             last_change_layer: vec![None; settings.project.print.nozzle_diameter.0.len()],
             categories: (0..count)
                 .map(|i| at(&g.filament_adhesiveness_category.0, i).0)
                 .collect(),
-            change_lengths: (0..count)
-                .map(|i| at(&g.filament_change_length.0, i).0 as f32)
-                .collect(),
-            ramming_travel_times: (0..count)
-                .map(|i| match at(&g.filament_ramming_travel_time, i) {
-                    Nullable::Nil => 0.0,
-                    Nullable::Value(time) => time.0 as f32,
-                })
+            ramming: (0..count)
+                .map(|tool| super::filament::Ramming::new(g, tool))
                 .collect(),
             area: (std::f64::consts::FRAC_PI_4 * diameter.powi(2)) as f32,
             tpu: used.iter().any(|&i| at(&g.filament_type.0, i) == "TPU"),
@@ -163,12 +169,13 @@ impl Plan {
     }
 
     fn nozzle_length(&self, (old, new): (usize, usize), height: f32) -> f64 {
-        if self.nozzle_map[old] == self.nozzle_map[new] {
+        if !self.needs_ramming(old, new) {
             return 0.0;
         }
         let perimeter = self.nozzle_perimeter;
         let flow = height * (perimeter - height * (1.0 - std::f32::consts::PI / 4.0)) / self.area;
-        f64::from(self.change_lengths[old]) / f64::from(flow)
+        f64::from(self.ramming[old].length[usize::from(self.same_extruder(old, new))])
+            / f64::from(flow)
     }
 
     fn replan_changes(&mut self) {
@@ -229,9 +236,18 @@ impl Plan {
         self.spacing = 1.0;
     }
 
-    pub(super) fn cross_head_reverse_travel_time(&self, tool: usize) -> Option<f32> {
-        let time = self.ramming_travel_times[tool];
-        (time > 1e-4 && self.change_lengths[tool] > 1e-4).then_some(time)
+    pub(super) fn same_extruder(&self, old: usize, new: usize) -> bool {
+        self.head_map[old] == self.head_map[new]
+    }
+
+    pub(super) fn needs_ramming(&self, old: usize, new: usize) -> bool {
+        !self.same_extruder(old, new) || self.nozzle_map[old] != self.nozzle_map[new]
+    }
+
+    pub(super) fn reverse_travel_time(&self, old: usize, new: usize) -> Option<f32> {
+        let member = usize::from(self.same_extruder(old, new));
+        let time = self.ramming[old].time[member];
+        (time > 1e-4 && self.ramming[old].length[member] > 1e-4).then_some(time)
     }
 
     fn record_nozzle_depth(
@@ -239,14 +255,14 @@ impl Plan {
         change: &Change,
         (depths, order): (&mut BTreeMap<i32, CategoryDepth>, &mut Depths),
     ) {
-        if self.nozzle_map[change.old] == self.nozzle_map[change.new] {
+        if !self.needs_ramming(change.old, change.new) {
             return;
         }
         let source = self.categories[change.old];
         order.add(source, 0.0);
         let depth = depths.entry(source).or_default();
         depth.ramming = true;
-        depth.reverse |= self.cross_head_reverse_travel_time(change.old).is_some();
+        depth.reverse |= self.reverse_travel_time(change.old, change.new).is_some();
         depth.layer += change.nozzle_depth;
     }
 
@@ -259,7 +275,7 @@ impl Plan {
                 .map(move |tool| (layer, tool))
         });
         for (layer, tool) in layer_tools {
-            if let Some(&extruder) = self.nozzle_map.get(tool)
+            if let Some(&extruder) = self.head_map.get(tool)
                 && let Some(last) = self.last_change_layer.get_mut(extruder)
             {
                 *last = Some(layer);
@@ -269,7 +285,7 @@ impl Plan {
 
     // WipeTower.cpp:5528–5533: a nil height (Native NaN) never rejects a layer.
     pub(super) fn is_valid_last_layer(&self, tool: usize, layer: usize, z: f32) -> bool {
-        !self.nozzle_map.get(tool).is_some_and(|&extruder| {
+        !self.head_map.get(tool).is_some_and(|&extruder| {
             self.last_change_layer.get(extruder) == Some(&Some(layer))
                 && matches!(self.printable_height.0.get(extruder),
                     Some(Nullable::Value(height)) if f64::from(z) > height.0)
@@ -369,18 +385,4 @@ fn apply_spacing(
                 super::super::plan::volume_to_length(change.volume, perimeter, layer.height);
         }
     }
-}
-
-fn minimum_depth(height: f32) -> f32 {
-    let points = [(5.0, 5.0), (100.0, 20.0), (250.0, 40.0), (350.0, 60.0)];
-    for (index, &(h, depth)) in points.iter().enumerate() {
-        if h >= height || index == points.len() - 1 {
-            return depth;
-        }
-        let (next_h, next_depth) = points[index + 1];
-        if next_h > height {
-            return depth + (height - h) / (next_h - h) * (next_depth - depth);
-        }
-    }
-    unreachable!()
 }

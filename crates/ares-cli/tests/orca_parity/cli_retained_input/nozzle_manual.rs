@@ -1,3 +1,6 @@
+#[path = "same_extruder.rs"]
+mod same_extruder;
+
 use std::{fs, io::Write, path::Path, process::Command};
 
 use serde_json::{Value, json};
@@ -105,6 +108,20 @@ fn with_settings(updates: Value) -> Vec<u8> {
             writer
                 .write_all(&serde_json::to_vec(&settings).unwrap())
                 .unwrap();
+        } else if entry.name() == "Metadata/model_settings.config"
+            && let Some(mode) = updates["filament_map_mode"].as_str()
+        {
+            use std::io::Read as _;
+            let mut xml = String::new();
+            let mut entry = entry;
+            entry.read_to_string(&mut xml).unwrap();
+            let old = "key=\"filament_map_mode\" value=\"Nozzle Manual\"";
+            assert_eq!(xml.matches(old).count(), 1);
+            let xml = xml.replace(old, &format!("key=\"filament_map_mode\" value=\"{mode}\""));
+            writer
+                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(xml.as_bytes()).unwrap();
         } else {
             writer.raw_copy_file(entry).unwrap();
         }
