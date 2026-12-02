@@ -5,6 +5,8 @@ pub(crate) enum Token {
     Bool(bool),
     String(String),
     Regex(String),
+    PatternRegex(String),
+    Tilde,
     /// Identifier with its byte offset in the expression input (feeds the
     /// upstream caret report, `PlaceholderParser.cpp:1726-1770`).
     Ident(String, usize),
@@ -33,10 +35,18 @@ pub(crate) enum Token {
     Colon,
 }
 
+#[derive(PartialEq)]
+enum Group {
+    Ordinary,
+    OneOfSubject,
+    OneOfPatterns,
+}
+
 /// Tokens with the byte offset of each token in `input`.
 pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> {
     let mut tokens = Vec::new();
     let mut offsets = Vec::new();
+    let mut groups = Vec::new();
     let mut rest = input;
     while let Some(character) = rest.chars().next() {
         if character.is_whitespace() {
@@ -65,6 +75,9 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
             {
                 Token::Regex(read_regex(&mut rest)?)
             }
+            '/' if groups.last() == Some(&Group::OneOfPatterns) => {
+                Token::PatternRegex(read_regex(&mut rest)?)
+            }
             '/' => {
                 rest = &rest[1..];
                 Token::Slash
@@ -75,23 +88,39 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
             }
             '(' => {
                 rest = &rest[1..];
+                let group = match tokens.last() {
+                    Some(Token::Ident(name, _)) if name == "one_of" => Group::OneOfSubject,
+                    _ => Group::Ordinary,
+                };
+                groups.push(group);
                 Token::Left
             }
             ')' => {
                 rest = &rest[1..];
+                groups.pop();
                 Token::Right
             }
             '[' => {
                 rest = &rest[1..];
+                groups.push(Group::Ordinary);
                 Token::LeftBracket
             }
             ']' => {
                 rest = &rest[1..];
+                groups.pop();
                 Token::RightBracket
             }
             ',' => {
                 rest = &rest[1..];
+                // Only the call's own comma starts `one_of_list` (`PlaceholderParser.cpp:2508-2519`).
+                if let Some(group @ Group::OneOfSubject) = groups.last_mut() {
+                    *group = Group::OneOfPatterns;
+                }
                 Token::Comma
+            }
+            '~' => {
+                rest = &rest[1..];
+                Token::Tilde
             }
             '?' => {
                 rest = &rest[1..];

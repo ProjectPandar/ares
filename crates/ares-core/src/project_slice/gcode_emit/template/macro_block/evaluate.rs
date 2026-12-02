@@ -187,10 +187,10 @@ impl Block<'_> {
 
     /// A failure at `name`, a slice of the block body.
     fn failure(&self, name: &str, message: &str) -> PathError {
-        PathError::Parse(ParseFailure {
-            message: message.to_owned(),
-            offset: offset_in(self.body, name),
-        })
+        PathError::Parse(ParseFailure::evaluation(
+            offset_in(self.body, name),
+            message,
+        ))
     }
 
     fn assigned(&self, rhs: &str, variable: &Value) -> Result<Value, PathError> {

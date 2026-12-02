@@ -206,6 +206,34 @@ impl Config {
         config
     }
 
+    /// The template parser also sees the full config (`PrintBase.hpp` constructor),
+    /// including nil options omitted from the G-code tail (`GCode.cpp:8371`).
+    pub(super) fn insert_omitted_nullable(
+        &mut self,
+        settings: &crate::options::ProjectSettings,
+    ) -> Result<(), crate::SliceError> {
+        use crate::options::registry::{OptionValueKind as Kind, option_definition};
+
+        let entries = crate::options::collect_config_entries(settings)
+            .map_err(|error| crate::SliceError::InvalidInput(error.to_string()))?;
+        for entry in entries.into_iter().filter(|entry| entry.is_nil) {
+            if self.get(&entry.key).is_none()
+                && let Some(definition) = option_definition(&entry.key)
+                && matches!(
+                    definition.kind,
+                    Kind::BoolsNullable
+                        | Kind::EnumsNullable
+                        | Kind::FloatsNullable
+                        | Kind::IntsNullable
+                        | Kind::PercentsNullable
+                )
+            {
+                self.insert(entry.key, parse_value(&entry.token, Some(definition.kind)));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn insert(&mut self, key: impl Into<String>, value: Value) {
         let key = key.into();
         if let Value::List(values) = &value {
