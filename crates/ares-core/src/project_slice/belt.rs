@@ -135,7 +135,7 @@ pub(super) fn admit(
                         (options.support_type, options.support_style),
                         (
                             ProcessSupportType::TreeAuto,
-                            ProcessSupportStyle::TreeHybrid
+                            ProcessSupportStyle::TreeHybrid | ProcessSupportStyle::Organic
                         )
                     )))
         {
