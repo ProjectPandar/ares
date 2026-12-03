@@ -1,13 +1,19 @@
 //! Model::setPrintSpeedTable bed geometry and Brim.cpp:636-686 subtraction.
 use crate::{
-    BedExcludeVolumeMode, DynamicPrintConfig, Point2d, ProcessBrimType, SliceError,
-    bed_exclusion::get_bed_excluded_regions,
+    BedExcludeVolumeMode, DynamicPrintConfig, Point2d, ProcessBrimType, ProcessPrintSequence,
+    ProjectFilamentMapMode, SliceError,
+    bed_exclusion::{
+        ExclusionFilamentMap, bed_exclusion_extruder_for_filament, get_bed_excluded_regions,
+        get_bed_excluded_regions_by_extruder,
+    },
     geometry::{
         CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon, difference_ex,
         difference_polygons_ex, difference_polygons_paths, offset_expolygons, offset_paths,
         union_ex,
     },
+    project::raw_settings::RawConfigValue,
     project_slice::{
+        extrusion_islands::RegionToolUsage,
         perimeters::{classic::traversal::PreparedPostClassicTraversal, types::Flow},
         state::global_bed_points,
     },
@@ -15,9 +21,112 @@ use crate::{
 
 use super::{brim_geometry_error, scaled_f64};
 
+#[derive(Clone, Copy)]
+pub(super) enum CollisionVolumeSource {
+    Shared,
+    Extruder(usize),
+}
+
+pub(super) fn collision_volume_source(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    first_layer: &[RegionToolUsage],
+    brim_type: ProcessBrimType,
+) -> Result<Option<CollisionVolumeSource>, SliceError> {
+    if brim_type != ProcessBrimType::OuterOnly {
+        return Ok(None);
+    }
+    let settings = &traversal.resolved.views.full;
+    let printer = &settings.printer.remaining;
+    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
+    if printer.bed_exclude_volume_mode == BedExcludeVolumeMode::Shared {
+        return Ok(
+            (nozzle_count == 1 && !printer.bed_exclude_volumes.0.trim().is_empty())
+                .then_some(CollisionVolumeSource::Shared),
+        );
+    }
+    let mode = settings.project.gcode.filament_map_mode;
+    if printer.bed_exclude_volume_mode != BedExcludeVolumeMode::PerExtruder
+        || nozzle_count <= 1
+        || settings.process.print.print_sequence != ProcessPrintSequence::ByLayer
+        || settings.process.print.combine_brims.0
+        || mode != ProjectFilamentMapMode::Manual
+        || printer
+            .extruder_bed_exclude_volumes
+            .0
+            .iter()
+            .all(|volume| volume.trim().is_empty())
+    {
+        return Ok(None);
+    }
+
+    let Some(logical) = first_layer_wall_filament(traversal, object_index, first_layer) else {
+        return Ok(None);
+    };
+    let raw = &traversal.project.documents().project_settings_raw;
+    let saved_map = &traversal.project.settings().project.gcode.filament_map.0;
+    // Materialization pads the applied map; a padded slot is not an explicit assignment.
+    if raw.get("filament_map").is_none()
+        || saved_map.get(logical).is_none()
+        || raw
+            .get("filament_is_mixed")
+            .and_then(|flags| flags.element(logical))
+            .and_then(RawConfigValue::token)
+            .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+        || crate::print::validate::project_is_bbl(settings, raw, None)?
+    {
+        return Ok(None);
+    }
+
+    let physical_count = nozzle_count.max(printer.extruder_printable_area.0.len());
+    let applied = &traversal.resolved.applied_filament_map.0;
+    if !applied
+        .get(logical)
+        .is_some_and(|slot| slot.0 > 0 && slot.0 as usize <= physical_count)
+    {
+        return Ok(None);
+    }
+    let configured = applied.iter().map(|slot| slot.0).collect::<Vec<_>>();
+    let map = ExclusionFilamentMap {
+        configured: &configured,
+        mode,
+        is_bambu: false,
+        automatic_map_resolved: true,
+    };
+    let slot = bed_exclusion_extruder_for_filament(logical, &map, physical_count);
+    Ok(usize::try_from(slot)
+        .ok()
+        .map(CollisionVolumeSource::Extruder))
+}
+
+// ToolOrdering.cpp:851–867 / Print.cpp:3241–3263: use the owner's outer wall filament.
+fn first_layer_wall_filament(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    first_layer: &[RegionToolUsage],
+) -> Option<usize> {
+    let input = &traversal.objects[object_index]
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let regions = input.as_parts().0.as_parts().0.as_parts().2;
+    let mut filaments = first_layer
+        .iter()
+        .zip(regions)
+        .filter(|(usage, _)| usage.perimeters)
+        .map(|(_, region)| region.options.outer_wall_filament_id.0);
+    let first = filaments.next()?;
+    let logical = usize::try_from(first).ok()?.checked_sub(1)?;
+    filaments
+        .all(|filament| filament == first)
+        .then_some(logical)
+}
+
 pub(super) fn clip_plate(
     traversal: &PreparedPostClassicTraversal,
-    (logical_filament, brim_type): (usize, ProcessBrimType),
+    (logical_filament, source): (usize, Option<CollisionVolumeSource>),
     (area, mut forbidden): (Vec<ExPolygon>, Vec<ExPolygon>),
     tower_exclusions: &[ExPolygon],
     (flow, resolution): (Flow, f64),
@@ -71,32 +180,32 @@ pub(super) fn clip_plate(
         forbidden.push(first);
     }
     let area = difference_ex(&area, &forbidden).map_err(brim_geometry_error)?;
-    clip_collision_volumes(traversal, brim_type, flow, area)
+    match source {
+        Some(source) if !area.is_empty() => clip_collision_volumes(traversal, source, flow, area),
+        _ => Ok(area),
+    }
 }
 
 /// `Brim.cpp:465–475,687–720`: subtract first-layer collision footprints from the owner's brim.
 fn clip_collision_volumes(
     traversal: &PreparedPostClassicTraversal,
-    brim_type: ProcessBrimType,
+    source: CollisionVolumeSource,
     flow: Flow,
     area: Vec<ExPolygon>,
 ) -> Result<Vec<ExPolygon>, SliceError> {
     let settings = &traversal.resolved.views.full;
-    let printer = &settings.printer.remaining;
-    if area.is_empty()
-        || printer.bed_exclude_volumes.0.trim().is_empty()
-        || printer.bed_exclude_volume_mode != BedExcludeVolumeMode::Shared
-        || settings.project.print.nozzle_diameter.0.len() != 1
-        || brim_type != ProcessBrimType::OuterOnly
-    {
-        return Ok(area);
-    }
-
     let config = DynamicPrintConfig::new(settings)?;
+    let regions = match source {
+        CollisionVolumeSource::Shared => get_bed_excluded_regions(&config),
+        CollisionVolumeSource::Extruder(slot) => get_bed_excluded_regions_by_extruder(&config)
+            .into_iter()
+            .nth(slot)
+            .unwrap_or_default(),
+    };
     let layer_top = settings.process.print.initial_layer_print_height.0.max(0.0);
     let scale = traversal.scale;
     let normal = CoordinateScale::Normal;
-    let footprints: Vec<_> = get_bed_excluded_regions(&config)
+    let footprints: Vec<_> = regions
         .into_iter()
         .filter(|region| {
             // ExclusionVolumeGeometry.cpp:49–61: inclusive Z overlap, in mm.
