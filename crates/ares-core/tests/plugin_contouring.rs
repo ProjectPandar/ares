@@ -1,94 +1,108 @@
+mod contouring_fixture;
+
 use std::{
-    cell::Cell,
-    io::{Cursor, Read as _, Write as _},
+    cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
 };
 
 use ares_core::{
-    GenerationMetadata, SlicerContext,
+    DirectProjectSliceRequest, ExtrusionRole, GenerationMetadata, SliceError, SlicerContext,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        CapabilityReference, ContouredPaths, HookEdit, HookInput, PluginCapability, PluginError,
+        PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
-    slice_project_plate,
+    slice_project_plate, slice_project_plate_to_sink,
 };
-use serde_json::{Value, json};
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+use contouring_fixture::{Fixture, roof_project, sloped_roof};
 
 const CONTOURING: SlicingPipelineStep = SlicingPipelineStep::Contouring;
 const NAME: &str = "Test Contour Observer";
 const UUID: &str = "58cb48b9-91b1-4e0a-b019-db3963eb4664";
 const CAPABILITY: &str = "observe-contouring";
+const SECOND: &str = "observe-contouring-second";
+const IRONING: SlicingPipelineStep = SlicingPipelineStep::Ironing;
 
-struct ObserveContour(Rc<Cell<usize>>);
+struct Hook<F>(F);
 
-impl SlicingPipelineHook for ObserveContour {
+impl<F> SlicingPipelineHook for Hook<F>
+where
+    F: FnMut(HookInput<'_>) -> HookEdit,
+{
     fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
-        assert!(
-            !matches!(input, HookInput::Step(event) if event.step == CONTOURING),
-            "contouring observer received only a step event, not contoured toolpaths"
-        );
-        self.0.set(self.0.get() + 1);
-        Ok(HookEdit::Unchanged)
+        Ok((self.0)(input))
     }
 }
 
-fn session(calls: &Rc<Cell<usize>>) -> PluginSliceSession {
-    PluginSliceSession::new(vec![PluginCapability {
+fn capability(
+    id: &str,
+    steps: &[SlicingPipelineStep],
+    hook: impl FnMut(HookInput<'_>) -> HookEdit + 'static,
+) -> PluginCapability {
+    PluginCapability {
         reference: CapabilityReference {
             name: NAME.to_owned(),
             uuid: UUID.to_owned(),
-            capability: CAPABILITY.to_owned(),
+            capability: id.to_owned(),
         },
         version: String::new(),
         options: vec![],
-        steps: vec![CONTOURING],
-        hook: Box::new(ObserveContour(Rc::clone(calls))),
-    }])
+        steps: steps.to_vec(),
+        hook: Box::new(Hook(hook)),
+    }
 }
 
-fn sloped_roof(zaa: bool, selected: bool) -> Vec<u8> {
-    let cube = include_bytes!("../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
-    let mut input = ZipArchive::new(Cursor::new(cube)).unwrap();
-    let mut output = ZipWriter::new(Cursor::new(Vec::new()));
-    for index in 0..input.len() {
-        let mut member = input.by_index(index).unwrap();
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        match member.name() {
-            "3D/Objects/cube10.stl_1.model" => {
-                // Same slope as the sloped-roof Native parity control: rise 2 mm over 10 mm.
-                let mut model = String::from_utf8(bytes).unwrap();
-                for (x, y, z) in [(0, 0, 5), (0, 10, 5), (10, 0, 7), (10, 10, 7)] {
-                    model = model.replace(
-                        &format!(r#"<vertex x="{x}" y="{y}" z="2"/>"#),
-                        &format!(r#"<vertex x="{x}" y="{y}" z="{z}"/>"#),
-                    );
-                }
-                bytes = model.into_bytes();
-            }
-            "Metadata/project_settings.config" => {
-                let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
-                let selection: &[_] = if selected { &[CAPABILITY] } else { &[] };
-                settings["slicing_pipeline_plugin"] = json!(selection);
-                settings["plugins"] = json!([format!("{NAME};{UUID};{CAPABILITY}")]);
-                settings["print_plugin_config_overrides"] = json!("[]");
-                settings["zaa_enabled"] = json!(if zaa { "1" } else { "0" });
-                settings["wall_generator"] = json!("classic");
-                settings["brim_type"] = json!("no_brim");
-                settings["enable_support"] = json!("0");
-                settings["enable_arc_fitting"] = json!("0");
-                bytes = serde_json::to_vec(&settings).unwrap();
-            }
-            _ => {}
+fn contouring_input(input: HookInput<'_>) -> ContouredPaths<'_> {
+    match input {
+        HookInput::Contouring(paths) => paths,
+        HookInput::Step(event) if event.step == CONTOURING => {
+            panic!("contouring observer received only a step event, not contoured toolpaths")
         }
-        output
-            .start_file(member.name(), SimpleFileOptions::default())
-            .unwrap();
-        output.write_all(&bytes).unwrap();
+        _ => panic!("observer received an unexpected hook input"),
     }
-    output.finish().unwrap().into_inner()
+}
+
+fn session(calls: &Rc<Cell<usize>>, expected_empty: bool) -> PluginSliceSession {
+    let calls = Rc::clone(calls);
+    PluginSliceSession::new(vec![capability(CAPABILITY, &[CONTOURING], move |input| {
+        let view = contouring_input(input);
+        assert_eq!(view.object, 0);
+        if expected_empty {
+            assert!(view.paths.is_empty());
+        } else {
+            assert_contoured_paths(&view);
+        }
+        calls.set(calls.get() + 1);
+        HookEdit::Unchanged
+    })])
+}
+
+fn assert_contoured_paths(view: &ContouredPaths<'_>) {
+    assert!(view.coordinate_scale.is_finite() && view.coordinate_scale > 0.0);
+    assert!(view.paths.iter().map(|path| path.layer).is_sorted());
+    for role in [
+        ExtrusionRole::ExternalPerimeter,
+        ExtrusionRole::TopSolidInfill,
+    ] {
+        assert!(
+            view.paths.iter().any(|path| path.role == role),
+            "missing {role:?}"
+        );
+    }
+    for path in view.paths {
+        assert!(path.layer > 0 && path.print_z > 0.0 && path.layer_height > 0.0);
+        assert_eq!(path.region, 0, "the fixture has one region");
+        assert!(matches!(
+            path.role,
+            ExtrusionRole::ExternalPerimeter
+                | ExtrusionRole::Perimeter
+                | ExtrusionRole::TopSolidInfill
+        ));
+        assert!(path.height > 0.0 && path.width > 0.0 && path.mm3_per_mm > 0.0);
+        assert!(path.points().len() >= 2);
+        assert!(path.points().any(|[_, _, offset]| offset != 0));
+    }
 }
 
 async fn slice(project: &[u8], context: SlicerContext<'_>) -> Vec<u8> {
@@ -104,7 +118,11 @@ async fn slice(project: &[u8], context: SlicerContext<'_>) -> Vec<u8> {
 }
 
 fn has_nonplanar_extrusion(gcode: &[u8]) -> bool {
-    std::str::from_utf8(gcode).unwrap().lines().any(|line| {
+    nonplanar_moves(gcode).next().is_some()
+}
+
+fn nonplanar_moves(gcode: &[u8]) -> impl Iterator<Item = &str> {
+    std::str::from_utf8(gcode).unwrap().lines().filter(|&line| {
         let command = line.split_once(';').map_or(line, |(command, _)| command);
         command.starts_with("G1 ")
             && (command.contains(" X") || command.contains(" Y"))
@@ -130,7 +148,7 @@ async fn contouring_observer_receives_toolpaths_from_the_sloped_roof() {
     retain_bytes("zaa-on-unattached", &unattached);
 
     let calls = Rc::new(Cell::new(0));
-    let mut hooks = session(&calls);
+    let mut hooks = session(&calls, false);
     let attached = slice(
         &project,
         SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -141,6 +159,7 @@ async fn contouring_observer_receives_toolpaths_from_the_sloped_roof() {
         unattached == attached,
         "Unchanged altered the sloped-roof export"
     );
+    retain_bytes("zaa-on-contouring-unchanged", &attached);
 }
 
 #[tokio::test]
@@ -151,7 +170,7 @@ async fn skipped_contouring_stage_does_not_notify_a_selected_observer() {
     retain_bytes("zaa-off-unattached", &unattached);
 
     let calls = Rc::new(Cell::new(0));
-    let mut hooks = session(&calls);
+    let mut hooks = session(&calls, false);
     let attached = slice(
         &project,
         SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -162,6 +181,7 @@ async fn skipped_contouring_stage_does_not_notify_a_selected_observer() {
         unattached == attached,
         "skipped contouring changed the export"
     );
+    retain_bytes("zaa-off-contouring-unchanged", &attached);
 }
 
 #[tokio::test]
@@ -171,7 +191,7 @@ async fn empty_contouring_selection_preserves_export_bytes() {
         let unattached = slice(&project, SlicerContext::new(0)).await;
         assert_eq!(has_nonplanar_extrusion(&unattached), enabled);
         let calls = Rc::new(Cell::new(0));
-        let mut hooks = session(&calls);
+        let mut hooks = session(&calls, false);
         let attached = slice(
             &project,
             SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -184,4 +204,112 @@ async fn empty_contouring_selection_preserves_export_bytes() {
         );
         retain_bytes(case, &attached);
     }
+}
+
+#[tokio::test]
+async fn completed_contouring_without_changed_paths_gets_an_empty_view() {
+    let project = roof_project(Fixture::FirstLayerOnly, true, &[CAPABILITY]);
+    let unattached = slice(&project, SlicerContext::new(0)).await;
+    assert!(!has_nonplanar_extrusion(&unattached));
+    let calls = Rc::new(Cell::new(0));
+    let mut hooks = session(&calls, true);
+    let attached = slice(
+        &project,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert_eq!(calls.get(), 1);
+    assert!(
+        unattached == attached,
+        "empty contouring view changed export bytes"
+    );
+}
+
+#[tokio::test]
+async fn contouring_observers_follow_ironing_and_selection_order_once_per_print_object() {
+    let project = roof_project(Fixture::SharedSloped, true, &[CAPABILITY, SECOND]);
+    let baseline = slice(&project, SlicerContext::new(0)).await;
+    retain_bytes("zaa-on-shared-with-ironing-baseline", &baseline);
+    let nonplanar_x = || {
+        nonplanar_moves(&baseline).filter_map(|line| {
+            line.split_ascii_whitespace()
+                .find_map(|word| word.strip_prefix('X'))
+                .map(|x| x.parse::<f64>().unwrap())
+        })
+    };
+    assert!(
+        nonplanar_x().any(|x| (100.0..125.0).contains(&x)),
+        "first instance did not print"
+    );
+    assert!(
+        nonplanar_x().any(|x| (135.0..160.0).contains(&x)),
+        "second instance did not print"
+    );
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let first = Rc::clone(&seen);
+    let second = Rc::clone(&seen);
+    let mut hooks = PluginSliceSession::new(vec![
+        capability(SECOND, &[CONTOURING], move |input| {
+            second
+                .borrow_mut()
+                .push((CONTOURING, contouring_input(input).object, SECOND));
+            HookEdit::Unchanged
+        }),
+        capability(CAPABILITY, &[IRONING, CONTOURING], move |input| {
+            let (step, object) = match input {
+                HookInput::Ironing(view) => (IRONING, view.object),
+                input => (CONTOURING, contouring_input(input).object),
+            };
+            first.borrow_mut().push((step, object, CAPABILITY));
+            HookEdit::Unchanged
+        }),
+    ]);
+    let attached = slice(
+        &project,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert_eq!(
+        *seen.borrow(),
+        [
+            (IRONING, 0, CAPABILITY),
+            (CONTOURING, 0, CAPABILITY),
+            (CONTOURING, 0, SECOND)
+        ]
+    );
+    assert!(
+        baseline == attached,
+        "selected observers changed the print export"
+    );
+    retain_bytes("zaa-on-shared-with-ironing-unchanged", &attached);
+}
+
+#[tokio::test]
+async fn contouring_rejects_an_edit_without_writing_gcode() {
+    let mut hooks = PluginSliceSession::new(vec![capability(CAPABILITY, &[CONTOURING], |_| {
+        HookEdit::ReplaceGCode(b"G90\n".to_vec())
+    })]);
+    let mut sink = Vec::new();
+    let error = slice_project_plate_to_sink(
+        sloped_roof(true, true),
+        DirectProjectSliceRequest {
+            plate: None,
+            overrides: &Default::default(),
+            system_catalog: None,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+        &mut sink,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        SliceError::Plugin {
+            step: CONTOURING,
+            error: PluginError::InvalidEdit(_),
+            ..
+        }
+    ));
+    assert!(sink.is_empty());
 }
