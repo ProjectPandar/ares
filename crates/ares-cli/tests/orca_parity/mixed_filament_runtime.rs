@@ -41,20 +41,31 @@ fn fixed_mix_prints_unsnapped_sublayers_in_physical_tool_order() {
     compare(
         "fixed-split",
         include_bytes!("../../../../tests/parity/mixed-filament-runtime/fixed-split.3mf"),
-        |gcode| {
-            let (start, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
-            let mut layers = body.split("; CHANGE_LAYER\n");
-            assert!(start.lines().any(|line| line.starts_with("M620 S1A ")));
-            assert!(layer_heights(layers.next().unwrap()).eq([0.2]));
-            let early = layers.next().unwrap();
-            for layer in [early, layers.last().unwrap()] {
-                let (_, lower) = layer.split_once("\nT0\n").unwrap();
-                let (lower, upper) = lower.split_once("\nT1\n").unwrap();
-                assert!(wall_islands_at_height(lower, "0.054").contains(&true));
-                assert!(wall_islands_at_height(upper, "0.146").contains(&true));
-            }
-        },
+        assert_fixed_sublayers,
     );
+}
+
+#[test]
+fn fixed_mix_splits_with_trailing_ratio_comma() {
+    compare(
+        "comma-split",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/comma-split.3mf"),
+        assert_fixed_sublayers,
+    );
+}
+
+fn assert_fixed_sublayers(gcode: &str) {
+    let (start, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
+    let mut layers = body.split("; CHANGE_LAYER\n");
+    assert!(start.lines().any(|line| line.starts_with("M620 S1A ")));
+    assert!(layer_heights(layers.next().unwrap()).eq([0.2]));
+    let early = layers.next().unwrap();
+    for layer in [early, layers.last().unwrap()] {
+        let (_, lower) = layer.split_once("\nT0\n").unwrap();
+        let (lower, upper) = lower.split_once("\nT1\n").unwrap();
+        assert!(wall_islands_at_height(lower, "0.054").contains(&true));
+        assert!(wall_islands_at_height(upper, "0.146").contains(&true));
+    }
 }
 
 #[test]
@@ -62,12 +73,23 @@ fn fixed_mix_keeps_whole_layers_when_splitting_is_disabled() {
     compare(
         "fixed-whole",
         include_bytes!("../../../../tests/parity/mixed-filament-runtime/fixed-whole.3mf"),
-        |gcode| {
-            assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
-            assert!(body_tools(gcode).any(|tool| tool == "T0"));
-            assert!(body_tools(gcode).any(|tool| tool == "T1"));
-        },
+        assert_fixed_whole_layers,
     );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_trailing_ratio_comma() {
+    compare(
+        "comma-whole",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/comma-whole.3mf"),
+        assert_fixed_whole_layers,
+    );
+}
+
+fn assert_fixed_whole_layers(gcode: &str) {
+    assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
+    assert!(body_tools(gcode).any(|tool| tool == "T0"));
+    assert!(body_tools(gcode).any(|tool| tool == "T1"));
 }
 
 #[test]
