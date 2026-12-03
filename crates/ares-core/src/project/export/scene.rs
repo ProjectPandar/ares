@@ -1,7 +1,9 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use crate::project::model_settings::{Metadata, PartSettings};
-use crate::project::plate_config::own_imex_mode;
+use crate::project::plate_config::{
+    own_imex_mode, parse_plate_filament_map, parse_plate_volume_map,
+};
 use crate::{Project, ProjectVolumeType, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
@@ -308,15 +310,10 @@ impl<'a> SceneLayout<'a> {
             );
             xml::metadata(out, "    ", "locked", value("locked").unwrap_or("false"));
             let fields = PLATE_FIELDS.iter().filter_map(|&key| {
-                let field = match key {
-                    "imex_parallel_mode" => own_imex_mode(plate.metadata),
-                    "filament_map_mode" => value(key).or(Some("Auto For Flush")),
-                    _ => value(key),
-                };
-                field.map(|value| (key, value))
+                plate_field(key, value(key), plate.metadata).map(|value| (key, value))
             });
             for (key, value) in fields {
-                xml::metadata(out, "    ", key, value);
+                xml::metadata(out, "    ", key, &value);
             }
             for instance in &plate.instances {
                 out.push_str("    <model_instance>\n");
@@ -333,4 +330,29 @@ impl<'a> SceneLayout<'a> {
             out.push_str("  </plate>\n");
         }
     }
+}
+
+fn plate_field<'a>(
+    key: &str,
+    value: Option<&'a str>,
+    metadata: &'a [Metadata],
+) -> Option<Cow<'a, str>> {
+    let wire = match key {
+        "imex_parallel_mode" => own_imex_mode(metadata)?,
+        "filament_map_mode" => match value {
+            Some("Auto") | None => "Auto For Flush",
+            Some(mode) => mode,
+        },
+        "filament_maps" => return Some(plate_map_wire(value?, parse_plate_filament_map)),
+        "filament_volume_maps" => return Some(plate_map_wire(value?, parse_plate_volume_map)),
+        _ => value?,
+    };
+    Some(Cow::Borrowed(wire))
+}
+
+fn plate_map_wire(value: &str, parse: fn(&str) -> Option<Vec<i32>>) -> Cow<'_, str> {
+    let Some(map) = parse(value) else {
+        return Cow::Borrowed(value);
+    };
+    Cow::Owned(map.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
 }
