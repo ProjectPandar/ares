@@ -42,9 +42,8 @@ pub(super) use layer::emit_layer;
 pub(super) use origin::{
     set_origin, set_projected_origin, travel_to_changed_tool_origin, writer_xy_offset,
 };
-pub(in crate::project_slice) use overhang::{
-    CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object,
-};
+pub use overhang::CurledLine;
+pub(in crate::project_slice) use overhang::{CurlEstimate, ExternalEntityPoints, estimate_object};
 pub(super) use shared_reversals::{EmissionPhase, SharedLayerId};
 pub(super) use skirt_brim::{SkirtLoopParameters, emit_belt_brim, emit_brim_loop, emit_skirt_loop};
 pub(super) use state::{

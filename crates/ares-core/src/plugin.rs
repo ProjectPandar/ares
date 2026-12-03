@@ -12,6 +12,7 @@ pub use options::{
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 pub use crate::project_slice::RegionSurfaceKind as FillSurfaceKind;
+pub use crate::project_slice::{CurledExtrusions, CurledLayer, CurledLine};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -36,6 +37,7 @@ pub enum HookInput<'a> {
     Slice(SliceInput<'a>),
     Step(PipelineStepEvent),
     PrepareInfill(PreparedInfill<'a>),
+    EstimateCurledExtrusions(CurledExtrusions<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }

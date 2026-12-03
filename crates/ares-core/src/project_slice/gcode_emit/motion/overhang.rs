@@ -4,9 +4,8 @@ mod printing_state;
 mod sampling;
 mod sections;
 
-pub(in crate::project_slice) use curl::{
-    CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object,
-};
+pub use curl::CurledLine;
+pub(in crate::project_slice) use curl::{CurlEstimate, ExternalEntityPoints, estimate_object};
 use printing_state::PrintingState;
 use sections::{scale_trunc, speed_for_distance, speed_sections};
 
