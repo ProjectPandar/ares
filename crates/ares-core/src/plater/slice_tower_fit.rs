@@ -22,7 +22,15 @@ pub(crate) fn fit_slice_wipe_tower(
     if settings.printer.remaining.belt_printer.0 || !settings.process.print.enable_prime_tower.0 {
         return Ok(project);
     }
-    let config = DynamicPrintConfig::new(settings)?;
+    let mut config = DynamicPrintConfig::new(settings)?;
+    let raw = &project.documents().project_settings_raw;
+    for key in ["filament_is_mixed", "filament_mixed_components"] {
+        if let Some(value) = raw.get(key)
+            && let Some(token) = value.option_token(key).map_err(SliceError::InvalidInput)?
+        {
+            config.set_deserialize_strict(key, &token)?;
+        }
+    }
     let plate = plate.unwrap_or_else(|| project.first_plate_id());
     // `select_plate` reports a plate the project does not have.
     let Some(index) = project.plates().iter().position(|p| p.id() == plate) else {
