@@ -3,8 +3,8 @@ use crate::{
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
-use super::ProjectBytes;
 use super::compensation::{PreparedPostCompensation, prepare_post_compensation};
+use super::{ProjectBytes, source::PlateInput};
 use context::prepare_perimeter_contexts;
 
 pub(super) mod arachne;
@@ -27,6 +27,7 @@ pub(super) struct PreparedPostPerimeterInputs {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostPerimeterInputPrintObject>,
+    pub(super) validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn prepare_post_perimeter_inputs<'a>(
@@ -39,11 +40,11 @@ pub(super) fn prepare_post_perimeter_inputs<'a>(
 pub(super) fn prepare_post_classic_prelude<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut crate::SlicerContext,
-) -> Result<classic::PreparedPostClassicPrelude, SliceError> {
-    classic::finish_classic_prelude(
-        prepare_post_perimeter_inputs(project, context)?,
-        context.cancel_ref(),
-    )
+) -> Result<(classic::PreparedPostClassicPrelude, Vec<&'static str>), SliceError> {
+    let mut inputs = prepare_post_perimeter_inputs(project, context)?;
+    let validation_warnings = std::mem::take(&mut inputs.validation_warnings);
+    let prelude = classic::finish_classic_prelude(inputs, context.cancel_ref())?;
+    Ok((prelude, validation_warnings))
 }
 
 fn classic_infill_boundary(
@@ -75,14 +76,15 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     // `PerimeterGenerator::process_arachne` (`PerimeterGenerator.cpp:2093`).
     context.check_canceled()?;
     let mut input = project.into_plate_input();
-    if let super::source::PlateInput::Source {
+    if let PlateInput::Source {
         cli_manual_filament_check,
         ..
     } = &mut input
     {
         *cli_manual_filament_check = context.cli_manual_filament_check;
     }
-    let prelude = prepare_post_classic_prelude(input, context)?;
+    let (prelude, validation_warnings) = prepare_post_classic_prelude(input, context)?;
+    context.report_validation_warnings(&validation_warnings);
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
     for _ in &prelude.objects {
@@ -153,6 +155,7 @@ pub(super) fn finish_post_perimeter_inputs(
         config_block,
         scale,
         objects,
+        validation_warnings,
     } = prepared;
     let objects = prepare_perimeter_contexts(
         objects,
@@ -167,5 +170,6 @@ pub(super) fn finish_post_perimeter_inputs(
         config_block,
         scale,
         objects,
+        validation_warnings,
     })
 }

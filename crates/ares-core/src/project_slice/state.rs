@@ -27,6 +27,7 @@ pub(super) struct ProjectSliceState {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
+    pub(super) validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn prepare_project_source(
@@ -161,6 +162,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
 pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
+    validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn apply_plate(
@@ -193,15 +195,17 @@ pub(super) fn apply_plate(
     };
     super::belt::admit(&project, &resolved)?;
     painted_fuzzy::validate(&project, &resolved)?;
-    if validation.print {
+    let validation_warnings = if validation.print {
         crate::print::validate::validate_applied_project(
             &project,
             &resolved,
             plate_id,
             selected_printer,
             validation.allow_mix_temp,
-        )?;
-    }
+        )?
+    } else {
+        Vec::new()
+    };
     // OrcaSlicer.cpp:7047–7055 checks `Print::empty()` after apply and
     // validation, including in the all-plates precheck. Volume membership
     // alone can count an instance whose build item is not printable.
@@ -212,7 +216,11 @@ pub(super) fn apply_plate(
     {
         return Err(no_printable_objects());
     }
-    Ok(AppliedPlate { project, resolved })
+    Ok(AppliedPlate {
+        project,
+        resolved,
+        validation_warnings,
+    })
 }
 
 fn no_printable_objects() -> SliceError {
@@ -232,7 +240,11 @@ impl AppliedPlate {
         cancel: &crate::CancelToken,
     ) -> Result<ProjectSliceState, SliceError> {
         cancel.check()?;
-        let Self { project, resolved } = self;
+        let Self {
+            project,
+            resolved,
+            validation_warnings,
+        } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it
         // as the machine/layer template placeholder source (`GCode.cpp` config
         // export), not only for Bambu Lab printers.
@@ -274,6 +286,7 @@ impl AppliedPlate {
             config_block,
             scale,
             looped_objects,
+            validation_warnings,
         })
     }
 }

@@ -4,6 +4,9 @@
 mod active_purge;
 #[path = "belt_print/brim.rs"]
 mod brim;
+#[cfg(target_os = "linux")]
+#[path = "belt_print/brim_fallback_advisory.rs"]
+mod brim_fallback_advisory;
 #[path = "belt_print/contoured_toolpaths.rs"]
 mod contoured_toolpaths;
 #[path = "belt_print/instances.rs"]
