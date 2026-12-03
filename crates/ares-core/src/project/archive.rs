@@ -33,7 +33,7 @@ impl<'a> ProjectArchive<'a> {
             let file = archive.by_index_raw(index).map_err(|error| {
                 invalid_archive(format!("entry {index} metadata is unreadable: {error}"))
             })?;
-            let path = PackagePath::entry(file.name_raw()).map_err(|_| {
+            let path = PackagePath::zip_member(file.name_raw()).map_err(|_| {
                 invalid_archive(format!("entry {index} has an invalid package path"))
             })?;
             let method = match file.compression() {
@@ -50,7 +50,10 @@ impl<'a> ProjectArchive<'a> {
             {
                 return Err(invalid_entry(&path, "metadata changed during ZIP parsing"));
             }
-            entries.insert(path, (index, expected.size));
+            // bbs_3mf.cpp:2132–2134 skips unrecognized members, including an empty name.
+            if !file.name_raw().is_empty() {
+                entries.insert(path, (index, expected.size));
+            }
         }
         Ok(Self { archive, entries })
     }

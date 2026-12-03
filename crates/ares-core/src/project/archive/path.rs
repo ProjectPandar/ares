@@ -8,6 +8,14 @@ impl PackagePath {
         Self("".into())
     }
 
+    pub(super) fn zip_member(raw: &[u8]) -> Result<Self, SliceError> {
+        if raw.is_empty() {
+            Ok(Self::root())
+        } else {
+            Self::entry(raw)
+        }
+    }
+
     pub(crate) fn entry(raw: &[u8]) -> Result<Self, SliceError> {
         let raw = raw.strip_prefix(b"/").unwrap_or(raw);
         let mut decoded = Vec::with_capacity(raw.len());

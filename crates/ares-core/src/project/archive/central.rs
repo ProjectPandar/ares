@@ -79,7 +79,7 @@ pub(super) fn preflight(
             )));
         }
 
-        let path = PackagePath::entry(raw_name)
+        let path = PackagePath::zip_member(raw_name)
             .map_err(|_| invalid_archive(format!("entry {index} has an invalid package path")))?;
         let extra_fields = extra_fields(extra).map_err(|error| {
             invalid_entry_metadata(&path, "central-directory extra field", error)
