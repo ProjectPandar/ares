@@ -17,6 +17,7 @@ pub(super) const EPSILON: f64 = 1e-4;
 mod active_purge;
 pub(super) mod brim;
 pub(super) use active_purge::align_active_purge_plans;
+mod contour_admission;
 mod filament_admission;
 use filament_admission::admits_multiple_filaments;
 pub(super) mod floor_context;
@@ -191,12 +192,7 @@ pub(super) fn admit(
     {
         return Err(unsupported("multi_placement_brim"));
     }
-    if objects
-        .flat_map(|object| &object.all_regions)
-        .any(|region| region.zaa_enabled.0)
-    {
-        return Err(unsupported("contoured_toolpaths"));
-    }
+    contour_admission::admit(project, objects, placements)?;
     let axis = printer.belt_slice_rotation;
     let angle = printer.belt_slice_rotation_angle.0;
     let sin = angle.to_radians().sin();
