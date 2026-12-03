@@ -52,5 +52,5 @@ pub(super) fn admits_support(
             .volumes()
             .iter()
             .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
-        && !brim::enabled(settings, object)
+        && (annotation.is_none() || !brim::enabled(settings, object))
 }

@@ -1,15 +1,15 @@
 //! `Print.cpp:2995–3017::first_layer_islands` and `Brim.cpp:918–924`.
 use super::super::{layers::Schedule, tool_ordering};
-use super::coverage::covered_by_spacing;
 use crate::{
-    ExtrusionRole, ProcessSupportType, SliceError,
+    ProcessSupportType, SliceError,
     geometry::{ClipperError, CoordinateScale, ExPolygon, Point},
     project_slice::{
+        extrusion_coverage::{covered_by_spacing, spacing, support_by_spacing},
         fill_entities::FillExtrusionEntity,
         island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
         perimeters::classic::traversal::PreparedPostClassicTraversal,
         raft::RaftLayerPlan,
-        support_material::{InstalledSupportLayer, SupportExtrusionEntity, SupportExtrusionPath},
+        support_material::InstalledSupportLayer,
     },
 };
 
@@ -134,8 +134,8 @@ impl Support<'_> {
         let mut output = Vec::new();
         match self {
             Self::Installed(layer) => {
-                for entity in &layer.support_fills {
-                    support_entity(&mut output, entity, epsilon, scale)?;
+                for polygon in support_by_spacing(&layer.support_fills, epsilon, scale)? {
+                    output.extend_from_slice(polygon.points());
                 }
             }
             Self::Raft(_, layer) => {
@@ -146,49 +146,6 @@ impl Support<'_> {
         }
         Ok(output)
     }
-}
-fn support_entity(
-    output: &mut Vec<Point>,
-    entity: &SupportExtrusionEntity,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    match entity {
-        SupportExtrusionEntity::Path(path) | SupportExtrusionEntity::Loop(path) => {
-            support_path(output, path, epsilon, scale)?
-        }
-        SupportExtrusionEntity::MultiPath(paths) => {
-            for path in paths {
-                support_path(output, path, epsilon, scale)?;
-            }
-        }
-        SupportExtrusionEntity::NoSort(entities) => {
-            for entity in entities {
-                support_entity(output, entity, epsilon, scale)?;
-            }
-        }
-    }
-    Ok(())
-}
-fn support_path(
-    output: &mut Vec<Point>,
-    path: &SupportExtrusionPath,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    let points = path
-        .polyline
-        .points
-        .iter()
-        .map(|point| Point::new(point.x, point.y))
-        .collect::<Vec<_>>();
-    append(
-        output,
-        points,
-        spacing(path.width, path.height, path.role),
-        epsilon,
-        scale,
-    )
 }
 fn raft_entity(
     output: &mut Vec<Point>,
@@ -231,13 +188,6 @@ fn raft_path(
         }
     }
 }
-fn spacing(width: f32, height: f32, role: ExtrusionRole) -> f32 {
-    if role.is_bridge() {
-        (f64::from(width) + 0.05) as f32
-    } else {
-        width - height * (1.0 - std::f64::consts::FRAC_PI_4) as f32
-    }
-}
 fn append(
     output: &mut Vec<Point>,
     points: impl IntoIterator<Item = Point>,
@@ -274,57 +224,10 @@ pub(in crate::project_slice::gcode_emit) fn support_no_brim(
             // caller-scaled SCALED_EPSILON (= scaled 1e-4, 100 units at
             // factor 1e6), not a millimetre value.
             let epsilon = (1e-4 * scale.factor()) as f32;
-            let mut polygons = Vec::new();
-            for entity in &layer.support_fills {
-                no_brim_entity(&mut polygons, entity, epsilon, scale)?;
-            }
-            Ok(polygons
+            Ok(support_by_spacing(&layer.support_fills, epsilon, scale)?
                 .into_iter()
                 .map(|polygon| ExPolygon::new(polygon, Vec::new()))
                 .collect())
         }
     }
-}
-fn no_brim_entity(
-    output: &mut Vec<crate::geometry::Polygon>,
-    entity: &SupportExtrusionEntity,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    match entity {
-        SupportExtrusionEntity::Path(path) | SupportExtrusionEntity::Loop(path) => {
-            no_brim_path(output, path, epsilon, scale)
-        }
-        SupportExtrusionEntity::MultiPath(paths) => {
-            for path in paths {
-                no_brim_path(output, path, epsilon, scale)?;
-            }
-            Ok(())
-        }
-        SupportExtrusionEntity::NoSort(entities) => {
-            for entity in entities {
-                no_brim_entity(output, entity, epsilon, scale)?;
-            }
-            Ok(())
-        }
-    }
-}
-fn no_brim_path(
-    output: &mut Vec<crate::geometry::Polygon>,
-    path: &SupportExtrusionPath,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    let points = path
-        .polyline
-        .points
-        .iter()
-        .map(|point| Point::new(point.x, point.y));
-    output.extend(covered_by_spacing(
-        points,
-        spacing(path.width, path.height, path.role),
-        epsilon,
-        scale,
-    )?);
-    Ok(())
 }

@@ -8,8 +8,7 @@ use crate::{Point3d, ProjectInstance, ProjectObject, ProjectVolumeType};
 
 pub(super) type FirstLayerBounds = (f64, f64, f64, f64);
 
-mod coverage;
-pub(super) use coverage::covered_by_spacing;
+pub(super) use crate::project_slice::extrusion_coverage::covered_by_spacing;
 mod islands;
 pub(super) use islands::FirstLayerIslands;
 pub(super) use islands::support_no_brim;

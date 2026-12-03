@@ -145,7 +145,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
             .iter()
             .map(|copies| copies[0].shift)
             .collect::<Vec<_>>();
-        BeltBrimPlan::generate(traversal, &shifts)?
+        BeltBrimPlan::generate(traversal, &shifts, support)?
     } else {
         Vec::new()
     };

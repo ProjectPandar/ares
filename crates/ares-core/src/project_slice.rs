@@ -26,6 +26,7 @@ pub use curl_estimation::{CurledExtrusions, CurledLayer};
 pub use gcode_emit::motion::CurledLine;
 mod elephant_foot;
 mod extruders;
+mod extrusion_coverage;
 mod extrusion_islands;
 mod fill_entities;
 pub use fill_entities::{GeneratedInfill, GeneratedIroning, InfillPath};
