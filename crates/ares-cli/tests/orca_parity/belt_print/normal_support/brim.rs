@@ -74,38 +74,46 @@ impl Brim {
                 continue;
             };
             match command {
-                "M82" | "M83" => relative_e = command == "M83",
-                "G0" | "G1" | "G92" => {
-                    let old = xyz;
-                    let mut extrusion = 0.0;
-                    for word in words {
-                        let (axis, value) = word.split_at(1);
-                        if let Ok(value) = value.parse::<f64>() {
-                            match axis {
-                                "X" => xyz[0] = value,
-                                "Y" => xyz[1] = value,
-                                "Z" => xyz[2] = value,
-                                "E" => extrusion = value,
-                                _ => (),
-                            }
-                        }
-                    }
-                    if command != "G1" || role != "Brim" || extrusion <= 0.0 || old == xyz {
-                        continue;
-                    }
-                    assert!(relative_e, "the fixture prints with relative E");
-                    result.has_motion = true;
-                    let start = [49.229, 0.325, 100.567];
-                    let segment_ends_at = |x| {
-                        let end = [x, start[1], start[2]];
-                        (old == start && xyz == end) || (xyz == start && old == end)
-                    };
-                    result.full_width |= segment_ends_at(53.0);
-                    result.shortened |= segment_ends_at(52.18);
+                "M82" | "M83" => {
+                    relative_e = command == "M83";
+                    continue;
                 }
-                _ => (),
+                "G0" | "G1" | "G92" => (),
+                _ => continue,
             }
+            let old = xyz;
+            let extrusion = update_position(words, &mut xyz);
+            if command != "G1" || role != "Brim" || extrusion <= 0.0 || old == xyz {
+                continue;
+            }
+            assert!(relative_e, "the fixture prints with relative E");
+            result.has_motion = true;
+            let start = [49.229, 0.325, 100.567];
+            let segment_ends_at = |x| {
+                let end = [x, start[1], start[2]];
+                (old == start && xyz == end) || (xyz == start && old == end)
+            };
+            result.full_width |= segment_ends_at(53.0);
+            result.shortened |= segment_ends_at(52.18);
         }
         result
     }
+}
+
+fn update_position<'a>(words: impl Iterator<Item = &'a str>, xyz: &mut [f64; 3]) -> f64 {
+    let mut extrusion = 0.0;
+    for word in words {
+        let (axis, value) = word.split_at(1);
+        let Ok(value) = value.parse::<f64>() else {
+            continue;
+        };
+        match axis {
+            "X" => xyz[0] = value,
+            "Y" => xyz[1] = value,
+            "Z" => xyz[2] = value,
+            "E" => extrusion = value,
+            _ => (),
+        }
+    }
+    extrusion
 }
