@@ -40,6 +40,7 @@ pub(super) struct Filament {
     pub(super) interface_purge: f32,
     pub(super) area: f32,
     pub(super) max_e_speed: f32,
+    pub(super) extruder_ramming_speed: f32,
     pub(super) nozzle_ramming_speed: f32,
     pub(super) nozzle_precool_temp: i32,
     pub(super) retract_length: f32,
@@ -61,10 +62,17 @@ impl Filament {
         let first_diameter = g.filament_diameter.0[0].0;
         let first_area = (std::f64::consts::FRAC_PI_4 * first_diameter.powi(2)) as f32;
         let maximum = at(&g.filament_max_volumetric_speed.0, index).0 as f32;
-        let nozzle_ramming_volume = match at(&g.filament_ramming_volumetric_speed_nc, index) {
-            Nullable::Value(speed) if (speed.0 + 1.0).abs() > 1e-4 => speed.0 as f32,
-            _ => maximum,
-        };
+        let [extruder_ramming_speed, nozzle_ramming_speed] = [
+            &g.filament_ramming_volumetric_speed,
+            &g.filament_ramming_volumetric_speed_nc,
+        ]
+        .map(|rates| {
+            let volume = match at(rates, index) {
+                Nullable::Value(speed) if (speed.0 + 1.0).abs() >= 1e-4 => speed.0 as f32,
+                _ => maximum,
+            };
+            volume / first_area
+        });
         let nozzle_precool_temp = match at(&g.filament_pre_cooling_temperature_nc, index) {
             Nullable::Value(temp) if settings.process.gcode.enable_pre_heating.0 => temp.0,
             _ => 0,
@@ -97,7 +105,8 @@ impl Filament {
             } else {
                 maximum / first_area
             },
-            nozzle_ramming_speed: nozzle_ramming_volume / first_area,
+            extruder_ramming_speed,
+            nozzle_ramming_speed,
             nozzle_precool_temp,
             retract_length,
             retract_speed,

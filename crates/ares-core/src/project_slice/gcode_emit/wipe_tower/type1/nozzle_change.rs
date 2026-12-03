@@ -32,21 +32,10 @@ impl Generator<'_> {
         let max_e_speed = if same_extruder {
             filament.nozzle_ramming_speed
         } else {
-            filament.max_e_speed
+            filament.extruder_ramming_speed
         };
-        let mut speed = if solid {
-            if same_extruder {
-                (60.0 * max_e_speed / flow).min(2400.0)
-            } else {
-                2400.0
-            }
-        } else {
-            60.0 * max_e_speed / flow
-        };
-        let tpu = self.filaments[self.current].material == "TPU";
-        if tpu {
-            speed *= 0.25;
-        }
+        let speed = 60.0 * max_e_speed / flow;
+        let speed = if solid { speed.min(2400.0) } else { speed };
         let bridge_speed = (60.0 * max_e_speed / bridge_flow).min(speed);
         let mut writer = self.new_writer(self.height, width, self.current);
         writer.flow = flow;
