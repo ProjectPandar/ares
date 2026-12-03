@@ -13,3 +13,12 @@ without changing geometry or any other setting. Its footprint starts at
 X161.5 so it intersects both brims but neither model.
 
 Input SHA-256: `d6052281b7fd864ec2ffa37190b8a161e1bca221bd735f8cb75d4c322443be41`.
+
+`j1-per-extruder-inner-only-empty.3mf` uses two copies of the mesh from
+`../outer-inner-brim/rectangle.3mf`. It retains the J1 project presets
+and tool assignments from `j1-per-extruder.3mf`. The rings sit at X140,
+Y55 and Y115 with their bottoms on the bed. The tests put a rectangle
+inside each hole and supply both rectangles to either tool's volume slot.
+X143–145.5 and Y51–59 or Y111–119 cross the inner brims within the holes.
+
+Input SHA-256: `108824164e6a9c86a5d742b7db3c7511641636871ed3e39993463788d92d6901`.

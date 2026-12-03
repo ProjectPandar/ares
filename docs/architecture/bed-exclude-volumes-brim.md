@@ -49,16 +49,21 @@ subtracts the active footprints from that owner's entries only
 (`Brim.cpp:465–475,670–676,687–720`). A volume assigned solely to a
 different tool does not clip the current owner's brim.
 
-Support flat-bed, by-layer outer-only brims on multi-nozzle non-Bambu
-printers with an explicit, in-range manual filament map and one
-non-mixed first-layer wall filament per owner. Select the logical
-filament from the owner's first-layer walls
-(`Print.cpp:3241–3263`), not from the print-wide region used to compute
+Support flat-bed, by-layer brims on multi-nozzle non-Bambu printers with
+an explicit, in-range manual filament map and one non-mixed first-layer
+wall filament per owner. Select the logical filament from the owner's first-layer walls
+((`Print.cpp:3241–3263`), not from the print-wide region used to compute
 brim flow. Convert the logical filament to its physical tool through the
 existing `bed_exclusion_extruder_for_filament` mapping
 (`PrintConfig.cpp:14158–14179`, `ExclusionVolumeGeometry.cpp:120–165`)
 and use the per-extruder region list for that tool. Do not union lists
 from the other tools. An empty list leaves the owner's brim unchanged.
+
+The per-extruder source selection must not restrict the owner by brim
+type. `Brim.cpp:687–720` subtracts each owner's resolved physical-tool
+footprints from every emitted entry, including `OuterAndInner`,
+`InnerOnly`, and generated or painted ears. Keep the accepted eligibility
+boundary and use the same owner-to-tool mapping for every type.
 
 Extend `brim/bed_area.rs::clip_collision_volumes` using the owner
 context prepared in `brim.rs` and passed through `brim/owner.rs`. Reuse
@@ -67,8 +72,8 @@ plate coordinates, and subtraction order. Keep print-wide flow selection,
 legacy bed masks, and shared single-nozzle behavior unchanged. Automatic,
 layer-dependent, unresolved, multi-wall-filament, and mixed-filament
 mapping are outside this slice, as are toolhead-offset volumes, shared
-volumes on multi-nozzle printers, other brim types, combined brims, belt
-printing, arrangement, support clipping, and travel routing.
+volumes on multi-nozzle printers, combined brims, belt printing,
+arrangement, support clipping, and travel routing.
 
 ## Public output checks
 
@@ -115,19 +120,21 @@ comparator. Do not add exceptions for unrelated output differences.
 
 ### Per-extruder volumes
 
-Use a stock-derived dual-nozzle project with two separated outer-brim
-objects assigned to distinct physical tools by a manual map. Use the
-same first-layer rectangle in three cases: empty lists, rectangle in the
-first slot only, and rectangle in the second slot only. Change no other
-setting between cases. The rectangle must intersect both untrimmed
-brim bands without intersecting either model.
+Use a stock-derived dual-nozzle project with two separated brim objects
+assigned to distinct physical tools by a manual map. Use the same
+first-layer rectangle in three cases: empty lists, rectangle in the first
+slot only, and rectangle in the second slot only. Change no other setting
+between cases. The rectangle must intersect both untrimmed brim bands
+without intersecting either model.
 
-Check both Native modes. Both objects must retain a brim in every case.
-Both tools cross the rectangle in the empty case. Filling either slot
-removes crossings only from the corresponding tool's brim. Check the
-same behavior through the validated project API and `ares slice`.
-Register the cases under the parity runner module. Keep the existing
-complete-output comparisons for the shared cases. For a complete-output
-comparison in the per-extruder cases, first verify a matching empty
-control with the existing generator-line-only comparator; do not mask
-unrelated G-code differences to make a control match.
+Cover `OuterAndInner` first. Add `InnerOnly` and one ears case only when
+the dual-nozzle fixture emits those areas. Check both Native modes. All
+emitted brim types must retain positive extrusion in every case. Both
+tools cross the rectangle in the empty case. Filling either slot removes
+crossings only from the corresponding tool's brim. Check the same
+behavior through the validated project API and `ares slice`. Register
+the cases under the parity runner module. Keep the existing complete-
+output comparisons for shared cases. For per-extruder cases, first
+verify a matching empty control with the existing generator-line-only
+comparator. Do not mask unrelated G-code differences to make a control
+match.
