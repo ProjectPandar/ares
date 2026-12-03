@@ -66,6 +66,9 @@ mod direct_stl_bed_placement;
 #[path = "direct_stl_override_bookkeeping.rs"]
 mod direct_stl_override_bookkeeping;
 #[cfg(test)]
+#[path = "disabled_neighbor_brim_mask.rs"]
+mod disabled_neighbor_brim_mask;
+#[cfg(test)]
 #[path = "embedded_script_whole_file.rs"]
 mod embedded_script_whole_file;
 #[cfg(test)]
