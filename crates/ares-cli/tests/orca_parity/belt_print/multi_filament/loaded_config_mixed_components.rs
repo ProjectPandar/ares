@@ -2,6 +2,8 @@
 mod component_structure;
 #[path = "loaded_config_mixed_components/component_tokens.rs"]
 mod component_tokens;
+#[path = "loaded_config_mixed_components/conversion_range.rs"]
+mod conversion_range;
 #[path = "loaded_config_mixed_components/gradient_parsers.rs"]
 mod gradient_parsers;
 #[path = "loaded_config_mixed_components/ratio_tokens.rs"]

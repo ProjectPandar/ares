@@ -187,7 +187,7 @@ fn ratio_error(raw: &str, components: usize) -> Option<String> {
     })
 }
 
-// Ok(None) defers conversion ranges and unsupported text; Err is a definite token error.
+// Ok(None) defers unsupported text. Err is a definite token error.
 fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
     if !token.is_ascii() || token.contains('\0') {
         return Ok(None);
@@ -196,11 +196,15 @@ fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
     let Ok(value) = prefix.parse::<f64>() else {
         return Ok(None);
     };
-    let mantissa = prefix
+    let significand = prefix
         .split_once(['e', 'E'])
-        .map_or(prefix, |(mantissa, _)| mantissa);
-    let zero = value == 0.0 && !mantissa.bytes().any(|byte| matches!(byte, b'1'..=b'9'));
-    Ok((zero || (value.is_normal() && value != f64::MIN_POSITIVE)).then_some(value))
+        .map_or(prefix, |(significand, _)| significand);
+    let nonzero = significand.bytes().any(|byte| matches!(byte, b'1'..=b'9'));
+    // FilamentMixer.cpp:710–719 maps std::stod range errors to invalid ratios.
+    if value.is_infinite() || (nonzero && (value.is_subnormal() || value == 0.0)) {
+        return Err(());
+    }
+    Ok(Some(value))
 }
 
 fn decimal_prefix(token: &str) -> Option<(&str, &str)> {
