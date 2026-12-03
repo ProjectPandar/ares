@@ -1,4 +1,4 @@
-//! OrcaSlicer 2.5.0 `ExtrusionEntity.cpp:493-525::split_at_slope_end`.
+//! OrcaSlicer 2.5.0 scarf constructor splits in `ExtrusionEntity.cpp`.
 
 use super::{ExtrusionPath, Point3, lerp};
 use crate::project_slice::perimeters::classic::materialize::{FittedMove, Polyline3};
@@ -63,6 +63,48 @@ pub(super) fn path(
         src.clone(),
         copy_with_points(src, vec![*points.last().unwrap()]),
     )
+}
+
+// `ExtrusionEntity.cpp:569-583`, `Polyline.cpp:901-945`: retain only the
+// prefix of the detailed, unfitted path; the later additive clip is separate.
+pub(super) fn complementary_prefix(
+    points: &mut Vec<Point3>,
+    seam_gap: f64,
+    scale: f64,
+) -> Option<f64> {
+    let length: f64 = points.windows(2).map(segment_length).sum();
+    if length <= seam_gap {
+        return None;
+    }
+    let distance = length - seam_gap;
+    let fraction = distance / length;
+    let epsilon = 0.0001 / scale;
+    if distance < epsilon {
+        points.truncate(1);
+        return Some(fraction);
+    }
+    if length - distance < epsilon {
+        return Some(fraction);
+    }
+
+    let mut traversed = 0.0;
+    for (index, segment) in points.windows(2).enumerate() {
+        let edge_length = segment_length(segment);
+        let next = traversed + edge_length;
+        if next < distance {
+            traversed = next;
+            continue;
+        }
+        let cut = lerp(segment[0], segment[1], (distance - traversed) / edge_length);
+        if let Some(vertex) = points.iter().position(|&point| point == cut) {
+            points.truncate(vertex + 1);
+        } else {
+            points.truncate(index + 1);
+            points.push(cut);
+        }
+        break;
+    }
+    Some(fraction)
 }
 
 fn unfitted(
