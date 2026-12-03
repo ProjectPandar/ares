@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
+import { orcaPlate } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
@@ -34,7 +36,32 @@ interface CutReceipt {
   ok: boolean;
   object_count: number;
   volume_count: number;
-  objects: { name: string; instances: number[][][]; bed_z_min: number; bed_z_max: number }[];
+  project_sha1: string;
+  objects: {
+    name: string;
+    instances: number[][][];
+    bed_z_min: number;
+    bed_z_max: number;
+    volumes: {
+      transform: number[][];
+      vertices: number;
+      triangles: number;
+      mesh_sha1_f32le_indices_u32le: string;
+    }[];
+  }[];
+}
+
+const sha1 = (bytes: Uint8Array) => createHash("sha1").update(bytes).digest("hex");
+const columnMajor = (rows: number[][]) => rows.flatMap((_, column) => rows.map((row) => row[column] + 0));
+
+function meshSha1(scene: PublicScene, volume: Scene["objects"][number]["volumes"][number]) {
+  const vertexStart = volume.vertexOffset * 3;
+  const positions = scene.positions.slice(vertexStart, vertexStart + volume.vertexCount * 3);
+  const indices = scene.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
+  const bytes = Buffer.alloc((positions.length + indices.length) * 4);
+  positions.forEach((position, index) => bytes.writeFloatLE(position, index * 4));
+  indices.forEach((vertex, index) => bytes.writeUInt32LE(vertex, (positions.length + index) * 4));
+  return sha1(bytes);
 }
 
 function nativeCut(probe: string, mode: Mode, info: TestInfo) {
@@ -46,9 +73,9 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
   const cwd = info.outputPath("native");
   const [home, config, data, cache] = ["home", "config", "data", "cache"].map((part) => join(cwd, part));
   for (const path of [home, config, data, cache]) mkdirSync(path, { recursive: true });
-  const gcode = join(cwd, "plate.gcode");
+  const project = join(cwd, "cut.3mf");
   const manifest = join(cwd, "manifest.json");
-  const args = [mode, fixture, resources, data, gcode, manifest];
+  const args = [mode, fixture, resources, data, project, manifest];
   const env = {
     HOME: home,
     XDG_CONFIG_HOME: config,
@@ -67,7 +94,7 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
   const receipt: CutReceipt = JSON.parse(readFileSync(manifest, "utf8"));
   const count = mode === "both" ? 2 : 1;
   expect(receipt).toMatchObject({
-    schema: 2,
+    schema: 3,
     source_pin: sourcePin,
     entry: "Cut::perform_with_plane",
     mode,
@@ -84,7 +111,8 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
         ]
       : [[0, mode === "upper" ? 7 : 5]],
   );
-  return { receipt, gcode: readFileSync(gcode, "utf8") };
+  expect(sha1(readFileSync(project))).toBe(receipt.project_sha1);
+  return { receipt, project };
 }
 
 let server: PreviewServer;
@@ -116,7 +144,10 @@ for (const mode of Object.keys(policies) as Mode[]) {
   test(`Planar Cut keeps ${mode} and slices the replacement like Native`, async ({ page }, info) => {
     const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut chain probe was not provisioned");
-    const native = nativeCut(probe!, mode, info);
+    const { receipt, project } = nativeCut(probe!, mode, info);
+    const official = orcaPlate(project, 1, "official");
+    const seeded = orcaPlate(project, 1, "seeded");
+    test.skip(official === null || seeded === null, "Both OrcaSlicer references are required");
     const before = await loadPrism(page);
     const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[mode]);
     const after = await call<PublicScene>(page, "scene");
@@ -129,26 +160,40 @@ for (const mode of Object.keys(policies) as Mode[]) {
         volumes: volumes.length,
         instances: instances.length,
       })),
-    ).toEqual(native.receipt.objects.map(({ name }) => ({ name, volumes: 1, instances: 1 })));
+    ).toEqual(receipt.objects.map(({ name }) => ({ name, volumes: 1, instances: 1 })));
     expect(
       after.objects.map(({ instances }) => instances.map(({ matrix }) => [...matrix].map((value) => value + 0))),
+    ).toEqual(receipt.objects.map(({ instances }) => instances.map(columnMajor)));
+    expect(
+      after.objects.map(({ volumes }) =>
+        volumes.map((volume) => ({
+          matrix: [...volume.matrix].map((value) => value + 0),
+          vertices: volume.vertexCount,
+          triangles: volume.indexCount / 3,
+          digest: meshSha1(after, volume),
+        })),
+      ),
     ).toEqual(
-      native.receipt.objects.map(({ instances }) =>
-        instances.map((rows) => rows.flatMap((_, column) => rows.map((row) => row[column]))),
+      receipt.objects.map(({ volumes }) =>
+        volumes.map(({ transform, vertices, triangles, mesh_sha1_f32le_indices_u32le }) => ({
+          matrix: columnMajor(transform),
+          vertices,
+          triangles,
+          digest: mesh_sha1_f32le_indices_u32le,
+        })),
       ),
     );
     expect(after.plates[0].id).toBe(before.plates[0].id);
-    expect(after.plates[0].instances).toHaveLength(native.receipt.object_count);
+    expect(after.plates[0].instances).toHaveLength(receipt.object_count);
     expect(after.plates[0].instances).toEqual(
       expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
     );
 
     const gcode = await call<string>(page, "slice", 1);
     writeFileSync(info.outputPath("ares.gcode"), gcode);
-    expect(
-      normalize(gcode, "Ares") === normalize(native.gcode, "OrcaSlicer"),
-      `ordered ${mode} G-code matches Native`,
-    ).toBe(true);
+    const normalized = normalize(gcode, "Ares");
+    expect(normalized === official, `ordered ${mode} G-code matches official OrcaSlicer`).toBe(true);
+    expect(normalized === seeded, `ordered ${mode} G-code matches seeded OrcaSlicer`).toBe(true);
   });
 }
 
