@@ -136,7 +136,17 @@ pub(in crate::project_slice) fn emit_to_sink(
     let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
-    let export_config = if !matches!(
+    let export_config = if traversal
+        .resolved
+        .views
+        .full
+        .printer
+        .remaining
+        .gcode_skip_config_block
+        .0
+    {
+        None
+    } else if !matches!(
         (archive, &archive_facts),
         (Some(ArchiveSource::Saved), Some(_))
     ) && let Some(base) = traversal.config_block.as_deref()
@@ -144,8 +154,9 @@ pub(in crate::project_slice) fn emit_to_sink(
             base,
             &traversal.resolved.views,
             compat_temperatures,
-        ) {
-        patched
+        )
+    {
+        Some(patched)
     } else {
         let mut export_config = Vec::new();
         crate::options::write_config_block(
@@ -161,7 +172,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             Some(compat_temperatures),
             &mut export_config,
         )?;
-        export_config
+        Some(export_config)
     };
     let mut state = state::build(state::EmitStateInputs {
         traversal,
@@ -196,7 +207,13 @@ pub(in crate::project_slice) fn emit_to_sink(
         },
         &mut state,
     )?;
-    let tags = preamble::append(&mut output, traversal, &schedule, &export_config, context)?;
+    let tags = preamble::append(
+        &mut output,
+        traversal,
+        &schedule,
+        export_config.as_deref(),
+        context,
+    )?;
     output.extend_from_slice(b"; EXECUTABLE_BLOCK_START\n");
     object::append_definitions(&mut output, traversal, state.xy_offset);
     machine::append_first_line_m73(&mut output);
@@ -285,8 +302,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     machine::append_completion_controls(&mut output, traversal, &state);
     output.extend_from_slice(b"M73 P100 R0\n; EXECUTABLE_BLOCK_END\n\n");
-    if !tags.is_bbl() {
-        output.extend_from_slice(&export_config);
+    if !tags.is_bbl()
+        && let Some(config) = export_config.as_deref()
+    {
+        output.extend_from_slice(config);
     }
     drop(export_config);
     let tower_statistics = finish::append_filament_stats(&mut output, traversal, &state);
