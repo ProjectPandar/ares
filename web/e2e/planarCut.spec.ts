@@ -1,0 +1,185 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { build, preview, type PreviewServer } from "vite";
+import { test } from "./failureDiagnostics";
+import { oraclePath } from "./oracleEnv";
+import { normalize } from "./orcaGcode";
+
+const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
+const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const z = 5;
+const policies = { upper: [true, false], lower: [false, true], both: [true, true] } as const;
+type Mode = keyof typeof policies;
+type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
+type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
+
+const call = <T>(page: Page, method: string, ...args: unknown[]) =>
+  page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
+    method,
+    args,
+  ] as const) as Promise<T>;
+
+interface CutReceipt {
+  schema: number;
+  source_pin: string;
+  entry: string;
+  mode: Mode;
+  bed_z: number;
+  ok: boolean;
+  object_count: number;
+  volume_count: number;
+  objects: { name: string; instances: number[][][]; bed_z_min: number; bed_z_max: number }[];
+}
+
+function nativeCut(probe: string, mode: Mode, info: TestInfo) {
+  const share = join(dirname(realpathSync(probe)), "..", "share", "cut-plane");
+  const resources = join(share, "resources");
+  expect(existsSync(resources), `Cut probe resources at ${resources}`).toBe(true);
+  expect(readFileSync(join(share, "source-pin"), "utf8").trim()).toBe(sourcePin);
+
+  const cwd = info.outputPath("native");
+  const [home, config, data, cache] = ["home", "config", "data", "cache"].map((part) => join(cwd, part));
+  for (const path of [home, config, data, cache]) mkdirSync(path, { recursive: true });
+  const gcode = join(cwd, "plate.gcode");
+  const manifest = join(cwd, "manifest.json");
+  const args = [mode, fixture, resources, data, gcode, manifest];
+  const env = {
+    HOME: home,
+    XDG_CONFIG_HOME: config,
+    XDG_DATA_HOME: data,
+    XDG_CACHE_HOME: cache,
+    LC_ALL: "C",
+    TZ: "UTC",
+  };
+  const run = spawnSync(probe, args, { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 120_000 });
+  writeFileSync(join(cwd, "argv.json"), JSON.stringify({ argv: [probe, ...args], env, status: run.status }));
+  writeFileSync(join(cwd, "stdout"), run.stdout ?? "");
+  writeFileSync(join(cwd, "stderr"), run.stderr ?? "");
+  expect(run.error).toBeUndefined();
+  expect(run.status, `Native ${mode} stderr: ${run.stderr}`).toBe(0);
+
+  const receipt: CutReceipt = JSON.parse(readFileSync(manifest, "utf8"));
+  const count = mode === "both" ? 2 : 1;
+  expect(receipt).toMatchObject({
+    schema: 2,
+    source_pin: sourcePin,
+    entry: "Cut::perform_with_plane",
+    mode,
+    bed_z: z,
+    ok: true,
+    object_count: count,
+    volume_count: count,
+  });
+  expect(receipt.objects.map(({ bed_z_min, bed_z_max }) => [bed_z_min, bed_z_max])).toEqual(
+    mode === "both"
+      ? [
+          [0, 7],
+          [0, 5],
+        ]
+      : [[0, mode === "upper" ? 7 : 5]],
+  );
+  return { receipt, gcode: readFileSync(gcode, "utf8") };
+}
+
+let server: PreviewServer;
+test.beforeAll(async () => {
+  const outDir = join(test.info().project.outputDir, "planar-cut-page");
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 16_000 },
+  });
+  server = await preview({ root, logLevel: "warn", build: { outDir }, preview: { host: "127.0.0.1", port: 0 } });
+});
+test.afterAll(async () => server?.close());
+test.beforeEach(async ({ page }) => {
+  await page.goto(server.resolvedUrls!.local[0]);
+  await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+});
+
+async function loadPrism(page: Page) {
+  await call(page, "load", [...readFileSync(fixture)], "cut-prism.3mf");
+  const scene = await call<PublicScene>(page, "scene");
+  expect(scene.objects).toHaveLength(1);
+  expect(scene.objects[0].instances).toHaveLength(1);
+  expect(scene.objects[0].volumes).toHaveLength(1);
+  return scene;
+}
+
+for (const mode of Object.keys(policies) as Mode[]) {
+  test(`Planar Cut keeps ${mode} and slices the replacement like Native`, async ({ page }, info) => {
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
+    test.skip(probe === null, "Cut chain probe was not provisioned");
+    const native = nativeCut(probe!, mode, info);
+    const before = await loadPrism(page);
+    const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[mode]);
+    const after = await call<PublicScene>(page, "scene");
+    writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(after));
+    expect(layout.objects.map(({ id }) => id)).toEqual(after.objects.map(({ id }) => id));
+    expect(after.objects.map(({ id }) => id)).not.toContain(before.objects[0].id);
+    expect(
+      after.objects.map(({ name, volumes, instances }) => ({
+        name,
+        volumes: volumes.length,
+        instances: instances.length,
+      })),
+    ).toEqual(native.receipt.objects.map(({ name }) => ({ name, volumes: 1, instances: 1 })));
+    expect(
+      after.objects.map(({ instances }) => instances.map(({ matrix }) => [...matrix].map((value) => value + 0))),
+    ).toEqual(
+      native.receipt.objects.map(({ instances }) =>
+        instances.map((rows) => rows.flatMap((_, column) => rows.map((row) => row[column]))),
+      ),
+    );
+    expect(after.plates[0].id).toBe(before.plates[0].id);
+    expect(after.plates[0].instances).toHaveLength(native.receipt.object_count);
+    expect(after.plates[0].instances).toEqual(
+      expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
+    );
+
+    const gcode = await call<string>(page, "slice", 0);
+    writeFileSync(info.outputPath("ares.gcode"), gcode);
+    expect(
+      normalize(gcode, "Ares") === normalize(native.gcode, "OrcaSlicer"),
+      `ordered ${mode} G-code matches Native`,
+    ).toBe(true);
+  });
+}
+
+for (const [label, args, message] of [
+  ["invalid object", [99, 0, z, true, false], "there is no object 99"],
+  ["invalid instance", [0, 99, z, true, false], /instance/i],
+  ["no kept result", [0, 0, z, false, false], /keep|result|policy/i],
+  ["non-finite plane", [0, 0, Number.NaN, true, false], /finite|plane|number|invalid type/i],
+  ["multiple volumes", [0, 0, z, true, false], /volume|solid/i],
+] as const) {
+  test(`Planar Cut rejects ${label} without changing the session`, async ({ page }) => {
+    if (label === "multiple volumes") {
+      await call(page, "loadMultipart", [...readFileSync(cube)]);
+    } else {
+      await loadPrism(page);
+    }
+    const before = await call<PublicScene>(page, "scene");
+    if (label === "multiple volumes") {
+      expect(before.objects).toHaveLength(1);
+      expect(before.objects[0].volumes).toHaveLength(2);
+    }
+    const error = await page.evaluate(async (values) => {
+      try {
+        await (window as unknown as { plater: Harness }).plater.cut(...values);
+        return "cut unexpectedly succeeded";
+      } catch (failure) {
+        return failure instanceof Error ? failure.message : String(failure);
+      }
+    }, args);
+    expect(await call<PublicScene>(page, "scene")).toEqual(before);
+    if (typeof message === "string") expect(error).toBe(message);
+    else expect(error).toMatch(message);
+  });
+}
