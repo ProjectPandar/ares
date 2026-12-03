@@ -20,6 +20,7 @@ pub(super) use active_purge::align_active_purge_plans;
 mod filament_admission;
 use filament_admission::admits_multiple_filaments;
 pub(super) mod floor_context;
+mod painted_support;
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -149,12 +150,7 @@ pub(super) fn admit(
             || (options.enable_support.0
                 && (source.volumes().len() != 1
                     || !automatic_support(settings, options)
-                    || (!source.volumes()[0]
-                        .mesh()
-                        .supported_facets
-                        .mapping
-                        .is_empty()
-                        && !admits_painted_grid_blockers(resolved, options, source, placements))
+                    || !painted_support::admits(resolved, options, source, placements)
                     || (!support_brim && brim::enabled(settings, options))))
         {
             return Err(unsupported("support"));
@@ -240,30 +236,6 @@ fn automatic_support(settings: &crate::ProjectSettings, object: &crate::ObjectOp
     let printer = &settings.printer.remaining;
     let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
     supported_style && cos.abs() > EPSILON && (sin / cos).abs() >= EPSILON
-}
-
-fn admits_painted_grid_blockers(
-    resolved: &BoundedResolvedProjectConfig,
-    options: &crate::ObjectOptions,
-    source: &ProjectObject,
-    placements: usize,
-) -> bool {
-    let settings = &resolved.views.full;
-    let printer = &settings.printer.remaining;
-    if placements != 1
-        || resolved.logical_filament_count != 1
-        || resolved.usage.supported_used_filaments != [0]
-        || printer.belt_slice_rotation != BeltRotationAxis::X
-        || printer.belt_slice_rotation_angle.0 != 45.0
-        || options.support_type != ProcessSupportType::NormalAuto
-        || options.support_style != ProcessSupportStyle::Grid
-        || options.enforce_support_layers.0 != 0
-        || brim::enabled(settings, options)
-    {
-        return false;
-    }
-    let states = source.volumes()[0].mesh().supported_facets.used_states();
-    states[2] && !states[1] && !states[3..].contains(&true)
 }
 
 #[derive(Clone, Copy)]
