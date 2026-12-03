@@ -76,11 +76,16 @@ fn compare(
     if let Some(collapses) = short_part_collapses {
         let last_short = layer(&reference.native, "3");
         assert!(body_tools(last_short).eq(["T0", "T1"]));
-        let (_, lower) = last_short.split_once("\nT0\n").unwrap();
+        let (before_t0, lower) = last_short.split_once("\nT0\n").unwrap();
+        let height_marker = before_t0
+            .lines()
+            .rfind(|line| line.starts_with("; LAYER_HEIGHT: "))
+            .unwrap();
         let (lower, upper) = lower.split_once("\nT1\n").unwrap();
-        assert_eq!(wall_islands_at_height(lower, "0.2"), [collapses, false]);
+        let lower = format!("{height_marker}\n{lower}");
+        assert_eq!(wall_islands_at_height(&lower, "0.2"), [collapses, false]);
         assert_eq!(
-            wall_islands_at_height(lower, "0.0609184"),
+            wall_islands_at_height(&lower, "0.0609184"),
             [!collapses, true]
         );
         assert_eq!(
