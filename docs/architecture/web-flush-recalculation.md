@@ -99,7 +99,8 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
     recalculate. The selection's `filamentProject` takes the catalog result, and a held 3MF session also records
     `Recalculate(None)`.
   - **Filament change.** `selectFilament` recalculates its slot the same way, with `Recalculate(Some(slot + 1))`
-    for a held 3MF session.
+    for a held 3MF session. The pick commits only with its recalculation, as upstream's single event does: see
+    `web-filament-pick-flush-recalculation.md`.
   - Both then store the result under the printer (`export_selections`, 7020), as `rememberSlotEdit` does.
   - **Model load.** Loading a file other than a 3MF with project presets keeps the selection's `filamentProject`:
     `load_files` loads a project config only from a 3MF carrying one (`Plater.cpp:9451, 9622`), and an STL adds
