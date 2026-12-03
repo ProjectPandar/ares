@@ -4,6 +4,7 @@ use super::bed_area::translate;
 use super::types::{InstanceArea, InstanceBrim};
 use super::{BrimPlan, bed_area};
 use crate::{
+    ProcessBrimType,
     geometry::ExPolygon,
     project_slice::{
         gcode_emit::footprint, perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -33,7 +34,7 @@ pub(super) struct Area {
     pub(super) spacing: f32,
     pub(super) resolution: f64,
     pub(super) logical_filament: usize,
-    pub(super) retain_contact: bool,
+    pub(super) brim_type: ProcessBrimType,
 }
 
 impl Area {
@@ -138,12 +139,18 @@ impl Area {
     ) -> Result<Vec<ExPolygon>, crate::SliceError> {
         let brim_area = bed_area::clip_plate(
             traversal,
-            self.logical_filament,
+            (self.logical_filament, self.brim_type),
             (area, no_brim_area.to_vec()),
             tower_exclusions,
             (self.flow, self.resolution),
         )?;
-        if self.retain_contact {
+        if matches!(
+            self.brim_type,
+            ProcessBrimType::OuterOnly
+                | ProcessBrimType::InnerOnly
+                | ProcessBrimType::OuterAndInner
+                | ProcessBrimType::LeadingEdgeOnly
+        ) {
             crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
         } else {
             Ok(brim_area)

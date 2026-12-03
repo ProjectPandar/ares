@@ -350,13 +350,7 @@ impl BrimPlan {
                 spacing,
                 resolution: grouping_resolution,
                 logical_filament: region.outer_wall_filament_id.0 as usize - 1,
-                retain_contact: matches!(
-                    options.brim_type,
-                    ProcessBrimType::OuterOnly
-                        | ProcessBrimType::InnerOnly
-                        | ProcessBrimType::OuterAndInner
-                        | ProcessBrimType::LeadingEdgeOnly
-                ),
+                brim_type: options.brim_type,
             },
             forbidden,
         )))
