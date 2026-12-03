@@ -18,6 +18,9 @@ mod normal_support;
 mod organic_support;
 #[path = "belt_print/purge.rs"]
 mod purge;
+#[cfg(target_os = "linux")]
+#[path = "belt_print/raft.rs"]
+mod raft;
 #[path = "belt_print/rotation.rs"]
 mod rotation;
 #[path = "belt_print/seam_visibility.rs"]

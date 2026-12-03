@@ -138,7 +138,10 @@ pub(super) fn admit(
             }
         }
     }
-
+    if objects.clone().any(|o| o.object.raft_layers.0 > 0) {
+        let message = "Raft is not compatible with belt printer mode.";
+        return Err(validation_error(message));
+    }
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -166,11 +169,9 @@ pub(super) fn admit(
         if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
             return Err(unsupported("multi_placement_support"));
         }
-        if options.raft_layers.0 != 0
-            || (options.enable_support.0
-                && !annotated
-                && (source.volumes().len() != 1
-                    || !admits_support(settings, options, source, None)))
+        if options.enable_support.0
+            && !annotated
+            && (source.volumes().len() != 1 || !admits_support(settings, options, source, None))
         {
             return Err(unsupported("support"));
         }

@@ -135,10 +135,9 @@ fn tree_support_copies(input: &[u8], edits: &[(&str, &str)]) {
 }
 
 #[test]
-fn keeps_tree_raft_and_brim_with_belt_support_unsupported() {
+fn keeps_tree_and_brim_with_belt_support_unsupported() {
     for (name, edit) in [
         ("tree", ("support_type", "tree(auto)")),
-        ("raft", ("raft_layers", "2")),
         ("brim", ("brim_type", "outer_only")),
     ] {
         let root = crate::artifacts::root_from_env().unwrap();
