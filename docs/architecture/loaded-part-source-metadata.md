@@ -6,6 +6,10 @@ An unsliced scene save emits the loaded part provenance, not the first raw field
 
 The full selected-plate CLI route (`--slice 1 --export-3mf` without minimum save) uses the same loaded provenance. Orca's `CLI::export_project` passes the loaded model and selected plate to `store_bbs_3mf` (`src/OrcaSlicer.cpp:8081,8377–8405`). For ordinary parts whose loaded source filename is empty, Orca uses the input filename and fills only unset (`-1`) object and volume IDs with their zero-based positions (`bbs_3mf.cpp:2360–2374`). Keep this fallback in the filename-aware CLI route; it does not apply to the bytes-only scene save. Apply canonicalization after the existing export admission checks; do not extend affine admission.
 
-Parity is checked with bounded finite inputs and with inches and meters enabled separately. Implicit mesh offsets, mutually true conversion flags, reload/replace actions, object-name path handling, other CLI export routes and previews are outside this scope.
+## Non-finite source offsets
 
-Ares rejects a non-finite winning source offset. Orca's `atof` accepts `inf` and `nan` as well as overflowing prefixes (`bbs_3mf.cpp:5446–5451`). This remains a candidate parity gap: for example, `1e999abc` was rejected as invalid numeric text before prefix support and is still rejected after parsing the prefix to infinity. Non-finite and overflowing inputs are outside this change.
+Orca reads `source_offset_x/y/z` with `atof` directly into the part's source metadata (`bbs_3mf.cpp:5446–5451`). The winning value may be infinite or NaN. Save streams those same metadata offsets with the other provenance fields (`:8301,8374–8387`). Preserve `inf`, `-inf`, and `nan`, and write overflowing numeric prefixes in the same canonical form: both `1e999` and `1e999abc` become `inf`. A later finite assignment still wins. A missing source filename does not change the existing rules for emitting companion fields.
+
+The scene save and full selected-plate sliced export must carry these values as metadata only. They must not enter transforms, mesh vertices, or slicing motion. Check decoded offsets after save, reopen/resave, and sliced export, and compare the sliced motion commands with a finite source-offset control. Finite formatting and the existing export admission gates remain unchanged.
+
+Implicit mesh offsets, mutually true conversion flags, reload/replace or other mesh editing with non-finite metadata, object-name path handling, non-full CLI projection parity and previews are outside this scope.
