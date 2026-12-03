@@ -234,8 +234,9 @@ for (const [half, choice, mode, placement] of tiltedCases) {
     const rotation = columnMajor(cutFrame.slice(0, 3).map((row) => row.slice(0, 3)));
     const plane = horizontal ? z : { center, rotation };
     const rejectSlice = mode === "lower-flip";
+    const compareReopened = mode === "lower-place-on-cut";
     if (rejectSlice) for (const lane of lanes) nativeEmptyFirstLayer(project, lane, info);
-    const references = rejectSlice ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
+    const references = rejectSlice || compareReopened ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
     const [exported] = await exportedGeometry(page, project);
     const [nativeObject] = receipt.objects;
     const [exportedVolume] = exported.volumes;
@@ -277,9 +278,17 @@ for (const [half, choice, mode, placement] of tiltedCases) {
       });
       await expect(sliced).rejects.toThrow(/empty first layer/i);
     } else {
+      let sliceReferences = references;
+      if (compareReopened) {
+        const saved = info.outputPath("ares-reopened.3mf");
+        writeFileSync(saved, Uint8Array.from(await call<number[]>(page, "saveProject")));
+        const reopened = await loadSolid(page, saved);
+        expect(meshSha1(reopened, reopened.objects[0].volumes[0])).toBe(nativeVolume.mesh_sha1_f32le_indices_u32le);
+        sliceReferences = lanes.map((lane) => orcaPlate(saved, 1, lane));
+      }
       const gcode = await call<string>(page, "slice", 1);
       writeFileSync(info.outputPath("ares.gcode"), gcode);
-      expectOrderedGcode(normalize(gcode, "Ares"), references, mode, info);
+      expectOrderedGcode(normalize(gcode, "Ares"), sliceReferences, mode, info);
     }
   });
 }

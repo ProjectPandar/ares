@@ -64,6 +64,7 @@ const plater = {
     session.setAbsoluteRotation(object, instance, axis, degrees),
   addPlate: () => session.addPlate(),
   deletePlate: (index: number) => session.deletePlate(index),
+  saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {
     return new TextDecoder().decode((await session.slice(plate)).gcode);
   },
