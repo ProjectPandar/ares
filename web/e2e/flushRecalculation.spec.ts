@@ -4,6 +4,13 @@ import { strFromU8, unzipSync } from "fflate";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
+import {
+  heldRecalculations,
+  holdRecalculationReplies,
+  holdRecalculations,
+  outstandingRequests,
+  releaseRecalculations,
+} from "./recalculationHold";
 
 // The recalculations OrcaSlicer runs with auto_calculate_flush = all (docs/architecture/web-flush-recalculation.md):
 // a printer change rewrites every cell (Plater.cpp:13035-13036), a filament preset change its slot's row and
@@ -260,36 +267,6 @@ test("loading an STL over a 3MF opened with a longer purge vector saves one load
   );
 });
 
-/**
- * Holds, at the browser's Worker seam, the replies to the `recalculateFlushingVolumes` requests posted while
- * `hold.on` is set, and delivers them in order once released. Other worker traffic is untouched.
- */
-function holdRecalculationReplies() {
-  const hold = { on: false, ids: new Set<number>(), held: [] as (() => void)[] };
-  Object.defineProperty(globalThis, "recalculationHold", { value: hold });
-  const post = Worker.prototype.postMessage;
-  Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
-    const request = message as { id?: number; kind?: string } | null;
-    if (hold.on && request?.kind === "recalculateFlushingVolumes" && request.id !== undefined) hold.ids.add(request.id);
-    return post.call(this, message, ...rest);
-  };
-  const original = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage")!;
-  Object.defineProperty(Worker.prototype, "onmessage", {
-    ...original,
-    set(this: Worker, handler: ((event: MessageEvent) => void) | null) {
-      const deliver =
-        handler &&
-        ((event: MessageEvent) =>
-          hold.ids.has((event.data as { id?: number } | null)?.id ?? -1)
-            ? hold.held.push(() => handler(event))
-            : handler(event));
-      original.set!.call(this, deliver);
-    },
-  });
-}
-
-type RecalculationHold = { recalculationHold: { on: boolean; ids: Set<number>; held: (() => void)[] } };
-
 /** The X1C picked over a cube, after a dialog edit stores 100 for 1 -> 2, 1 -> 3 and 3 -> 1 (333 before the 0.3 multiplier). */
 async function editedSelection(page: Page) {
   await page.addInitScript(holdRecalculationReplies);
@@ -315,30 +292,17 @@ async function heldPick(page: Page) {
   await combo.click();
   const other = page.getByRole("option").filter({ hasNotText: PLA }).filter({ hasText: "@BBL X1C" }).first();
   const name = (await other.getAttribute("title"))!;
-  await page.evaluate(() => {
-    (globalThis as unknown as RecalculationHold).recalculationHold.on = true;
-  });
+  await holdRecalculations(page);
   await other.click();
   await expect
-    .poll(() => page.evaluate(() => (globalThis as unknown as RecalculationHold).recalculationHold.held.length), {
-      message: "the slot's recalculation reply held",
-      timeout: 60_000,
-    })
+    .poll(() => heldRecalculations(page), { message: "the slot's recalculation reply held", timeout: 60_000 })
     .toBeGreaterThan(0);
   return { combo, name };
 }
 
-const releaseRecalculations = (page: Page) =>
-  page.evaluate(() => {
-    const hold = (globalThis as unknown as RecalculationHold).recalculationHold;
-    hold.on = false;
-    hold.ids.clear();
-    for (const deliver of hold.held.splice(0)) deliver();
-  });
-
 // on_select_preset recalculates the picked filament's slot in the combo's own selection event (Plater.cpp:13136-13138),
 // so no state shows the new filament with the slot's previous cells. The reply that carries the recalculation is held:
-// until it lands the combo keeps the previous filament, the dialog cannot open, and Save Project keeps the previous
+// until it lands the dialog cannot open, the combo keeps the previous filament, and Save Project keeps the previous
 // matrix; once it lands, the filament and its recalculated cells appear together.
 test("a filament pick shows the new filament only with its slot's recalculated cells", async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -347,12 +311,12 @@ test("a filament pick shows the new filament only with its slot's recalculated c
   const { combo, name } = await heldPick(page);
 
   // The recalculation has not landed: the pick is not shown yet.
+  const flushingVolumes = page.getByRole("button", { name: "Flushing volumes", exact: true });
+  await expect(flushingVolumes, "the dialog waits for the pick").toBeDisabled();
   await expect(combo, "the combo keeps the previous filament until the slot is recalculated").toHaveAttribute(
     "title",
     PLA,
   );
-  const flushingVolumes = page.getByRole("button", { name: "Flushing volumes", exact: true });
-  await expect(flushingVolumes, "the dialog waits for the pick").toBeDisabled();
   expect((await saved(page, info.outputPath("held.3mf"))).matrix, "Save Project keeps the previous matrix").toEqual(
     before,
   );
@@ -380,6 +344,14 @@ test("a printer chosen while a filament pick recalculates applies after the pick
   await printerPreset.click();
   await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
   await expect(page.getByTestId("preset-filtering")).toBeVisible();
+  // The printer change runs on until it needs a held reply: every step between its worker requests stays in one turn,
+  // so a request of it is outstanding until then.
+  await expect
+    .poll(() => outstandingRequests(page), {
+      message: "the printer change has gone as far as it can while the pick's reply is held",
+      timeout: 60_000,
+    })
+    .toBe(0);
 
   await releaseRecalculations(page);
   await expect(printerPreset).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
