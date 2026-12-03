@@ -10,6 +10,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::runner::{OrcaRunner, application, native_api_cli::NativeCase};
 
+#[path = "brim_bed_exclusion/brim_types.rs"]
+mod brim_types;
 #[path = "brim_bed_exclusion/per_extruder.rs"]
 mod per_extruder;
 
@@ -95,11 +97,35 @@ struct BrimSegments {
 }
 
 fn brim_segments(gcode: &str, case: &BrimProject) -> Vec<BrimSegments> {
-    let mut xy = [0.0; 2];
+    let mut counts = vec![BrimSegments::default(); 1 + usize::from(case.split_y.is_some())];
+    observe_brim_motions(gcode, |motion| {
+        let [start, end] = motion.xy;
+        let object = case.split_y.map_or(0, |boundary| {
+            assert_eq!(start[1] < boundary, end[1] < boundary, "separate brims");
+            usize::from(start[1] >= boundary)
+        });
+        if case.tool_matches_band {
+            assert_eq!(motion.tool, Some(object), "brim tool for object {object}");
+        }
+        counts[object].segments += 1;
+        counts[object].crossings += usize::from(crosses_rectangle(start, end, case.bounds));
+    });
+    counts
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct BrimMotion {
+    xy: [[f64; 2]; 2],
+    z: f64,
+    extrusion: f64,
+    tool: Option<usize>,
+}
+
+fn observe_brim_motions(gcode: &str, mut observe: impl FnMut(BrimMotion)) {
+    let mut position = [0.0; 3];
     let mut brim = false;
     let mut relative_e = false;
     let mut tool = None;
-    let mut counts = vec![BrimSegments::default(); 1 + usize::from(case.split_y.is_some())];
     for line in gcode
         .lines()
         .take_while(|line| *line != "; EXECUTABLE_BLOCK_END")
@@ -112,25 +138,24 @@ fn brim_segments(gcode: &str, case: &BrimProject) -> Vec<BrimSegments> {
             Some("M83") => relative_e = true,
             Some("M82") => relative_e = false,
             Some(command @ ("G0" | "G1" | "G2" | "G3")) => {
-                let (end, positive_e) = motion_endpoint(xy, words);
-                let start = std::mem::replace(&mut xy, end);
-                if !brim || !positive_e {
+                let (end, extrusion) = motion_endpoint(position, words);
+                let [x, y, _] = std::mem::replace(&mut position, end);
+                let [x_end, y_end, z] = end;
+                if !brim || extrusion <= 0.0 {
                     continue;
                 }
                 assert!(matches!(command, "G0" | "G1"), "fixture brim is linear");
-                if start == end {
+                let xy = [[x, y], [x_end, y_end]];
+                if xy[0] == xy[1] {
                     continue;
                 }
                 assert!(relative_e, "fixture uses relative extrusion");
-                let object = case.split_y.map_or(0, |boundary| {
-                    assert_eq!(start[1] < boundary, end[1] < boundary, "separate brims");
-                    usize::from(start[1] >= boundary)
+                observe(BrimMotion {
+                    xy,
+                    z,
+                    extrusion,
+                    tool,
                 });
-                if case.tool_matches_band {
-                    assert_eq!(tool, Some(object), "brim tool for object {object}");
-                }
-                counts[object].segments += 1;
-                counts[object].crossings += usize::from(crosses_rectangle(start, end, case.bounds));
             }
             Some(command) => {
                 if let Some(id) = command.strip_prefix('T') {
@@ -140,24 +165,24 @@ fn brim_segments(gcode: &str, case: &BrimProject) -> Vec<BrimSegments> {
             None => {}
         }
     }
-    counts
 }
 
 fn motion_endpoint(
-    mut xy: [f64; 2],
+    mut position: [f64; 3],
     words: std::str::SplitAsciiWhitespace<'_>,
-) -> ([f64; 2], bool) {
-    let mut positive_e = false;
+) -> ([f64; 3], f64) {
+    let mut extrusion = 0.0;
     for word in words {
         let (axis, value) = word.split_at(1);
         match axis {
-            "X" => xy[0] = value.parse().unwrap(),
-            "Y" => xy[1] = value.parse().unwrap(),
-            "E" => positive_e = value.parse::<f64>().unwrap() > 0.0,
+            "X" => position[0] = value.parse().unwrap(),
+            "Y" => position[1] = value.parse().unwrap(),
+            "Z" => position[2] = value.parse().unwrap(),
+            "E" => extrusion = value.parse().unwrap(),
             _ => {}
         }
     }
-    (xy, positive_e)
+    (position, extrusion)
 }
 
 fn check(case: &BrimProject, label: &str, z: Option<&str>, crossing: bool) {
