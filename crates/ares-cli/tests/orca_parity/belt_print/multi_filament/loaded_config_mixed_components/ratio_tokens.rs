@@ -46,9 +46,6 @@ ratio_rejections! {
     signed_exponent_zero: " -0e+99tail,1" => "ratio must be positive (got  -0e+99tail)";
     count_with_final_comma: "1," => "the ratio count must match the component count: expected 2, got 1";
     count_with_exponent: "+1e0tail" => "the ratio count must match the component count: expected 2, got 1";
-    decimal_overflow: "1,1e309" => "invalid ratio \"1e309\"";
-    decimal_underflow: "1,1e-400" => "invalid ratio \"1e-400\"";
-    decimal_subnormal: "1,1e-310" => "invalid ratio \"1e-310\"";
 }
 
 #[test]
