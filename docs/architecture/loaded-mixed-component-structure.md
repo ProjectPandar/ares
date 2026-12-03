@@ -1,0 +1,13 @@
+# Loaded mixed component-list structure
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) validates the component list of each flagged mixed slot before checking references, ratios, or gradients (`src/libslic3r/FilamentMixer.cpp:652–691,842–855`). An empty string reports `empty component list`. After parsing the entire nonempty list, one component reports `at least 2 components required (got 1)`. If the parsed list has a repeat, report the first repeated index in list order as `duplicate component index N`. Use the parsed numeric index, not the token spelling.
+
+Extend `crates/ares-core/src/options/validation/loaded/mixed_components.rs` within its complete, normalized slot-vector boundary. Recognize these structural errors for an empty string or a comma-separated list of the already supported positive decimal tokens: ASCII digits, nonzero, representable as `u32`. Check that every token belongs to this domain before applying count or duplicate rules. Missing fields within a list, separators outside this domain, nonpositive or malformed tokens, and numeric conversion outside the existing domain stay deferred. Do not change whether a valid list parses.
+
+Record the failure under `filament_mixed_components` with `slot N: ` using a one-based slot number. Stop checks for that slot and continue with later mixed slots (`FilamentMixer.cpp:842–855`). Unlike a reference error, a parse failure suppresses reference, ratio, and gradient diagnostics for the same slot. Keep `; ` joining in slot order (`:748–757`), the sorted outer map and prior-key precedence (`src/libslic3r/PrintConfig.cpp:12664–12680`), and the existing `filament_is_mixed` prerequisite. Leave unmixed slots, sizing, admission, and runtime unchanged.
+
+## CLI witnesses
+
+Use the three-slot Cartesian `alternating.3mf` with `filament_is_mixed=[0,0,1]` and complete vectors. Slot 3's empty list, `1`, and `2,1,2,1` produce the three diagnostics above, with repeated index `2` in the last case. With `1,3,1`, ratio `0`, gradient enabled, and range `0.20,1`, require only `filament_mixed_components: slot 3: duplicate component index 1`. This proves a parse failure takes precedence over the out-of-range reference and suppresses the ratio and gradient checks. Compare full Native stderr including the header's trailing space and final newline, Linux status `238`, `result.json` code `-18` and error text `Invalid parameter value(s) included in the 3mf file.`, and absence of G-code.
+
+The valid `1,2` mix still prints. So does the same project with `1,1` in unmixed slot 2, retaining `; filament_mixed_components = ;1,1;1,2` in the footer. These controls establish that the check applies only to active mixed slots; they do not add runtime behavior.
