@@ -20,7 +20,7 @@ pub(in crate::project_slice) struct LayerGenerationOptions<'a> {
     pub(in crate::project_slice) object_spacing: &'a super::adaptive::ObjectSpacing,
 }
 
-pub(in crate::project_slice) fn generate_layer_with_active(
+pub(super) fn generate_layer(
     prepared: &PreparedPostExternalSurfaces,
     object_index: usize,
     layer_index: usize,
@@ -54,7 +54,7 @@ pub(in crate::project_slice) fn generate_layer_with_active(
         .predecessor
         .object;
     let (compensated, _) = prelude.as_parts();
-    let (post_regions, object_slices) = compensated.as_parts();
+    let (post_regions, _) = compensated.as_parts();
     let (plan, _, _) = post_regions.as_parts();
     let layer = &plan.layers[layer_index];
     let resolved_object = traversal
@@ -354,33 +354,5 @@ pub(in crate::project_slice) fn generate_layer_with_active(
             .collection_ranges
             .push((region_id, collection_start..output.collections.len()));
     }
-    super::ironing::append_spans(super::ironing::SpanGeneration {
-        output: &mut output,
-        prepared,
-        object_index,
-        layer_index,
-        prelude,
-        layer,
-        layers: &plan.layers,
-        layer_slices: &object_slices[layer_index],
-        object: object_options,
-        default_region: &traversal.resolved.views.full.process.region,
-        nozzles: &traversal.resolved.views.full.project.print.nozzle_diameter,
-        filament_map: &traversal.resolved.applied_filament_map,
-        is_bbl: crate::print::validate::project_is_bbl(
-            &traversal.resolved.views.full,
-            &traversal.project.documents().project_settings_raw,
-            None,
-        )?,
-        scale: traversal.scale,
-    })?;
-    let process = &traversal.resolved.views.full.process;
-    super::simplify::apply(
-        &mut output,
-        process.print.resolution.0.max(1.0e-4),
-        traversal.scale,
-        process.gcode.enable_arc_fitting,
-        process.print.spiral_mode.0,
-    );
     Ok(output)
 }

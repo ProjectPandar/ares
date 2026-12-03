@@ -11,7 +11,7 @@ pub use options::{
 };
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
-pub use crate::project_slice::RegionSurfaceKind as FillSurfaceKind;
+pub use crate::project_slice::{GeneratedInfill, InfillPath, RegionSurfaceKind as FillSurfaceKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -37,6 +37,7 @@ pub enum HookInput<'a> {
     Step(PipelineStepEvent),
     PrepareInfill(PreparedInfill<'a>),
     Perimeters(PreparedPerimeters<'a>),
+    Infill(GeneratedInfill<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }
