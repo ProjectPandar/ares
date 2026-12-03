@@ -208,6 +208,44 @@ fn fixed_mix_prints_whole_layers_alongside_type1_tower() {
     );
 }
 
+#[test]
+fn fixed_mix_fits_type2_tower_at_the_bed_edge() {
+    compare(
+        "type2-fit-edge",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-edge.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 173.694"));
+            assert!(gcode.contains("; WIPE_TOWER_START\n"));
+            assert!(gcode.lines().any(|line| line == ";HEIGHT:0.054"));
+            assert!(gcode.lines().any(|line| line == ";HEIGHT:0.146"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_type2_tower_at_a_printable_position() {
+    compare(
+        "type2-fit-interior",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-interior.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 150"));
+            assert!(gcode.contains("; WIPE_TOWER_START\n"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_prints_without_the_type2_tower_at_the_bed_edge() {
+    compare(
+        "type2-fit-disabled",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-disabled.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 220"));
+            assert!(!gcode.contains("; WIPE_TOWER_START\n"));
+        },
+    );
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));
