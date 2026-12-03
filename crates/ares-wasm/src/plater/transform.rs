@@ -3,10 +3,19 @@
 //! `ares_core::PlaterSession`).
 
 use ares_core::ScaleEdit;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LayOnFacePlaneJson {
+    outline: Vec<f64>,
+    normal: [f64; 3],
+    to_plane_frame: [f64; 16],
+    area: f32,
+}
 
 /// A scale or size field edit as the web passes it (`ScaleEdit`).
 #[derive(Deserialize)]
@@ -186,6 +195,35 @@ impl PlaterSession {
     pub fn mirror(&mut self, object: usize, instance: usize, axis: usize) -> Result<(), JsValue> {
         self.session
             .mirror(object, instance, axis)
+            .map_err(js_error)
+    }
+
+    /// Candidate planes from `libslic3r/LayOnFace.cpp`, for the selected full instance.
+    #[wasm_bindgen(js_name = layOnFacePlanes)]
+    pub fn lay_on_face_planes(&self, object: usize, instance: usize) -> Result<String, JsValue> {
+        let planes = self
+            .session
+            .lay_on_face_planes(object, instance)
+            .map_err(js_error)?;
+        let planes = planes
+            .into_iter()
+            .map(|plane| LayOnFacePlaneJson {
+                outline: plane
+                    .outline
+                    .into_iter()
+                    .flat_map(|point| [point.x, point.y, point.z])
+                    .collect(),
+                normal: plane.normal,
+                to_plane_frame: plane.to_plane_frame.to_column_major(),
+                area: plane.area,
+            })
+            .collect::<Vec<_>>();
+        serde_json::to_string(&planes).map_err(js_error)
+    }
+
+    pub fn cut(&mut self, object: usize, instance: usize, z: f64, keep: u8) -> Result<(), JsValue> {
+        self.session
+            .cut((object, instance), z, [keep & 1 != 0, keep & 2 != 0])
             .map_err(js_error)
     }
 

@@ -1,0 +1,66 @@
+use super::PlaterSession;
+use crate::plater::edits::{EditedPlate, PlaterEdits};
+
+impl PlaterSession {
+    /// The edits slicing applies to the loaded input.
+    pub fn edits(&self) -> PlaterEdits {
+        let mut transforms = Vec::new();
+        for object in self.project.objects() {
+            for instance in object.instances() {
+                transforms.push(((object.id(), instance.instance_id()), instance.transform()));
+            }
+        }
+        let plates = self
+            .plates
+            .plates
+            .iter()
+            .map(|plate| EditedPlate {
+                source: plate.source,
+                instances: plate
+                    .instances
+                    .iter()
+                    // A pair whose instance is gone is written with its object, its index and
+                    // `identify_id` 0 (`bbs_3mf.cpp:8580-8600`): it still lists the object on the
+                    // plate (`:2215-2221`) while naming no instance.
+                    .filter_map(|&(object, instance)| {
+                        let item = &self.project.objects()[object];
+                        match item.instances().get(instance) {
+                            Some(placed) => self.edited_plate_identity(placed),
+                            None => Some([item.id(), instance as u32, 0]),
+                        }
+                    })
+                    .collect(),
+            })
+            .collect();
+        PlaterEdits {
+            transforms,
+            plates: Some(plates),
+            object_order: Some(
+                self.project
+                    .objects()
+                    .iter()
+                    .map(|object| object.id())
+                    .collect(),
+            ),
+            wipe_tower: self.wipe_tower.clone(),
+            instances: self.instance_changes(),
+            deleted_objects: self.deleted_objects(),
+            added_objects: self
+                .project
+                .objects()
+                .iter()
+                .filter(|object| !self.loaded_instances.contains_key(&object.id()))
+                .cloned()
+                .collect(),
+            layer_height_profiles: self.layer_height_profiles(),
+            object_support: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| (object.id(), object.object_overrides().enable_support))
+                .collect(),
+            filament: self.filament_edits.clone(),
+            slot_changes: self.slot_changes.clone(),
+        }
+    }
+}

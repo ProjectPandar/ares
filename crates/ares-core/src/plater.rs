@@ -13,6 +13,7 @@ mod arrange_job;
 mod arrange_settings;
 mod cad;
 mod current_plate;
+mod cut;
 mod delete_object;
 mod edits;
 mod filament;

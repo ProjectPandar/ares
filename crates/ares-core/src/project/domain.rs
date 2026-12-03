@@ -2,6 +2,7 @@ mod archive_import;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
@@ -17,7 +18,6 @@ mod slot_colour;
 mod slot_options;
 mod slot_references;
 pub use mesh::ProjectMesh;
-use shared_mesh::MeshPreparation;
 pub(crate) use shared_mesh::materialize_meshes;
 pub(crate) use slot_options::SlotOptionsSnapshot;
 mod import_scope;
@@ -290,7 +290,7 @@ pub struct ProjectVolume {
     volume_type: ProjectVolumeType,
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
-    mesh_preparation: MeshPreparation,
+    mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
 }
 
@@ -310,7 +310,7 @@ impl ProjectVolume {
         Self {
             source_model_path,
             id,
-            mesh_preparation: MeshPreparation::new(&mesh, transform, id as i32),
+            mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
             stl_conversion: None,
             mesh,
             transform,
