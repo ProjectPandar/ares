@@ -30,14 +30,22 @@ pub(in crate::project_slice::gcode_emit) struct Integration {
 }
 
 impl Integration {
-    pub(in crate::project_slice::gcode_emit) fn type1_bounds_and_position(
+    pub(in crate::project_slice::gcode_emit) fn timelapse_footprint(
         &self,
+        rotation_degrees: f32,
     ) -> Option<(BoundingBox, [f32; 2])> {
-        let bounds = self.data.first_layer_bounds.filter(|_| self.data.type1)?;
-        // Print.cpp:5491–5494: FakeWipeTower position includes the Type1 rib offset.
-        let [x, y] = self.position;
-        let [dx, dy] = self.data.rib_offset;
-        Some((bounds, [x + dx, y + dy]))
+        let bounds = self.data.first_layer_bounds?;
+        let position = if self.data.type1 {
+            // Print.cpp:5491–5494: Type1 applies its rib offset without rotation.
+            let [x, y] = self.position;
+            let [dx, dy] = self.data.rib_offset;
+            [x + dx, y + dy]
+        } else {
+            // Print.cpp:5613–5622: rotate the Type2 rib offset, not the bounds.
+            let angle = std::f32::consts::PI * rotation_degrees / 180.0;
+            super::postprocess::transform(self.data.rib_offset, self.position, angle)
+        };
+        Some((bounds, position))
     }
 
     pub(in crate::project_slice::gcode_emit) fn used_filament(&self, tool: usize) -> f64 {
