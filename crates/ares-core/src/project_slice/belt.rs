@@ -195,11 +195,14 @@ pub(super) fn admit(
     contour_admission::admit(project, objects, placements)?;
     let axis = printer.belt_slice_rotation;
     let angle = printer.belt_slice_rotation_angle.0;
-    let sin = angle.to_radians().sin();
-    if !matches!(axis, BeltRotationAxis::X | BeltRotationAxis::Y)
-        || !angle.is_finite()
-        || (angle.abs() > EPSILON && sin.abs() <= EPSILON)
-    {
+    let unsupported_rotation = match axis {
+        BeltRotationAxis::None => false,
+        BeltRotationAxis::X | BeltRotationAxis::Y => {
+            angle.abs() > EPSILON && angle.to_radians().sin().abs() <= EPSILON
+        }
+        BeltRotationAxis::Z => true,
+    };
+    if !angle.is_finite() || unsupported_rotation {
         return Err(unsupported("belt_slice_rotation"));
     }
 

@@ -124,9 +124,10 @@ pub(super) fn append_width_block(
     let printer = &traversal.resolved.views.full.printer.remaining;
     if printer.belt_printer.0 {
         let axis = match printer.belt_slice_rotation {
-            crate::BeltRotationAxis::X => 'x',
-            crate::BeltRotationAxis::Y => 'y',
-            _ => unreachable!("belt admission requires a tilted axis"),
+            crate::BeltRotationAxis::None => "none",
+            crate::BeltRotationAxis::X => "x",
+            crate::BeltRotationAxis::Y => "y",
+            crate::BeltRotationAxis::Z => "z",
         };
         output.extend_from_slice(
             format!(
