@@ -43,7 +43,7 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
     - `mode value`: SingleExtruder, MultiAsSingle, or MultiExtruder for anything else.
   - The tree is written by `boost::property_tree::write_xml`. A double is written with 17 significant digits
     (`stream_translator`, `max_digits10`). Then every `><` becomes `>\n<`.
-  - Load is the reader of `bbs_3mf.cpp:3208-3292`.
+  - Load is the reader of `bbs_3mf.cpp:3414-3498`, which keeps the file's order.
 
 ## Current Ares shell
 
@@ -58,11 +58,16 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 ## Included behaviour
 
-1. **Tick markers.** The slider shows a grey marker at each of the current plate's ticks, at the layer whose Z is the
-   tick's print Z, as in `draw_ticks` (`IMSlider.cpp:728-827`). Each marker carries its type's label: "Color" for
-   ColorChange and ToolChange, then "Pause", "Template", "Custom" (`draw_custom_label_block`, `:691-726`). Its
-   accessible name is the label and the layer, for example "Color at layer 23". Ticks loaded from a project show the
-   same way.
+1. **Tick markers.** The slider shows a grey marker for the current plate's ticks, as in `draw_ticks`
+   (`IMSlider.cpp:728-827`), in layer order.
+   - A tick goes to the first layer whose Z is at least its print Z less 0.0011 (`get_tick_from_value`,
+     `:1795-1805`, `epsilon()` `IMSlider.hpp:31`).
+   - A layer keeps the first tick, in the file's order, that lands on it (`SetTicksValues`, `IMSlider.cpp:284-288`).
+   - A tick above the top layer has no marker (`check_layers_slider_values`, `GUI_Preview.cpp:460-475`).
+   - Each marker carries its type's label: "Color" for ColorChange and ToolChange, then "Pause", "Template", "Custom"
+     (`draw_custom_label_block`, `IMSlider.cpp:691-726`). Its accessible name is the label and the layer, for example
+     "Color at layer 23".
+   - Ticks loaded from a project show the same way.
 2. **The menu.** A right click (or the context-menu key) on the selected thumb opens the menu for that thumb's layer.
    - **No tick there.** The menu has "Change Filament" → "Filament N" for each filament, with its colour. Its disabled
      cases are those listed in the source boundary. With one filament there is no menu.
@@ -102,35 +107,46 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 Public-API browser E2E (`web/e2e/layerTicks.spec.ts`).
 
-**The project** is generated from `tests/parity/type2-tower-entry-z/j1-two-tools.3mf` (Snapmaker J1, two PLA, red
-filament 1, blue filament 2). Object 2 is moved to a second plate and set to filament 1. So each plate prints with
-filament 1 alone, the colour can change on both, and the mode is MultiAsSingle. The J1 slices on the current shell
-(`changeFilament.spec.ts`, `physicalFilamentSlots.spec.ts`), so this slice does not depend on the Bambu layer change
-fix.
+Public-API browser E2E (`web/e2e/layerTicks.spec.ts`), with the project generator `web/e2e/layerTicksProject.ts`.
+
+**The project** is generated from `tests/parity/type2-tower-entry-z/j1-two-tools.3mf` (Snapmaker J1, two PLA: red
+filament 1, blue filament 2; coral.stl prints with filament 1, azure.stl with filament 2). azure.stl is moved to a
+second plate and set to filament 1. So each plate prints with filament 1 alone, the colour can change on both, and
+the mode is MultiAsSingle. The J1 slices on the current shell (`changeFilament.spec.ts`,
+`physicalFilamentSlots.spec.ts`), so this slice does not depend on the Bambu layer change fix.
 
 Tests:
 - **Add.**
-  1. Slice all, move plate 1's top thumb to a middle layer, and add Change Filament → Filament 2.
-  2. A "Color" marker shows at that layer.
-  3. Only plate 1's slice drops.
-  4. After plate 1 slices again, its G-code changes to filament 2 at that layer's Z.
-  5. Save holds plate 1's entry with one `layer`: that `top_z`, `type="2"`, `extruder="2"`, filament 2's colour,
-     `gcode="tool_change"`, and mode MultiAsSingle. It holds no entry for plate 2.
-  6. Plate 1's browser G-code equals Native OrcaSlicer on the saved bytes.
-- **Menu states.** With plate 1 set to print with both filaments, "Change Filament" is disabled. With one filament,
-  the right click opens no menu.
-- **Delete.**
-  1. Delete the tick with "Delete Filament Change". Plate 1's slice drops again.
-  2. Save holds plate 1's entry with no `layer`.
-  3. The G-code equals Native again.
-  4. Deleting with the delete icon does the same.
-- **Loaded ticks.** A project saved with a tick shows its marker after it is opened again.
+  1. Slice all, put plate 1's top thumb ten layers below the top, and add Change Filament → Filament 2.
+  2. Only plate 1's slice drops.
+  3. After plate 1 slices again, a "Color" marker shows at that layer. Filament 2 (T1) is first selected inside that
+     layer.
+  4. Save writes exactly plate 1's entry with one `layer`: `top_z` (the slider's float Z, 17 significant digits),
+     `type="2"`, `extruder="2"`, filament 2's colour, `extra=""`, `gcode="tool_change"`, and mode MultiAsSingle. No
+     entry for plate 2.
+  5. Native: plate 1's G-code, and the re-saved ticks file.
+- **Saved tick and Delete Filament Change.**
+  1. The project saved with the tick shows its marker once it is opened again and sliced.
+  2. On that layer the menu has "Delete Filament Change" and no "Change Filament". The deletion drops plate 1's slice.
+  3. After the slice, no marker shows and filament 2 is never selected.
+  4. Save writes plate 1's entry with no `layer`.
+  5. Native again.
+- **The delete icon.** The icon shows only while the selected thumb is on the tick. A click deletes the tick, drops
+  plate 1's slice, and Save writes the entry with no `layer`.
+- **Disabled.** On the source project (both filaments on one plate), "Change Filament" is disabled, and Escape
+  closes the menu.
+- **Loaded ticks.** `tests/parity/custom-gcode-overview/two-plates.3mf` (Ender-3, one filament, 0.2 mm layers) has
+  one tick of each type, in no order, on plate 1. Its markers are, in order: Template at layer 1, Color at 2, Color
+  at 5, Pause at 6, Pause at 8, Custom at 50. Ticks at 0.2 and 0.1995 fall on layer 1 after the Template. The tick
+  at 1000 is above the top layer.
 
-**Native.** The comparison runs through the parity oracle env, in the official and the seeded lane, with a runner
-test of its own (`runner::web_layer_ticks`). It also has Native re-save the browser's project (`--export-3mf`) and
-compares the two `custom_gcode_per_layer.xml` byte for byte. The Native witness, a ToolChange tick that changes the
-filament on that layer, is checked with the Ares CLI on a hand-written project at the tests-only step, before any
-fix. That way a core gap shows before the slice depends on it.
+**Native.** The runner test `runner::web_layer_ticks` runs through the parity oracle env, in the official and the
+seeded lane.
+- It compares plate 1's browser G-code with Native `--slice 0` on the saved bytes.
+- It has Native re-save the project (`--export-3mf`) and compares the two `custom_gcode_per_layer.xml` byte for
+  byte.
 
-Each new test fails on the current shell because right-clicking the thumb opens no menu, or because no marker is
-shown.
+Before any fix, the same runner test is checked with the Ares CLI's G-code on a project carrying the same tick. That
+way a core gap shows before the slice depends on it.
+
+Each new test fails on the current shell: the thumb's right click opens no menu, or no marker is shown.
