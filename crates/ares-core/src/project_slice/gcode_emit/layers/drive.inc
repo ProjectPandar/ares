@@ -149,8 +149,8 @@
         let layer_output_start = output.len();
         cooling.begin_layer(output, cooling_layer_index);
         state.part_fan_speed = cooling.provisional_part_speed();
-        // The change-layer block uses the merged chunk's leading entry
-        // (`change_layer` runs once per layer chunk, `GCode.cpp:5685`).
+        // `GCode.cpp:6610–6644,6732`: change_layer uses the first physical
+        // object layer (or support), not the Z used to group and order the chunk.
         let slicing = traversal.objects[entries[0].object_index].slicing_parameters();
         let object_layer_over_raft = entries[0].object_layer == Some(0)
             && slicing.base_raft_layers + slicing.interface_raft_layers > 0;
@@ -158,7 +158,7 @@
         let prologue = apron.is_some();
         let layer_z = if let Some(band) = apron {
             band.print_z
-        } else if state.belt.is_some() && entries.len() > 1 {
+        } else if state.belt.is_none() || entries.len() > 1 {
             group::leading_print_z(traversal, &entries, support_layers).unwrap_or(group_z)
         } else {
             group_z
