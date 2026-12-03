@@ -118,3 +118,6 @@ mod brim_leading_edge_only;
 
 #[path = "scarf_complementary_ramp_trim.rs"]
 mod scarf_complementary_ramp_trim;
+
+#[path = "scarf_pre_external_wipe_tail.rs"]
+mod scarf_pre_external_wipe_tail;
