@@ -6,9 +6,7 @@ use crate::{
 
 pub(crate) fn supports_per_part(settings: &ProjectSettings) -> bool {
     let print = &settings.process.print;
-    print.enable_mixed_color_sublayer.0
-        && print.print_sequence == ProcessPrintSequence::ByLayer
-        && !print.enable_prime_tower.0
+    print.enable_mixed_color_sublayer.0 && print.print_sequence == ProcessPrintSequence::ByLayer
 }
 
 // PrintApply.cpp:2060–2079. Custom curves are outside the linear port.
