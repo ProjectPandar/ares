@@ -54,9 +54,11 @@ pub(super) fn emit(
     if *count >= plan.layer_count || (*count > 0 && *last_z >= physical_z - 1e-4) {
         return Ok(());
     }
+    let (resolved, _) = input.traversal.print_object_config(input.object);
     let layer = skirt::SkirtLayer {
         index: *count,
         height_mm: f64::from((physical_z - *last_z) as f32),
+        start_angle_deg: resolved.object.skirt_start_angle.0,
     };
     *count += 1;
     *last_z = physical_z;

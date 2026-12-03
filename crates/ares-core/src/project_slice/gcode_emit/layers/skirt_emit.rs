@@ -19,6 +19,7 @@ pub(super) struct SkirtEmission<'a, 'b> {
     pub(super) skirt: &'a Option<skirt::SkirtPlan>,
     pub(super) raft: &'a Option<RaftSchedule>,
     pub(super) print_z: f64,
+    pub(super) start_angle_deg: f64,
     pub(super) schedule: &'a mut super::skirt_schedule::SkirtSchedule,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) timelapse_context: super::super::timelapse::Context<'a>,
@@ -35,6 +36,7 @@ pub(super) fn emit(
         skirt,
         raft,
         print_z,
+        start_angle_deg,
         schedule,
         entry_builder,
         timelapse_context,
@@ -119,6 +121,7 @@ pub(super) fn emit(
             skirt::SkirtLayer {
                 index: skirt_plan_index,
                 height_mm: skirt_height,
+                start_angle_deg,
             },
             motion_geometry,
             state,

@@ -48,8 +48,6 @@ pub(super) struct SkirtPlan {
     /// Number of layers the skirt is printed on (`skirt_height`, or every
     /// layer when the draft shield makes it infinite).
     pub(super) layer_count: usize,
-    /// Seam target angle in degrees (`skirt_start_angle`).
-    start_angle_deg: f64,
     single_loop_draft_shield: bool,
 }
 
@@ -162,12 +160,12 @@ impl SkirtPlan {
             mm3_per_mm,
         };
         let mut seam_target = if layer.index == 0 {
-            find_start_point(&loops[0], self.start_angle_deg)
+            find_start_point(&loops[0], layer.start_angle_deg)
         } else {
             if state.last_position_defined {
                 Point::new(state.last_scaled_position.0, state.last_scaled_position.1)
             } else {
-                find_start_point(&loops[0], self.start_angle_deg)
+                find_start_point(&loops[0], layer.start_angle_deg)
             }
         };
         for loop_points in loops {
@@ -216,6 +214,7 @@ impl SkirtPlan {
 pub(super) struct SkirtLayer {
     pub(super) index: usize,
     pub(super) height_mm: f64,
+    pub(super) start_angle_deg: f64,
 }
 
 fn checked_scale(scale: CoordinateScale, millimeters: f64) -> Result<i64, SliceError> {
