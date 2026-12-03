@@ -164,35 +164,42 @@ fn ratio_error(raw: &str, components: usize) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    let mut ratios = Vec::new();
+    let mut count = 0;
     for token in raw.split_terminator(',') {
         if token.is_empty() {
             return Some("empty ratio value".to_owned());
         }
-        let value = match ratio_value(token) {
-            Ok(Some(value)) => value,
+        match ratio_is_positive(token) {
+            Ok(Some(true)) => count += 1,
+            Ok(Some(false)) => return Some(format!("ratio must be positive (got {token})")),
             Ok(None) => return None,
             Err(()) => return Some(format!("invalid ratio \"{token}\"")),
-        };
-        if value <= 0.0 {
-            return Some(format!("ratio must be positive (got {token})"));
         }
-        ratios.push(value);
     }
-    (ratios.len() != components).then(|| {
+    (count != components).then(|| {
         format!(
-            "the ratio count must match the component count: expected {components}, got {}",
-            ratios.len()
+            "the ratio count must match the component count: expected {components}, got {count}"
         )
     })
 }
 
 // Ok(None) defers unsupported text. Err is a definite token error.
-fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
+fn ratio_is_positive(token: &str) -> Result<Option<bool>, ()> {
     if !token.is_ascii() || token.contains('\0') {
         return Ok(None);
     }
-    let (prefix, _) = decimal_prefix(token).ok_or(())?;
+    let token = token.trim_start_matches(|ch| matches!(ch, ' ' | '\t'..='\r'));
+    let unsigned = token.strip_prefix(['+', '-']).unwrap_or(token);
+    let negative = token.starts_with('-');
+    if unsigned.get(..3).is_some_and(|prefix| {
+        prefix.eq_ignore_ascii_case("nan") || (negative && prefix.eq_ignore_ascii_case("inf"))
+    }) {
+        return Ok(Some(false));
+    }
+    if let Some(positive) = hex_ratio_is_positive(unsigned, negative) {
+        return Ok(Some(positive));
+    }
+    let prefix = decimal_prefix(token, unsigned).ok_or(())?;
     let Ok(value) = prefix.parse::<f64>() else {
         return Ok(None);
     };
@@ -204,15 +211,61 @@ fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
     if value.is_infinite() || (nonzero && (value.is_subnormal() || value == 0.0)) {
         return Err(());
     }
-    Ok(Some(value))
+    Ok(Some(value > 0.0))
 }
 
-fn decimal_prefix(token: &str) -> Option<(&str, &str)> {
-    if !token.is_ascii() || token.contains('\0') {
+fn hex_ratio_is_positive(unsigned: &str, negative: bool) -> Option<bool> {
+    let hex = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))?;
+    let whole_len = hex.bytes().take_while(u8::is_ascii_hexdigit).count();
+    let (whole, rest) = hex.split_at(whole_len);
+    let (fraction, rest) = if let Some(after_dot) = rest.strip_prefix('.') {
+        let len = after_dot.bytes().take_while(u8::is_ascii_hexdigit).count();
+        after_dot.split_at(len)
+    } else {
+        ("", rest)
+    };
+    if whole.is_empty() && fraction.is_empty() {
         return None;
     }
-    let token = token.trim_start_matches(|ch| matches!(ch, ' ' | '\t'..='\r'));
-    let unsigned = token.strip_prefix(['+', '-']).unwrap_or(token);
+    let Some((index, digit)) =
+        whole
+            .chars()
+            .chain(fraction.chars())
+            .enumerate()
+            .find_map(|(index, ch)| {
+                let digit = ch.to_digit(16)?;
+                (digit != 0).then_some((index, digit))
+            })
+    else {
+        return Some(false);
+    };
+    // Each hex digit is four bits. The leading bit determines the binary64 exponent band.
+    let position = whole_len as i64 - index as i64 - 1;
+    let leading_exponent = position
+        .checked_mul(4)?
+        .checked_add(i64::from(digit.ilog2()))?;
+    let exponent = hex_exponent(rest)?.saturating_add(leading_exponent);
+    (-1022..=1022).contains(&exponent).then_some(!negative)
+}
+
+fn hex_exponent(rest: &str) -> Option<i64> {
+    let Some(exponent) = rest.strip_prefix(['p', 'P']) else {
+        return Some(0);
+    };
+    let sign = usize::from(exponent.starts_with(['+', '-']));
+    let digits = exponent[sign..]
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    if digits == 0 {
+        return Some(0);
+    }
+    exponent[..sign + digits].parse().ok()
+}
+
+fn decimal_prefix<'a>(token: &'a str, unsigned: &str) -> Option<&'a str> {
     let before = unsigned.bytes().take_while(u8::is_ascii_digit).count();
     let mut end = before;
     if let Some(fraction) = unsigned
@@ -239,7 +292,7 @@ fn decimal_prefix(token: &str) -> Option<(&str, &str)> {
         }
     }
     let offset = token.len() - unsigned.len();
-    Some((&token[..offset + prefix_end], &token[offset + prefix_end..]))
+    Some(&token[..offset + prefix_end])
 }
 
 // FilamentMixer.cpp:652–691 checks count and duplicates after parsing all indices.
