@@ -58,6 +58,14 @@ pub(super) fn admit(
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
         let volumes = source.volumes();
+        let admits_enforcer_pair = placements == 1
+            && object.object.enable_support.0
+            && volumes.len() == 3
+            && volumes
+                .iter()
+                .filter(|volume| volume.volume_type() == ProjectVolumeType::SupportEnforcer)
+                .count()
+                == 2;
         if model_parts(source).next().is_none()
             || volumes.iter().any(|volume| match volume.volume_type() {
                 ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
@@ -65,7 +73,7 @@ pub(super) fn admit(
                 ProjectVolumeType::NegativeVolume => placements == 1,
                 annotation @ (ProjectVolumeType::SupportEnforcer
                 | ProjectVolumeType::SupportBlocker) => {
-                    volumes.len() != 2
+                    (volumes.len() != 2 && !admits_enforcer_pair)
                         || !admits_support(settings, &object.object, source, Some(annotation))
                 }
             })
