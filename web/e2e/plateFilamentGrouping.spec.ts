@@ -117,7 +117,17 @@ test("the filament grouping icon is on a dual-extruder Bambu printer's plates on
     await expect(groupingIcon(page, id)).toBeVisible();
     await expect(groupingIcon(page, id)).toHaveAttribute("title", "Filament grouping");
   }
-  await importProject(page, SINGLE_EXTRUDER);
+  // On an occupied plate the import asks first; opening it as a project switches to its printer.
+  await page.getByTestId("import-input").setInputFiles(SINGLE_EXTRUDER);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Open as project", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(
+    "Creality Ender-3 0.4 nozzle",
+    { timeout: 60_000 },
+  );
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(plateRow(page, 2)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Filament grouping of plate/ })).toHaveCount(0);
 });
