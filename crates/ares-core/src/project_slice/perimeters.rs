@@ -3,8 +3,8 @@ use crate::{
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
-use super::ProjectBytes;
 use super::compensation::{PreparedPostCompensation, prepare_post_compensation};
+use super::{ProjectBytes, source::PlateInput};
 use context::prepare_perimeter_contexts;
 
 pub(super) mod arachne;
@@ -71,7 +71,13 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     // context spine and arachne records materialize through
     // `PerimeterGenerator::process_arachne` (`PerimeterGenerator.cpp:2093`).
     context.check_canceled()?;
+    let project = project.into_plate_input();
+    let validation_warnings = match &project {
+        PlateInput::Source(_) => Vec::new(),
+        PlateInput::Applied(plate) => plate.validation_warnings.clone(),
+    };
     let prelude = prepare_post_classic_prelude(project, context.cancel_ref())?;
+    context.report_validation_warnings(&validation_warnings);
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
     for _ in &prelude.objects {
