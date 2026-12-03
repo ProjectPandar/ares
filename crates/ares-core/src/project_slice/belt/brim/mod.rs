@@ -118,13 +118,23 @@ pub(super) fn admits_support_brim<'a>(
         ) => placements == 2 && options.support_on_build_plate_only.0,
         _ => false,
     };
+    let rotation_allowed = match (options.support_type, options.support_style) {
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => {
+            printer.belt_slice_rotation == BeltRotationAxis::X
+                && printer.belt_slice_rotation_angle.0 == 45.0
+        }
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
+        ) => printer.belt_slice_rotation == BeltRotationAxis::X,
+        _ => false,
+    };
     placement_allowed
+        && rotation_allowed
         && owners.next().is_none()
         && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
-        && printer.belt_slice_rotation == BeltRotationAxis::X
-        && printer.belt_slice_rotation_angle.0 == 45.0
         && enabled(settings, options)
         && options.brim_type == ProcessBrimType::OuterOnly
         && options.brim_width.0 > 0.0
