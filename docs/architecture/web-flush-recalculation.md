@@ -105,6 +105,14 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
     `load_files` loads a project config only from a 3MF carrying one (`Plater.cpp:9451, 9622`), and an STL adds
     its model only (`Model::read_from_file`, 9835). Before, the web reset the palette and flush data to the
     defaults on such a load.
+  - **Model load over an opened project.** The browser's import replaces the scene, where the plater adds the model
+    to the open project. When the replaced scene was opened with its project config (a 3MF that carries one), the
+    selection's palette and flush data came from that config, and they go with its scene. This follows the web's
+    `newProject`: the selection stays, and `filamentProject` is dropped, so `updateCompatible` rebuilds it as with no
+    project open. That is the default `flush_volumes_vector` cut to a load/unload pair per filament
+    (`update_multi_material_filament_presets`, `PresetBundle.cpp:8623-8643`). This matches the STL reference the
+    preset slice already uses for a model loaded after a 3MF, the CLI slice of the model with no project open
+    (`2026-11-15-loaded-project-filament-multi-colour.md`). A geometry-only 3MF import keeps the selection as before.
 - **G-code: toolpaths unchanged.** The slice-time rebuild above stays, so the CLI is byte-identical. A preset slice
   prints the stored `flush_volumes_matrix` in its config header, which now holds the recalculated values after a
   printer or filament pick, as the GUI's saved project does.
@@ -147,7 +155,10 @@ not change the slice composition.
   - choosing another filament preset for slot 2, and choosing another printer, each give the recalculated matrix in
     the dialog, in Save Project and in the stored selection;
   - with no model loaded, a printer change stores the recalculated matrix under the printer;
-  - after a slot is added, the new cells match upstream's.
+  - after a slot is added, the new cells match upstream's;
+  - loading an STL keeps the selected printer's remembered colours and flushing volumes;
+  - loading an STL over a 3MF opened with a longer `flush_volumes_vector` saves one load/unload pair per filament,
+    the no-project value.
 - **Native.** The preset-select probe's printer pick also runs the recalculation `on_select_preset` runs
   (`Plater.cpp:13035-13036`): `tools/chain-probe/preset-select-flush.hpp` carries `auto_calc_flushing_volumes`
   (6988-7020), its internal step (7029-7128) and their GUI helpers verbatim, and calls `get_min_flush_volumes` and
