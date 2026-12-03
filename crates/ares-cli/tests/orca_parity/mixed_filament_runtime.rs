@@ -218,6 +218,34 @@ fn physical_paint_keeps_full_height_alongside_gradient_sublayers() {
     );
 }
 
+#[test]
+fn mixed_sublayer_prints_disjoint_islands_in_native_order() {
+    compare(
+        "parts-control",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/parts-control.3mf"),
+        |gcode| {
+            let (_, layer) = gcode.split_once("; Z_HEIGHT: 0.4\n").unwrap();
+            let (layer, _) = layer.split_once("; CHANGE_LAYER\n").unwrap();
+            let (lower, upper) = layer.split_once("\nT1\n").unwrap();
+            for (pass, height) in [(lower, "0.167586"), (upper, "0.0324138")] {
+                let (_, body) = pass
+                    .split_once(&format!("; LAYER_HEIGHT: {height}\n"))
+                    .unwrap();
+                let (body, _) = body.split_once("; stop printing object").unwrap();
+                let mut islands = [false; 2];
+                for motion in body.lines().filter_map(|line| line.strip_prefix("G1 X")) {
+                    let mut axes = motion.split_ascii_whitespace();
+                    let x = axes.next().unwrap().parse::<f64>().unwrap();
+                    islands[usize::from(x >= 128.0)] |= axes
+                        .filter_map(|axis| axis.strip_prefix('E'))
+                        .any(|value| value.parse::<f64>().unwrap() > 0.0);
+                }
+                assert_eq!(islands, [true, true], "component height {height}");
+            }
+        },
+    );
+}
+
 fn assert_sublayer_heights(gcode: &str, z: &str, expected: &[&str]) {
     let (_, layer) = gcode.split_once(&format!("; Z_HEIGHT: {z}\n")).unwrap();
     let layer = layer.split("; CHANGE_LAYER\n").next().unwrap();
