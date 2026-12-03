@@ -13,10 +13,13 @@ pub(in crate::project_slice::gcode_emit) fn retract(output: &mut Vec<u8>, state:
     state.extruder.retracted = true;
 }
 
-/// The travel feedrate for the transition block's manual moves (the
-/// same z/travel feedrate the writer uses, `travel/lift.rs:136`).
-pub(in crate::project_slice::gcode_emit) fn travel_feedrate(state: &EmitState) -> f64 {
-    travel::lift_z_feedrate(state)
+pub(in crate::project_slice::gcode_emit) fn transition_feedrate(state: &EmitState, z: f64) -> f64 {
+    if state.belt.is_some() {
+        // GCodeWriter.cpp:993–1000 selects travel speed at the nominal XYZ target.
+        state.pointwise_travel_feedrate([state.offset.0, state.offset.1, z])
+    } else {
+        travel::lift_z_feedrate(state)
+    }
 }
 
 /// The feedrate formatting used by the writer's axis moves
@@ -122,6 +125,15 @@ pub(in crate::project_slice::gcode_emit) fn restore_z(
     travel::unretract(output, state);
 }
 
+pub(in crate::project_slice::gcode_emit) fn will_move_z(state: &EmitState, z: f64) -> bool {
+    let current = state.writer_z.unwrap_or(0.0);
+    if state.lifted_amount > 0.0 {
+        z < current - state.lifted_amount || z > current
+    } else {
+        (z - current).abs() >= 1e-4
+    }
+}
+
 pub(in crate::project_slice::gcode_emit) fn writer_z(
     output: &mut Vec<u8>,
     state: &mut EmitState,
@@ -129,36 +141,42 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
     comment: &str,
     force: bool,
 ) {
-    let current = state.writer_z.unwrap_or(0.0);
-    let will_move = if state.lifted_amount > 0.0 {
-        z < current - state.lifted_amount || z > current
-    } else {
-        (z - current).abs() >= 1e-4
-    };
-    if !force && !will_move {
-        state.lifted_amount = current - z;
+    if !force && !will_move_z(state, z) {
+        if state.belt.is_some() {
+            update_belt_lift(state, z);
+        } else {
+            state.lifted_amount = state.writer_z.unwrap_or(0.0) - z;
+        }
         return;
     }
-    let feedrate = travel::lift_z_feedrate(state);
+    let feedrate = if state.belt.is_some() {
+        travel::lift_z_feedrate_at(state, z)
+    } else {
+        travel::lift_z_feedrate(state)
+    };
     // `GCodeWriter.hpp:266-267`: empty descriptions never emit a comment.
     let comment = if state.options.gcode_comments && !comment.is_empty() {
         format!(" ; {comment}")
     } else {
         String::new()
     };
-    output.extend_from_slice(
-        format!(
-            "G1 Z{} F{}{comment}\n",
-            state.configured_precision().axis(z),
-            axis(feedrate)
-        )
-        .as_bytes(),
-    );
+    let words = state.z_words(z);
+    output.extend_from_slice(format!("G1 {words} F{}{comment}\n", axis(feedrate)).as_bytes());
     state.record_z(z);
     state.current_feedrate = feedrate;
     state.lifted_amount = 0.0;
     state.lifted = false;
     state.template_lifted = false;
+}
+
+pub(in crate::project_slice::gcode_emit) fn update_belt_lift(
+    state: &mut EmitState,
+    nominal_z: f64,
+) {
+    // GCodeWriter.cpp:1096–1105,1161–1166 adjusts the nominal Z without moving.
+    let lift = state.writer_z.unwrap_or(0.0) - nominal_z;
+    state.lifted_amount = if lift.abs() < 1e-4 { 0.0 } else { lift };
+    state.lifted = state.lifted_amount > 0.0;
 }
 
 pub(in crate::project_slice::gcode_emit) fn finish(

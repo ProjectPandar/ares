@@ -54,8 +54,11 @@
                     },
                 )?;
                 cooling.reset_for_object(state, changed_tool);
-                previous_layer_z = 0.0;
                 second_layer_done = false;
+            }
+            // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.
+            if phase_index < phases.len() && state.belt.is_none() {
+                previous_layer_z = 0.0;
             }
             continue;
         }
@@ -162,14 +165,16 @@
         // The HEIGHT header keeps the f32-difference quirk (upstream
         // `;HEIGHT:0.200001` artifacts) while layer_z itself stays the
         // f64 print_z for template comparisons.
+        // GCode.cpp:6648,6684–6689 takes the delta across instances unless
+        // the incoming layer is a physical first layer.
+        let first_layer = !prologue && group::on_first_layer(traversal, &entries, support_layers, &raft);
         let layer_height = if let Some(band) = apron {
             f64::from(band.height as f32)
+        } else if first_layer && by_object && state.belt.is_some() {
+            f64::from(layer_z as f32)
         } else {
             f64::from(layer_z as f32) - f64::from(previous_layer_z as f32)
         };
-        // `GCode.cpp:4589`: `first_layer` is per-object — the leading
-        // object/support/raft layer sitting on the plate.
-        let first_layer = !prologue && group::on_first_layer(traversal, &entries, support_layers, &raft);
         let layer_tools = tool_ordering.for_layer(group_z);
         let wiping = &layer_tools.wiping;
         farthest::begin_layer(

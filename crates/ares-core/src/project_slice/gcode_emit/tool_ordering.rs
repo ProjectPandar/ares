@@ -11,7 +11,10 @@ mod partitions;
 mod recommend;
 pub(super) use recommend::build_recommended;
 mod reorder;
+mod sequential;
 mod statistics;
+
+pub(super) use sequential::build as build_sequential;
 
 mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count};
@@ -243,6 +246,7 @@ fn collect_layers(
             traversal,
             support,
             raft.map(|raft| raft.plans.as_slice()),
+            brim.get(object).and_then(Option::as_ref),
             object,
         ),
         None => initialize_layers(

@@ -21,6 +21,7 @@ mod contour_admission;
 mod filament_admission;
 use filament_admission::{admits_independent_heads, admits_multiple_filaments};
 pub(super) mod floor_context;
+mod sequential_admission;
 mod support_admission;
 use support_admission::admits_support;
 
@@ -52,8 +53,9 @@ pub(super) fn admit(
         .clone()
         .map(|object| object.print_objects.len())
         .sum::<usize>();
-    if placements == 0 || settings.process.print.print_sequence != ProcessPrintSequence::ByLayer {
-        return Err(unsupported("instances"));
+    if placements == 0 {
+        // Leave the no-printable-placements result to the applied plate check.
+        return Ok(());
     }
     let slots = resolved.logical_filament_count;
     for object in objects.clone() {
@@ -102,6 +104,12 @@ pub(super) fn admit(
         return Err(validation_error(
             "The project contains multiple managed belt purge towers. Reload the plate or toggle the belt purge tower off and on to regenerate it.",
         ));
+    }
+    let print = &settings.process.print;
+    if print.print_sequence == ProcessPrintSequence::ByObject
+        && !sequential_admission::admits(project, resolved, marked_count)
+    {
+        return Err(unsupported("instances"));
     }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
     let lone_prism = active_purge && placements == 1;
@@ -167,7 +175,6 @@ pub(super) fn admit(
             return Err(unsupported("support"));
         }
     }
-    let print = &settings.process.print;
     if print.draft_shield != ProcessDraftShield::Disabled {
         return Err(validation_error(
             "Draft shield is not compatible with belt printer mode.",
