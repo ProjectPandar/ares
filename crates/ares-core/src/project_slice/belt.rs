@@ -196,11 +196,10 @@ pub(super) fn admit(
     let axis = printer.belt_slice_rotation;
     let angle = printer.belt_slice_rotation_angle.0;
     let unsupported_rotation = match axis {
-        BeltRotationAxis::None => false,
+        BeltRotationAxis::None | BeltRotationAxis::Z => false,
         BeltRotationAxis::X | BeltRotationAxis::Y => {
             angle.abs() > EPSILON && angle.to_radians().sin().abs() <= EPSILON
         }
-        BeltRotationAxis::Z => true,
     };
     if !angle.is_finite() || unsupported_rotation {
         return Err(unsupported("belt_slice_rotation"));
@@ -224,7 +223,7 @@ impl BeltRotation {
     pub(super) fn from_printer(printer: &PrinterRemainingOptions) -> Option<Self> {
         let axis = printer.belt_slice_rotation;
         let angle = printer.belt_slice_rotation_angle.0;
-        // BeltTransform.hpp:56–60 counts Z as a rotation even though admission excludes it.
+        // BeltTransform.hpp:56–60 includes in-plane rotation.
         (printer.belt_printer.0 && axis != BeltRotationAxis::None && angle.abs() > EPSILON).then(
             || {
                 let (sin, cos) = back_transform::deg2rad(angle).sin_cos();
@@ -234,22 +233,7 @@ impl BeltRotation {
     }
 
     pub(super) fn forward(self) -> Transform3d {
-        let (sin, cos) = (self.sin, self.cos);
-        Transform3d::from_rows(match self.axis {
-            BeltRotationAxis::X => [
-                [1., 0., 0., 0.],
-                [0., cos, -sin, 0.],
-                [0., sin, cos, 0.],
-                [0., 0., 0., 1.],
-            ],
-            BeltRotationAxis::Y => [
-                [cos, 0., sin, 0.],
-                [0., 1., 0., 0.],
-                [-sin, 0., cos, 0.],
-                [0., 0., 0., 1.],
-            ],
-            _ => unreachable!("belt admission requires a tilted axis"),
-        })
+        back_transform::rotation_transform(self.axis, self.sin, self.cos)
     }
 }
 
@@ -306,12 +290,13 @@ impl BeltSlice {
         let rotated = forward.then(centered);
         let mut lower = [f64::INFINITY; 3];
         let mut upper = [f64::NEG_INFINITY; 3];
-        let (axis, shear) = match rotation.axis {
-            BeltRotationAxis::X => (1, rotation.sin / rotation.cos),
-            BeltRotationAxis::Y => (0, -rotation.sin / rotation.cos),
-            _ => unreachable!("belt admission requires a tilted axis"),
-        };
-        let floor = (rotation.cos.abs() > EPSILON && shear.abs() >= EPSILON).then_some(BeltFloor {
+        let floor = match rotation.axis {
+            BeltRotationAxis::X => Some((1, rotation.sin / rotation.cos)),
+            BeltRotationAxis::Y => Some((0, -rotation.sin / rotation.cos)),
+            BeltRotationAxis::None | BeltRotationAxis::Z => None,
+        }
+        .filter(|(_, shear)| rotation.cos.abs() > EPSILON && shear.abs() >= EPSILON)
+        .map(|(axis, shear)| BeltFloor {
             axis,
             shear,
             shift: 0.,
