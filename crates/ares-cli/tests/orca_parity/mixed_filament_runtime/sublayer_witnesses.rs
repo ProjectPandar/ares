@@ -301,6 +301,49 @@ fn fixed_mix_keeps_whole_layers_by_layer_with_physical_surfaces() {
     );
 }
 
+#[test]
+fn fixed_mix_splits_empty_ratios_equally() {
+    compare(
+        "fixed-empty-ratio-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-empty-split.3mf"),
+        assert_equal_sublayers,
+    );
+}
+
+#[test]
+fn fixed_mix_splits_explicit_equal_ratios_equally() {
+    compare(
+        "fixed-equal-ratio-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-equal-split.3mf"),
+        assert_equal_sublayers,
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_empty_ratios() {
+    compare(
+        "fixed-empty-ratio-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-empty-whole.3mf"),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_explicit_equal_ratios() {
+    compare(
+        "fixed-equal-ratio-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-equal-whole.3mf"),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
+fn assert_equal_sublayers(gcode: &str) {
+    let layer = model_layer(gcode, "0.4");
+    assert!(layer_heights(layer).eq([0.2, 0.1]));
+    assert!(body_tools(layer).eq(["T0", "T1"]));
+    assert_eq!(layer.matches("; FEATURE: Outer wall\n").count(), 2);
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));
