@@ -13,13 +13,19 @@ const SINGLE_PART_SLOT_2: &[u8] = include_bytes!(
 const MULTIPART_SLOT_2: &[u8] = include_bytes!(
     "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-two-slots-slot2.3mf"
 );
+const SINGLE_PART_THREE_SLOTS: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-three-slots.3mf"
+);
+const MULTIPART_THREE_SLOTS: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-three-slots.3mf"
+);
 
 #[test]
 fn prints_single_part_with_an_unused_second_slot_on_stock_ir3_v2() {
     compare_project_with_native(
         "stock-ir3-v2-single-part-two-slots",
         SINGLE_PART_TWO_SLOTS.to_vec(),
-        |native| uses_only_slot(native, 0),
+        |native| uses_only_slot(native, 0, 2),
     );
 }
 
@@ -28,7 +34,16 @@ fn prints_single_part_using_only_second_slot_on_stock_ir3_v2() {
     compare_project_with_native(
         "stock-ir3-v2-single-part-two-slots-slot2",
         SINGLE_PART_SLOT_2.to_vec(),
-        |native| uses_only_slot(native, 1),
+        |native| uses_only_slot(native, 1, 2),
+    );
+}
+
+#[test]
+fn prints_single_part_with_two_unused_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-single-part-three-slots",
+        SINGLE_PART_THREE_SLOTS.to_vec(),
+        |native| uses_only_slot(native, 0, 3),
     );
 }
 
@@ -45,7 +60,7 @@ fn prints_multipart_with_an_unused_second_slot_on_stock_ir3_v2() {
     compare_project_with_native(
         "stock-ir3-v2-multipart-two-slots",
         MULTIPART_TWO_SLOTS.to_vec(),
-        |native| uses_only_slot(native, 0),
+        |native| uses_only_slot(native, 0, 2),
     );
 }
 
@@ -54,11 +69,20 @@ fn prints_multipart_using_only_second_slot_on_stock_ir3_v2() {
     compare_project_with_native(
         "stock-ir3-v2-multipart-two-slots-slot2",
         MULTIPART_SLOT_2.to_vec(),
-        |native| uses_only_slot(native, 1),
+        |native| uses_only_slot(native, 1, 2),
     );
 }
 
-fn uses_only_slot(native: &str, active: usize) {
+#[test]
+fn prints_multipart_with_two_unused_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-three-slots",
+        MULTIPART_THREE_SLOTS.to_vec(),
+        |native| uses_only_slot(native, 0, 3),
+    );
+}
+
+fn uses_only_slot(native: &str, active: usize, configured: usize) {
     let tools = native
         .lines()
         .take_while(|line| *line != "; CONFIG_BLOCK_START")
@@ -75,9 +99,12 @@ fn uses_only_slot(native: &str, active: usize) {
         .lines()
         .find_map(|line| line.strip_prefix("; filament used [mm] = "))
         .expect("Native filament usage");
-    let (first, second) = usage.split_once(',').expect("usage for two slots");
-    for (slot, amount) in [first, second].into_iter().enumerate() {
-        let amount = amount.trim().parse::<f64>().unwrap();
+    let amounts: Vec<f64> = usage
+        .split(',')
+        .map(|amount| amount.trim().parse().unwrap())
+        .collect();
+    assert_eq!(amounts.len(), configured);
+    for (slot, amount) in amounts.into_iter().enumerate() {
         if slot == active {
             assert!(amount > 0.0);
         } else {
