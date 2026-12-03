@@ -19,11 +19,14 @@ pub(super) fn admits(
     }
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
-    let supported_style = match (options.support_type, options.support_style) {
+    let mode = (options.support_type, options.support_style);
+    let supported_style = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Grid,
         ) => true,
+        // Support/SupportMaterial.cpp:1592–1597 subtracts blockers before Snug extraction (923–936).
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => true,
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default) => {
             options.support_on_build_plate_only.0
         }
@@ -41,8 +44,11 @@ pub(super) fn admits(
         return false;
     }
     let states = paint.used_states();
-    let admitted_states = match options.support_type {
-        ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual => states[1] || states[2],
+    let admitted_states = match mode {
+        (
+            ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
+            ProcessSupportStyle::Grid,
+        ) => states[1] || states[2],
         _ => states[2] && !states[1],
     };
     admitted_states && !states[3..].contains(&true)
