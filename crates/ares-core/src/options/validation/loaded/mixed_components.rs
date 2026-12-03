@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
-/// FilamentMixer.cpp:838–868: check physical range before reference type.
-pub(super) fn physical_range_error(raw: &ProjectSettingsRaw) -> Option<String> {
+/// FilamentMixer.cpp:838–874: report the first invalid reference per mixed slot.
+pub(super) fn reference_error(raw: &ProjectSettingsRaw) -> Option<String> {
     let RawConfigValue::List(flags) = raw.get("filament_is_mixed")? else {
         return None;
     };
@@ -36,15 +36,19 @@ pub(super) fn physical_range_error(raw: &ProjectSettingsRaw) -> Option<String> {
         };
         let slot = index + 1;
         for component in ids {
-            if component > physical {
-                errors.push(format!(
+            let error = if component > physical {
+                format!(
                     "slot {slot}: component {component} out of range (max physical filament index is {physical})"
-                ));
-                break;
-            }
-            if component == slot || mixed[component - 1] {
-                break;
-            }
+                )
+            } else if component == slot {
+                format!("slot {slot}: cannot reference itself as a component")
+            } else if mixed[component - 1] {
+                format!("slot {slot}: component {component} references a mixed filament slot")
+            } else {
+                continue;
+            };
+            errors.push(error);
+            break;
         }
     }
     (!errors.is_empty()).then(|| errors.join("; "))
