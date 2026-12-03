@@ -41,10 +41,9 @@ pub(super) fn admits(
         return false;
     }
     let states = paint.used_states();
-    let admitted_states = if manual {
-        states[1] || states[2]
-    } else {
-        states[2] && (!states[1] || options.support_type == ProcessSupportType::NormalAuto)
+    let admitted_states = match options.support_type {
+        ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual => states[1] || states[2],
+        _ => states[2] && !states[1],
     };
     admitted_states && !states[3..].contains(&true)
 }
