@@ -4,6 +4,8 @@ mod component_structure;
 mod component_tokens;
 #[path = "loaded_config_mixed_components/gradient_parsers.rs"]
 mod gradient_parsers;
+#[path = "loaded_config_mixed_components/ratio_tokens.rs"]
+mod ratio_tokens;
 #[path = "loaded_config_mixed_components/slot_prerequisite.rs"]
 mod slot_prerequisite;
 
