@@ -1,4 +1,4 @@
-use std::{fs, io, path::Path};
+use std::{cell::RefCell, fs, io, path::Path};
 
 use ares_core::{
     CliFilamentMaps, CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, ConfigOverrides,
@@ -208,6 +208,13 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
+    let diagnostics = RefCell::new(args.diagnostics);
+    let mut log_validation_warning = |warning: &str| {
+        diagnostics
+            .borrow_mut()
+            .warning(format_args!("got warnings: {warning}"));
+    };
+    let context = context.with_validation_warning(&mut log_validation_warning);
     enum DirectOutcome {
         Buffered(ProcessedGCode),
         Streamed(ares_core::StreamedGCode, PlateSink),
@@ -266,15 +273,16 @@ pub(super) async fn run(
             streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
         }
     };
+    let mut diagnostics = diagnostics.into_inner();
     let outcome = outcome.map_err(|error| {
         if matches!(&error, SliceError::CustomGCode { .. }) {
-            args.diagnostics.error(format_args!(
+            diagnostics.error(format_args!(
                 "found slicing or export error for partplate {plate}"
             ));
         }
         if let Some(failure) = crate::failure::slicing::path_conflict(
             &error,
-            &mut args.diagnostics,
+            &mut diagnostics,
             #[cfg(target_os = "linux")]
             &output,
             plate,
@@ -301,7 +309,7 @@ pub(super) async fn run(
         failure
     })?;
     crate::failure::slicing::check_direct(
-        (&mut args.diagnostics, args.no_check, args.strict),
+        (&mut diagnostics, args.no_check, args.strict),
         #[cfg(target_os = "linux")]
         &output,
         (plate, &sliced_plate),

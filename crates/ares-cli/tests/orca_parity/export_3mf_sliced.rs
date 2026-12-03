@@ -28,7 +28,7 @@ mod comparison_tests;
 mod direct_variants;
 #[path = "export_3mf_sliced/invoke.rs"]
 mod invoke;
-pub(super) use invoke::invoke;
+pub(crate) use invoke::invoke;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/retained_catalog.rs"]
 mod retained_catalog;

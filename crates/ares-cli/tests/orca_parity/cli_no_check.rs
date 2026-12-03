@@ -155,7 +155,7 @@ pub(super) fn run(
     output
 }
 
-pub(super) fn inventory(cwd: &Path) -> Vec<String> {
+pub(crate) fn inventory(cwd: &Path) -> Vec<String> {
     fn visit(cwd: &Path, dir: &Path, paths: &mut Vec<String>) {
         for entry in fs::read_dir(dir).unwrap() {
             let entry = entry.unwrap();

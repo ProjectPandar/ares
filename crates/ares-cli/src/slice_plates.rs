@@ -187,7 +187,12 @@ pub(super) fn run(
     let mut completed = Vec::new();
     let mut publish_failure = None;
     let mut warning_prefix_len = 0;
-    let mut diagnostics = args.diagnostics;
+    let diagnostics = RefCell::new(args.diagnostics);
+    let mut log_validation_warning = |warning: &str| {
+        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
+            log.warning(format_args!("got warnings: {warning}"));
+        }
+    };
     let no_check = args.no_check;
     let strict = args.strict;
     let request = CliPlatesRequest {
@@ -203,7 +208,9 @@ pub(super) fn run(
         },
     };
     let metadata = GenerationMetadata::default();
-    let context = context.with_downward_check(&targets, &mut downward_report);
+    let context = context
+        .with_downward_check(&targets, &mut downward_report)
+        .with_validation_warning(&mut log_validation_warning);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
     let make_sink = |plate, _report: &ares_core::SlicedPlate| {
         Ok(match directory {
@@ -218,7 +225,7 @@ pub(super) fn run(
     };
     let on_complete =
         |plate, sink: crate::gcode_file_sink::PlateSink, report: &ares_core::SlicedPlate| {
-            let warning_failure = diagnostics.as_deref_mut().map_or_else(
+            let warning_failure = diagnostics.borrow_mut().as_deref_mut().map_or_else(
                 || {
                     crate::failure::slicing::critical_failure(
                         #[cfg(target_os = "linux")]
@@ -264,6 +271,7 @@ pub(super) fn run(
     let result =
         admitted.slice_plates_to_sink(request, metadata, context, (make_sink, on_complete));
     if let Err(mut error) = result {
+        let diagnostics = diagnostics.into_inner();
         if publish_failure.is_none()
             && let Some(io_error) = sink_error.borrow_mut().take()
         {
@@ -275,6 +283,8 @@ pub(super) fn run(
                 io_error,
             ));
         }
+        #[cfg(target_os = "linux")]
+        let mut diagnostics = diagnostics;
         #[cfg(target_os = "linux")]
         let conflict_failure = match &error.kind {
             CliPlateFailureKind::Slice(reason) => diagnostics.as_mut().and_then(|diagnostics| {

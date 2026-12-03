@@ -17,8 +17,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::{
-    ConfigOverrides, GCodeFlavor, PrintValidationKind, ProcessPrintSequence, Project,
-    ProjectSettings, SliceError, SliceOptions,
+    ConfigOverrides, GCodeFlavor, PrintValidationKind, ProcessBrimType, ProcessPrintSequence,
+    Project, ProjectSettings, SliceError, SliceOptions,
     project::effective_config::{
         resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
     },
@@ -87,7 +87,7 @@ pub(crate) fn validate_loaded_project(
     let project = project.select_plate(plate)?;
     let plate = project.first_plate_id();
     let resolved = resolve_bounded_project_config(&project)?;
-    validate_applied_project(&project, &resolved, plate, selected_printer, false)
+    validate_applied_project(&project, &resolved, plate, selected_printer, false).map(|_| ())
 }
 
 pub(crate) fn validate_applied_project(
@@ -96,7 +96,7 @@ pub(crate) fn validate_applied_project(
     plate_number: u32,
     selected_printer: Option<&str>,
     allow_mix_temp: bool,
-) -> Result<(), SliceError> {
+) -> Result<Vec<&'static str>, SliceError> {
     let settings = &resolved.views.full;
     let into_validate = |error: SliceError| into_validate_message(error, settings);
     mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
@@ -129,7 +129,33 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    estimated_tower::validate(project, resolved, plate_number)
+    estimated_tower::validate(project, resolved, plate_number)?;
+    Ok(belt_brim_warnings(resolved))
+}
+
+fn belt_brim_warnings(resolved: &BoundedResolvedProjectConfig) -> Vec<&'static str> {
+    let settings = &resolved.views.full;
+    if !settings.printer.remaining.belt_printer.0 {
+        return Vec::new();
+    }
+    const FALLBACK: &str = concat!(
+        "Belt printers support outer and inner brim only. ",
+        "Auto, Mouse ear and Painted brim are printed as Outer brim only, using Brim width.",
+    );
+    let process = &settings.process.object;
+    let has_extension = process.leading_brim_length.0 > 0.0 || process.extra_brim_width.0 > 0.0;
+    // Print.cpp:2169–2190 checks for a request, not for generated brim geometry.
+    resolved
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(
+                object.object.brim_type,
+                ProcessBrimType::AutoBrim | ProcessBrimType::BrimEars | ProcessBrimType::Painted
+            ) && (object.object.brim_width.0 > 0.0 || has_extension)
+        })
+        .flat_map(|object| std::iter::repeat_n(FALLBACK, object.print_objects.len()))
+        .collect()
 }
 
 // Print.cpp:2323–2330 counts instances of applied print objects, not model instances.
