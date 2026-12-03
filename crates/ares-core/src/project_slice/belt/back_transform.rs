@@ -40,6 +40,10 @@ pub(in crate::project_slice) fn build_forward_transform(
         return Transform3d::IDENTITY;
     }
     let (sin, cos) = deg2rad(angle_deg).sin_cos();
+    rotation_transform(axis, sin, cos)
+}
+
+pub(super) fn rotation_transform(axis: BeltRotationAxis, sin: f64, cos: f64) -> Transform3d {
     Transform3d::from_rows(match axis {
         BeltRotationAxis::X => [
             [1.0, 0.0, 0.0, 0.0],
@@ -59,7 +63,7 @@ pub(in crate::project_slice) fn build_forward_transform(
             [0.0, 0.0, 1.0, 0.0],
             [0.0, 0.0, 0.0, 1.0],
         ],
-        BeltRotationAxis::None => unreachable!("checked above"),
+        BeltRotationAxis::None => return Transform3d::IDENTITY,
     })
 }
 
