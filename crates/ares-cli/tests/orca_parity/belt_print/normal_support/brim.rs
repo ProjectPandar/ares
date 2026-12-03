@@ -7,26 +7,21 @@ const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width"
 #[test]
 fn grid_support_clips_outer_brim_on_belt_copies() {
     let input = fixture_on(ACROSS, Axis::X, "0", OUTER_BRIM);
-    belt_print::compare_project_with_native("belt-grid-support-with-outer-brim", input, |gcode| {
-        let support = extract_extrusions(gcode);
-        assert!(!support.base.is_empty() && !support.interface.is_empty());
-        let brim = Brim::observe(gcode);
-        assert!(brim.shortened, "Native clips a brim segment beside support");
-        assert!(
-            !brim.full_width,
-            "Native must not print the unclipped segment"
-        );
-    });
+    belt_print::compare_project_with_native(
+        "belt-grid-support-with-outer-brim",
+        input,
+        assert_clipped_brim_and_support,
+    );
 }
 
 #[test]
 fn prints_grid_support_without_outer_brim() {
     let input = fixture_on(ACROSS, Axis::X, "0", &[]);
-    belt_print::compare_project_with_native("belt-grid-support-without-brim", input, |gcode| {
-        let support = extract_extrusions(gcode);
-        assert!(!support.base.is_empty() && !support.interface.is_empty());
-        assert!(!Brim::observe(gcode).has_motion);
-    });
+    belt_print::compare_project_with_native(
+        "belt-grid-support-without-brim",
+        input,
+        assert_support_without_brim,
+    );
 }
 
 #[test]
@@ -37,17 +32,86 @@ fn prints_outer_brim_without_grid_support() {
     belt_print::compare_project_with_native(
         "belt-outer-brim-without-grid-support",
         input,
-        |gcode| {
-            let support = extract_extrusions(gcode);
-            assert!(support.base.is_empty() && support.interface.is_empty());
-            let brim = Brim::observe(gcode);
-            assert!(
-                brim.full_width,
-                "Native prints the segment with no support obstacle"
-            );
-            assert!(!brim.shortened);
-        },
+        assert_unclipped_brim_without_support,
     );
+}
+
+#[test]
+fn grid_support_clips_outer_brim_on_one_belt_placement() {
+    belt_print::compare_project_with_native(
+        "belt-single-grid-support-with-outer-brim",
+        single_placement(OUTER_BRIM),
+        assert_clipped_brim_and_support,
+    );
+}
+
+#[test]
+fn prints_grid_support_without_outer_brim_on_one_belt_placement() {
+    belt_print::compare_project_with_native(
+        "belt-single-grid-support-without-brim",
+        single_placement(&[]),
+        assert_support_without_brim,
+    );
+}
+
+#[test]
+fn prints_outer_brim_without_grid_support_on_one_belt_placement() {
+    let mut settings = OUTER_BRIM.to_vec();
+    settings.push(("enable_support", "0"));
+    belt_print::compare_project_with_native(
+        "belt-single-outer-brim-without-grid-support",
+        single_placement(&settings),
+        assert_unclipped_brim_without_support,
+    );
+}
+
+fn single_placement(settings: &[(&str, &str)]) -> Vec<u8> {
+    let project = fixture_on(ACROSS, Axis::X, "0", settings);
+    belt_print::rewrite_project(&project, |name, bytes| {
+        let (entry, second) = match name {
+            "3D/3dmodel.model" => ("<item ", "65 100 0\" printable"),
+            "Metadata/model_settings.config" => {
+                ("<model_instance>", "key=\"instance_id\" value=\"1\"")
+            }
+            _ => return bytes,
+        };
+        let xml = String::from_utf8(bytes).unwrap();
+        assert_eq!(xml.matches(entry).count(), 2);
+        let one: String = xml
+            .split_inclusive('\n')
+            .filter(|line| !(line.contains(entry) && line.contains(second)))
+            .collect();
+        assert_eq!(one.matches(entry).count(), 1);
+        one.into_bytes()
+    })
+}
+
+fn assert_clipped_brim_and_support(gcode: &str) {
+    let support = extract_extrusions(gcode);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    let brim = Brim::observe(gcode);
+    assert!(brim.shortened, "Native clips a brim segment beside support");
+    assert!(
+        !brim.full_width,
+        "Native must not print the unclipped segment"
+    );
+}
+
+fn assert_support_without_brim(gcode: &str) {
+    let support = extract_extrusions(gcode);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    assert!(!Brim::observe(gcode).has_motion);
+}
+
+fn assert_unclipped_brim_without_support(gcode: &str) {
+    let support = extract_extrusions(gcode);
+    assert!(support.base.is_empty() && support.interface.is_empty());
+    let brim = Brim::observe(gcode);
+    assert!(
+        brim.full_width,
+        "Native prints the segment with no support obstacle"
+    );
+    assert!(!brim.shortened);
 }
 
 #[derive(Default)]
