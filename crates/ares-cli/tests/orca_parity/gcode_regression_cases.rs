@@ -86,6 +86,9 @@ mod retraction_option_witnesses;
 #[path = "type1_cross_head_ramming_rate.rs"]
 mod type1_cross_head_ramming_rate;
 
+#[path = "type1_zero_area_flat_ironing.rs"]
+mod type1_zero_area_flat_ironing;
+
 #[path = "type1_tower_retraction.rs"]
 mod type1_tower_retraction;
 
