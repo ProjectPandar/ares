@@ -12,4 +12,12 @@ Orca reads `source_offset_x/y/z` with `atof` directly into the part's source met
 
 The scene save and full selected-plate sliced export must carry these values as metadata only. They must not enter transforms, mesh vertices, or slicing motion. Check decoded offsets after save, reopen/resave, and sliced export, and compare the sliced motion commands with a finite source-offset control. Finite formatting and the existing export admission gates remain unchanged.
 
-Implicit mesh offsets, mutually true conversion flags, reload/replace or other mesh editing with non-finite metadata, object-name path handling, non-full CLI projection parity and previews are outside this scope.
+## Saved export without full CLI slice context
+
+For an admitted saved project, unsliced `--arrange 0 --export-3mf` also passes the loaded model to the same Orca writer (`src/OrcaSlicer.cpp:8081,8377–8405`). Apply the sequential source values and C numeric-prefix conversion described above (`bbs_3mf.cpp:5440–5455,5622–5637`). Write the basename, companion fields and active unit flag. With the saved input's filename available, an empty winning source filename falls back to that filename; only unset IDs receive zero-based indices (`:2360–2374`). Preserve this behavior on reopen and resave, including offsets whose winning prefix produces `inf`.
+
+The `project/export/saved.rs` saved-model projection uses `PartSettings::source_provenance` populated by `SourceProvenance::read`, not a second parser over retained metadata. Pass the input filename separately from the checks that require full CLI slice context. The saved unsliced CLI and the `export_sliced_3mf` and `export_saved_sliced_3mf` saved-input library routes retain their filename validation and do not gain access to additional archive members or affine transforms. Full selected-plate context and minimum-save model omission remain unchanged.
+
+Check saved unsliced CLI export and resave with canonical values, later duplicates, integer and decimal prefixes, an overflowing prefix, a source path, a later empty filename, and active and inactive flags. The decoded vertices, triangles, build transform and part matrix must agree with Orca and the archives must not contain G-code.
+
+Implicit mesh offsets, mutually true conversion flags, reload/replace or other mesh editing with non-finite metadata, object-name path handling, and previews are outside this scope.
