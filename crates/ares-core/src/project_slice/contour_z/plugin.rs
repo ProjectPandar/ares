@@ -156,13 +156,19 @@ fn project_materialized_paths<'a>(
     leaves: &'a [ExtrusionPath],
     location: Location<'_>,
 ) {
-    paths.extend(leaves.iter().filter(|path| path.z_contoured).map(|path| {
-        project_path(
-            location,
-            (path.role.into(), path.width, path.height, path.mm3_per_mm),
-            &path.polyline.points,
-        )
-    }));
+    use crate::project_slice::perimeters::classic::materialize::ZKind;
+    paths.extend(
+        leaves
+            .iter()
+            .filter(|path| path.z_kind == Some(ZKind::Contoured))
+            .map(|path| {
+                project_path(
+                    location,
+                    (path.role.into(), path.width, path.height, path.mm3_per_mm),
+                    &path.polyline.points,
+                )
+            }),
+    );
 }
 
 fn project_path<'a>(

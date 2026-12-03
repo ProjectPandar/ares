@@ -1,4 +1,8 @@
-use super::{EmitState, LayerGeometry, arc, features::PathProperties, path, scarf};
+use super::{
+    EmitState, LayerGeometry, arc,
+    features::{PathProperties, ZProfile},
+    path, scarf,
+};
 use crate::project_slice::perimeters::classic::materialize::{ExtrusionPath, ExtrusionRole};
 
 pub(super) struct Emission<'a> {
@@ -47,7 +51,10 @@ pub(super) fn emit_subpath(
         path.polyline.points.iter().map(|point| (point.x, point.y)),
         (
             PathProperties {
-                contour: path.z_contoured.then_some(path.polyline.points.as_slice()),
+                explicit_z: path.z_kind.map(|kind| ZProfile {
+                    points: &path.polyline.points,
+                    kind,
+                }),
                 mm3_per_mm: path.mm3_per_mm,
                 width: path.width,
                 height: path.height,

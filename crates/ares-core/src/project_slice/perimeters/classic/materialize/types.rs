@@ -98,9 +98,15 @@ pub(in crate::project_slice) struct Polyline3 {
     pub(in crate::project_slice) fitting: Vec<FittedMove>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::project_slice) enum ZKind {
+    Planar,
+    Contoured,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct ExtrusionPath {
-    pub(in crate::project_slice) z_contoured: bool,
+    pub(in crate::project_slice) z_kind: Option<ZKind>,
     pub(in crate::project_slice) polyline: Polyline3,
     pub(in crate::project_slice) role: ExtrusionRole,
     pub(in crate::project_slice) can_reverse: bool,

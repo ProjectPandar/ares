@@ -51,7 +51,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
                 .iter()
                 .map(|point| (point.0 - offset.0, point.1 - offset.1)),
             PathProperties {
-                contour: None,
+                explicit_z: None,
                 mm3_per_mm: flow.mm3_per_mm,
                 width: flow.width,
                 height: flow.height,
@@ -84,7 +84,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
         output,
         points.into_iter(),
         PathProperties {
-            contour: None,
+            explicit_z: None,
             mm3_per_mm: flow.mm3_per_mm,
             width: flow.width,
             height: flow.height,
@@ -125,7 +125,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
             path.polyline.points().iter().map(|p| (p.x(), p.y())),
             (
                 PathProperties {
-                    contour: None,
+                    explicit_z: None,
                     mm3_per_mm: path.mm3_per_mm,
                     width: path.width,
                     height: path.height,
@@ -173,7 +173,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_skirt_loop(
         points,
         (
             PathProperties {
-                contour: None,
+                explicit_z: None,
                 mm3_per_mm: flow.mm3_per_mm,
                 width: flow.width,
                 height: flow.height,

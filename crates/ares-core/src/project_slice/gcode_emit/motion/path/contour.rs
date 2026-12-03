@@ -2,7 +2,7 @@
 use std::borrow::Cow;
 
 use super::{EmitState, LayerGeometry, PathProperties, SOURCE_EPSILON_MM, arc, extrusion, fan};
-use crate::project_slice::perimeters::classic::materialize::Point3;
+use crate::project_slice::perimeters::classic::materialize::{Point3, ZKind};
 
 pub(in crate::project_slice::gcode_emit::motion) fn clipped(
     points: &[Point3],
@@ -43,7 +43,10 @@ pub(super) fn emit(
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let points = properties.contour.unwrap();
+    let points = properties
+        .explicit_z
+        .expect("XYZ emission has a Z profile")
+        .points;
     fan::update_for_constant_path(output, properties, path_overhang_fan_active, state);
     for (pair, end) in points.windows(2).zip(&xy[1..]) {
         let dx = (pair[1].x - pair[0].x) as f64;
@@ -83,8 +86,12 @@ pub(super) fn segment(
     state: &mut EmitState,
 ) {
     let z_diff = end.z;
+    let kind = properties
+        .explicit_z
+        .expect("XYZ emission has a Z profile")
+        .kind;
     // GCode.cpp:7012-7030/7220-7237: ironing retains its original volume.
-    let ratio = if properties.feature == "Ironing" {
+    let ratio = if kind == ZKind::Planar || properties.feature == "Ironing" {
         1.0
     } else {
         (f64::from(properties.height) + z_diff) / f64::from(properties.height)
@@ -95,9 +102,15 @@ pub(super) fn segment(
         state.contour_z_too_low = true;
         return;
     }
+    let flow = match kind {
+        ZKind::Planar => extrusion::effective_flow_at_emission(properties, state),
+        ZKind::Contoured => {
+            extrusion::effective_flow(properties, &state.options, state.on_first_layer)
+        }
+    };
     let delta = extrusion::for_length(
         length,
-        extrusion::effective_flow(properties, &state.options, state.on_first_layer),
+        flow,
         state.options.filament_flow_ratio,
         state.options.filament_area,
     ) * extrusion::small_area_multiplier(state, properties.feature, length)

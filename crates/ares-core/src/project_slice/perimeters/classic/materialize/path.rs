@@ -170,7 +170,7 @@ fn path(
     height: f32,
 ) -> ExtrusionPath {
     ExtrusionPath {
-        z_contoured: false,
+        z_kind: None,
         polyline: Polyline3 {
             points: polyline
                 .into_points()

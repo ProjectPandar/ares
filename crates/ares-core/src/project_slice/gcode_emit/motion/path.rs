@@ -54,10 +54,14 @@ pub(super) fn emit_subpath(
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
-    if let Some(points) = properties.contour {
-        let points = contour::clipped(points, properties.end_clip / geometry.scale.factor());
+    if let Some(mut profile) = properties.explicit_z {
+        let points = contour::clipped(
+            profile.points,
+            properties.end_clip / geometry.scale.factor(),
+        );
+        profile.points = &points;
         let properties = PathProperties {
-            contour: Some(&points),
+            explicit_z: Some(profile),
             end_clip: 0.0,
             ..properties
         };
@@ -105,7 +109,7 @@ fn emit_inner(
     if let Some(bands) = state.belt_bands
         && scaled_points.len() > 1
         && properties.slope.is_none()
-        && properties.contour.is_none()
+        && properties.explicit_z.is_none()
     {
         return belt_split::emit(
             output,
@@ -341,11 +345,11 @@ fn emit_piece(
         })?;
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
-        if properties.contour.is_none() {
+        if properties.explicit_z.is_none() {
             state.scarf_z = Some(state.layer_z);
         }
         output.extend_from_slice(b";_EXTRUDE_END\n");
-    } else if properties.contour.is_some() {
+    } else if properties.explicit_z.is_some() {
         contour::emit(
             output,
             &points,

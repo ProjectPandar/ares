@@ -156,7 +156,7 @@ fn emit_path(
             .map(|point| (point.x, point.y)),
         (
             PathProperties {
-                contour: None,
+                explicit_z: None,
                 mm3_per_mm: support.mm3_per_mm,
                 width: support.width,
                 height: support.height,
@@ -254,7 +254,7 @@ fn emit_loop(
         polyline.points.iter().map(|point| (point.x, point.y)),
         (
             PathProperties {
-                contour: None,
+                explicit_z: None,
                 mm3_per_mm: support.mm3_per_mm,
                 width: support.width,
                 height: support.height,

@@ -5,8 +5,9 @@ use std::{cell::Cell, rc::Rc};
 use ares_core::{
     ConfigOverrides, ExtrusionRole, GenerationMetadata, SliceError, SlicerContext,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PerimeterEdit, PerimeterPath, PluginCapability,
-        PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        CapabilityReference, HookEdit, HookInput, PerimeterCopy, PerimeterEdit, PerimeterPath,
+        PluginCapability, PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook,
+        SlicingPipelineStep,
     },
     slice_project_plate_processed,
 };
@@ -180,7 +181,12 @@ async fn later_capability_places_an_outer_wall_copy_before_the_inner_wall() {
                     height: Some(0.1),
                     flow_multiplier: None,
                     order: None,
-                    duplicate: true,
+                    duplicate: Some(PerimeterCopy {
+                        z: None,
+                        height: Some(0.1),
+                        flow_multiplier: None,
+                        order: 2,
+                    }),
                 }])
             }),
             capability("lower-copied-wall", move |paths| {
@@ -197,7 +203,7 @@ async fn later_capability_places_an_outer_wall_copy_before_the_inner_wall() {
                     height: None,
                     flow_multiplier: None,
                     order: Some(0),
-                    duplicate: false,
+                    duplicate: None,
                 }])
             }),
         ],
@@ -232,7 +238,7 @@ async fn lowering_a_half_height_wall_preserves_ordinary_planar_flow() {
                 height: Some(0.1),
                 flow_multiplier: None,
                 order: None,
-                duplicate: false,
+                duplicate: None,
             }])
         })],
     )
@@ -260,9 +266,14 @@ async fn copy_flow_multiplier_does_not_change_the_original_wall_flow() {
                 id: wall(paths, OUTER, 1).id,
                 z: None,
                 height: None,
-                flow_multiplier: Some(0.7),
-                order: Some(0),
-                duplicate: true,
+                flow_multiplier: None,
+                order: None,
+                duplicate: Some(PerimeterCopy {
+                    z: None,
+                    height: None,
+                    flow_multiplier: Some(0.7),
+                    order: 0,
+                }),
             }])
         })],
     )
@@ -295,8 +306,13 @@ async fn conflicting_copy_position_reports_an_invalid_perimeter_edit() {
                 z: None,
                 height: None,
                 flow_multiplier: None,
-                order: Some(0),
-                duplicate: true,
+                order: None,
+                duplicate: Some(PerimeterCopy {
+                    z: None,
+                    height: None,
+                    flow_multiplier: None,
+                    order: 0,
+                }),
             },
             PerimeterEdit {
                 id: wall(paths, INNER, 0).id,
@@ -304,7 +320,7 @@ async fn conflicting_copy_position_reports_an_invalid_perimeter_edit() {
                 height: None,
                 flow_multiplier: None,
                 order: Some(0),
-                duplicate: false,
+                duplicate: None,
             },
         ])
     })]);

@@ -63,7 +63,7 @@ impl SlicingPipelineHook for StaggeredPerimeters {
                     // The single odd wall moves after both even walls as one entity.
                     order: (path.id == first_path.id && path.order != WALLS - 1)
                         .then_some(WALLS - 1),
-                    duplicate: false,
+                    duplicate: None,
                 }
             })
             .collect();
