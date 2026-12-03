@@ -3,6 +3,9 @@
 #[path = "scarf_fitted_ramp_split.rs"]
 mod scarf_fitted_ramp_split;
 
+#[path = "overhang_reference_speed.rs"]
+mod overhang_reference_speed;
+
 #[path = "custom_gcode_line_endings.rs"]
 mod custom_gcode_line_endings;
 #[path = "second_layer_nozzle_temperature.rs"]
