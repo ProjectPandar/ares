@@ -126,17 +126,14 @@ fn manual_support_without_annotations_remains_unsupported_for_belt_copies() {
 }
 
 #[test]
-fn a_single_belt_placement_still_rejects_negative_volumes() {
-    rejects_project(
-        Some("volumes"),
-        with_volumes(
-            &single_placement(),
-            &[Volume {
-                subtype: "negative_part",
-                ..BLOCKER
-            }],
-        ),
-    );
+fn a_single_belt_placement_rejects_combining_a_negative_volume_with_an_enforcer() {
+    let input = fixture_on(&single_placement(), Axis::X, "0", MANUAL);
+    let cutter = Volume {
+        subtype: "negative_part",
+        offset: [6.0, -14.0, -1.0],
+        ..BLOCKER
+    };
+    rejects_project(Some("volumes"), with_volumes(&input, &[cutter, ENFORCER]));
 }
 
 fn blocker(layout: &[u8], volume: Volume, full: bool) {
