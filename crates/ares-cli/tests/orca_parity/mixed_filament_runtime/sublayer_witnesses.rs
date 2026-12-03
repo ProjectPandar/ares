@@ -1,5 +1,6 @@
 use super::{body_tools, compare, layer_heights};
 
+mod per_part_by_object;
 #[path = "per_part_type1_tower.rs"]
 mod per_part_type1_tower;
 #[path = "per_part_type2_tower.rs"]
