@@ -1,13 +1,23 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
+import type { PlaterLayout } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
-import { exportedGeometry, nativeCut, nativeEmptyFirstLayer, sha1 } from "./planarCutOracle";
+import {
+  columnMajor,
+  expectCutArchive,
+  expectCutScene,
+  exportedGeometry,
+  indexedMeshSha1,
+  meshSha1,
+  nativeCut,
+  nativeEmptyFirstLayer,
+  type PublicScene,
+} from "./planarCutOracle";
 import { orcaPlate, orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -26,7 +36,6 @@ const placementCases = [
   ["both", "Upper Flip and Lower Keep orientation", "both-flip-upper", { upper: "flip", lower: "keepOrientation" }],
 ] as const;
 const lanes = ["official", "seeded"] as const;
-type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
@@ -54,22 +63,6 @@ function expectOrderedGcode(actual: string, references: (string | null)[], mode:
   expect(laneDiffs, `ordered ${mode} G-code matches each Native lane`).toEqual(
     laneDiffs.map(({ lane }) => ({ lane, firstDifferentLine: null })),
   );
-}
-
-const columnMajor = (rows: number[][]) => rows.flatMap((_, column) => rows.map((row) => row[column] + 0));
-
-function meshSha1(scene: PublicScene, volume: Scene["objects"][number]["volumes"][number]) {
-  const vertexStart = volume.vertexOffset * 3;
-  const positions = scene.positions.slice(vertexStart, vertexStart + volume.vertexCount * 3);
-  const indices = scene.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
-  return indexedMeshSha1(positions, indices);
-}
-
-function indexedMeshSha1(positions: number[], indices: number[]) {
-  const bytes = Buffer.alloc((positions.length + indices.length) * 4);
-  positions.forEach((position, index) => bytes.writeFloatLE(position, index * 4));
-  indices.forEach((vertex, index) => bytes.writeUInt32LE(vertex, (positions.length + index) * 4));
-  return sha1(bytes);
 }
 
 let server: PreviewServer;
@@ -295,6 +288,56 @@ for (const [half, choice, mode, placement] of tiltedCases) {
       writeFileSync(info.outputPath("ares.gcode"), gcode);
       expectOrderedGcode(normalize(gcode, "Ares"), sliceReferences, mode, info);
     }
+  });
+}
+
+for (const mode of ["horizontal-parts", "tilted-parts", "horizontal-separate-keep"] as const) {
+  test(`Cut to parts ${mode}`, async ({ page }, info) => {
+    const probe = oraclePath("ARES_ORCA_CUT_PARTS_BIN", "Orca Cut to parts probe", "tools/chain-probe/cut-plane.nix");
+    test.skip(probe === null, "Cut to parts probe was not provisioned");
+    const grouped = mode !== "horizontal-separate-keep";
+    test.skip(
+      grouped && lanes.some((lane) => orcaPlateReference(lane) === null),
+      "Both OrcaSlicer references are required",
+    );
+    const { receipt, project } = nativeCut(probe!, frustum, mode, info);
+    expect(receipt).toMatchObject({ schema: 6, object_count: grouped ? 1 : 2, volume_count: 2 });
+    expect(receipt.objects.map(({ volumes }) => volumes.length)).toEqual(grouped ? [2] : [1, 1]);
+    expectCutArchive(await exportedGeometry(page, project), receipt.objects);
+
+    const plane =
+      mode === "tilted-parts"
+        ? {
+            center: receipt.plane_center!,
+            rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
+          }
+        : z;
+    await loadSolid(page, frustum);
+    const layout = grouped
+      ? await call<PlaterLayout>(page, "cut", 0, 0, plane, { keepAsParts: true })
+      : await call<PlaterLayout>(page, "cut", 0, 0, plane, true, true, {
+          upper: "keepOrientation",
+          lower: "keepOrientation",
+        });
+    const scene = await call<PublicScene>(page, "scene");
+    writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(scene));
+    expectCutScene(scene, receipt.objects);
+    expect(layout.objects.map(({ id }) => id)).toEqual(scene.objects.map(({ id }) => id));
+    if (!grouped) return;
+
+    const saved = info.outputPath("ares-saved.3mf");
+    const bytes = await call<number[]>(page, "saveProject");
+    writeFileSync(saved, Uint8Array.from(bytes));
+    expectCutArchive(await exportedGeometry(page, saved), receipt.objects);
+    await call(page, "load", bytes, "ares-saved.3mf");
+    const reopened = await call<PublicScene>(page, "scene");
+    writeFileSync(info.outputPath("ares-reopened-scene.json"), JSON.stringify(reopened));
+    expectCutScene(reopened, receipt.reopened_objects!);
+
+    const references = lanes.map((lane) => orcaPlate(saved, 1, lane));
+    const gcode = await call<string>(page, "slice", 1);
+    writeFileSync(info.outputPath("ares.gcode"), gcode);
+    expectOrderedGcode(normalize(gcode, "Ares"), references, mode, info);
   });
 }
 
