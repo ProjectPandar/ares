@@ -119,7 +119,7 @@ export class AresSlicer extends ViewerMethods {
       plate,
       catalogJson: options?.catalogJson,
     });
-    return new ProjectSliceSession(this.#client, sessionId);
+    return new ProjectSliceSession(<T>(body: RequestBody) => this.#client.call<T>(body), sessionId);
   }
 
   /**
