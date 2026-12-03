@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::super::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 const GENERATOR_BANNER: &str = concat!(
@@ -49,10 +51,9 @@ pub(super) fn append_header(
     // layer (raft layers included through the shifted object z chain).
     // Sequential by-object printing counts each object's own layers —
     // the per-object orderings sum (`GCode.cpp:3284-3346`).
-    let layers = if schedule.tower.is_none()
-        && traversal.resolved.views.full.process.print.print_sequence
-            == crate::ProcessPrintSequence::ByObject
-    {
+    let by_object = traversal.resolved.views.full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject;
+    let layers = if by_object && schedule.tower.is_none() {
         schedule.object_layer_counts().iter().sum()
     } else {
         schedule.layer_count()
@@ -81,9 +82,14 @@ pub(super) fn append_header(
     output.extend_from_slice(format!("; filament_density: {density}\n").as_bytes());
     output.extend_from_slice(format!("; filament_diameter: {diameter}\n").as_bytes());
     output.extend_from_slice(format!("; max_z_height: {max_z:.2}\n").as_bytes());
-    // `Print.cpp:2514` supplies `GCode.cpp:2623–2632` with scheduled logical IDs.
+    // `Print.cpp:3670–3696,3813`: sequential headers use slot order; by-layer
+    // headers retain the tool ordering, including its priming order.
+    let mut filaments = Cow::Borrowed(schedule.tool_ordering.all_extruders());
+    if by_object && !filaments.is_sorted() {
+        filaments.to_mut().sort_unstable();
+    }
     output.extend_from_slice(b"; filament: ");
-    for (index, filament) in schedule.tool_ordering.all_extruders().iter().enumerate() {
+    for (index, filament) in filaments.iter().enumerate() {
         if index != 0 {
             output.push(b',');
         }
