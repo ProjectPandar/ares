@@ -285,7 +285,7 @@ impl<'a> SceneLayout<'a> {
             "first_layer_print_sequence",
             "other_layers_print_sequence",
             "other_layers_print_sequence_nums",
-            "spiral_vase_mode",
+            "spiral_mode",
             "imex_parallel_mode",
             "imex_head_filament_map",
             "filament_map_mode",
