@@ -1,6 +1,8 @@
 # Fixed-ratio mixed sublayers with a Type1 prime tower
 
-Port fixed-slot admission for the stock Type1 prime tower from OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` on Ares `e31e49ef563f7b48b5eb852b32466c5cca5f4a59`. The witness covers a single cube on the stock X1 Carbon 0.4 mm profile with by-layer printing, one fixed slot, two distinct physical components, and finite positive ratios. `WipeTowerEstimate.cpp` lines 62–73 select Type1 for Bambu Lab printers. Type2 behavior and gradients with more than two components are deferred. `FilamentMixer.cpp` lines 882–886 require exactly two components when the gradient flag is set.
+Port fixed-slot admission for the stock Type1 prime tower from OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` on Ares `e31e49ef563f7b48b5eb852b32466c5cca5f4a59`. The witness covers a single cube on the stock X1 Carbon 0.4 mm profile with by-layer printing, one fixed slot, two distinct physical components, and finite positive ratios. `WipeTowerEstimate.cpp` lines 62–73 select Type1 for Bambu Lab printers.
+
+**Deferred scope.** Type2 towers and all tower variants outside the stock Type1 path are deferred. Gradient slots with more than two components are also deferred. `FilamentMixer.cpp` lines 882–886 require exactly two components when the gradient flag is set.
 
 ## Admission, scheduling, and emission
 
