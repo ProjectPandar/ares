@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::Transform3d;
+use crate::{ProjectObject, Transform3d};
 
 /// One plate of an edited plate list, in plate order.
 #[derive(Clone, Debug)]
@@ -41,6 +41,8 @@ pub struct PlaterEdits {
     pub(crate) instances: Vec<InstanceChange>,
     /// The ids of the objects "Delete" removed.
     pub(crate) deleted_objects: Vec<u32>,
+    /// Model objects created by a cut, already in their current edited state.
+    pub(crate) added_objects: Vec<ProjectObject>,
     /// Current object profiles by model id, including empty profiles after Reset.
     pub(crate) layer_height_profiles: BTreeMap<u32, Vec<f64>>,
     /// Object settings by model id. `None` restores inheritance.
@@ -57,6 +59,7 @@ impl PlaterEdits {
         wipe_tower: None,
         instances: Vec::new(),
         deleted_objects: Vec::new(),
+        added_objects: Vec::new(),
         layer_height_profiles: BTreeMap::new(),
         object_support: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),

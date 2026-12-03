@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::edits::{EditedPlate, PlaterEdits};
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
 use super::{eigen, selection};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
+mod edit_state;
 mod import;
 mod plates;
 use super::arrange_job;
@@ -351,61 +351,6 @@ impl PlaterSession {
                 |floats: &crate::OrcaFloats| floats.0.iter().map(|value| value.0).collect();
             (values(&print.wipe_tower_x), values(&print.wipe_tower_y))
         })
-    }
-
-    /// The edits slicing applies to the loaded input.
-    pub fn edits(&self) -> PlaterEdits {
-        let mut transforms = Vec::new();
-        for object in self.project.objects() {
-            for instance in object.instances() {
-                transforms.push(((object.id(), instance.instance_id()), instance.transform()));
-            }
-        }
-        let plates = self
-            .plates
-            .plates
-            .iter()
-            .map(|plate| EditedPlate {
-                source: plate.source,
-                instances: plate
-                    .instances
-                    .iter()
-                    // A pair whose instance is gone is written with its object, its index and
-                    // `identify_id` 0 (`bbs_3mf.cpp:8580-8600`): it still lists the object on the
-                    // plate (`:2215-2221`) while naming no instance.
-                    .filter_map(|&(object, instance)| {
-                        let item = &self.project.objects()[object];
-                        match item.instances().get(instance) {
-                            Some(placed) => self.edited_plate_identity(placed),
-                            None => Some([item.id(), instance as u32, 0]),
-                        }
-                    })
-                    .collect(),
-            })
-            .collect();
-        PlaterEdits {
-            transforms,
-            plates: Some(plates),
-            object_order: Some(
-                self.project
-                    .objects()
-                    .iter()
-                    .map(|object| object.id())
-                    .collect(),
-            ),
-            wipe_tower: self.wipe_tower.clone(),
-            instances: self.instance_changes(),
-            deleted_objects: self.deleted_objects(),
-            layer_height_profiles: self.layer_height_profiles(),
-            object_support: self
-                .project
-                .objects()
-                .iter()
-                .map(|object| (object.id(), object.object_overrides().enable_support))
-                .collect(),
-            filament: self.filament_edits.clone(),
-            slot_changes: self.slot_changes.clone(),
-        }
     }
 
     pub(super) fn check(&self, object: usize, instance: usize) -> Result<(), SliceError> {

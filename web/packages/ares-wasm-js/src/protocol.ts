@@ -24,6 +24,7 @@ export type PlaterEdit =
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
+  | { op: "cut"; object: number; instance: number; z: number; keepUpper: boolean; keepLower: boolean }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
   | { op: "scale"; object: number; instance: number; factor: Vec3 }

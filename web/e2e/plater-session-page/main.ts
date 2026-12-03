@@ -13,6 +13,22 @@ const plater = {
     const { objects, plates } = await session.scene();
     return { objects: objects.map(({ instances }) => ({ instances })), plates };
   },
+  async loadMultipart(bytes: number[]) {
+    session = await slicer.createPlaterSessionFromStlFiles(
+      ["first.stl", "second.stl"].map((name) => ({ name, bytes: new Uint8Array(bytes) })),
+      { asMultipart: true, autoDrop: true },
+    );
+  },
+  async scene() {
+    const { positions, indices, ...scene } = await session.scene();
+    return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
+  },
+  cut: (object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean) =>
+    (
+      session as unknown as {
+        cut: (object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean) => Promise<unknown>;
+      }
+    ).cut(object, instance, z, keepUpper, keepLower),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
