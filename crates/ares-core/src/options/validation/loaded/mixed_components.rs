@@ -5,7 +5,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-/// FilamentMixer.cpp:838–900: parse components, then check references, ratios and gradient settings.
+/// FilamentMixer.cpp:810–900: require a mixed slot before per-slot validation.
 pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, String> {
     let Some((mixed, components)) = component_slots(raw) else {
         return BTreeMap::new();
@@ -13,6 +13,17 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
     let slots = mixed.len();
     let ratios = complete_slots(raw, "filament_mixed_sublayer_ratios", slots);
     let gradient = complete_slots(raw, "filament_mixed_gradient", slots).and_then(slot_flags);
+    if !mixed.contains(&true) {
+        if let (Some(ratios), Some(gradient)) = (ratios, gradient.as_deref())
+            && has_mixed_parameters(components, ratios, gradient)
+        {
+            return BTreeMap::from([(
+                "filament_is_mixed".to_owned(),
+                "must be set when mixed filament parameters are specified".to_owned(),
+            )]);
+        }
+        return BTreeMap::new();
+    }
     let ranges = complete_slots(raw, "filament_mixed_gradient_range", slots);
     let curves = complete_slots(raw, "filament_mixed_gradient_curve", slots);
     let physical = mixed.iter().filter(|&&flag| !flag).count();
@@ -82,6 +93,22 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
     .filter(|(_, messages)| !messages.is_empty())
     .map(|(key, messages)| (key.to_owned(), messages.join("; ")))
     .collect()
+}
+
+// FilamentMixer.cpp:759–771: only components, ratios, and gradient flags trigger the check.
+fn has_mixed_parameters(
+    components: &[RawConfigValue],
+    ratios: &[RawConfigValue],
+    gradient: &[bool],
+) -> bool {
+    let mut specified = gradient.contains(&true);
+    for value in components.iter().chain(ratios) {
+        let RawConfigValue::Text(value) = value else {
+            return false;
+        };
+        specified |= !value.is_empty();
+    }
+    specified
 }
 
 fn complete_slots<'a>(
