@@ -74,7 +74,7 @@ impl MixedFilaments {
         let supports_fixed_split = sublayers
             && print.print_sequence == ProcessPrintSequence::ByLayer
             && !print.enable_prime_tower.0
-            && traversal.objects.len() == 1;
+            && traversal.objects.len() <= 2;
         let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
