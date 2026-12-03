@@ -126,6 +126,9 @@ mod object_range_regions;
 #[path = "overhang_reverse.rs"]
 mod overhang_reverse;
 #[cfg(test)]
+#[path = "painted_brim_small_positive_width.rs"]
+mod painted_brim_small_positive_width;
+#[cfg(test)]
 #[path = "path_tests.rs"]
 mod path_tests;
 #[cfg(test)]
