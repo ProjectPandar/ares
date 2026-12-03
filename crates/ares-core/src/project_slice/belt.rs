@@ -58,10 +58,16 @@ pub(super) fn admit(
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
         let volumes = source.volumes();
+        let has_two_cutters = volumes.len() == 3
+            && volumes
+                .iter()
+                .filter(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
+                .count()
+                == 2;
         if model_parts(source).next().is_none()
             || volumes.iter().any(|volume| match volume.volume_type() {
                 ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
-                ProjectVolumeType::NegativeVolume => volumes.len() != 2,
+                ProjectVolumeType::NegativeVolume => volumes.len() != 2 && !has_two_cutters,
                 ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker => true,
             })
             || (volumes.len() > 1 && (placements != 1 || slots != 1))
