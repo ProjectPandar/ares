@@ -161,6 +161,8 @@ fn compare(
     );
 }
 
+#[path = "multi_filament/independent_heads.rs"]
+mod independent_heads;
 #[path = "multi_filament/placements.rs"]
 mod placements;
 
