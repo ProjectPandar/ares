@@ -364,19 +364,18 @@ pub(in crate::project_slice::gcode_emit) fn build(
             crate::SliceError::InvalidInput(format!("wipe tower geometry: {error:?}"))
         })?;
     tool_ordering.assign_custom_gcodes(traversal);
-    let scoped_orderings = if settings.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject
-        && tower.is_none()
-    {
-        super::super::tool_ordering::build_sequential(
-            traversal,
-            objects,
-            support,
-            (raft.as_ref(), &belt_brim),
-        )?
-    } else {
-        Vec::new()
-    };
+    // The prepared tower moves into emission state before the by-object layer pass.
+    let scoped_orderings =
+        if settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
+            super::super::tool_ordering::build_sequential(
+                traversal,
+                objects,
+                support,
+                (raft.as_ref(), &belt_brim),
+            )?
+        } else {
+            Vec::new()
+        };
     Ok(Schedule {
         warnings,
         tower,
