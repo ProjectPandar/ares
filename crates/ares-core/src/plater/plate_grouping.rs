@@ -79,7 +79,12 @@ impl PlaterSession {
         plate: usize,
     ) -> Result<PlateFilamentGrouping, SliceError> {
         let grouping = self.plate_grouping(plate)?;
-        let config = DynamicPrintConfig::new(self.project.settings())?;
+        // The filaments the slice uses: an imported project slices from the config it was loaded
+        // with (`ProjectInput::ImportedThreeMf`), not the presets selected for the session.
+        let source = self
+            .imported_model()
+            .map_or(&self.project, |(model, _)| model);
+        let config = DynamicPrintConfig::new(source.settings())?;
         let zones = self.plates.imex_zones(&self.project, &config);
         let used = self
             .plates
