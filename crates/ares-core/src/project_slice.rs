@@ -25,7 +25,7 @@ mod elephant_foot;
 mod extruders;
 mod extrusion_islands;
 mod fill_entities;
-pub use fill_entities::{GeneratedInfill, InfillPath};
+pub use fill_entities::{GeneratedInfill, GeneratedIroning, InfillPath};
 pub(crate) mod gcode_emit;
 mod group_fills;
 mod hole_to_polyhole;

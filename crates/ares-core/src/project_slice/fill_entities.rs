@@ -28,7 +28,7 @@ mod tpms_d;
 mod tpms_fk;
 
 pub(in crate::project_slice) use flow::{extended_object_bounding_box_x, materialized_flow};
-pub use plugin::{GeneratedInfill, InfillPath};
+pub use plugin::{GeneratedInfill, GeneratedIroning, InfillPath};
 
 pub(in crate::project_slice) use object_bounds::{
     extended as extended_object_bounds, object as print_object_bounds,

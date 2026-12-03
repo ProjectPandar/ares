@@ -24,6 +24,15 @@ pub struct GeneratedInfill<'a> {
     pub paths: &'a [InfillPath<'a>],
 }
 
+/// One print object's generated ironing paths, before simplification and contouring.
+pub struct GeneratedIroning<'a> {
+    pub object: usize,
+    /// Millimeters per coordinate unit in the object's local frame.
+    pub coordinate_scale: f64,
+    pub paths: &'a [InfillPath<'a>],
+}
+
+/// A generated fill or ironing extrusion path.
 pub struct InfillPath<'a> {
     pub layer: usize,
     pub region: usize,
