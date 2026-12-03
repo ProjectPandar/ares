@@ -26,6 +26,7 @@ pub(super) struct EstimateRequest<'a> {
     pub(super) on_first_layer: bool,
     pub(super) object_layer_over_raft: bool,
     pub(super) original_speed: f64,
+    pub(super) volumetric_speed_limit: f64,
 }
 
 pub(super) struct Estimate {
@@ -130,15 +131,13 @@ fn reference_speed(request: &EstimateRequest<'_>) -> f64 {
     } else {
         request.options.inner_wall_speed
     };
-    let volumetric_speed = request.options.max_volumetric_speed
-        / super::extrusion::effective_flow(request.properties, request.options, false);
     let reference_speed = if role_speed == 0.0 {
-        volumetric_speed
+        request.volumetric_speed_limit
     } else {
         role_speed
     };
     let reference_speed = if request.options.max_volumetric_speed > 0.0 {
-        reference_speed.min(volumetric_speed)
+        reference_speed.min(request.volumetric_speed_limit)
     } else {
         reference_speed
     };

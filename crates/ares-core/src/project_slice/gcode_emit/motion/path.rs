@@ -164,12 +164,11 @@ fn emit_piece(
     }
 
     let (acceleration, configured_speed) = properties.kinematics(state, requested_speed);
-    // GCode.cpp:6615-6617 caps against the same effective flow as extrusion.
+    // GCode.cpp:9520–9523,9696–9708 uses the emitted flow for the overhang cap too.
+    let volumetric_speed_limit = state.options.max_volumetric_speed
+        / extrusion::effective_flow_at_emission(properties, state);
     let capped_speed = if state.options.max_volumetric_speed > 0.0 {
-        configured_speed.min(
-            state.options.max_volumetric_speed
-                / extrusion::effective_flow_at_emission(properties, state),
-        )
+        configured_speed.min(volumetric_speed_limit)
     } else {
         configured_speed
     };
@@ -182,6 +181,7 @@ fn emit_piece(
         on_first_layer: state.path_on_first_layer(),
         object_layer_over_raft: state.object_layer_over_raft,
         original_speed,
+        volumetric_speed_limit,
     });
     let path_overhang_fan_active = estimated
         .as_ref()
