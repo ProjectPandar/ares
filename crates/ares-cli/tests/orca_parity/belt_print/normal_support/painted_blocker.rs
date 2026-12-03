@@ -63,6 +63,56 @@ fn default_tree_project() -> Vec<u8> {
     ])
 }
 
+#[test]
+fn prints_single_painted_blocker_with_grid_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("belt-grid-single-painted-blocker");
+    let native = native_slice(&runner, &work, &mixed_grid_project(false));
+    let support = extract_extrusions(&native);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_painted_enforcer_and_blocker_with_grid_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let control_work = runner.work_dir().join("belt-grid-mixed-native-control");
+    let control = native_slice(&runner, &control_work, &mixed_grid_project(false));
+    let work = runner.work_dir().join("belt-grid-mixed-painted-support");
+    let mixed = native_slice(&runner, &work, &mixed_grid_project(true));
+    let control = extract_extrusions(&control);
+    let painted = extract_extrusions(&mixed);
+    assert!(!control.base.is_empty() && !control.interface.is_empty());
+    assert!(!painted.base.is_empty() && !painted.interface.is_empty());
+    assert!(
+        control
+            .base
+            .iter()
+            .map(|(_, motion)| motion)
+            .ne(painted.base.iter().map(|(_, motion)| motion)),
+        "the painted enforcer should change Native Grid support extrusion at {work:?}"
+    );
+    matches_reference(&mixed, &work);
+}
+
+fn mixed_grid_project(with_enforcer: bool) -> Vec<u8> {
+    let project = paint_underside(&single_placement(&[]));
+    super::super::rewrite_project(&project, |name, bytes| {
+        if name != "3D/Objects/cube10.stl_1.model" {
+            return bytes;
+        }
+        let model = String::from_utf8(bytes).unwrap();
+        let blocker = r#"<triangle v1="4" v2="5" v3="11" paint_supports="8"/>"#;
+        assert_eq!(model.matches(blocker).count(), 1);
+        let replacement = if with_enforcer {
+            r#"<triangle v1="4" v2="5" v3="11" paint_supports="4"/>"#
+        } else {
+            r#"<triangle v1="4" v2="5" v3="11"/>"#
+        };
+        model.replacen(blocker, replacement, 1).into_bytes()
+    })
+}
+
 fn paint_underside(project: &[u8]) -> Vec<u8> {
     super::super::rewrite_project(project, |name, bytes| {
         if name != "3D/Objects/cube10.stl_1.model" {
