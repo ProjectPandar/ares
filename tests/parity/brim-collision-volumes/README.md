@@ -21,4 +21,4 @@ Y55 and Y115 with their bottoms on the bed. The tests put a rectangle
 inside each hole and supply both rectangles to either tool's volume slot.
 X143–145.5 and Y51–59 or Y111–119 cross the inner brims within the holes.
 
-Input SHA-256: `97e6febac21bf5e31170d10328a031b121f2e579f8c43ee56dc3fb4527b4b862`.
+Input SHA-256: `108824164e6a9c86a5d742b7db3c7511641636871ed3e39993463788d92d6901`.
