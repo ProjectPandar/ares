@@ -1,15 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
+import { orcaPlate, orcaPlateReference, runOrcaPlate } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
@@ -18,6 +19,8 @@ const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
 const z = 5;
 const policies = { upper: [true, false], lower: [false, true], both: [true, true] } as const;
 type Mode = keyof typeof policies;
+const lanes = ["official", "seeded"] as const;
+type Lane = (typeof lanes)[number];
 type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
@@ -115,6 +118,59 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
   return { receipt, project };
 }
 
+function buildTransforms(project: string) {
+  const model = strFromU8(unzipSync(readFileSync(project))["3D/3dmodel.model"]);
+  const buildItems = /<build\b[^>]*>([\s\S]*?)<\/build>/.exec(model)![1];
+  return [...buildItems.matchAll(/<item\b[^>]*\btransform="([^"]+)"[^>]*\/>/g)].map(([, transform]) => {
+    const values = transform.trim().split(/\s+/).map(Number);
+    expect(values).toHaveLength(12);
+    return values.flatMap((value, index) => (index % 3 === 2 ? [value, index === 11 ? 1 : 0] : [value]));
+  });
+}
+
+function nativeConflict(project: string, lane: Lane, info: TestInfo) {
+  const work = info.outputPath(`native-${lane}`);
+  mkdirSync(work, { recursive: true });
+  let status: number | null = 0;
+  try {
+    runOrcaPlate(project, 1, lane, work);
+  } catch (error) {
+    const run = error as { status: number | null; stdout?: Buffer; stderr?: Buffer };
+    status = run.status;
+    writeFileSync(join(work, "stdout"), run.stdout ?? "");
+    writeFileSync(join(work, "stderr"), run.stderr ?? "");
+  }
+  expect(status, `${lane} process exit for CLI_GCODE_PATH_CONFLICTS`).toBe(155);
+  const { return_code, plate_index, error_string } = JSON.parse(readFileSync(join(work, "result.json"), "utf8"));
+  expect(return_code, `${lane} return_code`).toBe(-101);
+  expect(plate_index, `${lane} plate_index`).toBe(1);
+  expect(error_string, `${lane} error_string`).toMatch(/^ G-code conflicts detected after slicing\./);
+  expect(
+    readdirSync(work).filter((path) => path.endsWith(".gcode")),
+    `${lane} G-code files`,
+  ).toEqual([]);
+  // The CLI writes its generic message to result.json and logs the conflicting pair separately.
+  const log = readFileSync(join(work, "00000.log"), "utf8");
+  const pair = /gcode path conflicts found between ([^\n]+) and ([^\n]+)/.exec(log)?.slice(1);
+  expect(pair, `${lane} conflicting pair`).toBeDefined();
+  return { return_code, plate_index, error_string, pair: pair! };
+}
+
+async function sliceOutcome(page: Page, info: TestInfo) {
+  const result = await page.evaluate(async () => {
+    try {
+      const gcode = await (window as unknown as { plater: Harness }).plater.slice(1);
+      return { gcode: gcode as string };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  if (result.gcode !== undefined) writeFileSync(info.outputPath("ares.gcode"), result.gcode);
+  const outcome = { error: result.error ?? null, gcodeBytes: Buffer.byteLength(result.gcode ?? "") };
+  writeFileSync(info.outputPath("ares-outcome.json"), JSON.stringify(outcome));
+  return outcome;
+}
+
 let server: PreviewServer;
 test.beforeAll(async () => {
   const outDir = join(test.info().project.outputDir, "planar-cut-page");
@@ -141,13 +197,22 @@ async function loadPrism(page: Page) {
 }
 
 for (const mode of Object.keys(policies) as Mode[]) {
-  test(`Planar Cut keeps ${mode} and slices the replacement like Native`, async ({ page }, info) => {
+  const expected = mode === "both" ? "rejects slicing the overlap like Native" : "slices the replacement like Native";
+  test(`Planar Cut keeps ${mode} and ${expected}`, async ({ page }, info) => {
     const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut chain probe was not provisioned");
     const { receipt, project } = nativeCut(probe!, mode, info);
-    const official = orcaPlate(project, 1, "official");
-    const seeded = orcaPlate(project, 1, "seeded");
-    test.skip(official === null || seeded === null, "Both OrcaSlicer references are required");
+    const references = lanes.map(orcaPlateReference);
+    test.skip(references.includes(null), "Both OrcaSlicer references are required");
+    const conflicts = mode === "both" ? lanes.map((lane) => nativeConflict(project, lane, info)) : null;
+    const gcodeReferences = mode !== "both" ? lanes.map((lane) => orcaPlate(project, 1, lane)) : null;
+    const receiptMatrices = receipt.objects.map(({ instances }) => instances.map(columnMajor));
+    const exportedMatrices = mode === "both" ? buildTransforms(project) : null;
+    if (conflicts) {
+      expect(conflicts[0]).toEqual(conflicts[1]);
+      expect(conflicts[0].pair).toEqual(receipt.objects.map(({ name }) => name));
+      expect(exportedMatrices).toEqual(receiptMatrices.flat());
+    }
     const before = await loadPrism(page);
     const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[mode]);
     const after = await call<PublicScene>(page, "scene");
@@ -161,9 +226,11 @@ for (const mode of Object.keys(policies) as Mode[]) {
         instances: instances.length,
       })),
     ).toEqual(receipt.objects.map(({ name }) => ({ name, volumes: 1, instances: 1 })));
-    expect(
-      after.objects.map(({ instances }) => instances.map(({ matrix }) => [...matrix].map((value) => value + 0))),
-    ).toEqual(receipt.objects.map(({ instances }) => instances.map(columnMajor)));
+    const matrices = after.objects.map(({ instances }) =>
+      instances.map(({ matrix }) => [...matrix].map((value) => value + 0)),
+    );
+    expect(matrices).toEqual(receiptMatrices);
+    if (exportedMatrices) expect(matrices.flat()).toEqual(exportedMatrices);
     expect(
       after.objects.map(({ volumes }) =>
         volumes.map((volume) => ({
@@ -189,11 +256,22 @@ for (const mode of Object.keys(policies) as Mode[]) {
       expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
     );
 
-    const gcode = await call<string>(page, "slice", 1);
-    writeFileSync(info.outputPath("ares.gcode"), gcode);
-    const normalized = normalize(gcode, "Ares");
-    expect(normalized === official, `ordered ${mode} G-code matches official OrcaSlicer`).toBe(true);
-    expect(normalized === seeded, `ordered ${mode} G-code matches seeded OrcaSlicer`).toBe(true);
+    if (conflicts) {
+      const outcome = await sliceOutcome(page, info);
+      for (const [index, { pair }] of conflicts.entries()) {
+        expect.soft(outcome, `Ares matches ${lanes[index]} plate 1 path conflict`).toEqual({
+          error: `Found gcode path conflicts between object ${pair[0]} and ${pair[1]}`,
+          gcodeBytes: 0,
+        });
+      }
+    } else {
+      const gcode = await call<string>(page, "slice", 1);
+      writeFileSync(info.outputPath("ares.gcode"), gcode);
+      const normalized = normalize(gcode, "Ares");
+      for (const [index, native] of gcodeReferences!.entries()) {
+        expect(normalized === native, `ordered ${mode} G-code matches ${lanes[index]} OrcaSlicer`).toBe(true);
+      }
+    }
   });
 }
 
