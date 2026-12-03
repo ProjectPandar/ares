@@ -7,6 +7,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, runner::stages};
 
+#[path = "part_source_metadata/nonfinite.rs"]
+mod nonfinite;
 #[path = "part_source_metadata/sliced_cli.rs"]
 mod sliced_cli;
 
