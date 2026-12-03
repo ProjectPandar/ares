@@ -115,7 +115,7 @@ impl Generator<'_> {
         let step = if solid || self.first_layer() {
             perimeter
         } else {
-            self.plan.layers[self.index].spacing * self.plan.infill_gap
+            self.plan.layers[self.index].spacing * self.plan.purge_gap(self.current)
         };
         let mut remaining = if solid { f32::MAX } else { length };
         let target = if solid {

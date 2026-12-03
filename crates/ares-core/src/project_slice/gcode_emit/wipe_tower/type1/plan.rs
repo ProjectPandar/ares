@@ -349,6 +349,12 @@ impl Plan {
         self.rib_width = self.rib_width.min(self.depth.min(self.width) / 2.0);
     }
 
+    pub(super) fn purge_gap(&self, tool: usize) -> f32 {
+        self.category_gaps
+            .get(&self.categories[tool])
+            .map_or(self.perimeter, |gap| gap.wipe)
+    }
+
     pub(super) fn nozzle_gap(&self, tool: usize, fallback: f32) -> f32 {
         self.category_gaps
             .get(&self.categories[tool])
