@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
-/// FilamentMixer.cpp:838–880: parse components, then validate references and ratios.
+/// FilamentMixer.cpp:838–887: parse components, then check references, ratios and gradient arity.
 pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, String> {
     let Some((mixed, components)) = component_slots(raw) else {
         return BTreeMap::new();
@@ -11,9 +11,14 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
         Some(RawConfigValue::List(ratios)) if ratios.len() == mixed.len() => Some(ratios),
         _ => None,
     };
+    let gradient = match raw.get("filament_mixed_gradient") {
+        Some(RawConfigValue::List(flags)) if flags.len() == mixed.len() => slot_flags(flags),
+        _ => None,
+    };
     let physical = mixed.iter().filter(|&&flag| !flag).count();
     let mut reference_errors = Vec::new();
     let mut ratio_errors = Vec::new();
+    let mut gradient_errors = Vec::new();
     for (index, (flag, components)) in mixed.iter().zip(components).enumerate() {
         if !flag {
             continue;
@@ -45,9 +50,15 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
         {
             ratio_errors.push(format!("slot {slot}: {error}"));
         }
+        if ids.len() != 2 && gradient.as_ref().is_some_and(|flags| flags[index]) {
+            gradient_errors.push(format!(
+                "slot {slot}: gradient requires exactly 2 components"
+            ));
+        }
     }
     [
         ("filament_mixed_components", reference_errors),
+        ("filament_mixed_gradient", gradient_errors),
         ("filament_mixed_sublayer_ratios", ratio_errors),
     ]
     .into_iter()
@@ -67,15 +78,18 @@ fn component_slots(raw: &ProjectSettingsRaw) -> Option<(Vec<bool>, &[RawConfigVa
     if flags.len() != raw.get("filament_settings_id")?.len() || flags.len() != components.len() {
         return None;
     }
-    let mixed = flags
+    Some((slot_flags(flags)?, components))
+}
+
+fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
+    flags
         .iter()
         .map(|flag| match flag.token()?.as_str() {
             "0" | "false" => Some(false),
             "1" | "true" => Some(true),
             _ => None,
         })
-        .collect::<Option<_>>()?;
-    Some((mixed, components))
+        .collect()
 }
 
 // FilamentMixer.cpp:694–727: empty is valid, then positivity precedes count.
