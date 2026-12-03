@@ -18,7 +18,7 @@ pub(super) fn admits_volumes(
         && volumes.len() == 2
         && model_parts(source).count() == 2
         && settings.project.print.nozzle_diameter.0.len() == 1
-        && resolved.usage.supported_used_filaments == [0];
+        && matches!(resolved.usage.supported_used_filaments.as_slice(), [slot] if *slot < slots);
     let has_two_cutters_or_modifiers = volumes.len() == 3
         && volumes
             .iter()
