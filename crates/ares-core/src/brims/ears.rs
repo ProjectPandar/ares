@@ -236,10 +236,10 @@ pub(crate) fn area(
             forbidden.extend(no_inner_hole_strip(&holes, spacing)?);
             continue;
         }
-        let inset = offset_expolygons(&holes, -width - gap, JoinType::Round, resolution)
+        let inset = offset_expolygons(&holes, -width - gap, JoinType::Miter, 3.0)
             .map_err(geometry_error)?;
         let ear_source =
-            offset_expolygons(&holes, -gap, JoinType::Round, resolution).map_err(geometry_error)?;
+            offset_expolygons(&holes, -gap, JoinType::Miter, 3.0).map_err(geometry_error)?;
         let ears = auto::make_auto(&ear_source, radius, detection_length, max_angle, false);
         let inner_ears = difference_ex(&ears, &inset).map_err(geometry_error)?;
         result.extend(intersection_ex(&inner_ears, &holes).map_err(geometry_error)?);
