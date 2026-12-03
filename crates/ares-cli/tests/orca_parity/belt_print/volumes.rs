@@ -18,6 +18,10 @@ const STOCK_IR3_CONTROL: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-single-part.3mf");
 const STOCK_IR3_NEGATIVE: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf");
+const STOCK_IR3_SECOND_NEGATIVE: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-second-negative-volume.3mf");
+const STOCK_IR3_TWO_NEGATIVES: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-two-negative-volumes.3mf");
 const PART: Volume = Volume {
     subtype: "normal_part",
     scale: [1.0, 1.0, 1.0],
@@ -73,6 +77,41 @@ fn cuts_negative_volume_from_single_placement_on_stock_ir3_v2() {
                 native
                     .lines()
                     .any(|line| line == "; total layer number: 41")
+            );
+        },
+    );
+}
+
+#[test]
+fn cuts_second_negative_volume_from_single_placement_on_stock_ir3_v2() {
+    super::compare_project_with_native(
+        "stock-ir3-v2-second-negative-volume",
+        STOCK_IR3_SECOND_NEGATIVE.to_vec(),
+        |native| {
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "G1 X94.8 Y.415 Z104.505 E.00043")
+            );
+        },
+    );
+}
+
+#[test]
+fn cuts_two_negative_volumes_from_single_placement_on_stock_ir3_v2() {
+    super::compare_project_with_native(
+        "stock-ir3-v2-two-negative-volumes",
+        STOCK_IR3_TWO_NEGATIVES.to_vec(),
+        |native| {
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; total layer number: 41")
+            );
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; filament used [mm] = 92.21")
             );
         },
     );
