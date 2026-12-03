@@ -86,8 +86,9 @@ pub(in crate::project_slice::gcode_emit) fn emit(
 fn same_tool_origin_travel(output: &mut Vec<u8>, state: &mut motion::EmitState, max_layer_z: f64) {
     motion::tower::transition_retract(output, state);
     let lift_z = max_layer_z + state.options.z_hop;
-    // `GCode.cpp:3326`: the safety lift above every printed layer.
-    motion::tower::writer_z(output, state, lift_z, "", true);
+    // GCode.cpp:4689 uses the non-forced lift; on a belt the writer maps
+    // a logical Z move to full machine XYZ (GCodeWriter.cpp:1156–1195).
+    motion::tower::writer_z(output, state, lift_z, "", state.belt.is_none());
     // `GCode.cpp:3327` runs `GCode::travel_to` (GCode.cpp:7350) for the
     // origin move: it selects the travel acceleration/jerk BEFORE the
     // retraction handling and the hop.
@@ -119,14 +120,14 @@ fn same_tool_origin_travel(output: &mut Vec<u8>, state: &mut motion::EmitState, 
     //   none queued (e.g. the retract's `m_pos.z()` sat outside the
     //   `retract_lift_above/below` band), the travel takes the
     //   nominal-Z destination like the vase branch.
-    let hop_z = lift_z + state.options.z_hop;
+    let hop_z = state.writer_z.unwrap_or(lift_z) + state.options.z_hop;
     // `GCode.cpp:3322`: forward the sequential origin travel description.
-    let comment = if state.options.gcode_comments {
+    let mut comment = if state.options.gcode_comments {
         " ; move to origin position for next object"
     } else {
         ""
     };
-    let feedrate = motion::tower::travel_feedrate(state);
+    let mut feedrate_z = state.layer_z;
     let destination_z;
     if state.spiral_vase {
         motion::tower::writer_z(output, state, hop_z, "lift Z", true);
@@ -153,6 +154,12 @@ fn same_tool_origin_travel(output: &mut Vec<u8>, state: &mut motion::EmitState, 
             // GCodeWriter.cpp:701-710).
             state.lifted = true;
             state.lifted_amount = state.options.z_hop;
+        } else if state.belt.is_some() && !motion::tower::will_move_z(state, state.layer_z) {
+            // The writer takes its XY path at the live Z without the travel comment.
+            motion::tower::update_belt_lift(state, state.layer_z);
+            destination_z = state.writer_z.unwrap_or(state.layer_z);
+            feedrate_z = destination_z;
+            comment = "";
         } else {
             // No deferred lift: `travel_to_xyz` keeps the finished
             // object's nominal Z (`z == DBL_MAX ? m_nominal_z`,
@@ -162,13 +169,15 @@ fn same_tool_origin_travel(output: &mut Vec<u8>, state: &mut motion::EmitState, 
             state.lifted_amount = 0.0;
         }
     }
-    let precision = state.configured_precision();
+    let feedrate = motion::tower::transition_feedrate(state, feedrate_z);
+    let words = state.xy_words(
+        state.offset,
+        Some(destination_z),
+        state.configured_precision(),
+    );
     output.extend_from_slice(
         format!(
-            "G1 X{} Y{} Z{} F{}{comment}\n",
-            precision.axis(state.offset.0 - state.xy_offset.0),
-            precision.axis(state.offset.1 - state.xy_offset.1),
-            precision.axis(destination_z),
+            "G1 {words} F{}{comment}\n",
             motion::tower::format_feedrate(feedrate)
         )
         .as_bytes(),

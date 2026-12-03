@@ -23,7 +23,22 @@ pub(super) fn resolve_tools(
             handle_dontcare(layers, &order, traversal, None);
         }
         OrderingScope::All | OrderingScope::Object { .. } => {
-            let order = generate(traversal, None)?;
+            let scoped = match scope {
+                OrderingScope::Object { object, .. }
+                    if traversal
+                        .resolved
+                        .views
+                        .full
+                        .printer
+                        .remaining
+                        .belt_printer
+                        .0 =>
+                {
+                    Some(object)
+                }
+                _ => None,
+            };
+            let order = generate(traversal, scoped)?;
             handle_dontcare(layers, &order, traversal, None);
             if let OrderingScope::Object {
                 seed_extruder: Some(seed),
@@ -53,23 +68,7 @@ fn generate(
             settings.process.print.initial_layer_line_width,
         ),
     };
-    let (raw_width, width) = match configured {
-        FloatOrPercent::Float(value) => (value, value),
-        FloatOrPercent::Percent(value) => (
-            value.0,
-            traversal
-                .resolved
-                .views
-                .full
-                .project
-                .print
-                .nozzle_diameter
-                .0[0]
-                .0
-                * value.0
-                / 100.0,
-        ),
-    };
+    let (raw_width, width) = widths(configured, traversal);
     let mut areas = BTreeMap::<usize, f64>::new();
     for object in objects {
         let input = &object
@@ -89,8 +88,35 @@ fn generate(
         };
         collect_areas(input, layer, width, traversal.scale.factor(), &mut areas)?;
     }
+    Ok(ordered_tools(&areas, traversal))
+}
+
+fn widths(configured: FloatOrPercent, traversal: &PreparedPostClassicTraversal) -> (f64, f64) {
+    match configured {
+        FloatOrPercent::Float(value) => (value, value),
+        FloatOrPercent::Percent(value) => (
+            value.0,
+            traversal
+                .resolved
+                .views
+                .full
+                .project
+                .print
+                .nozzle_diameter
+                .0[0]
+                .0
+                * value.0
+                / 100.0,
+        ),
+    }
+}
+
+fn ordered_tools(
+    areas: &BTreeMap<usize, f64>,
+    traversal: &PreparedPostClassicTraversal,
+) -> Vec<usize> {
     let mut tools = Vec::with_capacity(areas.len());
-    for (&id, &area) in &areas {
+    for (&id, &area) in areas {
         let before = tools
             .iter()
             .position(|other| areas[other] < area)
@@ -98,7 +124,7 @@ fn generate(
         tools.insert(before, id);
     }
     apply_configured_order(&mut tools, traversal);
-    Ok(tools)
+    tools
 }
 
 fn target_layer(

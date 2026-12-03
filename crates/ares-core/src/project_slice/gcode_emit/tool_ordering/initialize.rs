@@ -53,12 +53,13 @@ pub(super) fn collect_belt_brim(layers: &mut [LayerTools], brim: &BeltBrimPlan) 
     }
 }
 
-/// `ToolOrdering.cpp:406-414`: the per-object ordering initializes the
-/// layer tools from that object's own object/support/raft z heights only.
+/// `ToolOrdering.cpp:516–530`: the per-object ordering keeps the physical
+/// object and support layers as well as the belt apron bands.
 pub(super) fn initialize_layers_scoped(
     traversal: &PreparedPostClassicTraversal,
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&[Vec<crate::project_slice::raft::RaftLayerPlan>]>,
+    brim: Option<&BeltBrimPlan>,
     object: usize,
 ) -> Vec<LayerTools> {
     let mut zs = traversal.objects[object]
@@ -69,6 +70,9 @@ pub(super) fn initialize_layers_scoped(
         .collect::<Vec<_>>();
     if let Some(plans) = raft {
         zs.extend(plans[object].iter().map(|plan| plan.z.print_z));
+    }
+    if let Some(brim) = brim {
+        zs.extend(brim.prologue.iter().map(|band| band.print_z));
     }
     initialize_layers_on_zs(zs)
 }

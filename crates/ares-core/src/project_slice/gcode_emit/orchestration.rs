@@ -108,12 +108,6 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     context.set_status(80, format_args!("Generating G-code"), 0);
     let sliced_layer_count = schedule.layer_count();
-    // Under sequential by-object printing `m_layer_count` accumulates the
-    // per-object layer counts (`GCode.cpp:2505`, `+= instances.size() *
-    // temp_layer_count` in the sequential branch); the by-layer branch
-    // (:2522) counts merged print-z across all objects once. Either way the
-    // compatible tail (`GCode.cpp:3542`) prints the print-wide total, not a
-    // single object's layer count.
     // `m_layer_count` is mode-dependent (`GCode.cpp:2487-2528`): the
     // sequential by-object branch accumulates each object's layer count
     // per instance (:2505), the by-layer branch counts merged print-z
@@ -122,7 +116,20 @@ pub(in crate::project_slice) fn emit_to_sink(
     let by_object = traversal.resolved.views.full.process.print.print_sequence
         == crate::ProcessPrintSequence::ByObject;
     let tail_layer_count = if by_object {
-        schedule.m73_layer_count().max(sliced_layer_count)
+        let belt = traversal
+            .resolved
+            .views
+            .full
+            .printer
+            .remaining
+            .belt_printer
+            .0;
+        let sequential_count = schedule.m73_layer_count(belt);
+        if belt {
+            sequential_count
+        } else {
+            sequential_count.max(sliced_layer_count)
+        }
     } else {
         sliced_layer_count
     };

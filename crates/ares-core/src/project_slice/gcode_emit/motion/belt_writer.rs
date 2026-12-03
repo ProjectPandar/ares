@@ -60,7 +60,7 @@ impl EmitState {
         }
     }
 
-    pub(super) fn xy_words(
+    pub(in crate::project_slice::gcode_emit) fn xy_words(
         &self,
         point: (f64, f64),
         z: Option<f64>,

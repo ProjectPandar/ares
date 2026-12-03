@@ -25,6 +25,8 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(in crate::project_slice::gcode_emit) warnings: Vec<crate::PrintWarning>,
     pub(in crate::project_slice::gcode_emit) tool_ordering:
         super::super::tool_ordering::ToolOrdering,
+    pub(in crate::project_slice::gcode_emit) scoped_orderings:
+        Vec<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(in crate::project_slice::gcode_emit) raft: Option<raft_schedule::RaftSchedule>,
     pub(super) print_position: Vec<usize>,
@@ -53,10 +55,16 @@ impl Schedule {
         self.layer_count
     }
 
-    /// The sequential by-object `m_layer_count`: every instance of every
-    /// object runs the full layer stack (`GCode.cpp:2505`,
-    /// `instances().size() * temp_layer_count`).
-    pub(in crate::project_slice::gcode_emit) fn m73_layer_count(&self) -> usize {
+    /// The sequential by-object `m_layer_count` (`GCode.cpp:3500–3529`).
+    pub(in crate::project_slice::gcode_emit) fn m73_layer_count(&self, belt: bool) -> usize {
+        if belt {
+            // The belt schedule has already removed the empty lead-in.
+            return self
+                .merged
+                .iter()
+                .map(|(_, entry)| self.instances[entry.object_index].len())
+                .sum();
+        }
         self.object_layer_counts
             .iter()
             .zip(&self.instances)
@@ -356,10 +364,24 @@ pub(in crate::project_slice::gcode_emit) fn build(
             crate::SliceError::InvalidInput(format!("wipe tower geometry: {error:?}"))
         })?;
     tool_ordering.assign_custom_gcodes(traversal);
+    let scoped_orderings = if settings.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject
+        && tower.is_none()
+    {
+        super::super::tool_ordering::build_sequential(
+            traversal,
+            objects,
+            support,
+            (raft.as_ref(), &belt_brim),
+        )?
+    } else {
+        Vec::new()
+    };
     Ok(Schedule {
         warnings,
         tower,
         tool_ordering,
+        scoped_orderings,
         merged,
         raft,
         print_position,

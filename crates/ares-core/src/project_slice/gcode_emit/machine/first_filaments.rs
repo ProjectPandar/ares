@@ -150,6 +150,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     schedule: &Schedule,
 ) -> Result<InitialFilaments, SliceError> {
     let ordering = &schedule.tool_ordering;
+    let scoped_orderings = &schedule.scoped_orderings;
     let settings = &traversal.resolved.views.full;
     let physical_count = settings.project.print.nozzle_diameter.0.len().max(1);
     let mut first = vec![-1; physical_count];
@@ -258,17 +259,28 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             filament_map.0.get(filament).map_or(0, |value| value.0 - 1)
         }
     };
-    let first_layer_tools = ordering.layers.first().map_or_else(Vec::new, |layer| {
-        // Print.cpp:3809–3813 queries the physical first layer, which
-        // ToolOrdering retains even when belt export skips its empty lead-in.
-        if settings.printer.remaining.belt_printer.0
-            && layer.print_z - traversal.objects[0].physical_layers()[0].print_z > 1e-4
-        {
-            Vec::new()
-        } else {
-            layer.extruders.clone()
-        }
-    });
+    let belt = settings.printer.remaining.belt_printer.0;
+    let first_layer_tools = if belt && !scoped_orderings.is_empty() {
+        // Print.cpp:3679–3696 publishes the union of the physical first tool
+        // layers, before GCode.cpp:4714 drops the empty belt lead-in.
+        let mut tools = scoped_orderings
+            .iter()
+            .filter_map(|ordering| ordering.layers.first())
+            .flat_map(|layer| layer.extruders.iter().copied())
+            .collect::<Vec<_>>();
+        tools.sort_unstable();
+        tools.dedup();
+        tools
+    } else {
+        ordering.layers.first().map_or_else(Vec::new, |layer| {
+            // Print.cpp:3809–3813 queries the physical first layer.
+            if belt && layer.print_z - traversal.objects[0].physical_layers()[0].print_z > 1e-4 {
+                Vec::new()
+            } else {
+                layer.extruders.clone()
+            }
+        })
+    };
     let initial_bed_temperature =
         super::temperature::first_layer_bed_temperature(traversal, initial, &first_layer_tools);
     Ok(InitialFilaments {
