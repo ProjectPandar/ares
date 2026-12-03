@@ -16,6 +16,8 @@ use crate::OptionValueKind;
 use crate::options::format_number;
 use crate::options::registry::{self, OptionMetadata};
 
+mod mixed_components;
+
 /// `Config.cpp:321-335::ConfigOptionDef::is_value_valid` with
 /// `max_precision = 4` (`eps = 1e-4`). `ConfigOptionDef::min/max` default
 /// to `-FLT_MAX`/`FLT_MAX` (Config.hpp:2478-2479), so an unset metadata
@@ -342,6 +344,11 @@ impl crate::ProjectSettings {
         let mut errors = raw.loaded_range_options(validate_print)?;
         // O2 (firmware/wipe) writes the same std::map (PrintConfig.cpp:10391).
         merge_first(&mut errors, self.validate_loaded_retraction_map()?);
+        if let Some(message) = mixed_components::physical_range_error(raw) {
+            errors
+                .entry("filament_mixed_components".to_owned())
+                .or_insert(message);
+        }
         Ok(errors)
     }
 }
