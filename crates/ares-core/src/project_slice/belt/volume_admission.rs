@@ -13,12 +13,14 @@ pub(super) fn admits_volumes(
     let volumes = source.volumes();
     let slots = resolved.logical_filament_count;
     let settings = &resolved.views.full;
-    let admits_unused_slot = slots == 2
-        && placements == 1
+    let admits_unused_slot = placements == 1
         && volumes.len() == 2
         && model_parts(source).count() == 2
         && settings.project.print.nozzle_diameter.0.len() == 1
-        && matches!(resolved.usage.supported_used_filaments.as_slice(), [slot] if *slot < slots);
+        && matches!(
+            (slots, resolved.usage.supported_used_filaments.as_slice()),
+            (2, [0 | 1]) | (3, [0])
+        );
     let has_two_cutters_or_modifiers = volumes.len() == 3
         && volumes
             .iter()
