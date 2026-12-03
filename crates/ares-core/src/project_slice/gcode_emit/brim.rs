@@ -214,14 +214,13 @@ impl BrimPlan {
         let brim_width = scale.scaled_delta(brim_width_mm) as f32;
         let spacing = spacing_units as f32;
         let mut object_islands = Vec::new();
-        // Brim.cpp:590-634 via :576/:682-689: support contours join the
-        // no-brim mask for every brim type with a ring on the first layer
-        // (outer ring types, InnerOnly's in-hole ring, and the ears ring;
-        // tree: first-layer slice contours; inner-normal: fill spacing
-        // coverage).
+        // Brim.cpp:501-508,635-665: automatic brim is an outer brim.
+        // First-layer tree contours or normal fill spacing coverage join
+        // the no-brim area independently of width selection.
         let support_mask = if matches!(
             options.brim_type,
-            ProcessBrimType::OuterOnly
+            ProcessBrimType::AutoBrim
+                | ProcessBrimType::OuterOnly
                 | ProcessBrimType::OuterAndInner
                 | ProcessBrimType::InnerOnly
                 | ProcessBrimType::BrimEars
@@ -339,6 +338,7 @@ impl BrimPlan {
                 forbidden.extend(group_forbidden);
                 object_islands.extend(group_islands);
             }
+            forbidden.extend(support_mask);
             (area, forbidden)
         } else {
             let outer_width = geometry::outer_width(brim_width, spacing);
