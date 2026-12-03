@@ -21,6 +21,7 @@ impl InstanceTour {
         entries: impl Iterator<Item = Entry>,
         group: &MixedSublayerGroup,
         component: usize,
+        traversal: &PreparedPostClassicTraversal,
     ) {
         let mut entries = entries.peekable();
         while let Some(mut entry) = entries.next() {
@@ -37,6 +38,15 @@ impl InstanceTour {
                 islands: (0..island_count).collect(),
                 first_visit: true,
             });
+            if let Some(body) = &mut entry.body {
+                let object = entry.source.object_index;
+                entry.volume_passes = super::tool_buckets::volume::split(
+                    body,
+                    group,
+                    (object, component),
+                    traversal.objects[object].regions(),
+                );
+            }
             self.instances.push(entry);
         }
     }

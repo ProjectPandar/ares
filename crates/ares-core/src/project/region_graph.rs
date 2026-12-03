@@ -1,5 +1,6 @@
 pub(crate) mod bounds;
 mod fuzzy;
+pub(crate) mod gradient;
 mod painted;
 pub(crate) use fuzzy::{FuzzyRegion, PaintedRegions};
 pub(crate) use painted::PaintedRegion;
@@ -21,8 +22,14 @@ pub(crate) struct VolumeRegion {
     bbox: BoundingBox3f,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PrintRegion {
+    pub(crate) options: RegionOptions,
+    pub(crate) gradient_volume_id: Option<usize>,
+}
+
 pub(crate) struct RegionGraph {
-    pub(crate) all_regions: Vec<RegionOptions>,
+    pub(crate) all_regions: Vec<PrintRegion>,
     pub(crate) ranges: Vec<Vec<VolumeRegion>>,
     pub(crate) painted_regions: Vec<Vec<PaintedRegion>>,
     pub(crate) mmu_painted: bool,
@@ -79,10 +86,11 @@ pub(crate) fn object_region_graph(
         candidates,
         &boxes,
         (filament, logical_count, process_variant_indices),
+        &resolved.gradient_volume_slots,
     )
 }
 
-pub(crate) fn build_region_graph(
+fn build_region_graph(
     source: &ProjectObject,
     candidates: &[ResolvedLayerCandidate],
     boxes: &[Vec<Option<BoundingBox3f>>],
@@ -91,6 +99,7 @@ pub(crate) fn build_region_graph(
         usize,
         &[usize],
     ),
+    gradient_volume_slots: &[i32],
 ) -> RegionGraph {
     let mut graph = RegionGraph {
         all_regions: Vec::new(),
@@ -109,7 +118,13 @@ pub(crate) fn build_region_graph(
                 ProjectVolumeType::ModelPart => {
                     let region =
                         model_part_for_source_index(&candidate.model_parts, source_volume_index);
-                    let region_id = register_region(&mut graph.all_regions, region.region.clone());
+                    let tag = (!gradient_volume_slots.is_empty()
+                        && gradient::roles(&region.region)
+                            .into_iter()
+                            .any(|role| gradient_volume_slots.binary_search(&role).is_ok()))
+                    .then_some(source_volume_index);
+                    let region_id =
+                        register_region(&mut graph.all_regions, region.region.clone(), tag);
                     records.push(VolumeRegion {
                         source_volume_index,
                         kind,
@@ -140,7 +155,15 @@ pub(crate) fn build_region_graph(
     graph
 }
 
-fn register_region(regions: &mut Vec<RegionOptions>, region: RegionOptions) -> usize {
+fn register_region(
+    regions: &mut Vec<PrintRegion>,
+    options: RegionOptions,
+    gradient_volume_id: Option<usize>,
+) -> usize {
+    let region = PrintRegion {
+        options,
+        gradient_volume_id,
+    };
     if let Some(index) = regions.iter().position(|existing| existing == &region) {
         index
     } else {
@@ -162,7 +185,7 @@ pub(crate) fn model_part_for_source_index(
 
 fn add_modifier(
     records: &mut Vec<VolumeRegion>,
-    regions: &mut Vec<RegionOptions>,
+    regions: &mut Vec<PrintRegion>,
     (source_volume_index, volume, bbox): (usize, &ProjectVolume, BoundingBox3f),
     (filament, logical_count, process_variant_indices): (
         &FilamentRegionSourceOptions,
@@ -186,7 +209,7 @@ fn add_modifier(
             filament,
             RegionOverrideSources {
                 base: RegionBase::Modifier {
-                    parent: &regions[parent_id],
+                    parent: &regions[parent_id].options,
                 },
                 volume: volume.region_overrides(),
                 material: None,
@@ -194,8 +217,8 @@ fn add_modifier(
             logical_count,
             process_variant_indices,
         );
-        if child != regions[parent_id] {
-            let region_id = register_region(regions, child);
+        if child != regions[parent_id].options {
+            let region_id = register_region(regions, child, None);
             records.push(VolumeRegion {
                 source_volume_index,
                 kind: ProjectVolumeType::ParameterModifier,

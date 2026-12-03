@@ -136,6 +136,13 @@ fn prepare_object(
 }
 
 impl PostClassicTraversalPrintObject {
+    pub(in crate::project_slice) fn regions(
+        &self,
+    ) -> &[crate::project_slice::region_slices::PostRegion] {
+        let input = &self.predecessor.predecessor.predecessor.predecessor.object;
+        &input.object.as_parts().0.regions
+    }
+
     fn plan(&self) -> &crate::project_slice::layers::PlannedPrintObject {
         let input = &self.predecessor.predecessor.predecessor.predecessor.object;
         &input.object.as_parts().0.plan

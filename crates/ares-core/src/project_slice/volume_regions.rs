@@ -1,9 +1,9 @@
 use crate::{
-    ProjectObject, ProjectVolumeType, RegionOptions,
+    ProjectObject, ProjectVolumeType,
     options::FilamentRegionSourceOptions,
     project::{
         effective_config::types::ResolvedProjectObject,
-        region_graph::{PaintedRegions, object_region_graph},
+        region_graph::{PaintedRegions, PrintRegion, object_region_graph},
     },
 };
 
@@ -28,7 +28,7 @@ pub(super) struct VolumeRegionRange {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct VolumeRegionGraph {
-    pub(super) all_regions: Vec<RegionOptions>,
+    pub(super) all_regions: Vec<PrintRegion>,
     pub(super) ranges: Vec<VolumeRegionRange>,
 }
 

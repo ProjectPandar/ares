@@ -28,11 +28,11 @@ pub(super) fn register(source: &ProjectObject, graph: &mut RegionGraph) {
             .filter_map(|volume| volume.region_id)
             .chain(mmu.iter().map(|region| region.region_id))
         {
-            let mut configuration = graph.all_regions[parent_region_id].clone();
+            let mut configuration = graph.all_regions[parent_region_id].options.clone();
             if configuration.fuzzy_skin != ProcessFuzzySkinType::Disabled {
                 configuration.fuzzy_skin = ProcessFuzzySkinType::All;
             }
-            let region_id = register_region(&mut graph.all_regions, configuration);
+            let region_id = register_region(&mut graph.all_regions, configuration, None);
             fuzzy.push(FuzzyRegion {
                 parent_region_id,
                 region_id,

@@ -246,6 +246,49 @@ fn mixed_sublayer_prints_disjoint_islands_in_native_order() {
     );
 }
 
+#[test]
+fn per_part_mixed_gradient_prints_walls_at_each_parts_sublayer_height() {
+    compare(
+        "parts-gradient",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/parts-gradient.3mf"),
+        |gcode| {
+            let (_, layer) = gcode.split_once("; Z_HEIGHT: 0.4\n").unwrap();
+            let (layer, _) = layer.split_once("; CHANGE_LAYER\n").unwrap();
+            let (lower, upper) = layer.split_once("\nT1\n").unwrap();
+            assert_eq!(wall_islands_at_height(lower, "0.165"), [true, false]);
+            assert_eq!(wall_islands_at_height(lower, "0.167586"), [false, true]);
+            assert_eq!(wall_islands_at_height(upper, "0.035"), [true, false]);
+            assert_eq!(wall_islands_at_height(upper, "0.0324138"), [false, true]);
+        },
+    );
+}
+
+fn wall_islands_at_height(pass: &str, height: &str) -> [bool; 2] {
+    let mut wall = false;
+    let mut matching_height = false;
+    let mut islands = [false; 2];
+    for line in pass.lines() {
+        if let Some(feature) = line.strip_prefix("; FEATURE: ") {
+            wall = matches!(feature, "Inner wall" | "Outer wall");
+        }
+        if let Some(value) = line.strip_prefix("; LAYER_HEIGHT: ") {
+            matching_height = value == height;
+        }
+        if !wall || !matching_height {
+            continue;
+        }
+        let Some(motion) = line.strip_prefix("G1 X") else {
+            continue;
+        };
+        let mut axes = motion.split_ascii_whitespace();
+        let x = axes.next().unwrap().parse::<f64>().unwrap();
+        islands[usize::from(x >= 128.0)] |= axes
+            .filter_map(|axis| axis.strip_prefix('E'))
+            .any(|value| value.parse::<f64>().unwrap() > 0.0);
+    }
+    islands
+}
+
 fn assert_sublayer_heights(gcode: &str, z: &str, expected: &[&str]) {
     let (_, layer) = gcode.split_once(&format!("; Z_HEIGHT: {z}\n")).unwrap();
     let layer = layer.split("; CHANGE_LAYER\n").next().unwrap();
