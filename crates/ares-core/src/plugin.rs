@@ -12,8 +12,8 @@ pub use options::{
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 pub use crate::project_slice::{
-    ContouredPath, ContouredPaths, GeneratedInfill, GeneratedIroning, InfillPath,
-    RegionSurfaceKind as FillSurfaceKind,
+    ContouredPath, ContouredPaths, GeneratedInfill, GeneratedIroning, InfillPath, InstalledSupport,
+    RegionSurfaceKind as FillSurfaceKind, SupportLayerView, SupportPath,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +43,7 @@ pub enum HookInput<'a> {
     Infill(GeneratedInfill<'a>),
     Ironing(GeneratedIroning<'a>),
     Contouring(ContouredPaths<'a>),
+    SupportMaterial(InstalledSupport<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }
