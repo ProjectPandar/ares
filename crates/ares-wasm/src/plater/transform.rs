@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::ScaleEdit;
+use ares_core::{CutPlacement, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -35,6 +35,15 @@ impl ScaleEditJson {
             uniform: edit.uniform,
         })
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CutOptionsJson {
+    keep_upper: bool,
+    keep_lower: bool,
+    #[serde(default)]
+    placement: CutPlacement,
 }
 
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
@@ -221,9 +230,21 @@ impl PlaterSession {
         serde_json::to_string(&planes).map_err(js_error)
     }
 
-    pub fn cut(&mut self, object: usize, instance: usize, z: f64, keep: u8) -> Result<(), JsValue> {
+    pub fn cut(
+        &mut self,
+        object: usize,
+        instance: usize,
+        z: f64,
+        options: &str,
+    ) -> Result<(), JsValue> {
+        let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         self.session
-            .cut((object, instance), z, [keep & 1 != 0, keep & 2 != 0])
+            .cut_with_placement(
+                (object, instance),
+                z,
+                [options.keep_upper, options.keep_lower],
+                options.placement,
+            )
             .map_err(js_error)
     }
 

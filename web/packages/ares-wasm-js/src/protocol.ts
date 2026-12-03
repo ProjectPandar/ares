@@ -5,6 +5,7 @@ import type {
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
+  CutPlacement,
   DirectProjectSliceOptions,
   InstalledPrinters,
   PresetKind,
@@ -17,6 +18,15 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
+export type CutArgs = [
+  object: number,
+  instance: number,
+  z: number,
+  keepUpper: boolean,
+  keepLower: boolean,
+  placement?: CutPlacement,
+];
+
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
   | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
@@ -24,7 +34,15 @@ export type PlaterEdit =
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
-  | { op: "cut"; object: number; instance: number; z: number; keepUpper: boolean; keepLower: boolean }
+  | {
+      op: "cut";
+      object: number;
+      instance: number;
+      z: number;
+      keepUpper: boolean;
+      keepLower: boolean;
+      placement: CutPlacement | undefined;
+    }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
   | { op: "scale"; object: number; instance: number; factor: Vec3 }
