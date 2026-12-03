@@ -16,13 +16,12 @@ mod dowel;
 mod plug;
 
 impl Project {
-    pub(crate) fn install_cut(
-        &mut self,
-        object: usize,
-        mut replacements: Vec<ProjectObject>,
-        dowel_family: bool,
-    ) {
-        if dowel_family {
+    pub(crate) fn install_cut(&mut self, object: usize, mut replacements: Vec<ProjectObject>) {
+        if let Some(connector) = replacements[0]
+            .volumes
+            .iter()
+            .find_map(|volume| volume.cut_connector)
+        {
             let mut id = u64::from(replacements[0].id());
             while self
                 .objects
@@ -32,7 +31,7 @@ impl Project {
                 id += 1;
             }
             for member in &mut replacements {
-                member.cut_identity = Some(CutIdentity::dowel(id));
+                member.cut_identity = Some(CutIdentity::new(id, connector.kind));
             }
         }
         self.delete_object(object);

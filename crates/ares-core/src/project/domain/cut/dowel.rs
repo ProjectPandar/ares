@@ -6,7 +6,10 @@ use super::{
     connector::{CONNECTOR, HOLE_OVERLAP, connector_transform, point, square_mesh},
     cut_mesh,
 };
-use crate::{CutDowel, SliceError, project::cut_information::DowelConnector};
+use crate::{
+    CutDowel, SliceError,
+    project::cut_information::{CutConnector, CutConnectorKind},
+};
 
 impl ProjectObject {
     pub(super) fn cut_dowel(
@@ -31,7 +34,8 @@ impl ProjectObject {
             center,
         );
         let holes = hole_tools(&prism, hole_transform, from_cut)?;
-        let connector = DowelConnector {
+        let connector = CutConnector {
+            kind: CutConnectorKind::Dowel,
             radius_tolerance: dowel.radius_tolerance,
             height_tolerance: dowel.height_tolerance,
         };

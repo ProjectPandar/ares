@@ -5,7 +5,10 @@ use super::{
     ProjectVolumeType, Transform3d,
     connector::{CONNECTOR, HOLE_OVERLAP, connector_transform, point, square_mesh},
 };
-use crate::{CutPlug, CutPlugStyle};
+use crate::{
+    CutPlug, CutPlugStyle,
+    project::cut_information::{CutConnector, CutConnectorKind},
+};
 
 impl ProjectObject {
     pub(super) fn cut_plug(
@@ -54,7 +57,7 @@ impl ProjectObject {
             .enumerate()
             .map(|(side, (solid, (transform, kind)))| {
                 let side = side as u32;
-                let connector = ProjectVolume::new(
+                let mut connector = ProjectVolume::new(
                     self.source_model_path.clone(),
                     volume_id + 2 * side + 1,
                     mesh.clone(),
@@ -66,6 +69,11 @@ impl ProjectObject {
                         Transform3d::IDENTITY,
                     ),
                 );
+                connector.cut_connector = Some(CutConnector {
+                    kind: CutConnectorKind::Plug,
+                    radius_tolerance: plug.radius_tolerance,
+                    height_tolerance: plug.height_tolerance,
+                });
                 self.cut_object(
                     selected,
                     vec![solid.volume, connector],

@@ -79,7 +79,7 @@ impl ProjectObject {
     pub(in crate::project) fn set_cut_connector(
         &mut self,
         volume: usize,
-        connector: crate::project::cut_information::DowelConnector,
+        connector: crate::project::cut_information::CutConnector,
     ) {
         self.volumes[volume].cut_connector = Some(connector);
     }

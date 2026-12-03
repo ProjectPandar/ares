@@ -335,7 +335,6 @@ impl PlaterSession {
             .max()
             .unwrap_or_default()
             + 1;
-        let dowel_family = matches!(&output, CutOutput::Dowel(_));
         let replacements = source.cut(
             instance,
             plane,
@@ -361,7 +360,7 @@ impl PlaterSession {
             }
         }
         self.plates.notify_object_removed(object);
-        self.project.install_cut(object, replacements, dowel_family);
+        self.project.install_cut(object, replacements);
         self.arrange_orders.retain(|&(id, _), _| id != removed);
         Ok(())
     }

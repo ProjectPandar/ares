@@ -211,7 +211,7 @@ pub struct ProjectVolume {
     transform: Transform3d,
     name: String,
     volume_type: ProjectVolumeType,
-    pub(in crate::project) cut_connector: Option<super::cut_information::DowelConnector>,
+    pub(in crate::project) cut_connector: Option<super::cut_information::CutConnector>,
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,

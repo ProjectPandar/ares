@@ -11,7 +11,13 @@ use super::{
 use crate::SliceError;
 
 pub(super) const PATH: &str = "Metadata/cut_information.xml";
-const DOWEL: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u32)]
+pub(super) enum CutConnectorKind {
+    Plug = 0,
+    Dowel = 1,
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -25,17 +31,21 @@ pub(super) struct CutIdentity {
 }
 
 impl CutIdentity {
-    pub(super) fn dowel(id: u64) -> Self {
+    pub(super) fn new(id: u64, kind: CutConnectorKind) -> Self {
         Self {
             id,
-            checksum: 3,
+            checksum: match kind {
+                CutConnectorKind::Plug => 2,
+                CutConnectorKind::Dowel => 3,
+            },
             connector_count: 1,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct DowelConnector {
+pub(super) struct CutConnector {
+    pub(super) kind: CutConnectorKind,
     pub(super) radius_tolerance: f32,
     pub(super) height_tolerance: f32,
 }
@@ -78,29 +88,36 @@ struct Connector {
 }
 
 impl Connector {
-    fn dowel(&self) -> Option<DowelConnector> {
-        (self.kind == DOWEL
-            && [self.radius_tolerance, self.height_tolerance]
-                .into_iter()
-                .all(|value| value.is_finite() && value >= 0.0))
-        .then_some(DowelConnector {
-            radius_tolerance: self.radius_tolerance,
-            height_tolerance: self.height_tolerance,
-        })
+    fn info(&self) -> Option<CutConnector> {
+        let kind = match self.kind {
+            0 => CutConnectorKind::Plug,
+            1 => CutConnectorKind::Dowel,
+            _ => return None,
+        };
+        [self.radius_tolerance, self.height_tolerance]
+            .into_iter()
+            .all(|value| value.is_finite() && value >= 0.0)
+            .then_some(CutConnector {
+                kind,
+                radius_tolerance: self.radius_tolerance,
+                height_tolerance: self.height_tolerance,
+            })
     }
 }
 
-type Member = (usize, CutIdentity, usize, DowelConnector);
+type Member = (usize, CutIdentity, usize, CutConnector);
 
 fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
-    let [first, _, _] = members else {
+    let Some(&(_, identity, _, connector)) = members.first() else {
         return false;
     };
-    let (_, identity, _, connector) = *first;
-    if identity.id == 0 || identity != CutIdentity::dowel(identity.id) {
+    if identity.id == 0
+        || identity != CutIdentity::new(identity.id, connector.kind)
+        || members.len() as u64 != identity.checksum
+    {
         return false;
     }
-    let (mut halves, mut pins) = (0, 0);
+    let (mut holes, mut pegs, mut pins) = (0, 0, 0);
     for &(index, id, volume, info) in members {
         let object = &objects[index];
         if id != identity || info != connector || object.instances().len() != 1 {
@@ -108,16 +125,19 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
         }
         use ProjectVolumeType::{ModelPart, NegativeVolume};
         match (volume, object.volumes()) {
-            (1, [solid, tool])
-                if solid.volume_type() == ModelPart && tool.volume_type() == NegativeVolume =>
-            {
-                halves += 1;
-            }
+            (1, [solid, tool]) if solid.volume_type() == ModelPart => match tool.volume_type() {
+                NegativeVolume => holes += 1,
+                ModelPart => pegs += 1,
+                _ => return false,
+            },
             (0, [pin]) if pin.volume_type() == ModelPart => pins += 1,
             _ => return false,
         }
     }
-    (halves, pins) == (2, 1)
+    match connector.kind {
+        CutConnectorKind::Plug => (holes, pegs, pins) == (1, 1, 0),
+        CutConnectorKind::Dowel => (holes, pegs, pins) == (2, 0, 1),
+    }
 }
 
 // A sidecar outside the supported family must not be discarded by project save. It does not
@@ -160,7 +180,7 @@ fn restore(document: CutInformation, objects: &mut [ProjectObject]) -> Option<()
         let [connector] = connectors.as_slice() else {
             return None;
         };
-        members.push((index, id, connector.volume, connector.dowel()?));
+        members.push((index, id, connector.volume, connector.info()?));
     }
     if members.is_empty() {
         return Some(());
@@ -211,11 +231,13 @@ pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>
             checksum,
             connector_count,
         } = identity;
-        let DowelConnector {
+        let CutConnector {
+            kind,
             radius_tolerance,
             height_tolerance,
         } = connector;
-        writeln!(xml, "  <object id=\"{ordinal}\">\n    <cut_id id=\"{id}\" check_sum=\"{checksum}\" connectors_cnt=\"{connector_count}\"/>\n    <connectors>\n      <connector volume_id=\"{volume}\" type=\"{DOWEL}\" r_tolerance=\"{radius_tolerance}\" h_tolerance=\"{height_tolerance}\"/>\n    </connectors>\n  </object>").unwrap();
+        let kind = kind as u32;
+        writeln!(xml, "  <object id=\"{ordinal}\">\n    <cut_id id=\"{id}\" check_sum=\"{checksum}\" connectors_cnt=\"{connector_count}\"/>\n    <connectors>\n      <connector volume_id=\"{volume}\" type=\"{kind}\" r_tolerance=\"{radius_tolerance}\" h_tolerance=\"{height_tolerance}\"/>\n    </connectors>\n  </object>").unwrap();
     }
     xml.push_str("</objects>\n");
     Ok(Some((PATH.into(), xml.into_bytes())))
