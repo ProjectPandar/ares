@@ -5,7 +5,10 @@ use std::fs;
 use crate::{
     OrcaRunner,
     golden::compare_ordered_bytes_generator_only,
-    runner::{application::cli_command, cache_identity::raw_digest, native_api_cli::NativeCase},
+    runner::{
+        application::cli_command,
+        native_api_cli::{NativeCase, sha},
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -65,7 +68,7 @@ fn compare(label: &str, project: &[u8], sha256: &str, z: &str, cap: Cap) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    assert_eq!(raw_digest(project), sha256);
+    assert_eq!(sha(project), sha256);
     let case = NativeCase::slice_live(&runner, project, &format!("scarf-fitted-split-{label}-"));
     let output = case.root.join("ares.cli.gcode");
     let cli = cli_command()
@@ -113,18 +116,20 @@ fn check_native_cap(gcode: &str, height: &str, cap: Cap) {
                 .strip_prefix('E')
                 .is_some_and(|e| e.parse::<f64>().unwrap() > 0.0);
         }
-        if xy && extrudes {
-            if z {
-                assert_eq!(cmd, "G1", "Native cap ramp is linear: {line}");
-                saw_ramp = true;
-            } else if cmd == "G1" {
-                saw_flat_line = true;
-            } else {
-                if matches!(cap, Cap::FittedScarf) {
-                    assert!(saw_ramp, "Native flat arc follows the ramp: {line}");
-                }
-                saw_flat_arc = true;
-            }
+        if !xy || !extrudes {
+            continue;
+        }
+        if z {
+            assert_eq!(cmd, "G1", "Native cap ramp is linear: {line}");
+            saw_ramp = true;
+        } else if cmd == "G1" {
+            saw_flat_line = true;
+        } else {
+            assert!(
+                !matches!(cap, Cap::FittedScarf) || saw_ramp,
+                "Native flat arc follows the ramp: {line}"
+            );
+            saw_flat_arc = true;
         }
     }
     assert_eq!(saw_ramp, !matches!(cap, Cap::OrdinaryArc));
