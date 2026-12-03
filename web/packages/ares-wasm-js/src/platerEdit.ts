@@ -14,6 +14,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.rotate(edit.object, edit.instance, new Float64Array(edit.radians));
     case "layOnFace":
       return session.layOnFace(edit.object, edit.instance, new Float64Array(edit.normal));
+    case "cut":
+      return session.cut(edit.object, edit.instance, edit.z, Number(edit.keepUpper) + 2 * Number(edit.keepLower));
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
     case "setScale":

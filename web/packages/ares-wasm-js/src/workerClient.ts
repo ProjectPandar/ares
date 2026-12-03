@@ -19,6 +19,9 @@ type Pending = {
   onStatus?: (status: SlicingStatus) => void;
 };
 
+export type InstanceQuery =
+  "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation" | "platerScaleAndSize";
+
 /** Request-response transport over the slicer Web Worker. */
 export class WorkerClient {
   readonly #worker: Worker;
@@ -127,7 +130,9 @@ export function presetFields(
   return profileSettingsPayload(catalogRef(catalog), selection, options);
 }
 
-export function presetRequest<Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles">(
+export function presetRequest<
+  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+>(
   kind: Kind,
   sessionId: number,
   catalog: string | PresetCatalog,
@@ -143,6 +148,14 @@ export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "p
   overrides: Record<string, string | string[]>,
 ) {
   return { kind, sessionId, overrides: JSON.stringify(overrides) };
+}
+
+export function sliceRequest(
+  sessionId: number,
+  plate: number | undefined,
+  overrides: Record<string, string | string[]>,
+) {
+  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
 }
 
 export function layerHeightProfileRequest(

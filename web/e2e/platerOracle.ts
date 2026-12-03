@@ -147,6 +147,31 @@ export function guiExport(
 const oracleGcode = (project: string, plate: number, leg: "official" | "seeded") =>
   `${project.replace(/\.3mf$/, "")}-plate_${plate}-${leg}.gcode`;
 
+export function orcaPlateReference(leg: "official" | "seeded") {
+  return leg === "official"
+    ? oraclePath(
+        "ORCA_APPDIR",
+        "the official plater oracle",
+        "an extraction of the official OrcaSlicer AppImage, see scripts/orca-parity.sh",
+      )
+    : oraclePath(
+        "ORCA_REPLAY_BIN",
+        "the seeded plater oracle",
+        "the seed-replay OrcaSlicer, see scripts/orca-seeded-parity.sh",
+      );
+}
+
+export function runOrcaPlate(project: string, plate: number, leg: "official" | "seeded", work: string) {
+  // The replay stays on this run's first allowed CPU.
+  const cpu = /^Cpus_allowed_list:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))![1];
+  const script = leg === "official" ? "orca-parity.sh" : "orca-seeded-parity.sh";
+  execFileSync(`${repositoryRoot}scripts/${script}`, ["--slice", String(plate), "--outputdir", work, project], {
+    cwd: work,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
+  });
+}
+
 /**
  * Orca slicing plate `plate` of `project`: official, or the seeded replay with seed 0 as the browser slices. With
  * `opened`, the 3MF the app opened, slice with its GUI project options and project the selected preset lines:
@@ -154,16 +179,8 @@ const oracleGcode = (project: string, plate: number, leg: "official" | "seeded")
  * -17 (OrcaSlicer.cpp:2575-2620).
  */
 export function orcaPlate(project: string, plate: number, leg: "official" | "seeded", opened?: string): string | null {
-  const official = oraclePath(
-    "ORCA_APPDIR",
-    "the official plater oracle",
-    "an extraction of the official OrcaSlicer AppImage, see scripts/orca-parity.sh",
-  );
-  const replay = oraclePath(
-    "ORCA_REPLAY_BIN",
-    "the seeded plater oracle",
-    "the seed-replay OrcaSlicer, see scripts/orca-seeded-parity.sh",
-  );
+  const official = orcaPlateReference("official");
+  const replay = orcaPlateReference("seeded");
   if (!(leg === "official" ? official : replay)) return null;
   const selection =
     opened === undefined
@@ -175,14 +192,7 @@ export function orcaPlate(project: string, plate: number, leg: "official" | "see
     );
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-plater-${leg}-`)}/`;
   const input = selection ? withGuiProjectOptions(project, selection, work) : project;
-  // The replay stays on this run's first allowed CPU.
-  const cpu = /^Cpus_allowed_list:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))![1];
-  const script = leg === "official" ? "orca-parity.sh" : "orca-seeded-parity.sh";
-  execFileSync(`${repositoryRoot}scripts/${script}`, ["--slice", String(plate), "--outputdir", work, input], {
-    cwd: work,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
-  });
+  runOrcaPlate(input, plate, leg, work);
   const gcode = readFileSync(`${work}plate_${plate}.gcode`, "utf8");
   writeFileSync(oracleGcode(project, plate, leg), gcode);
   const native = normalize(gcode, "OrcaSlicer");

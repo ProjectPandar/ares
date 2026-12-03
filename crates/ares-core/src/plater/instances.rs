@@ -150,7 +150,7 @@ impl PlaterSession {
 
     /// A copy's export identity, standing in for upstream's run-time `ObjectBase` id
     /// (`bbs_3mf.cpp:8582-8605`): one past the largest identify id of the project.
-    fn next_identify_id(&self) -> u32 {
+    pub(super) fn next_identify_id(&self) -> u32 {
         self.project
             .objects()
             .iter()

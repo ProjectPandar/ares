@@ -64,17 +64,17 @@ export class PlaterSession {
 
   /** Candidate planes from `LayOnFace.cpp`, in native descending-area order. */
   async layOnFacePlanes(object: number, instance: number): Promise<LayOnFacePlane[]> {
-    return (await this.#call({
-      kind: "platerLayOnFacePlanes",
-      sessionId: this.#sessionId,
-      object,
-      instance,
-    })) as LayOnFacePlane[];
+    return this.#instanceQuery("platerLayOnFacePlanes", object, instance);
   }
 
   /** Places one grouped candidate face down and drops only that instance onto the bed. */
   layOnFace(object: number, instance: number, normal: [number, number, number]): Promise<PlaterLayout> {
     return this.#edit({ op: "layOnFace", object, instance, normal });
+  }
+
+  /** Cuts at bed height `z` in millimetres and drops the retained halves onto the bed. */
+  cut(object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean): Promise<PlaterLayout> {
+    return this.#edit({ op: "cut", object, instance, z, keepUpper, keepLower });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
@@ -144,17 +144,12 @@ export class PlaterSession {
    * rotate gizmo drag turns the instance about (`Selection::setup_cache`), and the gizmo's rings circle it.
    */
   async boundingSphere(object: number, instance: number): Promise<[number, number, number, number]> {
-    return (await this.#call({ kind: "platerBoundingSphere", sessionId: this.#sessionId, object, instance })) as [
-      number,
-      number,
-      number,
-      number,
-    ];
+    return this.#instanceQuery("platerBoundingSphere", object, instance);
   }
 
   /** The instance's absolute rotation fields in degrees (`GizmoObjectManipulation`). */
   async absoluteRotation(object: number, instance: number): Promise<Vec3> {
-    return (await this.#call({ kind: "platerAbsoluteRotation", sessionId: this.#sessionId, object, instance })) as Vec3;
+    return this.#instanceQuery("platerAbsoluteRotation", object, instance);
   }
 
   /** Sets one absolute rotation field, rotating by the change (`change_absolute_rotation_value`). */
@@ -173,12 +168,7 @@ export class PlaterSession {
 
   /** The instance's Scale (percent) and Size (mm) fields in world coordinates (`GizmoObjectManipulation`). */
   async scaleAndSize(object: number, instance: number): Promise<ScaleAndSize> {
-    return (await this.#call({
-      kind: "platerScaleAndSize",
-      sessionId: this.#sessionId,
-      object,
-      instance,
-    })) as ScaleAndSize;
+    return this.#instanceQuery("platerScaleAndSize", object, instance);
   }
 
   /**
@@ -297,40 +287,24 @@ export class PlaterSession {
     return (await this.#call(request)) as ArrangeSettings;
   }
 
-  /**
-   * Slices plate `plate` (1-based, the first when omitted) as `AresSlicer.sliceProject` slices a project.
-   * `onStatus` receives each status of the slice, in order, while it runs.
-   */
+  /** Slices a 1-based plate like `AresSlicer.sliceProject` and reports status in order. Defaults to plate 1. */
   async slice(
     plate?: number,
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    return (await this.#call(
-      { kind: "platerSlice", sessionId: this.#sessionId, plate, overrides: JSON.stringify(overrides) },
-      onStatus,
-    )) as SliceResult;
+    return this.#call(worker.sliceRequest(this.#sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
   }
 
-  /**
-   * Slices plate `options.plate` with selected presets, as `AresSlicer.sliceWithProfiles` slices the loaded file.
-   * `onStatus` receives each status of the slice, in order, while it runs.
-   */
+  /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
   async sliceWithProfiles(
     catalog: string | PresetCatalog,
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    return (await this.#call(
-      {
-        kind: "platerSliceWithProfiles",
-        sessionId: this.#sessionId,
-        plate: options.plate,
-        ...worker.presetFields(catalog, selection, options),
-      },
-      onStatus,
-    )) as SliceResult;
+    const request = worker.presetRequest("platerSliceWithProfiles", this.#sessionId, catalog, selection, options);
+    return this.#call({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
   }
 
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -351,7 +325,7 @@ export class PlaterSession {
   /** Saves the edited scene with the project's own presets. */
   async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
     const request = worker.platerOverridesRequest("platerSaveProject", this.#sessionId, overrides);
-    return (await this.#call(request)) as Uint8Array<ArrayBuffer>;
+    return this.#call(request) as Promise<Uint8Array<ArrayBuffer>>;
   }
 
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
@@ -413,6 +387,9 @@ export class PlaterSession {
   }
   setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
     return this.#edit({ op: "setObjectSupport", object, enabled });
+  }
+  #instanceQuery<T>(kind: worker.InstanceQuery, object: number, instance: number): Promise<T> {
+    return this.#call({ kind, sessionId: this.#sessionId, object, instance }) as Promise<T>;
   }
   async #edit(edit: PlaterEdit): Promise<PlaterLayout> {
     return (await this.#call({ kind: "platerEdit", sessionId: this.#sessionId, edit })) as PlaterLayout;

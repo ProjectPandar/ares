@@ -1,0 +1,73 @@
+//! `Plater::apply_cut_object_to_model` (`Plater.cpp:19480–19508`).
+
+use super::PlaterSession;
+use crate::SliceError;
+
+impl PlaterSession {
+    /// Replaces a single-instance solid with the selected halves of a horizontal cut.
+    /// The plane is in bed millimetres. The retained halves drop to the bed.
+    pub fn cut(
+        &mut self,
+        (object, instance): (usize, usize),
+        z: f64,
+        keep: [bool; 2],
+    ) -> Result<(), SliceError> {
+        if !(z as f32).is_finite() {
+            return Err(SliceError::InvalidInput(
+                "the cut plane must be finite".into(),
+            ));
+        }
+        if !keep.contains(&true) {
+            return Err(SliceError::InvalidInput(
+                "the cut must keep a result".into(),
+            ));
+        }
+        let objects = self.project.objects();
+        let source = objects
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
+        self.check(object, instance)?;
+        let object_id = objects
+            .iter()
+            .map(crate::ProjectObject::id)
+            .chain(self.loaded_instances.keys().copied())
+            .max()
+            .unwrap()
+            + 1;
+        let volume_id = objects
+            .iter()
+            .flat_map(crate::ProjectObject::volumes)
+            .map(crate::ProjectVolume::id)
+            .max()
+            .unwrap_or_default()
+            + 1;
+        let halves = source.cut(
+            instance,
+            z,
+            keep,
+            (object_id, volume_id, self.next_identify_id()),
+        )?;
+        let removed = source.id();
+        let first = objects.len() - 1;
+        let last = first + halves.len();
+
+        let source_key = (object, instance);
+        for plate in self
+            .plates
+            .plates
+            .iter_mut()
+            .chain([&mut self.plates.unprintable])
+        {
+            if plate.instances.contains(&source_key) {
+                // `notify_object_removed` shifts the appended keys down with the model.
+                plate
+                    .instances
+                    .extend((first + 1..=last).map(|index| (index, 0)));
+            }
+        }
+        self.plates.notify_object_removed(object);
+        self.project.install_cut(object, halves);
+        self.arrange_orders.retain(|&(id, _), _| id != removed);
+        Ok(())
+    }
+}

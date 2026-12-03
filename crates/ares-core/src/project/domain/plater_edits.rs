@@ -106,6 +106,20 @@ impl Project {
         for (object, instance, transform) in updates {
             self.set_instance_transform(object, instance, transform);
         }
+        for object in &edits.added_objects {
+            if !self
+                .objects
+                .iter()
+                .any(|current| current.id() == object.id())
+            {
+                self.objects.push(object.clone());
+            }
+        }
+        if !edits.added_objects.is_empty()
+            && let Some(order) = &edits.object_order
+        {
+            self.order_objects(order);
+        }
         if let Some((x, y)) = &edits.wipe_tower {
             let floats =
                 |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());

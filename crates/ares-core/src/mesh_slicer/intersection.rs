@@ -19,7 +19,7 @@ pub(crate) struct IntersectionPoint {
 }
 
 impl IntersectionPoint {
-    pub(super) const fn new(point: Point, reference: EndpointReference) -> Self {
+    pub(crate) const fn new(point: Point, reference: EndpointReference) -> Self {
         Self { point, reference }
     }
 
@@ -40,7 +40,7 @@ pub(crate) struct IntersectionLine {
 }
 
 impl IntersectionLine {
-    pub(super) const fn new(
+    pub(crate) const fn new(
         a: IntersectionPoint,
         b: IntersectionPoint,
         edge_type: FacetEdgeType,
