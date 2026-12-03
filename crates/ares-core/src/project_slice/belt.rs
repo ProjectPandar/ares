@@ -149,7 +149,8 @@ pub(super) fn admit(
         if options.raft_layers.0 != 0
             || (options.enable_support.0
                 && (source.volumes().len() != 1
-                    || !automatic_support(settings, options)
+                    || (options.support_type != ProcessSupportType::NormalManual
+                        && !automatic_support(settings, options))
                     || !painted_support::admits(resolved, options, source, placements)
                     || (!support_brim && brim::enabled(settings, options))))
         {

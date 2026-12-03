@@ -1,4 +1,4 @@
-//! Bounded admission of painted support blockers on belts.
+//! Bounded admission of painted support facets on belts.
 
 use super::brim;
 use crate::{
@@ -12,14 +12,18 @@ pub(super) fn admits(
     source: &ProjectObject,
     placements: usize,
 ) -> bool {
+    let manual = options.support_type == ProcessSupportType::NormalManual;
     let paint = &source.volumes()[0].mesh().supported_facets;
     if paint.mapping.is_empty() {
-        return true;
+        return !manual;
     }
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
     let supported_style = match (options.support_type, options.support_style) {
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => true,
+        (
+            ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
+            ProcessSupportStyle::Grid,
+        ) => true,
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default) => {
             options.support_on_build_plate_only.0
         }
@@ -37,7 +41,10 @@ pub(super) fn admits(
         return false;
     }
     let states = paint.used_states();
-    states[2]
-        && (!states[1] || options.support_type == ProcessSupportType::NormalAuto)
-        && !states[3..].contains(&true)
+    let admitted_states = if manual {
+        states[1] || states[2]
+    } else {
+        states[2] && (!states[1] || options.support_type == ProcessSupportType::NormalAuto)
+    };
+    admitted_states && !states[3..].contains(&true)
 }
