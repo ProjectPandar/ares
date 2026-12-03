@@ -1,12 +1,11 @@
 use crate::{
-    ProcessPrintSequence, ProjectSettings, RegionOptions,
+    ProjectSettings, RegionOptions,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
     project_slice::gcode_emit::wipe_tower_estimate::parse_mixed_components,
 };
 
 pub(crate) fn supports_per_part(settings: &ProjectSettings) -> bool {
-    let print = &settings.process.print;
-    print.enable_mixed_color_sublayer.0 && print.print_sequence == ProcessPrintSequence::ByLayer
+    settings.process.print.enable_mixed_color_sublayer.0
 }
 
 // PrintApply.cpp:2060–2079. Custom curves are outside the linear port.
