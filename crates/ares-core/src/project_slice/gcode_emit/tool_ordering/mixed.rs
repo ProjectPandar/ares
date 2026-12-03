@@ -12,7 +12,7 @@ use crate::project_slice::{
 };
 
 mod gradient;
-use gradient::LinearGradient;
+use gradient::Gradient;
 mod ratios;
 mod volumes;
 use volumes::{VolumeLayers, VolumeRuns};
@@ -59,7 +59,7 @@ struct Slot {
     ratios: Vec<f64>,
     deficits: Vec<i64>,
     split_fixed: bool,
-    gradient: Option<LinearGradient>,
+    gradient: Option<Gradient>,
     volumes: Option<VolumeRuns>,
     owners: BTreeMap<usize, Vec<usize>>,
     last_z: Option<f64>,
@@ -115,14 +115,16 @@ impl MixedFilaments {
                     let per_part = enabled("filament_mixed_gradient_per_part");
                     let gradient_enabled = enabled("filament_mixed_gradient");
                     let two_tools = count == 2 && components[0] != components[1];
-                    let gradient = (sublayers
-                        && two_tools
-                        && gradient_enabled
-                        && wire("filament_mixed_gradient_curve", index).is_empty()
-                        && (!per_part || supports_per_part))
-                        .then(|| {
-                            LinearGradient::new(&wire("filament_mixed_gradient_range", index))
-                        });
+                    let gradient = if sublayers && two_tools && gradient_enabled {
+                        let curve = wire("filament_mixed_gradient_curve", index);
+                        if per_part && (!supports_per_part || !curve.is_empty()) {
+                            None
+                        } else {
+                            Gradient::new(&wire("filament_mixed_gradient_range", index), &curve)
+                        }
+                    } else {
+                        None
+                    };
                     let split_fixed = supports_fixed_split
                         && !gradient_enabled
                         && components
