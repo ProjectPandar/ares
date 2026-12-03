@@ -1,6 +1,6 @@
 //! Model::setPrintSpeedTable bed geometry and Brim.cpp:636-686 subtraction.
 use crate::{
-    BedExcludeVolumeMode, DynamicPrintConfig, Point2d, ProcessBrimType, ProcessPrintSequence,
+    BedExcludeVolumeMode, DynamicPrintConfig, Point2d, ProcessPrintSequence,
     ProjectFilamentMapMode, SliceError,
     bed_exclusion::{
         ExclusionFilamentMap, bed_exclusion_extruder_for_filament, get_bed_excluded_regions,
@@ -31,7 +31,6 @@ pub(super) fn collision_volume_source(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
     first_layer: &[RegionToolUsage],
-    brim_type: ProcessBrimType,
 ) -> Result<Option<CollisionVolumeSource>, SliceError> {
     let settings = &traversal.resolved.views.full;
     let printer = &settings.printer.remaining;
@@ -44,7 +43,6 @@ pub(super) fn collision_volume_source(
     }
     let mode = settings.project.gcode.filament_map_mode;
     if printer.bed_exclude_volume_mode != BedExcludeVolumeMode::PerExtruder
-        || brim_type != ProcessBrimType::OuterOnly
         || nozzle_count <= 1
         || settings.process.print.print_sequence != ProcessPrintSequence::ByLayer
         || settings.process.print.combine_brims.0

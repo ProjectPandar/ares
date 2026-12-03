@@ -355,7 +355,6 @@ impl BrimPlan {
                     traversal,
                     object_index,
                     first_layer_regions,
-                    options.brim_type,
                 )?,
             },
             forbidden,
