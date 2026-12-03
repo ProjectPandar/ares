@@ -26,9 +26,15 @@ impl InstanceTour {
         while let Some(mut entry) = entries.next() {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
             entry.ends_sublayer_group = entries.peek().is_none();
+            let island_count = entry
+                .body
+                .as_ref()
+                .or(entry.wipe_body.as_ref())
+                .map_or(0, |layer| layer.islands.len());
             self.visits.push(InstanceVisit {
                 instance_idx: self.instances.len(),
-                islands: Vec::new(),
+                // GCode.cpp:8057 walks the stored islands, including the catch-all.
+                islands: (0..island_count).collect(),
                 first_visit: true,
             });
             self.instances.push(entry);
