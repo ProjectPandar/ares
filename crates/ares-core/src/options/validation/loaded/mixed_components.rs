@@ -194,21 +194,31 @@ fn plain_decimal(token: &str) -> Option<f64> {
 }
 
 // FilamentMixer.cpp:652–691 checks count and duplicates after parsing all indices.
-// None defers token grammar outside the supported positive decimal form.
+// None defers non-ASCII, embedded NUL, and indices that narrow to zero.
 fn parse_component_ids(components: &str) -> Option<Result<Vec<usize>, String>> {
+    if !components.is_ascii() || components.contains('\0') {
+        return None;
+    }
     if components.is_empty() {
         return Some(Err("empty component list".to_owned()));
     }
-    let ids: Vec<_> = components
-        .split(',')
-        .map(|token| {
-            if !token.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            let id = token.parse::<u32>().ok()? as usize;
-            (id != 0).then_some(id)
-        })
-        .collect::<Option<_>>()?;
+    let mut ids = Vec::new();
+    for token in components.split_terminator(',') {
+        if token.is_empty() {
+            return Some(Err("empty component index".to_owned()));
+        }
+        let Some(value) = decimal_index_prefix(token) else {
+            return Some(Err(format!("invalid component index \"{token}\"")));
+        };
+        if value < 1 {
+            return Some(Err(format!("component index must be >= 1 (got {token})")));
+        }
+        let id = value as u32;
+        if id == 0 {
+            return None;
+        }
+        ids.push(id as usize);
+    }
     if ids.len() == 1 {
         return Some(Err("at least 2 components required (got 1)".to_owned()));
     }
@@ -217,4 +227,16 @@ fn parse_component_ids(components: &str) -> Option<Result<Vec<usize>, String>> {
         return Some(Err(format!("duplicate component index {id}")));
     }
     Some(Ok(ids))
+}
+
+// Match pinned Linux std::stol, including signed 64-bit bounds on all hosts.
+fn decimal_index_prefix(token: &str) -> Option<i64> {
+    let prefix = token.trim_start_matches(|ch| matches!(ch, ' ' | '\t'..='\r'));
+    let sign = usize::from(prefix.starts_with(['+', '-']));
+    let digits = prefix
+        .bytes()
+        .skip(sign)
+        .take_while(u8::is_ascii_digit)
+        .count();
+    prefix[..sign + digits].parse().ok()
 }
