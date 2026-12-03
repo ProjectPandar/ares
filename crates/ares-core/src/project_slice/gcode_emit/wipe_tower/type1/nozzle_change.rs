@@ -35,8 +35,8 @@ impl Generator<'_> {
             filament.extruder_ramming_speed
         };
         let speed = 60.0 * max_e_speed / flow;
-        let speed = if solid { speed.min(2400.0) } else { speed };
-        let bridge_speed = (60.0 * max_e_speed / bridge_flow).min(speed);
+        let mut speed = if solid { speed.min(2400.0) } else { speed };
+        let mut bridge_speed = (60.0 * max_e_speed / bridge_flow).min(speed);
         let mut writer = self.new_writer(self.height, width, self.current);
         writer.flow = flow;
         writer.max_e_speed = max_e_speed;
@@ -86,6 +86,19 @@ impl Generator<'_> {
         } else {
             planned_count
         };
+        // WipeTower::ramming: use the adjusted row count for the cooling feed cap.
+        if !same_extruder
+            && count > 0
+            && let Some(duration) = filament.extruder_precool_time(
+                &self.settings.printer.gcode.hotend_cooling_rate,
+                self.plan.head_map[old],
+                self.first_layer(),
+            )
+        {
+            let cap = (count as f32 * (right - lower[0])) / duration * 60.0;
+            speed = speed.min(cap);
+            bridge_speed = bridge_speed.min(cap);
+        }
         self.left_to_right = true;
         let mut real_count = 0;
         let mut thick = false;
