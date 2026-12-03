@@ -76,7 +76,10 @@ fn mixed_components(components: &str) -> Vec<u8> {
     component_project(components, |_| {})
 }
 
-fn component_project(components: &str, edit: impl Fn(&mut Map<String, Value>)) -> Vec<u8> {
+pub(super) fn component_project(
+    components: &str,
+    edit: impl Fn(&mut Map<String, Value>),
+) -> Vec<u8> {
     edit_settings(CARTESIAN, |settings| {
         settings.insert("filament_is_mixed".into(), json!(["0", "0", "1"]));
         settings.insert(
