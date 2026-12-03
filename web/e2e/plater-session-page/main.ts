@@ -7,6 +7,9 @@ import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
 let session: PlaterSession;
 
+type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
+type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
+
 const plater = {
   async load(bytes: number[], filename: string) {
     session = await slicer.createPlaterSession(new Uint8Array(bytes), filename);
@@ -23,12 +26,26 @@ const plater = {
     const { positions, indices, ...scene } = await session.scene();
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
-  cut: (object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean) =>
+  cut: (
+    object: number,
+    instance: number,
+    z: number,
+    keepUpper: boolean,
+    keepLower: boolean,
+    placement?: CutPlacement,
+  ) =>
     (
       session as unknown as {
-        cut: (object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean) => Promise<unknown>;
+        cut: (
+          object: number,
+          instance: number,
+          z: number,
+          keepUpper: boolean,
+          keepLower: boolean,
+          placement?: CutPlacement,
+        ) => Promise<unknown>;
       }
-    ).cut(object, instance, z, keepUpper, keepLower),
+    ).cut(object, instance, z, keepUpper, keepLower, placement),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>

@@ -1,5 +1,5 @@
 import type { PresetCatalog } from "./presetCatalog.js";
-import type { PlaterEdit, RequestBody } from "./protocol.js";
+import type { CutArgs, PlaterEdit, RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
@@ -73,8 +73,8 @@ export class PlaterSession {
   }
 
   /** Cuts at bed height `z` in millimetres and drops the retained halves onto the bed. */
-  cut(object: number, instance: number, z: number, keepUpper: boolean, keepLower: boolean): Promise<PlaterLayout> {
-    return this.#edit({ op: "cut", object, instance, z, keepUpper, keepLower });
+  cut(...[object, instance, z, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
+    return this.#edit({ op: "cut", object, instance, z, keepUpper, keepLower, placement });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
