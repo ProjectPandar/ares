@@ -1,4 +1,4 @@
-use super::{Axis, fixture_on, matches_reference, native_slice, reference};
+use super::{Axis, fixture_on, golden, matches_reference, native_slice, reference};
 use crate::object_emission_cases::belt_print::{
     multi_filament::{configure_filaments, extrudes},
     rejects_project, rewrite_project,
@@ -8,6 +8,12 @@ use crate::object_emission_cases::belt_print::{
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 const STAGGERED: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/staggered.3mf");
+const TWO_PLACEMENTS_SIDE: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-side-grid-enforcer.3mf"
+);
+const TWO_PLACEMENTS_FULL_WIDTH: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-full-width-grid-enforcer.3mf"
+);
 const BLOCKER: Volume = Volume {
     subtype: "support_blocker",
     scale: [0.7, 2.4, 9.0],
@@ -89,9 +95,7 @@ fn prints_manual_grid_support_from_a_full_width_enforcer_on_stock_ir3_v2() {
 fn prints_side_enforcer_support_on_both_stock_ir3_v2_placements() {
     compare_stock_grid_support_on_both_placements(
         "stock-ir3-v2-two-placements-side-grid-enforcer",
-        include_bytes!(
-            "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-side-grid-enforcer.3mf"
-        ),
+        TWO_PLACEMENTS_SIDE,
     );
 }
 
@@ -99,10 +103,43 @@ fn prints_side_enforcer_support_on_both_stock_ir3_v2_placements() {
 fn prints_full_width_enforcer_support_on_both_stock_ir3_v2_placements() {
     compare_stock_grid_support_on_both_placements(
         "stock-ir3-v2-two-placements-full-width-grid-enforcer",
+        TWO_PLACEMENTS_FULL_WIDTH,
+    );
+}
+
+#[test]
+fn prints_two_enforcer_support_on_both_stock_ir3_v2_placements() {
+    let Some(runner) = reference() else { return };
+    let work = runner
+        .work_dir()
+        .join("stock-ir3-v2-two-placements-two-grid-enforcers");
+    let pair = native_slice(
+        &runner,
+        &work,
         include_bytes!(
-            "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-full-width-grid-enforcer.3mf"
+            "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-two-grid-enforcers.3mf"
         ),
     );
+    let full_width = native_slice(&runner, &work.join("full-width"), TWO_PLACEMENTS_FULL_WIDTH);
+    let normalize = |gcode: &str| {
+        golden::normalize_one_generator_line(gcode.as_bytes(), golden::GeneratorKind::Orca).unwrap()
+    };
+    if let Some(difference) = golden::first_difference(&normalize(&full_width), &normalize(&pair)) {
+        panic!("the enforcer pair must match full-width support: {difference}; {work:?}");
+    }
+    let side = native_slice(&runner, &work.join("side"), TWO_PLACEMENTS_SIDE);
+    for (pair_copy, side_copy) in counts(&pair).into_iter().zip(counts(&side)) {
+        assert!(pair_copy.walls > 0 && side_copy.walls > 0, "{work:?}");
+        assert!(
+            pair_copy
+                .support
+                .into_iter()
+                .zip(side_copy.support)
+                .all(|(pair_moves, side_moves)| side_moves > 0 && pair_moves > side_moves),
+            "expected more support and interface extrusion with the pair: {pair_copy:?} vs {side_copy:?}; {work:?}"
+        );
+    }
+    matches_reference(&pair, &work);
 }
 
 fn compare_stock_grid_support_on_both_placements(name: &str, project: &[u8]) {
