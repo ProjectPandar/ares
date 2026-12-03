@@ -1,5 +1,7 @@
 #[path = "loaded_config_mixed_components/component_structure.rs"]
 mod component_structure;
+#[path = "loaded_config_mixed_components/component_tokens.rs"]
+mod component_tokens;
 #[path = "loaded_config_mixed_components/gradient_parsers.rs"]
 mod gradient_parsers;
 #[path = "loaded_config_mixed_components/slot_prerequisite.rs"]
