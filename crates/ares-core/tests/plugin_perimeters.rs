@@ -1,3 +1,4 @@
+mod plugin_perimeter_copies;
 mod plugin_project;
 
 use std::{cell::RefCell, rc::Rc};
