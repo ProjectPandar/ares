@@ -1,0 +1,9 @@
+# Empty ZIP member names in 3MF projects
+
+OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) reads a zero-length ZIP filename as an empty string (`deps_src/miniz/miniz.c:4154–4158`). The 3MF importer dispatches recognized members by name and skips the empty name through the unrecognized-member branch (`src/libslic3r/Format/bbs_3mf.cpp:1991–2015,2132–2134`).
+
+Ares currently passes every central-directory filename to `PackagePath::entry` (`crates/ares-core/src/project/archive/central.rs:82–83`). The empty-segment check rejects the zero-length name (`crates/ares-core/src/project/archive/path.rs:85`). Apply the importer behavior in the ZIP reader at `crates/ares-core/src/project/archive/central.rs` and `crates/ares-core/src/project/archive.rs`. A member with zero raw filename bytes is counted and validated as a ZIP record, then omitted from the project member index. Keep local and central metadata checks and physical ZIP indices for the named members. Required project members and relationship targets retain their current validation.
+
+Every nonempty raw filename goes through the existing package-path rules. Reject traversal and other dot segments, absolute filesystem paths using drive or URI syntax, double-leading-slash paths, backslashes, and duplicate raw or normalized paths. Preserve the single leading slash as the existing package-root spelling. Continue rejecting malformed percent encodings, encoded separators, invalid UTF-8, NULs, queries, fragments, and empty path segments. Apply duplicate raw-name checks to unnamed records as well.
+
+Test a synthetic project that adds one zero-byte, zero-length-name member to a known-good 3MF. Compare the validated API and CLI's complete G-code with Native using the existing generator-line-only comparator in Official and Seeded modes. A separate input supplies a named member with a traversal segment. The validated API and CLI must reject it as an invalid package path.
