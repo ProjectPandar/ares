@@ -103,11 +103,8 @@ pub(super) fn apply_cli_filament_maps(
 /// (`bbs_3mf.cpp:4418-4565`); each maps to the owning settings group field.
 pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metadata: &[Metadata]) {
     let mut bed_type = ProjectBedType::DefaultPlate;
-    // PartPlate::init (PartPlate.cpp:248–264) supplies Auto For Flush when the
-    // plate has not saved a mode. Apply that default to project Nozzle Manual.
-    if settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::NozzleManual {
-        settings.project.gcode.filament_map_mode = ProjectFilamentMapMode::AutoForFlush;
-    }
+    // PartPlate::init (PartPlate.cpp:264) sets the mode before applying saved metadata.
+    settings.project.gcode.filament_map_mode = ProjectFilamentMapMode::AutoForFlush;
     for item in metadata {
         match item.key.as_str() {
             // `fmmDefault` is never written to the file; every stored value is
@@ -184,14 +181,12 @@ pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metad
     settings.project.print.curr_bed_type = bed_type.resolve(settings.project.print.curr_bed_type);
 }
 
-/// The plate's own `filament_map_mode` and `filament_map` (`PartPlate::get_filament_map_mode`,
-/// `PartPlate.cpp:5790-5796`, and `get_filament_maps`, `:5815-5822`): `None` (`fmmDefault`) and
-/// empty when the plate stores none. The importer clamps each map entry to `>= 1`
-/// (`bbs_3mf.cpp:4456-4460`).
+/// The loaded plate's own map mode (`PartPlate.cpp:264,5782–5788`) and map.
+/// The importer clamps saved map entries to `>= 1` (`bbs_3mf.cpp:4684–4693`).
 pub(super) fn own_filament_map(
     metadata: &[Metadata],
 ) -> (Option<ProjectFilamentMapMode>, Vec<i32>) {
-    let (mut mode, mut map) = (None, Vec::new());
+    let (mut mode, mut map) = (Some(ProjectFilamentMapMode::AutoForFlush), Vec::new());
     for item in metadata {
         match item.key.as_str() {
             "filament_map_mode" => mode = parse_map_mode(&item.value).or(mode),

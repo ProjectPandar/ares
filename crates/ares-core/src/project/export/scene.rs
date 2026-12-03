@@ -293,22 +293,28 @@ impl<'a> SceneLayout<'a> {
             "filament_volume_maps",
         ];
         for plate in &self.plates {
-            let value = |key, default| {
+            let value = |key| {
                 plate
                     .metadata
                     .iter()
                     .find(|item| item.key == key)
-                    .map_or(default, |item| item.value.as_str())
+                    .map(|item| item.value.as_str())
             };
             out.push_str("  <plate>\n");
             xml::metadata(out, "    ", "plater_id", &plate.id.to_string());
-            xml::metadata(out, "    ", "plater_name", value("plater_name", ""));
-            xml::metadata(out, "    ", "locked", value("locked", "false"));
-            let fields = PLATE_FIELDS
-                .iter()
-                .filter_map(|&key| plate.metadata.iter().find(|item| item.key == key));
-            for item in fields {
-                xml::metadata(out, "    ", &item.key, &item.value);
+            xml::metadata(
+                out,
+                "    ",
+                "plater_name",
+                value("plater_name").unwrap_or(""),
+            );
+            xml::metadata(out, "    ", "locked", value("locked").unwrap_or("false"));
+            let fields = PLATE_FIELDS.iter().filter_map(|&key| {
+                let default = (key == "filament_map_mode").then_some("Auto For Flush");
+                value(key).or(default).map(|value| (key, value))
+            });
+            for (key, value) in fields {
+                xml::metadata(out, "    ", key, value);
             }
             for instance in &plate.instances {
                 out.push_str("    <model_instance>\n");
