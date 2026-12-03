@@ -13,9 +13,18 @@ impl Planned {
         settings: &ProjectSettings,
         scale: CoordinateScale,
         last: &LayerTools,
-        normal_height: f64,
+        (normal_height, tower_x): (f64, f32),
     ) -> std::result::Result<Data, ClipperError> {
-        let mut generator = Generator::new(settings, scale, self);
+        // Print.cpp:5323–5328 supplies the switcher flag and shared printable bed.
+        let switcher_bed = if self.has_filament_switcher {
+            let bed = super::super::route::shared_printable_polygons(settings, scale)?;
+            let bounds = BoundingBox::from_polygons(&bed)
+                .map_or([0, 0], |bounds| [bounds.min().x(), bounds.max().x()]);
+            Some((bounds.map(|x| scale.unscale(x)), tower_x))
+        } else {
+            None
+        };
+        let mut generator = Generator::new(settings, scale, self, switcher_bed);
         let changes = generator
             .generate()?
             .into_iter()

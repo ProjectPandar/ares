@@ -95,7 +95,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
                 false,
             );
         }
-        motion::tower::type1_unretract(&mut before, state);
+        motion::tower::type1_unretract(&mut before, state, 0.0);
         before.extend_from_slice(
             postprocess::nozzle_moves(&nozzle.gcode, nozzle.start, offset, angle).as_bytes(),
         );
@@ -182,8 +182,18 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             }
         }
     }
+    // GCode.cpp:1554–1574 adds 2 mm independently of the PETG approach distance.
+    let contact = result.contact && settings.process.print.enable_tower_interface_features.0;
+    let extra = if !contact
+        && at(&settings.filament.gcode.filament_type.0, result.new_tool) == "PETG"
+        && super::has_filament_switcher(context.traversal)
+    {
+        2.0
+    } else {
+        0.0
+    };
     let mut unretract = Vec::new();
-    motion::tower::type1_unretract(&mut unretract, state);
+    motion::tower::type1_unretract(&mut unretract, state, extra);
     let mut start_filament = templates::start(state, context, tool, close_mask)?;
     start_filament.push_str(std::str::from_utf8(&last_travel).expect("writer G-code is UTF-8"));
     start_filament.push_str(std::str::from_utf8(&unretract).expect("writer G-code is UTF-8"));
