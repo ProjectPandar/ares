@@ -288,7 +288,10 @@ fn write_package(
             .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
     );
     entries.push((SETTINGS.to_owned(), settings));
-    entries.extend(scene.and_then(scene::SceneLayout::layer_height_profiles));
+    if let Some(scene) = scene {
+        entries.extend(scene.layer_height_profiles());
+        entries.extend(scene.cut_information()?);
+    }
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
         let slice_info = xml::slice_info_many(&sliced).into_bytes();
         let filament_sequence = xml::filament_sequence(&sliced);

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 
 use super::super::{
-    PackagePath, ProjectArchive,
+    PackagePath, ProjectArchive, cut_information,
     xml::{XmlRole, deserialize_xml},
 };
 use super::deferred;
@@ -18,7 +18,6 @@ pub(super) const PREVIEW_REFERENCES: [(&str, &str); 4] = [
     ("pick_file", "Metadata/pick_1.png"),
 ];
 pub(super) const SMALL_PREVIEW: &str = "Metadata/plate_1_small.png";
-const CUT_INFORMATION: &str = "Metadata/cut_information.xml";
 
 #[derive(Default)]
 pub(super) struct SavedArchiveExtras {
@@ -73,7 +72,7 @@ pub(super) fn load(
                 .position(|(_, entry)| *entry == name)
         {
             images[index] = Some(read_nonempty(archive, &path)?);
-        } else if name == CUT_INFORMATION {
+        } else if name == cut_information::PATH {
             validate_inert_cut(&archive.read(&path)?, project.objects().len())?;
         } else if let Some(group) = auxiliary_group(&name) {
             // bbs_3mf.cpp:9136–9189 walks directories breadth first. These picture

@@ -41,6 +41,7 @@ impl Project {
             documents: self.documents.clone_shallow(),
             import_scope: self.import_scope,
             plate_view: self.plate_view,
+            unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             curr_plate_index: self.curr_plate_index,

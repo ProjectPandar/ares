@@ -357,6 +357,7 @@ pub(in crate::project::export) fn model_part(
             .map_or("", |entry| entry.value.as_str())
     };
     Part {
+        volume_type: volume.volume_type(),
         mesh: Mesh {
             name: volume.name().to_owned(),
             vertices: volume

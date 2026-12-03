@@ -111,6 +111,7 @@ impl Project {
                 self.import_scope
             },
             plate_view: true,
+            unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: if self.plate_view {
                 self.plate_origin
             } else {

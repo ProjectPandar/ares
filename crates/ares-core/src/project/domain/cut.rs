@@ -8,12 +8,31 @@ use crate::{
     SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
     plater::{CutOutput, CutPlane},
+    project::cut_information::CutIdentity,
 };
 
 mod dowel;
 
 impl Project {
-    pub(crate) fn install_cut(&mut self, object: usize, replacements: Vec<ProjectObject>) {
+    pub(crate) fn install_cut(
+        &mut self,
+        object: usize,
+        mut replacements: Vec<ProjectObject>,
+        dowel_family: bool,
+    ) {
+        if dowel_family {
+            let mut id = u64::from(replacements[0].id());
+            while self
+                .objects
+                .iter()
+                .any(|object| object.cut_identity.is_some_and(|cut| cut.id == id))
+            {
+                id += 1;
+            }
+            for member in &mut replacements {
+                member.cut_identity = Some(CutIdentity::dowel(id));
+            }
+        }
         self.delete_object(object);
         self.objects.extend(replacements);
     }
@@ -168,6 +187,7 @@ impl ProjectObject {
         Self {
             id: object_id,
             backup_id: None,
+            cut_identity: None,
             volumes,
             import_instances: vec![instance.clone()],
             instances: vec![instance],

@@ -52,6 +52,7 @@ impl Instance {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Part {
+    pub volume_type: crate::ProjectVolumeType,
     pub mesh: Mesh,
     pub transform: Transform3d,
     pub matrix: Transform3d,
@@ -60,6 +61,19 @@ pub(super) struct Part {
     pub source_volume: i32,
     pub metadata: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
+}
+
+impl Part {
+    pub(super) fn subtype(&self) -> &'static str {
+        use crate::ProjectVolumeType::*;
+        match self.volume_type {
+            ModelPart => "normal_part",
+            NegativeVolume => "negative_part",
+            ParameterModifier => "modifier_part",
+            SupportEnforcer => "support_enforcer",
+            SupportBlocker => "support_blocker",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,6 +134,7 @@ impl Object {
             metadata: cli_object_metadata(),
             auto_drop: true,
             parts: vec![Part {
+                volume_type: crate::ProjectVolumeType::ModelPart,
                 mesh,
                 transform: volume_transform,
                 matrix: volume_transform,
@@ -140,6 +155,7 @@ impl Object {
             metadata: cli_object_metadata(),
             auto_drop: true,
             parts: vec![Part {
+                volume_type: crate::ProjectVolumeType::ModelPart,
                 mesh,
                 transform: Transform3d::IDENTITY,
                 matrix: Transform3d::IDENTITY,

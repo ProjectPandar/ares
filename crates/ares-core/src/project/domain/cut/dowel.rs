@@ -4,7 +4,7 @@ use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d, cut_mesh,
 };
-use crate::{CutDowel, SliceError};
+use crate::{CutDowel, SliceError, project::cut_information::DowelConnector};
 
 const CONNECTOR: &str = "Connector-1";
 const HOLE_OVERLAP: f32 = 0.05;
@@ -32,13 +32,17 @@ impl ProjectObject {
             center,
         );
         let holes = hole_tools(&prism, hole_transform, from_cut)?;
+        let connector = DowelConnector {
+            radius_tolerance: dowel.radius_tolerance,
+            height_tolerance: dowel.height_tolerance,
+        };
 
         let mut objects = Vec::with_capacity(3);
         for (side, ((solid, hole), suffix)) in
             halves.into_iter().zip(holes).zip(["A", "B"]).enumerate()
         {
             let side = side as u32;
-            let tool = CutPart::centered(
+            let mut tool = CutPart::centered(
                 hole,
                 volume_id + 2 * side + 1,
                 &self.source_model_path,
@@ -48,6 +52,7 @@ impl ProjectObject {
                     Default::default(),
                 ),
             );
+            tool.volume.cut_connector = Some(connector);
             objects.push(self.cut_object(
                 selected,
                 vec![solid.volume, tool.volume],
@@ -56,7 +61,7 @@ impl ProjectObject {
             ));
         }
 
-        let pin = ProjectVolume::new(
+        let mut pin = ProjectVolume::new(
             self.source_model_path.clone(),
             volume_id + 4,
             ProjectMesh::new(
@@ -72,6 +77,7 @@ impl ProjectObject {
                 Transform3d::IDENTITY,
             ),
         );
+        pin.cut_connector = Some(connector);
         let mut pin_object = self.cut_object(
             selected,
             vec![pin],

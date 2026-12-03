@@ -1,5 +1,6 @@
 mod archive;
 mod brim_ear_points;
+mod cut_information;
 
 mod domain;
 pub(crate) use domain::ConfigComposer;
