@@ -121,7 +121,7 @@ fn compare(case: &str, fields: Fields<'_>, expected: Fields<'_>) {
     assert!(ares == native, "saved model geometry differs in {root:?}");
 }
 
-fn run_ares(work: &Path, args: [&str; 5]) {
+pub(super) fn run_ares(work: &Path, args: [&str; 5]) {
     let result = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(work)
         .env_remove("DISPLAY")
