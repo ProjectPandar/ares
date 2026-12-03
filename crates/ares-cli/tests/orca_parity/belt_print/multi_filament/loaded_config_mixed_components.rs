@@ -99,6 +99,44 @@ fn reports_mixed_component_and_ratio_errors_in_key_order() {
 }
 
 #[test]
+fn rejects_a_mixed_gradient_with_three_components() {
+    compare_loaded_rejection(
+        "cartesian-three-component-gradient",
+        &cartesian_gradient("1,2,3", "", true),
+        "filament_mixed_gradient: slot 4: gradient requires exactly 2 components\n",
+    );
+}
+
+#[test]
+fn reports_mixed_component_gradient_and_ratio_errors_in_key_order() {
+    compare_loaded_rejection(
+        "cartesian-component-gradient-and-ratio-errors",
+        &cartesian_gradient("1,2,4", "0", true),
+        concat!(
+            "filament_mixed_components: slot 4: component 4 out of range (max physical filament index is 3)\n",
+            "filament_mixed_gradient: slot 4: gradient requires exactly 2 components\n",
+            "filament_mixed_sublayer_ratios: slot 4: ratio must be positive (got 0)\n",
+        ),
+    );
+}
+
+#[test]
+fn prints_three_components_with_mixed_gradient_disabled() {
+    assert_loaded_slice_succeeds(
+        "cartesian-gradient-disabled",
+        &cartesian_gradient("1,2,3", "", false),
+    );
+}
+
+#[test]
+fn prints_two_components_with_mixed_gradient_enabled() {
+    assert_loaded_slice_succeeds(
+        "cartesian-two-component-gradient",
+        &cartesian_gradient("1,2", "", true),
+    );
+}
+
+#[test]
 fn prints_with_an_empty_mixed_ratio() {
     compare_project_with_native(
         "cartesian-empty-ratio",
@@ -199,6 +237,36 @@ fn compare_loaded_rejection(name: &str, input: &[u8], diagnostics: &str) {
     check_report(&out);
 }
 
+// These controls check loaded validation, not gradient toolpaths.
+fn assert_loaded_slice_succeeds(name: &str, input: &[u8]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("mixed gradient controls require Native OrcaSlicer");
+        return;
+    };
+    let work = runner.work_dir().join(name);
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), input).unwrap();
+    stages::run(
+        runner.bin(),
+        ARGS.map(str::to_owned),
+        stages::Stage::Slice,
+        &work,
+    )
+    .unwrap();
+    fs::rename(&out, work.join("native")).unwrap();
+    fs::create_dir(&out).unwrap();
+    let actual = run_ares(&work);
+    assert!(
+        actual.status.success(),
+        "{work:?}: {}",
+        String::from_utf8_lossy(&actual.stderr)
+    );
+    for dir in [work.join("native"), out] {
+        assert!(fs::metadata(dir.join("plate_1.gcode")).unwrap().len() > 0);
+    }
+}
+
 fn check_report(out: &Path) {
     let report: Value =
         serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
@@ -251,6 +319,28 @@ fn cartesian_ratios(components: &str, ratios: &str) -> Vec<u8> {
     edit_settings(CARTESIAN, |settings| {
         settings.get_mut("filament_mixed_components").unwrap()[2] = json!(components);
         settings.get_mut("filament_mixed_sublayer_ratios").unwrap()[2] = json!(ratios);
+    })
+}
+
+fn cartesian_gradient(components: &str, ratio: &str, enabled: bool) -> Vec<u8> {
+    let input = cartesian_components(&["0", "0", "0", "1"], &["", "", "", components]);
+    rewrite_project(&input, |member, bytes| match member {
+        "Metadata/model_settings.config" => {
+            let model = String::from_utf8(bytes).unwrap();
+            assert!(model.contains(r#"key="extruder" value="3""#));
+            model
+                .replace(r#"key="extruder" value="3""#, r#"key="extruder" value="4""#)
+                .into_bytes()
+        }
+        "Metadata/project_settings.config" => {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            settings["filament_mixed_sublayer_ratios"][3] = json!(ratio);
+            settings["filament_mixed_gradient"][3] = json!(if enabled { "1" } else { "0" });
+            settings["filament_mixed_gradient_range"] = json!(["", "", "", ""]);
+            settings["filament_mixed_gradient_curve"] = json!(["", "", "", ""]);
+            serde_json::to_vec(&settings).unwrap()
+        }
+        _ => bytes,
     })
 }
 
