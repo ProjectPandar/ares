@@ -37,6 +37,15 @@ impl ScaleEditJson {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CutOptionsJson {
+    keep_upper: bool,
+    keep_lower: bool,
+    #[serde(default)]
+    placement: CutPlacement,
+}
+
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
     values
         .try_into()
@@ -226,21 +235,15 @@ impl PlaterSession {
         object: usize,
         instance: usize,
         z: f64,
-        keep: u8,
-        placement: Option<String>,
+        options: &str,
     ) -> Result<(), JsValue> {
-        let placement: CutPlacement = placement
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(js_error)?
-            .unwrap_or_default();
+        let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         self.session
             .cut_with_placement(
                 (object, instance),
                 z,
-                [keep & 1 != 0, keep & 2 != 0],
-                placement,
+                [options.keep_upper, options.keep_lower],
+                options.placement,
             )
             .map_err(js_error)
     }
