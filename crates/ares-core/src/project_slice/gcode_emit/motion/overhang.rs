@@ -10,7 +10,10 @@ pub(in crate::project_slice) use curl::{
 use printing_state::PrintingState;
 use sections::{scale_trunc, speed_for_distance, speed_sections};
 
-use super::{LayerGeometry, MotionOptions, fan, features::PathProperties};
+use super::{
+    LayerGeometry, MotionOptions, fan,
+    features::{PathProperties, is_external_perimeter},
+};
 
 pub(super) const OVERLAPS: [f64; 6] = [90.0, 75.0, 50.0, 25.0, 13.0, 0.0];
 pub(super) const INTERSECTION_EPSILON_MM: f64 = 1e-4;
@@ -121,8 +124,8 @@ pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
 }
 
 fn reference_speed(request: &EstimateRequest<'_>) -> f64 {
-    // GCode.cpp:9559–9570: role speed, automatic speed, actual-flow cap, scarf cap.
-    let role_speed = if matches!(request.properties.feature, "Outer wall" | "Overhang wall") {
+    // GCode.cpp:9697–9708: role speed, automatic speed, actual-flow cap, scarf cap.
+    let role_speed = if is_external_perimeter(request.properties.feature) {
         request.options.outer_wall_speed
     } else {
         request.options.inner_wall_speed

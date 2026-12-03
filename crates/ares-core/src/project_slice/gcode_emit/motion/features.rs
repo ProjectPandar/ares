@@ -70,7 +70,7 @@ fn is_infill(feature: &str) -> bool {
 
 /// `is_external_perimeter` (`ExtrusionEntity.hpp:64-66`): only the true
 /// external perimeter — the overhang wall is NOT a member.
-fn is_external_perimeter(feature: &str) -> bool {
+pub(super) fn is_external_perimeter(feature: &str) -> bool {
     matches!(feature, "Outer wall")
 }
 
