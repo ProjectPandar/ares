@@ -101,30 +101,9 @@ pub(crate) fn validate_applied_project(
     let into_validate = |error: SliceError| into_validate_message(error, settings);
     mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
     layered_wrapping::validate(project, resolved, plate_number)?;
-    // `Print.cpp:1334-1341`: spiral vase admits one copy unless the print
-    // runs by object; the adjacent regions check (`:1342-1353`) stays
-    // deferred.
-    if settings.process.print.spiral_mode.0 {
-        let total_copies_count: usize = project
-            .objects()
-            .iter()
-            .map(|object| object.instances().len())
-            .sum();
-        if total_copies_count > 1
-            && settings.process.print.print_sequence != ProcessPrintSequence::ByObject
-        {
-            return Err(SliceError::Validate {
-                kind: PrintValidationKind::Generic,
-                message: "Please select \"By object\" print sequence to print multiple objects in spiral vase mode."
-                    .to_owned(),
-                plate_index: plate_number,
-                layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                wall_loops: settings.process.region.wall_loops.0,
-                sparse_infill_density: f64::from(
-                    settings.process.region.sparse_infill_density.0 as f32,
-                ),
-            });
-        }
+    // Belt admission runs the same check after checking for active brim.
+    if !settings.printer.remaining.belt_printer.0 {
+        validate_spiral_copies(resolved, plate_number)?;
     }
     let bbl = project_is_bbl(
         settings,
@@ -151,6 +130,36 @@ pub(crate) fn validate_applied_project(
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
     estimated_tower::validate(project, resolved, plate_number)
+}
+
+// Print.cpp:2323–2330 counts instances of applied print objects, not model instances.
+pub(crate) fn validate_spiral_copies(
+    resolved: &BoundedResolvedProjectConfig,
+    plate_number: u32,
+) -> Result<(), SliceError> {
+    let settings = &resolved.views.full;
+    let print = &settings.process.print;
+    if !print.spiral_mode.0 || print.print_sequence == ProcessPrintSequence::ByObject {
+        return Ok(());
+    }
+    let total_copies_count: usize = resolved
+        .objects
+        .iter()
+        .flat_map(|object| &object.print_objects)
+        .map(|object| object.instance_indices.len())
+        .sum();
+    if total_copies_count > 1 {
+        return Err(SliceError::Validate {
+            kind: PrintValidationKind::Generic,
+            message: "Please select \"By object\" print sequence to print multiple objects in spiral vase mode."
+                .to_owned(),
+            plate_index: plate_number,
+            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+            wall_loops: settings.process.region.wall_loops.0,
+            sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        });
+    }
+    Ok(())
 }
 
 fn into_validate_message(error: SliceError, settings: &ProjectSettings) -> SliceError {

@@ -190,12 +190,10 @@ pub(super) fn admit(
                 "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
             ));
         }
-        if placements != 1
-            || slots != 1
-            || objects.clone().any(|object| object.object.enable_support.0)
-        {
+        if slots != 1 || objects.clone().any(|object| object.object.enable_support.0) {
             return Err(unsupported("spiral_mode"));
         }
+        crate::print::validate::validate_spiral_copies(resolved, project.first_plate_id())?;
     }
     let two_slot_outer_brim = placements == 2
         && slots == 2
