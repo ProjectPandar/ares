@@ -1,6 +1,9 @@
+import type { RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type { DirectProjectSliceOptions } from "./types.js";
-import type { WorkerClient } from "./workerClient.js";
+
+/** The Worker request channel, as PlaterSession takes it: the internal WorkerClient is not part of the package. */
+type Call = <T>(body: RequestBody) => Promise<T>;
 
 export interface ProjectSessionSliceResult {
   output: SliceResult;
@@ -10,11 +13,12 @@ export interface ProjectSessionSliceResult {
 
 /** A resident direct-project slice opened by AresSlicer. */
 export class ProjectSliceSession {
-  readonly #client: WorkerClient;
+  readonly #call: Call;
   readonly #sessionId: number;
 
-  constructor(client: WorkerClient, sessionId: number) {
-    this.#client = client;
+  /** @internal */
+  constructor(call: Call, sessionId: number) {
+    this.#call = call;
     this.#sessionId = sessionId;
   }
 
@@ -22,7 +26,7 @@ export class ProjectSliceSession {
   replaceGCodePlugin(
     plugin: NonNullable<DirectProjectSliceOptions["gcodePlugin"]> | null,
   ): Promise<{ pluginRevision: string | null }> {
-    return this.#client.call({
+    return this.#call({
       kind: "projectSessionReplace",
       sessionId: this.#sessionId,
       plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
@@ -31,7 +35,7 @@ export class ProjectSliceSession {
 
   /** Slices with the attachment current when this request starts in the Worker. */
   slice(overrides: Record<string, string | string[]> = {}): Promise<ProjectSessionSliceResult> {
-    return this.#client.call({
+    return this.#call({
       kind: "projectSessionSlice",
       sessionId: this.#sessionId,
       overrides: JSON.stringify(overrides),
@@ -39,6 +43,6 @@ export class ProjectSliceSession {
   }
 
   close(): Promise<void> {
-    return this.#client.call({ kind: "projectSessionClose", sessionId: this.#sessionId });
+    return this.#call({ kind: "projectSessionClose", sessionId: this.#sessionId });
   }
 }
