@@ -95,6 +95,62 @@ fn prints_painted_enforcer_and_blocker_with_grid_support_on_one_belt_placement()
     matches_reference(&mixed, &work);
 }
 
+#[test]
+fn prints_manual_grid_with_painted_enforcer_and_blocker_on_belt() {
+    assert_manual_grid(ManualPaint::Mixed, "belt-manual-grid-mixed");
+}
+
+#[test]
+fn prints_manual_grid_with_painted_enforcer_only_on_belt() {
+    assert_manual_grid(ManualPaint::Enforcer, "belt-manual-grid-enforcer-only");
+}
+
+#[test]
+fn prints_manual_grid_with_painted_blocker_only_on_belt() {
+    assert_manual_grid(ManualPaint::Blocker, "belt-manual-grid-blocker-only");
+}
+
+#[derive(Clone, Copy)]
+enum ManualPaint {
+    Mixed,
+    Enforcer,
+    Blocker,
+}
+
+fn assert_manual_grid(paint: ManualPaint, case: &str) {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join(case);
+    let native = native_slice(&runner, &work, &manual_grid_project(paint));
+    let support = extract_extrusions(&native);
+    if matches!(paint, ManualPaint::Blocker) {
+        assert!(support.base.is_empty() && support.interface.is_empty());
+    } else {
+        assert!(!support.base.is_empty() && !support.interface.is_empty());
+    }
+    matches_reference(&native, &work);
+}
+
+fn manual_grid_project(paint: ManualPaint) -> Vec<u8> {
+    let project = mixed_grid_project(!matches!(paint, ManualPaint::Blocker));
+    super::super::rewrite_project(&project, |name, bytes| match name {
+        "Metadata/project_settings.config" => {
+            let mut config: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(config["support_type"], "normal(auto)");
+            config["support_type"] = "normal(manual)".into();
+            serde_json::to_vec(&config).unwrap()
+        }
+        "3D/Objects/cube10.stl_1.model" if matches!(paint, ManualPaint::Enforcer) => {
+            let model = String::from_utf8(bytes).unwrap();
+            let blocker = r#"<triangle v1="4" v2="11" v3="10" paint_supports="8"/>"#;
+            assert_eq!(model.matches(blocker).count(), 1);
+            model
+                .replacen(blocker, r#"<triangle v1="4" v2="11" v3="10"/>"#, 1)
+                .into_bytes()
+        }
+        _ => bytes,
+    })
+}
+
 fn mixed_grid_project(with_enforcer: bool) -> Vec<u8> {
     let project = paint_underside(&single_placement(&[]));
     super::super::rewrite_project(&project, |name, bytes| {
