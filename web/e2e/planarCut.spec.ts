@@ -143,7 +143,7 @@ for (const mode of Object.keys(policies) as Mode[]) {
       expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
     );
 
-    const gcode = await call<string>(page, "slice", 0);
+    const gcode = await call<string>(page, "slice", 1);
     writeFileSync(info.outputPath("ares.gcode"), gcode);
     expect(
       normalize(gcode, "Ares") === normalize(native.gcode, "OrcaSlicer"),
