@@ -47,6 +47,7 @@ impl SlicingPipelineHook for Observe {
                 (SlicingPipelineStep::PrepareInfill, Some(input.object))
             }
             HookInput::Slice(input) => (SlicingPipelineStep::Slice, Some(input.object)),
+            HookInput::Perimeters(input) => (SlicingPipelineStep::Perimeters, Some(input.object)),
             _ => panic!("unexpected plugin input"),
         };
         self.events.lock().unwrap().push(event);

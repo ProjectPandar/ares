@@ -124,11 +124,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
         groups::redistribute::apply(input, output)?;
     }
     for object_index in 0..prepared.objects.len() {
-        super::plugin_dispatch::object_step(
-            context,
-            crate::plugin::SlicingPipelineStep::Perimeters,
-            object_index,
-        )?;
+        super::perimeter_plugin::run(context, &mut prepared, object_index)?;
     }
     Ok(prepared)
 }

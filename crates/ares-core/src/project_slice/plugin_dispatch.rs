@@ -22,6 +22,7 @@ pub(super) fn object_step(
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(_)
             | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplacePerimeters(_)
             | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
                 "read-only step does not accept edits",
             )),
@@ -77,6 +78,7 @@ pub(super) fn plate_step(
             HookEdit::Unchanged => Ok(()),
             HookEdit::ReplaceSlices(_)
             | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplacePerimeters(_)
             | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
                 "read-only step does not accept edits",
             )),
