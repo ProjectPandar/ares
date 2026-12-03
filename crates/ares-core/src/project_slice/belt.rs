@@ -21,6 +21,7 @@ mod filament_admission;
 use filament_admission::admits_multiple_filaments;
 pub(super) mod floor_context;
 mod sequential_admission;
+mod volume_admission;
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -57,21 +58,7 @@ pub(super) fn admit(
     let slots = resolved.logical_filament_count;
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
-        let volumes = source.volumes();
-        let has_two_cutters = volumes.len() == 3
-            && volumes
-                .iter()
-                .filter(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
-                .count()
-                == 2;
-        if model_parts(source).next().is_none()
-            || volumes.iter().any(|volume| match volume.volume_type() {
-                ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
-                ProjectVolumeType::NegativeVolume => volumes.len() != 2 && !has_two_cutters,
-                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker => true,
-            })
-            || (volumes.len() > 1 && (placements != 1 || slots != 1))
-        {
+        if !volume_admission::admits_volumes(source, placements, slots) {
             return Err(unsupported("volumes"));
         }
     }
