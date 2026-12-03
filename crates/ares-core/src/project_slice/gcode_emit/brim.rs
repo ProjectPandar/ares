@@ -42,12 +42,16 @@ impl BrimPlan {
             .map(|_| None)
             .collect::<Vec<_>>();
         let mut no_brim_area = Vec::new();
-        // Brim.cpp:576,662-679: collect every owner's no-brim geometry
-        // before subtracting it from any owner, independently of brim ownership.
+        let mut object_islands = Vec::new();
+        let combine = traversal.resolved.views.full.process.print.combine_brims.0;
         for index in owner::generation_order(traversal) {
-            if let Some((area, forbidden)) =
-                Self::prepare_area(traversal, support, first_layer_regions(index), index)?
-            {
+            if let Some((area, forbidden)) = Self::prepare_area(
+                traversal,
+                support,
+                first_layer_regions(index),
+                index,
+                (!combine).then_some(&mut object_islands),
+            )? {
                 no_brim_area.extend(forbidden);
                 areas[index] = Some(area);
             }
@@ -55,11 +59,11 @@ impl BrimPlan {
         // Brim.cpp:715-751,953-958: retention sees other clipped areas
         // before any entry subtracts earlier claims. Combined groups keep
         // whole areas for their separate contact union.
-        if !traversal.resolved.views.full.process.print.combine_brims.0 {
+        if !combine {
             for area in areas.iter_mut().flatten() {
                 area.clip_entries(traversal, &no_brim_area, tower_exclusions)?;
             }
-            owner::retain_contacts(&mut areas)?;
+            owner::retain_contacts(&mut areas, &object_islands)?;
             let mut claimed = Vec::new();
             for entry in areas
                 .iter_mut()
@@ -87,10 +91,11 @@ impl BrimPlan {
         support: &[Vec<InstalledSupportLayer>],
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
         object_index: usize,
+        plate_islands: Option<&mut Vec<crate::geometry::ExPolygon>>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
         let (resolved, _) = traversal.print_object_config(object_index);
         let options = &resolved.object;
-        if !matches!(
+        let emits_brim = matches!(
             options.brim_type,
             ProcessBrimType::AutoBrim
                 | ProcessBrimType::OuterOnly
@@ -99,67 +104,52 @@ impl BrimPlan {
                 | ProcessBrimType::BrimEars
                 | ProcessBrimType::Painted
                 | ProcessBrimType::LeadingEdgeOnly
-        ) || (options.brim_type != ProcessBrimType::AutoBrim && options.brim_width.0 <= 0.0)
-        {
+        ) && (options.brim_type == ProcessBrimType::AutoBrim
+            || options.brim_width.0 > 0.0);
+        if !emits_brim && plate_islands.is_none() {
             return Ok(None);
         }
-        let source = traversal
-            .objects
-            .get(object_index)
-            .and_then(|object| {
-                object
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .object
-                    .object
-                    .as_parts()
-                    .1
-                    .first()
-            })
-            .cloned()
-            .unwrap_or_default();
-        if source.is_empty() {
-            return Ok(None);
-        }
-        let raw = source.clone();
-        let volume_slices = traversal.objects[object_index]
+        let object = &traversal.objects[object_index]
             .predecessor
             .predecessor
             .predecessor
             .predecessor
             .object
-            .object
-            .volume_slices()
-            .to_vec();
+            .object;
+        let Some(raw) = object
+            .as_parts()
+            .1
+            .first()
+            .filter(|layer| !layer.is_empty())
+        else {
+            return Ok(None);
+        };
+        let efc_bottom = outline::efc_enabled(options)
+            .then(|| outline::bottom_regions(object, traversal.scale))
+            .transpose()?;
+        let gap = scaled_f32(traversal.scale, options.brim_object_gap.0)?;
+        // Brim.cpp:618 uses the fixed SCALED_RESOLUTION for this offset.
+        let resolution = scaled_f64(traversal.scale, 0.0125)?;
+        if let Some(islands) = plate_islands {
+            owner::append_object_islands(
+                islands,
+                traversal,
+                object_index,
+                efc_bottom.as_deref().unwrap_or(raw),
+                (gap, resolution),
+            )?;
+        }
+        if !emits_brim {
+            return Ok(None);
+        }
+        let volume_slices = object.volume_slices().to_vec();
         let grouping_resolution = scaled_f64(
             traversal.scale,
             traversal.resolved.views.full.process.print.resolution.0,
         )?;
         let offset_value = scaled_f64(traversal.scale, 0.05)?;
-        // libslic3r.h:76-77; Brim.cpp:534,543,569,597 use fixed
-        // SCALED_RESOLUTION for brim offsets.
-        let resolution = scaled_f64(traversal.scale, 0.0125)?;
         let volume_groups =
-            group_volume_slices(volume_slices, &raw, grouping_resolution, offset_value)?;
-        // Brim.cpp:364-367/:468-472: the EFC-adjusted bottom outline is
-        // computed once under the gate and shared by the base-slices swap
-        // and the painted-ear snap.
-        let efc_bottom = if outline::efc_enabled(options) {
-            Some(outline::bottom_regions(
-                &traversal.objects[object_index]
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .object
-                    .object,
-                traversal.scale,
-            )?)
-        } else {
-            None
-        };
+            group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?;
         let source = outline::select(raw.clone(), efc_bottom.as_deref())?;
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
@@ -204,11 +194,11 @@ impl BrimPlan {
         {
             return Ok(None);
         }
-        let gap = scaled_f32(scale, options.brim_object_gap.0)?;
+
         // Brim.cpp:497, libslic3r.h:106: double scale_ directly to float.
         let brim_width = scale.scaled_delta(brim_width_mm) as f32;
         let spacing = spacing_units as f32;
-        let mut object_islands = Vec::new();
+
         // Brim.cpp:501-508,635-665: automatic brim is an outer brim.
         // First-layer tree contours or normal fill spacing coverage join
         // the no-brim area independently of width selection.
@@ -232,7 +222,6 @@ impl BrimPlan {
         };
         let (brim_area, inner) = if options.brim_type == ProcessBrimType::InnerOnly {
             let area = crate::brims::inner::area(&source, gap, brim_width, spacing, resolution)?;
-            object_islands = area.object_islands;
             // :558-560 adds no hole-mask for InnerOnly; the support
             // no-brim mask is the separate :590-634 source.
             let mut forbidden = area.forbidden;
@@ -241,11 +230,10 @@ impl BrimPlan {
         } else if options.brim_type == ProcessBrimType::OuterAndInner {
             let outer = geometry::outer_width(brim_width, spacing);
             let area = crate::brims::combined::area(&source, gap, (outer, brim_width), resolution)?;
-            object_islands = area.object_islands;
             // Both predicates are true: only objectIsland is forbidden,
             // without the no-inner/no-outer masks (Brim.cpp:560-570); the
             // support no-brim mask is a separate :590-634 source.
-            let mut forbidden = object_islands.clone();
+            let mut forbidden = area.object_islands;
             forbidden.extend(support_mask);
             (area.area, forbidden)
         } else if options.brim_type == ProcessBrimType::Painted {
@@ -277,7 +265,6 @@ impl BrimPlan {
                     efc_outline,
                 },
             )?;
-            object_islands = area.object_islands;
             let mut forbidden = area.forbidden;
             forbidden.extend(support_mask);
             (area.area, forbidden)
@@ -296,7 +283,6 @@ impl BrimPlan {
                     max_angle: options.brim_ears_max_angle.0,
                 },
             )?;
-            object_islands = area.object_islands;
             area.forbidden.extend(support_mask);
             (area.area, area.forbidden)
         } else if options.brim_type == ProcessBrimType::AutoBrim {
@@ -328,18 +314,15 @@ impl BrimPlan {
                 efc_bottom: efc_bottom.as_deref(),
             };
             for group in &volume_groups {
-                let (group_area, group_forbidden, group_islands) =
-                    auto_group_area(&auto_context, group)?;
+                let (group_area, group_forbidden) = auto_group_area(&auto_context, group)?;
                 area.extend(group_area);
                 forbidden.extend(group_forbidden);
-                object_islands.extend(group_islands);
             }
             forbidden.extend(support_mask);
             (area, forbidden)
         } else {
             let outer_width = geometry::outer_width(brim_width, spacing);
             let area = crate::brims::outer::area(&source, gap, outer_width, spacing, resolution)?;
-            object_islands = area.object_islands;
             let mut forbidden = area.forbidden;
             forbidden.extend(support_mask);
             (area.area, forbidden)
@@ -347,11 +330,7 @@ impl BrimPlan {
         // Print.cpp:4188-4193, GCode.cpp:5991-6082: generation is
         // per-instance for every print sequence — the by-object emission
         // consumes the same instance-keyed map.
-        let (entries, forbidden) = owner::append(
-            traversal,
-            object_index,
-            (&brim_area, &inner, &object_islands),
-        )?;
+        let (entries, forbidden) = owner::append(traversal, object_index, (&brim_area, &inner));
         Ok(Some((
             owner::Area {
                 entries,

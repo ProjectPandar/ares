@@ -176,11 +176,7 @@ pub(super) struct AutoGroupContext<'a> {
     pub(super) efc_bottom: Option<&'a [ExPolygon]>,
 }
 
-type AutoGroupAreas = (
-    Vec<crate::geometry::ExPolygon>,
-    Vec<crate::geometry::ExPolygon>,
-    Vec<crate::geometry::ExPolygon>,
-);
+type AutoGroupAreas = (Vec<ExPolygon>, Vec<ExPolygon>);
 
 pub(super) fn auto_group_area(
     context: &AutoGroupContext<'_>,
@@ -217,7 +213,7 @@ pub(super) fn auto_group_area(
     };
     let mut area = Vec::new();
     let mut forbidden = Vec::new();
-    let mut islands = Vec::new();
+
     for polygon in slices {
         let outer_width = polygon_width(
             polygon,
@@ -237,7 +233,6 @@ pub(super) fn auto_group_area(
         )?;
         area.extend(one.area);
         forbidden.extend(one.forbidden);
-        islands.extend(one.object_islands);
     }
-    Ok((area, forbidden, islands))
+    Ok((area, forbidden))
 }

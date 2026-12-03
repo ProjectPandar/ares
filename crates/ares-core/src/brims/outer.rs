@@ -8,7 +8,6 @@ use crate::{
 pub(crate) struct OuterArea {
     pub(crate) area: Vec<ExPolygon>,
     pub(crate) forbidden: Vec<ExPolygon>,
-    pub(crate) object_islands: Vec<ExPolygon>,
 }
 
 pub(crate) fn area(
@@ -33,12 +32,8 @@ pub(crate) fn area(
     }
     let object_islands =
         offset_expolygons(source, gap, JoinType::Round, resolution).map_err(geometry_error)?;
-    forbidden.extend(object_islands.iter().cloned());
-    Ok(OuterArea {
-        area,
-        forbidden,
-        object_islands,
-    })
+    forbidden.extend(object_islands);
+    Ok(OuterArea { area, forbidden })
 }
 
 fn geometry_error(_: crate::geometry::ClipperError) -> SliceError {

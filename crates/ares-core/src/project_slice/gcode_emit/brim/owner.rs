@@ -4,7 +4,7 @@ use super::bed_area::translate;
 use super::types::{InstanceArea, InstanceBrim};
 use super::{BrimPlan, bed_area};
 use crate::{
-    geometry::ExPolygon,
+    geometry::{ExPolygon, JoinType, Point, offset_expolygons},
     project_slice::{
         gcode_emit::footprint, perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
@@ -14,7 +14,6 @@ use crate::{
 pub(super) struct InstanceEntry {
     pub(super) copy: usize,
     pub(super) area: Vec<ExPolygon>,
-    pub(super) islands: Vec<ExPolygon>,
 }
 
 /// The generated collections: per-instance infills, the per-instance
@@ -136,7 +135,10 @@ impl Area {
 }
 
 /// `Brim.cpp:725-751`: earlier entries have been retained, later ones only clipped.
-pub(super) fn retain_contacts(areas: &mut [Option<Area>]) -> Result<(), crate::SliceError> {
+pub(super) fn retain_contacts(
+    areas: &mut [Option<Area>],
+    object_islands: &[ExPolygon],
+) -> Result<(), crate::SliceError> {
     let mut entries: Vec<_> = areas
         .iter_mut()
         .flatten()
@@ -155,7 +157,7 @@ pub(super) fn retain_contacts(areas: &mut [Option<Area>]) -> Result<(), crate::S
             .collect();
         entry.area = crate::brims::inner::retain_contact(
             std::mem::take(&mut entry.area),
-            &entry.islands,
+            object_islands,
             &other_entries,
             *spacing,
             *resolution,
@@ -168,13 +170,7 @@ pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<
     let mut owners = Vec::new();
     let mut centers = Vec::new();
     for index in 0..traversal.objects.len() {
-        let (resolved, group) = traversal.print_object_config(index);
-        let object = &traversal.project.objects()[resolved.source_object_index];
-        let center = crate::project_slice::centering::center(object, group, traversal.scale)
-            .expect("sliced object retains its raw center");
-        for &member in &group.instance_indices {
-            let shift =
-                footprint::instance_shift(&object.instances()[member], center, traversal.scale);
+        for shift in instance_shifts(traversal, index) {
             owners.push(index);
             centers.push((shift.x(), shift.y()));
         }
@@ -190,30 +186,55 @@ pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<
 
 type OwnerAreas = (Vec<InstanceEntry>, Vec<ExPolygon>);
 
+fn instance_shifts(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> impl Iterator<Item = Point> + '_ {
+    let (resolved, group) = traversal.print_object_config(object_index);
+    let object = &traversal.project.objects()[resolved.source_object_index];
+    let scale = traversal.scale;
+    let center = crate::project_slice::centering::center(object, group, scale)
+        .expect("sliced object retains its raw center");
+    group
+        .instance_indices
+        .iter()
+        .map(move |&member| footprint::instance_shift(&object.instances()[member], center, scale))
+}
+
+/// `Brim.cpp:618-628`: contact uses model outlines even if no brim map entry is added.
+pub(super) fn append_object_islands(
+    plate_islands: &mut Vec<ExPolygon>,
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    outline: &[ExPolygon],
+    (gap, resolution): (f32, f64),
+) -> Result<(), crate::SliceError> {
+    let islands = offset_expolygons(outline, gap, JoinType::Round, resolution)
+        .map_err(super::brim_geometry_error)?;
+    for shift in instance_shifts(traversal, object_index) {
+        plate_islands.extend(translate(islands.clone(), shift));
+    }
+    Ok(())
+}
+
 /// `Brim.cpp:619-633`: append each copy's translated area whole — no
 /// subtraction at append; the map-level claimed-area loop (:953-958)
 /// runs after the masks/retention.
 pub(super) fn append(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-    (area, forbidden, islands): (&[ExPolygon], &[ExPolygon], &[ExPolygon]),
-) -> Result<OwnerAreas, crate::SliceError> {
-    let (resolved, group) = traversal.print_object_config(object_index);
-    let object = &traversal.project.objects()[resolved.source_object_index];
-    let center = crate::project_slice::centering::center(object, group, traversal.scale)
-        .expect("sliced object retains its raw center");
+    (area, forbidden): (&[ExPolygon], &[ExPolygon]),
+) -> OwnerAreas {
     let mut entries = Vec::new();
     let mut owner_forbidden = Vec::new();
-    for (copy, &member) in group.instance_indices.iter().enumerate() {
-        let shift = footprint::instance_shift(&object.instances()[member], center, traversal.scale);
+    for (copy, shift) in instance_shifts(traversal, object_index).enumerate() {
         owner_forbidden.extend(translate(forbidden.to_vec(), shift));
         entries.push(InstanceEntry {
             copy,
             area: translate(area.to_vec(), shift),
-            islands: translate(islands.to_vec(), shift),
         });
     }
-    Ok((entries, owner_forbidden))
+    (entries, owner_forbidden)
 }
 
 pub(super) fn painted_points(
