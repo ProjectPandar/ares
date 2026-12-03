@@ -351,6 +351,12 @@ impl BrimPlan {
                 resolution: grouping_resolution,
                 logical_filament: region.outer_wall_filament_id.0 as usize - 1,
                 brim_type: options.brim_type,
+                collision_volumes: bed_area::collision_volume_source(
+                    traversal,
+                    object_index,
+                    first_layer_regions,
+                    options.brim_type,
+                )?,
             },
             forbidden,
         )))
