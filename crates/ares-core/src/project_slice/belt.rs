@@ -64,8 +64,7 @@ pub(super) fn admit(
         if model_parts(source).next().is_none()
             || volumes.iter().any(|volume| match volume.volume_type() {
                 ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
-                // Negative-volume admission is limited to the witnessed placement path.
-                ProjectVolumeType::NegativeVolume => placements == 1,
+                ProjectVolumeType::NegativeVolume => placements == 1 && volumes.len() != 2,
                 annotation @ (ProjectVolumeType::SupportEnforcer
                 | ProjectVolumeType::SupportBlocker) => {
                     volumes.len() != 2

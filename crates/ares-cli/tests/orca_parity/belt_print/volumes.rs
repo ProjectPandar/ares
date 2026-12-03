@@ -14,6 +14,10 @@ const PLACEMENT_VOLUME: Volume = Volume {
     options: &[("wall_loops", "3")],
 };
 const PARTITION_LAYER: &str = "76.2965";
+const STOCK_IR3_CONTROL: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-single-part.3mf");
+const STOCK_IR3_NEGATIVE: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf");
 const PART: Volume = Volume {
     subtype: "normal_part",
     scale: [1.0, 1.0, 1.0],
@@ -51,6 +55,26 @@ fn applies_one_belt_modifier_to_both_model_parts() {
                 ..MODIFIER
             },
         ],
+    );
+}
+
+#[test]
+fn slices_single_part_on_stock_ir3_v2() {
+    super::compare_project("stock-ir3-v2-single-part", STOCK_IR3_CONTROL.to_vec());
+}
+
+#[test]
+fn cuts_negative_volume_from_single_placement_on_stock_ir3_v2() {
+    super::compare_project_with_native(
+        "stock-ir3-v2-negative-volume",
+        STOCK_IR3_NEGATIVE.to_vec(),
+        |native| {
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; total layer number: 41")
+            );
+        },
     );
 }
 
