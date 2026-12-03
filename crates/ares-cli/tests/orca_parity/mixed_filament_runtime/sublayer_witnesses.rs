@@ -1,0 +1,78 @@
+use super::{body_tools, compare, layer_heights};
+
+#[test]
+fn fixed_mix_splits_two_object_grids_at_the_shared_slot_height() {
+    compare(
+        "multi-unequal-split",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/multi-unequal-split.3mf"
+        ),
+        |gcode| {
+            let first = model_layer(gcode, "0.2");
+            assert!(layer_heights(first).eq([0.2]));
+            assert!(body_tools(first).next().is_none());
+            for (z, low, high) in [("0.36", "0.0432", "0.1168"), ("0.4", "0.0108", "0.0292")] {
+                let layer = model_layer(gcode, z);
+                let (_, lower) = layer.split_once("\nT0\n").unwrap();
+                let (lower, upper) = lower.split_once("\nT1\n").unwrap();
+                assert!(
+                    wall_islands_at_height(lower, low).contains(&true),
+                    "Z {z}: T0"
+                );
+                assert!(
+                    wall_islands_at_height(upper, high).contains(&true),
+                    "Z {z}: T1"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_two_object_grids_whole_when_splitting_is_disabled() {
+    compare(
+        "multi-unequal-whole",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/multi-unequal-whole.3mf"
+        ),
+        |gcode| {
+            let earlier = model_layer(gcode, "0.36");
+            let later = model_layer(gcode, "0.4");
+            assert!(layer_heights(earlier).eq([0.16]));
+            assert!(layer_heights(later).eq([0.04, 0.2]));
+            assert!(body_tools(earlier).eq(["T0"]));
+            assert!(body_tools(later).eq(["T1"]));
+        },
+    );
+}
+
+fn model_layer<'a>(gcode: &'a str, z: &str) -> &'a str {
+    let (_, layer) = gcode.split_once(&format!("; Z_HEIGHT: {z}\n")).unwrap();
+    layer.split_once("; CHANGE_LAYER\n").unwrap().0
+}
+
+pub(super) fn wall_islands_at_height(pass: &str, height: &str) -> [bool; 2] {
+    let mut wall = false;
+    let mut matching_height = false;
+    let mut islands = [false; 2];
+    for line in pass.lines() {
+        if let Some(feature) = line.strip_prefix("; FEATURE: ") {
+            wall = matches!(feature, "Inner wall" | "Outer wall");
+        }
+        if let Some(value) = line.strip_prefix("; LAYER_HEIGHT: ") {
+            matching_height = value == height;
+        }
+        if !wall || !matching_height {
+            continue;
+        }
+        let Some(motion) = line.strip_prefix("G1 X") else {
+            continue;
+        };
+        let mut axes = motion.split_ascii_whitespace();
+        let x = axes.next().unwrap().parse::<f64>().unwrap();
+        islands[usize::from(x >= 128.0)] |= axes
+            .filter_map(|axis| axis.strip_prefix('E'))
+            .any(|value| value.parse::<f64>().unwrap() > 0.0);
+    }
+    islands
+}
