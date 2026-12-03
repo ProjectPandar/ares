@@ -20,6 +20,8 @@ pub(crate) use filament::FilamentEdits;
 pub use filament::FilamentTarget;
 mod layer_height;
 pub use layer_height::LayerHeightProfileEdit;
+mod lay_on_face;
+pub use lay_on_face::{LayOnFacePlane, lay_on_face_planes, lay_on_face_rotation};
 mod physical_slots;
 pub(crate) use physical_slots::SlotChange;
 mod flushing_volumes;

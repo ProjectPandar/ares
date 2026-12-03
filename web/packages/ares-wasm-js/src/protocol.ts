@@ -22,6 +22,7 @@ export type PlaterEdit =
   | { op: "translate"; object: number; instance: number; displacement: Vec3 }
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
+  | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
   | { op: "scale"; object: number; instance: number; factor: Vec3 }
@@ -227,6 +228,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
   | {

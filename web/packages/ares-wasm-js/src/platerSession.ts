@@ -9,6 +9,7 @@ import type {
   FlushingVolumes,
   FlushingVolumesRoute,
   LayerHeightProfileEdit,
+  LayOnFacePlane,
   LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
@@ -54,6 +55,21 @@ export class PlaterSession {
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.#call({ kind: "platerScene", sessionId: this.#sessionId })) as Scene;
+  }
+
+  /** Candidate planes from `LayOnFace.cpp`, in native descending-area order. */
+  async layOnFacePlanes(object: number, instance: number): Promise<LayOnFacePlane[]> {
+    return (await this.#call({
+      kind: "platerLayOnFacePlanes",
+      sessionId: this.#sessionId,
+      object,
+      instance,
+    })) as LayOnFacePlane[];
+  }
+
+  /** Places one grouped candidate face down and drops only that instance onto the bed. */
+  layOnFace(object: number, instance: number, normal: [number, number, number]): Promise<PlaterLayout> {
+    return this.#edit({ op: "layOnFace", object, instance, normal });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
