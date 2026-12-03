@@ -56,6 +56,47 @@ fn manual_enforcer_adds_support_to_one_belt_placement() {
 }
 
 #[test]
+fn prints_manual_grid_support_from_two_enforcers_on_stock_ir3_v2() {
+    compare_stock_grid_support(
+        "stock-ir3-v2-two-grid-enforcers",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-two-grid-enforcers.3mf"
+        ),
+    );
+}
+
+#[test]
+fn prints_manual_grid_support_from_one_side_enforcer_on_stock_ir3_v2() {
+    compare_stock_grid_support(
+        "stock-ir3-v2-side-grid-enforcer",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-side-grid-enforcer.3mf"
+        ),
+    );
+}
+
+#[test]
+fn prints_manual_grid_support_from_a_full_width_enforcer_on_stock_ir3_v2() {
+    compare_stock_grid_support(
+        "stock-ir3-v2-full-width-grid-enforcer",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-full-width-grid-enforcer.3mf"
+        ),
+    );
+}
+
+fn compare_stock_grid_support(name: &str, project: &[u8]) {
+    super::super::compare_project_with_native(name, project.to_vec(), |native| {
+        assert!(
+            counts(native)
+                .into_iter()
+                .any(|copy| copy.support.into_iter().all(|moves| moves > 0)),
+            "expected support and interface extrusion"
+        );
+    });
+}
+
+#[test]
 fn disabled_enforcer_preserves_both_belt_copies_without_support() {
     disabled(ENFORCER);
 }
