@@ -31,6 +31,13 @@ recipe is retained in `0.4-outer-only-provenance.json`. The derivative
 `0.4-outer-only.3mf` SHA-256 is
 `7a6e8d8fb0eef2a5467f23ea979b9e9822c42b97b8cc97743ac29cb29080c49c`.
 
+`0.4-outer-only-two-objects.3mf` copies that cube as a distinct model
+object at `(127.5,162.5,5)`, with its own build item and model settings.
+It retains the original presets and sets shared volume mode with an empty
+volume. Both objects end at X132.5, so a footprint starting at X134 can
+intersect both outer brims without reaching either model. The input
+SHA-256 is `627cc2a3e6bbf6bec49fdce3197e2ccfeda9122e659f4bb5d6acbe57f2e469ef`.
+
 ## Source ownership and runtime verification
 
 Upstream revision: `8500fcdccaa10b5099ac20d252af3a7c560046f1`.
