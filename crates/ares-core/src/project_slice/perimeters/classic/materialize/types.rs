@@ -55,6 +55,21 @@ pub(in crate::project_slice) enum ExtrusionRole {
     BottomSurface,
 }
 
+impl From<ExtrusionRole> for crate::ExtrusionRole {
+    fn from(role: ExtrusionRole) -> Self {
+        match role {
+            ExtrusionRole::ExternalPerimeter => Self::ExternalPerimeter,
+            ExtrusionRole::Perimeter => Self::Perimeter,
+            ExtrusionRole::OverhangPerimeter => Self::OverhangPerimeter,
+            ExtrusionRole::GapFill => Self::GapFill,
+            ExtrusionRole::InternalInfill => Self::InternalInfill,
+            ExtrusionRole::SolidInfill => Self::SolidInfill,
+            ExtrusionRole::TopSolidInfill => Self::TopSolidInfill,
+            ExtrusionRole::BottomSurface => Self::BottomSurface,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::project_slice) struct Point3 {
     pub(in crate::project_slice) x: Coord,

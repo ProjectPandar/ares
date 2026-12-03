@@ -2,6 +2,7 @@ pub(in crate::project_slice) mod adaptive;
 mod concentric;
 mod crosshatch;
 pub(in crate::project_slice) mod cubic;
+mod finish;
 mod flow;
 mod gap_residual;
 pub(in crate::project_slice) mod grid;
@@ -18,6 +19,7 @@ mod monotonic;
 mod object_bounds;
 mod origin_aligned;
 mod plane_path;
+mod plugin;
 pub(in crate::project_slice) mod quartercubic;
 mod simplify;
 mod spiral_inset;
@@ -27,6 +29,7 @@ pub(in crate::project_slice) mod tpms_d;
 pub(in crate::project_slice) mod tpms_fk;
 
 pub(in crate::project_slice) use flow::materialized_flow;
+pub use plugin::{GeneratedInfill, InfillPath};
 
 pub(in crate::project_slice) use object_bounds::object as print_object_bounds;
 
@@ -43,7 +46,8 @@ pub(in crate::project_slice) use types::{
 };
 
 use crate::{
-    SliceError,
+    CancelToken, SliceError, SlicerContext,
+    plugin::SlicingPipelineStep,
     project_slice::prepare_infill::{
         combine_infill::PreparedPostInfillCombination,
         external_surfaces::PreparedPostExternalSurfaces,
@@ -57,21 +61,17 @@ pub(in crate::project_slice) struct PreparedPostFillEntities {
 
 pub(in crate::project_slice) fn prepare(
     mut predecessor: PreparedPostInfillCombination,
-    cancel: &crate::CancelToken,
+    context: &mut SlicerContext<'_>,
 ) -> Result<PreparedPostFillEntities, SliceError> {
-    let result = {
+    let mut objects = if context.uses_plugin_step(SlicingPipelineStep::Infill) {
         let external = &predecessor.predecessor.predecessor;
-        let traversal = &external.predecessor.predecessor;
-        traversal
-            .objects
-            .iter()
-            .enumerate()
-            .map(|(object_index, _)| {
-                prepare_object_layers(&predecessor, external, object_index, cancel)
-            })
-            .collect::<Result<Vec<_>, _>>()
+        let mut objects = prepare_objects::<false>(&predecessor, context.cancel_ref())?;
+        plugin::observe(external, &objects, context)?;
+        finish::observed_layers(external, &mut objects, context.cancel_ref())?;
+        objects
+    } else {
+        prepare_objects::<true>(&predecessor, context.cancel_ref())?
     };
-    let mut objects = result?;
     move_thin_fills(&mut objects, &mut predecessor.predecessor.predecessor);
     Ok(PreparedPostFillEntities {
         predecessor,
@@ -79,11 +79,21 @@ pub(in crate::project_slice) fn prepare(
     })
 }
 
-fn prepare_object_layers(
+fn prepare_objects<const FINISH: bool>(
+    predecessor: &PreparedPostInfillCombination,
+    cancel: &CancelToken,
+) -> Result<Vec<Vec<LayerFillEntities>>, SliceError> {
+    let external = &predecessor.predecessor.predecessor;
+    (0..external.predecessor.predecessor.objects.len())
+        .map(|index| prepare_object_layers::<FINISH>(predecessor, external, index, cancel))
+        .collect()
+}
+
+fn prepare_object_layers<const FINISH: bool>(
     predecessor: &PreparedPostInfillCombination,
     external: &PreparedPostExternalSurfaces,
     object_index: usize,
-    cancel: &crate::CancelToken,
+    cancel: &CancelToken,
 ) -> Result<Vec<LayerFillEntities>, SliceError> {
     cancel.check()?;
     let traversal = &external.predecessor.predecessor;
@@ -134,29 +144,38 @@ fn prepare_object_layers(
         region.sparse_infill_rotate_template.0.contains(['~', '^'])
             || region.solid_infill_rotate_template.0.contains(['~', '^'])
     });
-    if lightning_generator.is_none() && !uses_random_rotate_template {
-        crate::parallel::par_range_map_try(plan.layers.len(), cancel, |layer_index| {
-            generate::generate_layer_with_active(
+    let generate = |layer_index, lightning| {
+        let mut output = generate::generate_layer(
+            external,
+            object_index,
+            layer_index,
+            layer_options(
                 external,
                 object_index,
-                layer_index,
-                layer_options(external, object_index, (None, adaptive_fields), grid_bounds),
-            )
-        })
+                (lightning, adaptive_fields),
+                grid_bounds,
+            ),
+        )?;
+        if FINISH {
+            finish::layer(
+                &mut output,
+                external,
+                (object_index, layer_index),
+                prelude,
+                &resolved.object,
+            )?;
+        }
+        Ok(output)
+    };
+    if lightning_generator.is_none() && !uses_random_rotate_template {
+        crate::parallel::par_range_map_try(plan.layers.len(), cancel, |index| generate(index, None))
     } else {
         (0..plan.layers.len())
             .map(|layer_index| {
                 cancel.check()?;
-                generate::generate_layer_with_active(
-                    external,
-                    object_index,
+                generate(
                     layer_index,
-                    layer_options(
-                        external,
-                        object_index,
-                        (lightning_generator.map(|g| g.as_ref()), adaptive_fields),
-                        grid_bounds,
-                    ),
+                    lightning_generator.map(|generator| generator.as_ref()),
                 )
             })
             .collect()
