@@ -20,6 +20,9 @@ mod arachne_open_wall_order;
 #[path = "avoid_crossing_routes_around_top_surfaces.rs"]
 mod avoid_crossing_routes_around_top_surfaces;
 #[cfg(test)]
+#[path = "brim_to_object_travel.rs"]
+mod brim_to_object_travel;
+#[cfg(test)]
 #[path = "cache_contract_tests.rs"]
 mod cache_contract_tests;
 #[cfg(test)]
