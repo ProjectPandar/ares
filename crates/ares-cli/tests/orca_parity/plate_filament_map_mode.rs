@@ -19,6 +19,9 @@ const CUBE: &[u8] = include_bytes!("../../../../tests/parity/cube10.stl");
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const AUTO_MODE: &str = "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>";
 
+#[path = "plate_filament_map_mode/migration.rs"]
+mod migration;
+
 #[test]
 fn slices_a_saved_plate_without_a_mode_as_auto_for_flush() {
     compare_slice(
@@ -102,7 +105,8 @@ fn compare_reexport(map: Option<&str>) {
     let input = rewrite(&source, map, false);
     fs::write(work.join("input.3mf"), &input).unwrap();
     let expected = native_export(&runner, work, "input.3mf", "native.3mf");
-    let fields = plate_map_metadata(&expected);
+    let keys = ["filament_map_mode", "filament_maps"];
+    let fields = plate_map_metadata(&expected, keys);
     let expected_mode = if map.is_some() {
         "Manual"
     } else {
@@ -110,16 +114,16 @@ fn compare_reexport(map: Option<&str>) {
     };
     assert_eq!(
         fields,
-        (
+        [
             vec![expected_mode.to_owned()],
             map.map(str::to_owned).into_iter().collect()
-        )
+        ]
     );
 
     let session = PlaterSession::load(input).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     fs::write(work.join("ares.3mf"), &saved).unwrap();
-    assert_eq!(plate_map_metadata(&saved), fields, "{work:?}");
+    assert_eq!(plate_map_metadata(&saved, keys), fields, "{work:?}");
 }
 
 fn native_export(runner: &OrcaRunner, work: &Path, input: &str, output: &str) -> Vec<u8> {
@@ -133,7 +137,7 @@ fn native_export(runner: &OrcaRunner, work: &Path, input: &str, output: &str) ->
     fs::read(work.join(output)).unwrap()
 }
 
-fn plate_map_metadata(input: &[u8]) -> (Vec<String>, Vec<String>) {
+fn plate_map_metadata<const N: usize>(input: &[u8], keys: [&str; N]) -> [Vec<String>; N] {
     let mut archive = ZipArchive::new(Cursor::new(input)).unwrap();
     let mut xml = String::new();
     archive
@@ -148,18 +152,24 @@ fn plate_map_metadata(input: &[u8]) -> (Vec<String>, Vec<String>) {
         .1
         .split_once("</plate>")
         .unwrap();
-    let values = |key| {
+    keys.map(|key| {
         let prefix = format!("<metadata key=\"{key}\" value=\"");
         plate
             .lines()
             .filter_map(|line| line.trim_start().strip_prefix(&prefix))
             .map(|tail| tail.split_once('"').unwrap().0.to_owned())
             .collect()
-    };
-    (values("filament_map_mode"), values("filament_maps"))
+    })
 }
 
 fn rewrite(input: &[u8], manual_map: Option<&str>, patch_motion: bool) -> Vec<u8> {
+    let manual = manual_map.map_or_else(String::new, |map| format!(
+        "    <metadata key=\"filament_map_mode\" value=\"Manual\"/>\n    <metadata key=\"filament_maps\" value=\"{map}\"/>\n"
+    ));
+    rewrite_with_plate_metadata(input, &manual, patch_motion)
+}
+
+fn rewrite_with_plate_metadata(input: &[u8], metadata: &str, patch_motion: bool) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(input)).unwrap();
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
@@ -169,10 +179,9 @@ fn rewrite(input: &[u8], manual_map: Option<&str>, patch_motion: bool) -> Vec<u8
         if member.name() == MODEL_SETTINGS {
             let xml = String::from_utf8(bytes).unwrap();
             assert_eq!(xml.matches(AUTO_MODE).count(), 1);
-            let manual = manual_map.map_or_else(String::new, |map| format!(
-                "    <metadata key=\"filament_map_mode\" value=\"Manual\"/>\n    <metadata key=\"filament_maps\" value=\"{map}\"/>\n"
-            ));
-            bytes = xml.replace(&format!("{AUTO_MODE}\n"), &manual).into_bytes();
+            bytes = xml
+                .replace(&format!("{AUTO_MODE}\n"), metadata)
+                .into_bytes();
         } else if patch_motion && member.name() == "Metadata/project_settings.config" {
             let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
             let gcode = settings["change_filament_gcode"]
