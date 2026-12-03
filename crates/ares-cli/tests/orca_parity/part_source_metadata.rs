@@ -9,6 +9,8 @@ use crate::{OrcaRunner, runner::stages};
 
 #[path = "part_source_metadata/implicit_offsets.rs"]
 mod implicit_offsets;
+#[path = "part_source_metadata/multipart_offsets.rs"]
+mod multipart_offsets;
 #[path = "part_source_metadata/nonfinite.rs"]
 mod nonfinite;
 #[path = "part_source_metadata/sliced_cli.rs"]
