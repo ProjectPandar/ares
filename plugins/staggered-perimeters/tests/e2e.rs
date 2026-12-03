@@ -6,17 +6,18 @@ use std::{cell::Cell, rc::Rc};
 use ares_core::{
     SlicerContext,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        HookEdit, HookInput, PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook,
     },
 };
 
-// Only the test adapter is inert at the failing-first commit. The exported-wall
-// verifier is independent of the hook and is also used with the sample attached.
-struct UnchangedWitness(Rc<Cell<bool>>);
+struct SampleWitness(Rc<Cell<bool>>, Box<dyn SlicingPipelineHook>);
 
-impl SlicingPipelineHook for UnchangedWitness {
-    fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
+impl SlicingPipelineHook for SampleWitness {
+    fn run(
+        &mut self,
+        input: HookInput<'_>,
+        options: &PluginOptions,
+    ) -> Result<HookEdit, PluginError> {
         let HookInput::Perimeters(perimeters) = input else {
             panic!("the fixture must reach the typed Perimeters callback");
         };
@@ -42,22 +43,14 @@ impl SlicingPipelineHook for UnchangedWitness {
                 "layer {layer}"
             );
         }
-        Ok(HookEdit::Unchanged)
+        self.1.run(HookInput::Perimeters(perimeters), options)
     }
 }
 
 fn attached(called: Rc<Cell<bool>>) -> PluginSliceSession {
-    PluginSliceSession::new(vec![PluginCapability {
-        reference: CapabilityReference {
-            name: fixture::NAME.to_owned(),
-            uuid: fixture::UUID.to_owned(),
-            capability: fixture::CAPABILITY.to_owned(),
-        },
-        version: "0.0.0".to_owned(),
-        options: Vec::new(),
-        steps: vec![SlicingPipelineStep::Perimeters],
-        hook: Box::new(UnchangedWitness(called)),
-    }])
+    let mut capability = ares_sample_staggered_perimeters::capability();
+    capability.hook = Box::new(SampleWitness(called, capability.hook));
+    PluginSliceSession::new(vec![capability])
 }
 
 #[tokio::test]

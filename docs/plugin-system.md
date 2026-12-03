@@ -11,7 +11,7 @@ OrcaSlicer rewrite. Architecture decisions: [ARD-0112](architecture/ard-0112-plu
 | P1 | Port the upstream seam (`SlicingPipelineStepPlugin`, activation, recompute-only firing, post-process step) as the public core interface; `ares-plugin-host` with WASM/JS loading and hot reload | Core seam, [native WASM final G-code host](architecture/plugin-native-gcode-host.md) and [CLI attachment](architecture/plugin-cli-attachment.md) implemented |
 | P2 | Perimeter extension: inset index, per-path Z, height, flow multiplier, order, path duplication | not started |
 | P1b | Hook catalog: every step and G-code stage, data passed, add/remove/modify edits, downstream recomputation | done |
-| P3 | Official samples in `plugins/`: SDK, staggered perimeters, subdivided outer walls (stage 1) | [Bounded Rust staggered-perimeters sample specified](architecture/plugin-p3-staggered-perimeters.md); SDK and subdivision not started |
+| P3 | Official samples in `plugins/`: SDK, staggered perimeters, subdivided outer walls (stage 1) | [Bounded Rust staggered-perimeters sample](../plugins/staggered-perimeters/README.md) implemented; SDK and subdivision not started |
 | P4 | Hot reload in CLI and browser; JS versions of the samples | not started |
 
 ## Plugin rules

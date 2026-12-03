@@ -7,8 +7,10 @@ publish = false
 
 [workspace]
 
-[dev-dependencies]
+[dependencies]
 ares-core = { path = "../../crates/ares-core" }
+
+[dev-dependencies]
 serde_json = "1.0"
 tokio = { version = "1.48", features = ["macros", "rt"] }
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
