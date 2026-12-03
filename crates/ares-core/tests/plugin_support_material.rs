@@ -1,60 +1,94 @@
 mod plugin_project;
+mod support_fixture;
 
-use std::{cell::Cell, path::PathBuf, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+};
 
 use ares_core::{
-    ExtrusionRole, GenerationMetadata, ProcessedGCode, SlicerContext,
+    DirectProjectSliceRequest, ExtrusionRole, GenerationMetadata, ProcessedGCode, SliceError,
+    SlicerContext,
     gcode_processor::EMoveType,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        CapabilityReference, HookEdit, HookInput, InstalledSupport, PluginCapability, PluginError,
+        PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
-    slice_project_plate_processed,
+    slice_project_plate_processed, slice_project_plate_to_sink,
 };
 use serde_json::json;
 
+use plugin_project::{CAPABILITY, NAME, UUID};
+
 const SUPPORT: SlicingPipelineStep = SlicingPipelineStep::SupportMaterial;
+const CONTOURING: SlicingPipelineStep = SlicingPipelineStep::Contouring;
+const SECOND: &str = "observe-support-second";
 const OVERHANG: &[u8] =
     include_bytes!("../../ares-cli/tests/organic_merge_affinity/overhang-organic.3mf");
 
-struct ObserveSupport(Rc<Cell<usize>>);
+struct Hook<F>(F);
 
-impl SlicingPipelineHook for ObserveSupport {
+impl<F: FnMut(HookInput<'_>) -> HookEdit> SlicingPipelineHook for Hook<F> {
     fn run(&mut self, input: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
-        assert!(
-            !matches!(input, HookInput::Step(event) if event.step == SUPPORT),
-            "support observer received only a step event where installed support layers were expected"
-        );
-        self.0.set(self.0.get() + 1);
-        Ok(HookEdit::Unchanged)
+        Ok((self.0)(input))
     }
 }
 
-fn session(calls: &Rc<Cell<usize>>) -> PluginSliceSession {
-    PluginSliceSession::new(vec![PluginCapability {
+fn capability(
+    id: &str,
+    steps: &[SlicingPipelineStep],
+    hook: impl FnMut(HookInput<'_>) -> HookEdit + 'static,
+) -> PluginCapability {
+    PluginCapability {
         reference: CapabilityReference {
-            name: plugin_project::NAME.to_owned(),
-            uuid: plugin_project::UUID.to_owned(),
-            capability: plugin_project::CAPABILITY.to_owned(),
+            name: NAME.to_owned(),
+            uuid: UUID.to_owned(),
+            capability: id.to_owned(),
         },
         version: String::new(),
         options: vec![],
-        steps: vec![SUPPORT],
-        hook: Box::new(ObserveSupport(Rc::clone(calls))),
-    }])
+        steps: steps.to_vec(),
+        hook: Box::new(Hook(hook)),
+    }
 }
 
-fn overhang(selected: bool) -> Vec<u8> {
-    let (name, uuid, capability) = (
-        plugin_project::NAME,
-        plugin_project::UUID,
-        plugin_project::CAPABILITY,
-    );
-    let selection: &[_] = if selected { &[capability] } else { &[] };
+fn support_view(input: HookInput<'_>) -> InstalledSupport<'_> {
+    match input {
+        HookInput::SupportMaterial(view) => view,
+        HookInput::Step(event) if event.step == SUPPORT => {
+            panic!(
+                "support observer received only a step event where installed support layers were expected"
+            )
+        }
+        _ => panic!("observer received an unexpected hook input"),
+    }
+}
+
+fn session(
+    calls: &Rc<Cell<usize>>,
+    check: impl Fn(&InstalledSupport<'_>) + 'static,
+) -> PluginSliceSession {
+    let calls = Rc::clone(calls);
+    PluginSliceSession::new(vec![capability(CAPABILITY, &[SUPPORT], move |input| {
+        let view = support_view(input);
+        assert_eq!(view.object, 0);
+        check(&view);
+        calls.set(calls.get() + 1);
+        HookEdit::Unchanged
+    })])
+}
+
+fn overhang(selected: bool, normal: bool) -> Vec<u8> {
+    let selection: &[_] = if selected { &[CAPABILITY] } else { &[] };
     plugin_project::with_settings(OVERHANG, |settings| {
         settings["slicing_pipeline_plugin"] = json!(selection);
-        settings["plugins"] = json!([format!("{name};{uuid};{capability}")]);
+        settings["plugins"] = json!([format!("{NAME};{UUID};{CAPABILITY}")]);
         settings["print_plugin_config_overrides"] = json!("[]");
+        if normal {
+            settings["support_type"] = json!("normal(auto)");
+            settings["support_style"] = json!("grid");
+        }
     })
 }
 
@@ -87,15 +121,48 @@ fn retain_bytes(case: &str, gcode: &[u8]) {
     }
 }
 
-#[tokio::test]
-async fn support_observer_receives_installed_layers_from_the_overhang() {
-    let project = overhang(true);
+fn assert_installed_geometry(view: &InstalledSupport<'_>) {
+    assert!(view.coordinate_scale.is_finite() && view.coordinate_scale > 0.0);
+    assert!(view.layers.iter().map(|layer| layer.id).is_sorted());
+    assert!(view.layers.iter().map(|layer| layer.print_z).is_sorted());
+    assert!(view.layers.iter().any(|layer| !layer.slices.is_empty()));
+    assert!(
+        view.layers
+            .iter()
+            .any(|layer| !layer.support_islands.is_empty())
+    );
+    for layer in view.layers {
+        assert!(layer.print_z > 0.0 && layer.height > 0.0);
+        for path in layer.paths {
+            assert!(path.width > 0.0 && path.height > 0.0 && path.mm3_per_mm > 0.0);
+            let mut points = path.points();
+            let first = points.next().unwrap();
+            assert!(points.any(|point| point[..2] != first[..2]));
+        }
+    }
+}
+
+fn has_path_role(view: &InstalledSupport<'_>, role: ExtrusionRole) -> bool {
+    view.layers
+        .iter()
+        .flat_map(|layer| layer.paths)
+        .any(|path| path.role == role)
+}
+
+async fn check_overhang(normal: bool, case: &str) {
+    let project = overhang(true, normal);
     let unattached = slice(&project, SlicerContext::new(0)).await;
     assert!(emits_support(&unattached), "the overhang must emit support");
-    retain_bytes("overhang-unattached", &unattached.gcode);
+    retain_bytes(case, &unattached.gcode);
 
     let calls = Rc::new(Cell::new(0));
-    let mut hooks = session(&calls);
+    let mut hooks = session(&calls, move |view| {
+        assert_installed_geometry(view);
+        assert!(has_path_role(view, ExtrusionRole::SupportMaterial));
+        if !normal {
+            assert!(has_path_role(view, ExtrusionRole::SupportMaterialInterface));
+        }
+    });
     let attached = slice(
         &project,
         SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -106,16 +173,29 @@ async fn support_observer_receives_installed_layers_from_the_overhang() {
         unattached.gcode == attached.gcode,
         "the observer changed G-code"
     );
+    retain_bytes(&format!("{case}-observed"), &attached.gcode);
+}
+
+#[tokio::test]
+async fn support_observer_receives_installed_layers_from_the_overhang() {
+    check_overhang(false, "overhang-unattached").await;
+}
+
+#[tokio::test]
+async fn support_observer_receives_normal_grid_layers() {
+    check_overhang(true, "normal-unattached").await;
 }
 
 #[tokio::test]
 async fn empty_support_selection_preserves_supported_overhang_export() {
-    let project = overhang(false);
+    let project = overhang(false, false);
     let unattached = slice(&project, SlicerContext::new(0)).await;
     assert!(emits_support(&unattached), "the overhang must emit support");
 
     let calls = Rc::new(Cell::new(0));
-    let mut hooks = session(&calls);
+    let mut hooks = session(&calls, |_| {
+        panic!("empty selection called the support hook")
+    });
     let attached = slice(
         &project,
         SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -139,7 +219,9 @@ async fn empty_support_selection_preserves_export_without_support() {
     );
 
     let calls = Rc::new(Cell::new(0));
-    let mut hooks = session(&calls);
+    let mut hooks = session(&calls, |_| {
+        panic!("empty selection called the support hook")
+    });
     let attached = slice(
         &project,
         SlicerContext::new(0).with_plugin_session(&mut hooks),
@@ -151,4 +233,111 @@ async fn empty_support_selection_preserves_export_without_support() {
         "empty selection changed G-code"
     );
     retain_bytes("cube-empty", &attached.gcode);
+}
+
+#[tokio::test]
+async fn completed_support_without_layers_gets_an_empty_view() {
+    let project = plugin_project::cube_with_selection(true);
+    let unattached = slice(&project, SlicerContext::new(0)).await;
+    assert!(!emits_support(&unattached));
+    retain_bytes("cube-unattached", &unattached.gcode);
+    let calls = Rc::new(Cell::new(0));
+    let mut hooks = session(&calls, |view| assert!(view.layers.is_empty()));
+    let attached = slice(
+        &project,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert_eq!(calls.get(), 1);
+    assert!(
+        unattached.gcode == attached.gcode,
+        "the empty view changed G-code"
+    );
+    retain_bytes("cube-observed", &attached.gcode);
+}
+
+#[tokio::test]
+async fn support_observers_follow_contouring_and_selection_order_once_per_print_object() {
+    let project = support_fixture::shared_overhang();
+    let baseline = slice(&project, SlicerContext::new(0)).await;
+    for placement in [100.0..125.0, 145.0..170.0] {
+        assert!(
+            baseline.result.moves.iter().any(|vertex| {
+                !vertex.internal_only
+                    && vertex.extrusion_role == ExtrusionRole::SupportMaterial
+                    && vertex.move_type == EMoveType::Extrude
+                    && placement.contains(&vertex.position[0])
+            }),
+            "each placement must emit support"
+        );
+    }
+    retain_bytes("shared-unattached", &baseline.gcode);
+
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let first = Rc::clone(&seen);
+    let second = Rc::clone(&seen);
+    let mut hooks = PluginSliceSession::new(vec![
+        capability(SECOND, &[SUPPORT], move |input| {
+            second
+                .borrow_mut()
+                .push((SUPPORT, support_view(input).object, SECOND));
+            HookEdit::Unchanged
+        }),
+        capability(CAPABILITY, &[CONTOURING, SUPPORT], move |input| {
+            let (step, object) = match input {
+                HookInput::Contouring(view) => (CONTOURING, view.object),
+                input => (SUPPORT, support_view(input).object),
+            };
+            first.borrow_mut().push((step, object, CAPABILITY));
+            HookEdit::Unchanged
+        }),
+    ]);
+    let attached = slice(
+        &project,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert_eq!(
+        *seen.borrow(),
+        [
+            (CONTOURING, 0, CAPABILITY),
+            (SUPPORT, 0, CAPABILITY),
+            (SUPPORT, 0, SECOND)
+        ]
+    );
+    assert!(
+        baseline.gcode == attached.gcode,
+        "selected observers changed G-code"
+    );
+    retain_bytes("shared-observed", &attached.gcode);
+}
+
+#[tokio::test]
+async fn support_rejects_an_edit_without_writing_gcode() {
+    let mut hooks = PluginSliceSession::new(vec![capability(CAPABILITY, &[SUPPORT], |_| {
+        HookEdit::ReplaceGCode(b"G90\n".to_vec())
+    })]);
+    let mut sink = Vec::new();
+    let error = slice_project_plate_to_sink(
+        overhang(true, false),
+        DirectProjectSliceRequest {
+            plate: None,
+            overrides: &Default::default(),
+            system_catalog: None,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+        &mut sink,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        SliceError::Plugin {
+            step: SUPPORT,
+            error: PluginError::InvalidEdit(_),
+            ..
+        }
+    ));
+    assert!(sink.is_empty());
 }
