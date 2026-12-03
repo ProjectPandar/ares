@@ -138,6 +138,9 @@ mod path_tests;
 #[path = "planar_auto_brim_support.rs"]
 mod planar_auto_brim_support;
 #[cfg(test)]
+#[path = "planar_brim_contact_retention.rs"]
+mod planar_brim_contact_retention;
+#[cfg(test)]
 #[path = "planar_brim_raft.rs"]
 mod planar_brim_raft;
 #[cfg(test)]
