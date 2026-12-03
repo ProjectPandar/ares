@@ -2,9 +2,12 @@
 mod entities;
 mod mesh;
 mod path;
+mod plugin;
 mod ray;
 
 mod tree;
+
+pub use plugin::{ContouredPath, ContouredPaths};
 
 use crate::project_slice::fill_entities::PreparedPostFillEntities;
 

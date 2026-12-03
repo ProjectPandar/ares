@@ -20,6 +20,7 @@ pub(crate) use archive_plate::{
 };
 mod conical_overhang;
 mod contour_z;
+pub use contour_z::{ContouredPath, ContouredPaths};
 mod curl_estimation;
 mod elephant_foot;
 mod extruders;
