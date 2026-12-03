@@ -283,19 +283,7 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     contour_z::prepare(&mut filled, context)?;
     context.check_canceled()?;
-    let traversal = &filled.predecessor.predecessor.predecessor.predecessor;
-    plugin_dispatch::object_steps_if(
-        context,
-        crate::plugin::SlicingPipelineStep::Contouring,
-        filled.objects.len(),
-        |object_index| {
-            let (resolved, _) = traversal.predecessor.print_object_config(object_index);
-            resolved
-                .all_regions
-                .iter()
-                .any(|region| region.zaa_enabled.0)
-        },
-    )?;
+    contour_z::observe(&filled, context)?;
     let mut warnings = support_material::check_necessity(&filled, context)?;
     context.check_canceled()?;
     if let Some(sliced_plate) = sliced_plate.as_deref_mut() {
