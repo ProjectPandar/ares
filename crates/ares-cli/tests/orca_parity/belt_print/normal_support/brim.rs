@@ -2,6 +2,8 @@ use super::{Axis, extract_extrusions, fixture_on};
 use crate::object_emission_cases::belt_print;
 
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
+const TREE_SHELF: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
 const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width", "4")];
 
 #[test]
@@ -63,6 +65,173 @@ fn prints_outer_brim_without_grid_support_on_one_belt_placement() {
         single_placement(&settings),
         assert_unclipped_brim_without_support,
     );
+}
+
+#[test]
+fn clips_outer_brim_against_default_tree_support_on_belt_copies() {
+    belt_print::compare_project_with_native(
+        "belt-tree-default-support-with-outer-brim",
+        tree_project("default", true),
+        assert_tree_support_and_brim,
+    );
+}
+
+#[test]
+fn clips_outer_brim_against_slim_tree_support_on_belt_copies() {
+    belt_print::compare_project_with_native(
+        "belt-tree-slim-support-with-outer-brim",
+        tree_project("tree_slim", true),
+        assert_tree_support_and_brim,
+    );
+}
+
+#[test]
+fn prints_tree_support_without_outer_brim_on_belt_copies() {
+    belt_print::compare_project_with_native(
+        "belt-tree-support-without-outer-brim",
+        tree_project("tree_slim", false),
+        assert_tree_support_without_brim,
+    );
+}
+
+#[test]
+fn prints_outer_brim_without_tree_support_on_belt_copies() {
+    belt_print::compare_project_with_native(
+        "belt-outer-brim-without-tree-support",
+        tree_project_without_support(),
+        assert_tree_brim_without_support,
+    );
+}
+
+fn tree_project(style: &str, brim: bool) -> Vec<u8> {
+    belt_print::rewrite_project(TREE_SHELF, |name, bytes| match name {
+        "Metadata/project_settings.config" => {
+            let mut config: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_slice(&bytes).unwrap();
+            config.insert("support_style".to_owned(), serde_json::json!(style));
+            config.insert("enable_support".to_owned(), serde_json::json!("1"));
+            config.insert("support_type".to_owned(), serde_json::json!("tree(auto)"));
+            config.insert(
+                "support_on_build_plate_only".to_owned(),
+                serde_json::json!("1"),
+            );
+            config.insert(
+                "brim_type".to_owned(),
+                serde_json::json!(if brim { "outer_only" } else { "no_brim" }),
+            );
+            config.insert(
+                "brim_width".to_owned(),
+                serde_json::json!(if brim { "4" } else { "0" }),
+            );
+            serde_json::to_vec(&config).unwrap()
+        }
+        "3D/3dmodel.model" => duplicate_tree_placement(bytes),
+        "Metadata/model_settings.config" => duplicate_tree_instance(bytes),
+        _ => bytes,
+    })
+}
+
+fn tree_project_without_support() -> Vec<u8> {
+    let project = tree_project("tree_slim", true);
+    belt_print::rewrite_project(&project, |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&bytes).unwrap();
+        config.insert("enable_support".to_owned(), serde_json::json!("0"));
+        serde_json::to_vec(&config).unwrap()
+    })
+}
+
+fn duplicate_tree_placement(bytes: Vec<u8>) -> Vec<u8> {
+    let xml = String::from_utf8(bytes).unwrap();
+    let item = xml
+        .lines()
+        .find(|line| line.contains("<item "))
+        .unwrap()
+        .replace("110 146", "65 100")
+        .replace("00000002-b1ec", "00000003-b1ec");
+    let (build, close) = xml.rsplit_once("</build>").unwrap();
+    format!("{build}{item}\n </build>{close}").into_bytes()
+}
+
+fn duplicate_tree_instance(bytes: Vec<u8>) -> Vec<u8> {
+    let xml = String::from_utf8(bytes).unwrap();
+    let instance = "    <model_instance>\n      <metadata key=\"object_id\" value=\"2\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"14\"/>\n    </model_instance>";
+    assert_eq!(xml.matches(instance).count(), 1);
+    let duplicate = instance
+        .replace("value=\"0\"", "value=\"1\"")
+        .replace("value=\"14\"", "value=\"15\"");
+    xml.replacen(instance, &format!("{instance}\n{duplicate}"), 1)
+        .into_bytes()
+}
+
+fn assert_tree_support_and_brim(gcode: &str) {
+    assert!(positive_extrusions_for_role(gcode, "Support") > 0);
+    assert!(positive_extrusions_for_role(gcode, "Brim") > 0);
+}
+
+fn assert_tree_support_without_brim(gcode: &str) {
+    assert!(positive_extrusions_for_role(gcode, "Support") > 0);
+    assert_eq!(positive_extrusions_for_role(gcode, "Brim"), 0);
+}
+
+fn assert_tree_brim_without_support(gcode: &str) {
+    assert_eq!(positive_extrusions_for_role(gcode, "Support"), 0);
+    assert!(positive_extrusions_for_role(gcode, "Brim") > 0);
+}
+
+fn positive_extrusions_for_role(gcode: &str, expected: &str) -> usize {
+    let mut role = "";
+    let mut relative = false;
+    let mut extruder = 0.0;
+    let mut count = 0;
+    for line in gcode.lines() {
+        if let Some(kind) = line.strip_prefix(";TYPE:") {
+            role = kind;
+        }
+        let mut words = line.split(';').next().unwrap().split_ascii_whitespace();
+        let Some(command) = words.next() else {
+            continue;
+        };
+        match command {
+            "M82" | "M83" => relative = command == "M83",
+            "G92" => {
+                if let Some(value) = words.find_map(|word| word.strip_prefix('E')) {
+                    extruder = value.parse().unwrap();
+                }
+            }
+            "G1" if role == expected && positive_motion(words, relative, &mut extruder) => {
+                count += 1;
+            }
+            _ => (),
+        }
+    }
+    count
+}
+
+fn positive_motion<'a>(
+    words: impl Iterator<Item = &'a str>,
+    relative: bool,
+    extruder: &mut f64,
+) -> bool {
+    let mut xyz = false;
+    let mut e = None;
+    for word in words {
+        if word.starts_with(['X', 'Y', 'Z']) {
+            xyz = true;
+            continue;
+        }
+        let Some(value) = word.strip_prefix('E') else {
+            continue;
+        };
+        e = value.parse::<f64>().ok();
+    }
+    let Some(value) = e else { return false };
+    let delta = if relative { value } else { value - *extruder };
+    *extruder += delta;
+    delta > 0.0 && xyz
 }
 
 fn single_placement(settings: &[(&str, &str)]) -> Vec<u8> {

@@ -99,7 +99,7 @@ pub(super) fn admits_placements<'a>(
         })
 }
 
-pub(super) fn admits_grid_support<'a>(
+pub(super) fn admits_support_brim<'a>(
     resolved: &BoundedResolvedProjectConfig,
     placements: usize,
     mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,
@@ -110,19 +110,35 @@ pub(super) fn admits_grid_support<'a>(
         return false;
     };
     let options = &owner.object;
-    matches!(placements, 1 | 2)
+    let placement_allowed = match (options.support_type, options.support_style) {
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => matches!(placements, 1 | 2),
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
+        ) => placements == 2 && options.support_on_build_plate_only.0,
+        _ => false,
+    };
+    let rotation_allowed = match (options.support_type, options.support_style) {
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => {
+            printer.belt_slice_rotation == BeltRotationAxis::X
+                && printer.belt_slice_rotation_angle.0 == 45.0
+        }
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
+        ) => printer.belt_slice_rotation == BeltRotationAxis::X,
+        _ => false,
+    };
+    placement_allowed
+        && rotation_allowed
         && owners.next().is_none()
         && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
-        && printer.belt_slice_rotation == BeltRotationAxis::X
-        && printer.belt_slice_rotation_angle.0 == 45.0
         && enabled(settings, options)
         && options.brim_type == ProcessBrimType::OuterOnly
         && options.brim_width.0 > 0.0
         && options.enable_support.0
-        && options.support_type == ProcessSupportType::NormalAuto
-        && options.support_style == ProcessSupportStyle::Grid
         && options.enforce_support_layers.0 == 0
 }
 
