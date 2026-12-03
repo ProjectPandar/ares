@@ -83,6 +83,9 @@ mod retract_after_wipe;
 #[path = "retraction_option_witnesses.rs"]
 mod retraction_option_witnesses;
 
+#[path = "type1_cross_head_ramming_rate.rs"]
+mod type1_cross_head_ramming_rate;
+
 #[path = "type1_tower_retraction.rs"]
 mod type1_tower_retraction;
 
