@@ -110,7 +110,7 @@ pub(super) fn admits_grid_support<'a>(
         return false;
     };
     let options = &owner.object;
-    placements == 2
+    matches!(placements, 1 | 2)
         && owners.next().is_none()
         && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]
