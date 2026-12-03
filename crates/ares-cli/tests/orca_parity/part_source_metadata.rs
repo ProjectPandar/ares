@@ -7,6 +7,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, runner::stages};
 
+#[path = "part_source_metadata/sliced_cli.rs"]
+mod sliced_cli;
+
 const FIXTURE: &[u8] = include_bytes!("../../../../tests/parity/seam-paint-spiral/k1-plain.3mf");
 const SETTINGS: &str = "Metadata/model_settings.config";
 const FILE: &str = "Source A & B.stl";
