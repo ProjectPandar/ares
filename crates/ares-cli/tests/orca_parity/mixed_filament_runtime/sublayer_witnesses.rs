@@ -175,6 +175,39 @@ fn fixed_mix_keeps_three_components_whole_when_splitting_is_disabled() {
     );
 }
 
+#[test]
+fn fixed_mix_prints_sublayers_alongside_type1_tower() {
+    compare(
+        "fixed-split-tower",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-split-tower.3mf"),
+        |gcode| {
+            let layer = model_layer(gcode, "0.4");
+            assert!(body_tools(layer).eq(["T0", "T1"]));
+            let (_, lower) = layer.split_once("\nT0\n").unwrap();
+            let (lower, upper) = lower.split_once("\nT1\n").unwrap();
+            for (pass, height) in [(lower, "0.054"), (upper, "0.146")] {
+                assert!(pass.contains("; WIPE_TOWER_END\n"));
+                assert!(wall_islands_at_height(pass, height).contains(&true));
+            }
+            assert!(layer.contains("; LAYER_HEIGHT: 0.200000\n; FEATURE: Prime tower\n"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_prints_whole_layers_alongside_type1_tower() {
+    compare(
+        "fixed-whole-tower",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-whole-tower.3mf"),
+        |gcode| {
+            assert!(gcode.contains("; WIPE_TOWER_START\n"));
+            assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
+            assert!(body_tools(gcode).any(|tool| tool == "T0"));
+            assert!(body_tools(gcode).any(|tool| tool == "T1"));
+        },
+    );
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));
