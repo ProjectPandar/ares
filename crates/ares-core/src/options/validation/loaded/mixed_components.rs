@@ -159,17 +159,25 @@ fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
         .collect()
 }
 
-// FilamentMixer.cpp:694–727: empty is valid, then positivity precedes count.
+// FilamentMixer.cpp:694–727: stop at the first definite token error, then count.
 fn ratio_error(raw: &str, components: usize) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    let ratios: Vec<_> = raw
-        .split(',')
-        .map(|token| Some((token, plain_decimal(token)?)))
-        .collect::<Option<_>>()?;
-    if let Some((token, _)) = ratios.iter().find(|(_, ratio)| *ratio <= 0.0) {
-        return Some(format!("ratio must be positive (got {token})"));
+    let mut ratios = Vec::new();
+    for token in raw.split_terminator(',') {
+        if token.is_empty() {
+            return Some("empty ratio value".to_owned());
+        }
+        let value = match ratio_value(token) {
+            Ok(Some(value)) => value,
+            Ok(None) => return None,
+            Err(()) => return Some(format!("invalid ratio \"{token}\"")),
+        };
+        if value <= 0.0 {
+            return Some(format!("ratio must be positive (got {token})"));
+        }
+        ratios.push(value);
     }
     (ratios.len() != components).then(|| {
         format!(
@@ -179,18 +187,55 @@ fn ratio_error(raw: &str, components: usize) -> Option<String> {
     })
 }
 
-fn plain_decimal(token: &str) -> Option<f64> {
-    let token = token.trim_ascii();
-    if !token
-        .bytes()
-        .all(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.'))
-    {
+// Ok(None) defers conversion ranges and unsupported text; Err is a definite token error.
+fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
+    if !token.is_ascii() || token.contains('\0') {
+        return Ok(None);
+    }
+    let (prefix, _) = decimal_prefix(token).ok_or(())?;
+    let Ok(value) = prefix.parse::<f64>() else {
+        return Ok(None);
+    };
+    let mantissa = prefix
+        .split_once(['e', 'E'])
+        .map_or(prefix, |(mantissa, _)| mantissa);
+    let zero = value == 0.0 && !mantissa.bytes().any(|byte| matches!(byte, b'1'..=b'9'));
+    Ok((zero || (value.is_normal() && value != f64::MIN_POSITIVE)).then_some(value))
+}
+
+fn decimal_prefix(token: &str) -> Option<(&str, &str)> {
+    if !token.is_ascii() || token.contains('\0') {
         return None;
     }
-    let value: f64 = token.parse().ok()?;
-    // Leave overflow and underflow (including rounded zero) to token parsing.
-    let literal_zero = value == 0.0 && !token.bytes().any(|b| matches!(b, b'1'..=b'9'));
-    (value.is_normal() || literal_zero).then_some(value)
+    let token = token.trim_start_matches(|ch| matches!(ch, ' ' | '\t'..='\r'));
+    let unsigned = token.strip_prefix(['+', '-']).unwrap_or(token);
+    let before = unsigned.bytes().take_while(u8::is_ascii_digit).count();
+    let mut end = before;
+    if let Some(fraction) = unsigned
+        .get(before..)
+        .and_then(|rest| rest.strip_prefix('.'))
+    {
+        end += 1 + fraction.bytes().take_while(u8::is_ascii_digit).count();
+    }
+    if end == 0 {
+        return None;
+    }
+    let mut prefix_end = end;
+    if let Some(exponent) = unsigned
+        .get(end..)
+        .and_then(|rest| rest.strip_prefix(['e', 'E']))
+    {
+        let sign = usize::from(exponent.starts_with(['+', '-']));
+        let digits = exponent[sign..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits > 0 {
+            prefix_end += 1 + sign + digits;
+        }
+    }
+    let offset = token.len() - unsigned.len();
+    Some((&token[..offset + prefix_end], &token[offset + prefix_end..]))
 }
 
 // FilamentMixer.cpp:652–691 checks count and duplicates after parsing all indices.
