@@ -3,7 +3,7 @@
 //! G-code, and caches reference output keyed by the input digest.
 #[path = "runner/bbl_eager_enforce.rs"]
 mod bbl_eager_enforce;
-#[path = "brim_bed_exclusion.rs"]
+#[path = "runner/brim_bed_exclusion.rs"]
 mod brim_bed_exclusion;
 #[path = "brim_flow_ratio_state.rs"]
 mod brim_flow_ratio_state;
