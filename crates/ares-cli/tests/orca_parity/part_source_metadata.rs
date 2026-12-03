@@ -7,6 +7,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, runner::stages};
 
+#[path = "part_source_metadata/four_part_offsets.rs"]
+mod four_part_offsets;
 #[path = "part_source_metadata/implicit_offsets.rs"]
 mod implicit_offsets;
 #[path = "part_source_metadata/multipart_offsets.rs"]
