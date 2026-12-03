@@ -69,6 +69,72 @@ fn first_component_range_error_precedes_later_self_reference() {
 }
 
 #[test]
+fn rejects_a_nonpositive_mixed_ratio() {
+    compare_loaded_rejection(
+        "cartesian-nonpositive-ratio",
+        &cartesian_ratios("1,2", "0,1"),
+        "filament_mixed_sublayer_ratios: slot 3: ratio must be positive (got 0)\n",
+    );
+}
+
+#[test]
+fn rejects_a_mixed_ratio_count_that_differs_from_components() {
+    compare_loaded_rejection(
+        "cartesian-ratio-count",
+        &cartesian_ratios("1,2", "1"),
+        "filament_mixed_sublayer_ratios: slot 3: the ratio count must match the component count: expected 2, got 1\n",
+    );
+}
+
+#[test]
+fn reports_mixed_component_and_ratio_errors_in_key_order() {
+    compare_loaded_rejection(
+        "cartesian-component-and-ratio-errors",
+        &cartesian_ratios("1,3", "0"),
+        concat!(
+            "filament_mixed_components: slot 3: component 3 out of range (max physical filament index is 2)\n",
+            "filament_mixed_sublayer_ratios: slot 3: ratio must be positive (got 0)\n",
+        ),
+    );
+}
+
+#[test]
+fn prints_with_an_empty_mixed_ratio() {
+    compare_project_with_native(
+        "cartesian-empty-ratio",
+        cartesian_ratios("1,2", ""),
+        |native| {
+            let (_, layers) = native.split_once("; CHANGE_LAYER\n").unwrap();
+            let (mut tool, mut outer_wall) = (None, false);
+            let mut printed = [false; 2];
+            for line in layers
+                .lines()
+                .take_while(|line| *line != "; CONFIG_BLOCK_START")
+            {
+                if let Some(feature) = line.strip_prefix("; FEATURE: ") {
+                    outer_wall = feature == "Outer wall";
+                } else if let Some(id) = line
+                    .strip_prefix('T')
+                    .and_then(|id| id.parse::<usize>().ok())
+                {
+                    tool = Some(id);
+                } else if outer_wall
+                    && super::extrudes(line)
+                    && let Some(printed) = tool.and_then(|id| printed.get_mut(id))
+                {
+                    *printed = true;
+                }
+            }
+            assert_eq!(
+                printed,
+                [true, true],
+                "expected Native outer-wall extrusion with T0 and T1"
+            );
+        },
+    );
+}
+
+#[test]
 fn prints_belt_project_with_unmixed_slots() {
     let input = edit_settings(STANDARD, |settings| {
         settings.remove("filament_is_mixed");
@@ -91,8 +157,16 @@ fn in_range_belt_components_do_not_admit_mixed_printing() {
 }
 
 fn compare_rejection(name: &str, input: &[u8], detail: &str) {
+    compare_loaded_rejection(
+        name,
+        input,
+        &format!("filament_mixed_components: {detail}\n"),
+    );
+}
+
+fn compare_loaded_rejection(name: &str, input: &[u8], diagnostics: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        crate::native_environment::skipped("mixed-component rejection requires Native OrcaSlicer");
+        crate::native_environment::skipped("mixed filament rejection requires Native OrcaSlicer");
         return;
     };
     let work = runner.work_dir().join(name);
@@ -108,8 +182,7 @@ fn compare_rejection(name: &str, input: &[u8], detail: &str) {
     .unwrap_err()
     .captured
     .unwrap();
-    let stderr =
-        format!("Param values in 3mf/config error: \nfilament_mixed_components: {detail}\n");
+    let stderr = format!("Param values in 3mf/config error: \n{diagnostics}");
     assert_eq!(native.code, Some(238), "{work:?}");
     assert_eq!(native.stderr, stderr.as_bytes(), "{work:?}");
     check_report(&out);
@@ -171,6 +244,13 @@ fn cartesian_components(flags: &[&str], components: &[&str]) -> Vec<u8> {
         ] {
             settings.insert(key.to_owned(), value);
         }
+    })
+}
+
+fn cartesian_ratios(components: &str, ratios: &str) -> Vec<u8> {
+    edit_settings(CARTESIAN, |settings| {
+        settings.get_mut("filament_mixed_components").unwrap()[2] = json!(components);
+        settings.get_mut("filament_mixed_sublayer_ratios").unwrap()[2] = json!(ratios);
     })
 }
 
