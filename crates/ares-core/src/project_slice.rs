@@ -122,6 +122,7 @@ use source::ProjectBytes;
 pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::{BedShape, Circle, PrintVolume, instance_partly_outside};
 mod support_material;
+pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
 
 mod top_empty_layers;
 mod top_surfaces;
