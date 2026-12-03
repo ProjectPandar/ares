@@ -10,6 +10,13 @@ let session: PlaterSession;
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
 type CutPlane = number | { center: number[]; rotation: number[] };
+type Dowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
 type CutArgs =
   | [
       object: number,
@@ -19,7 +26,8 @@ type CutArgs =
       keepLower: boolean,
       placement?: CutPlacement,
     ]
-  | [object: number, instance: number, plane: CutPlane, result: { keepAsParts: true }];
+  | [object: number, instance: number, plane: CutPlane, result: { keepAsParts: true }]
+  | [object: number, instance: number, z: number, result: { dowel: Dowel }];
 
 const plater = {
   async load(bytes: number[], filename: string) {
@@ -55,6 +63,7 @@ const plater = {
     session.setAbsoluteRotation(object, instance, axis, degrees),
   addPlate: () => session.addPlate(),
   deletePlate: (index: number) => session.deletePlate(index),
+  deleteObject: (object: number) => session.deleteObject(object),
   saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {
     return new TextDecoder().decode((await session.slice(plate)).gcode);
