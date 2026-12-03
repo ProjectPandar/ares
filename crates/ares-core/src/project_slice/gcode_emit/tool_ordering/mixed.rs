@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
+use crate::ProcessPrintSequence;
 use crate::project::raw_settings::RawConfigValue;
 use crate::project::region_graph::gradient::supports_per_part;
 use crate::project_slice::{
@@ -12,6 +13,7 @@ use crate::project_slice::{
 
 mod gradient;
 use gradient::LinearGradient;
+mod ratios;
 mod volumes;
 use volumes::{VolumeLayers, VolumeRuns};
 
@@ -55,6 +57,7 @@ struct Slot {
     components: Vec<usize>,
     ratios: Vec<f64>,
     deficits: Vec<i64>,
+    split_fixed: bool,
     gradient: Option<LinearGradient>,
     volumes: Option<VolumeRuns>,
     owners: BTreeMap<usize, Vec<usize>>,
@@ -66,7 +69,12 @@ impl MixedFilaments {
     pub(super) fn from_config(traversal: &PreparedPostClassicTraversal) -> Self {
         let raw = &traversal.project.documents().project_settings_raw;
         let settings = &traversal.resolved.views.full;
-        let sublayers = settings.process.print.enable_mixed_color_sublayer.0;
+        let print = &settings.process.print;
+        let sublayers = print.enable_mixed_color_sublayer.0;
+        let supports_fixed_split = sublayers
+            && print.print_sequence == ProcessPrintSequence::ByLayer
+            && !print.enable_prime_tower.0
+            && traversal.objects.len() == 1;
         let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
@@ -106,24 +114,31 @@ impl MixedFilaments {
                     }
                     let enabled = |key| matches!(wire(key, index).as_str(), "1" | "true");
                     let per_part = enabled("filament_mixed_gradient_per_part");
+                    let gradient_enabled = enabled("filament_mixed_gradient");
+                    let two_tools = count == 2 && components[0] != components[1];
                     let gradient = (sublayers
-                        && count == 2
-                        && components[0] != components[1]
-                        && enabled("filament_mixed_gradient")
+                        && two_tools
+                        && gradient_enabled
                         && wire("filament_mixed_gradient_curve", index).is_empty()
                         && (!per_part || supports_per_part))
                         .then(|| {
                             LinearGradient::new(&wire("filament_mixed_gradient_range", index))
                         });
-                    if sublayers && gradient.is_none() {
+                    let split_fixed = supports_fixed_split && two_tools && !gradient_enabled;
+                    if sublayers && gradient.is_none() && !split_fixed {
                         return None;
                     }
-                    let ratios = ratios(&wire("filament_mixed_sublayer_ratios", index), count);
+                    let ratios = ratios(
+                        &wire("filament_mixed_sublayer_ratios", index),
+                        count,
+                        split_fixed,
+                    )?;
                     let volumes = (gradient.is_some() && per_part).then(VolumeRuns::default);
                     Some(Slot {
                         components,
                         ratios,
                         deficits: vec![0; count],
+                        split_fixed,
                         gradient,
                         volumes,
                         owners: BTreeMap::new(),
@@ -244,23 +259,17 @@ impl Slot {
     }
 
     fn resolve(&mut self, slot: usize, print_z: f64, height: f64, index: usize) -> LayerMix {
-        let Some(gradient) = &mut self.gradient else {
-            return LayerMix::Whole(self.select(height));
-        };
-        let components = [self.components[0], self.components[1]];
-        if index == 0 {
-            let start = gradient.start;
-            self.ratios.copy_from_slice(&[start, 1.0 - start]);
+        if index == 0 || (!self.split_fixed && self.gradient.is_none()) {
+            if let Some(gradient) = &self.gradient {
+                let start = gradient.start;
+                self.ratios.copy_from_slice(&[start, 1.0 - start]);
+            }
             return LayerMix::Whole(self.select(height));
         }
-        let collapse = !self.volumes.as_ref().is_some_and(VolumeRuns::active);
-        let ratio = match gradient.next(components, collapse) {
-            Ok(ratio) => ratio,
-            Err(dominant) => return LayerMix::Whole(dominant),
-        };
+        let components = [self.components[0], self.components[1]];
         let reversed = components[0] > components[1];
-        let sublayers = |ratio: f64| {
-            let mut heights = [ratio * height, (1.0 - ratio) * height];
+        let sublayers = |ratios: [f64; 2]| {
+            let mut heights = ratios.map(|ratio| ratio * height);
             if reversed {
                 heights.swap(0, 1);
             }
@@ -276,18 +285,43 @@ impl Slot {
         };
         let mut tools = components;
         tools.sort_unstable();
-        let [lower, upper] = sublayers(ratio);
-        let volume_components = self.volumes.as_mut().map_or_else(Vec::new, |volumes| {
-            volumes.sublayers((index, print_z, height), components, gradient, sublayers)
-        });
+        let ([lower, upper], object_components, volume_components) =
+            if let Some(gradient) = &mut self.gradient {
+                let collapse = !self.volumes.as_ref().is_some_and(VolumeRuns::active);
+                let ratio = match gradient.next(components, collapse) {
+                    Ok(ratio) => ratio,
+                    Err(dominant) => return LayerMix::Whole(dominant),
+                };
+                let gradient_sublayers = |ratio| sublayers([ratio, 1.0 - ratio]);
+                let volume_components = self.volumes.as_mut().map_or_else(Vec::new, |volumes| {
+                    volumes.sublayers(
+                        (index, print_z, height),
+                        components,
+                        gradient,
+                        gradient_sublayers,
+                    )
+                });
+                let object_components = gradient
+                    .take_object_ratios(index)
+                    .into_iter()
+                    .map(|(object, ratio)| (object, gradient_sublayers(ratio)))
+                    .collect();
+                (
+                    gradient_sublayers(ratio),
+                    object_components,
+                    volume_components,
+                )
+            } else {
+                (
+                    sublayers([self.ratios[0], self.ratios[1]]),
+                    Vec::new(),
+                    Vec::new(),
+                )
+            };
         LayerMix::Split(MixedSublayerGroup {
             slot,
             components: [(tools[0], lower), (tools[1], upper)],
-            object_components: gradient
-                .take_object_ratios(index)
-                .into_iter()
-                .map(|(object, ratio)| (object, sublayers(ratio)))
-                .collect(),
+            object_components,
             volume_components,
         })
     }
@@ -329,13 +363,23 @@ pub(super) fn enforce_component_order(layers: &mut [LayerTools]) {
     }
 }
 
-fn ratios(wire: &str, count: usize) -> Vec<f64> {
-    let mut ratios: Vec<_> = wire
-        .split(',')
-        .filter_map(|token| token.trim().parse::<f64>().ok())
-        .filter(|ratio| ratio.is_finite() && *ratio > 0.0)
-        .collect();
+fn ratios(wire: &str, count: usize, split_fixed: bool) -> Option<Vec<f64>> {
+    let tokens = wire.split(',').map(|token| {
+        token
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|ratio| ratio.is_finite() && *ratio > 0.0)
+    });
+    let mut ratios: Vec<_> = if split_fixed {
+        tokens.collect::<Option<_>>()?
+    } else {
+        tokens.flatten().collect()
+    };
     if ratios.len() != count {
+        if split_fixed {
+            return None;
+        }
         ratios = vec![1.0 / count as f64; count];
     } else {
         let sum: f64 = ratios.iter().sum();
@@ -345,24 +389,9 @@ fn ratios(wire: &str, count: usize) -> Vec<f64> {
             }
         }
     }
-    for ratio in &mut ratios {
-        let original = *ratio;
-        let mut error = 1.0;
-        for denominator in 1..=10 {
-            let denominator = f64::from(denominator);
-            let candidate = (original * denominator).round() / denominator;
-            let candidate_error = (candidate - original).abs();
-            if candidate_error < error {
-                error = candidate_error;
-                *ratio = candidate;
-            }
-        }
+    if split_fixed {
+        return Some(ratios);
     }
-    let sum: f64 = ratios.iter().sum();
-    if sum > 0.0 {
-        for ratio in &mut ratios {
-            *ratio /= sum;
-        }
-    }
-    ratios
+    ratios::snap(&mut ratios);
+    Some(ratios)
 }
