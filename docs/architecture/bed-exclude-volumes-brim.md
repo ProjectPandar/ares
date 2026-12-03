@@ -13,7 +13,7 @@ In `outer_inner_brim_area`, OrcaSlicer resolves physical extruders per
 object and subtracts their active collision footprints from that object's
 entries in `brimAreaMap` (`Brim.cpp:687–720`). For a flat-bed print with
 one physical extruder, the same shared regions apply to every object.
-Subtract the active footprints from each outer-only brim owner's
+Subtract the active footprints from each eligible brim owner's
 plate-frame entries **after** existing bed masks and **before** contact
 retention and path generation (`Brim.cpp:712–720,725–750`). Use inclusive Z
 overlap with `1e-6` mm tolerance for `[0, max(0, initial_layer_print_height)]`
@@ -24,15 +24,20 @@ integer division in scaled coordinates (`Brim.cpp:55–59`). No active
 footprint means no additional subtraction.
 
 The Rust destination is
-`crates/ares-core/src/project_slice/gcode_emit/brim/bed_area.rs::clip_collision_volumes`,
-called from `clip_plate` via `brim/owner.rs::Area::mask_entries` and
-`Area::masked`. Replace the single-object eligibility check with the
-current owner's resolved brim type, not the first object's type or a
-project-wide assumption. Keep region resolution in
-`options/bed_exclusion.rs` and leave placement unchanged. Pass the clipped
-entries to the existing contact retention, claimed-area subtraction, and
-path generation. The shared-volume path remains limited to one physical
-extruder.
+`crates/ares-core/src/project_slice/gcode_emit/brim/bed_area.rs`.
+`collision_volume_source` selects the shared source without testing the
+owner's brim type. `clip_collision_volumes` applies it during plate
+clipping. Keep region resolution in `options/bed_exclusion.rs` and pass
+the clipped entries to the existing contact retention, claimed-area
+subtraction, and path generation.
+
+`Brim.cpp:505–508,581–607,620–625` puts both `OuterAndInner` bands in the
+same owner entry. `InnerOnly` and generated or painted ears also use the
+same subtraction once they produce an entry. Apply the shared clip to
+any emitted plate-frame brim area on a flat bed with one nozzle and
+`combine_brims=0`. Do not add a brim-type allowlist or a separate inner
+mask. Keep existing area generation and contact retention unchanged.
+This does not extend belt, combined-brim, or per-extruder clipping.
 
 ## Per-extruder volumes
 
@@ -86,6 +91,27 @@ Compare both complete Ares outputs (validated project API and
 `ares slice`) against their respective Native outputs using the
 generator-line-only comparator. Keep the configuration block, motion,
 and filament statistics in the comparison.
+
+### Shared volumes across brim types
+
+Use the single-nozzle, by-layer square ring in
+`tests/parity/outer-inner-brim/rectangle.3mf` for `OuterAndInner` and
+`InnerOnly`. Its brim width is 4 mm and its first layer is 0.2 mm. Use
+`tests/parity/validation/kobra3-centered/0.4-outer-only.3mf` with its
+brim type set to `brim_ears` for the generated-ear case. For each type,
+compare an explicit empty volume with a first-layer rectangle crossing
+its brim but clear of the model. The `OuterAndInner` cases target the
+inner band in the hole and the outer band separately. Vary only
+`bed_exclude_volumes` between cases of the same type.
+
+In both Native modes, check that the empty cases cross their rectangles
+and the active cases remove those crossings without removing either
+brim band or all ears. For `OuterAndInner`, also verify that the
+untargeted band's motions stay unchanged. Register the cases under the
+parity runner. Compare brim segment and crossing counts through the
+validated project API and `ares slice` against Native. Compare complete
+ordered G-code for the empty controls using the generator-line-only
+comparator. Do not add exceptions for unrelated output differences.
 
 ### Per-extruder volumes
 
