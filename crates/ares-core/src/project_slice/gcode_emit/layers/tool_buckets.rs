@@ -201,16 +201,18 @@ fn append_sublayers(
     traversal: &PreparedPostClassicTraversal,
 ) {
     for group in &layer.mixed_sublayers {
-        let [(lower, _), (upper, _)] = group.components;
-        if tool == lower {
+        let Ok(component) = group.components.binary_search_by_key(&tool, |&(id, _)| id) else {
+            continue;
+        };
+        if component + 1 == group.components.len() {
+            let entries = buckets.remove(&group.slot).unwrap_or_default();
+            tour.append_sublayer(entries.into_values(), group, component, traversal);
+        } else {
             let entries = buckets
                 .get(&group.slot)
                 .into_iter()
                 .flat_map(BTreeMap::values);
-            tour.append_sublayer(entries.cloned(), group, 0, traversal);
-        } else if tool == upper {
-            let entries = buckets.remove(&group.slot).unwrap_or_default();
-            tour.append_sublayer(entries.into_values(), group, 1, traversal);
+            tour.append_sublayer(entries.cloned(), group, component, traversal);
         }
     }
     if let Some(last) = tour.instances.last_mut()

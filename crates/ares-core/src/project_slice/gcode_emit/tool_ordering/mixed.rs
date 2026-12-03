@@ -26,7 +26,7 @@ pub(in crate::project_slice::gcode_emit) struct Sublayer {
 
 pub(in crate::project_slice::gcode_emit) struct MixedSublayerGroup {
     pub(in crate::project_slice::gcode_emit) slot: usize,
-    pub(in crate::project_slice::gcode_emit) components: [(usize, Sublayer); 2],
+    pub(in crate::project_slice::gcode_emit) components: Vec<(usize, Sublayer)>,
     object_components: Vec<(usize, [Sublayer; 2])>,
     volume_components: VolumeLayers,
 }
@@ -45,8 +45,9 @@ impl MixedSublayerGroup {
     }
 
     fn waits_for_lower(&self, tool: usize, remaining: &[usize]) -> bool {
-        let [(lower, _), (upper, _)] = self.components;
-        tool == upper && remaining.contains(&lower)
+        self.components
+            .windows(2)
+            .any(|pair| tool == pair[1].0 && remaining.contains(&pair[0].0))
     }
 }
 
@@ -123,11 +124,16 @@ impl MixedFilaments {
                         .then(|| {
                             LinearGradient::new(&wire("filament_mixed_gradient_range", index))
                         });
-                    let split_fixed = supports_fixed_split && two_tools && !gradient_enabled;
+                    let split_fixed = supports_fixed_split
+                        && !gradient_enabled
+                        && components
+                            .iter()
+                            .enumerate()
+                            .all(|(index, tool)| !components[..index].contains(tool));
                     if sublayers && gradient.is_none() && !split_fixed {
                         return None;
                     }
-                    let ratios = ratios(
+                    let ratios = ratios::parse(
                         &wire("filament_mixed_sublayer_ratios", index),
                         count,
                         split_fixed,
@@ -217,7 +223,7 @@ impl MixedFilaments {
             layer
                 .mixed_sublayers
                 .iter()
-                .map(|group| group.components[1].0),
+                .flat_map(|group| group.components[1..].iter().map(|&(tool, _)| tool)),
         );
         layer.extruders.sort_unstable();
         layer.extruders.dedup();
@@ -265,6 +271,37 @@ impl Slot {
             }
             return LayerMix::Whole(self.select(height));
         }
+        if self.split_fixed {
+            let mut components = self
+                .components
+                .iter()
+                .zip(&self.ratios)
+                .map(|(&tool, ratio)| {
+                    let sub_height = ratio * height;
+                    (
+                        tool,
+                        Sublayer {
+                            print_z,
+                            height: sub_height,
+                            flow: sub_height / height,
+                        },
+                    )
+                })
+                .collect::<Vec<_>>();
+            components.sort_unstable_by_key(|&(tool, _)| tool);
+            let base_z = print_z - height;
+            let mut cumulative_height = 0.0;
+            for (_, sublayer) in &mut components {
+                sublayer.print_z = base_z + cumulative_height + sublayer.height;
+                cumulative_height += sublayer.height;
+            }
+            return LayerMix::Split(MixedSublayerGroup {
+                slot,
+                components,
+                object_components: Vec::new(),
+                volume_components: Vec::new(),
+            });
+        }
         let components = [self.components[0], self.components[1]];
         let reversed = components[0] > components[1];
         let sublayers = |ratios: [f64; 2]| {
@@ -284,42 +321,30 @@ impl Slot {
         };
         let mut tools = components;
         tools.sort_unstable();
-        let ([lower, upper], object_components, volume_components) =
-            if let Some(gradient) = &mut self.gradient {
-                let collapse = !self.volumes.as_ref().is_some_and(VolumeRuns::active);
-                let ratio = match gradient.next(components, collapse) {
-                    Ok(ratio) => ratio,
-                    Err(dominant) => return LayerMix::Whole(dominant),
-                };
-                let gradient_sublayers = |ratio| sublayers([ratio, 1.0 - ratio]);
-                let volume_components = self.volumes.as_mut().map_or_else(Vec::new, |volumes| {
-                    volumes.sublayers(
-                        (index, print_z, height),
-                        components,
-                        gradient,
-                        gradient_sublayers,
-                    )
-                });
-                let object_components = gradient
-                    .take_object_ratios(index)
-                    .into_iter()
-                    .map(|(object, ratio)| (object, gradient_sublayers(ratio)))
-                    .collect();
-                (
-                    gradient_sublayers(ratio),
-                    object_components,
-                    volume_components,
-                )
-            } else {
-                (
-                    sublayers([self.ratios[0], self.ratios[1]]),
-                    Vec::new(),
-                    Vec::new(),
-                )
-            };
+        let gradient = self.gradient.as_mut().unwrap();
+        let collapse = !self.volumes.as_ref().is_some_and(VolumeRuns::active);
+        let ratio = match gradient.next(components, collapse) {
+            Ok(ratio) => ratio,
+            Err(dominant) => return LayerMix::Whole(dominant),
+        };
+        let gradient_sublayers = |ratio| sublayers([ratio, 1.0 - ratio]);
+        let volume_components = self.volumes.as_mut().map_or_else(Vec::new, |volumes| {
+            volumes.sublayers(
+                (index, print_z, height),
+                components,
+                gradient,
+                gradient_sublayers,
+            )
+        });
+        let object_components = gradient
+            .take_object_ratios(index)
+            .into_iter()
+            .map(|(object, ratio)| (object, gradient_sublayers(ratio)))
+            .collect();
+        let [lower, upper] = gradient_sublayers(ratio);
         LayerMix::Split(MixedSublayerGroup {
             slot,
-            components: [(tools[0], lower), (tools[1], upper)],
+            components: vec![(tools[0], lower), (tools[1], upper)],
             object_components,
             volume_components,
         })
@@ -360,37 +385,4 @@ pub(super) fn enforce_component_order(layers: &mut [LayerTools]) {
             layer.extruders.push(remaining.remove(next));
         }
     }
-}
-
-fn ratios(wire: &str, count: usize, split_fixed: bool) -> Option<Vec<f64>> {
-    let tokens = wire.split(',').map(|token| {
-        token
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|ratio| ratio.is_finite() && *ratio > 0.0)
-    });
-    let mut ratios: Vec<_> = if split_fixed {
-        tokens.collect::<Option<_>>()?
-    } else {
-        tokens.flatten().collect()
-    };
-    if ratios.len() != count {
-        if split_fixed {
-            return None;
-        }
-        ratios = vec![1.0 / count as f64; count];
-    } else {
-        let sum: f64 = ratios.iter().sum();
-        if (sum - 1.0).abs() > 1e-6 {
-            for ratio in &mut ratios {
-                *ratio /= sum;
-            }
-        }
-    }
-    if split_fixed {
-        return Some(ratios);
-    }
-    ratios::snap(&mut ratios);
-    Some(ratios)
 }
