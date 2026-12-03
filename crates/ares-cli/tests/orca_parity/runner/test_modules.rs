@@ -178,6 +178,9 @@ mod short_curled_entity;
 #[path = "simple_rotation_list.rs"]
 mod simple_rotation_list;
 #[cfg(test)]
+#[path = "skirt_start_angle.rs"]
+mod skirt_start_angle;
+#[cfg(test)]
 #[path = "small_loop_speed.rs"]
 mod small_loop_speed;
 #[cfg(test)]

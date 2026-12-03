@@ -95,7 +95,8 @@
             .or_else(|| entries.iter().find(|entry| entry.support_layer.is_some()))
             .unwrap_or(&entries[0])
             .object_index;
-        state.apply_object_config(&traversal.print_object_config(layer_object).0.object);
+        let layer_config = &traversal.print_object_config(layer_object).0.object;
+        state.apply_object_config(layer_config);
         entries.sort_by_key(|entry| print_position[entry.object_index]);
         max_layer_z = max_layer_z.max(f64::from(group_z as f32));
         // Chunk-wide inputs for the external motion planner
@@ -259,6 +260,7 @@
                 skirt,
                 raft: &raft,
                 print_z: layer_z,
+                start_angle_deg: layer_config.skirt_start_angle.0,
                 schedule: &mut skirt_schedule,
                 entry_builder: &mut entry_builder,
                 chunk_slices: &chunk_slices,

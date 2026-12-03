@@ -202,7 +202,6 @@ impl SkirtPlan {
         }
 
         let layer_count = if loops.is_empty() { 0 } else { layer_limit };
-        let start_angle_deg = object.map_or(-135.0, |value| value.object.skirt_start_angle.0);
         Ok(Some(Self {
             loops,
             member_groups,
@@ -210,7 +209,6 @@ impl SkirtPlan {
             occupied_hull,
             width: flow.width,
             layer_count,
-            start_angle_deg,
             single_loop_draft_shield: print.single_loop_draft_shield.0,
         }))
     }
