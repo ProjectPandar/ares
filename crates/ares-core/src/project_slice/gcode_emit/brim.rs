@@ -301,6 +301,7 @@ impl BrimPlan {
                     max_angle: options.brim_ears_max_angle.0,
                 },
             )?;
+            object_islands = area.object_islands;
             area.forbidden.extend(support_mask);
             (area.area, area.forbidden)
         } else if options.brim_type == ProcessBrimType::AutoBrim {
@@ -363,13 +364,6 @@ impl BrimPlan {
                 spacing,
                 resolution: grouping_resolution,
                 logical_filament: region.outer_wall_filament_id.0 as usize - 1,
-                retain_contact: matches!(
-                    options.brim_type,
-                    ProcessBrimType::OuterOnly
-                        | ProcessBrimType::InnerOnly
-                        | ProcessBrimType::OuterAndInner
-                        | ProcessBrimType::LeadingEdgeOnly
-                ),
             },
             forbidden,
         )))

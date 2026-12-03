@@ -33,7 +33,6 @@ pub(super) struct Area {
     pub(super) spacing: f32,
     pub(super) resolution: f64,
     pub(super) logical_filament: usize,
-    pub(super) retain_contact: bool,
 }
 
 impl Area {
@@ -124,8 +123,8 @@ impl Area {
         Ok((instances, instance_areas, Vec::new(), area_all))
     }
 
-    /// Brim.cpp:718-722,726-766: the no-brim/tower masks and contact
-    /// retention applied to one area (per map entry).
+    /// Brim.cpp:715-721,725-751: clip first, then retain contact
+    /// regardless of brim type.
     fn masked(
         &self,
         traversal: &PreparedPostClassicTraversal,
@@ -143,11 +142,7 @@ impl Area {
             tower_exclusions,
             self.resolution,
         )?;
-        if self.retain_contact {
-            crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
-        } else {
-            Ok(brim_area)
-        }
+        crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
     }
 
     /// `makeBrimInfill` over one area; Brim.cpp:820 keeps the fractional
