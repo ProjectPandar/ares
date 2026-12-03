@@ -73,27 +73,32 @@ fn brim_segments(gcode: &str) -> (usize, usize) {
             Some("M83") => relative_e = true,
             Some("M82") => relative_e = false,
             Some("G0" | "G1") => {
-                let start = xy;
-                let mut positive_e = false;
-                for word in words {
-                    let (axis, value) = word.split_at(1);
-                    match axis {
-                        "X" => xy[0] = value.parse().unwrap(),
-                        "Y" => xy[1] = value.parse().unwrap(),
-                        "E" => positive_e = value.parse::<f64>().unwrap() > 0.0,
-                        _ => {}
-                    }
-                }
-                if brim && positive_e && start != xy {
+                let (end, positive_e) = linear_move(xy, words);
+                if brim && positive_e && xy != end {
                     assert!(relative_e, "fixture uses relative extrusion");
                     segments += 1;
-                    crossings += usize::from(crosses_rectangle(start, xy));
+                    crossings += usize::from(crosses_rectangle(xy, end));
                 }
+                xy = end;
             }
             _ => {}
         }
     }
     (segments, crossings)
+}
+
+fn linear_move(mut xy: [f64; 2], words: std::str::SplitAsciiWhitespace<'_>) -> ([f64; 2], bool) {
+    let mut positive_e = false;
+    for word in words {
+        let (axis, value) = word.split_at(1);
+        match axis {
+            "X" => xy[0] = value.parse().unwrap(),
+            "Y" => xy[1] = value.parse().unwrap(),
+            "E" => positive_e = value.parse::<f64>().unwrap() > 0.0,
+            _ => {}
+        }
+    }
+    (xy, positive_e)
 }
 
 fn check(label: &str, z: Option<&str>, crossing: bool) {
