@@ -72,9 +72,8 @@ impl MixedFilaments {
         let settings = &traversal.resolved.views.full;
         let print = &settings.process.print;
         let sublayers = print.enable_mixed_color_sublayer.0;
-        let supports_fixed_split = sublayers
-            && print.print_sequence == ProcessPrintSequence::ByLayer
-            && !print.enable_prime_tower.0;
+        let supports_fixed_split =
+            sublayers && print.print_sequence == ProcessPrintSequence::ByLayer;
         let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
