@@ -22,7 +22,7 @@ mod conical_overhang;
 mod contour_z;
 mod curl_estimation;
 pub use curl_estimation::{CurledExtrusions, CurledLayer};
-pub use gcode_emit::motion::CurledLine;
+pub use gcode_emit::motion::{CurledLine, DetectedOverhangs, LiftOverhangLayer};
 mod elephant_foot;
 mod extruders;
 mod extrusion_islands;

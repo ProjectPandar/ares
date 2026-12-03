@@ -5,10 +5,14 @@ use crate::geometry::{
     BoundingBox, ClipperError, CoordinateScale, Point, Polygon, Polyline,
     intersection_open_polylines,
 };
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::project_slice::perimeters::classic::traversal::{
+    PostClassicTraversalPrintObject, PreparedPostClassicTraversal,
+};
 use crate::{FloatOrPercent, ZHopType};
 
 mod detect;
+mod plugin;
+pub use plugin::{DetectedOverhangs, LiftOverhangLayer};
 
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct AutoLift {
@@ -35,62 +39,12 @@ impl AutoLift {
         if !runtime.z_hop_types.0.contains(&ZHopType::Auto) {
             return Ok(Self::default());
         }
-        let scale = traversal.scale;
-        let nozzle = traversal
-            .resolved
-            .views
-            .full
-            .project
-            .print
-            .nozzle_diameter
-            .0[0]
-            .0;
-        let mut objects = Vec::with_capacity(traversal.objects.len());
-        for object in &traversal.objects {
-            let input = &object
-                .predecessor
-                .predecessor
-                .predecessor
-                .predecessor
-                .object;
-            let (regions, slices) = input.object.as_parts();
-            let (plan, _, _) = regions.as_parts();
-            let resolved = traversal
-                .resolved
+        Ok(Self {
+            objects: traversal
                 .objects
                 .iter()
-                .find(|resolved| resolved.source_object_index == plan.source_object_index)
-                .unwrap();
-            let options = &resolved.object;
-            let line_width = match options.line_width {
-                FloatOrPercent::Float(value) => value,
-                FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
-            };
-            let layers = detect::layers(slices, plan, line_width, scale)?;
-            let project_object = &traversal.project.objects()[plan.source_object_index];
-            let center = crate::project_slice::centering::center(
-                project_object,
-                &resolved.print_objects[plan.transform_index],
-                scale,
-            )
-            .expect("sliced object has validated raw bounds");
-            objects.push(Object {
-                shifts: resolved.print_objects[plan.transform_index]
-                    .instance_indices
-                    .iter()
-                    .map(|&index| {
-                        super::super::footprint::instance_shift(
-                            &project_object.instances()[index],
-                            center,
-                            scale,
-                        )
-                    })
-                    .collect(),
-                layers,
-            });
-        }
-        Ok(Self {
-            objects,
+                .map(|object| Object::prepare(traversal, object, true))
+                .collect::<Result<_, _>>()?,
             maximum_hop: runtime
                 .z_hop
                 .0
@@ -143,6 +97,63 @@ impl AutoLift {
 }
 
 impl Object {
+    fn prepare(
+        traversal: &PreparedPostClassicTraversal,
+        object: &PostClassicTraversalPrintObject,
+        for_travel: bool,
+    ) -> Result<Self, ClipperError> {
+        let scale = traversal.scale;
+        let nozzle = traversal
+            .resolved
+            .views
+            .full
+            .project
+            .print
+            .nozzle_diameter
+            .0[0]
+            .0;
+        let input = &object
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .object;
+        let (regions, slices) = input.object.as_parts();
+        let (plan, _, _) = regions.as_parts();
+        let resolved = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|resolved| resolved.source_object_index == plan.source_object_index)
+            .unwrap();
+        let line_width = match resolved.object.line_width {
+            FloatOrPercent::Float(value) => value,
+            FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
+        };
+        let layers = detect::layers(slices, plan, line_width, scale)?;
+        let shifts = if for_travel {
+            let project_object = &traversal.project.objects()[plan.source_object_index];
+            let print_object = &resolved.print_objects[plan.transform_index];
+            let center =
+                crate::project_slice::centering::center(project_object, print_object, scale)
+                    .expect("sliced object has validated raw bounds");
+            print_object
+                .instance_indices
+                .iter()
+                .map(|&index| {
+                    super::super::footprint::instance_shift(
+                        &project_object.instances()[index],
+                        center,
+                        scale,
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(Self { shifts, layers })
+    }
+
     fn crosses(
         &self,
         [start, end]: [Point; 2],
