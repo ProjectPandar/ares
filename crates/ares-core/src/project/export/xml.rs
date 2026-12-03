@@ -368,17 +368,18 @@ pub(super) fn slice_info_header() -> String {
 
 fn numbers(values: impl Iterator<Item = f64>, digits: usize) -> String {
     values
-        .map(|value| {
-            if value.is_finite() {
-                crate::options::format_number_precision(value, digits)
-            } else {
-                let sign = if value.is_sign_negative() { "-" } else { "" };
-                let word = if value.is_nan() { "nan" } else { "inf" };
-                format!("{sign}{word}")
-            }
-        })
+        .map(|value| stream_number(value, digits))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn stream_number(value: f64, digits: usize) -> String {
+    if value.is_finite() {
+        return crate::options::format_number_precision(value, digits);
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let word = if value.is_nan() { "nan" } else { "inf" };
+    format!("{sign}{word}")
 }
 
 fn f32_number(value: f32) -> String {
@@ -393,5 +394,5 @@ fn source_offsets(part: &super::geometry::Part) -> [String; 3] {
     };
     part.mesh
         .source_offset
-        .map(|value| crate::options::format_number_precision(value, digits))
+        .map(|value| stream_number(value, digits))
 }

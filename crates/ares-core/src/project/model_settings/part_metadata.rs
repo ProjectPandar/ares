@@ -80,7 +80,7 @@ impl PartSettings {
                 options.push(Metadata { key, value });
             }
         }
-        let source_provenance = SourceProvenance::read(&retained_metadata)?;
+        let source_provenance = SourceProvenance::read(&retained_metadata);
         Ok(Self {
             id,
             subtype,
@@ -99,13 +99,14 @@ pub(in crate::project) struct SourceProvenance {
     pub(in crate::project) input_file: String,
     pub(in crate::project) object_index: i32,
     pub(in crate::project) volume_index: i32,
+    /// The saved source metadata can be nonfinite; it is not a geometry transform.
     pub(in crate::project) offset: [f64; 3],
     pub(in crate::project) converted_from_inches: bool,
     pub(in crate::project) converted_from_meters: bool,
 }
 
 impl SourceProvenance {
-    fn read(metadata: &[Metadata]) -> Result<Self, SliceError> {
+    fn read(metadata: &[Metadata]) -> Self {
         let mut source = Self {
             input_file: String::new(),
             object_index: -1,
@@ -133,11 +134,6 @@ impl SourceProvenance {
                 _ => {}
             }
         }
-        if !source.offset.into_iter().all(f64::is_finite) {
-            return Err(SliceError::InvalidInput(
-                "invalid project volume metadata: source offsets must be finite".to_owned(),
-            ));
-        }
-        Ok(source)
+        source
     }
 }
