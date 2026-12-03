@@ -77,6 +77,9 @@ mod retract_after_wipe;
 #[path = "retraction_option_witnesses.rs"]
 mod retraction_option_witnesses;
 
+#[path = "type1_cross_head_precool_cap.rs"]
+mod type1_cross_head_precool_cap;
+
 #[path = "type1_cross_head_ramming_rate.rs"]
 mod type1_cross_head_ramming_rate;
 
