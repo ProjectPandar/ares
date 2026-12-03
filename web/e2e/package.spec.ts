@@ -29,6 +29,7 @@ const PACKED_FILES = [
   "dist/projectSliceSession.d.ts",
   "dist/protocol.d.ts",
   "dist/publicExports.d.ts",
+  "dist/slicerOptions.d.ts",
   "dist/toolpaths.d.ts",
   "dist/types.d.ts",
   "dist/viewerMethods.d.ts",
