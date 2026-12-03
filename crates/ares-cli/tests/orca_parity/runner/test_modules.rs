@@ -135,6 +135,9 @@ mod painted_brim_small_positive_width;
 #[path = "path_tests.rs"]
 mod path_tests;
 #[cfg(test)]
+#[path = "planar_brim_raft.rs"]
+mod planar_brim_raft;
+#[cfg(test)]
 #[path = "plate_custom_gcode_emission.rs"]
 mod plate_custom_gcode_emission;
 #[path = "print_sequence_by_object.rs"]
