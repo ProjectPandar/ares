@@ -115,3 +115,6 @@ mod adaptive_infill_field;
 
 #[path = "brim_leading_edge_only.rs"]
 mod brim_leading_edge_only;
+
+#[path = "scarf_complementary_ramp_trim.rs"]
+mod scarf_complementary_ramp_trim;

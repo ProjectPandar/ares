@@ -123,14 +123,10 @@ pub(super) fn build(
         };
         add_slope(
             slope_path,
-            ratio,
-            end_ratio,
-            max_segment,
-            seam_gap,
-            speed,
-            options.scarf.flow_ratio,
-            &mut starts,
-            &mut ends,
+            (ratio, end_ratio),
+            (max_segment, seam_gap, scale),
+            (speed, options.scarf.flow_ratio),
+            (&mut starts, &mut ends),
         );
         ratio = end_ratio;
         if let Some(flat) = flat_path {
@@ -181,17 +177,12 @@ pub(super) fn build(
     Some(Loop { paths, wipe_paths })
 }
 
-#[expect(clippy::too_many_arguments)]
 fn add_slope(
     mut path: ExtrusionPath,
-    begin: f64,
-    mut end: f64,
-    max_segment: f64,
-    seam_gap: f64,
-    speed: f64,
-    flow_ratio: f64,
-    starts: &mut Vec<Path>,
-    ends: &mut Vec<Path>,
+    (begin, mut end): (f64, f64),
+    (max_segment, seam_gap, scale): (f64, f64, f64),
+    (speed, flow_ratio): (f64, f64),
+    (starts, ends): (&mut Vec<Path>, &mut Vec<Path>),
 ) {
     path.polyline.points = detail(&path.polyline.points, max_segment);
     path.polyline.fitting.clear();
@@ -207,14 +198,13 @@ fn add_slope(
         }),
     });
 
-    let length = path_length(&path.polyline.points);
-    if (end - 1.0).abs() <= 1e-4 && seam_gap > 0.0 {
-        if length > seam_gap {
-            clip_end_points(&mut path.polyline.points, seam_gap);
-            end = begin + (end - begin) * ((length - seam_gap) / length);
-        } else {
-            path.polyline.points.clear();
-        }
+    if (end - 1.0).abs() < 1e-4 && seam_gap > 0.0 {
+        let Some(fraction) =
+            split::complementary_prefix(&mut path.polyline.points, seam_gap, scale)
+        else {
+            return;
+        };
+        end = (1.0 - fraction) * begin + fraction * end;
     }
     if path.polyline.points.len() >= 2 {
         ends.push(Path {
