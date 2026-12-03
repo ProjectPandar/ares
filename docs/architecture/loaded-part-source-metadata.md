@@ -1,0 +1,7 @@
+# Loaded part source metadata
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) assigns `source_file`, `source_object_id`, `source_volume_id`, and `source_offset_x/y/z` in metadata order (`src/libslic3r/Format/bbs_3mf.cpp:5440–5455`). The last occurrence of each key wins independently. IDs use `atoi` and offsets use `atof`: the bounded inputs here allow leading ASCII whitespace, a sign and a numeric prefix, and ignore the suffix. For example, ` +02suffix` becomes `2` and ` -0.25mm` becomes `-0.25`. The conversion flags `source_in_inches` and `source_in_meters` are true only for the exact value `1`; a later value of `0` clears an earlier `1`.
+
+An unsliced scene save emits the loaded part provenance, not the first raw field. With a nonempty loaded filename it emits the basename and the five companion values in canonical numeric form (`bbs_3mf.cpp:8249–8259,8374–8387`). It omits false conversion flags and emits an active flag as `1` (`:8389–8393`). A save/reopen/resave preserves those values. An initially empty filename followed by an explicit filename must not suppress that filename or its companions. No full source path is written.
+
+Parity is checked with bounded finite inputs and with inches and meters enabled separately. Filename fallback from a filesystem path, implicit mesh offsets, nonfinite or overflowing inputs, mutually true conversion flags, reload/replace actions, object-name path handling, CLI package-writer changes and previews are outside this scope.
