@@ -1,4 +1,4 @@
-//! Bounded admission of painted Grid support blockers on belts.
+//! Bounded admission of painted support blockers on belts.
 
 use super::brim;
 use crate::{
@@ -18,13 +18,19 @@ pub(super) fn admits(
     }
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
+    let supported_style = match (options.support_type, options.support_style) {
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => true,
+        (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default) => {
+            options.support_on_build_plate_only.0
+        }
+        _ => false,
+    };
     if placements != 1
         || resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
         || printer.belt_slice_rotation != BeltRotationAxis::X
         || printer.belt_slice_rotation_angle.0 != 45.0
-        || options.support_type != ProcessSupportType::NormalAuto
-        || options.support_style != ProcessSupportStyle::Grid
+        || !supported_style
         || options.enforce_support_layers.0 != 0
         || brim::enabled(settings, options)
     {
