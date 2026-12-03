@@ -2,6 +2,8 @@ use super::{body_tools, compare, layer_heights};
 
 #[path = "per_part_type1_tower.rs"]
 mod per_part_type1_tower;
+#[path = "per_part_type2_tower.rs"]
+mod per_part_type2_tower;
 
 #[test]
 fn fixed_mix_splits_two_object_grids_at_the_shared_slot_height() {
