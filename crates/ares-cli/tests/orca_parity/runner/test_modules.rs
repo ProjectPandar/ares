@@ -69,6 +69,9 @@ mod embedded_script_whole_file;
 #[path = "empty_tools.rs"]
 mod empty_tools;
 #[cfg(test)]
+#[path = "empty_zip_member.rs"]
+mod empty_zip_member;
+#[cfg(test)]
 #[path = "filament_map_ramming.rs"]
 mod filament_map_ramming;
 #[cfg(test)]
