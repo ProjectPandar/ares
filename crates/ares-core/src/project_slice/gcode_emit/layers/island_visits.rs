@@ -23,7 +23,15 @@ impl InstanceTour {
         component: usize,
         traversal: &PreparedPostClassicTraversal,
     ) {
-        let mut entries = entries.peekable();
+        let mut entries = entries.collect::<Vec<_>>();
+        let print = &traversal.resolved.views.full.process.print;
+        // GCode.cpp:7317–7330,7849 walks the mixed slot's initial instance list.
+        if print.print_sequence == crate::ProcessPrintSequence::ByLayer
+            && print.print_order != crate::ProcessPrintOrder::AsObjectList
+        {
+            entries.sort_unstable_by_key(|entry| (entry.source.object_index, entry.instance.copy));
+        }
+        let mut entries = entries.into_iter().peekable();
         while let Some(mut entry) = entries.next() {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
             entry.ends_sublayer_group = entries.peek().is_none();
