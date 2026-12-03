@@ -83,6 +83,9 @@ mod type1_cross_head_precool_cap;
 #[path = "type1_cross_head_ramming_rate.rs"]
 mod type1_cross_head_ramming_rate;
 
+#[path = "type1_incoming_category_purge_gap.rs"]
+mod type1_incoming_category_purge_gap;
+
 #[path = "type1_zero_ramming_wipe_path.rs"]
 mod type1_zero_ramming_wipe_path;
 
