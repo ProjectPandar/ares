@@ -130,6 +130,7 @@ pub(super) struct PreparedPostCompensation {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostCompensationPrintObject>,
+    pub(super) validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn prepare_post_compensation<'a>(
@@ -143,6 +144,7 @@ pub(super) fn prepare_post_compensation<'a>(
         scale,
         objects,
         painting,
+        validation_warnings,
     } = prepare_post_interlocking(project.into_plate_input(), cancel)?;
     cancel.check()?;
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
@@ -160,6 +162,7 @@ pub(super) fn prepare_post_compensation<'a>(
         config_block,
         scale,
         objects,
+        validation_warnings,
     })
 }
 

@@ -17,6 +17,7 @@ pub(super) fn prepare_post_closing(
         config_block,
         scale,
         looped_objects,
+        validation_warnings,
     } = match input {
         PlateInput::Applied(plate) => plate.prepare(cancel)?,
         PlateInput::Source(mut source) => {
@@ -61,6 +62,7 @@ pub(super) fn prepare_post_closing(
         config_block,
         scale,
         objects,
+        validation_warnings,
     })
 }
 
@@ -99,6 +101,7 @@ pub(super) fn prepare_post_regions(
         config_block,
         scale,
         objects,
+        validation_warnings,
     } = prepare_post_simplification(project, cancel)?;
     cancel.check()?;
     let mut painting = Vec::new();
@@ -159,6 +162,7 @@ pub(super) fn prepare_post_regions(
         config_block,
         scale,
         objects,
+        validation_warnings,
     })
 }
 

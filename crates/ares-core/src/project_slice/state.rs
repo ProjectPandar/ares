@@ -26,6 +26,7 @@ pub(super) struct ProjectSliceState {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
+    pub(super) validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn prepare_project_source(
@@ -150,7 +151,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
 pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
-    pub(super) validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<&'static str>,
 }
 
 pub(super) fn apply_plate(
@@ -223,7 +224,9 @@ impl AppliedPlate {
     ) -> Result<ProjectSliceState, SliceError> {
         cancel.check()?;
         let Self {
-            project, resolved, ..
+            project,
+            resolved,
+            validation_warnings,
         } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it
         // as the machine/layer template placeholder source (`GCode.cpp` config
@@ -266,6 +269,7 @@ impl AppliedPlate {
             config_block,
             scale,
             looped_objects,
+            validation_warnings,
         })
     }
 }
