@@ -193,7 +193,13 @@ impl BrimPlan {
         let spacing_units = geometry::scaled_coord(scale, f64::from(flow.spacing))?;
         let spacing_mm = scale.unscale(spacing_units);
         let brim_width_mm = geometry::even_width_mm(options.brim_width.0, spacing_mm);
-        if brim_width_mm <= 0.0 && options.brim_type != ProcessBrimType::AutoBrim {
+        // Brim.cpp:582–594: painted discs use point radii, not the rounded width.
+        let painted_with_positive_width =
+            options.brim_type == ProcessBrimType::Painted && options.brim_width.0 > 0.0;
+        if brim_width_mm <= 0.0
+            && options.brim_type != ProcessBrimType::AutoBrim
+            && !painted_with_positive_width
+        {
             return Ok(None);
         }
         let gap = scaled_f32(scale, options.brim_object_gap.0)?;
