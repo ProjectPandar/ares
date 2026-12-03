@@ -1,0 +1,53 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+/** Snapmaker J1, two Snapmaker J1 PLA (red, blue); coral.stl (object 2) prints with filament 1, azure.stl (object 4) with 2. */
+export const SOURCE = `${repositoryRoot}tests/parity/type2-tower-entry-z/j1-two-tools.3mf`;
+const MODEL = "3D/3dmodel.model";
+const MODEL_SETTINGS = "Metadata/model_settings.config";
+/** The J1's 324 mm plate plus the gap between plates (`LOGICAL_PART_PLATE_GAP`, a fifth of the width). */
+const PLATE_STRIDE = 324 + 324 / 5;
+
+const once = (text: string, pattern: RegExp, what: string) => {
+  const match = pattern.exec(text);
+  if (!match) throw new Error(`${SOURCE}: no ${what}`);
+  return match[0];
+};
+
+/**
+ * The source project with azure.stl moved to a second plate and set to filament 1, as a move to a new plate and
+ * Change Filament leave it. Each plate prints with filament 1 alone, so a filament change can be added on either.
+ */
+export function layerTicksProject(path: string) {
+  const entries = unzipSync(readFileSync(SOURCE));
+  const text = (name: string) => strFromU8(entries[name]);
+  const model = text(MODEL);
+  const item = once(model, /<item objectid="4"[^>]*\/>/, "build item of object 4");
+  const moved = item.replace(/ 143 92 0"/, ` ${143 + PLATE_STRIDE} 92 0"`);
+  if (moved === item) throw new Error(`${SOURCE}: object 4 is not at 143 92 0`);
+  entries[MODEL] = strToU8(model.replace(item, moved));
+
+  let settings = text(MODEL_SETTINGS);
+  const azure = once(settings, /<object id="4"[\s\S]*?<\/object>/, "object 4 settings");
+  settings = settings.replace(
+    azure,
+    azure.replace('<metadata key="extruder" value="2" />', '<metadata key="extruder" value="1" />'),
+  );
+  const instance = once(
+    settings,
+    /\s*<model_instance>\s*<metadata key="object_id" value="4" \/>[\s\S]*?<\/model_instance>/,
+    "plate instance of object 4",
+  );
+  const plate1 = once(settings, /<plate>[\s\S]*?<\/plate>/, "plate 1");
+  const plate2 = plate1
+    .replace('<metadata key="plater_id" value="1" />', '<metadata key="plater_id" value="2" />')
+    .replace(/\s*<model_instance>[\s\S]*<\/model_instance>/, instance);
+  settings = settings.replace(plate1, `${plate1.replace(instance, "")}\n  ${plate2}`);
+  if (settings.includes('<metadata key="extruder" value="2" />'))
+    throw new Error(`${SOURCE}: object 4 keeps filament 2`);
+  entries[MODEL_SETTINGS] = strToU8(settings);
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
