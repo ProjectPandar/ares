@@ -1,18 +1,15 @@
-//! `WipeTower.cpp:3864–4083`: consumed Type1 block/layer generation order.
-use super::{generator::Generator, result::Result};
+//! `WipeTower.cpp:4928–5141`: Type1 block and layer generation order.
+use super::{blocks::LayerType, generator::Generator, result::Result};
 use crate::geometry::ClipperError;
-use std::collections::BTreeSet;
 
 fn finish_remaining(
     generator: &mut Generator<'_>,
     wall_tool: usize,
-    solid_blocks: &BTreeSet<usize>,
     fill: bool,
     output: (&mut Vec<Result>, &mut Option<Result>),
-) -> std::result::Result<BTreeSet<usize>, ClipperError> {
+) -> std::result::Result<(), ClipperError> {
     let (results, finish) = output;
     let index = generator.index;
-    let mut next_solid = BTreeSet::new();
     for block_index in 0..generator.plan.blocks.len() {
         let block = &mut generator.plan.blocks[block_index];
         block.finish_depth[index] = block.start + block.depth;
@@ -29,18 +26,13 @@ fn finish_remaining(
             tool = Some(first.old);
         }
         let tool = tool.unwrap_or(wall_tool);
-        let different =
-            block.solid_infill[index] && block.category != generator.plan.categories[tool];
-        let interface = solid_blocks.contains(&block_index);
+        let layer_type = block.layer_types[index];
         let last_filament = block.last_filament;
         if !generator.plan.is_valid_last_layer(tool, index, generator.z) {
             continue;
         }
-        let result = if interface || different {
-            if different {
-                next_solid.insert(block_index);
-            }
-            generator.finish_block_solid(block_index, tool, interface && !different)?
+        let result = if layer_type != LayerType::Normal {
+            generator.finish_block_solid(block_index, tool)?
         } else {
             let result = generator.finish_block(block_index, tool, fill)?;
             generator.plan.blocks[block_index].finish_depth[index] =
@@ -64,10 +56,18 @@ fn finish_remaining(
             });
         }
     }
-    Ok(next_solid)
+    Ok(())
 }
 
 impl Generator<'_> {
+    // WipeTower.cpp:5036–5042: look up contact status by the tool's block.
+    fn has_contact_block(&self, tool: usize) -> bool {
+        self.plan.blocks.iter().any(|block| {
+            block.category == self.plan.categories[tool]
+                && block.layer_types[self.index] == LayerType::Contact
+        })
+    }
+
     pub(super) fn generate(&mut self) -> std::result::Result<Vec<Vec<Result>>, ClipperError> {
         if self.plan.layers.is_empty() {
             return Ok(Vec::new());
@@ -106,11 +106,10 @@ impl Generator<'_> {
         }
         self.used.fill(0.0);
         let wall = self.plan.wall_filament(self.current);
-        let mut solid_blocks = BTreeSet::new();
         let mut output = Vec::new();
         self.outer_walls = vec![Vec::new(); self.plan.layers.len()];
         for index in 0..self.plan.layers.len() {
-            if let Some(results) = self.generate_layer(index, wall, &mut solid_blocks)? {
+            if let Some(results) = self.generate_layer(index, wall)? {
                 output.push(results);
             }
         }
@@ -121,7 +120,6 @@ impl Generator<'_> {
         &mut self,
         index: usize,
         wall: usize,
-        solid_blocks: &mut BTreeSet<usize>,
     ) -> std::result::Result<Option<Vec<Result>>, ClipperError> {
         self.index = index;
         for block in &mut self.plan.blocks {
@@ -152,7 +150,7 @@ impl Generator<'_> {
                 .plan
                 .blocks
                 .iter()
-                .any(|b| b.solid_infill[index] && b.category != self.plan.categories[self.current])
+                .any(|block| block.layer_types[index] != LayerType::Normal)
         {
             wall_tool = Some(self.current);
         }
@@ -177,40 +175,22 @@ impl Generator<'_> {
             if before {
                 finish = Some(self.finish_layer(!only_wall, false, false)?);
             }
-            let new_block = self
-                .plan
-                .blocks
-                .iter()
-                .position(|b| b.category == self.plan.categories[new]);
-            let old_block = self
-                .plan
-                .blocks
-                .iter()
-                .position(|b| b.category == self.plan.categories[old]);
             results.push(self.tool_change(
                 new,
-                new_block.is_some_and(|b| solid_blocks.contains(&b)),
-                old_block.is_some_and(|b| solid_blocks.contains(&b)),
+                self.has_contact_block(new),
+                self.has_contact_block(old),
             )?);
             if !before && Some(new) == wall_tool {
                 finish = Some(self.finish_layer(!only_wall, false, false)?);
                 finish_index = Some(i);
             }
         }
-        let mut next_solid = BTreeSet::new();
         if let Some(wall_tool) = wall_tool {
             if self.plan.layers[index].changes.is_empty() {
                 finish = Some(self.finish_layer(!only_wall, false, false)?);
             }
-            next_solid = finish_remaining(
-                self,
-                wall_tool,
-                solid_blocks,
-                fill,
-                (&mut results, &mut finish),
-            )?;
+            finish_remaining(self, wall_tool, fill, (&mut results, &mut finish))?;
         }
-        *solid_blocks = next_solid;
         if results.is_empty() {
             results.push(finish.expect("no-change tower layer retains finish output"));
         } else if let Some(finish) = finish
