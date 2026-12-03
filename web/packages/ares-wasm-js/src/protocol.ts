@@ -18,14 +18,19 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
-export type CutArgs = [
-  object: number,
-  instance: number,
-  plane: CutPlane,
-  keepUpper: boolean,
-  keepLower: boolean,
-  placement?: CutPlacement,
-];
+type CutToParts = { keepAsParts: true };
+type CutResult = CutToParts | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
+
+export type CutArgs =
+  | [
+      object: number,
+      instance: number,
+      plane: CutPlane,
+      keepUpper: boolean,
+      keepLower: boolean,
+      placement?: CutPlacement,
+    ]
+  | [object: number, instance: number, plane: CutPlane, result: CutToParts];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -39,9 +44,7 @@ export type PlaterEdit =
       object: number;
       instance: number;
       plane: CutPlane;
-      keepUpper: boolean;
-      keepLower: boolean;
-      placement: CutPlacement | undefined;
+      result: CutResult;
     }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }

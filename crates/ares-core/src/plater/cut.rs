@@ -20,6 +20,15 @@ pub(crate) struct CutPlane {
 }
 
 impl CutPlane {
+    fn horizontal(z: f64) -> Self {
+        Self {
+            center: None,
+            z,
+            rotation: Transform3d::IDENTITY,
+            inverse: Transform3d::IDENTITY,
+        }
+    }
+
     fn from_frame(frame: CutFrame) -> Result<Self, SliceError> {
         let [x, y, z] = frame.center;
         let rotation = frame_rotation(frame.rotation, false);
@@ -113,6 +122,20 @@ impl Default for CutPlacement {
     }
 }
 
+pub(crate) enum CutOutput {
+    Separate([Option<CutPlacementChoice>; 2]),
+    Parts,
+}
+
+impl CutOutput {
+    fn separate([upper, lower]: [bool; 2], placement: CutPlacement) -> Self {
+        Self::Separate([
+            upper.then_some(placement.upper),
+            lower.then_some(placement.lower),
+        ])
+    }
+}
+
 impl PlaterSession {
     /// Replaces a single-instance solid with the selected halves of a horizontal cut.
     /// The plane is in bed millimetres. The retained halves drop to the bed.
@@ -133,13 +156,11 @@ impl PlaterSession {
         keep: [bool; 2],
         placement: CutPlacement,
     ) -> Result<(), SliceError> {
-        let plane = CutPlane {
-            center: None,
-            z,
-            rotation: Transform3d::IDENTITY,
-            inverse: Transform3d::IDENTITY,
-        };
-        self.cut_plane(target, &plane, keep, placement)
+        self.cut_plane(
+            target,
+            &CutPlane::horizontal(z),
+            CutOutput::separate(keep, placement),
+        )
     }
 
     /// Cuts a single solid at the given bed-space frame and drops the retained halves.
@@ -150,15 +171,32 @@ impl PlaterSession {
         keep: [bool; 2],
         placement: CutPlacement,
     ) -> Result<(), SliceError> {
-        self.cut_plane(target, &CutPlane::from_frame(frame)?, keep, placement)
+        self.cut_plane(
+            target,
+            &CutPlane::from_frame(frame)?,
+            CutOutput::separate(keep, placement),
+        )
+    }
+
+    /// Cuts at a bed height and keeps both halves as volumes in one object.
+    pub fn cut_to_parts(&mut self, target: (usize, usize), z: f64) -> Result<(), SliceError> {
+        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Parts)
+    }
+
+    /// Cuts in the given bed-space frame without placing the parts independently.
+    pub fn cut_to_parts_with_frame(
+        &mut self,
+        target: (usize, usize),
+        frame: CutFrame,
+    ) -> Result<(), SliceError> {
+        self.cut_plane(target, &CutPlane::from_frame(frame)?, CutOutput::Parts)
     }
 
     fn cut_plane(
         &mut self,
         (object, instance): (usize, usize),
         plane: &CutPlane,
-        keep: [bool; 2],
-        placement: CutPlacement,
+        output: CutOutput,
     ) -> Result<(), SliceError> {
         let [x, y] = plane.center.unwrap_or_default();
         if ![x, y, plane.z]
@@ -169,7 +207,7 @@ impl PlaterSession {
                 "the cut plane must be finite".into(),
             ));
         }
-        if !keep.contains(&true) {
+        if matches!(output, CutOutput::Separate([None, None])) {
             return Err(SliceError::InvalidInput(
                 "the cut must keep a result".into(),
             ));
@@ -193,19 +231,15 @@ impl PlaterSession {
             .max()
             .unwrap_or_default()
             + 1;
-        let [upper, lower] = keep;
-        let halves = source.cut(
+        let replacements = source.cut(
             instance,
             plane,
-            [
-                upper.then_some(placement.upper),
-                lower.then_some(placement.lower),
-            ],
+            output,
             (object_id, volume_id, self.next_identify_id()),
         )?;
         let removed = source.id();
         let first = objects.len() - 1;
-        let last = first + halves.len();
+        let last = first + replacements.len();
 
         let source_key = (object, instance);
         for plate in self
@@ -222,7 +256,7 @@ impl PlaterSession {
             }
         }
         self.plates.notify_object_removed(object);
-        self.project.install_cut(object, halves);
+        self.project.install_cut(object, replacements);
         self.arrange_orders.retain(|&(id, _), _| id != removed);
         Ok(())
     }

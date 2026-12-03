@@ -5,15 +5,15 @@ use super::{
     ProjectVolumeType, Transform3d,
 };
 use crate::{
-    CutPlacementChoice, SliceError,
+    SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
-    plater::CutPlane,
+    plater::{CutOutput, CutPlane},
 };
 
 impl Project {
-    pub(crate) fn install_cut(&mut self, object: usize, halves: Vec<ProjectObject>) {
+    pub(crate) fn install_cut(&mut self, object: usize, replacements: Vec<ProjectObject>) {
         self.delete_object(object);
-        self.objects.extend(halves);
+        self.objects.extend(replacements);
     }
 }
 
@@ -22,7 +22,7 @@ impl ProjectObject {
         &self,
         instance: usize,
         plane: &CutPlane,
-        placement: [Option<CutPlacementChoice>; 2],
+        output: CutOutput,
         (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
@@ -71,6 +71,32 @@ impl ProjectObject {
             .map(|&point| cut_vertex(to_cut, point, has_frame))
             .collect();
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
+        let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
+        let placement = match output {
+            CutOutput::Separate(placement) => placement,
+            CutOutput::Parts => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(
+                        "a cut to parts must split the solid into two nonempty halves".into(),
+                    ));
+                }
+                let [upper, lower] = parts;
+                let mut upper = materialize(upper, volume_id);
+                let mut lower = materialize(lower, volume_id + 1);
+                upper.volume.name.push_str("_A");
+                lower.volume.name.push_str("_B");
+                let rotation = Transform3d::IDENTITY;
+                let min_z = upper
+                    .placed_min_z(rotation)
+                    .min(lower.placed_min_z(rotation));
+                return Ok(vec![self.cut_object(
+                    selected,
+                    vec![upper.volume, lower.volume],
+                    (object_id, label),
+                    (rotation, min_z),
+                )]);
+            }
+        };
         let halves = parts
             .into_iter()
             .zip(placement)
@@ -83,10 +109,20 @@ impl ProjectObject {
                 Some((part, plane.placement(side, placement)))
             })
             .enumerate()
-            .map(|(index, part)| {
+            .map(|(index, (part, rotation))| {
                 let index = index as u32;
-                let ids = [object_id + index, volume_id + index, label + index];
-                self.cut_half(part, (from_cut, has_frame), (selected, volume), ids)
+                let part = materialize(part, volume_id + index);
+                let min_z = if !has_frame && rotation == Transform3d::IDENTITY {
+                    part.uncentered_min_z
+                } else {
+                    part.placed_min_z(rotation)
+                };
+                self.cut_object(
+                    selected,
+                    vec![part.volume],
+                    (object_id + index, label + index),
+                    (rotation, min_z),
+                )
             })
             .collect::<Vec<_>>();
         if halves.is_empty() {
@@ -97,18 +133,44 @@ impl ProjectObject {
         Ok(halves)
     }
 
-    fn cut_half(
+    fn cut_object(
         &self,
-        (
-            CutMesh {
-                mut vertices,
-                triangles,
-            },
-            rotation,
-        ): (CutMesh, Transform3d),
+        selected: &ProjectInstance,
+        volumes: Vec<ProjectVolume>,
+        (object_id, label): (u32, u32),
+        (rotation, min_z): (Transform3d, f64),
+    ) -> Self {
+        let offset = selected
+            .transform
+            .transform_point(Point3d::new(0.0, 0.0, 0.0));
+        let transform = rotation.pretranslated(Point3d::new(offset.x, offset.y, -min_z));
+        let instance =
+            ProjectInstance::new([object_id, 0, label], selected.printable, true, transform);
+        Self {
+            id: object_id,
+            backup_id: None,
+            volumes,
+            import_instances: vec![instance.clone()],
+            instances: vec![instance],
+            ..self.clone()
+        }
+    }
+}
+
+struct CutPart {
+    volume: ProjectVolume,
+    uncentered_min_z: f64,
+}
+
+impl CutPart {
+    fn new(
+        CutMesh {
+            mut vertices,
+            triangles,
+        }: CutMesh,
         (from_cut, has_frame): (Transform3d, bool),
-        (selected, source): (&ProjectInstance, &ProjectVolume),
-        [object_id, volume_id, label]: [u32; 3],
+        source: &ProjectVolume,
+        volume_id: u32,
     ) -> Self {
         // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
         for point in &mut vertices {
@@ -138,15 +200,6 @@ impl ProjectObject {
             })
             .collect();
         let mesh = ProjectMesh::new(vertices, triangles, Vec::new());
-        // `ensure_on_bed` measures the placed mesh after resetting the instance rotation.
-        let placed_volume = rotation.then(volume_transform);
-        let min_z = if !has_frame && rotation == Transform3d::IDENTITY {
-            f64::from(min[2])
-        } else {
-            mesh.vertices().iter().fold(f64::INFINITY, |min_z, &point| {
-                min_z.min(placed_volume.transform_point(point).z)
-            })
-        };
         let volume = ProjectVolume::new(
             source.source_model_path.clone(),
             volume_id,
@@ -159,20 +212,22 @@ impl ProjectObject {
                 Transform3d::IDENTITY,
             ),
         );
-        let offset = selected
-            .transform
-            .transform_point(Point3d::new(0.0, 0.0, 0.0));
-        let transform = rotation.pretranslated(Point3d::new(offset.x, offset.y, -min_z));
-        let instance =
-            ProjectInstance::new([object_id, 0, label], selected.printable, true, transform);
         Self {
-            id: object_id,
-            backup_id: None,
-            volumes: vec![volume],
-            import_instances: vec![instance.clone()],
-            instances: vec![instance],
-            ..self.clone()
+            volume,
+            uncentered_min_z: f64::from(min[2]),
         }
+    }
+
+    fn placed_min_z(&self, rotation: Transform3d) -> f64 {
+        // `ensure_on_bed` measures the mesh after resetting the instance rotation.
+        let placed_volume = rotation.then(self.volume.transform);
+        self.volume
+            .mesh
+            .vertices()
+            .iter()
+            .fold(f64::INFINITY, |min_z, &point| {
+                min_z.min(placed_volume.transform_point(point).z)
+            })
     }
 }
 

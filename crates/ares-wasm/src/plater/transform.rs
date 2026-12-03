@@ -40,11 +40,11 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
-    keep_upper: bool,
-    keep_lower: bool,
+    keep_upper: Option<bool>,
+    keep_lower: Option<bool>,
+    keep_as_parts: Option<bool>,
     plane: Option<CutFrame>,
-    #[serde(default)]
-    placement: CutPlacement,
+    placement: Option<CutPlacement>,
 }
 
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
@@ -240,14 +240,28 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         let target = (object, instance);
-        let keep = [options.keep_upper, options.keep_lower];
-        match options.plane {
-            Some(frame) => self
-                .session
-                .cut_with_frame(target, frame, keep, options.placement),
-            None => self
-                .session
-                .cut_with_placement(target, z, keep, options.placement),
+        match (
+            options.keep_as_parts,
+            options.keep_upper,
+            options.keep_lower,
+        ) {
+            (Some(true), None, None) if options.placement.is_none() => match options.plane {
+                Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
+                None => self.session.cut_to_parts(target, z),
+            },
+            (None, Some(upper), Some(lower)) => {
+                let keep = [upper, lower];
+                let placement = options.placement.unwrap_or_default();
+                match options.plane {
+                    Some(frame) => self.session.cut_with_frame(target, frame, keep, placement),
+                    None => self.session.cut_with_placement(target, z, keep, placement),
+                }
+            }
+            _ => {
+                return Err(js_error(
+                    "expected keepAsParts or separate keep flags and placement",
+                ));
+            }
         }
         .map_err(js_error)
     }

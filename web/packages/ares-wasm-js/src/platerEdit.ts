@@ -15,10 +15,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "layOnFace":
       return session.layOnFace(edit.object, edit.instance, new Float64Array(edit.normal));
     case "cut": {
-      const { object, instance, plane, keepUpper, keepLower, placement } = edit;
+      const { object, instance, plane, result } = edit;
       const frame = typeof plane === "number" ? undefined : plane;
       const z = typeof plane === "number" ? plane : Number.NaN;
-      return session.cut(object, instance, z, JSON.stringify({ keepUpper, keepLower, placement, plane: frame }));
+      return session.cut(object, instance, z, JSON.stringify({ ...result, plane: frame }));
     }
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
