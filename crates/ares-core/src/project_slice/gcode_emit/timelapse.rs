@@ -162,17 +162,17 @@ fn append(
     // `:6535` otherwise keeps `DefaultTimelapsePos`.
     let uses_position =
         source.contains("timelapse_pos") || source.contains("has_timelapse_safe_pos");
-    let (x, y) = (!skip_pos_pick && uses_position)
-        .then(|| {
-            safe_position(
+    let (x, y) = most_used
+        .filter(|_| !skip_pos_pick && uses_position)
+        .and_then(|picture_extruder| {
+            super::timelapse_pos::position(
                 traversal,
-                most_used,
-                state.extruders.active_physical(),
+                state.wipe_tower.as_ref(),
+                (picture_extruder, state.extruders.active_physical()),
                 layer.z,
                 state.farthest_point.farthest_point,
             )
         })
-        .flatten()
         .unwrap_or_default();
     config.insert(
         "timelapse_inline_photo",
@@ -287,17 +287,5 @@ pub(super) fn last_motion_z(gcode: &str) -> Option<f64> {
                 .find_map(|word| word.strip_prefix('Z')?.parse().ok())
         })
         .flatten()
-    })
-}
-
-fn safe_position(
-    traversal: &PreparedPostClassicTraversal,
-    picture_extruder: Option<usize>,
-    current_extruder: usize,
-    layer_z: f64,
-    target: Option<crate::geometry::Point>,
-) -> Option<(i32, i32)> {
-    picture_extruder.and_then(|extruder| {
-        super::timelapse_pos::position(traversal, extruder, current_extruder, layer_z, target)
     })
 }

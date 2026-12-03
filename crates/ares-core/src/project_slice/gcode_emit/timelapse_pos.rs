@@ -6,16 +6,15 @@
 //! limit areas (first-quadrant bboxes inflated by `√2 · (int(radius) / 2)`),
 //! opened by 5 mm, and the picked position is the boundary candidate with
 //! the minimum penalty: target-to-candidate L1 when engaged, otherwise
-//! `|curr − cand|₁ − ⅓ |cand|₁` (camera at the origin). Raft, rod limits,
-//! by-object mode and the wipe tower area are
-//! not exercised by the smoke corpus (single object, no raft, by-layer,
-//! no tower) and stay unported.
+//! `|curr − cand|₁ − ⅓ |cand|₁` (camera at the origin). Traditional by-layer
+//! picking also excludes the Type1 tower. Raft, rod limits, by-object picking
+//! and the Type2 tower exclusion remain outside this port.
 
-use crate::geometry::{self, ExPolygon, Point, Polygon};
+use crate::geometry::{self, BoundingBox, ClipperError, ExPolygon, Point, Polygon};
 use crate::options::Nullable;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
-use super::footprint;
+use super::{footprint, wipe_tower};
 
 const FILTER_THRESHOLD_MM: f64 = 5.0;
 const CANDIDATE_SEGMENT_MM: f64 = 5.0;
@@ -153,12 +152,38 @@ fn consider_ring(ring: &Polygon, segment: f64, consider: &mut impl FnMut(Point))
     }
 }
 
+/// `TimelapsePosPicker.cpp:106–121,274–291`: offset the translated, unrotated
+/// tower rectangle. The fake tower's position is truncated before scaling.
+fn tower_keepout(
+    (bounds, [x, y]): (BoundingBox, [f32; 2]),
+    factor: f64,
+    clearance: f64,
+) -> Result<Option<Polygon>, ClipperError> {
+    let x = scale_round(f64::from(x.trunc()));
+    let y = scale_round(f64::from(y.trunc()));
+    let convert = |coord| scale_round(coord as f64 * factor);
+    let (left, right) = (convert(bounds.min().x()) + x, convert(bounds.max().x()) + x);
+    let (bottom, top) = (convert(bounds.min().y()) + y, convert(bounds.max().y()) + y);
+    let rectangle = Polygon::new(vec![
+        Point::new(left, bottom),
+        Point::new(right, bottom),
+        Point::new(right, top),
+        Point::new(left, top),
+    ]);
+    let radius = (clearance * 0.5 * 1.0e6) as f32;
+    Ok(
+        geometry::raw_offset_paths(&[rectangle], radius, geometry::JoinType::Miter, 3.0)?
+            .into_iter()
+            .next(),
+    )
+}
+
 /// The picture-extruder safe-area position for a by-layer print; `None`
 /// leaves the default (0, 0) placeholders.
 pub(super) fn position(
     traversal: &PreparedPostClassicTraversal,
-    picture_extruder: usize,
-    current_extruder: usize,
+    tower: Option<&wipe_tower::Integration>,
+    (picture_extruder, current_extruder): (usize, usize),
     layer_z: f64,
     target: Option<Point>,
 ) -> Option<(i32, i32)> {
@@ -223,9 +248,21 @@ pub(super) fn position(
             .collect::<Vec<_>>(),
     );
 
-    // `construct_printable_area_by_printer` minus the wipe tower area (no
-    // tower in the corpus).
-    let mut printable = geometry::difference_polygons_ex(&[bed], &[bed_exclude]).ok()?;
+    let tower = if print.timelapse_type == crate::ProcessTimelapseType::Traditional
+        && print.print_sequence == crate::ProcessPrintSequence::ByLayer
+        && let Some(footprint) = tower.and_then(wipe_tower::Integration::type1_bounds_and_position)
+    {
+        tower_keepout(footprint, traversal.scale.factor(), clearance_radius).ok()?
+    } else {
+        None
+    };
+    // TimelapsePosPicker.cpp:124: subtract the tower after the bed exclusions.
+    let mut printable = if let Some(tower) = tower {
+        let bed = geometry::difference_polygons_paths(&[bed], &[bed_exclude]).ok()?;
+        geometry::difference_polygons_ex(&bed, &[tower]).ok()?
+    } else {
+        geometry::difference_polygons_ex(&[bed], &[bed_exclude]).ok()?
+    };
     if let Some(area) = printer
         .remaining
         .extruder_printable_area

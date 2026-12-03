@@ -1,6 +1,9 @@
 //! `GCode.hpp::WipeTowerIntegration` and `GCode.cpp:1497–1534` Type2 cursor.
 use super::{Data, filament::at};
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::{
+    geometry::BoundingBox,
+    project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -27,6 +30,16 @@ pub(in crate::project_slice::gcode_emit) struct Integration {
 }
 
 impl Integration {
+    pub(in crate::project_slice::gcode_emit) fn type1_bounds_and_position(
+        &self,
+    ) -> Option<(BoundingBox, [f32; 2])> {
+        let bounds = self.data.first_layer_bounds.filter(|_| self.data.type1)?;
+        // Print.cpp:5491–5494: FakeWipeTower position includes the Type1 rib offset.
+        let [x, y] = self.position;
+        let [dx, dy] = self.data.rib_offset;
+        Some((bounds, [x + dx, y + dy]))
+    }
+
     pub(in crate::project_slice::gcode_emit) fn used_filament(&self, tool: usize) -> f64 {
         f64::from(self.data.used_filament[tool])
     }
