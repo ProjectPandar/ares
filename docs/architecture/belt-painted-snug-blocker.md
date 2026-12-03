@@ -1,0 +1,9 @@
+# Painted Automatic Snug support blockers on belts
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) dispatches normal support in `src/libslic3r/PrintObject.cpp:5088–5117`. `Support/SupportMaterial.cpp:1404–1425` collects painted blockers alongside blocker volumes and expands the projected blocker polygons. `PrintObject.cpp:5494–5510` selects facets by paint state and projects them into layer slabs in the sliced object and volume transforms. `SupportMaterial.cpp:1592–1597` subtracts the blocker polygons from automatic contacts and sharp tails before contact extraction at line 1948. The `smsSnug` branch closes and smooths the remaining support polygons at lines 923–936.
+
+On the witnessed X45 belt project, painting two underside triangles as blockers reduces both base and interface extrusion in Native, while still leaving both kinds of support. The unpainted control matches complete ordered Native G-code on main `b83fed0fa`. Ares rejects the painted project; the stacked base `7296f4a84` still excludes Snug in `crates/ares-core/src/project_slice/belt/painted_support.rs`.
+
+Admit blocker-only facet paint for enabled Normal Auto Snug with one by-layer X45 placement, one printable model volume, one configured and used filament, and no brim, raft, enforced support layers, or annotation volumes. Retain the existing projection and contacts. Enforcer paint, mixed paint, and other paint states remain unsupported for Snug. Do not change Snug-plus-brim or separate support-volume admission, or the existing Grid and tree paint cases.
+
+Use the public saved-project CLI in both Native lanes. Check that Native prints less base and interface support with the blockers, and compare the complete ordered Ares and Native G-code for both painted and unpainted inputs with only the existing generator and vendor timestamp normalization.
