@@ -64,6 +64,7 @@ pub(super) fn detect(
             extruder_id: options.outer_wall_filament_id.0,
             max_variation,
             twist: options.hole_to_polyhole_twisted.0,
+            max_edges: options.hole_to_polyhole_max_edges.0,
         })
     } else {
         None

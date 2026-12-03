@@ -131,6 +131,7 @@ macro_rules! region_option_fields {
             hole_to_polyhole => "hole_to_polyhole": OrcaBool = OrcaBool(false),
             hole_to_polyhole_threshold => "hole_to_polyhole_threshold": FloatOrPercent = FloatOrPercent::Float(0.01),
             hole_to_polyhole_twisted => "hole_to_polyhole_twisted": OrcaBool = OrcaBool(true),
+            hole_to_polyhole_max_edges => "hole_to_polyhole_max_edges": OrcaInt = OrcaInt(50),
             overhang_reverse => "overhang_reverse": OrcaBool = OrcaBool(false),
             overhang_reverse_internal_only => "overhang_reverse_internal_only": OrcaBool = OrcaBool(false),
             overhang_reverse_threshold => "overhang_reverse_threshold": FloatOrPercent = FloatOrPercent::Percent(Percent(50.0)),
