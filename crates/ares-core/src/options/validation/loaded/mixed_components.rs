@@ -196,7 +196,10 @@ fn ratio_value(token: &str) -> Result<Option<f64>, ()> {
     let Ok(value) = prefix.parse::<f64>() else {
         return Ok(None);
     };
-    let zero = value == 0.0 && !prefix.bytes().any(|byte| matches!(byte, b'1'..=b'9'));
+    let mantissa = prefix
+        .split_once(['e', 'E'])
+        .map_or(prefix, |(mantissa, _)| mantissa);
+    let zero = value == 0.0 && !mantissa.bytes().any(|byte| matches!(byte, b'1'..=b'9'));
     Ok((zero || (value.is_normal() && value != f64::MIN_POSITIVE)).then_some(value))
 }
 
