@@ -4,6 +4,7 @@
 pub(super) use extrusion_path::{SupportExtrusionEntity, SupportExtrusionPath};
 pub(super) use install_layers::InstalledSupportLayer;
 pub(super) use necessity::check as check_necessity;
+pub(super) use plugin::observe;
 pub use plugin::{InstalledSupport, SupportLayerView, SupportPath};
 pub(super) use project::generate;
 

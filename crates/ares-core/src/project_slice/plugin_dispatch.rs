@@ -30,22 +30,6 @@ pub(super) fn object_step(
     })
 }
 
-pub(super) fn object_steps(
-    context: &mut SlicerContext<'_>,
-    steps: &[SlicingPipelineStep],
-    count: usize,
-) -> Result<(), SliceError> {
-    if !steps.iter().any(|&step| context.uses_plugin_step(step)) {
-        return Ok(());
-    }
-    for object in 0..count {
-        for &step in steps {
-            object_step(context, step, object)?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn object_steps_if(
     context: &mut SlicerContext<'_>,
     step: SlicingPipelineStep,

@@ -293,11 +293,7 @@ fn slice_plate_to_sink(
     }
     let support_layers = support_material::generate(&filled, context)?;
     context.check_canceled()?;
-    plugin_dispatch::object_steps(
-        context,
-        &[crate::plugin::SlicingPipelineStep::SupportMaterial],
-        support_layers.len(),
-    )?;
+    support_material::observe(&filled, &support_layers, context)?;
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
     ordered.support_layers = support_layers;

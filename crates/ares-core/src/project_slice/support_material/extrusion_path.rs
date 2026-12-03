@@ -135,9 +135,9 @@ impl SupportExtrusionEntity {
         }
     }
 
-    pub(in crate::project_slice) fn for_each_path(
-        &self,
-        visit: &mut impl FnMut(&SupportExtrusionPath),
+    pub(in crate::project_slice) fn for_each_path<'a>(
+        &'a self,
+        visit: &mut impl FnMut(&'a SupportExtrusionPath),
     ) {
         match self {
             Self::Path(path) | Self::Loop(path) => visit(path),
