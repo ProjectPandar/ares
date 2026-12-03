@@ -60,6 +60,8 @@ mod export_stls_multi_input;
 mod grid_bridge_anchor_direction;
 #[path = "plate_filament_map_mode.rs"]
 mod plate_filament_map_mode;
+#[path = "plate_imex_mode_migration.rs"]
+mod plate_imex_mode_migration;
 #[path = "plate_spiral_mode.rs"]
 mod plate_spiral_mode;
 #[path = "sparse_anchor_object_layer.rs"]
