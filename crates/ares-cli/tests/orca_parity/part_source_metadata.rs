@@ -11,6 +11,8 @@ use crate::{OrcaRunner, runner::stages};
 mod nonfinite;
 #[path = "part_source_metadata/sliced_cli.rs"]
 mod sliced_cli;
+#[path = "part_source_metadata/unsliced_cli.rs"]
+mod unsliced_cli;
 
 const FIXTURE: &[u8] = include_bytes!("../../../../tests/parity/seam-paint-spiral/k1-plain.3mf");
 const SETTINGS: &str = "Metadata/model_settings.config";
