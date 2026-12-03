@@ -71,8 +71,7 @@ fn export_saved(
     if project.plates().len() != 1 || object.volumes().len() != 1 {
         return Err(deferred("expected one saved plate and ordinary part"));
     }
-    let source_offset_default = geometry::saved_source_offset_default(&project);
-    let saved = geometry::from_saved_project(archive, &project, filename, source_offset_default)?;
+    let saved = geometry::from_saved_project(archive, &project, filename, true)?;
     let raw = &project.documents().project_settings_raw;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;

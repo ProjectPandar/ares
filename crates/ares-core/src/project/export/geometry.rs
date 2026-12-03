@@ -210,20 +210,8 @@ pub(super) use saved::{
     from_saved_project, from_saved_project_with_extras, load_saved, model_part,
 };
 
-pub(super) fn saved_source_offset_default(project: &crate::Project) -> [f64; 3] {
-    let ([_], [object]) = (project.plates(), project.objects()) else {
-        return [0.0; 3];
-    };
-    let ([_], [volume]) = (object.instances(), object.volumes()) else {
-        return [0.0; 3];
-    };
-    // The sole split component takes the fresh-mesh path (bbs_3mf.cpp:5346,5357).
-    if volume.source_model_path() == MODEL {
-        [0.0; 3]
-    } else {
-        volume.local_mesh_center_shift()
-    }
-}
+#[path = "source_offsets.rs"]
+mod source_offsets;
 
 pub(super) fn load(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {

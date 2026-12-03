@@ -42,7 +42,7 @@ pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedMod
         ProjectArchive::open(input, ArchiveLimits::PROJECT)?,
         &project,
         source_filename,
-        [0.0; 3],
+        false,
     )
 }
 
@@ -50,14 +50,14 @@ pub(crate) fn from_saved_project(
     archive: ProjectArchive<'_>,
     project: &crate::Project,
     source_filename: &str,
-    source_offset_default: [f64; 3],
+    seed_unsliced_source_offsets: bool,
 ) -> Result<SavedModel, SliceError> {
     from_saved_project_with_extras(
         archive,
         project,
         source_filename,
         false,
-        source_offset_default,
+        seed_unsliced_source_offsets,
     )
     .map(|(model, _)| model)
 }
@@ -67,9 +67,11 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     project: &crate::Project,
     source_filename: &str,
     full_cli_slice: bool,
-    source_offset_default: [f64; 3],
+    seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
     let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
+    let seed_source_offsets = (full_cli_slice || seed_unsliced_source_offsets)
+        && super::source_offsets::saved_source_offsets_from_mesh(project, full_cli_slice);
     let paths: std::collections::BTreeSet<_> = project
         .objects()
         .iter()
@@ -177,7 +179,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                             volume,
                             &settings.parts,
                             full_cli_slice,
-                            source_offset_default,
+                            seed_source_offsets,
                         )?;
                         project_source_provenance(
                             &mut part,
@@ -345,7 +347,7 @@ fn saved_part(
     volume: &crate::ProjectVolume,
     settings: &[PartSettings],
     full_cli_slice: bool,
-    source_offset_default: [f64; 3],
+    seed_source_offsets: bool,
 ) -> Result<Part, SliceError> {
     let part = settings
         .iter()
@@ -355,8 +357,9 @@ fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    if !part.source_provenance.input_file.is_empty() {
-        saved.mesh.source_offset = source_offset_default;
+    if seed_source_offsets && !part.source_provenance.input_file.is_empty() {
+        // bbs_3mf.cpp:8374–8387 writes each volume's loaded source offset.
+        saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
     saved.apply_loaded_source(&part.source_provenance);
     if full_cli_slice {
