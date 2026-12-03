@@ -358,7 +358,7 @@ fn write_inputs(dir: &Path) {
     fs::copy(repo_root().join("tests/parity/cube10.stl"), dir.join(STL)).unwrap();
 }
 
-pub(super) fn invoke(bin: &Path, cwd: &Path, argv: &[&str]) -> Option<i32> {
+pub(crate) fn invoke(bin: &Path, cwd: &Path, argv: &[&str]) -> Option<i32> {
     let artifacts = cwd.parent().unwrap();
     let tmp = artifacts.join("tmp");
     fs::create_dir(&tmp).unwrap();
