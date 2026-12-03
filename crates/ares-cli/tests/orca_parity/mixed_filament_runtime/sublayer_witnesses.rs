@@ -135,6 +135,46 @@ fn fixed_mix_flushes_the_last_label_with_one_active_slot() {
     );
 }
 
+#[test]
+fn fixed_mix_splits_three_components_in_physical_tool_order() {
+    compare(
+        "three-components-split",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/three-components-split.3mf"
+        ),
+        |gcode| {
+            let (startup, _) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
+            assert!(startup.lines().any(|line| line.starts_with("M620 S2A ")));
+            assert!(layer_heights(model_layer(gcode, "0.2")).eq([0.2]));
+            let layer = model_layer(gcode, "0.4");
+            assert!(body_tools(layer).eq(["T0", "T1", "T2"]));
+            let (_, lower) = layer.split_once("\nT0\n").unwrap();
+            let (lower, middle) = lower.split_once("\nT1\n").unwrap();
+            let (middle, upper) = middle.split_once("\nT2\n").unwrap();
+            for (pass, height) in [(lower, "0.038"), (middle, "0.06"), (upper, "0.102")] {
+                assert!(wall_islands_at_height(pass, height).contains(&true));
+            }
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_three_components_whole_when_splitting_is_disabled() {
+    compare(
+        "three-components-whole",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/three-components-whole.3mf"
+        ),
+        |gcode| {
+            let (_, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
+            assert!(layer_heights(body).all(|height| height >= 0.2 - 0.000002));
+            for tool in ["T0", "T1", "T2"] {
+                assert!(body_tools(body).any(|active| active == tool));
+            }
+        },
+    );
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));
