@@ -4,6 +4,8 @@
 mod active_purge;
 #[path = "belt_print/brim.rs"]
 mod brim;
+#[path = "belt_print/contoured_toolpaths.rs"]
+mod contoured_toolpaths;
 #[path = "belt_print/instances.rs"]
 mod instances;
 #[path = "belt_print/model_landing.rs"]
