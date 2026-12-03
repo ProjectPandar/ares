@@ -1,24 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+use crate::{
+    options::mixed_gradient,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 
-/// FilamentMixer.cpp:838–887: parse components, then check references, ratios and gradient arity.
+/// FilamentMixer.cpp:838–900: parse components, then check references, ratios and gradient settings.
 pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, String> {
     let Some((mixed, components)) = component_slots(raw) else {
         return BTreeMap::new();
     };
-    let ratios = match raw.get("filament_mixed_sublayer_ratios") {
-        Some(RawConfigValue::List(ratios)) if ratios.len() == mixed.len() => Some(ratios),
-        _ => None,
-    };
-    let gradient = match raw.get("filament_mixed_gradient") {
-        Some(RawConfigValue::List(flags)) if flags.len() == mixed.len() => slot_flags(flags),
-        _ => None,
-    };
+    let slots = mixed.len();
+    let ratios = complete_slots(raw, "filament_mixed_sublayer_ratios", slots);
+    let gradient = complete_slots(raw, "filament_mixed_gradient", slots).and_then(slot_flags);
+    let ranges = complete_slots(raw, "filament_mixed_gradient_range", slots);
+    let curves = complete_slots(raw, "filament_mixed_gradient_curve", slots);
     let physical = mixed.iter().filter(|&&flag| !flag).count();
     let mut reference_errors = Vec::new();
     let mut ratio_errors = Vec::new();
     let mut gradient_errors = Vec::new();
+    let mut range_errors = Vec::new();
+    let mut curve_errors = Vec::new();
     for (index, (flag, components)) in mixed.iter().zip(components).enumerate() {
         if !flag {
             continue;
@@ -45,26 +47,59 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
             reference_errors.push(error);
             break;
         }
-        if let Some(RawConfigValue::Text(ratio_list)) = ratios.and_then(|values| values.get(index))
+        if let Some(ratio_list) = slot_text(ratios, index)
             && let Some(error) = ratio_error(ratio_list, ids.len())
         {
             ratio_errors.push(format!("slot {slot}: {error}"));
         }
-        if ids.len() != 2 && gradient.as_ref().is_some_and(|flags| flags[index]) {
+        if !gradient.as_ref().is_some_and(|flags| flags[index]) {
+            continue;
+        }
+        if ids.len() != 2 {
             gradient_errors.push(format!(
                 "slot {slot}: gradient requires exactly 2 components"
+            ));
+        }
+        if let Some(range) = slot_text(ranges, index)
+            && let Some(error) = mixed_gradient::range_error(range)
+        {
+            range_errors.push(format!("slot {slot}: {error}"));
+        }
+        if slot_text(curves, index).is_some_and(mixed_gradient::invalid_curve) {
+            curve_errors.push(format!(
+                "slot {slot}: invalid curve (need at least 2 valid control points)"
             ));
         }
     }
     [
         ("filament_mixed_components", reference_errors),
         ("filament_mixed_gradient", gradient_errors),
+        ("filament_mixed_gradient_curve", curve_errors),
+        ("filament_mixed_gradient_range", range_errors),
         ("filament_mixed_sublayer_ratios", ratio_errors),
     ]
     .into_iter()
     .filter(|(_, messages)| !messages.is_empty())
     .map(|(key, messages)| (key.to_owned(), messages.join("; ")))
     .collect()
+}
+
+fn complete_slots<'a>(
+    raw: &'a ProjectSettingsRaw,
+    key: &str,
+    slots: usize,
+) -> Option<&'a [RawConfigValue]> {
+    match raw.get(key) {
+        Some(RawConfigValue::List(values)) if values.len() == slots => Some(values),
+        _ => None,
+    }
+}
+
+fn slot_text(values: Option<&[RawConfigValue]>, index: usize) -> Option<&str> {
+    match values?.get(index)? {
+        RawConfigValue::Text(text) => Some(text),
+        _ => None,
+    }
 }
 
 fn component_slots(raw: &ProjectSettingsRaw) -> Option<(Vec<bool>, &[RawConfigValue])> {

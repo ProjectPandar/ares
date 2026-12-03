@@ -1,3 +1,6 @@
+#[path = "loaded_config_mixed_components/gradient_parsers.rs"]
+mod gradient_parsers;
+
 use std::{fs, path::Path};
 
 use serde_json::{Map, Value, json};
@@ -5,7 +8,7 @@ use serde_json::{Map, Value, json};
 use super::{Witness, configure_filaments};
 use crate::object_emission_cases::belt_print::{
     ARGS, OrcaRunner, compare_project_with_native, project, rejects_project, rewrite_project,
-    run_ares, stages,
+    run_ares_with_args, stages,
 };
 
 const STANDARD: &[u8] =
@@ -203,17 +206,25 @@ fn compare_rejection(name: &str, input: &[u8], detail: &str) {
 }
 
 fn compare_loaded_rejection(name: &str, input: &[u8], diagnostics: &str) {
+    compare_loaded_rejection_with_profile(name, input, diagnostics, None);
+}
+
+fn compare_loaded_rejection_with_profile(
+    name: &str,
+    input: &[u8],
+    diagnostics: &str,
+    process: Option<&Value>,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("mixed filament rejection requires Native OrcaSlicer");
         return;
     };
     let work = runner.work_dir().join(name);
     let out = work.join("out");
-    fs::create_dir_all(&out).unwrap();
-    fs::write(work.join("input.3mf"), input).unwrap();
+    let args = prepare_loaded_case(&work, input, process);
     let native = stages::run(
         runner.bin(),
-        ARGS.map(str::to_owned),
+        args.iter().map(|arg| (*arg).to_owned()),
         stages::Stage::Slice,
         &work,
     )
@@ -226,7 +237,7 @@ fn compare_loaded_rejection(name: &str, input: &[u8], diagnostics: &str) {
     check_report(&out);
     fs::rename(&out, work.join("native")).unwrap();
     fs::create_dir(&out).unwrap();
-    let actual = run_ares(&work);
+    let actual = run_ares_with_args(&work, &args);
     assert_eq!(
         actual.status.code(),
         native.code,
@@ -237,34 +248,57 @@ fn compare_loaded_rejection(name: &str, input: &[u8], diagnostics: &str) {
     check_report(&out);
 }
 
-// These controls check loaded validation, not gradient toolpaths.
 fn assert_loaded_slice_succeeds(name: &str, input: &[u8]) {
+    check_loaded_slice(name, input, None, |_| {});
+}
+
+// These controls check loaded validation and the config footer, not toolpaths.
+fn check_loaded_slice(name: &str, input: &[u8], process: Option<&Value>, check: impl Fn(&str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("mixed gradient controls require Native OrcaSlicer");
         return;
     };
     let work = runner.work_dir().join(name);
     let out = work.join("out");
-    fs::create_dir_all(&out).unwrap();
-    fs::write(work.join("input.3mf"), input).unwrap();
+    let args = prepare_loaded_case(&work, input, process);
     stages::run(
         runner.bin(),
-        ARGS.map(str::to_owned),
+        args.iter().map(|arg| (*arg).to_owned()),
         stages::Stage::Slice,
         &work,
     )
     .unwrap();
-    fs::rename(&out, work.join("native")).unwrap();
+    let native = work.join("native");
+    fs::rename(&out, &native).unwrap();
+    let check_gcode = |dir: &Path| {
+        let gcode = fs::read_to_string(dir.join("plate_1.gcode")).unwrap();
+        assert!(!gcode.is_empty(), "no G-code in {dir:?}");
+        check(&gcode);
+    };
+    check_gcode(&native);
     fs::create_dir(&out).unwrap();
-    let actual = run_ares(&work);
+    let actual = run_ares_with_args(&work, &args);
     assert!(
         actual.status.success(),
         "{work:?}: {}",
         String::from_utf8_lossy(&actual.stderr)
     );
-    for dir in [work.join("native"), out] {
-        assert!(fs::metadata(dir.join("plate_1.gcode")).unwrap().len() > 0);
+    check_gcode(&out);
+}
+
+fn prepare_loaded_case(work: &Path, input: &[u8], process: Option<&Value>) -> Vec<&'static str> {
+    fs::create_dir_all(work.join("out")).unwrap();
+    fs::write(work.join("input.3mf"), input).unwrap();
+    let mut args = ARGS.to_vec();
+    if let Some(process) = process {
+        fs::write(
+            work.join("overlay.json"),
+            serde_json::to_vec(process).unwrap(),
+        )
+        .unwrap();
+        args.extend(["--load-settings", "overlay.json"]);
     }
+    args
 }
 
 fn check_report(out: &Path) {

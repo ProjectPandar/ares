@@ -220,9 +220,13 @@ fn duplicate_cube_along_belt(model: String) -> String {
 }
 
 fn run_ares(work: &Path) -> Output {
+    run_ares_with_args(work, &ARGS)
+}
+
+fn run_ares_with_args(work: &Path, args: &[&str]) -> Output {
     let result = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(work)
-        .args(ARGS)
+        .args(args)
         .output()
         .unwrap();
     fs::write(work.join("ares.stdout"), &result.stdout).unwrap();
