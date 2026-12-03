@@ -121,3 +121,6 @@ mod scarf_complementary_ramp_trim;
 
 #[path = "scarf_pre_external_wipe_tail.rs"]
 mod scarf_pre_external_wipe_tail;
+
+#[path = "scarf_overhang_percent_reference.rs"]
+mod scarf_overhang_percent_reference;
