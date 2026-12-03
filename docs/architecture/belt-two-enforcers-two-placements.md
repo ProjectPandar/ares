@@ -1,0 +1,15 @@
+# Two Grid support enforcers on two belt placements
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) creates a separate `PrintObject` for each belt placement. `PrintObject::slice_support_volumes` slices every enforcer in the owning object's frame and unions the contributions by layer. Normal Grid support consumes those annotations for each owner. [PrintApply.cpp](../../OrcaSlicer/src/libslic3r/PrintApply.cpp#L1945) · [PrintObjectSlice.cpp](../../OrcaSlicer/src/libslic3r/PrintObjectSlice.cpp#L1745) · [SupportMaterial.cpp](../../OrcaSlicer/src/libslic3r/Support/SupportMaterial.cpp#L1741)
+
+## Admission scope
+
+Extend the support-annotation arm of `project_slice::belt::admit` to cover exactly two lateral placements of the same source object. Both placements share orientation, scale, bed height, and position along the belt. Their bed positions differ across the belt. The source contains one nonempty printable model part and two disjoint support enforcer volumes. The project has one configured filament slot, prints by layer, and uses enabled Normal Manual Grid support. The existing tilt, painted-facet, enforced-layer, raft, and brim checks still apply. The same arm resides in `belt::volume_admission::admits_volumes` where volume admission has been extracted. [Belt admission](../../crates/ares-core/src/project_slice/belt.rs#L58) · [Support admission](../../crates/ares-core/src/project_slice/belt/support_admission.rs#L7)
+
+The admission predicate delegates geometry to the existing per-owner support-volume slicing and union. Preserve the base behavior for the single-placement enforcer pair, one-annotation cases, and all other volume combinations. Apply the existing rejection rules to mixed annotation kinds, blockers, additional volumes or placements, along-belt or staggered placements, and other support modes. The single-placement negative-volume control must return `belt_printer: volumes` and leave an empty output directory. [Ares annotation slicing](../../crates/ares-core/src/project_slice/support_material/project/annotations.rs#L18) · [Negative-volume predicate](../../crates/ares-core/src/project_slice/belt.rs#L72)
+
+## CLI parity
+
+Slice the stock IdeaFormer IR3 V2 0.4 mm synthetic cantilever with two lateral copies and two disjoint side enforcers. Check that both placements print outer walls, support, and support interface. Require the complete ordered G-code to match Native in Official and Seeded modes with only the generator line normalized. The Native pair must match the two-placement full-width single-enforcer result. Compare support extrusion on each placement against the side-only result to show that the second enforcer contributes on both.
+
+Run the existing two-placement side-only and full-width controls and the existing single-placement enforcer pair in both modes. Include `a_single_belt_placement_still_rejects_negative_volumes` in the same focused selection for failing-first and fixed-tip verification. Require this existing negative-volume control to pass at both revisions.
