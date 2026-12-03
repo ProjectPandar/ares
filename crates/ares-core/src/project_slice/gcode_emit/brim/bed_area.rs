@@ -33,9 +33,6 @@ pub(super) fn collision_volume_source(
     first_layer: &[RegionToolUsage],
     brim_type: ProcessBrimType,
 ) -> Result<Option<CollisionVolumeSource>, SliceError> {
-    if brim_type != ProcessBrimType::OuterOnly {
-        return Ok(None);
-    }
     let settings = &traversal.resolved.views.full;
     let printer = &settings.printer.remaining;
     let nozzle_count = settings.project.print.nozzle_diameter.0.len();
@@ -47,6 +44,7 @@ pub(super) fn collision_volume_source(
     }
     let mode = settings.project.gcode.filament_map_mode;
     if printer.bed_exclude_volume_mode != BedExcludeVolumeMode::PerExtruder
+        || brim_type != ProcessBrimType::OuterOnly
         || nozzle_count <= 1
         || settings.process.print.print_sequence != ProcessPrintSequence::ByLayer
         || settings.process.print.combine_brims.0
