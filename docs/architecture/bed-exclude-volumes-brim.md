@@ -25,27 +25,19 @@ footprint means no additional subtraction.
 
 The Rust destination is
 `crates/ares-core/src/project_slice/gcode_emit/brim/bed_area.rs`.
-`collision_volume_source` selects the shared source using the current
-owner's resolved brim type. `clip_collision_volumes` applies it during
-plate clipping. Keep region resolution in `options/bed_exclusion.rs` and
-pass the clipped entries to the existing contact retention, claimed-area
-subtraction, and path generation. Shared clipping remains limited to one
-physical extruder.
+`collision_volume_source` selects the shared source without testing the
+owner's brim type. `clip_collision_volumes` applies it during plate
+clipping. Keep region resolution in `options/bed_exclusion.rs` and pass
+the clipped entries to the existing contact retention, claimed-area
+subtraction, and path generation.
 
-### Outer-and-inner brims
-
-For flat-bed, by-layer prints with one nozzle and `combine_brims=0`,
-admit the explicit `OuterAndInner` brim type to the shared clip.
-`Brim.cpp:505–508,581–607,620–625` puts both bands in the same owner
-entry. Subtract the footprint from that entry before contact retention,
-without changing how either band is generated or using a separate inner
-mask. Do not change outer-only or per-extruder eligibility.
-
-Upstream's subtraction (`Brim.cpp:687–720`) has no brim-type condition.
-`InnerOnly` and generated or painted brim ears also use it once their
-areas reach `brimAreaMap`, with no extra collision logic. Leave their Ares
-eligibility unchanged because this case verifies only `OuterAndInner`.
-Belt printing and `combine_brims=1` are outside this case.
+`Brim.cpp:505–508,581–607,620–625` puts both `OuterAndInner` bands in the
+same owner entry. `InnerOnly` and generated or painted ears also use the
+same subtraction once they produce an entry. Apply the shared clip to
+any emitted plate-frame brim area on a flat bed with one nozzle and
+`combine_brims=0`. Do not add a brim-type allowlist or a separate inner
+mask. Keep existing area generation and contact retention unchanged.
+This does not extend belt, combined-brim, or per-extruder clipping.
 
 ## Per-extruder volumes
 
@@ -100,24 +92,26 @@ Compare both complete Ares outputs (validated project API and
 generator-line-only comparator. Keep the configuration block, motion,
 and filament statistics in the comparison.
 
-### Shared volumes on outer-and-inner brims
+### Shared volumes across brim types
 
-Use `tests/parity/outer-inner-brim/rectangle.3mf`, a single square-ring
-object with 4 mm inner and outer brims and a 0.2 mm first layer. Set
-shared mode and vary only `bed_exclude_volumes`: empty, a first-layer
-rectangle crossing the inner band inside the hole, and a first-layer
-rectangle crossing the outer band. Both rectangles must stay clear of
-model material.
+Use the single-nozzle, by-layer square ring in
+`tests/parity/outer-inner-brim/rectangle.3mf` for `OuterAndInner` and
+`InnerOnly`. Its brim width is 4 mm and its first layer is 0.2 mm. Use
+`tests/parity/validation/kobra3-centered/0.4-outer-only.3mf` with its
+brim type set to `brim_ears` for the generated-ear case. For each type,
+compare an explicit empty volume with a first-layer rectangle crossing
+its brim but clear of the model. The `OuterAndInner` cases target the
+inner band in the hole and the outer band separately. Vary only
+`bed_exclude_volumes` between cases of the same type.
 
-In both Native modes, check that the empty case crosses both rectangles
-and each active case removes crossings only from the targeted band. Both
-bands must retain positive-extrusion brim moves. Verify that the other
-band's motions stay unchanged. Register the cases under the parity runner
-and compare inner and outer brim segment and crossing counts through the
-validated project API and `ares slice` against Native. Also compare the
-complete ordered empty-case G-code using the generator-line-only
-comparator. Do not add exceptions to the comparator for unrelated output
-differences.
+In both Native modes, check that the empty cases cross their rectangles
+and the active cases remove those crossings without removing either
+brim band or all ears. For `OuterAndInner`, also verify that the
+untargeted band's motions stay unchanged. Register the cases under the
+parity runner. Compare brim segment and crossing counts through the
+validated project API and `ares slice` against Native. Compare complete
+ordered G-code for the empty controls using the generator-line-only
+comparator. Do not add exceptions for unrelated output differences.
 
 ### Per-extruder volumes
 
