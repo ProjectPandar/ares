@@ -11,6 +11,8 @@ use sublayer_witnesses::wall_islands_at_height;
 
 #[path = "mixed_filament_runtime/gradient_curve.rs"]
 mod gradient_curve;
+#[path = "mixed_filament_runtime/per_part_curve.rs"]
+mod per_part_curve;
 
 #[test]
 fn fixed_mix_alternates_physical_filaments_on_whole_layers() {
