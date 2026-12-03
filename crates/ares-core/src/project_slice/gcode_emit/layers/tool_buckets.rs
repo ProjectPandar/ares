@@ -28,7 +28,7 @@ pub(super) enum Pass {
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
     pub(super) volume_passes: Option<Vec<volume::Pass>>,
-    pub(super) ends_sublayer_group: bool,
+    pub(super) ends_mixed_block: bool,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
     pub(super) body: Option<OrderedExtrusionLayer>,
@@ -42,7 +42,7 @@ impl Entry {
         Self {
             sublayer: None,
             volume_passes: None,
-            ends_sublayer_group: false,
+            ends_mixed_block: false,
             source,
             instance,
             body: None,
@@ -212,5 +212,10 @@ fn append_sublayers(
             let entries = buckets.remove(&group.slot).unwrap_or_default();
             tour.append_sublayer(entries.into_values(), group, 1, traversal);
         }
+    }
+    if let Some(last) = tour.instances.last_mut()
+        && last.sublayer.is_some()
+    {
+        last.ends_mixed_block = true;
     }
 }
