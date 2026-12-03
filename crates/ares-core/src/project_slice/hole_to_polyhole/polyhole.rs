@@ -1,28 +1,25 @@
-//! `create_polyholes` (`PrintObject.cpp:160-186`): regular
-//! circumscribed polygon sized so a metric screw slides through the
-//! inscribed circle — `radius / cos(PI / n)` with
-//! `n = max(3, round(4 * unscaled(radius) * 0.4 / unscaled(nozzle)))`
-//! (the 0.4 reference nozzle makes the Hydraraptor oversizing
-//! nozzle-independent). `multiple` (`hole_to_polyhole_twisted`) builds
+//! `create_polyholes` (`PrintObject.cpp:209–238`): a circumscribed
+//! polygon of radius `radius / cos(PI / n)`, with the radius/nozzle
+//! edge count limited by the region's cap. The twisted mode builds
 //! five variants rotated by `2*PI/(n*5)` each, interleaved so layer
 //! `z % 5` rotates by `z` steps.
 
 use crate::geometry::{CoordinateScale, Point, Polygon};
 
-/// Port of `PrintObject.cpp:160-186`. `radius`/`nozzle_diameter` are
-/// scaled `coord_t` (`scale_(...)`) as the upstream call passes them;
-/// `unscaled` conversions go through `scale` like `unscaled(coord)`.
+/// `radius` and `nozzle_diameter` are in scaled coordinates.
 pub(super) fn create_polyholes(
     center: Point,
     radius: i64,
     nozzle_diameter: i64,
-    multiple: bool,
+    (multiple, max_edges): (bool, i32),
     scale: CoordinateScale,
 ) -> Vec<Polygon> {
-    // `nb_edges` (:162): `max(3, round(4 * radius_mm * 0.4 / nozzle_mm))`.
     let radius_mm = scale.unscale(radius);
     let nozzle_mm = scale.unscale(nozzle_diameter);
-    let nb_edges = (4.0 * radius_mm * 0.4 / nozzle_mm).round().max(3.0) as usize;
+    let nb_edges = (4.0 * radius_mm * 0.4 / nozzle_mm)
+        .round()
+        .max(3.0)
+        .min(f64::from(max_edges)) as usize;
 
     // (:165-170) — five pre-rotated variants when `twisted`.
     let (nb_polyhole, rotation) = if multiple {
