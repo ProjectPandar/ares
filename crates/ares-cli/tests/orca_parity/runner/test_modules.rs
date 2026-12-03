@@ -32,6 +32,9 @@ mod classic_layer_id;
 #[path = "clipped_loop_motion.rs"]
 mod clipped_loop_motion;
 #[cfg(test)]
+#[path = "combined_brim_bed_exclusion.rs"]
+mod combined_brim_bed_exclusion;
+#[cfg(test)]
 #[path = "compatible_regions.rs"]
 mod compatible_regions;
 #[cfg(test)]
