@@ -1,6 +1,8 @@
 use crate::{
-    ObjectOptions, ProjectObject, ProjectSettings, ProjectVolumeType, RegionOptions, SliceError,
+    ObjectOptions, Project, ProjectObject, ProjectSettings, ProjectVolume, ProjectVolumeType,
+    RegionOptions, SliceError,
     options::{RegionBase, RegionOverrideSources},
+    project::region_graph::{gradient, object_region_graph},
 };
 
 use super::{
@@ -47,6 +49,7 @@ pub(crate) fn resolve_project_objects(
                     })
                     .collect(),
                 layer_candidates: Vec::new(),
+                gradient_volume_slots: Vec::new(),
                 all_regions: Vec::new(),
             })
         })
@@ -76,10 +79,16 @@ fn uniform_shrinkage_compensation(settings: &ProjectSettings, logical_count: usi
 pub(crate) fn resolve_project_candidates(
     settings: &ProjectSettings,
     validated: ValidatedMaterializedProject,
-    objects: &[ProjectObject],
+    project: &Project,
     grouped: &GroupedPrintObjects,
     process_variant_indices: &[usize],
 ) -> Result<Vec<ResolvedProjectObject>, SliceError> {
+    let objects = project.objects();
+    let gradient_slots = if gradient::supports_per_part(settings) {
+        gradient::enabled_slots(&project.documents().project_settings_raw)
+    } else {
+        Vec::new()
+    };
     let mut resolved = resolve_project_objects(
         settings,
         validated,
@@ -96,6 +105,22 @@ pub(crate) fn resolve_project_candidates(
     {
         let representative = resolved_object.print_objects[0].transform;
         let object = &objects[groups.source_object_index];
+        let resolve_region = |volume: &ProjectVolume, layer_range| {
+            RegionOptions::resolve(
+                &settings.filament.region,
+                RegionOverrideSources {
+                    base: RegionBase::ModelPart {
+                        process: &settings.process.region,
+                        object: Some(object.region_overrides()),
+                        layer_range,
+                    },
+                    volume: volume.region_overrides(),
+                    material: None,
+                },
+                validated.logical_filament_count,
+                process_variant_indices,
+            )
+        };
 
         let normalized_ranges = layer_candidate_ranges(object.layer_config_ranges());
         let layer_candidates = normalized_ranges
@@ -122,20 +147,7 @@ pub(crate) fn resolve_project_candidates(
                     })
                     .map(|(volume_index, volume)| ResolvedModelPartCandidate {
                         volume_index,
-                        region: RegionOptions::resolve(
-                            &settings.filament.region,
-                            RegionOverrideSources {
-                                base: RegionBase::ModelPart {
-                                    process: &settings.process.region,
-                                    object: Some(object.region_overrides()),
-                                    layer_range,
-                                },
-                                volume: volume.region_overrides(),
-                                material: None,
-                            },
-                            validated.logical_filament_count,
-                            process_variant_indices,
-                        ),
+                        region: resolve_region(volume, layer_range),
                     })
                     .collect();
                 ResolvedLayerCandidate {
@@ -145,18 +157,32 @@ pub(crate) fn resolve_project_candidates(
                     model_parts,
                 }
             })
-            .collect();
+            .collect::<Vec<_>>();
 
+        let first_range = layer_candidates[0]
+            .source_range_index
+            .map(|index| object.layer_config_ranges()[index].region_overrides());
+        resolved_object.gradient_volume_slots = gradient::qualified_slots(
+            &gradient_slots,
+            object
+                .volumes()
+                .iter()
+                .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+                .map(|volume| resolve_region(volume, first_range)),
+        );
         resolved_object.layer_candidates = layer_candidates;
         // PrintObject.cpp:3592-3705 resolves modifier feature IDs from parent regions.
-        resolved_object.all_regions = crate::project::region_graph::object_region_graph(
+        resolved_object.all_regions = object_region_graph(
             object,
             resolved_object,
             &settings.filament.region,
             validated.logical_filament_count,
             process_variant_indices,
         )
-        .all_regions;
+        .all_regions
+        .into_iter()
+        .map(|region| region.options)
+        .collect();
     }
 
     Ok(resolved)

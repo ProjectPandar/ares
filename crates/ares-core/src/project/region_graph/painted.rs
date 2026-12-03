@@ -45,8 +45,11 @@ pub(super) fn register(source: &ProjectObject, graph: &mut RegionGraph) {
                     ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
                 )
             }) {
-                let cfg = configuration(&graph.all_regions[record.region_id.unwrap()], extruder);
-                let region_id = register_region(&mut graph.all_regions, cfg);
+                let cfg = configuration(
+                    &graph.all_regions[record.region_id.unwrap()].options,
+                    extruder,
+                );
+                let region_id = register_region(&mut graph.all_regions, cfg, None);
                 painted.push(PaintedRegion {
                     extruder,
                     parent,

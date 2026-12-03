@@ -272,7 +272,7 @@ fn resolve_candidates(
     let resolved = resolve_project_candidates(
         settings,
         validated,
-        project.objects(),
+        project,
         grouped,
         process_variant_indices,
     )?;

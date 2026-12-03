@@ -48,7 +48,9 @@ fn prepare_layer(
         let mut members = vec![first];
         let mut owner = first;
         for (other_index, other) in regions.iter().enumerate().skip(region_index + 1) {
+            // Layer.cpp:242 keeps independently tagged volumes in separate wall groups.
             if other.layers[layer_index].surfaces.is_empty()
+                || region.gradient_volume_id != other.gradient_volume_id
                 || !compatibility::is_compatible(&region.options, &other.options, filament_map)
             {
                 continue;

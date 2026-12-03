@@ -257,6 +257,7 @@ fn collect_layers(
         ),
     };
     let mut mixed = mixed::MixedFilaments::from_config(traversal);
+    let per_part = mixed.has_volume_runs();
     let candidates = collect::print_extruders(traversal);
     let per_layer_extruder_switches = if scoped_object.is_some() {
         Vec::new()
@@ -288,10 +289,11 @@ fn collect_layers(
         }
         let mut switch_index = 0;
         let mut extruder_override = None;
-        for (physical, layer) in traversal.objects[object]
+        for (local, (physical, layer)) in traversal.objects[object]
             .physical_layers()
             .iter()
             .zip(&objects[object])
+            .enumerate()
         {
             while switch_index < per_layer_extruder_switches.len()
                 && per_layer_extruder_switches[switch_index].0 < physical.print_z + 1e-4
@@ -311,6 +313,9 @@ fn collect_layers(
                 extruder_override,
             );
             mixed.record_object(object, target, &layers[target].extruders[before..]);
+            if per_part {
+                mixed.record_volumes(object, (local, target), traversal.objects[object].regions());
+            }
         }
         for layer in &support[object] {
             let target = layer_index(&layers, layer.print_z);
