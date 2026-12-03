@@ -53,6 +53,9 @@ mod m400_priority;
 #[path = "orca_parity/classic_seam_overhang.rs"]
 mod classic_seam_overhang;
 
+#[path = "orca_parity/overhang_reference_speed.rs"]
+mod overhang_reference_speed;
+
 #[path = "orca_parity/pre_external_wipe.rs"]
 mod pre_external_wipe;
 
