@@ -146,6 +146,36 @@ fn stock_kinarb_2hb_preserves_custom_gcode_and_matches_native_cube_gcode() {
 }
 
 #[test]
+fn stock_kinarb_2hb_0_5_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Pragostroj",
+        "KINARB 2HB 0.5 nozzle",
+        "0.25mm Draft @Pragostroj 0.5",
+        "Fillamentum PLA Concret Grey @Pragostroj 330 AWD 0.4 nozzle",
+    );
+}
+
+#[test]
+fn stock_kinarb_2hb_1_6_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Pragostroj",
+        "KINARB 2HB 1.6 nozzle",
+        "0.8mm Draft @Pragostroj 1.6",
+        "Fillamentum PLA Concret Grey @Pragostroj 330 AWD 0.4 nozzle",
+    );
+}
+
+#[test]
+fn stock_prusa_core_one_indx_8t_hf_0_4_matches_native_cube_gcode() {
+    compare_stock_cli(
+        "Prusa",
+        "Prusa CORE One INDX 8T HF 0.4 nozzle",
+        "0.20mm Balanced @Prusa CORE One INDX HF 0.4",
+        "Generic PLA @Prusa CORE One INDX",
+    );
+}
+
+#[test]
 fn stock_creator_5_pro_resolves_hs_pla_and_matches_native_cube_gcode() {
     compare_stock_cli(
         "Flashforge",
