@@ -39,17 +39,24 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
   Flushing volumes button, Add/Remove, the slot menus and the colour buttons are disabled until the pick commits.
   - Slice and Save Project stay enabled. They see the selection from before the pick, a consistent state, like
     upstream before its event.
-- **Picks apply in order.** The combos stay enabled, as they are during an Add. A pick made while an earlier one is
-  recalculating starts from the earlier pick's result.
-- **A replaced selection drops the pick.** A printer or process change, or a file load that replaces the selection,
-  can still happen meanwhile. If one does, the pending pick commits nothing.
-  - This is a behaviour change. Today the filament is committed and only its recalculation is dropped.
-  - Upstream has no such window.
+- **Picks apply in order.** The combos stay enabled, as they are during an Add. Picks queue: a pick made while an
+  earlier one is recalculating starts from the earlier pick's commit.
+- **Later selection changes wait for the pick.** Upstream's event finishes before any later one starts, so a pick is
+  never lost. The web queues the changes that replace the selection behind a pending pick, rather than disabling their
+  controls.
+  - Each of these awaits the pick queue before it reads the selection: the printer choice
+    (`requestPrinterSelection`), the process choice (`activateProcess`), a preset import (`importPresetFiles`), a file
+    load (`importFile`, `importStlFiles`, `importStepFile`) and New project (`newProject`).
+  - That covers every way to start them (combos, menus, shortcuts, drops) with one await each. Disabling them would
+    take a shared flag and a disabled state on each of those controls.
+  - A change that only patches other fields (the plate type, the extruder settings) runs at once. The pick's commit
+    writes only `filaments` and `filamentProject` onto the selection current at that point. Its recalculation used the
+    values from before the patch, as upstream's pick event runs before the later patch event.
 - **A failed recalculation keeps today's result.** If the worker reports an error, the pick commits the filament with
   the previous flush data, and the error propagates as it does today.
 - **Unchanged.**
   - The recalculation itself (Rust, the wasm API and the catalog request), and which cells it writes.
-  - The printer path.
+  - The printer path, apart from waiting for a pending pick.
   - The dialog, Add and Remove.
 
 ## G-code expectation changes
