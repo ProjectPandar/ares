@@ -282,8 +282,13 @@ for (const [half, choice, mode, placement] of tiltedCases) {
       if (compareReopened) {
         const saved = info.outputPath("ares-reopened.3mf");
         writeFileSync(saved, Uint8Array.from(await call<number[]>(page, "saveProject")));
-        const reopened = await loadSolid(page, saved);
-        expect(meshSha1(reopened, reopened.objects[0].volumes[0])).toBe(nativeVolume.mesh_sha1_f32le_indices_u32le);
+        const savedGeometry = await exportedGeometry(page, saved);
+        expect(
+          savedGeometry.map(({ volumes }) =>
+            volumes.map(({ positions, indices }) => indexedMeshSha1(positions, indices)),
+          ),
+        ).toEqual([[nativeVolume.mesh_sha1_f32le_indices_u32le]]);
+        await loadSolid(page, saved);
         sliceReferences = lanes.map((lane) => orcaPlate(saved, 1, lane));
       }
       const gcode = await call<string>(page, "slice", 1);
