@@ -290,17 +290,13 @@ function holdRecalculationReplies() {
 
 type RecalculationHold = { recalculationHold: { on: boolean; ids: Set<number>; held: (() => void)[] } };
 
-// on_select_preset recalculates the picked filament's slot in the combo's own selection event (Plater.cpp:13136-13138),
-// so no state shows the new filament with the slot's previous cells. The reply that carries the recalculation is held:
-// until it lands the combo keeps the previous filament, the dialog cannot open, and Save Project keeps the previous
-// matrix; once it lands, the filament and its recalculated cells appear together.
-test("a filament pick shows the new filament only with its slot's recalculated cells", async ({ page }, info) => {
-  test.setTimeout(180_000);
+/** The X1C picked over a cube, after a dialog edit stores 100 for 1 -> 2, 1 -> 3 and 3 -> 1 (333 before the 0.3 multiplier). */
+async function editedSelection(page: Page) {
   await page.addInitScript(holdRecalculationReplies);
   await rememberPrinter(page);
   await importCube(page);
   await choosePrinter(page);
-  let dialog = await openDialog(page);
+  const dialog = await openDialog(page);
   for (const [from, to] of [
     [1, 2],
     [1, 3],
@@ -310,8 +306,10 @@ test("a filament pick shows the new filament only with its slot's recalculated c
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
-  const before = (await saved(page, info.outputPath("before.3mf"))).matrix;
+}
 
+/** Picks another X1C filament for slot 2, with the reply that carries its recalculation held. */
+async function heldPick(page: Page) {
   const combo = page.getByRole("button", { name: "Filament 2 preset", exact: true });
   await expect(combo).toHaveAttribute("title", PLA);
   await combo.click();
@@ -327,6 +325,26 @@ test("a filament pick shows the new filament only with its slot's recalculated c
       timeout: 60_000,
     })
     .toBeGreaterThan(0);
+  return { combo, name };
+}
+
+const releaseRecalculations = (page: Page) =>
+  page.evaluate(() => {
+    const hold = (globalThis as unknown as RecalculationHold).recalculationHold;
+    hold.on = false;
+    hold.ids.clear();
+    for (const deliver of hold.held.splice(0)) deliver();
+  });
+
+// on_select_preset recalculates the picked filament's slot in the combo's own selection event (Plater.cpp:13136-13138),
+// so no state shows the new filament with the slot's previous cells. The reply that carries the recalculation is held:
+// until it lands the combo keeps the previous filament, the dialog cannot open, and Save Project keeps the previous
+// matrix; once it lands, the filament and its recalculated cells appear together.
+test("a filament pick shows the new filament only with its slot's recalculated cells", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await editedSelection(page);
+  const before = (await saved(page, info.outputPath("before.3mf"))).matrix;
+  const { combo, name } = await heldPick(page);
 
   // The recalculation has not landed: the pick is not shown yet.
   await expect(combo, "the combo keeps the previous filament until the slot is recalculated").toHaveAttribute(
@@ -339,15 +357,10 @@ test("a filament pick shows the new filament only with its slot's recalculated c
     before,
   );
 
-  await page.evaluate(() => {
-    const hold = (globalThis as unknown as RecalculationHold).recalculationHold;
-    hold.on = false;
-    hold.ids.clear();
-    for (const deliver of hold.held.splice(0)) deliver();
-  });
+  await releaseRecalculations(page);
   await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
   await expect(flushingVolumes).toBeEnabled({ timeout: 60_000 });
-  dialog = await openDialog(page);
+  const dialog = await openDialog(page);
   const shown = await cells(dialog, 3);
   expect([shown["1-3"], shown["3-1"]], "the other slots keep the edit").toEqual(["100", "100"]);
   const fresh = await recalculated(dialog, 3);
@@ -355,4 +368,24 @@ test("a filament pick shows the new filament only with its slot's recalculated c
   await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
   const stored = await remembered(page);
   expect((await saved(page, info.outputPath("after.3mf"))).matrix).toEqual(stored.flushVolumesMatrix);
+});
+
+// Upstream's pick event finishes before the printer combo's event starts, so the pick and its recalculation are stored
+// under the X1C (export_selections, Plater.cpp:7020) before the printer changes (13035-13036).
+test("a printer chosen while a filament pick recalculates applies after the pick", async ({ page }) => {
+  test.setTimeout(180_000);
+  await editedSelection(page);
+  const { name } = await heldPick(page);
+  const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printerPreset.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toBeVisible();
+
+  await releaseRecalculations(page);
+  await expect(printerPreset).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const x1c = await remembered(page);
+  expect(x1c.filaments[1], "the pick is stored under the X1C").toBe(name);
+  expect(x1c.flushVolumesMatrix[1], "slot 2 recalculated before the printer changed").not.toBe(333);
+  expect([x1c.flushVolumesMatrix[2], x1c.flushVolumesMatrix[6]], "the other slots keep the edit").toEqual([333, 333]);
 });
