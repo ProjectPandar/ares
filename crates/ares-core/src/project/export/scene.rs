@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::project::model_settings::{Metadata, PartSettings};
+use crate::project::plate_config::own_imex_mode;
 use crate::{Project, ProjectVolumeType, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
@@ -310,8 +311,12 @@ impl<'a> SceneLayout<'a> {
             );
             xml::metadata(out, "    ", "locked", value("locked").unwrap_or("false"));
             let fields = PLATE_FIELDS.iter().filter_map(|&key| {
-                let default = (key == "filament_map_mode").then_some("Auto For Flush");
-                value(key).or(default).map(|value| (key, value))
+                let field = match key {
+                    "imex_parallel_mode" => own_imex_mode(plate.metadata),
+                    "filament_map_mode" => value(key).or(Some("Auto For Flush")),
+                    _ => value(key),
+                };
+                field.map(|value| (key, value))
             });
             for (key, value) in fields {
                 xml::metadata(out, "    ", key, value);
