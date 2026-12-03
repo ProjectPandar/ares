@@ -1,11 +1,17 @@
-//! Print.cpp:2365–2422: validate generated object-layer upper bounds.
+//! Print.cpp:2365–2439: validate object-layer upper bounds and Organic tree profiles.
 
 use crate::{
-    PrintValidationKind, Project, ProjectSettings, SliceError,
+    PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project, ProjectSettings,
+    SliceError,
     project::effective_config::{
-        candidates::z_shrinkage_compensation, types::BoundedResolvedProjectConfig,
+        candidates::z_shrinkage_compensation,
+        types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     },
 };
+
+use super::layers::PlannedPrintObject;
+
+const EPSILON: f64 = 1e-4;
 
 pub(crate) fn validate(
     project: &Project,
@@ -14,16 +20,69 @@ pub(crate) fn validate(
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let height = settings.printer.remaining.printable_height.0;
-    // libslic3r.h:52; unlike BuildVolume's sentinel, zero stays literal here.
-    const EPSILON: f64 = 1e-4;
     super::belt::admit(project, resolved)?;
-    if settings.printer.remaining.belt_printer.0 {
-        return validate_belt_height(project, resolved, (plate_index, height + EPSILON));
+    let belt = settings.printer.remaining.belt_printer.0;
+    if belt {
+        validate_belt_height(project, resolved, (plate_index, height + EPSILON))?;
+        if !resolved
+            .objects
+            .iter()
+            .any(|object| checks_organic_profile(project, object))
+        {
+            return Ok(());
+        }
     }
     let scale = crate::geometry::CoordinateScale::from_printable_area(
         &settings.printer.remaining.printable_area,
     );
-    for object in super::planning::plan_project(project, resolved, scale)? {
+    let mut variable_organic_profile = false;
+    let objects =
+        super::planning::plan_project(project, resolved, scale, |object, params, profile| {
+            variable_organic_profile |= checks_organic_profile(project, object)
+                && !profile.is_empty()
+                && !super::profile::is_fixed(params, profile);
+        })?;
+    if !belt {
+        validate_generated_height(project, settings, plate_index, height, &objects)?;
+    }
+    if variable_organic_profile {
+        return Err(layer_error(
+            settings,
+            plate_index,
+            "Variable layer height is not supported with Organic supports.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn checks_organic_profile(project: &Project, resolved: &ResolvedProjectObject) -> bool {
+    let object = &resolved.object;
+    let source = &project.objects()[resolved.source_object_index];
+    // Print.cpp:2429–2439 makes this an object-local guard, not a plate-wide support rule.
+    let has_support_material =
+        object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0;
+    !resolved.print_objects.is_empty()
+        && has_support_material
+        && matches!(
+            object.support_type,
+            ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
+        )
+        && matches!(
+            object.support_style,
+            ProcessSupportStyle::Organic | ProcessSupportStyle::Default
+        )
+        && (!source.layer_height_profile().is_empty() || !source.layer_config_ranges().is_empty())
+}
+
+fn validate_generated_height(
+    project: &Project,
+    settings: &ProjectSettings,
+    plate_index: u32,
+    height: f64,
+    objects: &[PlannedPrintObject],
+) -> Result<(), SliceError> {
+    // Unlike BuildVolume's sentinel, zero stays literal here.
+    for object in objects {
         let Some(last) = object.layers.last() else {
             continue;
         };
@@ -46,7 +105,7 @@ pub(crate) fn validate(
         } else {
             format!("The object {name} exceeds the maximum build volume height.")
         };
-        return Err(height_error(settings, plate_index, message));
+        return Err(layer_error(settings, plate_index, message));
     }
     Ok(())
 }
@@ -71,13 +130,13 @@ fn validate_belt_height(
             } else {
                 format!("The object {name} exceeds the maximum build volume height.")
             };
-            return Err(height_error(settings, plate_index, message));
+            return Err(layer_error(settings, plate_index, message));
         }
     }
     Ok(())
 }
 
-fn height_error(settings: &ProjectSettings, plate_index: u32, message: String) -> SliceError {
+fn layer_error(settings: &ProjectSettings, plate_index: u32, message: String) -> SliceError {
     SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message,

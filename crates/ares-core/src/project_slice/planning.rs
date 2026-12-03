@@ -16,6 +16,7 @@ pub(super) fn plan_project(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     scale: CoordinateScale,
+    mut inspect_profile: impl FnMut(&ResolvedProjectObject, &parameters::SlicingParameters, &[f64]),
 ) -> Result<Vec<layers::PlannedPrintObject>, SliceError> {
     capabilities::validate(project.objects(), &resolved.objects)?;
     let object_extruders = extruders::collect_project_object_extruders(
@@ -62,6 +63,7 @@ pub(super) fn plan_project(
                 .as_ref()
                 .or(flat.as_ref())
                 .expect("group retains a layer profile");
+            inspect_profile(resolved_object, parameters, profile);
             planned_objects.push(layers::plan_print_object(
                 (resolved_object.source_object_index, transform_index),
                 parameters,

@@ -23,6 +23,31 @@ pub use texture::{LayerHeightTexture, LayerHeightTextureLevel};
 
 const EPSILON: f64 = 1e-4;
 
+// Slicing.cpp:882–914 checks the shape and heights of the effective profile.
+pub(super) fn is_fixed(parameters: &SlicingParameters, profile: &[f64]) -> bool {
+    let approx = |a: f64, b: f64| (a - b).abs() < EPSILON;
+    let len = profile.len();
+    if !matches!(len, 4 | 8)
+        || !approx(profile[1], profile[3])
+        || (len == 8 && (profile[2] != profile[4] || !approx(profile[5], profile[7])))
+    {
+        return false;
+    }
+    let first = parameters.first_object_layer_height;
+    let nominal = parameters.layer_height;
+    if profile[2] < 0.5 * first + EPSILON || !approx(profile[3], first) {
+        return false;
+    }
+    let second_midpoint = first + 0.5 * nominal;
+    if second_midpoint > profile[len - 2] {
+        return true;
+    }
+    if second_midpoint < profile[len - 4] + EPSILON {
+        return false;
+    }
+    approx(profile[len - 1], nominal)
+}
+
 fn profile_object(project: &Project, object_index: usize) -> Result<&ProjectObject, SliceError> {
     project.objects().get(object_index).ok_or_else(|| {
         SliceError::InvalidInput(format!("invalid project object index {object_index}"))
