@@ -1,5 +1,7 @@
 #[path = "loaded_config_mixed_components/gradient_parsers.rs"]
 mod gradient_parsers;
+#[path = "loaded_config_mixed_components/slot_prerequisite.rs"]
+mod slot_prerequisite;
 
 use std::{fs, path::Path};
 
