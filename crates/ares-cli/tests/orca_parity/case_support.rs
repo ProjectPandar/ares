@@ -58,6 +58,8 @@ mod export_stl;
 mod export_stls_multi_input;
 #[path = "grid_bridge_anchor_direction.rs"]
 mod grid_bridge_anchor_direction;
+#[path = "plate_filament_map_mode.rs"]
+mod plate_filament_map_mode;
 #[path = "sparse_anchor_object_layer.rs"]
 mod sparse_anchor_object_layer;
 #[path = "trapezoidal_grid_raft.rs"]
