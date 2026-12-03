@@ -3,8 +3,8 @@
 This sample implements the public Rust `Perimeters` hook. It moves the odd
 wall after both even walls, raises it by half a layer except on the penultimate
 layer, and adjusts emitted flow on the second (×1.5) and penultimate (×0.5)
-layers. The nominal layers do not change. The flow edit on a raised wall also
-cancels the existing Z-contoured writer's height-based flow adjustment.
+layers. The nominal layers do not change. Raising a planar wall does not
+change its extrusion volume unless the sample sets a flow multiplier.
 
 Use this capability only with the E2E's vertical 10-by-10-by-1 mm prism: one
 object and placement, one Arachne collection of three planar walls per layer,
