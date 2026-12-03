@@ -26,6 +26,43 @@ fn painted_blocker_reduces_grid_support_on_one_belt_placement() {
     matches_reference(&painted, &painted_work);
 }
 
+#[test]
+fn prints_unpainted_default_tree_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let work = runner
+        .work_dir()
+        .join("belt-default-tree-unpainted-control");
+    let native = native_slice(&runner, &work, &default_tree_project());
+    assert!(!extract_extrusions(&native).base.is_empty());
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn painted_blocker_reduces_default_tree_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let project = default_tree_project();
+    let control_work = runner.work_dir().join("belt-default-tree-native-control");
+    let control = native_slice(&runner, &control_work, &project);
+    let control_support = extract_extrusions(&control).base.len();
+
+    let work = runner.work_dir().join("belt-default-tree-painted-blocker");
+    let painted = native_slice(&runner, &work, &paint_underside(&project));
+    let painted_support = extract_extrusions(&painted).base.len();
+    assert!(
+        painted_support > 0 && painted_support < control_support,
+        "expected fewer Native tree support moves with a blocker, got {painted_support} vs {control_support} at {work:?}"
+    );
+    matches_reference(&painted, &work);
+}
+
+fn default_tree_project() -> Vec<u8> {
+    single_placement(&[
+        ("support_type", "tree(auto)"),
+        ("support_style", "default"),
+        ("support_on_build_plate_only", "1"),
+    ])
+}
+
 fn paint_underside(project: &[u8]) -> Vec<u8> {
     super::super::rewrite_project(project, |name, bytes| {
         if name != "3D/Objects/cube10.stl_1.model" {
