@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
@@ -10,7 +10,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
-import { orcaPlate, orcaPlateReference, runOrcaPlate } from "./platerOracle";
+import { orcaPlate } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
@@ -20,7 +20,6 @@ const z = 5;
 const policies = { upper: [true, false], lower: [false, true], both: [true, true] } as const;
 type Mode = keyof typeof policies;
 const lanes = ["official", "seeded"] as const;
-type Lane = (typeof lanes)[number];
 type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
@@ -61,6 +60,10 @@ function meshSha1(scene: PublicScene, volume: Scene["objects"][number]["volumes"
   const vertexStart = volume.vertexOffset * 3;
   const positions = scene.positions.slice(vertexStart, vertexStart + volume.vertexCount * 3);
   const indices = scene.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
+  return indexedMeshSha1(positions, indices);
+}
+
+function indexedMeshSha1(positions: number[], indices: number[]) {
   const bytes = Buffer.alloc((positions.length + indices.length) * 4);
   positions.forEach((position, index) => bytes.writeFloatLE(position, index * 4));
   indices.forEach((vertex, index) => bytes.writeUInt32LE(vertex, (positions.length + index) * 4));
@@ -118,57 +121,43 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
   return { receipt, project };
 }
 
-function buildTransforms(project: string) {
-  const model = strFromU8(unzipSync(readFileSync(project))["3D/3dmodel.model"]);
-  const buildItems = /<build\b[^>]*>([\s\S]*?)<\/build>/.exec(model)![1];
-  return [...buildItems.matchAll(/<item\b[^>]*\btransform="([^"]+)"[^>]*\/>/g)].map(([, transform]) => {
-    const values = transform.trim().split(/\s+/).map(Number);
-    expect(values).toHaveLength(12);
-    return values.flatMap((value, index) => (index % 3 === 2 ? [value, index === 11 ? 1 : 0] : [value]));
-  });
-}
-
-function nativeConflict(project: string, lane: Lane, info: TestInfo) {
-  const work = info.outputPath(`native-${lane}`);
-  mkdirSync(work, { recursive: true });
-  let status: number | null = 0;
-  try {
-    runOrcaPlate(project, 1, lane, work);
-  } catch (error) {
-    const run = error as { status: number | null; stdout?: Buffer; stderr?: Buffer };
-    status = run.status;
-    writeFileSync(join(work, "stdout"), run.stdout ?? "");
-    writeFileSync(join(work, "stderr"), run.stderr ?? "");
-  }
-  expect(status, `${lane} process exit for CLI_GCODE_PATH_CONFLICTS`).toBe(155);
-  const { return_code, plate_index, error_string } = JSON.parse(readFileSync(join(work, "result.json"), "utf8"));
-  expect(return_code, `${lane} return_code`).toBe(-101);
-  expect(plate_index, `${lane} plate_index`).toBe(1);
-  expect(error_string, `${lane} error_string`).toMatch(/^ G-code conflicts detected after slicing\./);
-  expect(
-    readdirSync(work).filter((path) => path.endsWith(".gcode")),
-    `${lane} G-code files`,
-  ).toEqual([]);
-  // The CLI writes its generic message to result.json and logs the conflicting pair separately.
-  const log = readFileSync(join(work, "00000.log"), "utf8");
-  const pair = /gcode path conflicts found between ([^\n]+) and ([^\n]+)/.exec(log)?.slice(1);
-  expect(pair, `${lane} conflicting pair`).toBeDefined();
-  return { return_code, plate_index, error_string, pair: pair! };
-}
-
-async function sliceOutcome(page: Page, info: TestInfo) {
-  const result = await page.evaluate(async () => {
-    try {
-      const gcode = await (window as unknown as { plater: Harness }).plater.slice(1);
-      return { gcode: gcode as string };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
-    }
-  });
-  if (result.gcode !== undefined) writeFileSync(info.outputPath("ares.gcode"), result.gcode);
-  const outcome = { error: result.error ?? null, gcodeBytes: Buffer.byteLength(result.gcode ?? "") };
-  writeFileSync(info.outputPath("ares-outcome.json"), JSON.stringify(outcome));
-  return outcome;
+async function exportedGeometry(page: Page, project: string) {
+  const entries = unzipSync(readFileSync(project), { filter: (entry) => entry.name.endsWith(".model") });
+  const files = Object.fromEntries(Object.entries(entries).map(([name, bytes]) => [name, strFromU8(bytes)]));
+  return page.evaluate((archive) => {
+    const rootPath = "3D/3dmodel.model";
+    const parser = new DOMParser();
+    const rootModel = parser.parseFromString(archive[rootPath], "application/xml");
+    const objectById = (document: Document, id: string) => document.querySelector(`resources > object[id="${id}"]`)!;
+    const transform = (element: Element) => {
+      const values = element.getAttribute("transform")!.trim().split(/\s+/).map(Number);
+      return Array.from({ length: 4 }, (_, column) => [
+        ...values.slice(column * 3, column * 3 + 3).map((value) => value + 0),
+        column === 3 ? 1 : 0,
+      ]).flat();
+    };
+    const coordinates = (elements: NodeListOf<Element>, axes: string[]) =>
+      Array.from(elements).flatMap((element) => axes.map((axis) => Number(element.getAttribute(axis)!)));
+    return Array.from(rootModel.querySelectorAll("build > item"), (item) => ({
+      buildMatrix: transform(item),
+      volumes: Array.from(
+        objectById(rootModel, item.getAttribute("objectid")!).querySelectorAll("components > component"),
+        (component) => {
+          const path = component.getAttributeNS(
+            "http://schemas.microsoft.com/3dmanufacturing/production/2015/06",
+            "path",
+          )!;
+          const volumeModel = parser.parseFromString(archive[path.slice(1)], "application/xml");
+          const object = objectById(volumeModel, component.getAttribute("objectid")!);
+          return {
+            matrix: transform(component),
+            positions: coordinates(object.querySelectorAll("vertices > vertex"), ["x", "y", "z"]),
+            indices: coordinates(object.querySelectorAll("triangles > triangle"), ["v1", "v2", "v3"]),
+          };
+        },
+      ),
+    }));
+  }, files);
 }
 
 let server: PreviewServer;
@@ -197,21 +186,35 @@ async function loadPrism(page: Page) {
 }
 
 for (const mode of Object.keys(policies) as Mode[]) {
-  const expected = mode === "both" ? "rejects slicing the overlap like Native" : "slices the replacement like Native";
+  const expected = mode === "both" ? "exports G-code for the overlapping halves" : "slices the replacement like Native";
   test(`Planar Cut keeps ${mode} and ${expected}`, async ({ page }, info) => {
     const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut chain probe was not provisioned");
     const { receipt, project } = nativeCut(probe!, mode, info);
-    const references = lanes.map(orcaPlateReference);
-    test.skip(references.includes(null), "Both OrcaSlicer references are required");
-    const conflicts = mode === "both" ? lanes.map((lane) => nativeConflict(project, lane, info)) : null;
-    const gcodeReferences = mode !== "both" ? lanes.map((lane) => orcaPlate(project, 1, lane)) : null;
+    const gcodeReferences = mode === "both" ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
+    test.skip(gcodeReferences.includes(null), "Both OrcaSlicer references are required");
     const receiptMatrices = receipt.objects.map(({ instances }) => instances.map(columnMajor));
-    const exportedMatrices = mode === "both" ? buildTransforms(project) : null;
-    if (conflicts) {
-      expect(conflicts[0]).toEqual(conflicts[1]);
-      expect(conflicts[0].pair).toEqual(receipt.objects.map(({ name }) => name));
-      expect(exportedMatrices).toEqual(receiptMatrices.flat());
+    const receiptVolumes = receipt.objects.map(({ volumes }) =>
+      volumes.map(({ transform, vertices, triangles, mesh_sha1_f32le_indices_u32le }) => ({
+        matrix: columnMajor(transform),
+        vertices,
+        triangles,
+        digest: mesh_sha1_f32le_indices_u32le,
+      })),
+    );
+    const exported = mode === "both" ? await exportedGeometry(page, project) : null;
+    if (exported) {
+      expect(exported.map(({ buildMatrix }) => buildMatrix)).toEqual(receiptMatrices.flat());
+      expect(
+        exported.map(({ volumes }) =>
+          volumes.map(({ matrix, positions, indices }) => ({
+            matrix,
+            vertices: positions.length / 3,
+            triangles: indices.length / 3,
+            digest: indexedMeshSha1(positions, indices),
+          })),
+        ),
+      ).toEqual(receiptVolumes);
     }
     const before = await loadPrism(page);
     const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[mode]);
@@ -230,7 +233,6 @@ for (const mode of Object.keys(policies) as Mode[]) {
       instances.map(({ matrix }) => [...matrix].map((value) => value + 0)),
     );
     expect(matrices).toEqual(receiptMatrices);
-    if (exportedMatrices) expect(matrices.flat()).toEqual(exportedMatrices);
     expect(
       after.objects.map(({ volumes }) =>
         volumes.map((volume) => ({
@@ -240,37 +242,22 @@ for (const mode of Object.keys(policies) as Mode[]) {
           digest: meshSha1(after, volume),
         })),
       ),
-    ).toEqual(
-      receipt.objects.map(({ volumes }) =>
-        volumes.map(({ transform, vertices, triangles, mesh_sha1_f32le_indices_u32le }) => ({
-          matrix: columnMajor(transform),
-          vertices,
-          triangles,
-          digest: mesh_sha1_f32le_indices_u32le,
-        })),
-      ),
-    );
+    ).toEqual(receiptVolumes);
     expect(after.plates[0].id).toBe(before.plates[0].id);
     expect(after.plates[0].instances).toHaveLength(receipt.object_count);
     expect(after.plates[0].instances).toEqual(
       expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
     );
 
-    if (conflicts) {
-      const outcome = await sliceOutcome(page, info);
-      for (const [index, { pair }] of conflicts.entries()) {
-        expect.soft(outcome, `Ares matches ${lanes[index]} plate 1 path conflict`).toEqual({
-          error: `Found gcode path conflicts between object ${pair[0]} and ${pair[1]}`,
-          gcodeBytes: 0,
-        });
-      }
-    } else {
-      const gcode = await call<string>(page, "slice", 1);
-      writeFileSync(info.outputPath("ares.gcode"), gcode);
-      const normalized = normalize(gcode, "Ares");
-      for (const [index, native] of gcodeReferences!.entries()) {
-        expect(normalized === native, `ordered ${mode} G-code matches ${lanes[index]} OrcaSlicer`).toBe(true);
-      }
+    const gcode = await call<string>(page, "slice", 1);
+    writeFileSync(info.outputPath("ares.gcode"), gcode);
+    const normalized = normalize(gcode, "Ares");
+    if (mode === "both") {
+      // The GUI exports the overlapping plate (BackgroundSlicingProcess.cpp:261,289).
+      expect(/^G1 [^;\n]*\bE\d/m.test(normalized), "plate 1 G-code contains extrusion moves").toBe(true);
+    }
+    for (const [index, native] of gcodeReferences.entries()) {
+      expect(normalized === native, `ordered ${mode} G-code matches ${lanes[index]} OrcaSlicer`).toBe(true);
     }
   });
 }
