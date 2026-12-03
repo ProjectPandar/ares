@@ -79,15 +79,26 @@ fn session(
     })])
 }
 
-fn overhang(selected: bool, normal: bool) -> Vec<u8> {
+#[derive(Clone, Copy)]
+enum SupportStyle {
+    Grid,
+    Organic,
+    Slim,
+}
+
+fn overhang(selected: bool, style: SupportStyle) -> Vec<u8> {
     let selection: &[_] = if selected { &[CAPABILITY] } else { &[] };
     plugin_project::with_settings(OVERHANG, |settings| {
         settings["slicing_pipeline_plugin"] = json!(selection);
         settings["plugins"] = json!([format!("{NAME};{UUID};{CAPABILITY}")]);
         settings["print_plugin_config_overrides"] = json!("[]");
-        if normal {
-            settings["support_type"] = json!("normal(auto)");
-            settings["support_style"] = json!("grid");
+        match style {
+            SupportStyle::Grid => {
+                settings["support_type"] = json!("normal(auto)");
+                settings["support_style"] = json!("grid");
+            }
+            SupportStyle::Organic => (),
+            SupportStyle::Slim => settings["support_style"] = json!("tree_slim"),
         }
     })
 }
@@ -121,16 +132,28 @@ fn retain_bytes(case: &str, gcode: &[u8]) {
     }
 }
 
-fn assert_installed_geometry(view: &InstalledSupport<'_>) {
+fn assert_installed_geometry(view: &InstalledSupport<'_>, style: SupportStyle) {
     assert!(view.coordinate_scale.is_finite() && view.coordinate_scale > 0.0);
     assert!(view.layers.iter().map(|layer| layer.id).is_sorted());
     assert!(view.layers.iter().map(|layer| layer.print_z).is_sorted());
-    assert!(view.layers.iter().any(|layer| !layer.slices.is_empty()));
-    assert!(
-        view.layers
-            .iter()
-            .any(|layer| !layer.support_islands.is_empty())
-    );
+    let has_slices = view.layers.iter().any(|layer| !layer.slices.is_empty());
+    let has_islands = view
+        .layers
+        .iter()
+        .any(|layer| !layer.support_islands.is_empty());
+    match style {
+        // SupportMaterial.cpp:570,602 and TreeSupport3D.cpp:3673,3701 both use
+        // SupportCommon.cpp:2012–2033, which installs islands and paths.
+        SupportStyle::Grid | SupportStyle::Organic => {
+            assert!(has_islands);
+            assert!(!has_slices);
+        }
+        // TreeSupport.cpp:2160–2167,2597–2607 fills lslices for skirt/brim layers.
+        SupportStyle::Slim => {
+            assert!(has_slices);
+            assert!(!has_islands);
+        }
+    }
     for layer in view.layers {
         assert!(layer.print_z > 0.0 && layer.height > 0.0);
         for path in layer.paths {
@@ -149,19 +172,17 @@ fn has_path_role(view: &InstalledSupport<'_>, role: ExtrusionRole) -> bool {
         .any(|path| path.role == role)
 }
 
-async fn check_overhang(normal: bool, case: &str) {
-    let project = overhang(true, normal);
+async fn check_overhang(style: SupportStyle, case: &str) {
+    let project = overhang(true, style);
     let unattached = slice(&project, SlicerContext::new(0)).await;
     assert!(emits_support(&unattached), "the overhang must emit support");
     retain_bytes(case, &unattached.gcode);
 
     let calls = Rc::new(Cell::new(0));
     let mut hooks = session(&calls, move |view| {
-        assert_installed_geometry(view);
+        assert_installed_geometry(view, style);
         assert!(has_path_role(view, ExtrusionRole::SupportMaterial));
-        if !normal {
-            assert!(has_path_role(view, ExtrusionRole::SupportMaterialInterface));
-        }
+        assert!(has_path_role(view, ExtrusionRole::SupportMaterialInterface));
     });
     let attached = slice(
         &project,
@@ -178,17 +199,22 @@ async fn check_overhang(normal: bool, case: &str) {
 
 #[tokio::test]
 async fn support_observer_receives_installed_layers_from_the_overhang() {
-    check_overhang(false, "overhang-unattached").await;
+    check_overhang(SupportStyle::Organic, "overhang-unattached").await;
 }
 
 #[tokio::test]
 async fn support_observer_receives_normal_grid_layers() {
-    check_overhang(true, "normal-unattached").await;
+    check_overhang(SupportStyle::Grid, "normal-unattached").await;
+}
+
+#[tokio::test]
+async fn support_observer_receives_classic_tree_slices() {
+    check_overhang(SupportStyle::Slim, "slim-unattached").await;
 }
 
 #[tokio::test]
 async fn empty_support_selection_preserves_supported_overhang_export() {
-    let project = overhang(false, false);
+    let project = overhang(false, SupportStyle::Organic);
     let unattached = slice(&project, SlicerContext::new(0)).await;
     assert!(emits_support(&unattached), "the overhang must emit support");
 
@@ -319,7 +345,7 @@ async fn support_rejects_an_edit_without_writing_gcode() {
     })]);
     let mut sink = Vec::new();
     let error = slice_project_plate_to_sink(
-        overhang(true, false),
+        overhang(true, SupportStyle::Organic),
         DirectProjectSliceRequest {
             plate: None,
             overrides: &Default::default(),
