@@ -83,8 +83,8 @@ and Seeded preset environments. Preserve input and full output receipts.
   (adaptive quality 0.15). Verify the fitted split at its Z5.831504 cap;
   it is not a control expected to pass before the fix.
 
-The two new control variants must qualify on the unchanged base after test
-approval; if either fails, report it before treating it as a passing control.
+The two new control variants must pass on the unchanged base; if either fails,
+report it before treating it as a passing control.
 Retain the existing adjacent cases
 `scarf_ramp_keeps_exact_length_without_a_short_flat_stub` and
 `scarf_keeps_fitted_seam_without_its_micrometre_neighbor` in the broad

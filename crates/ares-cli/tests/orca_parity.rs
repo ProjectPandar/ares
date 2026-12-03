@@ -107,6 +107,9 @@ mod arachne_extra_overhang_call;
 #[path = "orca_parity/scarf_remaining_flat_role.rs"]
 mod scarf_remaining_flat_role;
 
+#[path = "orca_parity/scarf_fitted_ramp_split.rs"]
+mod scarf_fitted_ramp_split;
+
 #[path = "orca_parity/random_scarf_normalized_edge.rs"]
 mod random_scarf_normalized_edge;
 
