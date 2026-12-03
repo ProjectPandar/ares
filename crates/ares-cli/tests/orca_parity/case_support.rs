@@ -69,6 +69,8 @@ mod h2c_stock_nozzles;
 mod h2c_tower_return;
 #[path = "plate_filament_map_mode.rs"]
 mod plate_filament_map_mode;
+#[path = "plate_spiral_mode.rs"]
+mod plate_spiral_mode;
 #[path = "sparse_anchor_object_layer.rs"]
 mod sparse_anchor_object_layer;
 #[path = "trapezoidal_grid_raft.rs"]
