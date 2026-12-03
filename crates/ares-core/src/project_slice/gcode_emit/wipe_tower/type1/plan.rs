@@ -303,13 +303,13 @@ impl Plan {
         }
         self.calc_block_infill_gap();
         if self.rib {
-            self.generate_blocks();
+            self.generate_blocks(false);
             let depth = self.blocks.iter().map(|b| b.depth).sum::<f32>() + self.perimeter;
             self.width = (depth * self.width * self.spacing).sqrt();
             self.width = (self.width / self.perimeter).ceil() * self.perimeter;
             self.replan_changes();
         }
-        self.generate_blocks();
+        self.generate_blocks(true);
         let mut depth = self.blocks.iter().map(|b| b.depth).sum::<f32>();
         let minimum = minimum_depth(self.height);
         if self.wrapping && f64::from(depth) < 1e-4 {
