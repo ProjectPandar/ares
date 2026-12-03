@@ -218,12 +218,17 @@ impl<'a> CliSavedSlicedProject<'a> {
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         let full_saved_cli_slice = upward.is_some() && !min_save;
+        let source_offset_default = if full_saved_cli_slice {
+            geometry::saved_source_offset_default(loaded.project())
+        } else {
+            [0.0; 3]
+        };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             loaded.project(),
             filename,
             full_saved_cli_slice,
-            [0.0; 3],
+            source_offset_default,
         );
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded)),
