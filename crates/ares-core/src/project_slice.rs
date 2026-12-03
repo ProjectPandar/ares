@@ -280,11 +280,6 @@ fn slice_plate_to_sink(
     let top_surfaces = top_surfaces::extract(&prepared.predecessor.predecessor.predecessor);
     let mut filled = fill_entities::prepare(prepared, context)?;
     context.check_canceled()?;
-    plugin_dispatch::object_steps(
-        context,
-        &[crate::plugin::SlicingPipelineStep::Ironing],
-        filled.objects.len(),
-    )?;
     contour_z::prepare(&mut filled, context)?;
     context.check_canceled()?;
     let traversal = &filled.predecessor.predecessor.predecessor.predecessor;
