@@ -153,7 +153,7 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     );
 }
 
-fn slice_ares(
+pub(super) fn slice_ares(
     native: &NativeCase,
     project: &[u8],
     metadata: GenerationMetadata,

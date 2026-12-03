@@ -14,6 +14,8 @@ use crate::runner::{OrcaRunner, application, native_api_cli::NativeCase};
 mod brim_types;
 #[path = "brim_bed_exclusion/per_extruder.rs"]
 mod per_extruder;
+#[path = "brim_bed_exclusion/per_extruder_types.rs"]
+mod per_extruder_types;
 
 struct BrimProject {
     archive: &'static [u8],
