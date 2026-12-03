@@ -33,6 +33,10 @@ mod preamble;
 mod pressure_advance;
 pub(crate) mod processor;
 mod retained_output;
+mod simplify_plugin;
+pub use simplify_plugin::{
+    SimplifiedArc, SimplifiedExtrusions, SimplifiedFit, SimplifiedLayer, SimplifiedPath,
+};
 mod skirt;
 pub use skirt::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 mod small_area;

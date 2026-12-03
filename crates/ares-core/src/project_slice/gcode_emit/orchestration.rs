@@ -100,13 +100,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             && !process.print.spiral_mode.0,
     );
     schedule.simplify_raft(traversal);
-    for object_index in 0..prepared.objects.len() {
-        crate::project_slice::plugin_dispatch::object_step(
-            context,
-            crate::plugin::SlicingPipelineStep::SimplifyPath,
-            object_index,
-        )?;
-    }
+    simplify_plugin::observe(traversal, prepared, schedule.raft.as_ref(), context)?;
     conflict::check_print(
         traversal,
         &prepared.objects,
