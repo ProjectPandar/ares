@@ -36,27 +36,29 @@ fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
     }
 }
 
-pub(crate) fn load_saved(input: &[u8]) -> Result<SavedModel, SliceError> {
+pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let project = crate::load_project(input)?;
     from_saved_project(
         ProjectArchive::open(input, ArchiveLimits::PROJECT)?,
         &project,
+        source_filename,
     )
 }
 
 pub(crate) fn from_saved_project(
     archive: ProjectArchive<'_>,
     project: &crate::Project,
+    source_filename: &str,
 ) -> Result<SavedModel, SliceError> {
-    from_saved_project_with_extras(archive, project, None).map(|(model, _)| model)
+    from_saved_project_with_extras(archive, project, source_filename, false).map(|(model, _)| model)
 }
 
 pub(in crate::project::export) fn from_saved_project_with_extras(
     mut archive: ProjectArchive<'_>,
     project: &crate::Project,
-    full_cli_source_filename: Option<&str>,
+    source_filename: &str,
+    full_cli_slice: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
-    let full_cli_slice = full_cli_source_filename.is_some();
     let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
     let paths: std::collections::BTreeSet<_> = project
         .objects()
@@ -162,14 +164,12 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                     .enumerate()
                     .map(|(volume_index, volume)| {
                         let mut part = saved_part(volume, &settings.parts, full_cli_slice)?;
-                        if let Some(filename) = full_cli_source_filename {
-                            project_source_provenance(
-                                &mut part,
-                                filename,
-                                object_index,
-                                volume_index,
-                            );
-                        }
+                        project_source_provenance(
+                            &mut part,
+                            source_filename,
+                            object_index,
+                            volume_index,
+                        );
                         Ok(part)
                     })
                     .collect::<Result<_, SliceError>>()?,
@@ -339,27 +339,11 @@ fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
+    saved.apply_loaded_source(&part.source_provenance);
     if full_cli_slice {
-        saved.apply_loaded_source(&part.source_provenance);
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
-    } else {
-        retain_source_wire(&mut saved, part);
     }
     Ok(saved)
-}
-
-fn retain_source_wire(saved: &mut Part, part: &PartSettings) {
-    let metadata = |key| {
-        part.retained_metadata
-            .iter()
-            .find(|entry| entry.key == key)
-            .map_or("", |entry| entry.value.as_str())
-    };
-    saved.source_file = metadata("source_file").to_owned();
-    saved.source_object = metadata("source_object_id").parse().unwrap_or(-1);
-    saved.source_volume = metadata("source_volume_id").parse().unwrap_or(-1);
-    saved.mesh.source_offset = ["source_offset_x", "source_offset_y", "source_offset_z"]
-        .map(|key| f64::from(metadata(key).parse::<f32>().unwrap_or(0.0)));
 }
 
 pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
