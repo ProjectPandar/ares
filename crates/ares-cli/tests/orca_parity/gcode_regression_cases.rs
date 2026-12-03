@@ -1,5 +1,8 @@
 //! Source-cited rewrite parity cases, grouped without changing case bodies.
 
+#[path = "scarf_fitted_ramp_split.rs"]
+mod scarf_fitted_ramp_split;
+
 #[path = "custom_gcode_line_endings.rs"]
 mod custom_gcode_line_endings;
 #[path = "second_layer_nozzle_temperature.rs"]
