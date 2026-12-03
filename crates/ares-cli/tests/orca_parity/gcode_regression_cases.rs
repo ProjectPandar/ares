@@ -86,6 +86,9 @@ mod retraction_option_witnesses;
 #[path = "type1_cross_head_ramming_rate.rs"]
 mod type1_cross_head_ramming_rate;
 
+#[path = "type1_finish_result_merge.rs"]
+mod type1_finish_result_merge;
+
 #[path = "type1_tower_retraction.rs"]
 mod type1_tower_retraction;
 
