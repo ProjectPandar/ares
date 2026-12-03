@@ -9,6 +9,7 @@ let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
+type CutPlane = number | { center: number[]; rotation: number[] };
 
 const plater = {
   async load(bytes: number[], filename: string) {
@@ -29,7 +30,7 @@ const plater = {
   cut: (
     object: number,
     instance: number,
-    z: number,
+    plane: CutPlane,
     keepUpper: boolean,
     keepLower: boolean,
     placement?: CutPlacement,
@@ -39,13 +40,13 @@ const plater = {
         cut: (
           object: number,
           instance: number,
-          z: number,
+          plane: CutPlane,
           keepUpper: boolean,
           keepLower: boolean,
           placement?: CutPlacement,
         ) => Promise<unknown>;
       }
-    ).cut(object, instance, z, keepUpper, keepLower, placement),
+    ).cut(object, instance, plane, keepUpper, keepLower, placement),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
