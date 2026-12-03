@@ -23,7 +23,7 @@ mod contour_z;
 pub use contour_z::{ContouredPath, ContouredPaths};
 mod curl_estimation;
 pub use curl_estimation::{CurledExtrusions, CurledLayer};
-pub use gcode_emit::motion::CurledLine;
+pub use gcode_emit::motion::{CurledLine, DetectedOverhangs, LiftOverhangLayer};
 mod elephant_foot;
 mod extruders;
 mod extrusion_coverage;

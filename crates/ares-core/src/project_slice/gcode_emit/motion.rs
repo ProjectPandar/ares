@@ -1,6 +1,7 @@
 mod acceleration;
 mod arc;
 pub(super) mod auto_lift;
+pub use auto_lift::{DetectedOverhangs, LiftOverhangLayer};
 mod belt_bands;
 mod belt_writer;
 pub(super) use belt_bands::{BeltBands, belt_fan_layers};
