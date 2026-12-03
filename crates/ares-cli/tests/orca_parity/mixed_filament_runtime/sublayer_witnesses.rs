@@ -96,6 +96,45 @@ fn fixed_mix_keeps_four_object_grids_whole_when_splitting_is_disabled() {
     );
 }
 
+#[test]
+fn fixed_mix_carries_object_end_label_between_slots_on_one_tool() {
+    compare(
+        "multi-fixed-two-slots",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/multi-fixed-two-slots.3mf"
+        ),
+        |gcode| {
+            let (_, lower) = model_layer(gcode, "1").split_once("\nT0\n").unwrap();
+            let (lower, _) = lower.split_once("\nT1\n").unwrap();
+            let (_, next_object) = lower
+                .split_once("; printing object Object 1 id:0 copy 0\n")
+                .unwrap();
+            let (transition, _) = next_object
+                .split_once("; start printing object, unique label id: 45\n")
+                .unwrap();
+            assert!(
+                transition
+                    .ends_with("; WIPE_END\n; stop printing object, unique label id: 56\nM625\n")
+            );
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_flushes_the_last_label_with_one_active_slot() {
+    compare(
+        "multi-fixed-single-active-slot",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/multi-fixed-single-active-slot.3mf"
+        ),
+        |gcode| {
+            let (_, lower) = model_layer(gcode, "1").split_once("\nT0\n").unwrap();
+            let (lower, _) = lower.split_once("\nT1\n").unwrap();
+            assert!(lower.contains("; stop printing object, unique label id: 56\nM625\n"));
+        },
+    );
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));

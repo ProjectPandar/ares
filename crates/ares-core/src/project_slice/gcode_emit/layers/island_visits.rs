@@ -31,10 +31,8 @@ impl InstanceTour {
         {
             entries.sort_unstable_by_key(|entry| (entry.source.object_index, entry.instance.copy));
         }
-        let mut entries = entries.into_iter().peekable();
-        while let Some(mut entry) = entries.next() {
+        for mut entry in entries {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
-            entry.ends_sublayer_group = entries.peek().is_none();
             let island_count = entry
                 .body
                 .as_ref()
