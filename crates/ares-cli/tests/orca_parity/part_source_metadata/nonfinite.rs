@@ -133,7 +133,7 @@ fn slice(work: &Path, bin: &Path, input: &str, output: &str) -> Vec<u8> {
     fs::read(work.join(output)).unwrap()
 }
 
-fn motion_commands(bytes: &[u8]) -> Vec<String> {
+pub(super) fn motion_commands(bytes: &[u8]) -> Vec<String> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let names: Vec<_> = archive
         .file_names()

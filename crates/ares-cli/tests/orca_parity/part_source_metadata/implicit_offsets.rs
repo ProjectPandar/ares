@@ -10,6 +10,9 @@ use super::{
     Fields, OrcaRunner, fixture_with_source, native_save, source_fields, unsliced_cli::run_ares,
 };
 
+#[path = "implicit_offsets/sliced_cli.rs"]
+mod sliced_cli;
+
 const MAIN_MODEL: &str = "3D/3dmodel.model";
 const CHILD_MODEL: &str = "3D/Objects/part-11.model";
 const AXES: [&str; 3] = ["source_offset_x", "source_offset_y", "source_offset_z"];
@@ -78,31 +81,12 @@ fn compare(shift: [i32; 3], offsets: [Option<&str>; 3], expected: [&str; 3]) {
         return;
     };
     let work = runner.work_dir();
-    let mut fields = SOURCE.to_vec();
-    fields.extend(
-        AXES.into_iter()
-            .zip(offsets)
-            .filter_map(|(key, value)| Some((key, value?))),
-    );
-    let stock = fixture_with_source(&fields);
-    let input = shifted_fixture(&stock, shift);
-    let geom = world_mesh(&stock);
-    assert_eq!(
-        world_mesh(&input),
-        geom,
-        "fixture world-space geometry changed"
-    );
+    let (input, geom) = offset_fixture(shift, offsets);
     fs::write(work.join("input.3mf"), input).unwrap();
 
     let native = native_save(&runner, "input.3mf", "native.3mf");
     let native_resaved = native_save(&runner, "native.3mf", "native-resaved.3mf");
-    let mut fields: Vec<_> = SOURCE
-        .iter()
-        .copied()
-        .chain(AXES.into_iter().zip(expected))
-        .map(|(key, value)| (key.to_owned(), value.to_owned()))
-        .collect();
-    fields.sort_unstable();
+    let fields = expected_fields(expected);
     for bytes in [&native, &native_resaved] {
         assert_eq!(world_mesh(bytes), geom, "Native geometry in {work:?}");
         assert_eq!(
@@ -136,6 +120,35 @@ fn compare(shift: [i32; 3], offsets: [Option<&str>; 3], expected: [&str; 3]) {
         (fields.clone(), fields),
         "Ares source fields on save and resave in {work:?}"
     );
+}
+
+fn offset_fixture(shift: [i32; 3], offsets: [Option<&str>; 3]) -> (Vec<u8>, WorldMesh) {
+    let mut fields = SOURCE.to_vec();
+    fields.extend(
+        AXES.into_iter()
+            .zip(offsets)
+            .filter_map(|(key, value)| Some((key, value?))),
+    );
+    let stock = fixture_with_source(&fields);
+    let input = shifted_fixture(&stock, shift);
+    let geom = world_mesh(&stock);
+    assert_eq!(
+        world_mesh(&input),
+        geom,
+        "fixture world-space geometry changed"
+    );
+    (input, geom)
+}
+
+fn expected_fields(expected: [&str; 3]) -> Vec<(String, String)> {
+    let mut fields: Vec<_> = SOURCE
+        .iter()
+        .copied()
+        .chain(AXES.into_iter().zip(expected))
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    fields.sort_unstable();
+    fields
 }
 
 fn shifted_fixture(bytes: &[u8], shift: [i32; 3]) -> Vec<u8> {
@@ -201,8 +214,12 @@ struct WorldMesh {
 }
 
 fn world_mesh(bytes: &[u8]) -> WorldMesh {
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
     assert!(!zip.file_names().any(|name| name.ends_with(".gcode")));
+    decode_world_mesh(zip)
+}
+
+fn decode_world_mesh(mut zip: ZipArchive<Cursor<&[u8]>>) -> WorldMesh {
     let mut mesh = WorldMesh::default();
     let mut translations = Vec::new();
     for index in 0..zip.len() {

@@ -67,7 +67,7 @@ fn compare_sliced(input: Fields<'_>, expected: Fields<'_>) {
     );
 }
 
-fn sliced_export(bin: &Path, work: &Path) -> Vec<u8> {
+pub(super) fn sliced_export(bin: &Path, work: &Path) -> Vec<u8> {
     fs::create_dir(work).unwrap();
     stages::run(
         bin,
