@@ -34,19 +34,20 @@ pub(super) fn append(
     let Some(first) = volumes.next() else {
         return Ok(Vec::new());
     };
-    let center = crate::project_slice::centering::center(
-        source,
-        &resolved.print_objects[plan.transform_index],
-        scale,
-    )?;
-    let object_transform = resolved.print_objects[plan.transform_index]
-        .transform
-        .without_xy_translation()
-        .pretranslated(Point3d::new(
-            -scale.unscale(center.x()),
-            -scale.unscale(center.y()),
-            0.0,
-        ));
+    let object_transform = if let Some(belt) = plan.belt_slice {
+        belt.centered_transform
+    } else {
+        let group = &resolved.print_objects[plan.transform_index];
+        let center = crate::project_slice::centering::center(source, group, scale)?;
+        group
+            .transform
+            .without_xy_translation()
+            .pretranslated(Point3d::new(
+                -scale.unscale(center.x()),
+                -scale.unscale(center.y()),
+                0.0,
+            ))
+    };
     let planes = plan
         .layers
         .iter()
