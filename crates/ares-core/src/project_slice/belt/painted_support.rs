@@ -37,5 +37,7 @@ pub(super) fn admits(
         return false;
     }
     let states = paint.used_states();
-    states[2] && !states[1] && !states[3..].contains(&true)
+    states[2]
+        && (!states[1] || options.support_type == ProcessSupportType::NormalAuto)
+        && !states[3..].contains(&true)
 }
