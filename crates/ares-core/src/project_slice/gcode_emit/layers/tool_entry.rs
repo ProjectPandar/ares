@@ -325,8 +325,8 @@ pub(super) fn emit(
         },
     );
     if state.mixed_sublayer.take().is_some() {
-        // GCode.cpp:8120–8129 flushes pending labels after the mixed instances.
-        if bucket.ends_sublayer_group {
+        // GCode.cpp:8123–8129 flushes pending labels after all mixed groups for this tool.
+        if bucket.ends_mixed_block {
             motion::append_exclude_end(output, state);
         }
         state.layer_z = nominal_z;
