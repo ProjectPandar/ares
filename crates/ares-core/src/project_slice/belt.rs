@@ -23,6 +23,7 @@ use filament_admission::{admits_independent_heads, admits_multiple_filaments};
 pub(super) mod floor_context;
 mod sequential_admission;
 mod support_admission;
+mod volume_admission;
 use support_admission::admits_support;
 
 fn unsupported(feature: &str) -> SliceError {
@@ -60,27 +61,7 @@ pub(super) fn admit(
     let slots = resolved.logical_filament_count;
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
-        let volumes = source.volumes();
-        let has_two_cutters = volumes.len() == 3
-            && volumes
-                .iter()
-                .filter(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
-                .count()
-                == 2;
-        if model_parts(source).next().is_none()
-            || volumes.iter().any(|volume| match volume.volume_type() {
-                ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
-                ProjectVolumeType::NegativeVolume => {
-                    placements == 1 && volumes.len() != 2 && !has_two_cutters
-                }
-                annotation @ (ProjectVolumeType::SupportEnforcer
-                | ProjectVolumeType::SupportBlocker) => {
-                    volumes.len() != 2
-                        || !admits_support(settings, &object.object, source, Some(annotation))
-                }
-            })
-            || (volumes.len() > 1 && slots != 1)
-        {
+        if !volume_admission::admits_volumes(source, placements, slots, settings, &object.object) {
             return Err(unsupported("volumes"));
         }
     }

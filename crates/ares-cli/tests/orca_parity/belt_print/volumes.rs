@@ -118,6 +118,56 @@ fn cuts_two_negative_volumes_from_single_placement_on_stock_ir3_v2() {
 }
 
 #[test]
+fn applies_wall_modifier_after_negative_volume_on_stock_ir3_v2() {
+    compare_stock_ir3_v2_cutter_and_modifier(
+        "stock-ir3-v2-cutter-then-wall-modifier",
+        include_bytes!(
+            "../../../../../tests/parity/belt-placement/ir3-v2-cutter-then-wall-modifier.3mf"
+        ),
+    );
+}
+
+#[test]
+fn cuts_modified_regions_with_negative_volume_on_stock_ir3_v2() {
+    compare_stock_ir3_v2_cutter_and_modifier(
+        "stock-ir3-v2-wall-modifier-then-cutter",
+        include_bytes!(
+            "../../../../../tests/parity/belt-placement/ir3-v2-wall-modifier-then-cutter.3mf"
+        ),
+    );
+}
+
+#[test]
+fn applies_wall_modifier_without_negative_volume_on_stock_ir3_v2() {
+    super::compare_project(
+        "stock-ir3-v2-wall-modifier-only",
+        include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-wall-modifier-only.3mf")
+            .to_vec(),
+    );
+}
+
+#[test]
+fn slices_modifier_with_stock_wall_count_on_stock_ir3_v2() {
+    super::compare_project(
+        "stock-ir3-v2-modifier-stock-walls",
+        include_bytes!(
+            "../../../../../tests/parity/belt-placement/ir3-v2-modifier-stock-walls.3mf"
+        )
+        .to_vec(),
+    );
+}
+
+fn compare_stock_ir3_v2_cutter_and_modifier(name: &str, project: &[u8]) {
+    super::compare_project_with_native(name, project.to_vec(), |native| {
+        assert!(
+            native
+                .lines()
+                .any(|line| line == "; total layer number: 41")
+        );
+    });
+}
+
+#[test]
 fn placement_overlapping_parts_extend_both_copies() {
     super::compare_project_with_native(
         "belt-placement-overlapping-parts",
