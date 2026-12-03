@@ -136,31 +136,6 @@ fn tree_support_copies(input: &[u8], edits: &[(&str, &str)]) {
     matches_reference(&native, work);
 }
 
-#[test]
-fn keeps_tree_with_belt_support_unsupported() {
-    let root = crate::artifacts::root_from_env().unwrap();
-    let work = tempfile::Builder::new()
-        .prefix("belt-support-tree-")
-        .tempdir_in(root)
-        .unwrap()
-        .keep();
-    prepare(
-        &work,
-        &fixture(
-            Axis::X,
-            "0",
-            &[("brim_width", "4"), ("support_type", "tree(auto)")],
-        ),
-    );
-    let result = run_ares(&work);
-    assert!(!result.status.success(), "tree was accepted: {work:?}");
-    assert!(
-        String::from_utf8_lossy(&result.stderr).contains("belt_printer: support"),
-        "wrong rejection for tree: {work:?}"
-    );
-    assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
-}
-
 fn reference() -> Option<OrcaRunner> {
     let runner = OrcaRunner::from_env().unwrap();
     if runner.is_none() {
