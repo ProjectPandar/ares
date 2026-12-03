@@ -104,10 +104,17 @@ export async function importFile(file: File, strategy = 30) {
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
+    // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
+    // took from it, go with that scene as on New project (newProject below).
+    const replacesProject = Boolean(useApp.getState().scene?.settings);
     // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
-      presetSelection: projectPresets ? null : selection,
+      presetSelection: projectPresets
+        ? null
+        : selection && replacesProject && !geometry
+          ? { ...selection, filamentProject: undefined }
+          : selection,
       ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
