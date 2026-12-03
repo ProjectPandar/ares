@@ -41,6 +41,15 @@ export interface FilamentTarget {
   volume?: number;
 }
 
+export interface LayOnFacePlane {
+  /** Plane-frame xyz triples, before native display shrink/rounding. */
+  outline: number[];
+  normal: [number, number, number];
+  /** Column-major rotation that maps the candidate normal to +Z. */
+  toPlaneFrame: Matrix4;
+  area: number;
+}
+
 export interface SceneVolume {
   filament: number | null;
   effectiveFilament: number;

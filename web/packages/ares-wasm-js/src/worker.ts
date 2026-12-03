@@ -198,6 +198,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerScene":
       return sceneResult(sessions.get(request.sessionId)!.scene());
+    case "platerLayOnFacePlanes":
+      return [JSON.parse(sessions.get(request.sessionId)!.layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
     case "platerEdit": {

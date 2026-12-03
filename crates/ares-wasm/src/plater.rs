@@ -51,6 +51,15 @@ struct SettingsJson {
     align_to_y_axis: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LayOnFacePlaneJson {
+    outline: Vec<f64>,
+    normal: [f64; 3],
+    to_plane_frame: [f64; 16],
+    area: f32,
+}
+
 impl SettingsJson {
     fn parse(json: &str) -> Result<ArrangeSettings, JsValue> {
         let settings: Self = serde_json::from_str(json).map_err(js_error)?;
@@ -120,6 +129,29 @@ impl PlaterSession {
             self.plates(),
             Some(self.session.filament_slots()),
         )
+    }
+
+    /// Candidate planes from `libslic3r/LayOnFace.cpp`, for the selected full instance.
+    #[wasm_bindgen(js_name = layOnFacePlanes)]
+    pub fn lay_on_face_planes(&self, object: usize, instance: usize) -> Result<String, JsValue> {
+        let planes = self
+            .session
+            .lay_on_face_planes(object, instance)
+            .map_err(js_error)?;
+        let planes = planes
+            .into_iter()
+            .map(|plane| LayOnFacePlaneJson {
+                outline: plane
+                    .outline
+                    .into_iter()
+                    .flat_map(|point| [point.x, point.y, point.z])
+                    .collect(),
+                normal: plane.normal,
+                to_plane_frame: plane.to_plane_frame.to_column_major(),
+                area: plane.area,
+            })
+            .collect::<Vec<_>>();
+        serde_json::to_string(&planes).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.

@@ -61,7 +61,8 @@ const SELECTED = UNSELECTED.map((item): Item => {
   const [name, tooltip, icon, , pressed] = item;
   if (name === "Add instance") return [name, tooltip, icon, true];
   if (name === "Variable layer height") return [name, tooltip, icon, true, false];
-  if (["Move", "Rotate", "Scale"].includes(name)) return [name, `${name} [${name[0]}]`, icon, true, pressed];
+  if (["Move", "Rotate", "Scale", "Lay on Face"].includes(name))
+    return [name, `${name} [${name === "Lay on Face" ? "F" : name[0]}]`, icon, true, pressed];
   return item;
 });
 

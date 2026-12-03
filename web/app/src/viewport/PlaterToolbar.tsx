@@ -30,7 +30,12 @@ const GIZMOS: [name: string, key: string, icon: string][] = [
 ];
 
 /** The gizmos this app opens. */
-const MODES: Record<string, GizmoMode> = { Move: "move", Rotate: "rotate", Scale: "scale" };
+const MODES: Record<string, GizmoMode> = {
+  Move: "move",
+  Rotate: "rotate",
+  Scale: "scale",
+  "Lay on Face": "flatten",
+};
 
 function Item({
   name,
@@ -97,6 +102,7 @@ export function PlaterToolbar({
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
+  const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const edits = instanceEdits(scene?.objects[index]);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -175,7 +181,9 @@ export function PlaterToolbar({
             const mode = MODES[name];
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
-              mode && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
+              mode && mode !== "flatten" && index < 0
+                ? `${name}:\nPlease select at least one object. [${key}]`
+                : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
             return (
@@ -185,7 +193,7 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0}
+                enabled={!!mode && index >= 0 && (mode !== "flatten" || canFlatten)}
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />

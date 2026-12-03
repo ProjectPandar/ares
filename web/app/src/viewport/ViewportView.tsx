@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { selectObject } from "../state/actions";
-import { boundingSphere, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
+import { boundingSphere, layOnFaceInstance, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
@@ -60,7 +60,7 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale" };
+const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten" };
 
 /** Enables E2E FNV-1a viewer probes only under WebDriver automation or explicit `?probes=1`. */
 function viewerProbesEnabled(): boolean {
@@ -232,6 +232,34 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setScene(drawn, filamentPalette(selection, loaded?.settings ?? null, loaded?.filamentSlots));
   }, [viewport, drawn, loaded, selection]);
+  useEffect(() => {
+    const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
+    const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
+    if (
+      !viewport ||
+      !editable ||
+      !plater ||
+      gizmo !== "flatten" ||
+      !instance ||
+      scene!.objects[index].instances.length !== 1
+    ) {
+      viewport?.setFlattenPlanes([], [], undefined);
+      return;
+    }
+    let cancelled = false;
+    void plater.layOnFacePlanes(index, 0).then((planes) => {
+      if (cancelled) return;
+      viewport.setFlattenPlanes(
+        planes,
+        instance.matrix,
+        (plane) => void layOnFaceInstance({ object: index, instance: 0 }, plane.normal),
+      );
+    });
+    return () => {
+      cancelled = true;
+      viewport.setFlattenPlanes([], [], undefined);
+    };
+  }, [viewport, scene, selected, editable, plater, gizmo]);
   // Plater::priv::update_plate_thumbnails: the View3D canvas renders every plate for the Preview's
   // plate toolbar (GLCanvas3D::_update_imgui_select_plate_toolbar) after the effects above redraw
   // the scene: filaments, the current plate and `theme` change its colours.
