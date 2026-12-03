@@ -253,7 +253,7 @@ impl AppliedPlate {
         let scale = CoordinateScale::from_printable_area(
             &resolved.views.full.printer.remaining.printable_area,
         );
-        let planned_objects = plan_project(&project, &resolved, scale)?;
+        let planned_objects = plan_project(&project, &resolved, scale, |_, _, _| {})?;
         let projected_objects =
             prepare_projected_objects(project.objects(), &resolved.objects, planned_objects)?;
         let mut looped_objects = slice_projected_objects(

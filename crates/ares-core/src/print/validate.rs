@@ -111,7 +111,7 @@ pub(crate) fn validate_applied_project(
         selected_printer,
     )?;
     sequential_clearance::validate(project, resolved, plate_number, bbl)?;
-    crate::project_slice::validate_print_height(project, resolved, plate_number)?;
+    crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
     extrusion_width::applied(resolved).map_err(into_validate)?;
     if let Some(message) = imex::block_reason(resolved, &project.documents().project_settings_raw) {
         return Err(validation_error(

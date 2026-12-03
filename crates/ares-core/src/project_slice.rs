@@ -43,7 +43,7 @@ mod perimeters;
 pub(crate) use perimeters::flow::skirt_flow_width_spacing;
 mod planning;
 mod print_height;
-pub(crate) use print_height::validate as validate_print_height;
+pub(crate) use print_height::validate as validate_layer_heights;
 mod plugin_dispatch;
 mod pre_closing_unions;
 mod prepare_infill;

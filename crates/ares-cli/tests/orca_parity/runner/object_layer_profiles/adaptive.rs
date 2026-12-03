@@ -301,7 +301,7 @@ fn dome_project() -> Vec<u8> {
     )
 }
 
-fn replace_members(source: &[u8], edits: &[(&str, String)]) -> Vec<u8> {
+pub(super) fn replace_members(source: &[u8], edits: &[(&str, String)]) -> Vec<u8> {
     let mut source = ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for i in 0..source.len() {
