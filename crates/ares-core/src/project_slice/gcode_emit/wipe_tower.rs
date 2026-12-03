@@ -20,6 +20,12 @@ mod occupancy;
 mod parking;
 mod plan;
 mod planning;
+mod plugin;
+pub(super) use plugin::observe;
+pub use plugin::{
+    ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,
+    WipeTowerTransition,
+};
 mod prepare;
 pub(super) use prepare::prepare;
 mod postprocess;

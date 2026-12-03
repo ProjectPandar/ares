@@ -33,10 +33,6 @@ pub(in crate::project_slice) fn emit_to_sink(
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
     let mut schedule = layers::build_schedule(prepared, instances)?;
     warnings.append(&mut schedule.warnings);
-    crate::project_slice::plugin_dispatch::plate_step(
-        context,
-        crate::plugin::SlicingPipelineStep::WipeTower,
-    )?;
     let traversal = &prepared
         .predecessor
         .predecessor
@@ -45,6 +41,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         .predecessor
         .predecessor
         .predecessor;
+    wipe_tower::observe(&schedule, &traversal.resolved.views.full, context)?;
     let tower_exclusions = schedule.tower.as_ref().map_or_else(Vec::new, |tower| {
         tower.brim_exclusions(wipe_tower::plate_position(traversal), traversal.scale)
     });

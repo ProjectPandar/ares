@@ -54,6 +54,10 @@ mod orchestration_header;
 pub(crate) mod value;
 mod wipe_tower;
 pub(super) use orchestration::emit_to_sink;
+pub use wipe_tower::{
+    ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,
+    WipeTowerTransition,
+};
 pub(crate) use wipe_tower::{
     estimate as wipe_tower_estimate, sparse_layers_skipped as wipe_tower_sparse_layers_skipped,
 };
