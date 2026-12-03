@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { build, preview } from "vite";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
+import { prismProject } from "./prismProject";
 import { aboutZ, guiExport, matrix, oracleRun, orcaPlate, type OraclePlate } from "./platerOracle";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -195,6 +196,64 @@ test("Lay on Face exposes ordered candidates and places the selected face", asyn
     const after = await call<Layout>(page, "layOnFace", 0, 0, planes[0].normal);
     expect(after.objects[0].instances[0].matrix).not.toEqual(before.objects[0].instances[0].matrix);
     expect(after.objects[0].instances[0].matrix[14]).toBeGreaterThanOrEqual(0);
+  } finally {
+    await server.close();
+  }
+});
+
+test("Auto Orient refuses a locked current plate", async ({ page }) => {
+  test.setTimeout(180_000);
+  const root = `${web}e2e/plater-session-page`;
+  const directory = `${artifacts}auto-orient-locked/`;
+  mkdirSync(directory, { recursive: true });
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page`, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 16_000 },
+  });
+  const server = await preview({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page` },
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+  });
+  try {
+    await page.goto(server.resolvedUrls!.local[0]);
+    await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+    const project = `${directory}tilted-prism.3mf`;
+    writeFileSync(project, prismProject("1 0 0 0 0.8660254 -0.5 0 0.5 0.8660254 100 100 0"));
+    await call<Layout>(page, "load", [...readFileSync(project)], "tilted-prism.3mf");
+    await call(page, "lockPlate", 0, true);
+    await expect(call(page, "autoOrient", null, 0)).rejects.toThrow(/locked/i);
+  } finally {
+    await server.close();
+  }
+});
+
+test("Auto Orient exposes the project action through the Plater session", async ({ page }) => {
+  test.setTimeout(180_000);
+  const root = `${web}e2e/plater-session-page`;
+  const directory = `${artifacts}auto-orient/`;
+  mkdirSync(directory, { recursive: true });
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page`, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 16_000 },
+  });
+  const server = await preview({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${directory}page` },
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+  });
+  try {
+    await page.goto(server.resolvedUrls!.local[0]);
+    await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+    const project = `${directory}tilted-prism.3mf`;
+    writeFileSync(project, prismProject("1 0 0 0 0.8660254 -0.5 0 0.5 0.8660254 100 100 0"));
+    const before = await call<Layout>(page, "load", [...readFileSync(project)], "tilted-prism.3mf");
+    const after = await call<Layout>(page, "autoOrient", 0, null);
+    expect(after.objects[0].instances[0].matrix).not.toEqual(before.objects[0].instances[0].matrix);
   } finally {
     await server.close();
   }

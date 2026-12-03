@@ -57,6 +57,11 @@ export class PlaterSession {
     return (await this.#call({ kind: "platerScene", sessionId: this.#sessionId })) as Scene;
   }
 
+  /** Auto-orients all or one selected object; pass `currentPlate` for Shift+Q scope. */
+  autoOrient(selectedObject: number | null, currentPlate: number | null = null): Promise<PlaterLayout> {
+    return this.#edit({ op: "autoOrient", selectedObject, currentPlate });
+  }
+
   /** Candidate planes from `LayOnFace.cpp`, in native descending-area order. */
   async layOnFacePlanes(object: number, instance: number): Promise<LayOnFacePlane[]> {
     return (await this.#call({

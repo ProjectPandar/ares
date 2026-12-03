@@ -113,6 +113,10 @@ export interface AppState {
   arranging: boolean;
   /** Why the last arrange failed. */
   arrangeError?: string;
+  /** An auto-orient job is running (`OrientJob`). */
+  orienting: boolean;
+  /** Why the last auto-orient failed. */
+  orientError?: string;
   /** The latest slice of each plate by index (`PartPlate::m_gcode_result`); `slice` shows the current one. */
   plateSlices: Record<number, SlicedPlate>;
   /** Each plate's thumbnail (`PartPlate::thumbnail_data`) as a data URL, while there are several plates. */
@@ -204,6 +208,7 @@ export const useApp = create<AppState>(() => ({
   currentPlate: 0,
   arrange: null,
   arranging: false,
+  orienting: false,
   plateSlices: {},
   plateThumbnails: [],
   typedSettings: null,

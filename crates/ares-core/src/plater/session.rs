@@ -8,6 +8,7 @@ use super::{eigen, selection};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
+mod auto_orient;
 mod import;
 mod plates;
 use super::arrange_job;

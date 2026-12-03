@@ -3,7 +3,14 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { selectObject } from "../state/actions";
-import { boundingSphere, layOnFaceInstance, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
+import {
+  autoOrient,
+  boundingSphere,
+  layOnFaceInstance,
+  moveInstance,
+  rotateInstance,
+  scaleInstance,
+} from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
@@ -15,23 +22,11 @@ import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
-import type { Viewport, ViewportColors } from "./Viewport";
+import type { Viewport } from "./Viewport";
+import { themeColors } from "./viewportColors";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
-
-function themeColors(): ViewportColors {
-  const style = getComputedStyle(document.documentElement);
-  const color = (name: string) => parseInt(style.getPropertyValue(name).trim().slice(1), 16);
-  return {
-    background: color("--canvas-bg"),
-    bed: color("--bed"),
-    gridMinor: color("--bed-grid"),
-    gridMajor: color("--bed-grid-major"),
-    outline: color("--bed-outline"),
-    current: color("--accent"),
-  };
-}
 
 /** GLCanvas3D::on_char with Ctrl/Cmd: 0 plate + zoom_to_bed, 1-6 axis views. */
 const VIEW_KEYS: Record<string, ViewPreset> = {
@@ -195,6 +190,11 @@ export function ViewportView({
       // (GLGizmosManager.cpp:548-568): M, R and S open or close a gizmo of the selection.
       if (!cmdDown(event) && (key === "i" || key === "o")) {
         instance.zoomBy(key === "i" ? 1 : -1);
+        return;
+      }
+      if (!cmdDown(event) && key === "q") {
+        event.preventDefault();
+        void autoOrient(event.shiftKey);
         return;
       }
       const mode = GIZMO_KEYS[key];

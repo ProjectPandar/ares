@@ -22,6 +22,9 @@ const plater = {
   layOnFacePlanes: (object: number, instance: number) => session.layOnFacePlanes(object, instance),
   layOnFace: (object: number, instance: number, normal: [number, number, number]) =>
     session.layOnFace(object, instance, normal),
+  autoOrient: (selectedObject: number | null, currentPlate: number | null) =>
+    session.autoOrient(selectedObject, currentPlate),
+  lockPlate: (index: number, locked: boolean) => session.lockPlate(index, locked),
   absoluteRotation: (object: number, instance: number) => session.absoluteRotation(object, instance),
   setAbsoluteRotation: (object: number, instance: number, axis: 0 | 1 | 2, degrees: number) =>
     session.setAbsoluteRotation(object, instance, axis, degrees),

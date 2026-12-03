@@ -36,6 +36,21 @@ fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
 
 #[wasm_bindgen]
 impl PlaterSession {
+    /// Auto-orients all/selected objects, or objects on the current plate (`OrientJob`).
+    #[wasm_bindgen(js_name = autoOrient)]
+    pub fn auto_orient(
+        &mut self,
+        selected_object: Option<u32>,
+        current_plate: Option<u32>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .auto_orient(
+                selected_object.map(|object| object as usize),
+                current_plate.map(|plate| plate as usize),
+            )
+            .map_err(js_error)
+    }
+
     /// A world move by `displacement` `[x, y, z]` (`Selection::translate`, `GLCanvas3D::do_move`).
     pub fn translate(
         &mut self,
