@@ -52,25 +52,20 @@ impl BrimPlan {
                 areas[index] = Some(area);
             }
         }
-        // Brim.cpp:718-722,726-766 then :953-958: the masks/retention run
-        // per entry, then the ordered cumulative claimed-area subtraction
-        // iterates the map in key order (ObjectInstanceID{ObjectID,
-        // instance_idx} ascending) — earlier keys keep overlapping area —
-        // before the per-entry infill (:1004-1010).
-        let mut claimed = Vec::new();
-        // Brim.cpp:953-958: the ordered cumulative subtraction runs only
-        // when brims are not combined; under combine_brims the map keeps
-        // whole areas and the group assembly unions contacting clusters.
-        let combine = traversal.resolved.views.full.process.print.combine_brims.0;
-        for area in areas.iter_mut() {
-            let Some(area) = area else {
-                continue;
-            };
-            if combine {
-                continue;
+        // Brim.cpp:715-751,953-958: retention sees other clipped areas
+        // before any entry subtracts earlier claims. Combined groups keep
+        // whole areas for their separate contact union.
+        if !traversal.resolved.views.full.process.print.combine_brims.0 {
+            for area in areas.iter_mut().flatten() {
+                area.clip_entries(traversal, &no_brim_area, tower_exclusions)?;
             }
-            area.mask_entries(traversal, &no_brim_area, tower_exclusions)?;
-            for entry in &mut area.entries {
+            owner::retain_contacts(&mut areas)?;
+            let mut claimed = Vec::new();
+            for entry in areas
+                .iter_mut()
+                .flatten()
+                .flat_map(|area| &mut area.entries)
+            {
                 let assigned = crate::geometry::difference_ex(&entry.area, &claimed)
                     .map_err(brim_geometry_error)?;
                 claimed.extend(assigned.iter().cloned());

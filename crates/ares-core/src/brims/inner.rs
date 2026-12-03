@@ -1,7 +1,10 @@
 //! Brim.cpp:529-570,678-711: bounded inner-only area and contact retention.
 use crate::{
     SliceError,
-    geometry::{ExPolygon, JoinType, difference_ex, intersection_ex, offset_expolygons},
+    geometry::{
+        ExPolygon, JoinType, difference_ex, intersection_ex, intersection_ex_refs,
+        offset_expolygons,
+    },
 };
 
 pub(crate) struct InnerArea {
@@ -75,6 +78,7 @@ pub(crate) fn hole_area(
 pub(crate) fn retain_contact(
     area: Vec<ExPolygon>,
     object_islands: &[ExPolygon],
+    other_entries: &[&ExPolygon],
     spacing: f32,
     resolution: f64,
 ) -> Result<Vec<ExPolygon>, SliceError> {
@@ -87,17 +91,19 @@ pub(crate) fn retain_contact(
             resolution,
         )
         .map_err(geometry_error)?;
-        let other_area: Vec<_> = area
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != index)
-            .map(|(_, polygon)| polygon.clone())
-            .collect();
-        // This slice has one object, so the upstream other-object set is empty.
         if !intersection_ex(&expanded, object_islands)
             .map_err(geometry_error)?
             .is_empty()
-            || !intersection_ex(&expanded, &other_area)
+        {
+            retained.push(island.clone());
+            continue;
+        }
+        let siblings: Vec<_> = area[..index].iter().chain(&area[index + 1..]).collect();
+        let expanded: Vec<_> = expanded.iter().collect();
+        if !intersection_ex_refs(&expanded, &siblings)
+            .map_err(geometry_error)?
+            .is_empty()
+            || !intersection_ex_refs(&expanded, other_entries)
                 .map_err(geometry_error)?
                 .is_empty()
         {

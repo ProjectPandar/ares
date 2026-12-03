@@ -67,26 +67,22 @@ impl Area {
         }))
     }
 
-    /// `Brim.cpp:718-722,726-766`: masks and contact retention per map
-    /// entry — split from the infill so the ordered claimed-area
-    /// subtraction (:953-958) can run between them, as in `make_brim`.
-    pub(super) fn mask_entries(
+    /// `Brim.cpp:715-721`: subtract the masks before testing contact.
+    pub(super) fn clip_entries(
         &mut self,
         traversal: &PreparedPostClassicTraversal,
         no_brim_area: &[ExPolygon],
         tower_exclusions: &[ExPolygon],
     ) -> Result<(), crate::SliceError> {
-        let entries = std::mem::take(&mut self.entries);
-        self.entries = entries
-            .into_iter()
-            .map(|mut entry| {
-                let islands = std::mem::take(&mut entry.islands);
-                let area = std::mem::take(&mut entry.area);
-                entry.area =
-                    self.masked(traversal, (area, &islands, no_brim_area, tower_exclusions))?;
-                Ok(entry)
-            })
-            .collect::<Result<Vec<_>, crate::SliceError>>()?;
+        for entry in &mut self.entries {
+            entry.area = bed_area::clip_plate(
+                traversal,
+                self.logical_filament,
+                (std::mem::take(&mut entry.area), no_brim_area.to_vec()),
+                tower_exclusions,
+                self.resolution,
+            )?;
+        }
         Ok(())
     }
 
@@ -123,28 +119,6 @@ impl Area {
         Ok((instances, instance_areas, Vec::new(), area_all))
     }
 
-    /// Brim.cpp:715-721,725-751: clip first, then retain contact
-    /// regardless of brim type.
-    fn masked(
-        &self,
-        traversal: &PreparedPostClassicTraversal,
-        (area, islands, no_brim_area, tower_exclusions): (
-            Vec<ExPolygon>,
-            &[ExPolygon],
-            &[ExPolygon],
-            &[ExPolygon],
-        ),
-    ) -> Result<Vec<ExPolygon>, crate::SliceError> {
-        let brim_area = bed_area::clip_plate(
-            traversal,
-            self.logical_filament,
-            (area, no_brim_area.to_vec()),
-            tower_exclusions,
-            self.resolution,
-        )?;
-        crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
-    }
-
     /// `makeBrimInfill` over one area; Brim.cpp:820 keeps the fractional
     /// lattice resolution.
     fn infill(
@@ -159,6 +133,35 @@ impl Area {
             traversal.scale,
         )
     }
+}
+
+/// `Brim.cpp:725-751`: earlier entries have been retained, later ones only clipped.
+pub(super) fn retain_contacts(areas: &mut [Option<Area>]) -> Result<(), crate::SliceError> {
+    let mut entries: Vec<_> = areas
+        .iter_mut()
+        .flatten()
+        .flat_map(|area| {
+            let geometry = (area.spacing, area.resolution);
+            area.entries.iter_mut().map(move |entry| (entry, geometry))
+        })
+        .collect();
+    for index in 0..entries.len() {
+        let (earlier, rest) = entries.split_at_mut(index);
+        let ((entry, (spacing, resolution)), later) = rest.split_first_mut().unwrap();
+        let other_entries: Vec<_> = earlier
+            .iter()
+            .chain(later.iter())
+            .flat_map(|(other, _)| &other.area)
+            .collect();
+        entry.area = crate::brims::inner::retain_contact(
+            std::mem::take(&mut entry.area),
+            &entry.islands,
+            &other_entries,
+            *spacing,
+            *resolution,
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<usize> {
