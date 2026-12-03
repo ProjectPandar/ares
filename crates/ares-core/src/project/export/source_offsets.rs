@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::MODEL;
 use crate::Project;
 
@@ -18,11 +20,11 @@ pub(super) fn saved_source_offsets_from_mesh(project: &Project, full_cli_slice: 
     if matches!(volumes, [_]) {
         return true;
     }
-    let [first, second] = volumes else {
-        return false;
-    };
+    // bbs_3mf.cpp:5346–5368 applies per volume, regardless of the part count.
+    let mut mesh_ids = BTreeSet::new();
     full_cli_slice
-        && first.id() != second.id()
+        && !volumes.is_empty()
+        && volumes.iter().all(|volume| mesh_ids.insert(volume.id()))
         && project
             .documents()
             .model_settings
