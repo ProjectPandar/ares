@@ -8,6 +8,10 @@ At Native pin `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`, `src/libslic3r/GCode/T
 
 The fixed branch multiplies that height by the unsnapped ratios at lines 2542–2555 and 2586–2612, sorts the paired heights and tools at 2674–2701, and uses whole-layer deficit round-robin on the first layer at 2702–2725. In Rust, reuse `MixedFilaments::record_object`, `Slot::prepare_runs`, and `MixedFilaments::resolve_layer` for that shared height. `MixedSublayerGroup` and the existing emitter consume the sorted pair. The object-count guard is the scaffold being removed. Separate parity slices cover multiple fixed slots, gaps involving a physical-only object, gradients, validation, and towers.
 
+## Mixed-slot instance order
+
+In the island-level branch of `src/libslic3r/GCode.cpp` at lines 7317–7330, OrcaSlicer builds `filament_plan.first` in layer object order, then in instance index order. The mixed-sublayer loop at line 7849 consumes that vector. Ares `layers/island_visits.rs::InstanceTour::append_sublayer` must restore `(object_index, copy)` order for that branch before appending each component's mixed-slot entries. The existing four-object witness exercises this at nominal Z 0.68 mm on T0, where Object 2 must precede Object 3. The strict stream comparison includes the resulting travel moves, estimates, and `M73` commands.
+
 ## CLI proof
 
 Use the synthetic three-object grids at 0.20, 0.16, and 0.12 mm and add a 0.14 mm grid for the four-object case. All use logical slot 3 with components `2,1` and ratios `0.73,0.27`. Both split witnesses should exercise positive walls on T0 followed by T1 at Z 0.36. The three-object pair is 0.0108 and 0.0292 mm. The four-object grid inserts Z 0.34, so the pair at Z 0.36 is 0.0054 and 0.0146 mm. Both Native lanes show these results in probe `1387232`.
