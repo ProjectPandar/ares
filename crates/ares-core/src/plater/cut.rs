@@ -159,10 +159,54 @@ impl CutDowel {
     }
 }
 
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutPlugStyle {
+    Prism,
+    Frustum,
+}
+
+/// One square plug on a horizontal plane, in bed millimetres.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutPlug {
+    pub style: CutPlugStyle,
+    pub center: [f64; 2],
+    pub radius: f32,
+    pub depth: f32,
+    pub radius_tolerance: f32,
+    pub height_tolerance: f32,
+}
+
+impl CutPlug {
+    fn validate(self) -> Result<(), SliceError> {
+        let sizes = [
+            self.radius_tolerance,
+            self.height_tolerance,
+            self.radius + self.radius_tolerance,
+            self.depth + self.height_tolerance,
+        ];
+        if !self.center.iter().all(|&value| (value as f32).is_finite())
+            || !sizes
+                .into_iter()
+                .all(|value| value.is_finite() && value >= 0.0)
+            || self.radius <= 0.0
+            || self.depth <= 0.0
+        {
+            return Err(SliceError::InvalidInput(
+                "the plug needs a finite center, positive radius and depth, and nonnegative tolerances"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 pub(crate) enum CutOutput {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
     Dowel(CutDowel),
+    Plug(CutPlug),
 }
 
 impl CutOutput {
@@ -239,6 +283,17 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         dowel.validate()?;
         self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Dowel(dowel))
+    }
+
+    /// Keeps both halves, placing the plug hole on the upper half and the peg on the lower.
+    pub fn cut_with_plug(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        plug: CutPlug,
+    ) -> Result<(), SliceError> {
+        plug.validate()?;
+        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Plug(plug))
     }
 
     fn cut_plane(

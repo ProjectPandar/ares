@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{CutDowel, CutFrame, CutPlacement, ScaleEdit};
+use ares_core::{CutDowel, CutFrame, CutPlacement, CutPlug, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -46,6 +46,7 @@ struct CutOptionsJson {
     keep_as_parts: Option<bool>,
     plane: Option<CutFrame>,
     placement: Option<CutPlacement>,
+    plug: Option<CutPlug>,
 }
 
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
@@ -243,20 +244,26 @@ impl PlaterSession {
         let target = (object, instance);
         match (
             options.dowel,
+            options.plug,
             options.keep_as_parts,
             options.keep_upper,
             options.keep_lower,
         ) {
-            (Some(dowel), None, None, None)
+            (Some(dowel), None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
                 self.session.cut_with_dowel(target, z, dowel)
             }
-            (None, Some(true), None, None) if options.placement.is_none() => match options.plane {
+            (None, Some(plug), None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_plug(target, z, plug)
+            }
+            (None, None, Some(true), None, None) if options.placement.is_none() => match options.plane {
                 Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
                 None => self.session.cut_to_parts(target, z),
             },
-            (None, None, Some(upper), Some(lower)) => {
+            (None, None, None, Some(upper), Some(lower)) => {
                 let keep = [upper, lower];
                 let placement = options.placement.unwrap_or_default();
                 match options.plane {
@@ -266,7 +273,7 @@ impl PlaterSession {
             }
             _ => {
                 return Err(js_error(
-                    "expected one of dowel, keepAsParts, or separate keep flags and placement",
+                    "expected one of dowel, plug, keepAsParts, or separate keep flags and placement",
                 ));
             }
         }

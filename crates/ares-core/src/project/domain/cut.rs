@@ -11,7 +11,9 @@ use crate::{
     project::cut_information::CutIdentity,
 };
 
+mod connector;
 mod dowel;
+mod plug;
 
 impl Project {
     pub(crate) fn install_cut(
@@ -111,6 +113,23 @@ impl ProjectObject {
                     (dowel, from_cut),
                     ids,
                 );
+            }
+            CutOutput::Plug(plug) => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(
+                        "a plug cut must split the solid into two nonempty halves".into(),
+                    ));
+                }
+                let [upper, lower] = parts;
+                return Ok(self.cut_plug(
+                    selected,
+                    [
+                        materialize(upper, volume_id),
+                        materialize(lower, volume_id + 2),
+                    ],
+                    (plug, from_cut),
+                    ids,
+                ));
             }
             CutOutput::Parts => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {

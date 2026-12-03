@@ -26,9 +26,19 @@ export type CutDowel = {
   heightTolerance: number;
 };
 
-type CutToParts = { keepAsParts: true; dowel?: never };
-type CutWithDowel = { dowel: CutDowel; keepAsParts?: never };
-type CutResult = CutToParts | CutWithDowel | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
+export type CutPlug = {
+  style: "prism" | "frustum";
+  center: [number, number];
+  radius: number;
+  depth: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+type CutToParts = { keepAsParts: true; dowel?: never; plug?: never };
+type CutWithConnector =
+  { dowel: CutDowel; plug?: never; keepAsParts?: never } | { plug: CutPlug; dowel?: never; keepAsParts?: never };
+type CutResult = CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
 
 export type CutArgs =
   | [
@@ -40,7 +50,7 @@ export type CutArgs =
       placement?: CutPlacement,
     ]
   | [object: number, instance: number, plane: CutPlane, result: CutToParts]
-  | [object: number, instance: number, z: number, result: CutWithDowel];
+  | [object: number, instance: number, z: number, result: CutWithConnector];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
