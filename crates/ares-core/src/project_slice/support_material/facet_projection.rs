@@ -34,7 +34,9 @@ pub(super) fn append(
     let Some(first) = volumes.next() else {
         return Ok(Vec::new());
     };
-    let object_transform = if let Some(belt) = plan.belt_slice {
+    // The painted belt admission applies to explicitly enabled support.
+    let belt_slice = plan.belt_slice.filter(|_| resolved.object.enable_support.0);
+    let object_transform = if let Some(belt) = belt_slice {
         belt.centered_transform
     } else {
         let group = &resolved.print_objects[plan.transform_index];
