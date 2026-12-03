@@ -115,16 +115,12 @@ impl MixedFilaments {
                     let per_part = enabled("filament_mixed_gradient_per_part");
                     let gradient_enabled = enabled("filament_mixed_gradient");
                     let two_tools = count == 2 && components[0] != components[1];
-                    let gradient = if sublayers && two_tools && gradient_enabled {
-                        let curve = wire("filament_mixed_gradient_curve", index);
-                        if per_part && (!supports_per_part || !curve.is_empty()) {
-                            None
-                        } else {
-                            Gradient::new(&wire("filament_mixed_gradient_range", index), &curve)
-                        }
-                    } else {
-                        None
-                    };
+                    let curve = (sublayers && two_tools && gradient_enabled)
+                        .then(|| wire("filament_mixed_gradient_curve", index))
+                        .filter(|curve| !per_part || (supports_per_part && curve.is_empty()));
+                    let gradient = curve.and_then(|curve| {
+                        Gradient::new(&wire("filament_mixed_gradient_range", index), &curve)
+                    });
                     let split_fixed = supports_fixed_split
                         && !gradient_enabled
                         && components
