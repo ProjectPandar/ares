@@ -134,30 +134,27 @@ impl Generator<'_> {
             writeln!(writer.gcode, "; LAYER_HEIGHT: {:.6}", self.height).unwrap();
         }
         writer.flow = flow;
+        let mut wipe_path = Vec::new();
         if planned_count > 0 {
             self.plan.blocks[block].current += depth;
             self.plan.blocks[block].last_nozzle = Some(old);
-        }
-        let mut wipe_path = Vec::new();
-        if planned_count > 0 && same_extruder {
-            writeln!(writer.gcode, "M632 S{new} M N").unwrap();
-        }
-        if let Some(time) = self.plan.reverse_travel_time(old, new) {
-            self.reverse_travel(&mut writer, [lower[0], right], (count, step), (speed, time));
-        } else {
-            let position = writer.rotated(writer.position);
-            wipe_path.push(position);
-            wipe_path.push([
-                if self.left_to_right {
-                    0.0
-                } else {
-                    self.plan.width
-                },
-                position[1],
-            ]);
-        }
-        if planned_count > 0 && same_extruder {
-            writer.gcode.push_str("M633\n");
+            if same_extruder {
+                writeln!(writer.gcode, "M632 S{new} M N").unwrap();
+            }
+            let edge = if self.left_to_right {
+                0.0
+            } else {
+                self.plan.width
+            };
+            if let Some(time) = self.plan.reverse_travel_time(old, new) {
+                self.reverse_travel(&mut writer, [lower[0], right], (count, step), (speed, time));
+            } else {
+                let position = writer.rotated(writer.position);
+                wipe_path.extend([position, [edge, position[1]]]);
+            }
+            if same_extruder {
+                writer.gcode.push_str("M633\n");
+            }
         }
         writeln!(
             writer.gcode,
