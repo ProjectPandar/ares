@@ -24,6 +24,7 @@ mod decode;
 mod encode;
 mod gcode_flavor;
 pub(crate) mod json_deserialize;
+pub(crate) mod mixed_gradient;
 pub(crate) mod model_config_deserialize;
 mod part_cooling_fan;
 option_modules!(layer_change_retraction, pub(crate) legacy, parameter_size);

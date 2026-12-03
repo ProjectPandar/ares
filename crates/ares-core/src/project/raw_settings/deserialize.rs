@@ -7,6 +7,7 @@ use serde::{
 };
 
 use super::{ProjectSettingsRaw, RawConfigValue};
+use crate::options::{json_deserialize::decode, mixed_gradient, registry::OptionValueKind};
 
 impl ProjectSettingsRaw {
     pub(crate) fn from_embedded_json(
@@ -14,6 +15,9 @@ impl ProjectSettingsRaw {
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
         let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
         let substitutions = raw.reset_malformed_embedded_values()?;
+        if let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve") {
+            sanitize_embedded_curves(curves);
+        }
         Ok((raw, substitutions))
     }
 
@@ -22,6 +26,36 @@ impl ProjectSettingsRaw {
     ) -> Result<Vec<crate::ConfigSubstitution>, String> {
         crate::options::json_deserialize::reset_malformed_embedded_values(&mut self.0)
     }
+}
+
+// bbs_3mf.cpp:2813–2819: clear corrupt curves before later profiles and overrides merge.
+fn sanitize_embedded_curves(curves: &mut RawConfigValue) {
+    match curves {
+        RawConfigValue::List(slots) => {
+            clear_short_curves(slots);
+        }
+        RawConfigValue::Text(wire) => {
+            if let Ok(RawConfigValue::List(mut slots)) = decode(OptionValueKind::Strings, wire)
+                && clear_short_curves(&mut slots)
+            {
+                *curves = RawConfigValue::List(slots);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn clear_short_curves(slots: &mut [RawConfigValue]) -> bool {
+    let mut changed = false;
+    for slot in slots {
+        if let RawConfigValue::Text(wire) = slot
+            && mixed_gradient::invalid_curve(wire)
+        {
+            wire.clear();
+            changed = true;
+        }
+    }
+    changed
 }
 
 pub(crate) enum RawValueRef<'a> {
