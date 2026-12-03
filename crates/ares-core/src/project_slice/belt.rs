@@ -58,14 +58,19 @@ pub(super) fn admit(
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
         let volumes = source.volumes();
-        let admits_enforcer_pair = placements == 1
-            && object.object.enable_support.0
+        let admits_enforcer_pair = object.object.enable_support.0
             && volumes.len() == 3
             && volumes
                 .iter()
                 .filter(|volume| volume.volume_type() == ProjectVolumeType::SupportEnforcer)
                 .count()
-                == 2;
+                == 2
+            && (placements == 1
+                || (placements == 2
+                    && support_admission::admits_lateral_enforcer_pair(
+                        source,
+                        printer.belt_slice_rotation,
+                    )));
         if model_parts(source).next().is_none()
             || volumes.iter().any(|volume| match volume.volume_type() {
                 ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
