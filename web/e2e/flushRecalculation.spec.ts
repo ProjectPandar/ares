@@ -15,16 +15,21 @@ const PRINTER = "Bambu Lab X1 Carbon 0.4 nozzle";
 const PLA = "Bambu PLA Basic @BBL X1C";
 const STORED = [0, 205, 229, 211, 0, 237, 241, 253, 0];
 
-/** Stores the X1C's selection with the `STORED` flush data, and also makes it the selected printer when `selected`. */
-async function rememberPrinter(page: Page, selected = false) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+/** Installs every Bambu Lab model with the printer wizard, so the X1C joins the "System presets" group. */
+async function installBambuLab(page: Page) {
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
   await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+}
+
+/** Stores the X1C's selection with the `STORED` flush data, and also makes it the selected printer when `selected`. */
+async function rememberPrinter(page: Page, selected = false) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await installBambuLab(page);
   await page.evaluate(
     ({ name, pla, matrix, select }) => {
       const config = JSON.parse(localStorage.getItem("ares.config")!);
@@ -97,14 +102,19 @@ async function recalculated(dialog: Locator, count: number) {
   return shown;
 }
 
-/** Save Project's flush keys. */
-async function saved(page: Page, path: string) {
+/** Save Project's project config. */
+async function savedSettings(page: Page, path: string) {
   await page.getByRole("button", { name: "File", exact: true }).click();
   const save = page.getByRole("menuitem", { name: "Save Project", exact: true });
   await expect(save).toBeEnabled({ timeout: 5_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
   await download.saveAs(path);
-  const settings = JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]));
+  return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG])) as Record<string, string[]>;
+}
+
+/** Save Project's flush keys. */
+async function saved(page: Page, path: string) {
+  const settings = await savedSettings(page, path);
   return { matrix: settings.flush_volumes_matrix.map(Number), multiplier: settings.flush_multiplier.map(Number) };
 }
 
@@ -220,4 +230,32 @@ test("loading an STL keeps the selected printer's remembered filament colours an
       if (from !== to) expected[`${from}-${to}`] = String(Math.round(STORED[(from - 1) * 3 + to - 1] * 0.3));
   expect(await cells(dialog, 3)).toEqual(expected);
   expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
+});
+
+// The browser's import replaces the scene where the plater adds the model to the open project, so the palette and
+// flush data a 3MF's project config gave the selection go with its scene, as on New project. The STL then slices
+// with no project open: the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload pair per
+// filament (update_multi_material_filament_presets, PresetBundle.cpp:8633-8643), the value the preset slice's STL
+// reference takes. As in the preset slice, a system printer with nothing remembered is picked after the 3MF opens,
+// and the selection takes the open 3MF's flush data.
+test("loading an STL over a 3MF opened with a longer purge vector saves one load/unload pair per filament", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(fixture("concentric-thick-polyline-rotation/x1c.3mf"));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await installBambuLab(page);
+  await choosePrinter(page);
+  const project = await savedSettings(page, info.outputPath("project.3mf"));
+  expect(project.filament_settings_id, "the selection has one filament").toHaveLength(1);
+  expect(project.flush_volumes_vector, "the selection keeps the 3MF's four load/unload pairs").toHaveLength(8);
+  await importCube(page);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const settings = await savedSettings(page, info.outputPath("stl.3mf"));
+  expect(settings.filament_settings_id, "the STL keeps the selected filament").toEqual(project.filament_settings_id);
+  expect(settings.flush_volumes_vector, "one load/unload pair per filament, as with no project open").toEqual(
+    settings.filament_settings_id.flatMap(() => ["140", "140"]),
+  );
 });
