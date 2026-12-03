@@ -24,6 +24,15 @@ pub struct GeneratedInfill<'a> {
     pub paths: &'a [InfillPath<'a>],
 }
 
+/// One print object's generated ironing paths, before simplification and contouring.
+pub struct GeneratedIroning<'a> {
+    pub object: usize,
+    /// Millimeters per coordinate unit in the object's local frame.
+    pub coordinate_scale: f64,
+    pub paths: &'a [InfillPath<'a>],
+}
+
+/// A generated fill or ironing extrusion path.
 pub struct InfillPath<'a> {
     pub layer: usize,
     pub region: usize,
@@ -82,6 +91,44 @@ pub(super) fn observe(
     Ok(())
 }
 
+pub(super) fn observe_ironing(
+    prepared: &PreparedPostExternalSurfaces,
+    object: usize,
+    results: &[LayerFillEntities],
+    range_starts: &[usize],
+    context: &mut SlicerContext<'_>,
+) -> Result<(), SliceError> {
+    context.check_canceled()?;
+    let traversal = &prepared.predecessor.predecessor;
+    let prelude = &traversal.objects[object]
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
+    let mut paths = Vec::new();
+    for (index, (layer, fills)) in plan.layers.iter().zip(results).enumerate() {
+        project_collections(&mut paths, fills, (index, layer), range_starts[index]);
+    }
+    context.run_plugin_step(SlicingPipelineStep::Ironing, |hook, options| {
+        let input = HookInput::Ironing(GeneratedIroning {
+            object,
+            coordinate_scale: traversal.scale.factor(),
+            paths: &paths,
+        });
+        match hook.run(input, options)? {
+            HookEdit::Unchanged => Ok(()),
+            HookEdit::ReplaceSlices(_)
+            | HookEdit::ReplacePreparedFill(_)
+            | HookEdit::ReplacePerimeters(_)
+            | HookEdit::ReplaceGCode(_) => Err(PluginError::InvalidEdit(
+                "ironing observation does not accept edits",
+            )),
+        }
+    })
+}
+
 type Location<'a> = (usize, usize, &'a PlannedLayer);
 
 fn project_paths<'a>(
@@ -91,7 +138,7 @@ fn project_paths<'a>(
 ) -> Vec<InfillPath<'a>> {
     let mut paths = Vec::new();
     for (index, (layer, fills)) in layers.iter().zip(results).enumerate() {
-        project_collections(&mut paths, fills, (index, layer));
+        project_collections(&mut paths, fills, (index, layer), 0);
         for (region, record) in records
             .iter()
             .skip(index)
@@ -110,8 +157,9 @@ fn project_collections<'a>(
     paths: &mut Vec<InfillPath<'a>>,
     fills: &'a LayerFillEntities,
     (layer_index, layer): (usize, &PlannedLayer),
+    range_start: usize,
 ) {
-    for (region, range) in &fills.collection_ranges {
+    for (region, range) in &fills.collection_ranges[range_start..] {
         let location = (layer_index, *region, layer);
         let entities = fills.collections[range.clone()]
             .iter()

@@ -1,17 +1,18 @@
 use crate::{
-    CancelToken, ObjectOptions, SliceError,
+    ObjectOptions, SliceError, SlicerContext,
     project_slice::{
         perimeters::types::PostPerimeterInputPrintObject,
         prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
     },
 };
 
-use super::{LayerFillEntities, ironing, simplify};
+use super::{LayerFillEntities, ironing, plugin, simplify};
 
 pub(super) fn observed_layers(
     prepared: &PreparedPostExternalSurfaces,
     objects: &mut [Vec<LayerFillEntities>],
-    cancel: &CancelToken,
+    observe_ironing: bool,
+    context: &mut SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
     for (object_index, layers) in objects.iter_mut().enumerate() {
@@ -22,20 +23,62 @@ pub(super) fn observed_layers(
             .predecessor
             .object;
         let (resolved, _) = traversal.print_object_config(object_index);
-        crate::parallel::par_chunks_mut_try(layers, 1, cancel, |layer_index, chunk| {
-            layer(
-                &mut chunk[0],
-                prepared,
-                (object_index, layer_index),
-                prelude,
-                &resolved.object,
-            )
-        })?;
+        if observe_ironing {
+            let range_starts = layers
+                .iter()
+                .map(|layer| layer.collection_ranges.len())
+                .collect::<Vec<_>>();
+            crate::parallel::par_for_each_mut_try(
+                layers,
+                context.cancel_ref(),
+                |index, output| {
+                    append_ironing(
+                        output,
+                        prepared,
+                        (object_index, index),
+                        prelude,
+                        &resolved.object,
+                    )
+                },
+            )?;
+            plugin::observe_ironing(prepared, object_index, layers, &range_starts, context)?;
+            crate::parallel::par_for_each_mut_try(layers, context.cancel_ref(), |_, output| {
+                simplify_layer(output, prepared);
+                Ok(())
+            })?;
+        } else {
+            crate::parallel::par_chunks_mut_try(
+                layers,
+                1,
+                context.cancel_ref(),
+                |index, chunk| {
+                    layer(
+                        &mut chunk[0],
+                        prepared,
+                        (object_index, index),
+                        prelude,
+                        &resolved.object,
+                    )
+                },
+            )?;
+        }
     }
     Ok(())
 }
 
 pub(super) fn layer(
+    output: &mut LayerFillEntities,
+    prepared: &PreparedPostExternalSurfaces,
+    location: (usize, usize),
+    prelude: &PostPerimeterInputPrintObject,
+    object: &ObjectOptions,
+) -> Result<(), SliceError> {
+    append_ironing(output, prepared, location, prelude, object)?;
+    simplify_layer(output, prepared);
+    Ok(())
+}
+
+fn append_ironing(
     output: &mut LayerFillEntities,
     prepared: &PreparedPostExternalSurfaces,
     (object_index, layer_index): (usize, usize),
@@ -65,7 +108,12 @@ pub(super) fn layer(
             None,
         )?,
         scale: traversal.scale,
-    })?;
+    })
+}
+
+fn simplify_layer(output: &mut LayerFillEntities, prepared: &PreparedPostExternalSurfaces) {
+    let traversal = &prepared.predecessor.predecessor;
+    let process = &traversal.resolved.views.full.process;
     simplify::apply(
         output,
         process.print.resolution.0.max(1.0e-4),
@@ -73,5 +121,4 @@ pub(super) fn layer(
         process.gcode.enable_arc_fitting,
         process.print.spiral_mode.0,
     );
-    Ok(())
 }

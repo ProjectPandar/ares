@@ -29,7 +29,7 @@ pub(in crate::project_slice) mod tpms_d;
 pub(in crate::project_slice) mod tpms_fk;
 
 pub(in crate::project_slice) use flow::materialized_flow;
-pub use plugin::{GeneratedInfill, InfillPath};
+pub use plugin::{GeneratedInfill, GeneratedIroning, InfillPath};
 
 pub(in crate::project_slice) use object_bounds::object as print_object_bounds;
 
@@ -63,11 +63,15 @@ pub(in crate::project_slice) fn prepare(
     mut predecessor: PreparedPostInfillCombination,
     context: &mut SlicerContext<'_>,
 ) -> Result<PreparedPostFillEntities, SliceError> {
-    let mut objects = if context.uses_plugin_step(SlicingPipelineStep::Infill) {
+    let observe_infill = context.uses_plugin_step(SlicingPipelineStep::Infill);
+    let observe_ironing = context.uses_plugin_step(SlicingPipelineStep::Ironing);
+    let mut objects = if observe_infill || observe_ironing {
         let external = &predecessor.predecessor.predecessor;
         let mut objects = prepare_objects::<false>(&predecessor, context.cancel_ref())?;
-        plugin::observe(external, &objects, context)?;
-        finish::observed_layers(external, &mut objects, context.cancel_ref())?;
+        if observe_infill {
+            plugin::observe(external, &objects, context)?;
+        }
+        finish::observed_layers(external, &mut objects, observe_ironing, context)?;
         objects
     } else {
         prepare_objects::<true>(&predecessor, context.cancel_ref())?
