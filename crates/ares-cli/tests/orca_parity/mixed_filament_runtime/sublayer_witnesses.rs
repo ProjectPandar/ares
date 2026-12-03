@@ -46,6 +46,73 @@ fn fixed_mix_keeps_two_object_grids_whole_when_splitting_is_disabled() {
     );
 }
 
+#[test]
+fn fixed_mix_splits_three_object_grids_at_the_shared_slot_height() {
+    compare(
+        "grid-3-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/grid-3-split.3mf"),
+        |gcode| {
+            assert_fixed_wall_pair(gcode, "0.32", "0.0324", "0.0876");
+            assert_fixed_wall_pair(gcode, "0.36", "0.0108", "0.0292");
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_splits_four_object_grids_at_the_shared_slot_height() {
+    compare(
+        "grid-4-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/grid-4-split.3mf"),
+        |gcode| {
+            assert_fixed_wall_pair(gcode, "0.34", "0.0054", "0.0146");
+            assert_fixed_wall_pair(gcode, "0.36", "0.0054", "0.0146");
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_three_object_grids_whole_when_splitting_is_disabled() {
+    compare(
+        "grid-3-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/grid-3-whole.3mf"),
+        |gcode| {
+            let layer = model_layer(gcode, "0.36");
+            assert!(layer_heights(layer).eq([0.04, 0.16]));
+            assert!(body_tools(layer).eq(["T1"]));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_four_object_grids_whole_when_splitting_is_disabled() {
+    compare(
+        "grid-4-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/grid-4-whole.3mf"),
+        |gcode| {
+            let layer = model_layer(gcode, "0.34");
+            assert!(layer_heights(layer).eq([0.02, 0.14]));
+            assert!(body_tools(layer).eq(["T1"]));
+        },
+    );
+}
+
+fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
+    let first = model_layer(gcode, "0.2");
+    assert!(layer_heights(first).eq([0.2]));
+    assert!(body_tools(first).next().is_none());
+    let layer = model_layer(gcode, z);
+    let (_, lower) = layer.split_once("\nT0\n").unwrap();
+    let (lower, upper) = lower.split_once("\nT1\n").unwrap();
+    assert!(
+        wall_islands_at_height(lower, low).contains(&true),
+        "Z {z} T0"
+    );
+    assert!(
+        wall_islands_at_height(upper, high).contains(&true),
+        "Z {z} T1"
+    );
+}
+
 fn model_layer<'a>(gcode: &'a str, z: &str) -> &'a str {
     let (_, layer) = gcode.split_once(&format!("; Z_HEIGHT: {z}\n")).unwrap();
     layer.split_once("; CHANGE_LAYER\n").unwrap().0
