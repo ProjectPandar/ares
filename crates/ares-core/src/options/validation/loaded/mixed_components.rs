@@ -27,7 +27,7 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
     let ranges = complete_slots(raw, "filament_mixed_gradient_range", slots);
     let curves = complete_slots(raw, "filament_mixed_gradient_curve", slots);
     let physical = mixed.iter().filter(|&&flag| !flag).count();
-    let mut reference_errors = Vec::new();
+    let mut component_errors = Vec::new();
     let mut ratio_errors = Vec::new();
     let mut gradient_errors = Vec::new();
     let mut range_errors = Vec::new();
@@ -39,10 +39,15 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
         let RawConfigValue::Text(components) = components else {
             continue;
         };
-        let Some(ids) = component_ids(components) else {
-            continue;
-        };
         let slot = index + 1;
+        let ids = match parse_component_ids(components) {
+            Some(Ok(ids)) => ids,
+            Some(Err(error)) => {
+                component_errors.push(format!("slot {slot}: {error}"));
+                continue;
+            }
+            None => continue,
+        };
         for &component in &ids {
             let error = if component > physical {
                 format!(
@@ -55,7 +60,7 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
             } else {
                 continue;
             };
-            reference_errors.push(error);
+            component_errors.push(error);
             break;
         }
         if let Some(ratio_list) = slot_text(ratios, index)
@@ -83,7 +88,7 @@ pub(super) fn validation_errors(raw: &ProjectSettingsRaw) -> BTreeMap<String, St
         }
     }
     [
-        ("filament_mixed_components", reference_errors),
+        ("filament_mixed_components", component_errors),
         ("filament_mixed_gradient", gradient_errors),
         ("filament_mixed_gradient_curve", curve_errors),
         ("filament_mixed_gradient_range", range_errors),
@@ -188,9 +193,12 @@ fn plain_decimal(token: &str) -> Option<f64> {
     (value.is_normal() || literal_zero).then_some(value)
 }
 
-// FilamentMixer.cpp:652–694 parses the whole list before checking references.
-fn component_ids(components: &str) -> Option<Vec<usize>> {
-    let mut seen = BTreeSet::new();
+// FilamentMixer.cpp:652–691 checks count and duplicates after parsing all indices.
+// None defers token grammar outside the supported positive decimal form.
+fn parse_component_ids(components: &str) -> Option<Result<Vec<usize>, String>> {
+    if components.is_empty() {
+        return Some(Err("empty component list".to_owned()));
+    }
     let ids: Vec<_> = components
         .split(',')
         .map(|token| {
@@ -198,8 +206,15 @@ fn component_ids(components: &str) -> Option<Vec<usize>> {
                 return None;
             }
             let id = token.parse::<u32>().ok()? as usize;
-            (id != 0 && seen.insert(id)).then_some(id)
+            (id != 0).then_some(id)
         })
         .collect::<Option<_>>()?;
-    (ids.len() >= 2).then_some(ids)
+    if ids.len() == 1 {
+        return Some(Err("at least 2 components required (got 1)".to_owned()));
+    }
+    let mut seen = BTreeSet::new();
+    if let Some(id) = ids.iter().copied().find(|&id| !seen.insert(id)) {
+        return Some(Err(format!("duplicate component index {id}")));
+    }
+    Some(Ok(ids))
 }
