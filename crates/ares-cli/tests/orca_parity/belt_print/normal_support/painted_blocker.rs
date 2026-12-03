@@ -27,6 +27,42 @@ fn painted_blocker_reduces_grid_support_on_one_belt_placement() {
 }
 
 #[test]
+fn prints_unpainted_snug_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("belt-snug-unpainted-control");
+    let native = native_slice(
+        &runner,
+        &work,
+        &single_placement(&[("support_style", "snug")]),
+    );
+    let support = extract_extrusions(&native);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn painted_blockers_reduce_snug_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[("support_style", "snug")]);
+    let control_work = runner.work_dir().join("belt-snug-native-control");
+    let control = native_slice(&runner, &control_work, &project);
+    let control_support = extract_extrusions(&control);
+
+    let work = runner.work_dir().join("belt-snug-painted-blockers");
+    let painted = native_slice(&runner, &work, &paint_underside(&project));
+    let support = extract_extrusions(&painted);
+    assert!(
+        !support.base.is_empty() && support.base.len() < control_support.base.len(),
+        "the painted blockers should reduce Native Snug support at {work:?}"
+    );
+    assert!(
+        !support.interface.is_empty() && support.interface.len() < control_support.interface.len(),
+        "the painted blockers should reduce Native Snug support interface at {work:?}"
+    );
+    matches_reference(&painted, &work);
+}
+
+#[test]
 fn prints_unpainted_default_tree_support_on_one_belt_placement() {
     let Some(runner) = reference() else { return };
     let work = runner
