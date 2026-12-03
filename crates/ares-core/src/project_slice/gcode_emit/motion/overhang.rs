@@ -9,7 +9,10 @@ pub(in crate::project_slice) use curl::{CurlEstimate, ExternalEntityPoints, esti
 use printing_state::PrintingState;
 use sections::{scale_trunc, speed_for_distance, speed_sections};
 
-use super::{LayerGeometry, MotionOptions, fan, features::PathProperties};
+use super::{
+    LayerGeometry, MotionOptions, fan,
+    features::{PathProperties, is_external_perimeter},
+};
 use crate::FloatOrPercent;
 
 pub(super) const OVERLAPS: [f64; 6] = [90.0, 75.0, 50.0, 25.0, 13.0, 0.0];
@@ -122,7 +125,7 @@ pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
 
 fn reference_speed(request: &EstimateRequest<'_>) -> f64 {
     // GCode.cpp:9696–9708: resolve the scarf cap against the flow-capped reference.
-    let role_speed = if matches!(request.properties.feature, "Outer wall" | "Overhang wall") {
+    let role_speed = if is_external_perimeter(request.properties.feature) {
         request.options.outer_wall_speed
     } else {
         request.options.inner_wall_speed
