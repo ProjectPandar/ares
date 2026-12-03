@@ -34,6 +34,7 @@ mod pressure_advance;
 pub(crate) mod processor;
 mod retained_output;
 mod skirt;
+pub use skirt::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 mod small_area;
 mod spiral_vase;
 mod tags;

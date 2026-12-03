@@ -21,6 +21,9 @@ mod groups;
 mod loop_generation;
 mod member_groups;
 mod occupied;
+mod plugin;
+pub(super) use plugin::observe;
+pub use plugin::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 
 use crate::geometry::convex_hull;
 pub(in crate::project_slice::gcode_emit) use geometry::split_at_nearest;

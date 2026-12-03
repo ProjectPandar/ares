@@ -16,6 +16,7 @@ pub use crate::project_slice::gcode_emit::{
     ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,
     WipeTowerTransition,
 };
+pub use crate::project_slice::gcode_emit::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 pub use crate::project_slice::{
     CurledExtrusions, CurledLayer, CurledLine, DetectedOverhangs, LiftOverhangLayer,
 };
@@ -46,6 +47,7 @@ pub enum HookInput<'a> {
     EstimateCurledExtrusions(CurledExtrusions<'a>),
     DetectOverhangsForLift(DetectedOverhangs<'a>),
     WipeTower(ObservedWipeTower<'a>),
+    SkirtBrim(ObservedSkirtBrim<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }

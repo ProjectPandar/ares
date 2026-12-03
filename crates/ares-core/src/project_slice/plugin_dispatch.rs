@@ -61,25 +61,3 @@ pub(super) fn object_steps_if(
     }
     Ok(())
 }
-
-pub(super) fn plate_step(
-    context: &mut SlicerContext<'_>,
-    step: SlicingPipelineStep,
-) -> Result<(), SliceError> {
-    if !context.uses_plugin_step(step) {
-        return Ok(());
-    }
-    context.run_plugin_step(step, |hook, options| {
-        match hook.run(
-            HookInput::Step(PipelineStepEvent { step, object: None }),
-            options,
-        )? {
-            HookEdit::Unchanged => Ok(()),
-            HookEdit::ReplaceSlices(_)
-            | HookEdit::ReplacePreparedFill(_)
-            | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
-                "read-only step does not accept edits",
-            )),
-        }
-    })
-}
