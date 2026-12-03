@@ -15,6 +15,8 @@ mod multipart_offsets;
 mod nonfinite;
 #[path = "part_source_metadata/sliced_cli.rs"]
 mod sliced_cli;
+#[path = "part_source_metadata/three_part_offsets.rs"]
+mod three_part_offsets;
 #[path = "part_source_metadata/unsliced_cli.rs"]
 mod unsliced_cli;
 
