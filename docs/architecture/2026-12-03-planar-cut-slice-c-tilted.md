@@ -1,6 +1,10 @@
 # Planar Cut Slice C tilted frame
 
-Extend Cut at `d8a0ec52c` to accept a tilted plane for an FFF project containing one selected full instance with one solid volume. The plane has a center in bed millimetres and an oriented orthonormal frame, including the axes within the plane. Keep the scalar bed Z form for horizontal calls. This slice covers the existing session operation, the WASM boundary, and generated or rejected plate slices. The interactive gizmo, multi-instance input, modifiers, connectors, Cut to parts, and contour selection are separate features.
+Extend Cut at `d8a0ec52c` to accept a tilted plane for an FFF project containing one selected full instance with one solid volume. The plane has a center in bed millimetres and an oriented orthonormal frame, including the axes within the plane. Keep the scalar bed Z form for horizontal calls. This slice covers the existing session operation, the WASM boundary, and generated or rejected plate slices.
+
+## Deferred Cut paths
+
+Deferred work includes connectors and dowels, cuts involving several instances or volumes, modifier and negative volumes, and the non-planar dovetail cut (`Cut::perform_with_groove`). Other deferred `CutUtils` and `GLGizmoCut` paths include Cut to parts, contour selection, painting preservation and cut metadata, and interactive gizmo rendering, dragging, snapping, and connector editing. This deferral also applies to any remaining upstream Cut paths outside the single-solid planar operation specified here.
 
 ## Orca cut and placement
 
