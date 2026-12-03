@@ -246,6 +246,61 @@ fn fixed_mix_prints_without_the_type2_tower_at_the_bed_edge() {
     );
 }
 
+#[test]
+fn fixed_mix_splits_sublayers_by_object() {
+    compare(
+        "sequential-fixed-split",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/sequential-fixed-split.3mf"
+        ),
+        |gcode| {
+            assert!(gcode.contains("M620 S1A   ; switch material if AMS exist\n"));
+            let layer = model_layer(gcode, "0.4");
+            let (_, tools) = layer.split_once("\nT0\n").unwrap();
+            let (lower, upper) = tools.split_once("\nT1\n").unwrap();
+            assert!(wall_islands_at_height(lower, "0.054").contains(&true));
+            assert!(wall_islands_at_height(upper, "0.146").contains(&true));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_by_object() {
+    compare(
+        "sequential-fixed-whole",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/sequential-fixed-whole.3mf"
+        ),
+        |gcode| {
+            assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
+            assert!(body_tools(gcode).any(|tool| tool == "T0"));
+            assert!(body_tools(gcode).any(|tool| tool == "T1"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_splits_sublayers_by_layer_with_physical_surfaces() {
+    compare(
+        "fixed-split-physical-surfaces",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/fixed-split-physical-surfaces.3mf"
+        ),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2, 0.054, 0.146])),
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_by_layer_with_physical_surfaces() {
+    compare(
+        "fixed-whole-physical-surfaces",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/fixed-whole-physical-surfaces.3mf"
+        ),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {
     let first = model_layer(gcode, "0.2");
     assert!(layer_heights(first).eq([0.2]));
