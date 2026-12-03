@@ -102,8 +102,19 @@ export function selectionProject(selection: PresetSelection) {
  */
 export async function recalculateFlushingVolumes(slot?: number, stillSelected = () => true) {
   const selection = useApp.getState().presetSelection;
-  const project = selection?.filamentProject;
-  if (!selection || !project) return;
+  if (!selection) return;
+  const project = await recalculatedProject(selection, slot);
+  if (!project || !stillSelected() || useApp.getState().presetSelection !== selection) return;
+  const recalculated = { ...selection, filamentProject: project };
+  useApp.setState({ presetSelection: recalculated });
+  saveSelection(recalculated);
+  await recordRecalculation(slot);
+}
+
+/** The `selection`'s flush data with the 1-based `slot`'s transitions recalculated, else every slot's. */
+export async function recalculatedProject(selection: PresetSelection, slot?: number) {
+  const project = selection.filamentProject;
+  if (!project) return undefined;
   const overrides = await overrideTokens({
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...project,
@@ -116,13 +127,16 @@ export async function recalculateFlushingVolumes(slot?: number, stillSelected = 
     { seed: 0, placement: "none", overrides },
     slot,
   );
-  if (!stillSelected() || useApp.getState().presetSelection !== selection) return;
-  const recalculated = { ...selection, filamentProject: { ...project, ...stored } };
-  useApp.setState({ presetSelection: recalculated });
-  saveSelection(recalculated);
+  return { ...project, ...stored };
+}
+
+/**
+ * Records the recalculation in a held 3MF session. A filament pick starts it in the same turn as its commit, so the
+ * worker applies it before any reload the commit starts.
+ */
+export async function recordRecalculation(slot?: number) {
   const { plater, currentPlate, scene } = useApp.getState();
-  if (plater && scene?.format === "3mf") {
-    const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
-    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
-  }
+  if (!plater || scene?.format !== "3mf") return;
+  const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
+  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
 }

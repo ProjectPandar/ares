@@ -1,7 +1,7 @@
 import type { CadImportOptions, PlaterSession } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { saveConfig, storedConfig } from "./persistence";
-import { installVendors, sessionRestored, updateCompatible } from "./presets";
+import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -50,6 +50,8 @@ export async function importStepFile(file: { name: string; bytes: Uint8Array }, 
   let candidate: PlaterSession | undefined;
   try {
     await sessionRestored;
+    // A pending filament pick commits before the load reads the selection, as its event ends before this one.
+    await filamentPicksCommitted();
     candidate = await slicer.createPlaterSessionFromStep(file.bytes, file.name, options);
     await installVendors(candidate);
     const scene = await candidate.scene();

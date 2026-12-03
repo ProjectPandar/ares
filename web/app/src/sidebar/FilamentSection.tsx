@@ -29,6 +29,8 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const [dialog, setDialog] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
+  // A filament pick works the section, as an Add does, until it commits with its recalculation.
+  const [picks, setPicks] = useState(0);
   const [error, setError] = useState<string>();
   const view = scene?.filamentSlots;
   const names = activeFilamentNames(selection, scene);
@@ -59,7 +61,11 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       .catch((cause: unknown) => setError(String(cause)))
       .finally(() => setWorking(false));
   };
-  const unavailable = working || slicing;
+  const pick = (slot: number, filament: string) => {
+    setPicks((count) => count + 1);
+    void selectFilament(slot, filament).finally(() => setPicks((count) => count - 1));
+  };
+  const unavailable = working || picks > 0 || slicing;
   return (
     // The title `settings` button, "Set filaments to use": run_wizard(RR_USER, SP_FILAMENTS), the guide/23
     // filament page (Plater.cpp:3379-3387).
@@ -132,7 +138,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
             groups={groups(index)}
             placeholder=""
             searchable={selection !== null}
-            onSelect={(filament) => selection && selectFilament(index, filament)}
+            onSelect={(filament) => selection && pick(index, filament)}
             // PresetComboBoxes.cpp:1460-1461: the "Add/Remove filaments" item.
             actions={selection ? [{ label: "Add/Remove filaments", run: () => setDialog(true) }] : []}
           />

@@ -24,7 +24,12 @@ import {
 } from "./presetCatalog";
 import { projectFilamentState, rememberedSelection, saveSelection } from "./presetPersistence";
 import { overrideTokens } from "./presetSlice";
-import { recalculateFlushingVolumes, selectionProject } from "./flushingVolumes";
+import {
+  recalculatedProject,
+  recalculateFlushingVolumes,
+  recordRecalculation,
+  selectionProject,
+} from "./flushingVolumes";
 import { printerBedType, updatePrinterPanel } from "./printer";
 import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
@@ -160,6 +165,7 @@ export async function importPresetFiles(files: File[]) {
     useApp.setState({ loadError: (error as Error).message });
     return;
   }
+  await filamentPicksCommitted();
   await updateCompatible();
 }
 
@@ -185,6 +191,10 @@ async function requestPrinterSelection(
   chosen = false,
 ) {
   const request = ++printerSelectionRequest;
+  // Show filtering in the selection event without replacing the previous compatibility result. A pending filament
+  // pick commits first: its event ran to its end before this one started.
+  useApp.setState({ printerSelectionPending: true });
+  await filamentPicksCommitted();
   const { file, presetSelection: previous } = useApp.getState();
   const isLatest = () => request === printerSelectionRequest;
   const stillChoosing = () => {
@@ -196,8 +206,6 @@ async function requestPrinterSelection(
       presetSelection?.process === previous?.process
     );
   };
-  // Show filtering in the selection event without replacing the previous compatibility result.
-  useApp.setState({ printerSelectionPending: true });
   let stillRelevant = stillChoosing;
   try {
     const printer = await resolve();
@@ -287,6 +295,7 @@ export async function selectProcess(process: string) {
 }
 
 async function activateProcess(process: string, remember = true) {
+  await filamentPicksCommitted();
   const { presetSelection, slice } = useApp.getState();
   if (!presetSelection) return;
   useApp.setState({ presetSelection: { ...presetSelection, process }, processDraft: {}, ...invalidatedSlices(slice) });
@@ -313,13 +322,45 @@ export async function saveProcessAs(source: string, name: string) {
   if (current()) await activateProcess(name, false);
 }
 
-/** Selects slot `slot`'s filament preset, which recalculates its flushing volumes (Plater.cpp:13136-13137). */
-export async function selectFilament(slot: number, filament: string) {
-  const selection: PresetSelection = useApp.getState().presetSelection!;
+let filamentPicks: Promise<void> = Promise.resolve();
+
+/** Settles once every queued filament pick has committed. A later selection change awaits it before it reads. */
+export function filamentPicksCommitted() {
+  return filamentPicks;
+}
+
+/**
+ * Selects slot `slot`'s filament preset and commits it once, with the slot's recalculated flushing volumes, as
+ * on_select_preset does in the combo's own event (Plater.cpp:13136-13138). Picks commit in order.
+ */
+export function selectFilament(slot: number, filament: string) {
+  const pick = filamentPicks.then(() => commitFilamentPick(slot, filament));
+  filamentPicks = pick.catch(() => undefined);
+  return pick;
+}
+
+async function commitFilamentPick(slot: number, filament: string) {
+  const selection = useApp.getState().presetSelection;
+  if (!selection) return;
   const filaments = [...selection.filaments];
   filaments[slot] = filament;
-  const chosen = { ...selection, filaments, filamentProject: selectionProject(selection) };
-  useApp.setState({ presetSelection: chosen });
-  saveSelection();
-  await recalculateFlushingVolumes(slot + 1, () => useApp.getState().presetSelection === chosen);
+  const previous = selectionProject(selection);
+  let project = previous;
+  let failure: Error | undefined;
+  try {
+    project = (await recalculatedProject({ ...selection, filaments, filamentProject: previous }, slot + 1)) ?? previous;
+  } catch (error) {
+    failure = error as Error;
+  }
+  // A field patch (plate type, extruder settings) may have landed meanwhile; the pick writes only its own fields.
+  const current = useApp.getState().presetSelection;
+  if (!current) return;
+  const picked = [...current.filaments];
+  picked[slot] = filament;
+  const committed = { ...current, filaments: picked, filamentProject: project };
+  const recorded = failure ? undefined : recordRecalculation(slot + 1);
+  useApp.setState({ presetSelection: committed });
+  saveSelection(committed);
+  if (failure) throw failure;
+  await recorded;
 }

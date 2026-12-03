@@ -3,7 +3,14 @@ import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
-import { installVendors, presetSliceBlocker, selectPrinter, sessionRestored, updateCompatible } from "./presets";
+import {
+  filamentPicksCommitted,
+  installVendors,
+  presetSliceBlocker,
+  selectPrinter,
+  sessionRestored,
+  updateCompatible,
+} from "./presets";
 import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -84,6 +91,8 @@ export async function importFile(file: File, strategy = 30) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
     await sessionRestored;
+    // A pending filament pick commits before the load reads the selection, as its event ends before this one.
+    await filamentPicksCommitted();
     const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
     const plater = imported?.session ?? null;
     pending = plater;
@@ -159,6 +168,7 @@ export async function importFile(file: File, strategy = 30) {
  * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
  */
 export async function newProject() {
+  await filamentPicksCommitted();
   const { plater, presetSelection: selection } = useApp.getState();
   useApp.setState({
     ...(selection
