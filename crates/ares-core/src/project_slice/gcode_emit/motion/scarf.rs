@@ -20,7 +20,6 @@ pub(super) struct Slope {
     pub(super) z_end: f64,
     pub(super) e_begin: f64,
     pub(super) e_end: f64,
-    pub(super) speed: f64,
     pub(super) flow_ratio: f64,
 }
 
@@ -94,7 +93,6 @@ pub(super) fn build(
     } else {
         start_ratio
     };
-    let speed = scarf_speed(first.role, options);
     let max_segment = slope_length / options.scarf.steps as f64 / scale;
     let (original, slope_length) = trim::prepare(original, slope_length, scale);
     let seam_gap = options.seam_gap / scale;
@@ -125,7 +123,7 @@ pub(super) fn build(
             slope_path,
             (ratio, end_ratio),
             (max_segment, seam_gap, scale),
-            (speed, options.scarf.flow_ratio),
+            options.scarf.flow_ratio,
             (&mut starts, &mut ends),
         );
         ratio = end_ratio;
@@ -181,7 +179,7 @@ fn add_slope(
     mut path: ExtrusionPath,
     (begin, mut end): (f64, f64),
     (max_segment, seam_gap, scale): (f64, f64, f64),
-    (speed, flow_ratio): (f64, f64),
+    flow_ratio: f64,
     (starts, ends): (&mut Vec<Path>, &mut Vec<Path>),
 ) {
     path.polyline.points = detail(&path.polyline.points, max_segment);
@@ -193,7 +191,6 @@ fn add_slope(
             z_end: end,
             e_begin: begin,
             e_end: end,
-            speed,
             flow_ratio,
         }),
     });
@@ -214,28 +211,10 @@ fn add_slope(
                 z_end: 1.0,
                 e_begin: 1.0 - begin,
                 e_end: 1.0 - end,
-                speed,
                 flow_ratio,
             }),
         });
     }
-}
-
-fn scarf_speed(role: ExtrusionRole, options: &MotionOptions) -> f64 {
-    let base = if role == ExtrusionRole::ExternalPerimeter {
-        options.outer_wall_speed
-    } else {
-        options.inner_wall_speed
-    };
-    let configured = match options
-        .scarf
-        .speed
-        .unwrap_or(FloatOrPercent::Percent(crate::Percent(100.0)))
-    {
-        FloatOrPercent::Float(value) => value,
-        FloatOrPercent::Percent(value) => base * value.0 / 100.0,
-    };
-    base.min(configured)
 }
 
 fn detail(points: &[Point3], maximum: f64) -> Vec<Point3> {
