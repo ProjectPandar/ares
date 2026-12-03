@@ -1,6 +1,6 @@
 use std::fs;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::Witness;
 use crate::object_emission_cases::belt_print::{
@@ -139,13 +139,15 @@ fn independent_heads_reject_support_or_brim() {
 
 #[test]
 fn independent_heads_reject_mixed_filaments() {
-    rejects_project(
-        Some("materials"),
-        edited(&[
-            ("filament_is_mixed", json!(["0", "1"])),
-            ("filament_mixed_components", json!(["", "1,2"])),
-        ]),
-    );
+    let input = rewrite_project(STANDARD, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: Map<String, Value> = serde_json::from_slice(&bytes).unwrap();
+        add_mixed_slot(&mut config);
+        serde_json::to_vec(&config).unwrap()
+    });
+    rejects_project(Some("materials"), input);
 }
 
 #[test]
@@ -182,6 +184,93 @@ fn compare(label: &str, input: &[u8]) {
             assert!(native.lines().any(|line| line == entry), "missing {entry}");
         }
     });
+}
+
+fn add_mixed_slot(config: &mut Map<String, Value>) {
+    // Preset.cpp's filament options that use other prefixes. Leave printer vectors alone.
+    const FILAMENT_COLUMNS: &[&str] = &[
+        "activate_air_filtration",
+        "activate_air_filtration_during_print",
+        "activate_air_filtration_on_completion",
+        "activate_chamber_temp_control",
+        "adaptive_pressure_advance",
+        "adaptive_pressure_advance_bridges",
+        "adaptive_pressure_advance_model",
+        "adaptive_pressure_advance_overhangs",
+        "additional_cooling_fan_speed",
+        "additional_fan_full_speed_layer",
+        "chamber_minimal_temperature",
+        "chamber_temperature",
+        "close_additional_fan_first_x_layers",
+        "close_fan_the_first_x_layers",
+        "complete_print_exhaust_fan_speed",
+        "cool_plate_temp",
+        "cool_plate_temp_initial_layer",
+        "default_filament_colour",
+        "dont_slow_down_outer_wall",
+        "during_print_exhaust_fan_speed",
+        "enable_overhang_bridge_fan",
+        "enable_pressure_advance",
+        "eng_plate_temp",
+        "eng_plate_temp_initial_layer",
+        "fan_cooling_layer_time",
+        "fan_max_speed",
+        "fan_min_speed",
+        "first_x_layer_fan_speed",
+        "full_fan_speed_layer",
+        "hot_plate_temp",
+        "hot_plate_temp_initial_layer",
+        "idle_temperature",
+        "internal_bridge_fan_speed",
+        "ironing_fan_speed",
+        "long_retractions_when_ec",
+        "nozzle_temperature",
+        "nozzle_temperature_initial_layer",
+        "nozzle_temperature_range_high",
+        "nozzle_temperature_range_low",
+        "overhang_fan_speed",
+        "overhang_fan_threshold",
+        "pressure_advance",
+        "reduce_fan_stop_start_freq",
+        "required_nozzle_HRC",
+        "retraction_distances_when_ec",
+        "slow_down_for_layer_cooling",
+        "slow_down_layer_time",
+        "slow_down_min_speed",
+        "supertack_plate_temp",
+        "supertack_plate_temp_initial_layer",
+        "support_material_interface_fan_speed",
+        "temperature_vitrification",
+        "textured_cool_plate_temp",
+        "textured_cool_plate_temp_initial_layer",
+        "textured_plate_temp",
+        "textured_plate_temp_initial_layer",
+        "volumetric_speed_coefficients",
+    ];
+    // The CLI counts configured slots from filament_settings_id, not from the mix flags.
+    for (key, value) in &mut *config {
+        if (key.starts_with("filament_") || FILAMENT_COLUMNS.contains(&key.as_str()))
+            && let Some(values) = value.as_array_mut()
+            && let Some(first) = values.first()
+        {
+            values.resize(3, first.clone());
+        }
+    }
+    // FilamentMixer.cpp:834–864 bounds components by the physical slot count.
+    for (key, value) in [
+        ("filament_colour", json!(["#ff0000", "#0000ff", "#800080"])),
+        ("filament_is_mixed", json!(["0", "0", "1"])),
+        ("filament_mixed_components", json!(["", "", "1,2"])),
+        ("filament_mixed_sublayer_ratios", json!(["", "", "1,1"])),
+        (
+            "flush_volumes_vector",
+            json!(["140", "140", "140", "140", "140", "140"]),
+        ),
+        ("different_settings_to_system", json!(["", "", "", "", ""])),
+        ("inherits_group", json!(["", "", "", "", ""])),
+    ] {
+        config.insert(key.to_owned(), value);
+    }
 }
 
 fn edited(edits: &[(&str, Value)]) -> Vec<u8> {
