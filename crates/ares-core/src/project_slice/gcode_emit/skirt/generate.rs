@@ -29,17 +29,20 @@ impl SkirtPlan {
         } else {
             usize::try_from(print.skirt_height.0).unwrap_or(0)
         };
-        if layer_limit == 0 {
+        let generate_skirt = layer_limit > 0;
+        // Print.cpp:3895–3899 also builds groups for brims without skirts.
+        if !generate_skirt && brim.iter().all(Option::is_none) {
             return Ok(None);
         }
-        // Print.cpp:4178: the group block runs for both stPerObject and
-        // stCombined whenever skirt_type is set — brim grouping happens
-        // even when no skirt loops are emitted; `generate_skirt`
-        // (loops_count > 0) only gates loop generation and the ByObject
-        // shared-skirt rejection (:4416-4418).
         let per_object = print.skirt_type == crate::ProcessSkirtType::PerObject;
-        let skirt_emitting = loops_count > 0;
-        let items = occupied::items(traversal, support, brim, layer_limit, raft);
+        let skirt_emitting = generate_skirt && loops_count > 0;
+        let items = occupied::items(
+            traversal,
+            support,
+            brim,
+            generate_skirt.then_some(layer_limit),
+            raft,
+        );
         let instance_keys = items.iter().map(|(key, _)| *key).collect::<Vec<_>>();
         let mut hulls = items
             .iter()
@@ -155,22 +158,23 @@ impl SkirtPlan {
             // the by-object shell keeps an owner-keyed fallback inside
             // it until the per-instance emission port.
             let brims = super::super::brim::group_brims(traversal, &group.members, brim)?;
-            let mut distance = initial_distance;
             let start = loops.len();
-            let mut group_loops = make_loops(
-                &group.hull,
-                &mut distance,
-                LoopParameters {
-                    loops_count,
-                    scaled_spacing,
-                    arc_tolerance,
-                    minimum_filament,
-                    e_per_path_mm: &e_per_path_mm,
-                    scale,
-                },
-            )?;
-            group_loops.reverse();
-            loops.extend(group_loops);
+            let mut distance = initial_distance;
+            if generate_skirt {
+                let group_loops = make_loops(
+                    &group.hull,
+                    &mut distance,
+                    LoopParameters {
+                        loops_count,
+                        scaled_spacing,
+                        arc_tolerance,
+                        minimum_filament,
+                        e_per_path_mm: &e_per_path_mm,
+                        scale,
+                    },
+                )?;
+                loops.extend(group_loops.into_iter().rev());
+            }
             if !group.members.is_empty() {
                 member_groups.push(SkirtGroup {
                     brims,
@@ -178,16 +182,18 @@ impl SkirtPlan {
                     loops: start..loops.len(),
                 });
             }
-            let occupied_groups =
-                if loops_count == 0 && print.skirt_type == crate::ProcessSkirtType::PerObject {
-                    groups::merge(
-                        hulls.clone(),
-                        checked_scale(scale, print.skirt_distance.0)? as f32,
-                        arc_tolerance,
-                    )?
-                } else {
-                    vec![group.hull]
-                };
+            if !generate_skirt {
+                continue;
+            }
+            let occupied_groups = if loops_count == 0 && per_object {
+                groups::merge(
+                    hulls.clone(),
+                    checked_scale(scale, print.skirt_distance.0)? as f32,
+                    arc_tolerance,
+                )?
+            } else {
+                vec![group.hull]
+            };
             for hull in occupied_groups {
                 occupied_hull.extend(
                     offset_paths(
