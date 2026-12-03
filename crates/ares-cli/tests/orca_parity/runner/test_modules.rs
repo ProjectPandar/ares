@@ -57,6 +57,9 @@ mod counterbore_n_split;
 #[cfg(test)]
 #[path = "counterbore_partiallybridge.rs"]
 mod counterbore_partiallybridge;
+#[cfg(test)]
+#[path = "cross_entry_brim_contact.rs"]
+mod cross_entry_brim_contact;
 #[path = "direct_stl_bed_placement.rs"]
 mod direct_stl_bed_placement;
 #[cfg(test)]
