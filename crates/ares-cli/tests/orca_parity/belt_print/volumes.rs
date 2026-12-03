@@ -5,6 +5,9 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[path = "volumes/stock_multipart_slots.rs"]
+mod stock_multipart_slots;
+
 const CUBE_MESH: &str = "3D/Objects/cube10.stl_1.model";
 const ACROSS: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across.3mf");
 const PLACEMENT_VOLUME: Volume = Volume {
