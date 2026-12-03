@@ -58,6 +58,8 @@ mod export_stl;
 mod export_stls_multi_input;
 #[path = "grid_bridge_anchor_direction.rs"]
 mod grid_bridge_anchor_direction;
+#[path = "part_source_metadata.rs"]
+mod part_source_metadata;
 #[path = "plate_filament_map_mode.rs"]
 mod plate_filament_map_mode;
 #[path = "plate_imex_mode_migration.rs"]
