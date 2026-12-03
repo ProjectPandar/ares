@@ -35,6 +35,7 @@ pub(super) struct Area {
     pub(super) resolution: f64,
     pub(super) logical_filament: usize,
     pub(super) brim_type: ProcessBrimType,
+    pub(super) collision_volumes: Option<bed_area::CollisionVolumeSource>,
 }
 
 impl Area {
@@ -139,7 +140,7 @@ impl Area {
     ) -> Result<Vec<ExPolygon>, crate::SliceError> {
         let brim_area = bed_area::clip_plate(
             traversal,
-            (self.logical_filament, self.brim_type),
+            (self.logical_filament, self.collision_volumes),
             (area, no_brim_area.to_vec()),
             tower_exclusions,
             (self.flow, self.resolution),
