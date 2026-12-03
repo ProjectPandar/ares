@@ -26,8 +26,7 @@ export type CutDowel = {
   heightTolerance: number;
 };
 
-export type CutPlug = {
-  style: "prism" | "frustum";
+type OneSidedConnectorDimensions = {
   center: [number, number];
   radius: number;
   depth: number;
@@ -35,9 +34,15 @@ export type CutPlug = {
   heightTolerance: number;
 };
 
-type CutToParts = { keepAsParts: true; dowel?: never; plug?: never };
-type CutWithConnector =
-  { dowel: CutDowel; plug?: never; keepAsParts?: never } | { plug: CutPlug; dowel?: never; keepAsParts?: never };
+export type CutPlug = OneSidedConnectorDimensions & { style: "prism" | "frustum" };
+export type CutSnap = OneSidedConnectorDimensions;
+
+type CutToParts = { keepAsParts: true; dowel?: never; plug?: never; snap?: never };
+type CutWithConnector = (
+  | { dowel: CutDowel; plug?: never; snap?: never }
+  | { plug: CutPlug; dowel?: never; snap?: never }
+  | { snap: CutSnap; dowel?: never; plug?: never }
+) & { keepAsParts?: never };
 type CutResult = CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
 
 export type CutArgs =

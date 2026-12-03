@@ -4,6 +4,10 @@ use super::PlaterSession;
 use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
 
+mod one_sided;
+pub(crate) use one_sided::OneSidedConnector;
+pub use one_sided::{CutPlug, CutPlugStyle, CutSnap};
+
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,54 +163,11 @@ impl CutDowel {
     }
 }
 
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CutPlugStyle {
-    Prism,
-    Frustum,
-}
-
-/// One square plug on a horizontal plane, in bed millimetres.
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CutPlug {
-    pub style: CutPlugStyle,
-    pub center: [f64; 2],
-    pub radius: f32,
-    pub depth: f32,
-    pub radius_tolerance: f32,
-    pub height_tolerance: f32,
-}
-
-impl CutPlug {
-    fn validate(self) -> Result<(), SliceError> {
-        let sizes = [
-            self.radius_tolerance,
-            self.height_tolerance,
-            self.radius + self.radius_tolerance,
-            self.depth + self.height_tolerance,
-        ];
-        if !self.center.iter().all(|&value| (value as f32).is_finite())
-            || !sizes
-                .into_iter()
-                .all(|value| value.is_finite() && value >= 0.0)
-            || self.radius <= 0.0
-            || self.depth <= 0.0
-        {
-            return Err(SliceError::InvalidInput(
-                "the plug needs a finite center, positive radius and depth, and nonnegative tolerances"
-                    .into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 pub(crate) enum CutOutput {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
     Dowel(CutDowel),
-    Plug(CutPlug),
+    OneSided(OneSidedConnector),
 }
 
 impl CutOutput {
@@ -292,8 +253,31 @@ impl PlaterSession {
         z: f64,
         plug: CutPlug,
     ) -> Result<(), SliceError> {
-        plug.validate()?;
-        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Plug(plug))
+        self.cut_with_one_sided_connector(target, z, OneSidedConnector::Plug(plug))
+    }
+
+    /// Keeps both halves, with a round hole above and the two Snap jaws below.
+    pub fn cut_with_snap(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        snap: CutSnap,
+    ) -> Result<(), SliceError> {
+        self.cut_with_one_sided_connector(target, z, OneSidedConnector::Snap(snap))
+    }
+
+    fn cut_with_one_sided_connector(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        connector: OneSidedConnector,
+    ) -> Result<(), SliceError> {
+        connector.validate()?;
+        self.cut_plane(
+            target,
+            &CutPlane::horizontal(z),
+            CutOutput::OneSided(connector),
+        )
     }
 
     fn cut_plane(

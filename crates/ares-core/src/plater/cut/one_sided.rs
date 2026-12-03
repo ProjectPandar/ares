@@ -1,0 +1,85 @@
+use crate::SliceError;
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutPlugStyle {
+    Prism,
+    Frustum,
+}
+
+/// One square plug on a horizontal plane, in bed millimetres.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutPlug {
+    pub style: CutPlugStyle,
+    pub center: [f64; 2],
+    pub radius: f32,
+    pub depth: f32,
+    pub radius_tolerance: f32,
+    pub height_tolerance: f32,
+}
+
+/// One round Snap at the default space and bulge proportions, in bed millimetres.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutSnap {
+    pub center: [f64; 2],
+    pub radius: f32,
+    pub depth: f32,
+    pub radius_tolerance: f32,
+    pub height_tolerance: f32,
+}
+
+pub(crate) enum OneSidedConnector {
+    Plug(CutPlug),
+    Snap(CutSnap),
+}
+
+impl OneSidedConnector {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Self::Plug(_) => "plug",
+            Self::Snap(_) => "snap",
+        }
+    }
+
+    pub(crate) fn dimensions(&self) -> ([f64; 2], [f32; 4]) {
+        match *self {
+            Self::Plug(plug) => (
+                plug.center,
+                [
+                    plug.radius,
+                    plug.depth,
+                    plug.radius_tolerance,
+                    plug.height_tolerance,
+                ],
+            ),
+            Self::Snap(snap) => (
+                snap.center,
+                [
+                    snap.radius,
+                    snap.depth,
+                    snap.radius_tolerance,
+                    snap.height_tolerance,
+                ],
+            ),
+        }
+    }
+
+    pub(super) fn validate(&self) -> Result<(), SliceError> {
+        let (center, [radius, depth, radial, axial]) = self.dimensions();
+        if !center.iter().all(|&value| (value as f32).is_finite())
+            || ![radial, axial, radius + radial, depth + axial]
+                .into_iter()
+                .all(|value| value.is_finite() && value >= 0.0)
+            || radius <= 0.0
+            || depth <= 0.0
+        {
+            return Err(SliceError::InvalidInput(format!(
+                "the {} needs a finite center, positive radius and depth, and nonnegative tolerances",
+                self.name()
+            )));
+        }
+        Ok(())
+    }
+}

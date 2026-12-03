@@ -68,7 +68,7 @@ export class PlaterSession extends PlaterSessionHandle {
   /**
    * Cuts at a bed height or oriented frame. With `keepAsParts`, both halves drop as one object.
    * A horizontal `dowel` cut keeps both halves plus the pin as separate objects.
-   * A horizontal `plug` cut keeps an upper hole and a lower peg, with no separate pin.
+   * A horizontal `plug` or `snap` cut keeps an upper hole and a lower peg, with no separate pin.
    */
   cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;

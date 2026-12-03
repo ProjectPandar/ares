@@ -16,17 +16,23 @@ pub(super) fn connector_transform(radius: f64, height: f64, center: Point3d) -> 
     ])
 }
 
-// `its_make_cylinder` and `its_make_frustum` with four sectors, centered on creation.
 pub(super) fn square_mesh(top_radius: f32) -> CutMesh {
-    let mut vertices = vec![
+    radial_mesh(top_radius, 4)
+}
+
+// `its_make_cylinder` and `its_make_frustum`, centered on creation.
+pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
+    let mut vertices = Vec::with_capacity((2 * sectors + 2) as usize);
+    vertices.extend([
         [0.0, 0.0, -0.5],
         [0.0, 0.0, 0.5],
         [0.0, 1.0, -0.5],
         [0.0, top_radius, 0.5],
-    ];
-    let mut triangles = Vec::with_capacity(16);
-    for sector in 1..4 {
-        let angle = (f64::from(sector) * std::f64::consts::FRAC_PI_2) as f32;
+    ]);
+    let mut triangles = Vec::with_capacity((4 * sectors) as usize);
+    let angle_step = std::f64::consts::TAU / f64::from(sectors);
+    for sector in 1..sectors {
+        let angle = (f64::from(sector) * angle_step) as f32;
         let (sin, cos) = angle.sin_cos();
         vertices.extend([
             [-sin, cos, -0.5],
@@ -40,7 +46,13 @@ pub(super) fn square_mesh(top_radius: f32) -> CutMesh {
             [i, i - 3, i - 1],
         ]);
     }
-    triangles.extend([[0, 2, 8], [3, 1, 9], [9, 2, 3], [9, 8, 2]]);
+    let last = 2 * sectors + 1;
+    triangles.extend([
+        [0, 2, last - 1],
+        [3, 1, last],
+        [last, 2, 3],
+        [last, last - 1, 2],
+    ]);
     CutMesh {
         vertices,
         triangles,
