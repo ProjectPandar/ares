@@ -19,7 +19,7 @@ pub(super) mod brim;
 pub(super) use active_purge::align_active_purge_plans;
 mod contour_admission;
 mod filament_admission;
-use filament_admission::admits_multiple_filaments;
+use filament_admission::{admits_independent_heads, admits_multiple_filaments};
 pub(super) mod floor_context;
 mod support_admission;
 use support_admission::admits_support;
@@ -107,6 +107,9 @@ pub(super) fn admit(
     let lone_prism = active_purge && placements == 1;
     let purge_with_models = active_purge && !lone_prism;
     if slots > 1 {
+        let independent_heads = settings.project.print.nozzle_diameter.0.len() == 2
+            && !active_purge
+            && admits_independent_heads(project, resolved)?;
         for object in objects
             .clone()
             .filter(|object| !purge_with_models || !object.object.belt_purge_tower_object.0)
@@ -122,7 +125,7 @@ pub(super) fn admit(
             {
                 return Err(unsupported("active_purge"));
             }
-            if !admits_multiple_filaments(project, resolved, source) {
+            if !independent_heads && !admits_multiple_filaments(project, resolved, source) {
                 return Err(unsupported("materials"));
             }
         }
