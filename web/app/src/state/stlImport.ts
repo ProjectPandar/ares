@@ -1,6 +1,6 @@
 import type { PlaterSession, StlImportOptions } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
-import { installVendors, sessionRestored, updateCompatible } from "./presets";
+import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -14,6 +14,8 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       picked.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })),
     );
     await sessionRestored;
+    // A pending filament pick commits before the load reads the selection, as its event ends before this one.
+    await filamentPicksCommitted();
     candidate = await slicer.createPlaterSessionFromStlFiles(files, choices);
     await installVendors(candidate);
     const scene = await candidate.scene();
