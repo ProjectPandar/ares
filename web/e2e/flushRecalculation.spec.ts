@@ -259,3 +259,100 @@ test("loading an STL over a 3MF opened with a longer purge vector saves one load
     settings.filament_settings_id.flatMap(() => ["140", "140"]),
   );
 });
+
+/**
+ * Holds, at the browser's Worker seam, the replies to the `recalculateFlushingVolumes` requests posted while
+ * `hold.on` is set, and delivers them in order once released. Other worker traffic is untouched.
+ */
+function holdRecalculationReplies() {
+  const hold = { on: false, ids: new Set<number>(), held: [] as (() => void)[] };
+  Object.defineProperty(globalThis, "recalculationHold", { value: hold });
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
+    const request = message as { id?: number; kind?: string } | null;
+    if (hold.on && request?.kind === "recalculateFlushingVolumes" && request.id !== undefined) hold.ids.add(request.id);
+    return post.call(this, message, ...rest);
+  };
+  const original = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage")!;
+  Object.defineProperty(Worker.prototype, "onmessage", {
+    ...original,
+    set(this: Worker, handler: ((event: MessageEvent) => void) | null) {
+      const deliver =
+        handler &&
+        ((event: MessageEvent) =>
+          hold.ids.has((event.data as { id?: number } | null)?.id ?? -1)
+            ? hold.held.push(() => handler(event))
+            : handler(event));
+      original.set!.call(this, deliver);
+    },
+  });
+}
+
+type RecalculationHold = { recalculationHold: { on: boolean; ids: Set<number>; held: (() => void)[] } };
+
+// on_select_preset recalculates the picked filament's slot in the combo's own selection event (Plater.cpp:13136-13138),
+// so no state shows the new filament with the slot's previous cells. The reply that carries the recalculation is held:
+// until it lands the combo keeps the previous filament, the dialog cannot open, and Save Project keeps the previous
+// matrix; once it lands, the filament and its recalculated cells appear together.
+test("a filament pick shows the new filament only with its slot's recalculated cells", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(holdRecalculationReplies);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  let dialog = await openDialog(page);
+  for (const [from, to] of [
+    [1, 2],
+    [1, 3],
+    [3, 1],
+  ])
+    await cell(dialog, from, to).fill("100");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
+  const before = (await saved(page, info.outputPath("before.3mf"))).matrix;
+
+  const combo = page.getByRole("button", { name: "Filament 2 preset", exact: true });
+  await expect(combo).toHaveAttribute("title", PLA);
+  await combo.click();
+  const other = page.getByRole("option").filter({ hasNotText: PLA }).filter({ hasText: "@BBL X1C" }).first();
+  const name = (await other.getAttribute("title"))!;
+  await page.evaluate(() => {
+    (globalThis as unknown as RecalculationHold).recalculationHold.on = true;
+  });
+  await other.click();
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as RecalculationHold).recalculationHold.held.length), {
+      message: "the slot's recalculation reply held",
+      timeout: 60_000,
+    })
+    .toBeGreaterThan(0);
+
+  // The recalculation has not landed: the pick is not shown yet.
+  await expect(combo, "the combo keeps the previous filament until the slot is recalculated").toHaveAttribute(
+    "title",
+    PLA,
+  );
+  const flushingVolumes = page.getByRole("button", { name: "Flushing volumes", exact: true });
+  await expect(flushingVolumes, "the dialog waits for the pick").toBeDisabled();
+  expect((await saved(page, info.outputPath("held.3mf"))).matrix, "Save Project keeps the previous matrix").toEqual(
+    before,
+  );
+
+  await page.evaluate(() => {
+    const hold = (globalThis as unknown as RecalculationHold).recalculationHold;
+    hold.on = false;
+    hold.ids.clear();
+    for (const deliver of hold.held.splice(0)) deliver();
+  });
+  await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
+  await expect(flushingVolumes).toBeEnabled({ timeout: 60_000 });
+  dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  expect([shown["1-3"], shown["3-1"]], "the other slots keep the edit").toEqual(["100", "100"]);
+  const fresh = await recalculated(dialog, 3);
+  for (const key of ["1-2", "2-1", "2-3", "3-2"]) expect(shown[key], key).toBe(fresh[key]);
+  await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
+  const stored = await remembered(page);
+  expect((await saved(page, info.outputPath("after.3mf"))).matrix).toEqual(stored.flushVolumesMatrix);
+});
