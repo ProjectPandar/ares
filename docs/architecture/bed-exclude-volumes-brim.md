@@ -1,4 +1,6 @@
-# Shared collision volumes in first-layer brim clipping
+# Collision volumes in first-layer brim clipping
+
+## Shared volumes
 
 OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`)
 resolves `bed_exclude_volumes` in shared mode and distinguishes explicit
@@ -29,11 +31,43 @@ current owner's resolved brim type, not the first object's type or a
 project-wide assumption. Keep region resolution in
 `options/bed_exclusion.rs` and leave placement unchanged. Pass the clipped
 entries to the existing contact retention, claimed-area subtraction, and
-path generation. Multi-extruder mapping, other exclusion modes and
-brim types, combined brims, belt printing, arrangement, support clipping,
-and travel routing are outside this slice.
+path generation. The shared-volume path remains limited to one physical
+extruder.
+
+## Per-extruder volumes
+
+`get_bed_excluded_regions_by_extruder` resolves the independent region
+lists from `extruder_bed_exclude_volumes` in `per_extruder` mode
+(`PrintConfig.cpp:14216–14239`). `outer_inner_brim_area` retains collision
+volumes, resolves the physical tool set for each owner at layer 0, and
+subtracts the active footprints from that owner's entries only
+(`Brim.cpp:465–475,670–676,687–720`). A volume assigned solely to a
+different tool does not clip the current owner's brim.
+
+Support flat-bed, by-layer outer-only brims on multi-nozzle non-Bambu
+printers with an explicit, in-range manual filament map and one
+non-mixed first-layer wall filament per owner. Select the logical
+filament from the owner's first-layer walls
+(`Print.cpp:3241–3263`), not from the print-wide region used to compute
+brim flow. Convert the logical filament to its physical tool through the
+existing `bed_exclusion_extruder_for_filament` mapping
+(`PrintConfig.cpp:14158–14179`, `ExclusionVolumeGeometry.cpp:120–165`)
+and use the per-extruder region list for that tool. Do not union lists
+from the other tools. An empty list leaves the owner's brim unchanged.
+
+Extend `brim/bed_area.rs::clip_collision_volumes` using the owner
+context prepared in `brim.rs` and passed through `brim/owner.rs`. Reuse
+the existing region resolver and the shared path's Z filter, clearance,
+plate coordinates, and subtraction order. Keep print-wide flow selection,
+legacy bed masks, and shared single-nozzle behavior unchanged. Automatic,
+layer-dependent, unresolved, multi-wall-filament, and mixed-filament
+mapping are outside this slice, as are toolhead-offset volumes, shared
+volumes on multi-nozzle printers, other brim types, combined brims, belt
+printing, arrangement, support clipping, and travel routing.
 
 ## Public output checks
+
+### Shared volumes
 
 Use a stock-derived Kobra 3 0.4 mm project with a fixed 10 mm cube and a
 5 mm outer brim. Compare explicit empty `bed_exclude_volumes` to one
@@ -52,3 +86,22 @@ Compare both complete Ares outputs (validated project API and
 `ares slice`) against their respective Native outputs using the
 generator-line-only comparator. Keep the configuration block, motion,
 and filament statistics in the comparison.
+
+### Per-extruder volumes
+
+Use a stock-derived dual-nozzle project with two separated outer-brim
+objects assigned to distinct physical tools by a manual map. Use the
+same first-layer rectangle in three cases: empty lists, rectangle in the
+first slot only, and rectangle in the second slot only. Change no other
+setting between cases. The rectangle must intersect both untrimmed
+brim bands without intersecting either model.
+
+Check both Native modes. Both objects must retain a brim in every case.
+Both tools cross the rectangle in the empty case. Filling either slot
+removes crossings only from the corresponding tool's brim. Check the
+same behavior through the validated project API and `ares slice`.
+Register the cases under the parity runner module. Keep the existing
+complete-output comparisons for the shared cases. For a complete-output
+comparison in the per-extruder cases, first verify a matching empty
+control with the existing generator-line-only comparator; do not mask
+unrelated G-code differences to make a control match.
