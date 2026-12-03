@@ -4,6 +4,8 @@ import type { PlaterSession } from "./wasm/ares_wasm.js";
 /** Applies one `platerEdit` request to its session. */
 export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
   switch (edit.op) {
+    case "autoOrient":
+      return session.autoOrient(edit.selectedObject, edit.currentPlate);
     case "translate":
       return session.translate(edit.object, edit.instance, new Float64Array(edit.displacement));
     case "setPosition":

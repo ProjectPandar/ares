@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::geometry::convex_hull_3d;
+use crate::geometry::{ConvexHull3d, convex_hull_3d};
 use crate::{Point3d, ProjectObject, ProjectVolumeType, Transform3d};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,30 +44,8 @@ pub fn lay_on_face_planes(
         if visited[start] {
             continue;
         }
-        visited[start] = true;
-        let reference = hull.normals[start];
-        let mut queue = vec![start];
-        let mut outline = Vec::new();
-        while let Some(facet) = queue.pop() {
-            let normal = hull.normals[facet];
-            if normal
-                .iter()
-                .zip(reference)
-                .any(|(a, b)| (a - b).abs() >= 0.001)
-            {
-                continue;
-            }
-            visited[facet] = true;
-            for &vertex in &hull.facets[facet] {
-                outline.push(hull.vertices[vertex as usize].map(f64::from));
-            }
-            for neighbor in neighbors[facet].into_iter().flatten() {
-                if !visited[neighbor] {
-                    queue.push(neighbor);
-                }
-            }
-        }
-        let normal = reference.map(f64::from);
+        let outline = coplanar_outline(&hull, &neighbors, &mut visited, start);
+        let normal = hull.normals[start].map(f64::from);
         let outline = outline
             .into_iter()
             .map(|[x, y, z]| instance_matrix.transform_point(Point3d::new(x, y, z)))
@@ -121,6 +99,38 @@ pub fn lay_on_face_rotation(
         return rotation_axis([1., 0., 0.], std::f64::consts::PI);
     }
     rotation_between(transformed, down)
+}
+
+fn coplanar_outline(
+    hull: &ConvexHull3d,
+    neighbors: &[[Option<usize>; 3]],
+    visited: &mut [bool],
+    start: usize,
+) -> Vec<[f64; 3]> {
+    visited[start] = true;
+    let reference = hull.normals[start];
+    let mut queue = vec![start];
+    let mut outline = Vec::new();
+    while let Some(facet) = queue.pop() {
+        let normal = hull.normals[facet];
+        if normal
+            .iter()
+            .zip(reference)
+            .any(|(a, b)| (a - b).abs() >= 0.001)
+        {
+            continue;
+        }
+        visited[facet] = true;
+        for &vertex in &hull.facets[facet] {
+            outline.push(hull.vertices[vertex as usize].map(f64::from));
+        }
+        for neighbor in neighbors[facet].into_iter().flatten() {
+            if !visited[neighbor] {
+                queue.push(neighbor);
+            }
+        }
+    }
+    outline
 }
 
 fn facet_neighbors(facets: &[[u32; 3]]) -> Vec<[Option<usize>; 3]> {

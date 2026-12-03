@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
-import { addPlate, changeInstances, MAX_PLATES } from "../state/plates";
+import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
@@ -97,7 +97,18 @@ export function PlaterToolbar({
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const layerHeightBlocked = useApp(({ plater, loadingFile, arranging }) => !plater || loadingFile || arranging);
+  const canAutoOrient = useApp(
+    ({ plater, scene: currentScene, loadingFile, arranging, orienting, slice }) =>
+      !!plater &&
+      !!currentScene?.objects.length &&
+      !loadingFile &&
+      !arranging &&
+      !orienting &&
+      slice.status !== "slicing",
+  );
+  const layerHeightBlocked = useApp(
+    ({ plater, loadingFile, arranging, orienting }) => !plater || loadingFile || arranging || orienting,
+  );
   const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
@@ -142,8 +153,9 @@ export function PlaterToolbar({
             name="Auto orient"
             icon="toolbar_orient"
             themePair
-            enabled={false}
+            enabled={canAutoOrient}
             title={"Auto orient all/selected objects [Q]\nAuto orient all objects on current plate [Shift+Q]"}
+            onClick={() => void autoOrient()}
           />
           <ArrangeButton open={popup === "arrange"} onToggle={(open) => setPopup(open ? "arrange" : null)} />
           <span className="toolbar-separator" />
