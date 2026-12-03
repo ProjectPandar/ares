@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_config::{
-    own_imex_mode, parse_plate_filament_map, parse_plate_volume_map,
+    own_imex_mode, own_locked, parse_plate_filament_map, parse_plate_volume_map,
 };
 use crate::{Project, ProjectVolumeType, SliceError};
 
@@ -308,7 +308,12 @@ impl<'a> SceneLayout<'a> {
                 "plater_name",
                 value("plater_name").unwrap_or(""),
             );
-            xml::metadata(out, "    ", "locked", value("locked").unwrap_or("false"));
+            let locked = if own_locked(plate.metadata) {
+                "true"
+            } else {
+                "false"
+            };
+            xml::metadata(out, "    ", "locked", locked);
             let fields = PLATE_FIELDS.iter().filter_map(|&key| {
                 plate_field(key, value(key), plate.metadata).map(|value| (key, value))
             });
@@ -338,6 +343,7 @@ fn plate_field<'a>(
     metadata: &'a [Metadata],
 ) -> Option<Cow<'a, str>> {
     let wire = match key {
+        "print_sequence" if value == Some("by default") => "by layer",
         "imex_parallel_mode" => own_imex_mode(metadata)?,
         "filament_map_mode" => match value {
             Some("Auto") | None => "Auto For Flush",
