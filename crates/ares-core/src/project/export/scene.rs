@@ -153,21 +153,8 @@ fn retain_part_settings(
             .filter(|item| item.key != "extruder")
             .cloned(),
     );
-    let source = &settings.source_provenance;
-    part.source_file = source
-        .input_file
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap()
-        .to_owned();
-    part.source_object = source.object_index;
-    part.source_volume = source.volume_index;
-    part.mesh.source_offset = source.offset;
-    if source.converted_from_inches {
-        part.metadata.push(field("source_in_inches", "1"));
-    } else if source.converted_from_meters {
-        part.metadata.push(field("source_in_meters", "1"));
-    }
+    part.apply_loaded_source(&settings.source_provenance);
+    part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
     Ok(())
 }

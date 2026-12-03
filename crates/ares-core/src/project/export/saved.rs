@@ -204,9 +204,8 @@ fn project_source_provenance(
         if part.source_volume == -1 {
             part.source_volume = volume_index as i32;
         }
-    } else if let Some(separator) = part.source_file.rfind(['/', '\\']) {
-        // bbs_3mf.cpp:8249–8259,8374–8387: write the basename.
-        part.source_file = part.source_file[separator + 1..].to_owned();
+    } else {
+        part.strip_source_directory();
     }
 }
 
@@ -340,6 +339,16 @@ fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
+    if full_cli_slice {
+        saved.apply_loaded_source(&part.source_provenance);
+        saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+    } else {
+        retain_source_wire(&mut saved, part);
+    }
+    Ok(saved)
+}
+
+fn retain_source_wire(saved: &mut Part, part: &PartSettings) {
     let metadata = |key| {
         part.retained_metadata
             .iter()
@@ -351,10 +360,6 @@ fn saved_part(
     saved.source_volume = metadata("source_volume_id").parse().unwrap_or(-1);
     saved.mesh.source_offset = ["source_offset_x", "source_offset_y", "source_offset_z"]
         .map(|key| f64::from(metadata(key).parse::<f32>().unwrap_or(0.0)));
-    if full_cli_slice {
-        saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
-    }
-    Ok(saved)
 }
 
 pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
@@ -382,6 +387,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
         source_file: String::new(),
         source_object: -1,
         source_volume: -1,
+        precise_source_offsets: false,
         metadata: Vec::new(),
         mesh_stat: None,
     }
