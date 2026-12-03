@@ -145,7 +145,7 @@ jobs:
   rust-cli-macos-check:
     needs: merge-scope
     if: "!cancelled() && github.event_name == 'merge_group' && needs.merge-scope.result == 'success' && needs.merge-scope.outputs.run_cli_check == 'true'"
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
