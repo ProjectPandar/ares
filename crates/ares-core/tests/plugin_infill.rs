@@ -124,7 +124,7 @@ async fn infill_observer_receives_toolpaths_before_ironing() {
                 );
                 INFILL
             }
-            HookInput::Step(event) if event.step == IRONING => IRONING,
+            HookInput::Ironing(_) => IRONING,
             _ => panic!("infill observer received no generated toolpaths"),
         };
         observed.borrow_mut().push(step);
@@ -175,7 +175,7 @@ async fn infill_hook_runs_in_selection_order_per_print_object_not_per_placement(
         capability(FIRST, vec![INFILL, IRONING], move |input| {
             let (step, object) = match input {
                 HookInput::Infill(input) => (INFILL, input.object),
-                HookInput::Step(event) if event.step == IRONING => (IRONING, event.object.unwrap()),
+                HookInput::Ironing(input) => (IRONING, input.object),
                 _ => panic!("first observer received an unexpected step"),
             };
             earlier.borrow_mut().push((step, object, FIRST));

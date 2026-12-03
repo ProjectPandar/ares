@@ -11,8 +11,8 @@ use ares_core::{
     SliceError, SlicerContext,
     gcode_processor::EMoveType,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        CapabilityReference, GeneratedIroning, HookEdit, HookInput, PluginCapability, PluginError,
+        PluginOptions, PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
     },
     slice_project_plate_processed, slice_project_plate_to_sink,
 };
@@ -23,7 +23,7 @@ const IRONING: SlicingPipelineStep = SlicingPipelineStep::Ironing;
 const FIRST: &str = plugin_project::CAPABILITY;
 const SECOND: &str = "observe-ironing";
 
-type Observation = (SlicingPipelineStep, Option<usize>, &'static str);
+type Observation = (SlicingPipelineStep, usize, &'static str);
 type Observations = Rc<RefCell<Vec<Observation>>>;
 
 struct Hook<F>(F);
@@ -99,24 +99,42 @@ fn emits(output: &ProcessedGCode, role: ExtrusionRole) -> bool {
     })
 }
 
-fn expect_ironing_input(input: HookInput<'_>) {
-    assert!(
-        !matches!(input, HookInput::Step(_)),
-        "ironing observer received only a step event, not generated toolpaths"
-    );
+fn assert_ironing_paths(input: &GeneratedIroning<'_>) {
+    assert!(input.coordinate_scale.is_finite() && input.coordinate_scale > 0.0);
+    assert!(!input.paths.is_empty());
+    assert!(input.paths.iter().map(|path| path.layer).is_sorted());
+    for path in input.paths {
+        assert_eq!(path.region, 0, "the fixture has one region per object");
+        assert_eq!(path.role, ExtrusionRole::Ironing);
+        assert!(path.print_z > 0.0 && path.layer_height > 0.0);
+        assert!(path.width > 0.0 && path.height > 0.0 && path.mm3_per_mm > 0.0);
+        let mut points = path.points();
+        let first = points.next().unwrap();
+        assert!(points.any(|point| point != first));
+    }
 }
 
 fn record_order(
     id: &'static str,
     steps: &[SlicingPipelineStep],
+    expect_paths: bool,
     seen: Observations,
 ) -> PluginCapability {
     capability(id, steps, move |input| {
-        let (step, object) = if let HookInput::Infill(input) = input {
-            (INFILL, Some(input.object))
-        } else {
-            expect_ironing_input(input);
-            (IRONING, None)
+        let (step, object) = match input {
+            HookInput::Infill(input) => (INFILL, input.object),
+            HookInput::Ironing(input) => {
+                if expect_paths {
+                    assert_ironing_paths(&input);
+                } else {
+                    assert!(input.paths.is_empty());
+                }
+                (IRONING, input.object)
+            }
+            HookInput::Step(event) if event.step == IRONING => {
+                panic!("ironing observer received only a step event, not generated toolpaths")
+            }
+            _ => panic!("observer received an unexpected hook input"),
         };
         seen.borrow_mut().push((step, object, id));
         HookEdit::Unchanged
@@ -131,8 +149,8 @@ async fn ironing_observers_receive_toolpaths_after_infill_in_selection_order() {
     );
     let seen = Observations::default();
     let mut hooks = PluginSliceSession::new(vec![
-        record_order(SECOND, &[IRONING], Rc::clone(&seen)),
-        record_order(FIRST, &[INFILL, IRONING], Rc::clone(&seen)),
+        record_order(SECOND, &[IRONING], true, Rc::clone(&seen)),
+        record_order(FIRST, &[INFILL, IRONING], true, Rc::clone(&seen)),
     ]);
     let output = slice(
         &project,
@@ -142,12 +160,12 @@ async fn ironing_observers_receive_toolpaths_after_infill_in_selection_order() {
     assert_eq!(
         *seen.borrow(),
         [
-            (INFILL, Some(0), FIRST),
-            (INFILL, Some(1), FIRST),
-            (IRONING, None, FIRST),
-            (IRONING, None, SECOND),
-            (IRONING, None, FIRST),
-            (IRONING, None, SECOND),
+            (INFILL, 0, FIRST),
+            (INFILL, 1, FIRST),
+            (IRONING, 0, FIRST),
+            (IRONING, 0, SECOND),
+            (IRONING, 1, FIRST),
+            (IRONING, 1, SECOND),
         ]
     );
     assert!(emits(&output, ExtrusionRole::InternalInfill));
@@ -157,14 +175,18 @@ async fn ironing_observers_receive_toolpaths_after_infill_in_selection_order() {
 #[tokio::test]
 async fn ironing_observer_gets_a_view_even_when_no_paths_are_generated() {
     let seen = Observations::default();
-    let mut hooks =
-        PluginSliceSession::new(vec![record_order(FIRST, &[IRONING], Rc::clone(&seen))]);
+    let mut hooks = PluginSliceSession::new(vec![record_order(
+        FIRST,
+        &[IRONING],
+        false,
+        Rc::clone(&seen),
+    )]);
     let output = slice(
         &cube(&[FIRST], "grid", "no ironing"),
         SlicerContext::new(0).with_plugin_session(&mut hooks),
     )
     .await;
-    assert_eq!(*seen.borrow(), [(IRONING, None, FIRST)]);
+    assert_eq!(*seen.borrow(), [(IRONING, 0, FIRST)]);
     assert!(emits(&output, ExtrusionRole::InternalInfill));
     assert!(!emits(&output, ExtrusionRole::Ironing));
 }
