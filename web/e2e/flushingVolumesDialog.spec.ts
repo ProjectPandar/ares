@@ -242,15 +242,19 @@ test("a press while the added slot's data loads opens the table of the current s
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
   await holding.evaluate(({ started }) => started);
   await flushingVolumes(page).click();
-  const released = await page.evaluate(() => {
-    const hold = (globalThis as unknown as { workerMessageHold: { on: boolean; held: (() => void)[] } })
-      .workerMessageHold;
+  type Hold = { workerMessageHold: { on: boolean; held: (() => void)[] } };
+  // The reload's reply arrives after the press; it is released only once held, so the press came before it.
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as Hold).workerMessageHold.held.length), {
+      message: "the reload's worker reply held after the press",
+      timeout: 60_000,
+    })
+    .toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const hold = (globalThis as unknown as Hold).workerMessageHold;
     hold.on = false;
-    const held = hold.held.splice(0);
-    for (const deliver of held) deliver();
-    return held.length;
+    for (const deliver of hold.held.splice(0)) deliver();
   });
-  expect(released, "worker replies held across the press").toBeGreaterThan(0);
   const dialog = page.getByRole("dialog", { name: "Flushing volumes for filament change", exact: true });
   await expect(dialog).toBeVisible();
   await expect(cell(dialog, 3, 3)).toBeVisible();
