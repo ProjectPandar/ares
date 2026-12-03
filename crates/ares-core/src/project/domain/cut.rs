@@ -5,7 +5,7 @@ use super::{
     ProjectVolumeType, Transform3d,
 };
 use crate::{
-    SliceError,
+    CutPlacementChoice, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
 };
 
@@ -21,7 +21,7 @@ impl ProjectObject {
         &self,
         instance: usize,
         z: f64,
-        keep: [bool; 2],
+        placement: [Option<CutPlacementChoice>; 2],
         (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
@@ -70,8 +70,17 @@ impl ProjectObject {
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
         let halves = parts
             .into_iter()
-            .zip(keep)
-            .filter_map(|(part, keep)| (keep && !part.triangles.is_empty()).then_some(part))
+            .zip(placement)
+            .enumerate()
+            .filter_map(|(side, (part, placement))| {
+                let placement = placement?;
+                if part.triangles.is_empty() {
+                    return None;
+                }
+                let flip = placement == CutPlacementChoice::Flip
+                    || (side == 1 && placement == CutPlacementChoice::PlaceOnCut);
+                Some((part, flip))
+            })
             .enumerate()
             .map(|(index, part)| {
                 let index = index as u32;
@@ -89,10 +98,13 @@ impl ProjectObject {
 
     fn cut_half(
         &self,
-        CutMesh {
-            mut vertices,
-            triangles,
-        }: CutMesh,
+        (
+            CutMesh {
+                mut vertices,
+                triangles,
+            },
+            flip,
+        ): (CutMesh, bool),
         cut_offset: f64,
         (selected, source): (&ProjectInstance, &ProjectVolume),
         [object_id, volume_id, label]: [u32; 3],
@@ -124,6 +136,23 @@ impl ProjectObject {
             })
             .collect();
         let mesh = ProjectMesh::new(vertices, triangles, Vec::new());
+        // `reset_instance_transformation` applies an X half-turn before `ensure_on_bed`.
+        let (rotation, min_z) = if flip {
+            let (sin, cos) = std::f64::consts::PI.sin_cos();
+            let rotation = Transform3d::from_rows([
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, cos, -sin, 0.0],
+                [0.0, sin, cos, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ]);
+            let placed_volume = rotation.then(volume_transform);
+            let min_z = mesh.vertices().iter().fold(f64::INFINITY, |min_z, &point| {
+                min_z.min(placed_volume.transform_point(point).z)
+            });
+            (rotation, min_z)
+        } else {
+            (Transform3d::IDENTITY, f64::from(min[2]))
+        };
         let volume = ProjectVolume::new(
             source.source_model_path.clone(),
             volume_id,
@@ -136,16 +165,10 @@ impl ProjectObject {
                 Transform3d::IDENTITY,
             ),
         );
-        // `reset_instance_transformation` leaves a translation for the selected
-        // instance with a horizontal cut. `ensure_on_bed(false)` drops by its min Z.
         let offset = selected
             .transform
             .transform_point(Point3d::new(0.0, 0.0, 0.0));
-        let transform = Transform3d::IDENTITY.pretranslated(Point3d::new(
-            offset.x,
-            offset.y,
-            -f64::from(min[2]),
-        ));
+        let transform = rotation.pretranslated(Point3d::new(offset.x, offset.y, -min_z));
         let instance =
             ProjectInstance::new([object_id, 0, label], selected.printable, true, transform);
         Self {

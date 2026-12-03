@@ -14,6 +14,7 @@ mod arrange_settings;
 mod cad;
 mod current_plate;
 mod cut;
+pub use cut::{CutPlacement, CutPlacementChoice};
 mod delete_object;
 mod edits;
 mod filament;

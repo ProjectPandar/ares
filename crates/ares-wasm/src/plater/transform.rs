@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::ScaleEdit;
+use ares_core::{CutPlacement, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -221,9 +221,27 @@ impl PlaterSession {
         serde_json::to_string(&planes).map_err(js_error)
     }
 
-    pub fn cut(&mut self, object: usize, instance: usize, z: f64, keep: u8) -> Result<(), JsValue> {
+    pub fn cut(
+        &mut self,
+        object: usize,
+        instance: usize,
+        z: f64,
+        keep: u8,
+        placement: Option<String>,
+    ) -> Result<(), JsValue> {
+        let placement: CutPlacement = placement
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(js_error)?
+            .unwrap_or_default();
         self.session
-            .cut((object, instance), z, [keep & 1 != 0, keep & 2 != 0])
+            .cut_with_placement(
+                (object, instance),
+                z,
+                [keep & 1 != 0, keep & 2 != 0],
+                placement,
+            )
             .map_err(js_error)
     }
 

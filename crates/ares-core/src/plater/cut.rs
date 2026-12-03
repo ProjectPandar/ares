@@ -3,14 +3,49 @@
 use super::PlaterSession;
 use crate::SliceError;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutPlacementChoice {
+    KeepOrientation,
+    PlaceOnCut,
+    Flip,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CutPlacement {
+    pub upper: CutPlacementChoice,
+    pub lower: CutPlacementChoice,
+}
+
+impl Default for CutPlacement {
+    fn default() -> Self {
+        Self {
+            upper: CutPlacementChoice::PlaceOnCut,
+            lower: CutPlacementChoice::KeepOrientation,
+        }
+    }
+}
+
 impl PlaterSession {
     /// Replaces a single-instance solid with the selected halves of a horizontal cut.
     /// The plane is in bed millimetres. The retained halves drop to the bed.
     pub fn cut(
         &mut self,
+        target: (usize, usize),
+        z: f64,
+        keep: [bool; 2],
+    ) -> Result<(), SliceError> {
+        self.cut_with_placement(target, z, keep, CutPlacement::default())
+    }
+
+    /// Cuts with the After Cut placement choice for each retained half.
+    pub fn cut_with_placement(
+        &mut self,
         (object, instance): (usize, usize),
         z: f64,
         keep: [bool; 2],
+        placement: CutPlacement,
     ) -> Result<(), SliceError> {
         if !(z as f32).is_finite() {
             return Err(SliceError::InvalidInput(
@@ -41,10 +76,14 @@ impl PlaterSession {
             .max()
             .unwrap_or_default()
             + 1;
+        let [upper, lower] = keep;
         let halves = source.cut(
             instance,
             z,
-            keep,
+            [
+                upper.then_some(placement.upper),
+                lower.then_some(placement.lower),
+            ],
             (object_id, volume_id, self.next_identify_id()),
         )?;
         let removed = source.id();

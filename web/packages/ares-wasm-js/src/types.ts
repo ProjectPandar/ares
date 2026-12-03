@@ -37,6 +37,9 @@ export interface FilamentTarget {
   volume?: number;
 }
 
+export type CutPlacementChoice = "keepOrientation" | "placeOnCut" | "flip";
+export type CutPlacement = { upper?: CutPlacementChoice; lower?: CutPlacementChoice };
+
 export interface LayOnFacePlane {
   /** Plane-frame xyz triples, before native display shrink/rounding. */
   outline: number[];
