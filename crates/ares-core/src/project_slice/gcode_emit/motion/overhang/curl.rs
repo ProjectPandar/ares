@@ -31,12 +31,24 @@ const CURLING_TOLERANCE_LIMIT: f32 = 0.1;
 /// `416` compares against the scaled `CurledLine` endpoints). The stored
 /// form of upstream `Layer::curled_lines`.
 #[derive(Clone, Copy, Debug)]
-pub(in crate::project_slice) struct CurledLine {
+pub struct CurledLine {
     x0: i64,
     y0: i64,
     x1: i64,
     y1: i64,
     curled_height: f32,
+}
+
+impl CurledLine {
+    /// Start and end XY in object-local integer coordinates.
+    pub fn endpoints(&self) -> [[i64; 2]; 2] {
+        [[self.x0, self.y0], [self.x1, self.y1]]
+    }
+
+    /// Estimated curl height in millimeters.
+    pub fn curled_height(&self) -> f32 {
+        self.curled_height
+    }
 }
 
 #[derive(Clone, Copy)]

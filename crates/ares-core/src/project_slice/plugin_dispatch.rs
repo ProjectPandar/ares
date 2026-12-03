@@ -30,23 +30,6 @@ pub(super) fn object_step(
     })
 }
 
-pub(super) fn object_steps_if(
-    context: &mut SlicerContext<'_>,
-    step: SlicingPipelineStep,
-    count: usize,
-    mut selected: impl FnMut(usize) -> bool,
-) -> Result<(), SliceError> {
-    if !context.uses_plugin_step(step) {
-        return Ok(());
-    }
-    for object in 0..count {
-        if selected(object) {
-            object_step(context, step, object)?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn plate_step(
     context: &mut SlicerContext<'_>,
     step: SlicingPipelineStep,

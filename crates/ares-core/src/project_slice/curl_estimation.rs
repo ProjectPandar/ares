@@ -32,6 +32,10 @@ use crate::{
     },
 };
 
+mod plugin;
+pub(super) use plugin::observe;
+pub use plugin::{CurledExtrusions, CurledLayer};
+
 /// One entry per object: each physical layer's `Layer::curled_lines`.
 pub(in crate::project_slice) fn estimate(
     prepared: &PreparedPostIslandPrintOrder,

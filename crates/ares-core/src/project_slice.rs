@@ -22,6 +22,8 @@ mod conical_overhang;
 mod contour_z;
 pub use contour_z::{ContouredPath, ContouredPaths};
 mod curl_estimation;
+pub use curl_estimation::{CurledExtrusions, CurledLayer};
+pub use gcode_emit::motion::CurledLine;
 mod elephant_foot;
 mod extruders;
 mod extrusion_islands;
@@ -305,12 +307,7 @@ fn slice_plate_to_sink(
     ordered.support_layers = support_layers;
     context.check_canceled()?;
     ordered.curled_lines = curl_estimation::estimate(&ordered)?;
-    plugin_dispatch::object_steps_if(
-        context,
-        crate::plugin::SlicingPipelineStep::EstimateCurledExtrusions,
-        ordered.objects.len(),
-        |object_index| !ordered.curled_lines[object_index].is_empty(),
-    )?;
+    curl_estimation::observe(&ordered, context)?;
     path_simplification::apply(&mut ordered, context.cancel_ref())?;
     context.check_canceled()?;
     if let Some(custom_gcodes) = plate_custom_gcodes {
