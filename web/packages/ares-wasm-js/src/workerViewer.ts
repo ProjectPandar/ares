@@ -41,6 +41,16 @@ export function keepPlateViewer(sessionId: number, plate: number | undefined) {
   if (previous !== viewer) previous?.free();
 }
 
+/** A plate's grouping change invalidates its own slice result alone (`Plater.cpp:23322-23327`). */
+export function dropPlateViewer(sessionId: number, plate: number) {
+  const key = `${sessionId}:${plate}`;
+  const plateViewer = plateViewers.get(key);
+  if (!plateViewer) return;
+  plateViewers.delete(key);
+  if (plateViewer === viewer) viewer = undefined;
+  plateViewer.free();
+}
+
 /** An edit or release invalidates every slice result of the session. */
 export function dropPlateViewers(sessionId: number) {
   for (const [key, plateViewer] of plateViewers) {

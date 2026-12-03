@@ -1,6 +1,7 @@
 export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
+export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
 export {
   PresetCatalog,
   type AmsNoticeCode,

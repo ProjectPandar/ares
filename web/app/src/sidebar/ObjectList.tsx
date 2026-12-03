@@ -9,7 +9,10 @@ import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
 import { changeInstances, deleteInstance, deleteObject, deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { isDual } from "../state/extruders";
+import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { useApp } from "../state/store";
+import { PlateGroupingDialog } from "./PlateGroupingDialog";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -164,6 +167,8 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
   const arrangeable = useApp((state) => state.arrange !== null);
   const outside = scene.objects.filter((item) => !scene.plates.some((plate) => onPlate(item, plate)));
   const [plateMenu, setPlateMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const dual = useApp((state) => isDual(state.printerPanel));
+  const [grouping, setGrouping] = useState<GroupingInput | null>(null);
   return (
     <>
       {scene.plates.map((plate, index) => (
@@ -205,6 +210,19 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
                 void lockPlate(index, !plate.locked);
               }}
             />
+            {/* PartPlate filament grouping icon on a dual-extruder Bambu printer (PartPlate.cpp:2648-2656). */}
+            {dual && (
+              <button
+                className="plate-grouping-icon"
+                aria-label={`Filament grouping of plate ${plate.id}`}
+                title="Filament grouping"
+                disabled={slicing || arranging}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openPlateGrouping(index).then(setGrouping);
+                }}
+              />
+            )}
             {/* PartPlate delete icon (plate_close), shown while the list has more than one plate. */}
             {scene.plates.length > 1 && (
               <button
@@ -225,6 +243,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
         </Fragment>
       ))}
       {plateMenu && <PlateMenu plate={plateMenu.plate} position={plateMenu.at} onClose={() => setPlateMenu(null)} />}
+      {grouping && <PlateGroupingDialog input={grouping} onClose={() => setGrouping(null)} />}
       {outside.length > 0 && (
         <>
           <div role="treeitem" aria-selected={false} className="object-row plate-row">

@@ -31,6 +31,8 @@ export interface ExtruderState {
   mode: MapMode;
   /** `filament_map` by filament: 1 left, 2 right (FilamentMapPanel.cpp:42-50). */
   map: string[];
+  /** `filament_map` as the config holds it, before it is sized to the filaments. */
+  storedMap: string[];
 }
 
 /** The project config values of the selection, or of the project with its edits. */
@@ -50,7 +52,7 @@ export function extruderState(): ExtruderState {
   const map =
     selection?.filamentMap ?? (edited("filament_map") as string[] | undefined) ?? stringList(project, "filament_map");
   // Plater.cpp:17876-17877: a map shorter than the filaments is filled with the left nozzle.
-  return { volumeTypes, mode, map: Array.from({ length: slots }, (_, index) => map[index] ?? "1") };
+  return { volumeTypes, mode, map: Array.from({ length: slots }, (_, index) => map[index] ?? "1"), storedMap: map };
 }
 
 /**

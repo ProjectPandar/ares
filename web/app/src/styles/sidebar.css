@@ -307,6 +307,7 @@
 /* PartPlate arrange (plate_arrange), lock (plate_lock) and delete (plate_close) icons. */
 .plate-arrange,
 .plate-lock,
+.plate-grouping-icon,
 .plate-delete {
   flex: none;
   width: 20px;
@@ -321,12 +322,12 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  :is(.plate-arrange, .plate-lock, .plate-delete):not(:disabled):hover {
+  :is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete):not(:disabled):hover {
     color: var(--text);
     background: var(--panel-sunken);
   }
 }
-:is(.plate-arrange, .plate-lock, .plate-delete):disabled {
+:is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete):disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -347,6 +348,10 @@
 }
 .plate-lock[aria-pressed="true"]::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M5 7V5a3 3 0 0 1 6 0v2h1.5v8h-9V7zm1.5 0h3V5a1.5 1.5 0 0 0-3 0z%27/%3E%3C/svg%3E");
+}
+/* The filament grouping icon (plate_set_filament_map): two nozzles. */
+.plate-grouping-icon::before {
+  content: "\21C4";
 }
 .object-expander {
   flex: none;

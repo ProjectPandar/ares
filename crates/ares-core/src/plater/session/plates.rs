@@ -1,4 +1,4 @@
-use super::{DynamicPrintConfig, Model, PlaterSession, SliceError};
+use super::{DynamicPrintConfig, Model, PlaterPlate, PlaterSession, SliceError};
 
 impl PlaterSession {
     /// "Add plate" (`PartPlateList::create_plate`). In GUI mode the new plate takes its default
@@ -37,5 +37,19 @@ impl PlaterSession {
             self.current_plate -= 1;
         }
         true
+    }
+
+    pub fn plates(&self) -> Vec<PlaterPlate> {
+        self.plates
+            .plates
+            .iter()
+            .enumerate()
+            .map(|(index, plate)| PlaterPlate {
+                origin: self.plates.plate_origin(index),
+                instances: plate.instances.iter().copied().collect(),
+                source: plate.source,
+                grouping: plate.grouping.clone(),
+            })
+            .collect()
     }
 }

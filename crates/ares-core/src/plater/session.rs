@@ -44,6 +44,8 @@ pub struct PlaterPlate {
     pub instances: Vec<(usize, usize)>,
     /// The loaded plate (0-based) this plate is, `None` for an added plate.
     pub source: Option<usize>,
+    /// The grouping its dialog set, over the source plate's keys.
+    pub grouping: Option<super::PlateGrouping>,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);
@@ -183,19 +185,6 @@ impl PlaterSession {
         Ok(self.project.objects()[object].instances()[instance].transform())
     }
 
-    pub fn plates(&self) -> Vec<PlaterPlate> {
-        self.plates
-            .plates
-            .iter()
-            .enumerate()
-            .map(|(index, plate)| PlaterPlate {
-                origin: self.plates.plate_origin(index),
-                instances: plate.instances.iter().copied().collect(),
-                source: plate.source,
-            })
-            .collect()
-    }
-
     /// Instances outside every plate (`PartPlateList::unprintable_plate`).
     pub fn unprintable_instances(&self) -> Vec<(usize, usize)> {
         self.plates.unprintable.instances.iter().copied().collect()
@@ -320,6 +309,7 @@ impl PlaterSession {
             .iter()
             .map(|plate| EditedPlate {
                 source: plate.source,
+                grouping: plate.grouping.clone(),
                 instances: plate
                     .instances
                     .iter()

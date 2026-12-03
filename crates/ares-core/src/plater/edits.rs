@@ -14,6 +14,8 @@ pub(crate) struct EditedPlate {
     pub(crate) source: Option<usize>,
     /// `[object_id, instance_id, identify_id]` of each instance on the plate.
     pub(crate) instances: Vec<[u32; 3]>,
+    /// The grouping the plate's dialog set, written over the source plate's keys.
+    pub(crate) grouping: Option<super::PlateGrouping>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded

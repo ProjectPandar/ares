@@ -1,3 +1,4 @@
+import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
@@ -34,13 +35,14 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession {
+export class PlaterSession extends PlaterGroupingMethods {
   readonly #call: Call;
   readonly #sessionId: number;
   #nextSnapshotId = 0;
 
   /** @internal */
   constructor(call: Call, sessionId: number) {
+    super(call, sessionId);
     this.#call = call;
     this.#sessionId = sessionId;
   }
@@ -241,10 +243,7 @@ export class PlaterSession {
     return this.#edit({ op: "deletePlate", index });
   }
 
-  /**
-   * Makes the plate at 0-based `index` the current plate (`PartPlateList::select_plate`), whose print
-   * "Arrange all" reads its per-object skirt offset from.
-   */
+  /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
   selectPlate(index: number): Promise<PlaterLayout> {
     return this.#edit({ op: "selectPlate", index });
   }
