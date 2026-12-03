@@ -196,13 +196,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
-    for object_index in 0..prepared.objects.len() {
-        crate::project_slice::plugin_dispatch::object_step(
-            context,
-            crate::plugin::SlicingPipelineStep::DetectOverhangsForLift,
-            object_index,
-        )?;
-    }
+    state.auto_lift.observe(traversal, context)?;
     let mut output = Vec::new();
     let mode_gcode = file_start::append(
         &mut output,
