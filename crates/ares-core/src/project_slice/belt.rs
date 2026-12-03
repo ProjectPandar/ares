@@ -142,6 +142,8 @@ pub(super) fn admit(
         let message = "Raft is not compatible with belt printer mode.";
         return Err(validation_error(message));
     }
+
+    let grid_support_brim = brim::admits_grid_support(resolved, placements, objects.clone());
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -171,7 +173,9 @@ pub(super) fn admit(
         }
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1 || !admits_support(settings, options, source, None))
+            && (source.volumes().len() != 1
+                || !admits_support(settings, options, source, None)
+                || (!grid_support_brim && brim::enabled(settings, options)))
         {
             return Err(unsupported("support"));
         }
@@ -201,6 +205,7 @@ pub(super) fn admit(
         && resolved.usage.supported_used_filaments.len() == 2
         && !purge_enabled;
     if placements > 1
+        && !grid_support_brim
         && !brim::admits_placements(settings, slots, two_slot_outer_brim, objects.clone())
     {
         return Err(unsupported("multi_placement_brim"));

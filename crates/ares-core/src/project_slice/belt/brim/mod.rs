@@ -6,17 +6,19 @@ mod geometry;
 use self::geometry::Frame;
 use super::floor_context::BeltFloorContext;
 use crate::{
-    ObjectOptions, ProcessBrimType, ProjectSettings, RegionOptions, SliceError,
+    BeltRotationAxis, ObjectOptions, ProcessBrimType, ProcessSupportStyle, ProcessSupportType,
+    ProjectSettings, RegionOptions, SliceError,
     geometry::{
         BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
     },
-    project::effective_config::types::ResolvedProjectObject,
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     project_slice::{
         belt::EPSILON,
         perimeters::{
             classic::traversal::PreparedPostClassicTraversal, flow::build_nonbridging_flow,
         },
+        support_material::InstalledSupportLayer,
     },
 };
 
@@ -44,9 +46,10 @@ impl BeltBrimPlan {
     pub(in crate::project_slice) fn generate(
         traversal: &PreparedPostClassicTraversal,
         shifts: &[Point],
+        support: &[Vec<InstalledSupportLayer>],
     ) -> Result<Vec<Option<Self>>, SliceError> {
         (0..traversal.objects.len())
-            .map(|owner| generate(traversal, shifts, owner))
+            .map(|owner| generate(traversal, shifts, owner, &support[owner]))
             .collect::<Result<_, _>>()
             .map_err(|_| SliceError::InvalidInput("invalid belt brim geometry".into()))
     }
@@ -96,6 +99,33 @@ pub(super) fn admits_placements<'a>(
         })
 }
 
+pub(super) fn admits_grid_support<'a>(
+    resolved: &BoundedResolvedProjectConfig,
+    placements: usize,
+    mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,
+) -> bool {
+    let settings = &resolved.views.full;
+    let printer = &settings.printer.remaining;
+    let Some(owner) = owners.next() else {
+        return false;
+    };
+    let options = &owner.object;
+    placements == 2
+        && owners.next().is_none()
+        && resolved.logical_filament_count == 1
+        && resolved.usage.supported_used_filaments == [0]
+        && !printer.enable_belt_purge_tower.0
+        && printer.belt_slice_rotation == BeltRotationAxis::X
+        && printer.belt_slice_rotation_angle.0 == 45.0
+        && enabled(settings, options)
+        && options.brim_type == ProcessBrimType::OuterOnly
+        && options.brim_width.0 > 0.0
+        && options.enable_support.0
+        && options.support_type == ProcessSupportType::NormalAuto
+        && options.support_style == ProcessSupportStyle::Grid
+        && options.enforce_support_layers.0 == 0
+}
+
 fn brim_filament(regions: &[RegionOptions]) -> usize {
     // PrintObject::belt_brim_filament uses configured walls, not the layer override.
     regions
@@ -110,6 +140,7 @@ fn generate(
     traversal: &PreparedPostClassicTraversal,
     shifts: &[Point],
     owner: usize,
+    support: &[InstalledSupportLayer],
 ) -> Result<Option<BeltBrimPlan>, crate::geometry::ClipperError> {
     let full = &traversal.resolved.views.full;
     let printer = &full.printer.remaining;
@@ -218,7 +249,13 @@ fn generate(
         anchor: frame.leading_u(footprint_box),
         objects: &traversal.objects,
         shifts,
-        owner_shift: shifts[owner],
+        owner,
+        // Keep enforced-only support on its existing brim path.
+        support: if options.enable_support.0 {
+            support
+        } else {
+            &[]
+        },
     };
     let mut width = wall_width.iter().copied().flatten().next().unwrap_or(0.0);
     let first_inset = 0.5 * width - options.xy_contour_compensation.0;
