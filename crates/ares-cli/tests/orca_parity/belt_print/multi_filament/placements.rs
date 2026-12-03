@@ -93,6 +93,47 @@ fn prints_belt_copies_with_a_separate_solid_infill_filament() {
         let witness = Witness::of(native);
         assert_eq!(witness.tools("Outer wall"), [0]);
         assert_eq!(witness.tools("Internal solid infill"), [1]);
+        assert!(witness.tools("Brim").is_empty());
+        assert_no_purge(native);
+    });
+}
+
+#[test]
+fn prints_shared_outer_brim_with_two_used_slots() {
+    let input = project(
+        ACROSS,
+        2,
+        &[
+            ("internal_solid_filament_id", "2"),
+            ("brim_type", "outer_only"),
+            ("brim_width", "4"),
+        ],
+    );
+    belt_print::compare_project_with_native("belt-shared-tool-outer-brim", input, |native| {
+        let witness = Witness::of(native);
+        assert_eq!(witness.tools("Brim"), [0]);
+        assert_eq!(witness.tools("Outer wall"), [0]);
+        assert_eq!(witness.tools("Internal solid infill"), [1]);
+        let mut brim = false;
+        let mut printed = [false; 2];
+        for line in native
+            .lines()
+            .take_while(|line| *line != "; CONFIG_BLOCK_START")
+        {
+            if let Some(role) = line.strip_prefix(";TYPE:") {
+                brim = role == "Brim";
+            }
+            if brim
+                && super::extrudes(line)
+                && let Some(x) = line
+                    .split_ascii_whitespace()
+                    .take_while(|word| !word.starts_with(';'))
+                    .find_map(|word| word.strip_prefix('X')?.parse::<f64>().ok())
+            {
+                printed[usize::from(x > 110.0)] = true;
+            }
+        }
+        assert_eq!(printed, [true; 2], "Native extrudes brim on both copies");
         assert_no_purge(native);
     });
 }
