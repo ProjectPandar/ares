@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
-use crate::ProcessPrintSequence;
 use crate::project::raw_settings::RawConfigValue;
 use crate::project::region_graph::gradient::supports_per_part;
 use crate::project_slice::{
@@ -72,8 +71,6 @@ impl MixedFilaments {
         let settings = &traversal.resolved.views.full;
         let print = &settings.process.print;
         let sublayers = print.enable_mixed_color_sublayer.0;
-        let supports_fixed_split =
-            sublayers && print.print_sequence == ProcessPrintSequence::ByLayer;
         let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
@@ -123,7 +120,7 @@ impl MixedFilaments {
                         .then(|| {
                             LinearGradient::new(&wire("filament_mixed_gradient_range", index))
                         });
-                    let split_fixed = supports_fixed_split
+                    let split_fixed = sublayers
                         && !gradient_enabled
                         && components
                             .iter()
