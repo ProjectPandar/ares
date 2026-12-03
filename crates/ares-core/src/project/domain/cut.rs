@@ -10,6 +10,8 @@ use crate::{
     plater::{CutOutput, CutPlane},
 };
 
+mod dowel;
+
 impl Project {
     pub(crate) fn install_cut(&mut self, object: usize, replacements: Vec<ProjectObject>) {
         self.delete_object(object);
@@ -23,7 +25,7 @@ impl ProjectObject {
         instance: usize,
         plane: &CutPlane,
         output: CutOutput,
-        (object_id, volume_id, label): (u32, u32, u32),
+        ids @ (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
             return Err(SliceError::InvalidInput(format!(
@@ -74,6 +76,23 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
+            CutOutput::Dowel(dowel) => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(
+                        "a dowel cut must split the solid into two nonempty halves".into(),
+                    ));
+                }
+                let [upper, lower] = parts;
+                return self.cut_dowel(
+                    selected,
+                    [
+                        materialize(upper, volume_id),
+                        materialize(lower, volume_id + 2),
+                    ],
+                    (dowel, from_cut),
+                    ids,
+                );
+            }
             CutOutput::Parts => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(
@@ -164,19 +183,37 @@ struct CutPart {
 
 impl CutPart {
     fn new(
-        CutMesh {
-            mut vertices,
-            triangles,
-        }: CutMesh,
+        mut part: CutMesh,
         (from_cut, has_frame): (Transform3d, bool),
         source: &ProjectVolume,
         volume_id: u32,
     ) -> Self {
         // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
-        for point in &mut vertices {
+        for point in &mut part.vertices {
             let [x, y, z] = point.map(f64::from);
             *point = cut_vertex(from_cut, Point3d::new(x, y, z), has_frame);
         }
+        Self::centered(
+            part,
+            volume_id,
+            &source.source_model_path,
+            (
+                source.name.clone(),
+                source.volume_type,
+                source.region_overrides.clone(),
+            ),
+        )
+    }
+
+    fn centered(
+        CutMesh {
+            vertices,
+            triangles,
+        }: CutMesh,
+        volume_id: u32,
+        source_path: &str,
+        (name, kind, overrides): (String, ProjectVolumeType, crate::RegionOptionOverrides),
+    ) -> Self {
         let mut min = [f32::INFINITY; 3];
         let mut max = [f32::NEG_INFINITY; 3];
         for point in &vertices {
@@ -201,16 +238,11 @@ impl CutPart {
             .collect();
         let mesh = ProjectMesh::new(vertices, triangles, Vec::new());
         let volume = ProjectVolume::new(
-            source.source_model_path.clone(),
+            source_path.to_owned(),
             volume_id,
             mesh,
             volume_transform,
-            (
-                source.name.clone(),
-                source.volume_type,
-                source.region_overrides.clone(),
-                Transform3d::IDENTITY,
-            ),
+            (name, kind, overrides, Transform3d::IDENTITY),
         );
         Self {
             volume,

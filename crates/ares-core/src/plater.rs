@@ -14,7 +14,7 @@ mod arrange_settings;
 mod cad;
 mod current_plate;
 mod cut;
-pub use cut::{CutFrame, CutPlacement, CutPlacementChoice};
+pub use cut::{CutDowel, CutFrame, CutPlacement, CutPlacementChoice};
 pub(crate) use cut::{CutOutput, CutPlane};
 mod delete_object;
 mod edits;

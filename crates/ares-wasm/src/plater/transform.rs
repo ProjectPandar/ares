@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{CutFrame, CutPlacement, ScaleEdit};
+use ares_core::{CutDowel, CutFrame, CutPlacement, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -40,6 +40,7 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
+    dowel: Option<CutDowel>,
     keep_upper: Option<bool>,
     keep_lower: Option<bool>,
     keep_as_parts: Option<bool>,
@@ -241,15 +242,21 @@ impl PlaterSession {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         let target = (object, instance);
         match (
+            options.dowel,
             options.keep_as_parts,
             options.keep_upper,
             options.keep_lower,
         ) {
-            (Some(true), None, None) if options.placement.is_none() => match options.plane {
+            (Some(dowel), None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_dowel(target, z, dowel)
+            }
+            (None, Some(true), None, None) if options.placement.is_none() => match options.plane {
                 Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
                 None => self.session.cut_to_parts(target, z),
             },
-            (None, Some(upper), Some(lower)) => {
+            (None, None, Some(upper), Some(lower)) => {
                 let keep = [upper, lower];
                 let placement = options.placement.unwrap_or_default();
                 match options.plane {
@@ -259,7 +266,7 @@ impl PlaterSession {
             }
             _ => {
                 return Err(js_error(
-                    "expected keepAsParts or separate keep flags and placement",
+                    "expected one of dowel, keepAsParts, or separate keep flags and placement",
                 ));
             }
         }

@@ -122,9 +122,47 @@ impl Default for CutPlacement {
     }
 }
 
+/// One square prismatic dowel on a horizontal plane, in bed millimetres.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutDowel {
+    pub center: [f64; 2],
+    pub radius: f32,
+    pub depth_per_side: f32,
+    pub radius_tolerance: f32,
+    pub height_tolerance: f32,
+}
+
+impl CutDowel {
+    fn validate(self) -> Result<(), SliceError> {
+        let sizes = [
+            self.radius,
+            self.depth_per_side,
+            self.radius_tolerance,
+            self.height_tolerance,
+            self.radius + self.radius_tolerance,
+            2.0 * self.depth_per_side + self.height_tolerance,
+        ];
+        if !self.center.iter().all(|&value| (value as f32).is_finite())
+            || !sizes
+                .into_iter()
+                .all(|value| value.is_finite() && value >= 0.0)
+            || self.radius == 0.0
+            || self.depth_per_side == 0.0
+        {
+            return Err(SliceError::InvalidInput(
+                "the dowel needs a finite center, positive radius and depth, and nonnegative tolerances"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 pub(crate) enum CutOutput {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
+    Dowel(CutDowel),
 }
 
 impl CutOutput {
@@ -190,6 +228,17 @@ impl PlaterSession {
         frame: CutFrame,
     ) -> Result<(), SliceError> {
         self.cut_plane(target, &CutPlane::from_frame(frame)?, CutOutput::Parts)
+    }
+
+    /// Keeps both halves and makes a separate pin with one negative tool on each half.
+    pub fn cut_with_dowel(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        dowel: CutDowel,
+    ) -> Result<(), SliceError> {
+        dowel.validate()?;
+        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Dowel(dowel))
     }
 
     fn cut_plane(

@@ -65,7 +65,10 @@ export class PlaterSession extends PlaterSessionHandle {
     return this.#edit({ op: "layOnFace", object, instance, normal });
   }
 
-  /** Cuts at a bed height or oriented frame. With `keepAsParts`, both halves drop as one object. */
+  /**
+   * Cuts at a bed height or oriented frame. With `keepAsParts`, both halves drop as one object.
+   * A horizontal `dowel` cut keeps both halves plus the pin as separate objects.
+   */
   cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
     return this.#edit({ op: "cut", object, instance, plane, result });

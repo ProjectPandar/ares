@@ -39,6 +39,7 @@ export {
   type FilamentSlotState,
 } from "./presetCatalog.js";
 export type * from "./configDef.js";
+export type { CutDowel } from "./protocol.js";
 export type * from "./types.js";
 
 /**

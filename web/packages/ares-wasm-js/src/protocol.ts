@@ -18,8 +18,17 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
-type CutToParts = { keepAsParts: true };
-type CutResult = CutToParts | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
+export type CutDowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+type CutToParts = { keepAsParts: true; dowel?: never };
+type CutWithDowel = { dowel: CutDowel; keepAsParts?: never };
+type CutResult = CutToParts | CutWithDowel | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
 
 export type CutArgs =
   | [
@@ -30,7 +39,8 @@ export type CutArgs =
       keepLower: boolean,
       placement?: CutPlacement,
     ]
-  | [object: number, instance: number, plane: CutPlane, result: CutToParts];
+  | [object: number, instance: number, plane: CutPlane, result: CutToParts]
+  | [object: number, instance: number, z: number, result: CutWithDowel];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
