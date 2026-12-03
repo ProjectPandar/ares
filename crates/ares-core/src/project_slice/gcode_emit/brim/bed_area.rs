@@ -17,7 +17,7 @@ use super::{brim_geometry_error, scaled_f64};
 
 pub(super) fn clip_plate(
     traversal: &PreparedPostClassicTraversal,
-    logical_filament: usize,
+    (logical_filament, brim_type): (usize, ProcessBrimType),
     (area, mut forbidden): (Vec<ExPolygon>, Vec<ExPolygon>),
     tower_exclusions: &[ExPolygon],
     (flow, resolution): (Flow, f64),
@@ -71,12 +71,13 @@ pub(super) fn clip_plate(
         forbidden.push(first);
     }
     let area = difference_ex(&area, &forbidden).map_err(brim_geometry_error)?;
-    clip_collision_volumes(traversal, flow, area)
+    clip_collision_volumes(traversal, brim_type, flow, area)
 }
 
-/// `Brim.cpp:465–475,712–719`: use the physical nozzle's first-layer collision footprints.
+/// `Brim.cpp:465–475,687–720`: subtract first-layer collision footprints from the owner's brim.
 fn clip_collision_volumes(
     traversal: &PreparedPostClassicTraversal,
+    brim_type: ProcessBrimType,
     flow: Flow,
     area: Vec<ExPolygon>,
 ) -> Result<Vec<ExPolygon>, SliceError> {
@@ -86,8 +87,7 @@ fn clip_collision_volumes(
         || printer.bed_exclude_volumes.0.trim().is_empty()
         || printer.bed_exclude_volume_mode != BedExcludeVolumeMode::Shared
         || settings.project.print.nozzle_diameter.0.len() != 1
-        || traversal.objects.len() != 1
-        || traversal.print_object_config(0).0.object.brim_type != ProcessBrimType::OuterOnly
+        || brim_type != ProcessBrimType::OuterOnly
     {
         return Ok(area);
     }
