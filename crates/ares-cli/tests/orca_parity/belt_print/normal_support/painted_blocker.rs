@@ -96,6 +96,46 @@ fn prints_painted_enforcer_and_blocker_with_grid_support_on_one_belt_placement()
 }
 
 #[test]
+fn prints_automatic_grid_with_painted_enforcer_only_on_belt() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[]);
+    let control_work = runner.work_dir().join("belt-auto-grid-enforcer-unpainted");
+    let control = native_slice(&runner, &control_work, &project);
+    let painted = super::super::rewrite_project(&project, |name, bytes| {
+        if name != "3D/Objects/cube10.stl_1.model" {
+            return bytes;
+        }
+        let model = String::from_utf8(bytes).unwrap();
+        let triangle = r#"<triangle v1="4" v2="5" v3="11"/>"#;
+        assert!(!model.contains("paint_supports="));
+        assert_eq!(model.matches(triangle).count(), 1);
+        model
+            .replacen(
+                triangle,
+                r#"<triangle v1="4" v2="5" v3="11" paint_supports="4"/>"#,
+                1,
+            )
+            .into_bytes()
+    });
+    let work = runner.work_dir().join("belt-auto-grid-painted-enforcer");
+    let native = native_slice(&runner, &work, &painted);
+    let before = extract_extrusions(&control);
+    let after = extract_extrusions(&native);
+    assert!(!before.base.is_empty() && !before.interface.is_empty());
+    assert!(!after.base.is_empty() && !after.interface.is_empty());
+    assert!(
+        before
+            .base
+            .iter()
+            .map(|(_, motion)| motion)
+            .ne(after.base.iter().map(|(_, motion)| motion)),
+        "the painted enforcer should change Native Grid support extrusion at {work:?}"
+    );
+    matches_reference(&control, &control_work);
+    matches_reference(&native, &work);
+}
+
+#[test]
 fn prints_manual_grid_with_painted_enforcer_and_blocker_on_belt() {
     assert_manual_grid(ManualPaint::Mixed, "belt-manual-grid-mixed");
 }
