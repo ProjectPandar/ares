@@ -46,6 +46,13 @@ ratio_rejections! {
     signed_exponent_zero: " -0e+99tail,1" => "ratio must be positive (got  -0e+99tail)";
     count_with_final_comma: "1," => "the ratio count must match the component count: expected 2, got 1";
     count_with_exponent: "+1e0tail" => "the ratio count must match the component count: expected 2, got 1";
+    count_with_a_hexadecimal_ratio: "0x1p+1" => "the ratio count must match the component count: expected 2, got 1";
+    negative_hexadecimal_ratio: "1,-0x1p+1" => "ratio must be positive (got -0x1p+1)";
+    hexadecimal_zero_ratio: "1,-0x0p+1" => "ratio must be positive (got -0x0p+1)";
+    hexadecimal_prefix_without_digits: "1,0x.p+1" => "ratio must be positive (got 0x.p+1)";
+    negative_infinity_ratio: "1,-inf" => "ratio must be positive (got -inf)";
+    nan_ratio: "1,nan" => "ratio must be positive (got nan)";
+    nan_ratio_with_a_payload_and_suffix: "1,NaN(payload)tail" => "ratio must be positive (got NaN(payload)tail)";
 }
 
 #[test]
@@ -65,6 +72,34 @@ fn prints_with_a_decimal_prefix_ratio() {
 #[test]
 fn prints_with_an_incomplete_ratio_exponent() {
     check_ratio_wire("cartesian-incomplete-exponent-control", "1e,1", ";;1e,1");
+}
+
+#[test]
+fn prints_with_a_hexadecimal_ratio() {
+    check_ratio_wire("cartesian-hexadecimal-ratio", "1,0x1p+1", ";;1,0x1p+1");
+}
+
+#[test]
+fn prints_with_a_hexadecimal_fraction_and_a_suffix() {
+    check_ratio_wire(
+        "cartesian-hexadecimal-fraction-ratio",
+        "1, +0X.8p-1tail",
+        ";;\"1, +0X.8p-1tail\"",
+    );
+}
+
+#[test]
+fn prints_with_a_hexadecimal_ratio_without_an_exponent() {
+    check_ratio_wire("cartesian-hexadecimal-no-exponent", "1,0x1", ";;1,0x1");
+}
+
+#[test]
+fn prints_with_an_incomplete_hexadecimal_ratio_exponent() {
+    check_ratio_wire(
+        "cartesian-hexadecimal-incomplete-exponent",
+        "1,0x1p+",
+        ";;1,0x1p+",
+    );
 }
 
 fn ratio_project(ratios: &str) -> Vec<u8> {
