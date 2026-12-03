@@ -58,9 +58,11 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 ## Included behaviour
 
-1. **Tick markers.** The slider shows a marker at each of the current plate's ticks, at the layer whose Z is the
-   tick's print Z, as in `draw_ticks` (`IMSlider.cpp:728`). A ToolChange marker has the target filament's colour.
-   Ticks loaded from a project show the same way.
+1. **Tick markers.** The slider shows a grey marker at each of the current plate's ticks, at the layer whose Z is the
+   tick's print Z, as in `draw_ticks` (`IMSlider.cpp:728-827`). Each marker carries its type's label: "Color" for
+   ColorChange and ToolChange, then "Pause", "Template", "Custom" (`draw_custom_label_block`, `:691-726`). Its
+   accessible name is the label and the layer, for example "Color at layer 23". Ticks loaded from a project show the
+   same way.
 2. **The menu.** A right click (or the context-menu key) on the selected thumb opens the menu for that thumb's layer.
    - **No tick there.** The menu has "Change Filament" → "Filament N" for each filament, with its colour. Its disabled
      cases are those listed in the source boundary. With one filament there is no menu.
@@ -89,8 +91,9 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
   Template, and Jump to layer (`IMSlider.cpp:1530-1554`).
 - **The rest of the edit menu**: switching a ToolChange tick to another filament (the edit menu's "Change Filament"),
   and the Pause, Custom G-code and Template rows (`:1587-1606`).
-- **The coloured band** along the groove per filament range (`draw_colored_band`, `:619-726`), and the hover tick
-  (`draw_tick_on_mouse_position`, `:891`).
+- **The coloured band** along the groove per filament range (`draw_colored_band`, `:619-689`), the hover tick
+  (`draw_tick_on_mouse_position`, `:891`), the pause and custom icons, and the tick tooltip
+  (`show_tooltip`, `:842-872`).
 - **The automatic clean-up** of loaded ticks: `SetTicksValues` removes ToolChange ticks when the colour can't change,
   and every tick for a by-object print (`IMSlider.cpp:272-325`).
 - **ColorChange ticks.** This build adds none from the slider.
@@ -108,7 +111,7 @@ fix.
 Tests:
 - **Add.**
   1. Slice all, move plate 1's top thumb to a middle layer, and add Change Filament → Filament 2.
-  2. A marker in filament 2's colour shows at that layer.
+  2. A "Color" marker shows at that layer.
   3. Only plate 1's slice drops.
   4. After plate 1 slices again, its G-code changes to filament 2 at that layer's Z.
   5. Save holds plate 1's entry with one `layer`: that `top_z`, `type="2"`, `extruder="2"`, filament 2's colour,
