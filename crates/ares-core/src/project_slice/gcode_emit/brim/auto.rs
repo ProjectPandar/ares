@@ -201,20 +201,11 @@ pub(super) fn auto_group_area(
     };
     let group_width = scaled_width(width_mm(&group.slices, context.scale, &width_context));
     let additional_width = scaled_width(5.0);
-    // Brim.cpp:552–562 clips only the per-polygon consumer; group width
-    // above retains the original slices for its moment/height calculation.
-    let clipped;
-    let slices = if let Some(bottom) = context.efc_bottom {
-        clipped = crate::geometry::intersection_ex(bottom, &group.slices)
-            .map_err(super::brim_geometry_error)?;
-        clipped.as_slice()
-    } else {
-        &group.slices
-    };
+    let slices = group.brim_slices(context.efc_bottom)?;
     let mut area = Vec::new();
     let mut forbidden = Vec::new();
 
-    for polygon in slices {
+    for polygon in slices.iter() {
         let outer_width = polygon_width(
             polygon,
             (group_width, additional_width),

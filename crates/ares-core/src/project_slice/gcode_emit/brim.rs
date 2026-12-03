@@ -50,7 +50,10 @@ impl BrimPlan {
                 support,
                 first_layer_regions(index),
                 index,
-                (!combine).then_some(&mut object_islands),
+                (!combine).then_some(owner::PlateMasks {
+                    no_brim_area: &mut no_brim_area,
+                    object_islands: &mut object_islands,
+                }),
             )? {
                 no_brim_area.extend(forbidden);
                 areas[index] = Some(area);
@@ -91,7 +94,7 @@ impl BrimPlan {
         support: &[Vec<InstalledSupportLayer>],
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
         object_index: usize,
-        plate_islands: Option<&mut Vec<crate::geometry::ExPolygon>>,
+        plate_masks: Option<owner::PlateMasks<'_>>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
         let (resolved, _) = traversal.print_object_config(object_index);
         let options = &resolved.object;
@@ -106,7 +109,7 @@ impl BrimPlan {
                 | ProcessBrimType::LeadingEdgeOnly
         ) && (options.brim_type == ProcessBrimType::AutoBrim
             || options.brim_width.0 > 0.0);
-        if !emits_brim && plate_islands.is_none() {
+        if !emits_brim && plate_masks.is_none() {
             return Ok(None);
         }
         let object = &traversal.objects[object_index]
@@ -130,16 +133,24 @@ impl BrimPlan {
         let gap = scaled_f32(traversal.scale, options.brim_object_gap.0)?;
         // Brim.cpp:618 uses the fixed SCALED_RESOLUTION for this offset.
         let resolution = scaled_f64(traversal.scale, 0.0125)?;
-        if let Some(islands) = plate_islands {
-            owner::append_object_islands(
-                islands,
-                traversal,
-                object_index,
-                efc_bottom.as_deref().unwrap_or(raw),
-                (gap, resolution),
-            )?;
-        }
-        if !emits_brim {
+        let non_emitting = if let Some(masks) = plate_masks {
+            let islands =
+                outline::object_islands(efc_bottom.as_deref().unwrap_or(raw), gap, resolution)?;
+            owner::append_mask(masks.object_islands, traversal, object_index, &islands);
+            if !emits_brim
+                && matches!(
+                    options.brim_type,
+                    ProcessBrimType::NoBrim | ProcessBrimType::OuterOnly
+                )
+            {
+                Some((masks.no_brim_area, islands))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if !emits_brim && non_emitting.is_none() {
             return Ok(None);
         }
         let volume_slices = object.volume_slices().to_vec();
@@ -150,7 +161,7 @@ impl BrimPlan {
         let offset_value = scaled_f64(traversal.scale, 0.05)?;
         let volume_groups =
             group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?;
-        let source = outline::select(raw.clone(), efc_bottom.as_deref())?;
+
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
         // Print::brim_flow (Print.cpp:2007-2025) selects Print-wide
@@ -183,6 +194,19 @@ impl BrimPlan {
         // Flow.hpp:71, Brim.cpp:496–498: truncate spacing once. Derive the
         // double millimeters and float scaled spacing from that integer.
         let spacing_units = geometry::scaled_coord(scale, f64::from(flow.spacing))?;
+        let spacing = spacing_units as f32;
+        if let Some((no_brim_area, islands)) = non_emitting {
+            let mut mask = groups::non_emitting_mask(
+                &volume_groups,
+                efc_bottom.as_deref(),
+                options.brim_type,
+                spacing,
+            )?;
+            mask.extend(islands);
+            owner::append_mask(no_brim_area, traversal, object_index, &mask);
+            return Ok(None);
+        }
+        let source = outline::select(raw.clone(), efc_bottom.as_deref())?;
         let spacing_mm = scale.unscale(spacing_units);
         let brim_width_mm = geometry::even_width_mm(options.brim_width.0, spacing_mm);
         // Brim.cpp:582–594: painted discs use point radii, not the rounded width.
@@ -197,7 +221,6 @@ impl BrimPlan {
 
         // Brim.cpp:497, libslic3r.h:106: double scale_ directly to float.
         let brim_width = scale.scaled_delta(brim_width_mm) as f32;
-        let spacing = spacing_units as f32;
 
         // Brim.cpp:501-508,635-665: automatic brim is an outer brim.
         // First-layer tree contours or normal fill spacing coverage join

@@ -3,7 +3,9 @@
 
 use crate::{
     ObjectOptions, SliceError,
-    geometry::{CoordinateScale, ExPolygon, JoinType, closing_ex, intersection_ex},
+    geometry::{
+        CoordinateScale, ExPolygon, JoinType, closing_ex, intersection_ex, offset_expolygons,
+    },
     project_slice::compensation::PostCompensationPrintObject,
 };
 
@@ -43,4 +45,13 @@ pub(super) fn select(
         return Ok(ordinary);
     };
     intersection_ex(bottom, &ordinary).map_err(super::brim_geometry_error)
+}
+
+/// `Brim.cpp:618-628`: the same gap-offset outline can clip or retain pieces.
+pub(super) fn object_islands(
+    outline: &[ExPolygon],
+    gap: f32,
+    resolution: f64,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    offset_expolygons(outline, gap, JoinType::Round, resolution).map_err(super::brim_geometry_error)
 }

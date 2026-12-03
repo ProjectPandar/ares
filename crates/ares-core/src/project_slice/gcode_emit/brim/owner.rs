@@ -4,7 +4,7 @@ use super::bed_area::translate;
 use super::types::{InstanceArea, InstanceBrim};
 use super::{BrimPlan, bed_area};
 use crate::{
-    geometry::{ExPolygon, JoinType, Point, offset_expolygons},
+    geometry::{ExPolygon, Point},
     project_slice::{
         gcode_emit::footprint, perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
@@ -186,6 +186,11 @@ pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<
 
 type OwnerAreas = (Vec<InstanceEntry>, Vec<ExPolygon>);
 
+pub(super) struct PlateMasks<'a> {
+    pub(super) no_brim_area: &'a mut Vec<ExPolygon>,
+    pub(super) object_islands: &'a mut Vec<ExPolygon>,
+}
+
 fn instance_shifts(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -201,20 +206,16 @@ fn instance_shifts(
         .map(move |&member| footprint::instance_shift(&object.instances()[member], center, scale))
 }
 
-/// `Brim.cpp:618-628`: contact uses model outlines even if no brim map entry is added.
-pub(super) fn append_object_islands(
-    plate_islands: &mut Vec<ExPolygon>,
+/// `Brim.cpp:622-628`: translate into separate plate-wide clipping and contact collections.
+pub(super) fn append_mask(
+    plate_mask: &mut Vec<ExPolygon>,
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-    outline: &[ExPolygon],
-    (gap, resolution): (f32, f64),
-) -> Result<(), crate::SliceError> {
-    let islands = offset_expolygons(outline, gap, JoinType::Round, resolution)
-        .map_err(super::brim_geometry_error)?;
+    mask: &[ExPolygon],
+) {
     for shift in instance_shifts(traversal, object_index) {
-        plate_islands.extend(translate(islands.clone(), shift));
+        plate_mask.extend(translate(mask.to_vec(), shift));
     }
-    Ok(())
 }
 
 /// `Brim.cpp:619-633`: append each copy's translated area whole — no
