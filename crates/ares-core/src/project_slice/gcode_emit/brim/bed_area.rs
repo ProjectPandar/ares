@@ -1,12 +1,15 @@
 //! Model::setPrintSpeedTable bed geometry and Brim.cpp:636-686 subtraction.
 use crate::{
-    Point2d, SliceError,
+    BedExcludeVolumeMode, DynamicPrintConfig, Point2d, ProcessBrimType, SliceError,
+    bed_exclusion::get_bed_excluded_regions,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, Point, Polygon, difference_ex,
-        difference_polygons_ex, difference_polygons_paths, offset_paths,
+        CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon, difference_ex,
+        difference_polygons_ex, difference_polygons_paths, offset_expolygons, offset_paths,
+        union_ex,
     },
     project_slice::{
-        perimeters::classic::traversal::PreparedPostClassicTraversal, state::global_bed_points,
+        perimeters::{classic::traversal::PreparedPostClassicTraversal, types::Flow},
+        state::global_bed_points,
     },
 };
 
@@ -17,7 +20,7 @@ pub(super) fn clip_plate(
     logical_filament: usize,
     (area, mut forbidden): (Vec<ExPolygon>, Vec<ExPolygon>),
     tower_exclusions: &[ExPolygon],
-    resolution: f64,
+    (flow, resolution): (Flow, f64),
 ) -> Result<Vec<ExPolygon>, SliceError> {
     // Brim.cpp:651–659: the tower exclusions are already in the plate frame.
     forbidden.extend_from_slice(tower_exclusions);
@@ -67,7 +70,78 @@ pub(super) fn clip_plate(
     if let Some(first) = border.into_iter().next() {
         forbidden.push(first);
     }
-    difference_ex(&area, &forbidden).map_err(brim_geometry_error)
+    let area = difference_ex(&area, &forbidden).map_err(brim_geometry_error)?;
+    clip_collision_volumes(traversal, flow, area)
+}
+
+/// `Brim.cpp:465–475,712–719`: use the physical nozzle's first-layer collision footprints.
+fn clip_collision_volumes(
+    traversal: &PreparedPostClassicTraversal,
+    flow: Flow,
+    area: Vec<ExPolygon>,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    let settings = &traversal.resolved.views.full;
+    let printer = &settings.printer.remaining;
+    if area.is_empty()
+        || printer.bed_exclude_volumes.0.trim().is_empty()
+        || printer.bed_exclude_volume_mode != BedExcludeVolumeMode::Shared
+        || settings.project.print.nozzle_diameter.0.len() != 1
+        || traversal.objects.len() != 1
+        || traversal.print_object_config(0).0.object.brim_type != ProcessBrimType::OuterOnly
+    {
+        return Ok(area);
+    }
+
+    let config = DynamicPrintConfig::new(settings)?;
+    let layer_top = settings.process.print.initial_layer_print_height.0.max(0.0);
+    let scale = traversal.scale;
+    let normal = CoordinateScale::Normal;
+    let footprints: Vec<_> = get_bed_excluded_regions(&config)
+        .into_iter()
+        .filter(|region| {
+            // ExclusionVolumeGeometry.cpp:49–61: inclusive Z overlap, in mm.
+            region.is_collision_volume()
+                && layer_top >= region.z_min - 1e-6
+                && 0.0 <= region.z_max + 1e-6
+        })
+        .map(|region| {
+            if scale == normal {
+                region.polygon
+            } else {
+                Polygon::new(
+                    region
+                        .polygon
+                        .points()
+                        .iter()
+                        .map(|point| {
+                            let rescale =
+                                |coord| scale.scaled_delta(normal.unscale(coord)).round() as i64;
+                            Point::new(rescale(point.x()), rescale(point.y()))
+                        })
+                        .collect(),
+                )
+            }
+        })
+        .collect();
+    if footprints.is_empty() {
+        return Ok(area);
+    }
+
+    // Brim.cpp:55–59 and ExclusionVolumeGeometry.cpp:38–45.
+    let width_spacing_delta = (flow.scaled_width(scale) - flow.scaled_spacing(scale)).max(0);
+    let clearance = (width_spacing_delta + 1) / 2 + scale.scaled_delta(1e-4) as i64;
+    let union = union_ex(&footprints, FillRule::NonZero).map_err(brim_geometry_error)?;
+    let exclusions = if clearance > 0 {
+        offset_expolygons(&union, clearance as f32, JoinType::Miter, 3.0)
+            .map_err(brim_geometry_error)?
+    } else {
+        union
+    };
+    if exclusions.is_empty() {
+        Ok(area)
+    } else {
+        difference_ex(&area, &exclusions).map_err(brim_geometry_error)
+    }
 }
 
 fn polygon(
