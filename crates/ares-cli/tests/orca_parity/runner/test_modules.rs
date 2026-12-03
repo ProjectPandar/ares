@@ -135,6 +135,9 @@ mod painted_brim_small_positive_width;
 #[path = "path_tests.rs"]
 mod path_tests;
 #[cfg(test)]
+#[path = "planar_auto_brim_support.rs"]
+mod planar_auto_brim_support;
+#[cfg(test)]
 #[path = "planar_brim_raft.rs"]
 mod planar_brim_raft;
 #[cfg(test)]
