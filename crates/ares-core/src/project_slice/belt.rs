@@ -187,12 +187,12 @@ pub(super) fn admit(
             return Err(unsupported("spiral_mode"));
         }
     }
-    let shared_tool_outer_brim = placements == 2
+    let two_slot_outer_brim = placements == 2
         && slots == 2
         && resolved.usage.supported_used_filaments.len() == 2
         && !purge_enabled;
     if placements > 1
-        && !brim::admits_placements(settings, slots, shared_tool_outer_brim, objects.clone())
+        && !brim::admits_placements(settings, slots, two_slot_outer_brim, objects.clone())
     {
         return Err(unsupported("multi_placement_brim"));
     }
