@@ -102,13 +102,7 @@ pub(crate) fn write(
                     let settings = settings.and_then(|settings| {
                         settings.parts.iter().find(|part| part.id == volume.id())
                     });
-                    let mut part = geometry::model_part(volume, settings);
-                    part.source_file = part
-                        .source_file
-                        .rsplit(['/', '\\'])
-                        .next()
-                        .unwrap()
-                        .to_owned();
+                    let mut part = geometry::model_part(volume);
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings)?;
                     }
@@ -159,13 +153,21 @@ fn retain_part_settings(
             .filter(|item| item.key != "extruder")
             .cloned(),
     );
-    part.metadata.extend(
-        settings
-            .retained_metadata
-            .iter()
-            .filter(|item| matches!(item.key.as_str(), "source_in_inches" | "source_in_meters"))
-            .cloned(),
-    );
+    let source = &settings.source_provenance;
+    part.source_file = source
+        .input_file
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap()
+        .to_owned();
+    part.source_object = source.object_index;
+    part.source_volume = source.volume_index;
+    part.mesh.source_offset = source.offset;
+    if source.converted_from_inches {
+        part.metadata.push(field("source_in_inches", "1"));
+    } else if source.converted_from_meters {
+        part.metadata.push(field("source_in_meters", "1"));
+    }
     part.mesh_stat = settings.mesh_stat.clone();
     Ok(())
 }

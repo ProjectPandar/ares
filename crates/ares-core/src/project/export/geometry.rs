@@ -15,7 +15,7 @@ pub(super) struct Mesh {
     pub triangles: Vec<[usize; 3]>,
     pub use_f32_vertices: bool,
     pub placement: [f64; 3],
-    pub source_offset: [f32; 3],
+    pub source_offset: [f64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,7 +99,7 @@ impl Object {
                 volume_placement[13],
                 volume_placement[14],
             ],
-            source_offset: volume.stl_source_offset(),
+            source_offset: volume.stl_source_offset().map(f64::from),
         };
         let metadata = volume.converted_from().map(|unit| Metadata {
             key: match unit {
@@ -323,7 +323,7 @@ impl Mesh {
                 vertex[axis] -= center;
             }
             if loaded_placement {
-                self.source_offset[axis] = center;
+                self.source_offset[axis] = f64::from(center);
                 self.placement[axis] += f64::from(center);
             }
             if axis == 2 {

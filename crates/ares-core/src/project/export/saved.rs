@@ -339,23 +339,25 @@ fn saved_part(
     if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
         return Err(deferred("expected ordinary model parts"));
     }
-    let mut saved = model_part(volume, Some(part));
+    let mut saved = model_part(volume);
+    let metadata = |key| {
+        part.retained_metadata
+            .iter()
+            .find(|entry| entry.key == key)
+            .map_or("", |entry| entry.value.as_str())
+    };
+    saved.source_file = metadata("source_file").to_owned();
+    saved.source_object = metadata("source_object_id").parse().unwrap_or(-1);
+    saved.source_volume = metadata("source_volume_id").parse().unwrap_or(-1);
+    saved.mesh.source_offset = ["source_offset_x", "source_offset_y", "source_offset_z"]
+        .map(|key| f64::from(metadata(key).parse::<f32>().unwrap_or(0.0)));
     if full_cli_slice {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
     }
     Ok(saved)
 }
 
-pub(in crate::project::export) fn model_part(
-    volume: &crate::ProjectVolume,
-    part: Option<&PartSettings>,
-) -> Part {
-    let metadata = |key| {
-        part.into_iter()
-            .flat_map(|part| &part.retained_metadata)
-            .find(|entry| entry.key == key)
-            .map_or("", |entry| entry.value.as_str())
-    };
+pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
     Part {
         mesh: Mesh {
             name: volume.name().to_owned(),
@@ -373,14 +375,13 @@ pub(in crate::project::export) fn model_part(
                 .collect(),
             use_f32_vertices: false,
             placement: [0.0; 3],
-            source_offset: ["source_offset_x", "source_offset_y", "source_offset_z"]
-                .map(|key| metadata(key).parse().unwrap_or(0.0)),
+            source_offset: [0.0; 3],
         },
         transform: volume.transform(),
         matrix: volume.transform().then(volume.source_transform()),
-        source_file: metadata("source_file").to_owned(),
-        source_object: metadata("source_object_id").parse().unwrap_or(-1),
-        source_volume: metadata("source_volume_id").parse().unwrap_or(-1),
+        source_file: String::new(),
+        source_object: -1,
+        source_volume: -1,
         metadata: Vec::new(),
         mesh_stat: None,
     }

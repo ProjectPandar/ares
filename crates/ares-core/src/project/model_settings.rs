@@ -5,6 +5,7 @@ use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
 
 mod object_metadata;
 mod part_metadata;
+pub(super) use part_metadata::SourceProvenance;
 
 fn is_part_structural_metadata(key: &str) -> bool {
     matches!(
@@ -111,6 +112,7 @@ pub(crate) struct PartSettings {
     pub subtype: String,
     pub region_overrides: RegionOptionOverrides,
     pub retained_metadata: Vec<Metadata>,
+    pub(super) source_provenance: SourceProvenance,
     pub options: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
     pub has_parametric_shape: bool,

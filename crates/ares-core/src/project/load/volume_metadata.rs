@@ -9,32 +9,6 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) struct SelectedSourceProvenance {
-    pub(crate) input_file: String,
-    pub(crate) object_index: i32,
-    pub(crate) volume_index: i32,
-    pub(crate) offset: [f64; 3],
-    pub(crate) converted_from_inches: bool,
-    pub(crate) converted_from_meters: bool,
-    pub(crate) from_builtin_objects: bool,
-}
-
-impl Default for SelectedSourceProvenance {
-    fn default() -> Self {
-        Self {
-            input_file: String::new(),
-            object_index: -1,
-            volume_index: -1,
-            offset: [0.0; 3],
-            converted_from_inches: false,
-            converted_from_meters: false,
-            from_builtin_objects: false,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SelectedVolumeMetadata {
     pub(crate) id: u32,
     pub(crate) name: String,
@@ -42,7 +16,7 @@ pub(crate) struct SelectedVolumeMetadata {
     pub(crate) region_overrides: RegionOptionOverrides,
     pub(crate) source_transform: Transform3d,
     pub(crate) mesh_shared_id: Option<i32>,
-    pub(crate) source_provenance: SelectedSourceProvenance,
+
     pub(crate) mesh_statistics: MeshStatistics,
 }
 
@@ -64,7 +38,7 @@ pub(super) fn select(
                 region_overrides: RegionOptionOverrides::default(),
                 source_transform: Transform3d::IDENTITY,
                 mesh_shared_id: None,
-                source_provenance: SelectedSourceProvenance::default(),
+
                 mesh_statistics: MeshStatistics::default(),
             })
         },
@@ -81,7 +55,6 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
     let mut volume_type = parse_volume_type("subtype", &part.subtype)?;
     let mut source_transform = Transform3d::IDENTITY;
     let mut has_source_transform = false;
-    let mut source_provenance = SelectedSourceProvenance::default();
 
     for entry in &part.retained_metadata {
         match entry.key.as_str() {
@@ -97,23 +70,9 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
                     .map_err(|_| invalid("matrix is not a valid row-major transform"))?;
                 has_source_transform = true;
             }
-            "source_file" => source_provenance.input_file.clone_from(&entry.value),
-            "source_object_id" => {
-                source_provenance.object_index = parse_i32(entry)?;
-            }
-            "source_volume_id" => {
-                source_provenance.volume_index = parse_i32(entry)?;
-            }
-            "source_offset_x" => source_provenance.offset[0] = parse_f64(entry)?,
-            "source_offset_y" => source_provenance.offset[1] = parse_f64(entry)?,
-            "source_offset_z" => source_provenance.offset[2] = parse_f64(entry)?,
-            "source_in_inches" => {
-                source_provenance.converted_from_inches = entry.value == "1";
-            }
-            "source_in_meters" => {
-                source_provenance.converted_from_meters = entry.value == "1";
-            }
-            "mesh_shared" => {}
+            "source_file" | "source_object_id" | "source_volume_id" | "source_offset_x"
+            | "source_offset_y" | "source_offset_z" | "source_in_inches" | "source_in_meters"
+            | "mesh_shared" => {}
             _ => unreachable!("part structural metadata was classified before assembly"),
         }
     }
@@ -125,7 +84,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         region_overrides: part.region_overrides.clone(),
         source_transform,
         mesh_shared_id: sharing_key(&part.retained_metadata),
-        source_provenance,
+
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
     })
 }
@@ -188,30 +147,6 @@ fn parse_volume_type(key: &str, value: &str) -> Result<ProjectVolumeType, SliceE
             bounded(value)
         ))),
     }
-}
-
-fn parse_i32(entry: &Metadata) -> Result<i32, SliceError> {
-    entry.value.parse().map_err(|_| {
-        invalid(format!(
-            "{} \"{}\" is not an integer",
-            entry.key,
-            bounded(&entry.value)
-        ))
-    })
-}
-
-fn parse_f64(entry: &Metadata) -> Result<f64, SliceError> {
-    let value = entry.value.parse::<f64>().map_err(|_| {
-        invalid(format!(
-            "{} \"{}\" is not a number",
-            entry.key,
-            bounded(&entry.value)
-        ))
-    })?;
-    value
-        .is_finite()
-        .then_some(value)
-        .ok_or_else(|| invalid(format!("{} must be finite", entry.key)))
 }
 
 fn bounded(value: &str) -> String {
