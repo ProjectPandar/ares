@@ -101,14 +101,12 @@ impl ProjectObject {
         self.brim_points = points;
     }
 
-    /// `Brim.cpp:367-381`: painted ear centers mapped into the
-    /// mesh-centered slicing space the first-layer `lslices` live in —
-    /// model point through the first instance's linear transform; the
+    /// `Brim.cpp:411–428`: map the full model-space point through the first
+    /// instance's linear transform into the first layer's mesh-centered space. The
     /// emit-stage instance translation already carries the load-time
     /// centering compensation (`mesh_prepare.rs center_shift`), so no
     /// extra `-center_offset` shift applies. The world-space `z>0`
-    /// filter evaluates through the full instance transform
-    /// (`:372-373`).
+    /// filter evaluates through the full instance transform.
     pub(crate) fn brim_ear_centers(&self) -> Vec<([f32; 2], f32)> {
         let instance = &self.instances()[0];
         let mut linear = instance.transform();
@@ -127,7 +125,7 @@ impl ProjectObject {
                 let center = linear.transform_point_f32(Point3d::new(
                     f64::from(point.position[0]),
                     f64::from(point.position[1]),
-                    0.0,
+                    f64::from(point.position[2]),
                 ));
                 ([center[0], center[1]], point.head_front_radius)
             })
