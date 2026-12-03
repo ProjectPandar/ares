@@ -14,6 +14,7 @@ pub struct LayOnFacePlane {
     pub center: Point3d,
 }
 
+#[allow(clippy::excessive_nesting)]
 pub fn lay_on_face_planes(
     object: &ProjectObject,
     instance_matrix: Transform3d,

@@ -23,6 +23,8 @@ export function StatusBar() {
     openingStlSession,
     arranging,
     arrangeError,
+    orienting,
+    orientError,
     saveError,
   } = useApp();
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
@@ -40,21 +42,31 @@ export function StatusBar() {
   else if (slice.status === "error") message = `Slicing failed: ${slice.error}`;
   else if (arranging) message = "Arranging…";
   else if (arrangeError) message = `Arrange failed: ${arrangeError}`;
+  else if (orienting) message = "Auto orienting…";
+  else if (orientError) message = `Auto orient failed: ${orientError}`;
   else if (slice.status === "done")
     message = `Slice complete — ${formatBytes(slice.gcode.length)} G-code in ${(slice.elapsedMs / 1000).toFixed(2)} s`;
   else if (file) message = blocker ?? importMessage ?? "Ready to slice";
   else message = "Import a 3MF project or STL model to begin";
   const error =
-    engine === "error" || !!loadError || !!saveError || (!arranging && !!arrangeError) || slice.status === "error";
+    engine === "error" ||
+    !!loadError ||
+    !!saveError ||
+    (!arranging && !!arrangeError) ||
+    (!orienting && !!orientError) ||
+    slice.status === "error";
   return (
     <footer className="statusbar">
       <span
         className={error ? "status-message error" : message === blocker ? "status-message warning" : "status-message"}
         data-testid="status"
       >
-        {(slice.status === "slicing" || loadingFile || openingStlSession || arranging || engine === "loading") && (
-          <span className="spinner" />
-        )}
+        {(slice.status === "slicing" ||
+          loadingFile ||
+          openingStlSession ||
+          arranging ||
+          orienting ||
+          engine === "loading") && <span className="spinner" />}
         {message}
         {progress && (
           <progress className="slice-progress" data-testid="slice-progress" max={100} value={progress.percent} />

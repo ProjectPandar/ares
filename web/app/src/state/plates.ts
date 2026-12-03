@@ -109,6 +109,29 @@ export async function layOnFaceInstance(target: InstanceRef, normal: Vec3) {
   applyLayout(await plater!.layOnFace(target.object, target.instance, normal), currentPlate);
 }
 
+/** Auto-orients all objects, the selected object, or the current plate (`OrientJob`). */
+export async function autoOrient(currentPlateOnly = false) {
+  const state = useApp.getState();
+  const { plater, scene, selectedObject, currentPlate, slice, loadingFile, arranging, orienting } = state;
+  if (!plater || !scene?.objects.length || slice.status === "slicing" || loadingFile || arranging || orienting) return;
+  const object = currentPlateOnly
+    ? null
+    : selectedObject === null
+      ? null
+      : scene.objects.findIndex(({ id }) => id === selectedObject);
+  if (!currentPlateOnly && object === -1) return;
+  takeSnapshot("Auto Orient");
+  useApp.setState({ orienting: true, orientError: undefined });
+  try {
+    const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);
+    applyLayout(layout, currentPlate);
+  } catch (error) {
+    useApp.setState({ orientError: (error as Error).message });
+  } finally {
+    useApp.setState({ orienting: false });
+  }
+}
+
 /** A scale gizmo drag's total, relative world factors (Selection::scale_and_translate, then GLCanvas3D::do_scale). */
 export async function scaleInstance(target: InstanceRef, factor: Vec3) {
   const { plater, currentPlate } = useApp.getState();

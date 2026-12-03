@@ -3,7 +3,14 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { selectObject } from "../state/actions";
-import { boundingSphere, layOnFaceInstance, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
+import {
+  autoOrient,
+  boundingSphere,
+  layOnFaceInstance,
+  moveInstance,
+  rotateInstance,
+  scaleInstance,
+} from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
@@ -192,6 +199,11 @@ export function ViewportView({
       // (GLGizmosManager.cpp:548-568): M, R and S open or close a gizmo of the selection.
       if (!cmdDown(event) && (key === "i" || key === "o")) {
         instance.zoomBy(key === "i" ? 1 : -1);
+        return;
+      }
+      if (!cmdDown(event) && key === "q") {
+        event.preventDefault();
+        void autoOrient(event.shiftKey);
         return;
       }
       const mode = GIZMO_KEYS[key];
