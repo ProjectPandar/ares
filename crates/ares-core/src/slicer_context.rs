@@ -65,6 +65,7 @@ pub struct SlicerContext<'a> {
     rng: Mt19937,
     cancel: CancelToken,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
+    validation_warning: Option<&'a mut dyn FnMut(&str)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -85,6 +86,7 @@ impl<'a> SlicerContext<'a> {
             rng: Mt19937::new(seed),
             cancel: CancelToken::new(),
             status: None,
+            validation_warning: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -143,10 +145,29 @@ impl<'a> SlicerContext<'a> {
         let status = self
             .status
             .map(|callback| callback as &mut dyn FnMut(&SlicingStatus<'_>));
+        let validation_warning = self
+            .validation_warning
+            .map(|callback| callback as &mut dyn FnMut(&str));
         SlicerContext {
             status,
+            validation_warning,
             downward: (!targets.is_empty()).then_some((targets, report)),
             ..self
+        }
+    }
+
+    /// Receives a selected saved CLI plate's successful validation advisories before slicing.
+    #[must_use]
+    pub fn with_validation_warning(mut self, callback: &'a mut dyn FnMut(&str)) -> Self {
+        self.validation_warning = Some(callback);
+        self
+    }
+
+    pub(crate) fn report_validation_warnings(&mut self, warnings: &[&str]) {
+        if let Some(callback) = &mut self.validation_warning {
+            for warning in warnings {
+                callback(warning);
+            }
         }
     }
 

@@ -223,6 +223,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 Some((&preparation, overrides)),
                 |_| {},
             )?;
+            if selected.is_some() {
+                context.report_validation_warnings(&state.validation_warnings);
+            }
             let mut report = SlicedPlate::default();
             state.report(&mut report)?;
             loaded_report.clone_from(&report);
