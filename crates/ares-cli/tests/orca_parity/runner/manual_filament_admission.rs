@@ -116,7 +116,13 @@ fn h2c_rejects_right_only_tpu_mapped_left() {
             ares_core::SlicerContext::new(0),
         ))
         .unwrap_err();
-    assert!(matches!(error, ares_core::SliceError::Slicing { .. }));
+    assert!(matches!(
+        error,
+        ares_core::SliceError::FilamentHeadGrouping {
+            mode: ares_core::ProjectFilamentMapMode::Manual,
+            ..
+        }
+    ));
     assert_eq!(
         error.to_string(),
         "Grouping error: TPU cannot be placed in the left nozzle"
