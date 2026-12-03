@@ -13,12 +13,21 @@ import { normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
-const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+const frustum = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
 const z = 5;
 const policies = { upper: [true, false], lower: [false, true], both: [true, true] } as const;
-type Mode = keyof typeof policies;
+const placementCases = [
+  ["upper", "Place on cut", "upper", { upper: "placeOnCut" }],
+  ["upper", "Keep orientation", "upper-keep-orientation", { upper: "keepOrientation" }],
+  ["upper", "Flip", "upper-flip", { upper: "flip" }],
+  ["lower", "Keep orientation", "lower", { lower: "keepOrientation" }],
+  ["lower", "Place on cut", "lower-place-on-cut", { lower: "placeOnCut" }],
+  ["lower", "Flip", "lower-flip", { lower: "flip" }],
+  ["both", "Upper Flip and Lower Keep orientation", "both-flip-upper", { upper: "flip", lower: "keepOrientation" }],
+] as const;
 const lanes = ["official", "seeded"] as const;
 type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -33,7 +42,7 @@ interface CutReceipt {
   schema: number;
   source_pin: string;
   entry: string;
-  mode: Mode;
+  mode: string;
   bed_z: number;
   ok: boolean;
   object_count: number;
@@ -53,6 +62,16 @@ interface CutReceipt {
   }[];
 }
 
+function firstDifferentLine(actual: string, expected: string) {
+  if (actual === expected) return null;
+  const actualLines = actual.split("\n");
+  const expectedLines = expected.split("\n");
+  for (let index = 0; index < Math.max(actualLines.length, expectedLines.length); index++) {
+    if (actualLines[index] !== expectedLines[index]) return index + 1;
+  }
+  throw new Error("Unequal G-code has no differing line");
+}
+
 const sha1 = (bytes: Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 const columnMajor = (rows: number[][]) => rows.flatMap((_, column) => rows.map((row) => row[column] + 0));
 
@@ -70,7 +89,7 @@ function indexedMeshSha1(positions: number[], indices: number[]) {
   return sha1(bytes);
 }
 
-function nativeCut(probe: string, mode: Mode, info: TestInfo) {
+function nativeCut(probe: string, fixture: string, mode: string, heights: readonly number[], info: TestInfo) {
   const share = join(dirname(realpathSync(probe)), "..", "share", "cut-plane");
   const resources = join(share, "resources");
   expect(existsSync(resources), `Cut probe resources at ${resources}`).toBe(true);
@@ -98,24 +117,19 @@ function nativeCut(probe: string, mode: Mode, info: TestInfo) {
   expect(run.status, `Native ${mode} stderr: ${run.stderr}`).toBe(0);
 
   const receipt: CutReceipt = JSON.parse(readFileSync(manifest, "utf8"));
-  const count = mode === "both" ? 2 : 1;
+  if (fixture === frustum) expect(receipt.schema).toBe(4);
+  else expect([3, 4]).toContain(receipt.schema);
   expect(receipt).toMatchObject({
-    schema: 3,
     source_pin: sourcePin,
     entry: "Cut::perform_with_plane",
     mode,
     bed_z: z,
     ok: true,
-    object_count: count,
-    volume_count: count,
+    object_count: heights.length,
+    volume_count: heights.length,
   });
   expect(receipt.objects.map(({ bed_z_min, bed_z_max }) => [bed_z_min, bed_z_max])).toEqual(
-    mode === "both"
-      ? [
-          [0, 7],
-          [0, 5],
-        ]
-      : [[0, mode === "upper" ? 7 : 5]],
+    heights.map((height) => (fixture === frustum ? [expect.closeTo(0, 8), expect.closeTo(height, 8)] : [0, height])),
   );
   expect(sha1(readFileSync(project))).toBe(receipt.project_sha1);
   return { receipt, project };
@@ -176,8 +190,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
 });
 
-async function loadPrism(page: Page) {
-  await call(page, "load", [...readFileSync(fixture)], "cut-prism.3mf");
+async function loadSolid(page: Page, fixture: string) {
+  await call(page, "load", [...readFileSync(fixture)], fixture.split("/").at(-1));
   const scene = await call<PublicScene>(page, "scene");
   expect(scene.objects).toHaveLength(1);
   expect(scene.objects[0].instances).toHaveLength(1);
@@ -185,24 +199,65 @@ async function loadPrism(page: Page) {
   return scene;
 }
 
-for (const mode of Object.keys(policies) as Mode[]) {
-  const expected = mode === "both" ? "exports G-code for the overlapping halves" : "slices the replacement like Native";
-  test(`Planar Cut keeps ${mode} and ${expected}`, async ({ page }, info) => {
+const halves = ["upper", "lower", "both"] as const;
+const cases = [
+  ...halves.map((half) => ({
+    half,
+    mode: half,
+    fixture: prism,
+    placement: undefined,
+    title: `keeps ${half} and ${half === "both" ? "exports G-code for the overlapping halves" : "slices the replacement like Native"}`,
+  })),
+  ...placementCases.map(([half, choice, mode, placement]) => ({
+    half,
+    mode,
+    fixture: frustum,
+    placement,
+    title: `places ${half} with ${choice}`,
+  })),
+];
+
+for (const { half, mode, fixture, placement, title } of cases) {
+  test(`Planar Cut ${title}`, async ({ page }, info) => {
     const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut chain probe was not provisioned");
-    const { receipt, project } = nativeCut(probe!, mode, info);
-    const gcodeReferences = mode === "both" ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
+    const heights = half === "both" ? [7, 5] : [half === "upper" ? 7 : 5];
+    const { receipt, project } = nativeCut(probe!, fixture, mode, heights, info);
+    const gcodeReferences = half === "both" ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
     test.skip(gcodeReferences.includes(null), "Both OrcaSlicer references are required");
-    const receiptMatrices = receipt.objects.map(({ instances }) => instances.map(columnMajor));
+    const before = await loadSolid(page, fixture);
+    const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[half], placement);
+    const after = await call<PublicScene>(page, "scene");
+    writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(after));
+
+    const gcode = await call<string>(page, "slice", 1);
+    writeFileSync(info.outputPath("ares.gcode"), gcode);
+    const normalized = normalize(gcode, "Ares");
+    if (half === "both") {
+      // The GUI exports the overlapping plate (BackgroundSlicingProcess.cpp:261,289).
+      expect(/^G1 [^;\n]*\bE\d/m.test(normalized), "plate 1 G-code contains extrusion moves").toBe(true);
+    }
+    const laneDiffs = gcodeReferences.map((native, index) => ({
+      lane: lanes[index],
+      firstDifferentLine: firstDifferentLine(normalized, native!),
+    }));
+    writeFileSync(info.outputPath("gcode-comparison.json"), JSON.stringify(laneDiffs));
+    expect(laneDiffs, `ordered ${mode} G-code matches each Native lane`).toEqual(
+      laneDiffs.map(({ lane }) => ({ lane, firstDifferentLine: null })),
+    );
+
+    const matrixMatch = (matrix: number[][]) =>
+      columnMajor(matrix).map((value) => (fixture === frustum ? expect.closeTo(value, 8) : value));
+    const receiptMatrices = receipt.objects.map(({ instances }) => instances.map(matrixMatch));
     const receiptVolumes = receipt.objects.map(({ volumes }) =>
       volumes.map(({ transform, vertices, triangles, mesh_sha1_f32le_indices_u32le }) => ({
-        matrix: columnMajor(transform),
+        matrix: matrixMatch(transform),
         vertices,
         triangles,
         digest: mesh_sha1_f32le_indices_u32le,
       })),
     );
-    const exported = mode === "both" ? await exportedGeometry(page, project) : null;
+    const exported = half === "both" || fixture === frustum ? await exportedGeometry(page, project) : null;
     if (exported) {
       expect(exported.map(({ buildMatrix }) => buildMatrix)).toEqual(receiptMatrices.flat());
       expect(
@@ -216,10 +271,6 @@ for (const mode of Object.keys(policies) as Mode[]) {
         ),
       ).toEqual(receiptVolumes);
     }
-    const before = await loadPrism(page);
-    const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[mode]);
-    const after = await call<PublicScene>(page, "scene");
-    writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(after));
     expect(layout.objects.map(({ id }) => id)).toEqual(after.objects.map(({ id }) => id));
     expect(after.objects.map(({ id }) => id)).not.toContain(before.objects[0].id);
     expect(
@@ -248,17 +299,6 @@ for (const mode of Object.keys(policies) as Mode[]) {
     expect(after.plates[0].instances).toEqual(
       expect.arrayContaining(after.objects.map(({ instances }) => instances[0].id)),
     );
-
-    const gcode = await call<string>(page, "slice", 1);
-    writeFileSync(info.outputPath("ares.gcode"), gcode);
-    const normalized = normalize(gcode, "Ares");
-    if (mode === "both") {
-      // The GUI exports the overlapping plate (BackgroundSlicingProcess.cpp:261,289).
-      expect(/^G1 [^;\n]*\bE\d/m.test(normalized), "plate 1 G-code contains extrusion moves").toBe(true);
-    }
-    for (const [index, native] of gcodeReferences.entries()) {
-      expect(normalized === native, `ordered ${mode} G-code matches ${lanes[index]} OrcaSlicer`).toBe(true);
-    }
   });
 }
 
@@ -273,7 +313,7 @@ for (const [label, args, message] of [
     if (label === "multiple volumes") {
       await call(page, "loadMultipart", [...readFileSync(cube)]);
     } else {
-      await loadPrism(page);
+      await loadSolid(page, prism);
     }
     const before = await call<PublicScene>(page, "scene");
     if (label === "multiple volumes") {
