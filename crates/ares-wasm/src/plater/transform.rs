@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{CutPlacement, ScaleEdit};
+use ares_core::{CutFrame, CutPlacement, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -42,6 +42,7 @@ impl ScaleEditJson {
 struct CutOptionsJson {
     keep_upper: bool,
     keep_lower: bool,
+    plane: Option<CutFrame>,
     #[serde(default)]
     placement: CutPlacement,
 }
@@ -238,14 +239,17 @@ impl PlaterSession {
         options: &str,
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
-        self.session
-            .cut_with_placement(
-                (object, instance),
-                z,
-                [options.keep_upper, options.keep_lower],
-                options.placement,
-            )
-            .map_err(js_error)
+        let target = (object, instance);
+        let keep = [options.keep_upper, options.keep_lower];
+        match options.plane {
+            Some(frame) => self
+                .session
+                .cut_with_frame(target, frame, keep, options.placement),
+            None => self
+                .session
+                .cut_with_placement(target, z, keep, options.placement),
+        }
+        .map_err(js_error)
     }
 
     /// Places the selected grouped face down (`GLGizmoFlatten::on_mouse`, `LayOnFace.cpp`).

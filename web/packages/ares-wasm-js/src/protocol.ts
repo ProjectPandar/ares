@@ -5,6 +5,7 @@ import type {
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
+  CutPlane,
   CutPlacement,
   InstalledPrinters,
   PresetKind,
@@ -20,7 +21,7 @@ type Vec3 = [number, number, number];
 export type CutArgs = [
   object: number,
   instance: number,
-  z: number,
+  plane: CutPlane,
   keepUpper: boolean,
   keepLower: boolean,
   placement?: CutPlacement,
@@ -37,7 +38,7 @@ export type PlaterEdit =
       op: "cut";
       object: number;
       instance: number;
-      z: number;
+      plane: CutPlane;
       keepUpper: boolean;
       keepLower: boolean;
       placement: CutPlacement | undefined;

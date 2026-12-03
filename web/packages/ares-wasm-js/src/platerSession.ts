@@ -75,9 +75,9 @@ export class PlaterSession {
     return this.#edit({ op: "layOnFace", object, instance, normal });
   }
 
-  /** Cuts at bed height `z` in millimetres and drops the retained halves onto the bed. */
-  cut(...[object, instance, z, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
-    return this.#edit({ op: "cut", object, instance, z, keepUpper, keepLower, placement });
+  /** Cuts at a bed Z height or a bed-space center and column-major 3×3 rotation, then drops the halves. */
+  cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
+    return this.#edit({ op: "cut", object, instance, plane, keepUpper, keepLower, placement });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {

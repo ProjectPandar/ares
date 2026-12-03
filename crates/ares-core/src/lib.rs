@@ -102,7 +102,7 @@ pub use options::{
     encode_config_value_by_key,
 };
 pub use plater::{
-    ArrangeScope, ArrangeSettings, CutPlacement, CutPlacementChoice, FilamentSlot,
+    ArrangeScope, ArrangeSettings, CutFrame, CutPlacement, CutPlacementChoice, FilamentSlot,
     FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes,
     LayOnFacePlane, LayerHeightProfileEdit, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
     PlaterSnapshot, ScaleEdit, SlotPalette, StlFile, StlImportOptions, lay_on_face_planes,

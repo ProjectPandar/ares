@@ -2,6 +2,92 @@
 
 use super::PlaterSession;
 use crate::SliceError;
+use crate::project::{Point3d, Transform3d};
+
+/// A plane center in bed millimetres and its column-major 3×3 rotation.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CutFrame {
+    pub center: [f64; 3],
+    pub rotation: [f64; 9],
+}
+
+pub(crate) struct CutPlane {
+    center: Option<[f64; 2]>,
+    z: f64,
+    rotation: Transform3d,
+    inverse: Transform3d,
+}
+
+impl CutPlane {
+    fn from_frame(frame: CutFrame) -> Result<Self, SliceError> {
+        let [x, y, z] = frame.center;
+        let rotation = frame_rotation(frame.rotation, false);
+        let inverse = frame_rotation(frame.rotation, true);
+        let orthonormal = inverse
+            .then(rotation)
+            .to_column_major()
+            .into_iter()
+            .zip(Transform3d::IDENTITY.to_column_major())
+            .all(|(actual, expected)| (actual - expected).abs() <= 1e-9);
+        if !orthonormal || rotation.linear_determinant() <= 0.0 {
+            return Err(SliceError::InvalidInput(
+                "the cut plane rotation must be a proper orthonormal frame".into(),
+            ));
+        }
+        Ok(Self {
+            center: Some([x, y]),
+            z,
+            rotation,
+            inverse,
+        })
+    }
+
+    pub(crate) fn in_instance_frame(&self, offset: Point3d) -> (Transform3d, Transform3d) {
+        let [x, y] = self
+            .center
+            .map_or([0.0; 2], |[x, y]| [x - offset.x, y - offset.y]);
+        let z = self.z - offset.z;
+        (
+            self.rotation.pretranslated(Point3d::new(x, y, z)),
+            self.inverse.translated(Point3d::new(-x, -y, -z)),
+        )
+    }
+
+    pub(crate) fn has_frame(&self) -> bool {
+        self.center.is_some()
+    }
+
+    pub(crate) fn placement(&self, side: usize, choice: CutPlacementChoice) -> Transform3d {
+        let (sin, cos) = std::f64::consts::PI.sin_cos();
+        let flip = Transform3d::from_rows([
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, cos, -sin, 0.0],
+            [0.0, sin, cos, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]);
+        match choice {
+            CutPlacementChoice::KeepOrientation => Transform3d::IDENTITY,
+            CutPlacementChoice::Flip => flip,
+            CutPlacementChoice::PlaceOnCut if side == 0 => self.inverse,
+            CutPlacementChoice::PlaceOnCut => flip.then(self.inverse),
+        }
+    }
+}
+
+fn frame_rotation(rotation: [f64; 9], transpose: bool) -> Transform3d {
+    let (row_stride, col_stride) = if transpose { (3, 1) } else { (1, 3) };
+    let row = |i: usize| {
+        let start = i * row_stride;
+        [
+            rotation[start],
+            rotation[start + col_stride],
+            rotation[start + 2 * col_stride],
+            0.0,
+        ]
+    };
+    Transform3d::from_rows([row(0), row(1), row(2), [0.0, 0.0, 0.0, 1.0]])
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,12 +128,43 @@ impl PlaterSession {
     /// Cuts with the After Cut placement choice for each retained half.
     pub fn cut_with_placement(
         &mut self,
-        (object, instance): (usize, usize),
+        target: (usize, usize),
         z: f64,
         keep: [bool; 2],
         placement: CutPlacement,
     ) -> Result<(), SliceError> {
-        if !(z as f32).is_finite() {
+        let plane = CutPlane {
+            center: None,
+            z,
+            rotation: Transform3d::IDENTITY,
+            inverse: Transform3d::IDENTITY,
+        };
+        self.cut_plane(target, &plane, keep, placement)
+    }
+
+    /// Cuts a single solid at the given bed-space frame and drops the retained halves.
+    pub fn cut_with_frame(
+        &mut self,
+        target: (usize, usize),
+        frame: CutFrame,
+        keep: [bool; 2],
+        placement: CutPlacement,
+    ) -> Result<(), SliceError> {
+        self.cut_plane(target, &CutPlane::from_frame(frame)?, keep, placement)
+    }
+
+    fn cut_plane(
+        &mut self,
+        (object, instance): (usize, usize),
+        plane: &CutPlane,
+        keep: [bool; 2],
+        placement: CutPlacement,
+    ) -> Result<(), SliceError> {
+        let [x, y] = plane.center.unwrap_or_default();
+        if ![x, y, plane.z]
+            .into_iter()
+            .all(|value| (value as f32).is_finite())
+        {
             return Err(SliceError::InvalidInput(
                 "the cut plane must be finite".into(),
             ));
@@ -79,7 +196,7 @@ impl PlaterSession {
         let [upper, lower] = keep;
         let halves = source.cut(
             instance,
-            z,
+            plane,
             [
                 upper.then_some(placement.upper),
                 lower.then_some(placement.lower),
