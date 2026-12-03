@@ -42,7 +42,8 @@ pub(super) fn emit(
             state.layer_index,
         )
     {
-        append_wipe_before_external(output, loop_, geometry, state, region_perimeters)?;
+        // `GCode.cpp:8579`: active scarf disables the ordinary loop clip.
+        append_wipe_before_external(output, (loop_, 0.0), geometry, state, region_perimeters)?;
         begin_adaptive_loop(state, paths, 0.0, geometry);
         for path in &scarf.paths {
             let _ = super::materialized::emit_subpath(
@@ -94,7 +95,13 @@ pub(super) fn emit(
     if path_count == 0 {
         return Ok(());
     }
-    append_wipe_before_external(output, loop_, geometry, state, region_perimeters)?;
+    append_wipe_before_external(
+        output,
+        (loop_, state.options.seam_gap),
+        geometry,
+        state,
+        region_perimeters,
+    )?;
     begin_adaptive_loop(
         state,
         paths,
@@ -185,7 +192,10 @@ fn wipe_points(paths: &[ExtrusionPath], geometry: LayerGeometry<'_>) -> Vec<supe
 
 fn append_wipe_before_external(
     output: &mut Vec<u8>,
-    loop_: &crate::project_slice::perimeters::classic::chained_loops::ExtrusionLoop,
+    (loop_, clip_length): (
+        &crate::project_slice::perimeters::classic::chained_loops::ExtrusionLoop,
+        f64,
+    ),
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
     region_perimeters: &[Vec<(i64, i64)>],
@@ -206,16 +216,9 @@ fn append_wipe_before_external(
     }
     let current = first.polyline.points[0];
     let previous = first.polyline.points[1];
-    // `GCode.cpp:5833-5840`: upstream's `paths` passed to this code are
-    // already seam-gap clipped (`loop.clip_end(clip_length, &paths)`,
-    // `GCode.cpp:5800-5804`), so `paths.back().points.back()` is the
-    // CLIPPED end — Ares stores the loop unclipped (the clip is applied
-    // per path at emit time), so reproduce the same point by walking
-    // `seam_gap` back from the raw end (`clipped_loop_end`). When the
-    // result coincides with the start — an unclipped loop whose last
-    // point equals the first — upstream falls back to the
-    // second-to-last vertex.
-    let mut next = clipped_loop_end(paths, state.options.seam_gap, geometry);
+    // `GCode.cpp:8583,8608-8617`: reconstruct the ordinary clipped tail
+    // from the stored loop, then use the penultimate vertex at a closed seam.
+    let mut next = clipped_loop_end(paths, clip_length, geometry);
     if next.x == current.x && next.y == current.y && last.polyline.points.len() >= 2 {
         next = last.polyline.points[last.polyline.points.len() - 2];
     }
