@@ -20,7 +20,9 @@ pub(super) fn emit(
     timelapse_context: super::super::timelapse::Context<'_>,
     chunk_perimeter_spacing: f64,
 ) -> Result<(), crate::SliceError> {
-    if layer_index != 0 {
+    // GCode.cpp:6059-6060,6648: the first model layer above a raft is
+    // not the physical first layer where planar brim can print.
+    if layer_index != 0 || !state.on_first_layer {
         return Ok(());
     }
     let grouped = skirt

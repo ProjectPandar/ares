@@ -4,6 +4,7 @@
 
 use crate::{
     ProcessBrimType, SliceError,
+    project::effective_config::usage::supported_brim,
     project_slice::perimeters::{
         classic::traversal::PreparedPostClassicTraversal, flow::build_nonbridging_flow,
     },
@@ -20,14 +21,20 @@ impl BrimPlan {
             -> &'a [crate::project_slice::extrusion_islands::RegionToolUsage],
     ) -> Result<Vec<Option<Self>>, SliceError> {
         // Brim.cpp:944: belt brim is not part of the plate brim map.
-        if traversal
+        let belt_printer = traversal
             .resolved
             .views
             .full
             .printer
             .remaining
             .belt_printer
-            .0
+            .0;
+        // Print.cpp:852-855,3863-3867: any eligible object enables planar
+        // brim generation. Print.hpp:419-423 excludes raft objects from
+        // that decision, not from the subsequent geometry pass.
+        if belt_printer
+            || !(0..traversal.objects.len())
+                .any(|index| supported_brim(&traversal.print_object_config(index).0.object))
         {
             return Ok((0..traversal.objects.len()).map(|_| None).collect());
         }
