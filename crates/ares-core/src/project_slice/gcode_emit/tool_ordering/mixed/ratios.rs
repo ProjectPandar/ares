@@ -1,4 +1,7 @@
 pub(super) fn parse(wire: &str, count: usize, split_fixed: bool) -> Option<Vec<f64>> {
+    if split_fixed && wire.is_empty() {
+        return Some(vec![1.0 / count as f64; count]);
+    }
     let tokens = wire.split(',').map(|token| {
         token
             .trim()
