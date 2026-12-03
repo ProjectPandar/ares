@@ -85,6 +85,38 @@ fn prints_manual_grid_support_from_a_full_width_enforcer_on_stock_ir3_v2() {
     );
 }
 
+#[test]
+fn prints_side_enforcer_support_on_both_stock_ir3_v2_placements() {
+    compare_stock_grid_support_on_both_placements(
+        "stock-ir3-v2-two-placements-side-grid-enforcer",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-side-grid-enforcer.3mf"
+        ),
+    );
+}
+
+#[test]
+fn prints_full_width_enforcer_support_on_both_stock_ir3_v2_placements() {
+    compare_stock_grid_support_on_both_placements(
+        "stock-ir3-v2-two-placements-full-width-grid-enforcer",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-two-placements-full-width-grid-enforcer.3mf"
+        ),
+    );
+}
+
+fn compare_stock_grid_support_on_both_placements(name: &str, project: &[u8]) {
+    super::super::compare_project_with_native(name, project.to_vec(), |native| {
+        let copies = counts(native);
+        assert!(
+            copies
+                .iter()
+                .all(|copy| copy.walls > 0 && copy.support.into_iter().all(|moves| moves > 0)),
+            "expected walls, support, and interface on both placements: {copies:?}"
+        );
+    });
+}
+
 fn compare_stock_grid_support(name: &str, project: &[u8]) {
     super::super::compare_project_with_native(name, project.to_vec(), |native| {
         assert!(
