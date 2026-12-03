@@ -234,7 +234,7 @@ fn positive_motion<'a>(
     delta > 0.0 && xyz
 }
 
-fn single_placement(settings: &[(&str, &str)]) -> Vec<u8> {
+pub(super) fn single_placement(settings: &[(&str, &str)]) -> Vec<u8> {
     let project = fixture_on(ACROSS, Axis::X, "0", settings);
     belt_print::rewrite_project(&project, |name, bytes| {
         let (entry, second) = match name {
