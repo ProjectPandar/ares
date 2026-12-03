@@ -223,6 +223,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             loaded.project(),
             filename,
             full_saved_cli_slice,
+            [0.0; 3],
         );
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded)),

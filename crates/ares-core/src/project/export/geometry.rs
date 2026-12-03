@@ -68,7 +68,9 @@ impl Part {
         self.source_file.clone_from(&source.input_file);
         self.source_object = source.object_index;
         self.source_volume = source.volume_index;
-        self.mesh.source_offset = source.offset;
+        for (offset, loaded) in self.mesh.source_offset.iter_mut().zip(source.offset) {
+            *offset = loaded.unwrap_or(*offset);
+        }
         self.precise_source_offsets = true;
         let key = if source.converted_from_inches {
             "source_in_inches"

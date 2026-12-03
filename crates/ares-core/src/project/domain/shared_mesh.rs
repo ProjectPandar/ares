@@ -1,5 +1,5 @@
 //! bbs_3mf.cpp:4931-5052; Model.cpp:1295-1307/2821-2824.
-use super::{Point3d, ProjectMesh, ProjectObject, Transform3d, mesh::MeshGeometry};
+use super::{Point3d, ProjectMesh, ProjectObject, ProjectVolume, Transform3d, mesh::MeshGeometry};
 use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,13 @@ impl MeshPreparation {
             component,
             key,
         }
+    }
+}
+
+impl ProjectVolume {
+    pub(in crate::project) fn local_mesh_center_shift(&self) -> [f64; 3] {
+        let Point3d { x, y, z } = self.mesh_preparation.init_shift;
+        [x, y, z]
     }
 }
 

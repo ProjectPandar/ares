@@ -100,7 +100,7 @@ pub(in crate::project) struct SourceProvenance {
     pub(in crate::project) object_index: i32,
     pub(in crate::project) volume_index: i32,
     /// The saved source metadata can be nonfinite; it is not a geometry transform.
-    pub(in crate::project) offset: [f64; 3],
+    pub(in crate::project) offset: [Option<f64>; 3],
     pub(in crate::project) converted_from_inches: bool,
     pub(in crate::project) converted_from_meters: bool,
 }
@@ -111,7 +111,7 @@ impl SourceProvenance {
             input_file: String::new(),
             object_index: -1,
             volume_index: -1,
-            offset: [0.0; 3],
+            offset: [None; 3],
             converted_from_inches: false,
             converted_from_meters: false,
         };
@@ -126,9 +126,9 @@ impl SourceProvenance {
                 "source_file" => source.input_file.clone_from(&entry.value),
                 "source_object_id" => source.object_index = atoi(number()),
                 "source_volume_id" => source.volume_index = atoi(number()),
-                "source_offset_x" => source.offset[0] = atof(number()),
-                "source_offset_y" => source.offset[1] = atof(number()),
-                "source_offset_z" => source.offset[2] = atof(number()),
+                "source_offset_x" => source.offset[0] = Some(atof(number())),
+                "source_offset_y" => source.offset[1] = Some(atof(number())),
+                "source_offset_z" => source.offset[2] = Some(atof(number())),
                 "source_in_inches" => source.converted_from_inches = entry.value == "1",
                 "source_in_meters" => source.converted_from_meters = entry.value == "1",
                 _ => {}

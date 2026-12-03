@@ -1,4 +1,4 @@
-use super::{deferred, geometry, invalid, project_settings, write_package};
+use super::{MODEL, deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigSubstitution, LoadSettingsRequest, SliceError,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
@@ -68,10 +68,16 @@ fn export_saved(
     let [instance] = object.instances() else {
         return Err(deferred("expected one saved instance"));
     };
-    if project.plates().len() != 1 || object.volumes().len() != 1 {
+    let ([_plate], [volume]) = (project.plates(), object.volumes()) else {
         return Err(deferred("expected one saved plate and ordinary part"));
-    }
-    let saved = geometry::from_saved_project(archive, &project, filename)?;
+    };
+    // The sole split component takes the fresh-mesh path (bbs_3mf.cpp:5346,5357).
+    let source_offset_default = if volume.source_model_path() == MODEL {
+        [0.0; 3]
+    } else {
+        volume.local_mesh_center_shift()
+    };
+    let saved = geometry::from_saved_project(archive, &project, filename, source_offset_default)?;
     let raw = &project.documents().project_settings_raw;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
