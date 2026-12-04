@@ -112,10 +112,18 @@ for (const { mode, member } of [
   { mode: "round-plug-prism", member: 1 },
   { mode: "plug-prism", member: 0 },
   { mode: "no-connector", member: 1 },
+  { mode: "round-plug-frustum", member: 0 },
+  { mode: "round-plug-frustum", member: 1 },
 ] as const) {
   const role = members[member];
+  const frustum = mode === "round-plug-frustum";
+  const round = mode.startsWith("round-");
   test(`Plug profile parity for ${mode} ${role}`, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_ROUND_PLUG_BIN", "Orca round Plug probe", "pinned Cut::perform_with_plane");
+    const probe = oraclePath(
+      frustum ? "ARES_ORCA_CUT_ROUND_FRUSTUM_BIN" : "ARES_ORCA_CUT_ROUND_PLUG_BIN",
+      "Orca round Plug probe",
+      "pinned Cut::perform_with_plane",
+    );
     test.skip(probe === null, "Round Plug probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),
@@ -125,7 +133,7 @@ for (const { mode, member } of [
     const { receipt, project } = nativeCut(probe!, fixture, mode, info);
     const volumeCount = mode === "no-connector" ? 2 : 4;
     expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: volumeCount });
-    if (mode === "round-plug-prism") {
+    if (round) {
       expect(receipt.objects.map(({ volumes: [, part] }) => [part.vertices, part.triangles])).toEqual([
         [722, 1440],
         [722, 1440],
@@ -153,10 +161,10 @@ for (const { mode, member } of [
     await test.step(`cut ${mode} through PlaterSession.cut`, async () => {
       if (mode === "no-connector") {
         await call(page, "cut", 0, 0, 5, true, true);
-      } else if (mode === "round-plug-prism") {
-        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "circle" } });
       } else {
-        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "square" } });
+        await call(page, "cut", 0, 0, 5, {
+          plug: { ...plug, style: frustum ? "frustum" : "prism", shape: round ? "circle" : "square" },
+        });
       }
     });
     const live = await call<PublicScene>(page, "scene");
