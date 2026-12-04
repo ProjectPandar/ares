@@ -39,3 +39,11 @@ if other_pkgs:
 if len(cli_args) > 2:
     subprocess.check_call(["cargo", "nextest", "run", "--no-fail-fast", *cli_args])
 PYEOF
+
+# The standalone sample is outside the workspace but gated by this Linux job.
+rustup component add rustfmt clippy
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+manifest=plugins/staggered-perimeters/Cargo.toml
+cargo fmt --manifest-path "$manifest" --check
+cargo clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
+cargo nextest run --manifest-path "$manifest" --locked

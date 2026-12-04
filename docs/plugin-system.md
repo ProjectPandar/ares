@@ -11,7 +11,7 @@ OrcaSlicer rewrite. Architecture decisions: [ARD-0112](architecture/ard-0112-plu
 | P1 | Port the upstream seam (`SlicingPipelineStepPlugin`, activation, recompute-only firing, post-process step) as the public core interface; `ares-plugin-host` with WASM/JS loading and hot reload | Core seam, [native WASM final G-code host](architecture/plugin-native-gcode-host.md) and [CLI attachment](architecture/plugin-cli-attachment.md) implemented |
 | P2 | Perimeter extension: inset index, per-path Z, height, flow multiplier, order, path duplication | not started |
 | P1b | Hook catalog: every step and G-code stage, data passed, add/remove/modify edits, downstream recomputation | done |
-| P3 | Official samples in `plugins/`: SDK, staggered perimeters, subdivided outer walls (stage 1) | not started |
+| P3 | Official samples in `plugins/`: SDK, staggered perimeters, subdivided outer walls (stage 1) | [Bounded Rust staggered-perimeters sample](../plugins/staggered-perimeters/README.md) implemented; SDK and subdivision not started |
 | P4 | Hot reload in CLI and browser; JS versions of the samples | not started |
 
 ## Plugin rules
@@ -319,14 +319,14 @@ edited file.
 
 - Upstream: OrcaSlicer PR 8181, open and unmerged, marked alpha by its author;
   a community plugin also exists for the upstream Python host.
-- Behaviour in the PR: option `staggered_perimeters`; odd inset index walls are
-  raised by half a layer (`PerimeterGenerator.cpp` `traverse_extrusions`),
-  flow ×1.5 on the second layer and ×0.5 on the second-to-last, odd walls
-  printed after even ones; Arachne only; first layer height must equal layer
-  height. `GCode::_extrude` applies the per-path Z offset and flow multiplier.
-- Needs the P2 perimeter extension. Known issues listed in the PR (top
-  detection with several objects, preview splitting one layer into several,
-  slope awareness) are plugin requirements, not core requirements.
+- Behaviour in the PR: Arachne only, with equal first and subsequent layer
+  heights. Odd inset walls print after even walls and rise by half a layer,
+  except on the penultimate layer, where they stay at nominal Z.
+  `traverse_extrusions` sets odd-wall flow to ×1.5 on the second layer and ×0.5
+  on the penultimate layer; `GCode::_extrude` applies the Z and flow edits.
+- The [bounded Rust sample](architecture/plugin-p3-staggered-perimeters.md)
+  uses only the existing P2 perimeter extension. General top detection,
+  preview splitting, and slope awareness are outside this sample.
 
 ### Subdivided outer walls
 
