@@ -147,6 +147,7 @@ impl ToolOrdering {
         let mut counts = vec![0usize; views.project.print.nozzle_diameter.0.len()];
         let mut distinct = Vec::new();
         for layer in &self.layers {
+            distinct.clear();
             distinct.extend(layer.extruders.iter().map(|f| extruder_of(*f)));
             count_layer_extruders(&mut distinct, &mut counts);
         }
