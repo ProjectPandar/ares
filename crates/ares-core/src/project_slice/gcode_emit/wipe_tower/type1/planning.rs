@@ -59,7 +59,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         .process_nozzle_assignments
         .as_ref()
         .map(|_| &settings.project.gcode.filament_nozzle_map);
-    let mut plan = Plan::new(settings, ordering.all_extruders(), group_ids);
+    let mut plan = Plan::new(settings, group_ids);
     let mut used = std::collections::BTreeSet::new();
     let mut current = first_tool;
     let mut nozzle_filaments = std::collections::BTreeMap::new();

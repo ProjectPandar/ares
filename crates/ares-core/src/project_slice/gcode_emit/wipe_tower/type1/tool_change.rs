@@ -24,8 +24,8 @@ impl Generator<'_> {
             .changes
             .iter()
             .find(|change| change.new == new);
-        let (length, depth, purge, nozzle_depth) = change.map_or((0.0, 0.0, 0.0, 0.0), |c| {
-            (c.length, c.depth, c.purge, c.nozzle_depth)
+        let (length, wipe_depth, purge) = change.map_or((0.0, 0.0, 0.0), |c| {
+            (c.length, c.depth - c.nozzle_depth, c.purge)
         });
         let interface = solid
             && self
@@ -44,10 +44,7 @@ impl Generator<'_> {
         self.current_block = Some(block_index);
         let bounds = BoxCoordinates::new(
             [self.plan.perimeter, self.plan.blocks[block_index].current],
-            [
-                self.plan.width - 2.0 * self.plan.perimeter,
-                depth - self.plan.layers[self.index].spacing * nozzle_depth,
-            ],
+            [self.plan.width - 2.0 * self.plan.perimeter, wipe_depth],
         );
         let mut writer = self.writer(self.current);
         writer
@@ -100,8 +97,7 @@ impl Generator<'_> {
         self.wipe(&mut writer, bounds, length, solid);
         writer.gcode.push_str("; WIPE_TOWER_END\n");
         self.changes += 1;
-        self.plan.blocks[block_index].current +=
-            depth - nozzle_depth * self.plan.layers[self.index].spacing;
+        self.plan.blocks[block_index].current += wipe_depth;
         self.plan.blocks[block_index].last_filament = Some(new);
         if matches!(
             self.settings.printer.gcode.gcode_flavor,
