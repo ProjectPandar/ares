@@ -15,6 +15,7 @@ mod vector_kind;
 /// Whether a `{...}` body uses the statement grammar: a top-level `;`, a
 /// leading `local`/`global` declaration, or an inline `if ... then` block.
 pub(super) fn is_macro_body(body: &str) -> bool {
+    let body = body.trim_start_matches([' ', '\t', '\r', '\n']);
     find_top_level(body, ";").is_some()
         || starts_keyword(body, "local")
         || starts_keyword(body, "global")
