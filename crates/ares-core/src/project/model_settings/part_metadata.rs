@@ -6,7 +6,7 @@ use crate::{
     project::numeric::{atof, atoi},
 };
 
-use super::{MeshStatistics, Metadata, PartSettings, is_part_structural_metadata};
+use super::{MeshStatistics, Metadata, PartSettings, is_part_structural_metadata, metadata_value};
 
 #[derive(Deserialize)]
 struct PartSettingsWire {
@@ -19,9 +19,17 @@ struct PartSettingsWire {
 }
 
 #[derive(Deserialize)]
+struct PartMetadataWire {
+    #[serde(rename = "@key")]
+    key: String,
+    #[serde(rename = "@value")]
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
 enum PartChild {
     #[serde(rename = "metadata")]
-    Metadata(Metadata),
+    Metadata(PartMetadataWire),
     #[serde(rename = "mesh_stat")]
     MeshStatistics(MeshStatistics),
     #[serde(rename = "shape", alias = "text")]
@@ -45,7 +53,10 @@ impl<'de> Deserialize<'de> for PartSettings {
         let mut has_parametric_shape = false;
         for child in children {
             match child {
-                PartChild::Metadata(entry) => metadata.push(entry),
+                PartChild::Metadata(PartMetadataWire { key, value }) => {
+                    let value = metadata_value::<D::Error>(value, key == "name")?;
+                    metadata.push(Metadata { key, value });
+                }
                 PartChild::MeshStatistics(_) if mesh_stat.is_some() => {
                     return Err(D::Error::duplicate_field("mesh_stat"));
                 }

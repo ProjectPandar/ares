@@ -95,7 +95,10 @@ impl<'de> Deserialize<'de> for ObjectSettings {
                     key: Some(key),
                     value,
                 }) if !key.is_empty() => {
-                    let value = value.ok_or_else(|| D::Error::missing_field("@value"))?;
+                    let value = metadata_value::<D::Error>(
+                        value,
+                        matches!(key.as_str(), "name" | "module"),
+                    )?;
                     metadata.push(Metadata { key, value });
                 }
                 ObjectChild::Part(part) => parts.push(*part),
@@ -103,6 +106,17 @@ impl<'de> Deserialize<'de> for ObjectSettings {
             }
         }
         Self::from_ordered_metadata(id, auto_drop, metadata, parts).map_err(D::Error::custom)
+    }
+}
+
+fn metadata_value<E: serde::de::Error>(
+    value: Option<String>,
+    empty_allowed: bool,
+) -> Result<String, E> {
+    match value {
+        Some(value) => Ok(value),
+        None if empty_allowed => Ok(String::new()),
+        None => Err(E::missing_field("@value")),
     }
 }
 
