@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { CutPlug } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
@@ -14,6 +15,8 @@ import { orcaPlateReference } from "./platerOracle";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const plug = { center: [136.75, 135], radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
+const squarePrism: CutPlug = { ...plug, center: [136.75, 135], style: "prism", shape: "square" };
+const secondPrism: CutPlug = { ...squarePrism, center: [133.75, 138] };
 const members = ["upper", "lower"] as const;
 type Style = "prism" | "frustum";
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -169,5 +172,108 @@ for (const style of ["prism", "frustum"] as const) {
     expectCutArchive(await exportedGeometry(page, path), reopened);
     await open(page, resaved, "native-resaved.3mf");
     expectFamilyScene(await call<PublicScene>(page, "scene"), reopened);
+  });
+}
+
+test("Planar Cut round trips two square prism Plugs in input order", async ({ page }, info) => {
+  const probe = oraclePath(
+    "ARES_ORCA_CUT_MULTIPLE_PLUGS_BIN",
+    "Orca planar Plug list probe",
+    "pinned Cut::perform_with_plane",
+  );
+  test.skip(probe === null, "Planar Plug list probe was not provisioned");
+  test.skip(
+    lanes.some((lane) => orcaPlateReference(lane) === null),
+    "Both OrcaSlicer references are required",
+  );
+
+  const { project, receipt } = nativeCut(probe!, fixture, "two-plug-prism", info);
+  expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: 6 });
+  const reopened = receipt.reopened_objects!;
+  expect(reopened).toHaveLength(2);
+  await open(page, [...readFileSync(fixture)], "cut-frustum.3mf");
+  const original = await expectPlugArchive(page, project, undefined, 2);
+  expectCutArchive(await exportedGeometry(page, project), receipt.objects);
+  const references = new Map<string, string>();
+  for (const [member, role] of members.entries()) {
+    for (const lane of lanes) {
+      const gcode = nativeMember(project, lane, info.outputPath("native-reference", lane, role), [
+        original.identifyIds[1 - member],
+      ]);
+      references.set(`${lane}/${role}`, gcode);
+    }
+    expect(firstDifferentLine(references.get(`official/${role}`)!, references.get(`seeded/${role}`)!)).toBeNull();
+  }
+
+  await test.step("cut both Plugs through PlaterSession.cut", () =>
+    call(page, "cut", 0, 0, 5, { plugs: [squarePrism, secondPrism] }));
+  const live = await call<PublicScene>(page, "scene");
+  expectFamilyScene(live, receipt.objects);
+  const bytes = await call<number[]>(page, "saveProject");
+  expect(await call<PublicScene>(page, "scene")).toEqual(live);
+  const saved = info.outputPath("cut-saved.3mf");
+  writeFileSync(saved, Uint8Array.from(bytes));
+  const { id, identifyIds } = await expectPlugArchive(page, saved, undefined, 2);
+  expectCutArchive(await exportedGeometry(page, saved), receipt.objects);
+
+  for (const [member, role] of members.entries()) {
+    await test.step(`reopen and slice plate 1 with only the ${role}`, async () => {
+      await open(page, bytes, "cut-saved.3mf");
+      expectFamilyScene(await call<PublicScene>(page, "scene"), reopened);
+      await call(page, "deleteObject", 1 - member);
+      expectFamilyScene(await call<PublicScene>(page, "scene"), [reopened[member]]);
+      const gcode = await call<string>(page, "slice", 1);
+      writeFileSync(info.outputPath(`${role}.gcode`), gcode);
+      const actual = normalize(gcode, "Ares");
+      for (const lane of lanes) {
+        const native = nativeMember(saved, lane, info.outputPath("saved-sliced", lane, role), [
+          identifyIds[1 - member],
+        ]);
+        expect(
+          firstDifferentLine(native, references.get(`${lane}/${role}`)!),
+          `${lane} ${role} saved vs Native control`,
+        ).toBeNull();
+        expect(firstDifferentLine(actual, native), `${role} Ares vs ${lane} from the same saved archive`).toBeNull();
+      }
+    });
+  }
+
+  for (const { input, filename, identity } of [
+    { input: bytes, filename: "ares", identity: id },
+    { input: [...readFileSync(project)], filename: "orca", identity: original.id },
+  ]) {
+    await open(page, input, `${filename}-cut.3mf`);
+    const scene = await call<PublicScene>(page, "scene");
+    expectFamilyScene(scene, reopened);
+    const resaved = info.outputPath(`${filename}-resaved.3mf`);
+    writeFileSync(resaved, Uint8Array.from(await call<number[]>(page, "saveProject")));
+    expect(await call<PublicScene>(page, "scene")).toEqual(scene);
+    await expectPlugArchive(page, resaved, identity, 2);
+    expectCutArchive(await exportedGeometry(page, resaved), reopened);
+  }
+});
+
+for (const { name, plugs, diagnostic } of [
+  { name: "an empty Plug list", plugs: [], diagnostic: /at least one plug/i },
+  {
+    name: "Plugs with different shapes",
+    plugs: [squarePrism, { ...secondPrism, shape: "circle" }],
+    diagnostic: /same shape and style/i,
+  },
+  {
+    name: "Plugs with different styles",
+    plugs: [squarePrism, { ...secondPrism, style: "frustum" }],
+    diagnostic: /same shape and style/i,
+  },
+] satisfies { name: string; plugs: CutPlug[]; diagnostic: RegExp }[]) {
+  test(`Planar Cut rejects ${name} without changing the scene`, async ({ page }) => {
+    await open(page, [...readFileSync(fixture)], "cut-frustum.3mf");
+    const before = await call<PublicScene>(page, "scene");
+    const error: unknown = await call(page, "cut", 0, 0, 5, { plugs }).then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(await call<PublicScene>(page, "scene")).toEqual(before);
+    expect(String(error)).toMatch(diagnostic);
   });
 }
