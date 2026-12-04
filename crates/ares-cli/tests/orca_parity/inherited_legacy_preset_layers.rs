@@ -20,7 +20,7 @@ fn inherited_legacy_radius_from_p1p_parent_matches_native() {
         name: "bambu-p1p",
         machine: "OrcaSlicer/resources/profiles/BBL/machine/Bambu Lab P1P 0.4 nozzle.json",
         process: "OrcaSlicer/resources/profiles/BBL/process/0.20mm Standard @BBL P1P.json",
-        filament: "OrcaSlicer/resources/profiles/BBL/filament/Bambu PLA Basic @BBL P1P.json",
+        filament: "OrcaSlicer/resources/profiles/BBL/filament/Bambu PLA Dynamic @BBL P1P.json",
         clearance_radius: "68",
     });
 }
