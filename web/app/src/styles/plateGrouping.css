@@ -1,0 +1,60 @@
+/* A plate's filament grouping: the plate row's icon and the dialog it opens (FilamentMapDialog). */
+/* The filament grouping icon (plate_set_filament_map): two nozzles. Its button shares the plate
+   row's icon rules in sidebar.css. */
+.plate-grouping-icon::before {
+  content: "\21C4";
+}
+/* A plate's FilamentMapDialog: the Auto / Custom capsules and the two nozzle lists around the switch. */
+.plate-grouping .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.plate-grouping-pages {
+  display: flex;
+  justify-content: center;
+}
+.plate-grouping-capsule {
+  padding: 4px 16px;
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.plate-grouping-capsule:first-child {
+  border-radius: 999px 0 0 999px;
+}
+.plate-grouping-capsule:last-child {
+  border-radius: 0 999px 999px 0;
+}
+.plate-grouping-capsule[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.plate-grouping-nozzles {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.plate-grouping-nozzles > .filament-map-nozzle:last-of-type {
+  grid-column: 3;
+  grid-row: 1;
+}
+.plate-grouping-switch {
+  grid-column: 2;
+  grid-row: 1;
+}
+.plate-grouping .filament-map-nozzle ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plate-grouping-tip {
+  color: var(--text-dim);
+}

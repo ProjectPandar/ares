@@ -71,6 +71,9 @@ mod aligned_template_identity;
 #[path = "runner/stock_project_native_stream.rs"]
 mod stock_project_native_stream;
 
+#[path = "runner/web_plate_filament_grouping.rs"]
+mod web_plate_filament_grouping;
+
 #[path = "runner/repetier_cached_feedrate.rs"]
 mod repetier_cached_feedrate;
 

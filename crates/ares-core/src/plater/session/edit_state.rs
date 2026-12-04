@@ -16,6 +16,7 @@ impl PlaterSession {
             .iter()
             .map(|plate| EditedPlate {
                 source: plate.source,
+                grouping: plate.grouping.clone(),
                 instances: plate
                     .instances
                     .iter()

@@ -16,6 +16,7 @@ mod layer_height_profiles;
 mod load;
 mod model_identity;
 mod model_settings;
+pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
 mod plate;

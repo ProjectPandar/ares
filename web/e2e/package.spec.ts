@@ -24,6 +24,7 @@ const PACKED_FILES = [
   "dist/configDef.d.ts",
   "dist/index.d.ts",
   "dist/index.js",
+  "dist/platerGrouping.d.ts",
   "dist/platerSession.d.ts",
   "dist/platerSessionHandle.d.ts",
   "dist/presetCatalog.d.ts",

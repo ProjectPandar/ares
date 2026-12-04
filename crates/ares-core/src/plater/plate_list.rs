@@ -56,6 +56,8 @@ pub(super) struct Plate {
     pub(super) source: Option<usize>,
     /// `PartPlate::m_locked` (`PartPlate.hpp:133`).
     pub(super) locked: bool,
+    /// The grouping the plate's dialog set, over the source plate's keys.
+    pub(super) grouping: Option<super::PlateGrouping>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +88,7 @@ impl PlateList {
                 instances,
                 source: Some(index),
                 locked: false,
+                grouping: None,
             })
             .collect::<Vec<_>>();
         let mut list = Self {
@@ -94,6 +97,7 @@ impl PlateList {
                 instances: BTreeSet::new(),
                 source: None,
                 locked: false,
+                grouping: None,
             },
             plates,
             size,
@@ -315,6 +319,7 @@ impl PlateList {
             instances: BTreeSet::new(),
             source: None,
             locked: false,
+            grouping: None,
         });
         self.cols = compute_colum_count(self.plates.len());
         if old_cols != cols {
