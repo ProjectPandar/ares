@@ -255,6 +255,8 @@ mod cyclic_toolchange_ordering;
 mod fast_purge_temperature;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
+#[path = "timelapse_photo_head_count.rs"]
+mod timelapse_photo_head_count;
 #[path = "timelapse_tower_keepout.rs"]
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
