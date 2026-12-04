@@ -2,7 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{CutPlacement, ScaleEdit};
+use ares_core::{CutDowel, CutFrame, CutPlacement, CutPlug, CutSnap, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -40,10 +40,14 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
-    keep_upper: bool,
-    keep_lower: bool,
-    #[serde(default)]
-    placement: CutPlacement,
+    dowel: Option<CutDowel>,
+    keep_upper: Option<bool>,
+    keep_lower: Option<bool>,
+    keep_as_parts: Option<bool>,
+    plane: Option<CutFrame>,
+    placement: Option<CutPlacement>,
+    plug: Option<CutPlug>,
+    snap: Option<CutSnap>,
 }
 
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
@@ -238,14 +242,51 @@ impl PlaterSession {
         options: &str,
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
-        self.session
-            .cut_with_placement(
-                (object, instance),
-                z,
-                [options.keep_upper, options.keep_lower],
-                options.placement,
-            )
-            .map_err(js_error)
+        let target = (object, instance);
+        match (
+            options.dowel,
+            options.plug,
+            options.snap,
+            options.keep_as_parts,
+            options.keep_upper,
+            options.keep_lower,
+        ) {
+            (Some(dowel), None, None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_dowel(target, z, dowel)
+            }
+            (None, Some(plug), None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_plug(target, z, plug)
+            }
+            (None, None, Some(snap), None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_snap(target, z, snap)
+            }
+            (None, None, None, Some(true), None, None) if options.placement.is_none() => {
+                match options.plane {
+                    Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
+                    None => self.session.cut_to_parts(target, z),
+                }
+            }
+            (None, None, None, None, Some(upper), Some(lower)) => {
+                let keep = [upper, lower];
+                let placement = options.placement.unwrap_or_default();
+                match options.plane {
+                    Some(frame) => self.session.cut_with_frame(target, frame, keep, placement),
+                    None => self.session.cut_with_placement(target, z, keep, placement),
+                }
+            }
+            _ => {
+                return Err(js_error(
+                    "expected one of dowel, plug, snap, keepAsParts, or separate keep flags and placement",
+                ));
+            }
+        }
+        .map_err(js_error)
     }
 
     /// Places the selected grouped face down (`GLGizmoFlatten::on_mouse`, `LayOnFace.cpp`).

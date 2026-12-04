@@ -26,6 +26,7 @@ pub(crate) use instance::InstancePvs;
 mod instance_copies;
 mod model_snapshot;
 pub(crate) use model_snapshot::ModelSnapshot;
+mod object;
 pub(super) mod object_id;
 mod plate_selection;
 mod plater_edits;
@@ -72,6 +73,7 @@ pub struct Project {
     documents: ProjectDocuments,
     import_scope: ImportScope,
     plate_view: bool,
+    pub(in crate::project) unsupported_cut_information: bool,
     /// The selected plate's grid origin in the project-global coordinate
     /// space (`PartPlate.cpp:3914-3962`; zero until a plate is selected).
     /// Instances stay in global coordinates upstream
@@ -102,6 +104,7 @@ impl Project {
             documents,
             import_scope: ImportScope::All,
             plate_view: false,
+            unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
             curr_plate_index: 0,
@@ -178,6 +181,7 @@ pub struct ProjectObject {
     source_model_path: String,
     id: u32,
     pub(in crate::project) backup_id: Option<i32>,
+    pub(in crate::project) cut_identity: Option<super::cut_information::CutIdentity>,
     name: String,
     module: String,
     object_overrides: ObjectOptionOverrides,
@@ -188,87 +192,6 @@ pub struct ProjectObject {
     instances: Vec<ProjectInstance>,
     import_instances: Vec<ProjectInstance>,
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
-}
-
-impl ProjectObject {
-    pub(crate) fn new(
-        source_model_path: String,
-        id: u32,
-        metadata: (String, String, ObjectOptionOverrides, RegionOptionOverrides),
-        volumes: Vec<ProjectVolume>,
-        instances: Vec<ProjectInstance>,
-    ) -> Self {
-        Self {
-            source_model_path,
-            id,
-            backup_id: None,
-            name: metadata.0,
-            module: metadata.1,
-            object_overrides: metadata.2,
-            region_overrides: metadata.3,
-            layer_config_ranges: Vec::new(),
-            layer_height_profile: Vec::new(),
-            volumes,
-            import_instances: instances.clone(),
-            instances,
-            brim_points: Vec::new(),
-        }
-    }
-
-    pub fn id(&self) -> u32 {
-        self.id
-    }
-
-    pub fn source_model_path(&self) -> &str {
-        &self.source_model_path
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    pub fn module(&self) -> &str {
-        &self.module
-    }
-
-    /// PrintApply.cpp:998 and PrintObjectSlice.cpp:1208–1210.
-    pub(crate) fn is_mm_painted(&self, logical_filament_count: usize) -> bool {
-        logical_filament_count > 1
-            && self
-                .volumes
-                .iter()
-                .any(|v| !v.mesh().mmu_segmentation_facets.mapping.is_empty())
-    }
-
-    pub(crate) fn is_fuzzy_skin_painted(&self) -> bool {
-        self.volumes
-            .iter()
-            .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
-    }
-
-    pub fn object_overrides(&self) -> &ObjectOptionOverrides {
-        &self.object_overrides
-    }
-
-    pub fn region_overrides(&self) -> &RegionOptionOverrides {
-        &self.region_overrides
-    }
-
-    pub fn layer_config_ranges(&self) -> &[LayerConfigRange] {
-        &self.layer_config_ranges
-    }
-
-    pub(crate) fn set_layer_config_ranges(&mut self, ranges: Vec<LayerConfigRange>) {
-        self.layer_config_ranges = ranges;
-    }
-
-    pub fn volumes(&self) -> &[ProjectVolume] {
-        &self.volumes
-    }
-
-    pub fn instances(&self) -> &[ProjectInstance] {
-        &self.instances
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -288,6 +211,7 @@ pub struct ProjectVolume {
     transform: Transform3d,
     name: String,
     volume_type: ProjectVolumeType,
+    pub(in crate::project) cut_connector: Option<super::cut_information::CutConnector>,
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
@@ -316,6 +240,7 @@ impl ProjectVolume {
             transform,
             name: metadata.0,
             volume_type: metadata.1,
+            cut_connector: None,
             region_overrides: metadata.2,
             source_transform: metadata.3,
         }

@@ -247,6 +247,8 @@ fn load_project_from_archive(
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
+    let unsupported_cut_information =
+        super::cut_information::load(archive, &archive_paths, &mut objects)?;
     super::layer_config_ranges::load(archive, &archive_paths, &mut objects)?;
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects)?;
@@ -293,6 +295,7 @@ fn load_project_from_archive(
         },
     );
     project.plates_custom_gcodes = plates_custom_gcodes;
+    project.unsupported_cut_information = unsupported_cut_information;
     Ok(profile_project::LoadedProjectData {
         project,
         preparation,

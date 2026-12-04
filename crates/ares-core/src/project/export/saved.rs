@@ -35,7 +35,6 @@ fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
         }
     }
 }
-
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let project = crate::load_project(input)?;
     from_saved_project(
@@ -370,6 +369,7 @@ fn saved_part(
 
 pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
     Part {
+        volume_type: volume.volume_type(),
         mesh: Mesh {
             name: volume.name().to_owned(),
             vertices: volume

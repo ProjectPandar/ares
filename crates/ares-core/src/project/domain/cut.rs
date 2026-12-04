@@ -5,14 +5,38 @@ use super::{
     ProjectVolumeType, Transform3d,
 };
 use crate::{
-    CutPlacementChoice, SliceError,
+    SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
+    plater::{CutOutput, CutPlane},
+    project::cut_information::CutIdentity,
 };
 
+mod connector;
+mod dowel;
+mod one_sided;
+mod snap;
+
 impl Project {
-    pub(crate) fn install_cut(&mut self, object: usize, halves: Vec<ProjectObject>) {
+    pub(crate) fn install_cut(&mut self, object: usize, mut replacements: Vec<ProjectObject>) {
+        if let Some(connector) = replacements[0]
+            .volumes
+            .iter()
+            .find_map(|volume| volume.cut_connector)
+        {
+            let mut id = u64::from(replacements[0].id());
+            while self
+                .objects
+                .iter()
+                .any(|object| object.cut_identity.is_some_and(|cut| cut.id == id))
+            {
+                id += 1;
+            }
+            for member in &mut replacements {
+                member.cut_identity = Some(CutIdentity::new(id, connector.kind));
+            }
+        }
         self.delete_object(object);
-        self.objects.extend(halves);
+        self.objects.extend(replacements);
     }
 }
 
@@ -20,9 +44,9 @@ impl ProjectObject {
     pub(crate) fn cut(
         &self,
         instance: usize,
-        z: f64,
-        placement: [Option<CutPlacementChoice>; 2],
-        (object_id, volume_id, label): (u32, u32, u32),
+        plane: &CutPlane,
+        output: CutOutput,
+        ids @ (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
             return Err(SliceError::InvalidInput(format!(
@@ -49,12 +73,14 @@ impl ProjectObject {
 
         let instance_matrix = selected.transform();
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
-        // `GLGizmoCut3D::get_cut_matrix`: the horizontal plane in the instance frame.
-        let cut_offset = z - offset.z;
-        let to_cut = instance_matrix
-            .without_translation()
-            .then(volume.transform)
-            .pretranslated(Point3d::new(0.0, 0.0, -cut_offset));
+        let (from_cut, to_cut) = plane.in_instance_frame(offset);
+        let instance_linear = instance_matrix.without_translation();
+        let has_frame = plane.has_frame();
+        let to_cut = if has_frame {
+            to_cut.then(instance_linear).then(volume.transform)
+        } else {
+            to_cut.then(instance_linear.then(volume.transform))
+        };
         let mut triangles = volume.mesh.triangles().to_vec();
         if to_cut.linear_determinant() < 0.0 {
             for facet in &mut triangles {
@@ -65,9 +91,70 @@ impl ProjectObject {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| to_cut.transform_point_f32(point))
+            .map(|&point| cut_vertex(to_cut, point, has_frame))
             .collect();
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
+        let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
+        let placement = match output {
+            CutOutput::Separate(placement) => placement,
+            CutOutput::Dowel(dowel) => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(
+                        "a dowel cut must split the solid into two nonempty halves".into(),
+                    ));
+                }
+                let [upper, lower] = parts;
+                return self.cut_dowel(
+                    selected,
+                    [
+                        materialize(upper, volume_id),
+                        materialize(lower, volume_id + 2),
+                    ],
+                    (dowel, from_cut),
+                    ids,
+                );
+            }
+            CutOutput::OneSided(connector) => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(format!(
+                        "a {} cut must split the solid into two nonempty halves",
+                        connector.name()
+                    )));
+                }
+                let [upper, lower] = parts;
+                return Ok(self.cut_one_sided(
+                    selected,
+                    [
+                        materialize(upper, volume_id),
+                        materialize(lower, volume_id + 2),
+                    ],
+                    (connector, from_cut),
+                    ids,
+                ));
+            }
+            CutOutput::Parts => {
+                if parts.iter().any(|part| part.triangles.is_empty()) {
+                    return Err(SliceError::InvalidInput(
+                        "a cut to parts must split the solid into two nonempty halves".into(),
+                    ));
+                }
+                let [upper, lower] = parts;
+                let mut upper = materialize(upper, volume_id);
+                let mut lower = materialize(lower, volume_id + 1);
+                upper.volume.name.push_str("_A");
+                lower.volume.name.push_str("_B");
+                let rotation = Transform3d::IDENTITY;
+                let min_z = upper
+                    .placed_min_z(rotation)
+                    .min(lower.placed_min_z(rotation));
+                return Ok(vec![self.cut_object(
+                    selected,
+                    vec![upper.volume, lower.volume],
+                    (object_id, label),
+                    (rotation, min_z),
+                )]);
+            }
+        };
         let halves = parts
             .into_iter()
             .zip(placement)
@@ -77,15 +164,23 @@ impl ProjectObject {
                 if part.triangles.is_empty() {
                     return None;
                 }
-                let flip = placement == CutPlacementChoice::Flip
-                    || (side == 1 && placement == CutPlacementChoice::PlaceOnCut);
-                Some((part, flip))
+                Some((part, plane.placement(side, placement)))
             })
             .enumerate()
-            .map(|(index, part)| {
+            .map(|(index, (part, rotation))| {
                 let index = index as u32;
-                let ids = [object_id + index, volume_id + index, label + index];
-                self.cut_half(part, cut_offset, (selected, volume), ids)
+                let part = materialize(part, volume_id + index);
+                let min_z = if !has_frame && rotation == Transform3d::IDENTITY {
+                    part.uncentered_min_z
+                } else {
+                    part.placed_min_z(rotation)
+                };
+                self.cut_object(
+                    selected,
+                    vec![part.volume],
+                    (object_id + index, label + index),
+                    (rotation, min_z),
+                )
             })
             .collect::<Vec<_>>();
         if halves.is_empty() {
@@ -96,75 +191,13 @@ impl ProjectObject {
         Ok(halves)
     }
 
-    fn cut_half(
+    fn cut_object(
         &self,
-        (
-            CutMesh {
-                mut vertices,
-                triangles,
-            },
-            flip,
-        ): (CutMesh, bool),
-        cut_offset: f64,
-        (selected, source): (&ProjectInstance, &ProjectVolume),
-        [object_id, volume_id, label]: [u32; 3],
+        selected: &ProjectInstance,
+        volumes: Vec<ProjectVolume>,
+        (object_id, label): (u32, u32),
+        (rotation, min_z): (Transform3d, f64),
     ) -> Self {
-        // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
-        for point in &mut vertices {
-            point[2] += cut_offset as f32;
-        }
-        let mut min = [f32::INFINITY; 3];
-        let mut max = [f32::NEG_INFINITY; 3];
-        for point in &vertices {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
-            }
-        }
-        let center: [f64; 3] =
-            std::array::from_fn(|axis| (f64::from(min[axis]) + f64::from(max[axis])) * 0.5);
-        let volume_transform =
-            Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2]));
-        let vertices = vertices
-            .into_iter()
-            .map(|[x, y, z]| {
-                Point3d::new(
-                    f64::from(x - center[0] as f32),
-                    f64::from(y - center[1] as f32),
-                    f64::from(z - center[2] as f32),
-                )
-            })
-            .collect();
-        let mesh = ProjectMesh::new(vertices, triangles, Vec::new());
-        // `reset_instance_transformation` applies an X half-turn before `ensure_on_bed`.
-        let (rotation, min_z) = if flip {
-            let (sin, cos) = std::f64::consts::PI.sin_cos();
-            let rotation = Transform3d::from_rows([
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, cos, -sin, 0.0],
-                [0.0, sin, cos, 0.0],
-                [0.0, 0.0, 0.0, 1.0],
-            ]);
-            let placed_volume = rotation.then(volume_transform);
-            let min_z = mesh.vertices().iter().fold(f64::INFINITY, |min_z, &point| {
-                min_z.min(placed_volume.transform_point(point).z)
-            });
-            (rotation, min_z)
-        } else {
-            (Transform3d::IDENTITY, f64::from(min[2]))
-        };
-        let volume = ProjectVolume::new(
-            source.source_model_path.clone(),
-            volume_id,
-            mesh,
-            volume_transform,
-            (
-                source.name.clone(),
-                source.volume_type,
-                source.region_overrides.clone(),
-                Transform3d::IDENTITY,
-            ),
-        );
         let offset = selected
             .transform
             .transform_point(Point3d::new(0.0, 0.0, 0.0));
@@ -174,10 +207,115 @@ impl ProjectObject {
         Self {
             id: object_id,
             backup_id: None,
-            volumes: vec![volume],
+            cut_identity: None,
+            volumes,
             import_instances: vec![instance.clone()],
             instances: vec![instance],
             ..self.clone()
         }
     }
+}
+
+struct CutPart {
+    volume: ProjectVolume,
+    uncentered_min_z: f64,
+}
+
+impl CutPart {
+    fn new(
+        mut part: CutMesh,
+        (from_cut, has_frame): (Transform3d, bool),
+        source: &ProjectVolume,
+        volume_id: u32,
+    ) -> Self {
+        // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
+        for point in &mut part.vertices {
+            let [x, y, z] = point.map(f64::from);
+            *point = cut_vertex(from_cut, Point3d::new(x, y, z), has_frame);
+        }
+        Self::centered(
+            part,
+            volume_id,
+            &source.source_model_path,
+            (
+                source.name.clone(),
+                source.volume_type,
+                source.region_overrides.clone(),
+            ),
+        )
+    }
+
+    fn centered(
+        part: CutMesh,
+        volume_id: u32,
+        source_path: &str,
+        (name, kind, overrides): (String, ProjectVolumeType, crate::RegionOptionOverrides),
+    ) -> Self {
+        let (mesh, center, min_z) = centered_mesh(part);
+        let volume_transform = Transform3d::IDENTITY.pretranslated(center);
+        let volume = ProjectVolume::new(
+            source_path.to_owned(),
+            volume_id,
+            mesh,
+            volume_transform,
+            (name, kind, overrides, Transform3d::IDENTITY),
+        );
+        Self {
+            volume,
+            uncentered_min_z: min_z,
+        }
+    }
+
+    fn placed_min_z(&self, rotation: Transform3d) -> f64 {
+        // `ensure_on_bed` measures the mesh after resetting the instance rotation.
+        let placed_volume = rotation.then(self.volume.transform);
+        self.volume
+            .mesh
+            .vertices()
+            .iter()
+            .fold(f64::INFINITY, |min_z, &point| {
+                min_z.min(placed_volume.transform_point(point).z)
+            })
+    }
+}
+
+fn centered_mesh(
+    CutMesh {
+        vertices,
+        triangles,
+    }: CutMesh,
+) -> (ProjectMesh, Point3d, f64) {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for point in &vertices {
+        for axis in 0..3 {
+            min[axis] = min[axis].min(point[axis]);
+            max[axis] = max[axis].max(point[axis]);
+        }
+    }
+    let center = std::array::from_fn(|axis| (f64::from(min[axis]) + f64::from(max[axis])) * 0.5);
+    let [cx, cy, cz] = center.map(|coordinate| coordinate as f32);
+    let vertices = vertices
+        .into_iter()
+        .map(|[x, y, z]| Point3d::new(f64::from(x - cx), f64::from(y - cy), f64::from(z - cz)))
+        .collect();
+    (
+        ProjectMesh::new(vertices, triangles, Vec::new()),
+        Point3d::new(center[0], center[1], center[2]),
+        f64::from(min[2]),
+    )
+}
+
+fn cut_vertex(frame: Transform3d, point: Point3d, has_frame: bool) -> [f32; 3] {
+    if !has_frame {
+        return frame.transform_point_f32(point);
+    }
+    // `its_transform` widens the mesh vertex before applying its double affine matrix.
+    let point = Point3d::new(
+        f64::from(point.x as f32),
+        f64::from(point.y as f32),
+        f64::from(point.z as f32),
+    );
+    let Point3d { x, y, z } = frame.transform_point(point);
+    [x as f32, y as f32, z as f32]
 }

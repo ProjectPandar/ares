@@ -1,5 +1,6 @@
+import { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
-import type { CutArgs, PlaterEdit, RequestBody } from "./protocol.js";
+import type { CutArgs, PlaterEdit } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
@@ -24,7 +25,6 @@ import type {
 } from "./types.js";
 import * as worker from "./workerClient.js";
 
-type Call = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 type Vec3 = [number, number, number];
 type Axis = 0 | 1 | 2;
 
@@ -35,26 +35,16 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession {
-  readonly #call: Call;
-  readonly #sessionId: number;
-  #nextSnapshotId = 0;
-
-  /** @internal */
-  constructor(call: Call, sessionId: number) {
-    this.#call = call;
-    this.#sessionId = sessionId;
-  }
-
+export class PlaterSession extends PlaterSessionHandle {
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
-    const request = worker.platerOverridesRequest("platerCurrentProfiles", this.#sessionId, overrides);
-    return (await this.#call(request)) as ParsedPresetBundle;
+    const request = worker.platerOverridesRequest("platerCurrentProfiles", this.sessionId, overrides);
+    return (await this.request(request)) as ParsedPresetBundle;
   }
 
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
-    return (await this.#call({ kind: "platerScene", sessionId: this.#sessionId })) as Scene;
+    return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
   }
 
   /** Auto-orients all or one selected object; pass `currentPlate` for Shift+Q scope. */
@@ -72,9 +62,14 @@ export class PlaterSession {
     return this.#edit({ op: "layOnFace", object, instance, normal });
   }
 
-  /** Cuts at bed height `z` in millimetres and drops the retained halves onto the bed. */
-  cut(...[object, instance, z, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
-    return this.#edit({ op: "cut", object, instance, z, keepUpper, keepLower, placement });
+  /**
+   * Cuts at a bed height or oriented frame. With `keepAsParts`, both halves drop as one object.
+   * A horizontal `dowel` cut keeps both halves plus the pin as separate objects.
+   * A horizontal `plug` or `snap` cut keeps an upper hole and a lower peg, with no separate pin.
+   */
+  cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
+    const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
+    return this.#edit({ op: "cut", object, instance, plane, result });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
@@ -86,7 +81,7 @@ export class PlaterSession {
    * OrcaSlicer's GUI shows as a warning while the project still loads (Plater.cpp:9462-9481).
    */
   async invalidValues(): Promise<Record<string, string>> {
-    return (await this.#call({ kind: "platerInvalidValues", sessionId: this.#sessionId })) as Record<string, string>;
+    return (await this.request({ kind: "platerInvalidValues", sessionId: this.sessionId })) as Record<string, string>;
   }
 
   /** Selected-profile settings composed from the session's complete original model. */
@@ -95,8 +90,8 @@ export class PlaterSession {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<OptionMap> {
-    const request = worker.presetRequest("platerProfileSettings", this.#sessionId, catalog, selection, options);
-    return (await this.#call(request)) as OptionMap;
+    const request = worker.presetRequest("platerProfileSettings", this.sessionId, catalog, selection, options);
+    return (await this.request(request)) as OptionMap;
   }
 
   /**
@@ -136,7 +131,7 @@ export class PlaterSession {
    * after every change of the installed vendors; until then no vendor is installed.
    */
   async setInstalledVendors(catalog: PresetCatalog): Promise<void> {
-    await this.#call({ kind: "platerSetInstalledVendors", sessionId: this.#sessionId, catalogId: catalog.workerId });
+    await this.request({ kind: "platerSetInstalledVendors", sessionId: this.sessionId, catalogId: catalog.workerId });
   }
 
   /**
@@ -278,13 +273,13 @@ export class PlaterSession {
 
   /** The arrange settings defaults, their app-config key and the options the popup offers. */
   async arrangeSettings(): Promise<ArrangeSettingsModel> {
-    return (await this.#call({ kind: "platerArrangeSettings", sessionId: this.#sessionId })) as ArrangeSettingsModel;
+    return (await this.request({ kind: "platerArrangeSettings", sessionId: this.sessionId })) as ArrangeSettingsModel;
   }
 
   /** `settings` as the arrange popup leaves them (`GLCanvas3D::_render_arrange_menu`). */
   async shownArrangeSettings(settings: ArrangeSettings): Promise<ArrangeSettings> {
-    const request = { kind: "platerShownArrangeSettings", sessionId: this.#sessionId, settings } as const;
-    return (await this.#call(request)) as ArrangeSettings;
+    const request = { kind: "platerShownArrangeSettings", sessionId: this.sessionId, settings } as const;
+    return (await this.request(request)) as ArrangeSettings;
   }
 
   /** Slices a 1-based plate like `AresSlicer.sliceProject` and reports status in order. Defaults to plate 1. */
@@ -293,7 +288,7 @@ export class PlaterSession {
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    return this.#call(worker.sliceRequest(this.#sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
+    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
   }
 
   /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
@@ -303,12 +298,12 @@ export class PlaterSession {
     options: ProfileSliceOptions,
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    const request = worker.presetRequest("platerSliceWithProfiles", this.#sessionId, catalog, selection, options);
-    return this.#call({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
+    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
   }
 
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
-    return this.#call({ kind: "platerLayerHeightTexture", sessionId: this.#sessionId, object }) as Promise<
+    return this.request({ kind: "platerLayerHeightTexture", sessionId: this.sessionId, object }) as Promise<
       Uint8Array<ArrayBuffer>
     >;
   }
@@ -318,19 +313,19 @@ export class PlaterSession {
     edit: LayerHeightProfileEdit,
     settings: LayerHeightProfileSettings,
   ): Promise<Float64Array<ArrayBuffer>> {
-    const request = worker.layerHeightProfileRequest(this.#sessionId, object, edit, settings);
-    return this.#call(request) as Promise<Float64Array<ArrayBuffer>>;
+    const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
+    return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
   /** Saves the edited scene with the project's own presets. */
   async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.platerOverridesRequest("platerSaveProject", this.#sessionId, overrides);
-    return this.#call(request) as Promise<Uint8Array<ArrayBuffer>>;
+    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
+    return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
   }
 
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
   async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
-    return (await this.#call(worker.flushingVolumesRequest(this.#sessionId, route))) as FlushingVolumes;
+    return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
   }
 
   /** Saves the edited scene with the selected presets and option edits. */
@@ -339,8 +334,8 @@ export class PlaterSession {
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
   ): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.#sessionId, catalog, selection, options);
-    return (await this.#call(request)) as Uint8Array<ArrayBuffer>;
+    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
+    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /**
@@ -350,30 +345,7 @@ export class PlaterSession {
    * Resolves `false` when the plate has no slice to show.
    */
   async preview(plate: number): Promise<boolean> {
-    return (await this.#call({ kind: "platerPreview", sessionId: this.#sessionId, plate })) as boolean;
-  }
-
-  /**
-   * Saves the model and plates as the requests sent before leave them
-   * (`UndoRedo::StackImpl::take_snapshot`) and returns the snapshot's id.
-   */
-  takeSnapshot(): number {
-    const snapshotId = this.#nextSnapshotId++;
-    void this.#call({ kind: "platerTakeSnapshot", sessionId: this.#sessionId, snapshotId });
-    return snapshotId;
-  }
-
-  /** Puts back a snapshot (`UndoRedo::StackImpl::load_snapshot`); every slice result is dropped as by an edit. */
-  async loadSnapshot(snapshotId: number): Promise<PlaterLayout> {
-    return (await this.#call({ kind: "platerLoadSnapshot", sessionId: this.#sessionId, snapshotId })) as PlaterLayout;
-  }
-  /** Releases snapshots no longer needed. */
-  async dropSnapshots(snapshotIds: number[]): Promise<void> {
-    await this.#call({ kind: "platerDropSnapshots", sessionId: this.#sessionId, snapshotIds });
-  }
-  /** Releases the worker's session. */
-  async free(): Promise<void> {
-    await this.#call({ kind: "platerFree", sessionId: this.#sessionId });
+    return (await this.request({ kind: "platerPreview", sessionId: this.sessionId, plate })) as boolean;
   }
 
   /** Applies a filament choice to the scene ids in selection order. */
@@ -389,9 +361,9 @@ export class PlaterSession {
     return this.#edit({ op: "setObjectSupport", object, enabled });
   }
   #instanceQuery<T>(kind: worker.InstanceQuery, object: number, instance: number): Promise<T> {
-    return this.#call({ kind, sessionId: this.#sessionId, object, instance }) as Promise<T>;
+    return this.request({ kind, sessionId: this.sessionId, object, instance }) as Promise<T>;
   }
   async #edit(edit: PlaterEdit): Promise<PlaterLayout> {
-    return (await this.#call({ kind: "platerEdit", sessionId: this.#sessionId, edit })) as PlaterLayout;
+    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 }

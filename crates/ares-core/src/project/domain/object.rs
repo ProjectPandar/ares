@@ -1,0 +1,94 @@
+use super::{
+    LayerConfigRange, ObjectOptionOverrides, ProjectInstance, ProjectObject, ProjectVolume,
+    RegionOptionOverrides,
+};
+
+impl ProjectObject {
+    pub(crate) fn new(
+        source_model_path: String,
+        id: u32,
+        metadata: (String, String, ObjectOptionOverrides, RegionOptionOverrides),
+        volumes: Vec<ProjectVolume>,
+        instances: Vec<ProjectInstance>,
+    ) -> Self {
+        Self {
+            source_model_path,
+            id,
+            backup_id: None,
+            cut_identity: None,
+            name: metadata.0,
+            module: metadata.1,
+            object_overrides: metadata.2,
+            region_overrides: metadata.3,
+            layer_config_ranges: Vec::new(),
+            layer_height_profile: Vec::new(),
+            volumes,
+            import_instances: instances.clone(),
+            instances,
+            brim_points: Vec::new(),
+        }
+    }
+
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    pub fn source_model_path(&self) -> &str {
+        &self.source_model_path
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn module(&self) -> &str {
+        &self.module
+    }
+
+    /// PrintApply.cpp:998 and PrintObjectSlice.cpp:1208–1210.
+    pub(crate) fn is_mm_painted(&self, logical_filament_count: usize) -> bool {
+        logical_filament_count > 1
+            && self
+                .volumes
+                .iter()
+                .any(|v| !v.mesh().mmu_segmentation_facets.mapping.is_empty())
+    }
+
+    pub(crate) fn is_fuzzy_skin_painted(&self) -> bool {
+        self.volumes
+            .iter()
+            .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
+    }
+
+    pub fn object_overrides(&self) -> &ObjectOptionOverrides {
+        &self.object_overrides
+    }
+
+    pub fn region_overrides(&self) -> &RegionOptionOverrides {
+        &self.region_overrides
+    }
+
+    pub fn layer_config_ranges(&self) -> &[LayerConfigRange] {
+        &self.layer_config_ranges
+    }
+
+    pub(crate) fn set_layer_config_ranges(&mut self, ranges: Vec<LayerConfigRange>) {
+        self.layer_config_ranges = ranges;
+    }
+
+    pub(in crate::project) fn set_cut_connector(
+        &mut self,
+        volume: usize,
+        connector: crate::project::cut_information::CutConnector,
+    ) {
+        self.volumes[volume].cut_connector = Some(connector);
+    }
+
+    pub fn volumes(&self) -> &[ProjectVolume] {
+        &self.volumes
+    }
+
+    pub fn instances(&self) -> &[ProjectInstance] {
+        &self.instances
+    }
+}
