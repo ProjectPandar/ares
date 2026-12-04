@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
+import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { layerTicksProject, SOURCE } from "./layerTicksProject";
 import { oraclePath, runParityNextest } from "./oracleEnv";
+import { normalize } from "./orcaGcode";
 
 // Filament change ticks on the Preview's layer slider (IMSlider.cpp:1494-1634, Plater.cpp:8195-8215), saved as
 // bbs_3mf.cpp:9079-9132 writes Metadata/custom_gcode_per_layer.xml.
@@ -56,11 +58,29 @@ async function sliceAll(page: Page) {
   await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
 }
 
-/** Shows plate `id` in the Preview once its toolpaths are loaded. */
+/**
+ * Shows plate `id` in the Preview with that plate's own result on screen. `selectPlate` makes the
+ * plate current one worker request before `setSliceResult` loads its slice and resets the layer
+ * span, so until then the summary names this plate over the layers of the plate left behind: the
+ * wait ends once the plate it names and the slider's layer count have stopped changing together.
+ */
 async function previewPlate(page: Page, id: number) {
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await thumb(page, id).click();
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  if ((await slider(page).count()) === 0) return;
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const shown = `${await page.getByTestId("slice-plate").innerText()}/${await topThumb(page).getAttribute("aria-valuemax")}`;
+        const settled = shown === last && shown.startsWith(`${id}/`);
+        last = shown;
+        return settled;
+      },
+      { intervals: [100, 200, 300, 500, 1000], timeout: 120_000 },
+    )
+    .toBe(true);
 }
 
 /** Slices plate 1 alone, exports its G-code, and returns the capture's path and lines. */
@@ -147,17 +167,28 @@ function savedTopZ(xml: string, z: number) {
   return topZ;
 }
 
-/** The index of the first line that selects filament 2 (T1), and of the `;Z:` line of the layer at `z`. */
+/**
+ * The `;Z:` line of the layer at `z`, and the first line that selects filament 2 (T1) after it. The
+ * machine start G-code selects filament 2 of its own accord once the plate prints with it (the J1
+ * flushes that nozzle), so the tick's own tool change is the first one past its layer.
+ */
 function filament2From(lines: string[], z: number) {
   const layer = lines.findIndex((line) => line.startsWith(";Z:") && Math.abs(Number(line.slice(3)) - z) < 0.006);
-  return { layer, change: lines.findIndex((line) => /^T1\b/.test(line)) };
+  return { layer, change: lines.findIndex((line, index) => index > layer && /^T1\b/.test(line)) };
 }
 
-/** Plate 1's browser G-code against Native OrcaSlicer on the bytes the browser saved, and Native's re-save. */
-function expectNative(capture: string, saved: string) {
+/**
+ * Plate 1's browser G-code against Native OrcaSlicer on the bytes the browser saved, and Native's
+ * re-save. The runner slices the saved project and compares its re-saved ticks, and leaves its
+ * G-code in `reference`: the bytes are compared here, where the capture's thumbnail blocks are
+ * validated and taken out first (ARD-0113, browserHeadlessGcode.ts), as the headless reference
+ * carries no images.
+ */
+async function expectNative(page: Page, capture: string, saved: string) {
   const source = "the parity oracle environment (web-native-250.env)";
   if (!oraclePath("ARES_ORCA_NATIVE_BIN", "the Native OrcaSlicer binary", source)) return;
   const nativeRoot = mkdtempSync(`${tmpdir()}/ares-web-ticks-`);
+  const reference = `${nativeRoot}/native.plater.gcode`;
   try {
     runParityNextest(
       repositoryRoot,
@@ -166,6 +197,7 @@ function expectNative(capture: string, saved: string) {
         ...process.env,
         ARES_BROWSER_GCODE: capture,
         ARES_BROWSER_PROJECT: saved,
+        ARES_NATIVE_GCODE_OUT: reference,
         ARES_REQUIRE_ORCA: "1",
         ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
       },
@@ -177,6 +209,14 @@ function expectNative(capture: string, saved: string) {
       { cause: error },
     );
   }
+  const native = normalize(readFileSync(reference, "utf8"), "OrcaSlicer");
+  const browser = await browserGcodeForHeadlessComparison(
+    page,
+    normalize(readFileSync(capture, "utf8"), "Ares"),
+    native,
+  );
+  writeFileSync(`${nativeRoot}/browser.comparable.gcode`, browser);
+  expect(browser === native, `browser G-code equals Native on ${saved} (Native artifacts ${nativeRoot})`).toBe(true);
 }
 
 /** Opens the two-plate J1 project, slices both plates, and adds Filament 2 on plate 1's picked layer. */
@@ -211,7 +251,7 @@ test("Change Filament adds a filament change at the selected layer of the curren
   expect(xml).toBe(
     ticksFile([`<layer top_z="${topZ}" type="2" extruder="2" color="${BLUE}" extra="" gcode="tool_change"/>`]),
   );
-  expectNative(capture, saved);
+  await expectNative(page, capture, saved);
 });
 
 test("a saved filament change shows again, and Delete Filament Change removes it", async ({ page }) => {
@@ -241,7 +281,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   // The plate keeps its entry with no tick (GetTicksValues, IMSlider.cpp:255-270).
   const saved = await saveProject(page, `${work}saved.3mf`);
   expect(savedTicks(saved)).toBe(ticksFile([]));
-  expectNative(capture, saved);
+  await expectNative(page, capture, saved);
 });
 
 test("the delete icon removes the tick at the selected thumb", async ({ page }) => {
