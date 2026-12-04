@@ -26,6 +26,10 @@ impl ProjectVolume {
         let Point3d { x, y, z } = self.mesh_preparation.init_shift;
         [x, y, z]
     }
+
+    pub(in crate::project) fn mesh_sharing_key(&self) -> u32 {
+        self.mesh_preparation.key as u32
+    }
 }
 
 pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {

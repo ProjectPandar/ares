@@ -94,7 +94,8 @@ pub(super) fn main_model(objects: &[ObjectEntry<'_>], loaded_orca_version: Optio
             ..
         } = object;
         let path = quick_xml::escape::escape(path);
-        writeln!(out, "  <object id=\"{id}\" p:UUID=\"{backup_id:08x}-61cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <components>").unwrap();
+        let suffix = object.uuid_suffix();
+        writeln!(out, "  <object id=\"{id}\" p:UUID=\"{backup_id:08x}{suffix}\" type=\"model\">\n   <components>").unwrap();
         for (id, prefix, part) in object.parts() {
             // The model stream uses float::max_digits10 (bbs_3mf.cpp:7143–7151).
             let transform = transform_3mf(part.transform, 9);
@@ -123,7 +124,7 @@ pub(super) fn main_model(objects: &[ObjectEntry<'_>], loaded_orca_version: Optio
 
 pub(super) fn mesh_model(object: &ObjectEntry<'_>) -> String {
     let mut out = format!("{DECL}{MODEL_OPEN}{VERSION_METADATA} <resources>\n");
-    for (id, prefix, part) in object.parts() {
+    for (id, prefix, part) in object.meshes() {
         writeln!(out, "  <object id=\"{id}\" p:UUID=\"{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <mesh>\n    <vertices>").unwrap();
         for [x, y, z] in &part.mesh.vertices {
             if part.mesh.use_f32_vertices {

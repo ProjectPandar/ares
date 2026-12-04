@@ -45,3 +45,25 @@ The importer takes the same fresh `add_volume` path for each independent split m
 For the same one-plate, one-object, one-printable-placement full sliced CLI conditions, `project/export/source_offsets.rs` checks for distinct split mesh IDs rather than an exact number of volumes. `project/export/saved.rs` continues to use each named part's import-time seed, preserving part order, source names and IDs, geometry, slicing, and project admission. The unsliced, library, scene, and minimum-save routes do not gain these defaults. Shared meshes still take a different importer path (`bbs_3mf.cpp:5357,5369–5374`); shared reuse and owner absence remain outside this change.
 
 Compare all-omitted and complementary partial offsets on three independently shifted parts with three controls: explicit centers, explicit partial equivalents, and explicit zeros. On four independently shifted parts, put complete omission and partial omission with explicit zero in the same input. Compare with an input supplying all equivalent axes explicitly. For both part counts, check all source fields in part order, compare ordered world geometry to the input, and compare ordered motion between the two exporters.
+
+### Resolved shared mesh in full sliced export
+
+Orca looks up the sharing key in component order (`bbs_3mf.cpp:5236–5291`). The first volume with a key creates the mesh and seeds its source offset from the local center (`bbs_3mf.cpp:5346–5353`, `Model.cpp:1402–1408,2793–2809`). A later volume that resolves to this owner starts with zero source offsets (`bbs_3mf.cpp:5357–5374`, `Model.cpp:1443–1454`). The reused mesh's shift compensates placement. Each supplied source axis, including explicit zero, overrides the default for that volume (`bbs_3mf.cpp:5446–5451`).
+
+In the admitted full selected-plate CLI route with one plate, object and printable placement, apply these defaults to named ordinary split parts with distinct resource IDs. For a `mesh_shared` reference to an earlier owner in the same object, fill each absent axis on the owner and on fresh independent parts from their import-time centers. Fill absent axes with zero on the reused part. Preserve supplied provenance fields and compare output by part order.
+
+Exercise one fresh owner, one later reuse and one independent part. Check all-omitted and mixed partial axes with an explicit zero. Compare with an all-explicit equivalent and a partial input with the sharing marker removed. Compare ordered world-space vertices and triangles with the input, and compare ordered G-code motion with Orca.
+
+Deferred cases for source offsets include missing or cross-object owners, repeated literal mesh IDs, multiple plates, objects or placements, flat models, and unsliced, library, scene and minimum-save routes.
+
+### Filename fallback for a sole split part in full sliced export
+
+For one ordinary unshared split part on a single plate with one printable placement, the full sliced CLI export fills omitted offset axes from the import-time local center even when `source_file` is absent or empty. Orca centers the fresh mesh and applies each present axis (`bbs_3mf.cpp:5346,5446–5451`), then supplies the input filename and fills unset object and volume IDs (`:2360–2374`). The writer saves the basename and the resulting offsets (`:8374–8387`). A supplied zero overrides the center on its axis, and a supplied ID survives filename fallback.
+
+Use a shifted split mesh with center `(4,-2,4)`. An input with no filename, IDs or offset axes saves the input basename, IDs `0/0` and offsets `(4,-2,4)`. An input with an empty filename, IDs `-1/8`, Y `0` and Z `8.5` saves the basename, IDs `0/8` and offsets `(4,0,8.5)`. Compare the source fields, saved part matrix, ordered world geometry and ordered G-code motion with both Orca reference lanes.
+
+### Per-volume offsets with mixed source filenames in full sliced export
+
+For any number of ordinary split parts in the admitted one-plate, one-object, one-printable-placement full sliced CLI route, seed each freshly loaded `MODEL_PART` volume from the local center recorded by `add_volume` (`Model.cpp:1402–1408`, `bbs_3mf.cpp:5346–5368`). Resolved reuse keeps the upstream zero default (`bbs_3mf.cpp:5357–5374`). Apply present axes over each volume's seed (`:5446–5451`), including explicit zero. Named, absent and empty source filenames can occur in any order. The fallback fills the filename and unset IDs independently per volume (`:2360–2374`) and preserves offsets for the writer (`:8374–8387`).
+
+Check the two-part fixture with an absent first filename and with an empty second filename. In each case the named companion also receives its own omitted axes from its local center. Check four independent parts with named, empty and absent sources and both omitted and supplied axes. Compare ordered source fields, saved part matrices, ordered world geometry and ordered motion with Orca.

@@ -1,43 +1,67 @@
 use std::collections::BTreeSet;
 
 use super::MODEL;
-use crate::Project;
+use crate::{Project, ProjectVolume, project::model_settings::PartSettings};
 
-pub(super) fn saved_source_offsets_from_mesh(project: &Project, full_cli_slice: bool) -> bool {
+pub(super) fn seeds(project: &Project, full_cli_slice: bool, seed_unsliced: bool) -> BTreeSet<u32> {
+    if !full_cli_slice && !seed_unsliced {
+        return BTreeSet::new();
+    }
     let ([_], [object]) = (project.plates(), project.objects()) else {
-        return false;
+        return BTreeSet::new();
     };
     let ([_], volumes) = (object.instances(), object.volumes()) else {
-        return false;
+        return BTreeSet::new();
     };
-    // bbs_3mf.cpp:5346,5357: seed only the split volumes that take the fresh-mesh path.
     if volumes
         .iter()
         .any(|volume| volume.source_model_path() == MODEL)
     {
-        return false;
+        return BTreeSet::new();
     }
-    if matches!(volumes, [_]) {
-        return true;
+    if let [volume] = volumes {
+        return BTreeSet::from([volume.id()]);
     }
-    // bbs_3mf.cpp:5346–5368 applies per volume, regardless of the part count.
-    let mut mesh_ids = BTreeSet::new();
-    full_cli_slice
-        && !volumes.is_empty()
-        && volumes.iter().all(|volume| mesh_ids.insert(volume.id()))
-        && project
-            .documents()
-            .model_settings
-            .objects
-            .iter()
-            .find(|settings| settings.id == object.id())
-            .is_some_and(|settings| {
-                settings.parts.iter().all(|part| {
-                    !part.source_provenance.input_file.is_empty()
-                        && part
-                            .retained_metadata
-                            .iter()
-                            .all(|entry| entry.key != "mesh_shared")
-                })
-            })
+    if !full_cli_slice {
+        return BTreeSet::new();
+    }
+    project
+        .documents()
+        .model_settings
+        .objects
+        .iter()
+        .find(|settings| settings.id == object.id())
+        .and_then(|settings| fresh_split_parts(volumes, &settings.parts))
+        .unwrap_or_default()
+}
+
+fn fresh_split_parts(volumes: &[ProjectVolume], parts: &[PartSettings]) -> Option<BTreeSet<u32>> {
+    let mut sharing: BTreeSet<_> = parts
+        .iter()
+        .filter(|part| {
+            part.retained_metadata
+                .iter()
+                .any(|entry| entry.key == "mesh_shared")
+        })
+        .map(|part| part.id)
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut fresh = BTreeSet::new();
+    for volume in volumes {
+        let id = volume.id();
+        if !seen.insert(id) {
+            return None;
+        }
+        let key = volume.mesh_sharing_key();
+        // bbs_3mf.cpp:5346–5374: only a fresh mesh seeds source offsets.
+        let uses_sharing = sharing.remove(&id);
+        if uses_sharing && fresh.contains(&key) {
+            continue;
+        }
+        if uses_sharing || key != id {
+            return None;
+        }
+        fresh.insert(id);
+    }
+    sharing.is_empty().then_some(fresh)
 }
