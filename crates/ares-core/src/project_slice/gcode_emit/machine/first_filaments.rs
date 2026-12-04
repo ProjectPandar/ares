@@ -24,6 +24,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     non_support_hotend: i32,
     first: Vec<i32>,
     first_non_support: Vec<i32>,
+    first_non_support_hotends: Vec<i32>,
     nozzle_diameters: Vec<f64>,
     nozzle_volume_types: Vec<&'static str>,
     initial_nozzle: i64,
@@ -131,6 +132,10 @@ impl InitialFilaments {
         for name in ["first_non_support_tools", "first_non_support_filaments"] {
             config.insert(name, as_value(&self.first_non_support));
         }
+        config.insert(
+            "first_non_support_hotend",
+            as_value(&self.first_non_support_hotends),
+        );
     }
 
     pub(super) fn insert_machine(&self, config: &mut value::Config) {
@@ -269,6 +274,11 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             filament_map.0.get(filament).map_or(0, |value| value.0 - 1)
         }
     };
+    // GCode.cpp:3742–3754 maps the already remapped physical slots.
+    let first_non_support_hotends = first_non_support
+        .iter()
+        .map(|&filament| usize::try_from(filament).map_or(-1, hotend))
+        .collect();
     let belt = settings.printer.remaining.belt_printer.0;
     let first_layer_tools = if belt && !scoped_orderings.is_empty() {
         // Print.cpp:3679–3696 publishes the union of the physical first tool
@@ -306,6 +316,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         non_support_hotend: hotend(non_support),
         first,
         first_non_support,
+        first_non_support_hotends,
         // GCode.cpp:278-291: admitted retained groups have consecutive IDs in order.
         nozzle_diameters: ordering
             .nozzle_groups
