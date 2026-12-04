@@ -110,7 +110,7 @@ fn parse_file(file: &LoadSettingsFile<'_>) -> Result<(String, ProfileDocument), 
     if let Some(from) = document.fields.get("from").and_then(|value| value.token())
         && !matches!(from.as_str(), "system" | "User" | "user")
     {
-        return Err(invalid(format!(
+        return Err(SliceError::InvalidPresetFile(format!(
             "CLI::run:file {}'s from {from} unsupported",
             file.label
         )));
