@@ -27,7 +27,7 @@ fn entry(
         ],
         600.0,
     );
-    if ironing && area > 0.0 {
+    if ironing {
         writer.travel(
             [
                 writer.position[0] + sign * 0.5 * distance,
