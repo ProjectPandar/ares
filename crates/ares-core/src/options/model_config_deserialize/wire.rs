@@ -44,6 +44,16 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
                 })
                 .collect(),
         )),
+        OptionValueKind::Ints | OptionValueKind::IntsNullable => value
+            .split_terminator(',')
+            .map(|item| {
+                super::super::decode::int_vector_element(
+                    item,
+                    kind == OptionValueKind::IntsNullable,
+                )
+            })
+            .collect::<Result<_, _>>()
+            .map(WireValue::Sequence),
         OptionValueKind::Percents
         | OptionValueKind::PercentsNullable
         | OptionValueKind::Bools
@@ -51,9 +61,7 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         | OptionValueKind::Enums
         | OptionValueKind::EnumsNullable
         | OptionValueKind::Floats
-        | OptionValueKind::FloatsOrPercents
-        | OptionValueKind::IntsNullable
-        | OptionValueKind::Ints => Ok(WireValue::Sequence(split_flat(value))),
+        | OptionValueKind::FloatsOrPercents => Ok(WireValue::Sequence(split_flat(value))),
         OptionValueKind::Float
         | OptionValueKind::FloatOrPercent
         | OptionValueKind::Percent

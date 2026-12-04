@@ -69,32 +69,44 @@ pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
     (value[..end].parse::<f64>().unwrap_or(0.0), true)
 }
 
-/// `std::istringstream >> int` semantics: leading signed digits only.
-/// Returns `(value, extracted)` — on extraction failure C++11
-/// `[facet.num.get.virtuals]` Stage 3 writes `0`.
-fn cxx_int_prefix(value: &str) -> (i32, bool) {
-    let value = value.trim();
+fn decimal_int_prefix(value: &str) -> Option<&str> {
     let bytes = value.as_bytes();
     let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let digits = end;
     while end < bytes.len() && bytes[end].is_ascii_digit() {
         end += 1;
     }
-    if end == digits {
-        return (0, false);
-    }
-    (value[..end].parse::<i32>().unwrap_or(0), true)
+    (end != digits).then(|| &value[..end])
 }
 
-/// Numeric vector elements (`ConfigOptionFloatsTempl`, `ConfigOptionIntsTempl`,
-/// `ConfigOptionPercentsTempl`) ignore `iss.fail()`: upstream pushes whatever
-/// `>>` wrote, which since C++11 is `0` on conversion failure.
+/// Config.hpp:1116–1136 pushes the value written by `>> int` even on failbit.
+/// An empty token never writes the local `int`; reject it before extraction.
+pub(super) fn int_vector_element(value: &str, nullable: bool) -> Result<String, String> {
+    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    match value {
+        "" => return Err("empty Orca integer vector element".to_owned()),
+        "nil" if nullable => return Ok("nil".to_owned()),
+        "nil" => return Err("nil in a non-nullable Orca integer vector".to_owned()),
+        _ => {}
+    }
+    let number = decimal_int_prefix(value).map_or(0, |prefix| {
+        prefix.parse::<i32>().unwrap_or_else(|_| {
+            if prefix.starts_with('-') {
+                i32::MIN
+            } else {
+                i32::MAX
+            }
+        })
+    });
+    if nullable && number == i32::MAX {
+        Ok("nil".to_owned())
+    } else {
+        Ok(number.to_string())
+    }
+}
+
 fn float_element(value: &str) -> f64 {
     cxx_float_prefix(value).0
-}
-
-fn int_element(value: &str) -> i32 {
-    cxx_int_prefix(value).0
 }
 
 fn percent_vector_element(value: &str) -> f64 {
@@ -111,9 +123,8 @@ fn scalar_float(value: &str) -> Result<f64, String> {
 }
 
 fn scalar_int(value: &str) -> Result<i32, String> {
-    let (number, extracted) = cxx_int_prefix(value);
-    extracted
-        .then_some(number)
+    decimal_int_prefix(value.trim())
+        .map(|prefix| prefix.parse::<i32>().unwrap_or(0))
         .ok_or_else(|| format!("expected Orca integer, got {value:?}"))
 }
 
@@ -252,12 +263,10 @@ pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<St
             })
         }
         (OptionValueKind::Ints, WireValue::Sequence(elements)) => {
-            join_elements(&elements, |element| Ok(int_element(element).to_string()))
+            Ok(format!("[{}]", elements.join(",")))
         }
         (OptionValueKind::IntsNullable, WireValue::Sequence(elements)) => {
-            join_elements(&elements, |element| {
-                nullable(element, |e| Ok(int_element(e).to_string()))
-            })
+            join_elements(&elements, |element| nullable(element, |e| Ok(e.to_owned())))
         }
         (OptionValueKind::FloatsOrPercents, WireValue::Sequence(elements)) => {
             join_elements(&elements, |element| {
