@@ -259,6 +259,8 @@ mod brim_auto_group_clamp;
 mod cyclic_toolchange_ordering;
 #[path = "fan_mover_custom_fan_state.rs"]
 mod fan_mover_custom_fan_state;
+#[path = "fan_mover_lead_time_endpoint.rs"]
+mod fan_mover_lead_time_endpoint;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
 #[path = "outer_brim_width_quantization.rs"]
