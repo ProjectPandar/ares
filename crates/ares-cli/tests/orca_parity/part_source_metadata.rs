@@ -27,6 +27,8 @@ mod sliced_cli;
 mod three_part_offsets;
 #[path = "part_source_metadata/unsliced_cli.rs"]
 mod unsliced_cli;
+#[path = "part_source_metadata/volume_metadata_order.rs"]
+mod volume_metadata_order;
 
 const FIXTURE: &[u8] = include_bytes!("../../../../tests/parity/seam-paint-spiral/k1-plain.3mf");
 const SETTINGS: &str = "Metadata/model_settings.config";

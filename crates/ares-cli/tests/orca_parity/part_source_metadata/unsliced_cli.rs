@@ -164,15 +164,16 @@ fn round_trip(
     saved
 }
 
-#[derive(Default, PartialEq)]
-struct Geometry {
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Geometry {
     vertices: Vec<[f64; 3]>,
     triangles: Vec<[u32; 3]>,
     build: Vec<Vec<f64>>,
-    matrices: Vec<Vec<f64>>,
+    components: Vec<Vec<f64>>,
+    pub(super) matrices: Vec<Vec<f64>>,
 }
 
-fn geometry(bytes: &[u8]) -> Geometry {
+pub(super) fn geometry(bytes: &[u8]) -> Geometry {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut geometry = Geometry::default();
     for index in 0..archive.len() {
@@ -219,6 +220,7 @@ fn collect_geometry(xml: &[u8], geometry: &mut Geometry) {
                 .triangles
                 .push(["v1", "v2", "v3"].map(|key| attr(key).parse().unwrap())),
             b"item" => geometry.build.push(numbers("transform")),
+            b"component" => geometry.components.push(numbers("transform")),
             b"metadata"
                 if start
                     .try_get_attribute("key")
