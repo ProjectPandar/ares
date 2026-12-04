@@ -33,7 +33,12 @@ mod preamble;
 mod pressure_advance;
 pub(crate) mod processor;
 mod retained_output;
+mod simplify_plugin;
+pub use simplify_plugin::{
+    SimplifiedArc, SimplifiedExtrusions, SimplifiedFit, SimplifiedLayer, SimplifiedPath,
+};
 mod skirt;
+pub use skirt::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 mod small_area;
 mod spiral_vase;
 mod tags;
@@ -54,6 +59,10 @@ mod orchestration_header;
 pub(crate) mod value;
 mod wipe_tower;
 pub(super) use orchestration::emit_to_sink;
+pub use wipe_tower::{
+    ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,
+    WipeTowerTransition,
+};
 pub(crate) use wipe_tower::{
     estimate as wipe_tower_estimate, sparse_layers_skipped as wipe_tower_sparse_layers_skipped,
 };
