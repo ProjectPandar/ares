@@ -3,10 +3,10 @@ use std::{cell::Cell, rc::Rc};
 use ares_core::{
     ExtrusionRole,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOptions,
-        PluginSliceSession, SlicingPipelineHook, SlicingPipelineStep,
+        HookEdit, HookInput, PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook,
     },
 };
+use ares_sample_subdivided_outer_walls::capability;
 
 use crate::fixture;
 
@@ -14,28 +14,6 @@ pub fn session(called: Rc<Cell<bool>>) -> PluginSliceSession {
     let mut plugin = capability();
     plugin.hook = Box::new(Witness(called, plugin.hook));
     PluginSliceSession::new(vec![plugin])
-}
-
-fn capability() -> PluginCapability {
-    PluginCapability {
-        reference: CapabilityReference {
-            name: fixture::NAME.to_owned(),
-            uuid: fixture::UUID.to_owned(),
-            capability: fixture::CAPABILITY.to_owned(),
-        },
-        version: "0.0.0".to_owned(),
-        options: Vec::new(),
-        steps: vec![SlicingPipelineStep::Perimeters],
-        hook: Box::new(Unchanged),
-    }
-}
-
-struct Unchanged;
-
-impl SlicingPipelineHook for Unchanged {
-    fn run(&mut self, _: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
-        Ok(HookEdit::Unchanged)
-    }
 }
 
 struct Witness(Rc<Cell<bool>>, Box<dyn SlicingPipelineHook>);
