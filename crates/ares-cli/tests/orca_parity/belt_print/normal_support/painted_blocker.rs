@@ -63,6 +63,48 @@ fn painted_blockers_reduce_snug_support_on_one_belt_placement() {
 }
 
 #[test]
+fn prints_automatic_snug_with_painted_enforcer_only_on_belt() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[("support_style", "snug")]);
+    let control_work = runner.work_dir().join("belt-snug-enforcer-unpainted");
+    let control = native_slice(&runner, &control_work, &project);
+    let painted = super::super::rewrite_project(&project, |name, bytes| {
+        if name != "3D/Objects/cube10.stl_1.model" {
+            return bytes;
+        }
+        let model = String::from_utf8(bytes).unwrap();
+        let triangle = r#"<triangle v1="4" v2="5" v3="11"/>"#;
+        assert!(!model.contains("paint_supports="));
+        assert_eq!(model.matches(triangle).count(), 1);
+        model
+            .replacen(
+                triangle,
+                r#"<triangle v1="4" v2="5" v3="11" paint_supports="4"/>"#,
+                1,
+            )
+            .into_bytes()
+    });
+    let work = runner.work_dir().join("belt-snug-painted-enforcer");
+    let native = native_slice(&runner, &work, &painted);
+    let before = extract_extrusions(&control);
+    let after = extract_extrusions(&native);
+    for (role, before, after) in [
+        ("support", &before.base, &after.base),
+        ("interface", &before.interface, &after.interface),
+    ] {
+        assert!(!before.is_empty() && !after.is_empty());
+        assert!(
+            before
+                .iter()
+                .map(|(_, motion)| motion)
+                .ne(after.iter().map(|(_, motion)| motion)),
+            "the painted enforcer should change Native Snug {role} extrusion at {work:?}"
+        );
+    }
+    matches_reference(&native, &work);
+}
+
+#[test]
 fn prints_unpainted_default_tree_support_on_one_belt_placement() {
     let Some(runner) = reference() else { return };
     let work = runner
