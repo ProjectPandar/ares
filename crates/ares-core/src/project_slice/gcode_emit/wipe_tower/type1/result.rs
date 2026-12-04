@@ -9,6 +9,7 @@ pub(super) struct NozzleChange {
     pub(super) start: [f32; 2],
     pub(super) end: [f32; 2],
     pub(super) wipe_path: Vec<[f32; 2]>,
+    pub(super) is_extruder_change: bool,
 }
 
 pub(super) struct Result {

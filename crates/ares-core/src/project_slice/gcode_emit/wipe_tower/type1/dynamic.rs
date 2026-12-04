@@ -117,10 +117,6 @@ pub(super) fn insert(
         "is_prime_tower_interface",
         Value::option_bool(result.contact),
     );
-    config.insert(
-        "wipe_avoid_perimeter",
-        Value::option_bool(settings.process.print.prime_tower_skip_points.0),
-    );
     let cooling = &interface.filament_cooling_before_tower;
     config.insert(
         "filament_cooling_before_tower",

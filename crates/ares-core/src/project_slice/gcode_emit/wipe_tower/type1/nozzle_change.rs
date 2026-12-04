@@ -166,6 +166,7 @@ impl Generator<'_> {
             end: writer.rotated(writer.position),
             gcode: writer.gcode,
             wipe_path,
+            is_extruder_change: !same_extruder,
         })
     }
 

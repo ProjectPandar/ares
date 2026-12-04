@@ -51,6 +51,8 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let nozzle = &metadata.nozzle_change;
     let nozzle_change =
         !nozzle.gcode.is_empty() && settings.project.print.nozzle_diameter.0.len() > 1;
+    let wipe_avoid_perimeter = settings.process.print.prime_tower_skip_points.0
+        && (!nozzle_change || nozzle.is_extruder_change);
     if !result.priming && metadata.finish_first {
         motion::tower::retract(output, state);
         motion::tower::travel_to(output, state, start, |_| Ok(Vec::new()), geometry)?;
@@ -148,6 +150,10 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             context,
             (change_start, z, geometry.scale),
         )?;
+        config.insert(
+            "wipe_avoid_perimeter",
+            Value::option_bool(wipe_avoid_perimeter),
+        );
         change = templates::render(state, "change_filament_gcode", source, tool, &mut config);
         change.push_str(";_FORCE_RESUME_FAN_SPEED\n");
         state.positioned = false;
@@ -162,7 +168,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     }
     let mut last_travel = Vec::new();
     if !source.is_empty() {
-        let path = if settings.process.print.prime_tower_skip_points.0 {
+        let path = if wipe_avoid_perimeter {
             travel::path(&change, change_start, state, context, geometry.scale)?
         } else {
             vec![motion::tower::object_point_grid(
