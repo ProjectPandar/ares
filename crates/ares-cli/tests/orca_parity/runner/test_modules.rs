@@ -114,6 +114,9 @@ mod initialized_overhang_intersections;
 #[path = "j1_used_extruder_mask_follows_emitted_tools.rs"]
 mod j1_used_extruder_mask_follows_emitted_tools;
 #[cfg(test)]
+#[path = "layer_change_current_filament.rs"]
+mod layer_change_current_filament;
+#[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod lifecycle_tests;
 #[cfg(all(test, target_os = "linux"))]
