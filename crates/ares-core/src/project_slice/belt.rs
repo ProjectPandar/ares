@@ -62,7 +62,7 @@ pub(super) fn admit(
     let slots = resolved.logical_filament_count;
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
-        if !volume_admission::admits_volumes(source, placements, slots, settings, &object.object) {
+        if !volume_admission::admits_volumes(source, placements, resolved, &object.object) {
             return Err(unsupported("volumes"));
         }
     }
@@ -325,7 +325,8 @@ impl BeltSlice {
                 min_z = min_z.min(rotated_point.z).min(floor_z(rotated_point));
             }
         }
-        let lift = (margin - min_z).max(0.);
+        let belt_min_z = min_z - margin;
+        let lift = (-belt_min_z).max(0.);
         // BeltTransform.cpp:151–168 estimates the below-footprint floor from
         // the eight bbox corners, while BeltSliceStrategy.cpp scans the mesh.
         let (mut bottom, mut top) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -336,14 +337,24 @@ impl BeltSlice {
             bottom = bottom.min(point.z).min(floor_z(point));
             top = top.max(point.z);
         }
-        // PrintObjectSlice.cpp:995–1038. The instance shift includes the center;
-        // its contribution and the explicit centering correction sum to this.
+        // PrintObjectSlice.cpp:995–1025 accumulates the three terms separately.
+        let mut correction = belt_min_z.min(0.);
+        correction += forward.transform_point(center).z;
+
         let placed = source.instances()[group.instance_indices[0]]
             .transform()
             .transform_point(Point3d::new(0., 0., 0.));
-        let placement =
-            forward.transform_point(Point3d::new(placed.x + center.x, placed.y + center.y, 0.));
-        let correction = placement.z - lift;
+        // The scaled bed shift is the instance shift with its integer center removed.
+        let shift = |mm| {
+            scale
+                .checked_scale(mm)
+                .map(|coord| scale.unscale(coord))
+                .ok_or_else(super::raw_intersections::coordinate_error)
+        };
+        let d = Point3d::new(shift(placed.x)?, shift(placed.y)?, 0.);
+        let rotated_d = forward.transform_point(d);
+        let delta = Point3d::new(rotated_d.x - d.x, rotated_d.y - d.y, rotated_d.z - d.z);
+        correction += delta.z;
         let print_z_offset = if correction.abs() > EPSILON {
             correction
         } else {
