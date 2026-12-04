@@ -8,7 +8,7 @@ use super::{
     profile_entry::plater_archive::rewrite_archive,
 };
 
-const H2C: &[u8] = include_bytes!("../../../../../tests/parity/h2c-stock-nozzles/04-06-left.3mf");
+const H2C: &[u8] = include_bytes!("../../../../../tests/parity/h2c-startup-hotend.3mf");
 const ENDER3: &[u8] = include_bytes!("../../../../../tests/parity/orca_cli_ender3.3mf");
 const START: &str = "machine_start_gcode";
 const MARKER: &str = "; startup template: ";
