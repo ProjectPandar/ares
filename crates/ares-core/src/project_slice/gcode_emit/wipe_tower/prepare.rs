@@ -40,7 +40,7 @@ impl Planned {
         (height, position): (f64, [f32; 2]),
     ) -> Result<Data, ClipperError> {
         match self {
-            Self::Type1(plan) => (*plan).generate(settings, scale, tools.1, height),
+            Self::Type1(plan) => (*plan).generate(settings, scale, tools.1, (height, position[0])),
             Self::Type2(plan) => plan.generate(settings, scale, tools, (height, position)),
         }
     }

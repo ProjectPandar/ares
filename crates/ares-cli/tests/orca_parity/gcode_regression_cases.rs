@@ -109,6 +109,9 @@ mod type1_tower_retraction;
 #[path = "type1_tower_departure_wipe.rs"]
 mod type1_tower_departure_wipe;
 
+#[path = "type1_petg_switcher.rs"]
+mod type1_petg_switcher;
+
 #[path = "xl_curl_segmentation.rs"]
 mod xl_curl_segmentation;
 

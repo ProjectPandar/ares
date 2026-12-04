@@ -309,9 +309,10 @@ pub(in crate::project_slice::gcode_emit) fn type1_travel_scaled(
 pub(in crate::project_slice::gcode_emit) fn type1_unretract(
     output: &mut Vec<u8>,
     state: &mut EmitState,
+    extra: f64,
 ) {
     travel::unlift(output, state);
-    travel::unretract(output, state);
+    travel::unretract_with_extra(output, state, extra);
 }
 
 /// `wipe_tower_point_to_object_point` (`GCode.cpp:752-755`) of a plate-frame tower point plus

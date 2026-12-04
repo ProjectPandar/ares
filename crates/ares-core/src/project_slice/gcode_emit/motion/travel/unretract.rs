@@ -34,6 +34,15 @@ pub(in crate::project_slice::gcode_emit::motion) fn unretract(
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
+    unretract_with_extra(output, state, 0.0);
+}
+
+/// GCodeWriter.cpp:1510–1534: extra material affects the emitted E word, not retract state.
+pub(in crate::project_slice::gcode_emit::motion) fn unretract_with_extra(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    extra: f64,
+) {
     if state.options.gcode_flavor == crate::GCodeFlavor::MakerWare {
         output.extend_from_slice(b"M101 ; extruder on\n");
     }
@@ -63,7 +72,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn unretract(
         output.extend_from_slice(
             format!(
                 "G1 E{} F{}{comment}\n",
-                extrusion::format_e(state, coordinate),
+                extrusion::format_e(state, coordinate + extra),
                 axis(state.options.deretraction_feedrate)
             )
             .as_bytes(),

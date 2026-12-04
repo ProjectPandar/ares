@@ -48,14 +48,29 @@ fn tool_ordering_map_lines(bytes: &[u8]) -> Vec<String> {
 
 impl NativeCase {
     pub(crate) fn slice(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
-        Self::slice_mode(runner, project, prefix, false)
+        Self::slice_mode(runner, project, prefix, false, &[])
     }
 
     pub(crate) fn slice_live(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
-        Self::slice_mode(runner, project, prefix, true)
+        Self::slice_live_with_args(runner, project, prefix, &[])
     }
 
-    fn slice_mode(runner: &OrcaRunner, project: &[u8], prefix: &str, live: bool) -> Self {
+    pub(crate) fn slice_live_with_args(
+        runner: &OrcaRunner,
+        project: &[u8],
+        prefix: &str,
+        options: &[&str],
+    ) -> Self {
+        Self::slice_mode(runner, project, prefix, true, options)
+    }
+
+    fn slice_mode(
+        runner: &OrcaRunner,
+        project: &[u8],
+        prefix: &str,
+        live: bool,
+        options: &[&str],
+    ) -> Self {
         let root = tempfile::Builder::new()
             .prefix(prefix)
             .tempdir_in(crate::artifacts::root_from_env().unwrap())
@@ -65,13 +80,13 @@ impl NativeCase {
         let output = root.join("native");
         fs::write(&input, project).unwrap();
         fs::create_dir(&output).unwrap();
-        let args = [
+        let args = options.iter().map(|arg| (*arg).to_owned()).chain([
             "--slice".to_owned(),
             "0".to_owned(),
             "--outputdir".to_owned(),
             output.to_str().unwrap().to_owned(),
             input.to_str().unwrap().to_owned(),
-        ];
+        ]);
         if live {
             stages::run_live(runner.bin(), args, stages::Stage::Slice, &root).unwrap();
         } else {
