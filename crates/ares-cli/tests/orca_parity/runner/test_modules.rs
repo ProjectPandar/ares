@@ -119,6 +119,9 @@ mod layer_change_current_filament;
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod lifecycle_tests;
+#[cfg(test)]
+#[path = "machine_end_current_filament.rs"]
+mod machine_end_current_filament;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "manual_filament_admission.rs"]
 mod manual_filament_admission;
