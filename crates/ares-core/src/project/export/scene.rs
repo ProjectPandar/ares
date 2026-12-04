@@ -18,7 +18,7 @@ struct SceneInstance {
 
 struct ScenePlate<'a> {
     id: u32,
-    metadata: &'a [Metadata],
+    metadata: Cow<'a, [Metadata]>,
     instances: Vec<SceneInstance>,
 }
 
@@ -221,7 +221,15 @@ impl<'a> SceneLayout<'a> {
                 .enumerate()
                 .map(|(index, plate)| ScenePlate {
                     id: index as u32 + 1,
-                    metadata: metadata(plate.source),
+                    metadata: match &plate.grouping {
+                        // The dialog's grouping over the source plate's keys (`bbs_3mf.cpp:8507-8530`).
+                        Some(grouping) => {
+                            let mut owned = metadata(plate.source).to_vec();
+                            grouping.apply(&mut owned);
+                            Cow::Owned(owned)
+                        }
+                        None => Cow::Borrowed(metadata(plate.source)),
+                    },
                     instances: plate
                         .instances
                         .iter()
@@ -236,7 +244,7 @@ impl<'a> SceneLayout<'a> {
         } else if project.plates().is_empty() {
             vec![ScenePlate {
                 id: 1,
-                metadata: &[],
+                metadata: Cow::Borrowed(&[]),
                 instances: instances.values().copied().collect(),
             }]
         } else {
@@ -246,10 +254,11 @@ impl<'a> SceneLayout<'a> {
                 .enumerate()
                 .map(|(index, plate)| ScenePlate {
                     id: plate.id(),
-                    metadata: docs
-                        .plates
-                        .get(index)
-                        .map_or(&[], |settings| &settings.metadata),
+                    metadata: Cow::Borrowed(
+                        docs.plates
+                            .get(index)
+                            .map_or(&[], |settings| &settings.metadata),
+                    ),
                     instances: plate
                         .instances()
                         .iter()
@@ -313,14 +322,14 @@ impl<'a> SceneLayout<'a> {
                 "plater_name",
                 value("plater_name").unwrap_or(""),
             );
-            let locked = if own_locked(plate.metadata) {
+            let locked = if own_locked(&plate.metadata) {
                 "true"
             } else {
                 "false"
             };
             xml::metadata(out, "    ", "locked", locked);
             let fields = PLATE_FIELDS.iter().filter_map(|&key| {
-                plate_field(key, value(key), plate.metadata).map(|value| (key, value))
+                plate_field(key, value(key), &plate.metadata).map(|value| (key, value))
             });
             for (key, value) in fields {
                 xml::metadata(out, "    ", key, &value);

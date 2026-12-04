@@ -142,14 +142,16 @@ impl Project {
             let id = index as u32 + 1;
             new_plates.push(PlateMetadata::new(id, plate.instances.clone()));
             let source = plate.source;
-            documents.model_settings.plates.push(
-                source
-                    .and_then(|source| old_settings.get(source).cloned())
-                    .unwrap_or(PlateSettings {
-                        metadata: Vec::new(),
-                        model_instances: Vec::new(),
-                    }),
-            );
+            let mut settings = source
+                .and_then(|source| old_settings.get(source).cloned())
+                .unwrap_or(PlateSettings {
+                    metadata: Vec::new(),
+                    model_instances: Vec::new(),
+                });
+            if let Some(grouping) = &plate.grouping {
+                grouping.apply(&mut settings.metadata);
+            }
+            documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;
             };

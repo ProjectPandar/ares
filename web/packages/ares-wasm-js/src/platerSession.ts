@@ -1,4 +1,5 @@
-import { PlaterSessionHandle } from "./platerSessionHandle.js";
+import { PlaterGroupingMethods } from "./platerGrouping.js";
+import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, PlaterEdit } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
@@ -35,7 +36,12 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterSessionHandle {
+export class PlaterSession extends PlaterGroupingMethods {
+  /** @internal */
+  public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
+    super(...args);
+  }
+
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
     const request = worker.platerOverridesRequest("platerCurrentProfiles", this.sessionId, overrides);
@@ -247,10 +253,7 @@ export class PlaterSession extends PlaterSessionHandle {
     return this.#edit({ op: "deletePlate", index });
   }
 
-  /**
-   * Makes the plate at 0-based `index` the current plate (`PartPlateList::select_plate`), whose print
-   * "Arrange all" reads its per-object skirt offset from.
-   */
+  /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
   selectPlate(index: number): Promise<PlaterLayout> {
     return this.#edit({ op: "selectPlate", index });
   }

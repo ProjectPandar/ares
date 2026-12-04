@@ -38,6 +38,7 @@ import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
   activatePlateViewer,
+  dropPlateViewer,
   dropPlateViewers,
   handleViewer,
   keepPlateViewer,
@@ -322,6 +323,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "platerPreview":
       return [activatePlateViewer(request.sessionId, request.plate), []];
+    case "platerPlateFilamentGrouping":
+      return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
+    case "platerSetPlateFilamentGrouping": {
+      const { sessionId, index, mode, maps } = request;
+      const changed = sessions.get(sessionId)!.setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
+      if (changed) dropPlateViewer(sessionId, index + 1);
+      return [changed, []];
+    }
     case "platerFree":
       dropPlateViewers(request.sessionId);
       for (const snapshot of snapshots.get(request.sessionId)?.values() ?? []) snapshot.free();

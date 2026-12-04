@@ -316,6 +316,15 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
+  | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
+  | {
+      id: number;
+      kind: "platerSetPlateFilamentGrouping";
+      sessionId: number;
+      index: number;
+      mode: string;
+      maps: readonly number[] | undefined;
+    }
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }

@@ -253,6 +253,7 @@ impl PlateList {
             instances: BTreeSet::new(),
             source: None,
             locked: false,
+            grouping: None,
         });
         self.cols = compute_colum_count(self.plates.len());
         if old_cols != cols {

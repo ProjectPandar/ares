@@ -270,7 +270,7 @@
 }
 
 @media (width > 640px) and (pointer: fine) {
-  .plate-row :is(.plate-arrange, .plate-lock, .plate-delete) {
+  .plate-row :is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete) {
     inline-size: var(--plate-row-height);
     block-size: var(--plate-row-height);
   }
