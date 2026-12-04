@@ -13,6 +13,7 @@ use crate::{
 pub(super) struct Generator<'a> {
     pub(super) settings: &'a ProjectSettings,
     pub(super) scale: CoordinateScale,
+    pub(super) switcher_bed: Option<([f64; 2], f32)>,
     pub(super) plan: Plan,
     pub(super) filaments: Vec<Filament>,
     pub(super) current: usize,
@@ -42,12 +43,14 @@ impl<'a> Generator<'a> {
         settings: &'a ProjectSettings,
         scale: CoordinateScale,
         planned: super::planning::Planned,
+        switcher_bed: Option<([f64; 2], f32)>,
     ) -> Self {
         let count = settings.filament.gcode.filament_colour.0.len();
         let slot = crate::options::mapped_extruder_id(settings, planned.first_tool);
         Self {
             settings,
             scale,
+            switcher_bed,
             plan: planned.plan,
             filaments: planned.filaments,
             current: planned.first_tool,

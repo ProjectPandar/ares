@@ -4,7 +4,7 @@
 mod lift;
 mod retract_core;
 mod unretract;
-pub(super) use unretract::{unlift, unretract};
+pub(super) use unretract::{unlift, unretract, unretract_with_extra};
 
 mod wipe_execute;
 mod wipe_path;

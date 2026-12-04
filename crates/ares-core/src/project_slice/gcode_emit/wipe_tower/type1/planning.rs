@@ -19,6 +19,7 @@ pub(in crate::project_slice::gcode_emit) struct Planned {
     pub(super) filaments: Vec<Filament>,
     pub(super) first_tool: usize,
     pub(super) used: Vec<usize>,
+    pub(super) has_filament_switcher: bool,
 }
 
 pub(in crate::project_slice::gcode_emit) fn prepare(
@@ -149,6 +150,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         filaments,
         first_tool,
         used: used.into_iter().collect(),
+        has_filament_switcher: super::has_filament_switcher(traversal),
     }
 }
 

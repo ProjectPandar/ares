@@ -3,9 +3,10 @@
 //! (`shared_printable_area`, `:1012-1020`): shorter squared-length route around the tower box.
 use super::super::{motion, timelapse};
 use crate::{
-    Point2d, SliceError,
+    Point2d, ProjectSettings, SliceError,
     geometry::{
-        CoordinateScale, Point as GridPoint, Polygon, intersection_polygons_paths, point_in_polygon,
+        ClipperError, CoordinateScale, Point as GridPoint, Polygon, intersection_polygons_paths,
+        point_in_polygon,
     },
 };
 type Point = [i64; 2];
@@ -30,33 +31,9 @@ pub(super) fn shared_printable_area(
     scale: CoordinateScale,
 ) -> Result<Vec<Polygon>, SliceError> {
     let settings = &context.traversal.resolved.views.full;
-    let printer = &settings.printer.remaining;
-    let new_scale = |points: &[Point2d]| {
-        Polygon::new(
-            points
-                .iter()
-                .map(|p| {
-                    GridPoint::new((p.x / scale.factor()) as i64, (p.y / scale.factor()) as i64)
-                })
-                .collect(),
-        )
-    };
-    let areas = &printer.extruder_printable_area.0;
-    let shared = if settings.project.print.nozzle_diameter.0.len() < 2
-        || areas.is_empty()
-        || areas.iter().any(|area| area.len() < 3)
-    {
-        vec![new_scale(&printer.printable_area.0)]
-    } else {
-        areas[1..]
-            .iter()
-            .try_fold(vec![new_scale(&areas[0])], |shared, area| {
-                intersection_polygons_paths(&shared, &[new_scale(area)])
-            })
-            .map_err(|_| {
-                SliceError::InvalidInput("the shared printable area intersection failed".to_owned())
-            })?
-    };
+    let shared = shared_printable_polygons(settings, scale).map_err(|_| {
+        SliceError::InvalidInput("the shared printable area intersection failed".to_owned())
+    })?;
     let [dx, dy] = motion::tower::object_point_grid([0.0; 2], state, scale);
     Ok(shared
         .into_iter()
@@ -70,6 +47,37 @@ pub(super) fn shared_printable_area(
             )
         })
         .collect())
+}
+
+/// Print.cpp:5021–5034: the shared printable bed before any frame translation.
+pub(super) fn shared_printable_polygons(
+    settings: &ProjectSettings,
+    scale: CoordinateScale,
+) -> Result<Vec<Polygon>, ClipperError> {
+    let printer = &settings.printer.remaining;
+    let new_scale = |points: &[Point2d]| {
+        Polygon::new(
+            points
+                .iter()
+                .map(|p| {
+                    GridPoint::new((p.x / scale.factor()) as i64, (p.y / scale.factor()) as i64)
+                })
+                .collect(),
+        )
+    };
+    let areas = &printer.extruder_printable_area.0;
+    if settings.project.print.nozzle_diameter.0.len() < 2
+        || areas.is_empty()
+        || areas.iter().any(|area| area.len() < 3)
+    {
+        Ok(vec![new_scale(&printer.printable_area.0)])
+    } else {
+        areas[1..]
+            .iter()
+            .try_fold(vec![new_scale(&areas[0])], |shared, area| {
+                intersection_polygons_paths(&shared, &[new_scale(area)])
+            })
+    }
 }
 
 /// `generate_path_to_wipe_tower` (`GCode.cpp:887-999`): the route from `start` to `end` around

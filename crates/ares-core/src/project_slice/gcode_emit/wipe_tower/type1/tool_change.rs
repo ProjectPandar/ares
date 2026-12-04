@@ -77,7 +77,7 @@ impl Generator<'_> {
         let count = (length / bounds.size()[0]) as i32;
         let offset =
             count as f32 * (self.plan.layers[self.index].spacing * self.plan.purge_gap(new));
-        let initial = [
+        let mut initial = [
             if matches!(self.index % 4, 1 | 2) {
                 bounds.upper[0]
             } else {
@@ -85,6 +85,20 @@ impl Generator<'_> {
             },
             bounds.lower[1] + if self.index % 2 == 1 { offset } else { 0.0 },
         ];
+        // WipeTower.cpp:2238–2283 shifts non-contact PETG before the writer's first wipe.
+        if !interface
+            && material == "PETG"
+            && let Some((bed_x, tower_x)) = self.switcher_bed
+        {
+            let distance = self.filaments[new].interface_distance;
+            let x = if initial[0] < self.plan.width / 2.0 {
+                initial[0] - distance
+            } else {
+                initial[0] + distance
+            };
+            let shift = f64::from(-tower_x - self.rib_offset[0]);
+            initial[0] = f64::from(x).clamp(bed_x[0] + shift, bed_x[1] + shift) as f32;
+        }
         writer.set_position(initial, [self.plan.width, self.plan.depth], 0.0);
         writer.gcode.push_str("; WIPE_TOWER_START\n");
         // Unload/Load bodies are #if 0 in Type1; real commands come from stock slots.
