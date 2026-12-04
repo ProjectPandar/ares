@@ -1,0 +1,12 @@
+{
+  "upstream": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "geometry": "Existing synthetic cube projects; only Metadata/project_settings.config was edited.",
+  "fixtures": {
+    "h2d-stock.3mf": "type1-cross-head-ramming-rate/h2d-control.3mf with the stock Bambu Lab H2D 0.4 nozzle change template and the tower disabled.",
+    "h2d-return.3mf": "Same H2D project with the tower disabled, infill and bottom surface assigned to filament 2, and the stock M620.10 R expression isolated before tool selection.",
+    "h2d-no-read.3mf": "Same H2D project with its original saved change template and the tower disabled.",
+    "h2d-single.3mf": "nozzle-id-diameters/h2d-canonical-startup.3mf with the stock H2D change template and the tower disabled.",
+    "h2d-tower.3mf": "Same H2D setup as h2d-stock.3mf with the tower enabled.",
+    "h2c-outgoing.3mf": "type1-cross-head-ramming-rate/h2c-control.3mf with the tower disabled, repeated tool selection, nozzle-change retractions 8 and 13 mm, and the stock M620.11 O1 T expression isolated before tool selection."
+  }
+}
