@@ -157,7 +157,16 @@ pub struct PerimeterEdit {
     pub height: Option<f32>,
     pub flow_multiplier: Option<f64>,
     pub order: Option<usize>,
-    pub duplicate: bool,
+    pub duplicate: Option<PerimeterCopy>,
+}
+
+/// Independent overrides on a copy of the path as supplied to the hook.
+pub struct PerimeterCopy {
+    pub z: Option<f64>,
+    pub height: Option<f32>,
+    pub flow_multiplier: Option<f64>,
+    /// Zero-based position in the resulting collection, including the copy.
+    pub order: usize,
 }
 
 pub trait SlicingPipelineHook {

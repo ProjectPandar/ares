@@ -5,6 +5,9 @@ limited to a typed Rust hook over the existing perimeter result; it does not cre
 perimeter generator. Source citations refer to OrcaSlicer v2.5.0 at
 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
 
+[Independent copies and planar Z](plugin-perimeter-copy-planar-z.md) revises
+the copy request, collection order and physical-Z emission described here.
+
 ## Decision
 
 Expose one typed `posPerimeters` callback after Classic/Arachne materialization and

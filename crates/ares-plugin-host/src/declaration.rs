@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use ares_core::plugin::{CapabilityReference, PluginOption, PluginOptionKind, PluginOptionScope};
 use serde::Deserialize;
 
-use crate::{LoadError, PluginDeclaration};
+use crate::{Entry, LoadError, PluginDeclaration};
 
 /// Maximum size of a plugin declaration in its JSON form.
 pub const MAX_DECLARATION_BYTES: usize = 64 << 10;
@@ -14,6 +14,16 @@ impl PluginDeclaration {
     /// # Errors
     /// Returns an error if the document exceeds the limit or does not match the declaration format.
     pub fn from_json(bytes: &[u8]) -> Result<Self, LoadError> {
+        let (declaration, entry) = Self::parse(bytes)?;
+        match entry {
+            Entry::GCode => Ok(declaration),
+            Entry::Perimeters => Err(LoadError(
+                "perimeters requires a JavaScript attachment".into(),
+            )),
+        }
+    }
+
+    pub(super) fn parse(bytes: &[u8]) -> Result<(Self, Entry), LoadError> {
         if bytes.len() > MAX_DECLARATION_BYTES {
             return Err(LoadError(
                 "plugin declaration exceeds the size limit".into(),
@@ -26,15 +36,18 @@ impl PluginDeclaration {
             uuid,
             capability,
         } = json.reference;
-        Ok(Self {
-            reference: CapabilityReference {
-                name,
-                uuid,
-                capability,
+        Ok((
+            Self {
+                reference: CapabilityReference {
+                    name,
+                    uuid,
+                    capability,
+                },
+                version: json.version,
+                options: json.options.into_iter().map(PluginOption::from).collect(),
             },
-            version: json.version,
-            options: json.options.into_iter().map(PluginOption::from).collect(),
-        })
+            json.step,
+        ))
     }
 }
 
@@ -44,6 +57,8 @@ struct Declaration {
     reference: Reference,
     version: String,
     options: Vec<OptionDeclaration>,
+    #[serde(default)]
+    step: Entry,
 }
 
 #[derive(Deserialize)]

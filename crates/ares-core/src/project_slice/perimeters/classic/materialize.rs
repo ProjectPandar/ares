@@ -11,7 +11,7 @@ mod types;
 pub(in crate::project_slice) use types::{
     ExtrusionPath, ExtrusionRole, FittedArc, FittedMove, Point3, Polyline3,
     PreparedPostClassicRawPaths, PreparedRawPathObject, PreparedRawPathRecord,
-    PreparedRawPathSurface, RawPathNode,
+    PreparedRawPathSurface, RawPathNode, ZKind,
 };
 
 use crate::SliceError;

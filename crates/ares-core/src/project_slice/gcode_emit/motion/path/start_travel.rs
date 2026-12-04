@@ -78,7 +78,7 @@ pub(super) fn emit(
     } = request;
     let after_contour = std::mem::replace(
         &mut state.last_path_z_contoured,
-        properties.contour.is_some(),
+        properties.explicit_z.is_some(),
     );
     // `positioned` mirrors `GCodeWriter::m_is_current_pos_clear`: cleared by
     // custom g-code (timelapse/toolchange), set by every travel. The
@@ -102,8 +102,8 @@ pub(super) fn emit(
     let slope_needs_z_travel =
         slope_start_z.is_some_and(|target| approach::travel_will_move_z(state, target));
     let contour_z = properties
-        .contour
-        .map(|points| state.layer_z + geometry.scale.unscale(points[0].z));
+        .explicit_z
+        .map(|profile| state.layer_z + geometry.scale.unscale(profile.points[0].z));
     // GCode.cpp:7480-7482 restores nominal Z through travel_to_xyz.
     let travel_z = slope_start_z
         .or(contour_z)

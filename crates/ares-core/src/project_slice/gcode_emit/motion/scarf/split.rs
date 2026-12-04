@@ -303,7 +303,7 @@ fn copy_with_points(path: &ExtrusionPath, points: Vec<Point3>) -> ExtrusionPath 
 
 fn copy_with_polyline(path: &ExtrusionPath, polyline: Polyline3) -> ExtrusionPath {
     ExtrusionPath {
-        z_contoured: path.z_contoured,
+        z_kind: path.z_kind,
         polyline,
         role: path.role,
         can_reverse: path.can_reverse,

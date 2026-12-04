@@ -61,9 +61,13 @@ slices exactly as today unless the caller explicitly attaches a plugin host.
    plugins can only alter perimeters by rewriting G-code text, where the
    perimeter index is lost. Ares adds one non-upstream extension at the
    `posPerimeters` seam: read-only inset index per perimeter path, and
-   writable per-path Z, height, flow multiplier and perimeter order, plus
-   duplication of a path, honoured by G-code emission. Its exact data model is specified with its first
-   consumer.
+   writable per-path physical Z, bead height and flow multiplier, plus
+   entity order within the existing perimeter collection. A duplicate is an
+   independent value with its own Z, height, flow multiplier and order. It
+   keeps the source geometry and nominal layer and is addressable by later
+   callbacks. An explicit planar Z is honoured by G-code emission without
+   contour-derived volume scaling. See [typed perimeter edits](plugin-p2-pos-perimeters.md)
+   and [independent copies and planar Z](plugin-perimeter-copy-planar-z.md).
 
 8. **Plugin options.** A plugin declares typed options (key, type, default,
    range or enum values, label, tooltip, and the preset scope print, printer

@@ -227,8 +227,8 @@ fn simplify_path3(
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
 ) {
-    // ExtrusionEntity.cpp:33-47: ContourZ already simplifies its own 3D samples.
-    if path.z_contoured {
+    // Keep explicit-Z paths out of ordinary XY simplification.
+    if path.z_kind.is_some() {
         return;
     }
     let is_sparse = path.role == MaterializedRole::InternalInfill;
