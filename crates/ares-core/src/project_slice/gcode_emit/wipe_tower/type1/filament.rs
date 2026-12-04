@@ -1,6 +1,6 @@
 //! `WipeTower.cpp:1541–1610`: Type1 filament state (no Type2 ramming setup).
 use super::super::filament::at;
-use crate::{Nullable, ProjectSettings, options::FilamentGCodeSourceOptions};
+use crate::{Nullable, NullableFloats, ProjectSettings, options::FilamentGCodeSourceOptions};
 
 pub(super) struct Ramming {
     pub(super) length: [f32; 2],
@@ -42,6 +42,7 @@ pub(super) struct Filament {
     pub(super) max_e_speed: f32,
     pub(super) extruder_ramming_speed: f32,
     pub(super) nozzle_ramming_speed: f32,
+    extruder_precool_target: Option<i32>,
     pub(super) nozzle_precool_temp: i32,
     pub(super) retract_length: f32,
     pub(super) retract_speed: f32,
@@ -73,8 +74,13 @@ impl Filament {
             };
             volume / first_area
         });
+        let pre_heating = settings.process.gcode.enable_pre_heating.0;
+        let extruder_precool_target = match at(&g.filament_pre_cooling_temperature, index) {
+            Nullable::Value(temp) if pre_heating && temp.0 != 0 => Some(temp.0),
+            _ => None,
+        };
         let nozzle_precool_temp = match at(&g.filament_pre_cooling_temperature_nc, index) {
-            Nullable::Value(temp) if settings.process.gcode.enable_pre_heating.0 => temp.0,
+            Nullable::Value(temp) if pre_heating => temp.0,
             _ => 0,
         };
         let interface = at(&g.filament_tower_interface_print_temp.0, index).0;
@@ -107,10 +113,31 @@ impl Filament {
             },
             extruder_ramming_speed,
             nozzle_ramming_speed,
+            extruder_precool_target,
             nozzle_precool_temp,
             retract_length,
             retract_speed,
             wipe_distance,
         }
+    }
+
+    /// `WipeTower.cpp:2142–2165,3711–3723`.
+    pub(super) fn extruder_precool_time(
+        &self,
+        rates: &NullableFloats,
+        head: usize,
+        first_layer: bool,
+    ) -> Option<f32> {
+        let target = self.extruder_precool_target? as f32;
+        let Nullable::Value(rate) = rates.0.get(head).or_else(|| rates.0.first())? else {
+            return None;
+        };
+        let duration = |temperature: i32| (temperature as f32 - target).max(0.0) / rate.0 as f32;
+        let first = duration(self.first_temperature);
+        if first_layer && first > 1e-4 {
+            return Some(first);
+        }
+        let normal = duration(self.temperature);
+        (normal > 1e-4).then_some(normal)
     }
 }

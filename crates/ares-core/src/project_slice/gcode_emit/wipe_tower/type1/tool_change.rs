@@ -75,7 +75,8 @@ impl Generator<'_> {
         }
         writer.gcode.push_str("M220 S100\n");
         let count = (length / bounds.size()[0]) as i32;
-        let offset = count as f32 * (self.plan.layers[self.index].spacing * self.plan.infill_gap);
+        let offset =
+            count as f32 * (self.plan.layers[self.index].spacing * self.plan.purge_gap(new));
         let initial = [
             if matches!(self.index % 4, 1 | 2) {
                 bounds.upper[0]
