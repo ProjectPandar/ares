@@ -21,10 +21,11 @@ mod contour_admission;
 mod filament_admission;
 use filament_admission::{admits_independent_heads, admits_multiple_filaments};
 pub(super) mod floor_context;
+mod painted_support;
 mod sequential_admission;
 mod support_admission;
 mod volume_admission;
-use support_admission::admits_support;
+use support_admission::admits_support_style;
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -162,7 +163,9 @@ pub(super) fn admit(
         if options.enable_support.0
             && !annotated
             && (source.volumes().len() != 1
-                || !admits_support(settings, options, source, None)
+                || (options.support_type != ProcessSupportType::NormalManual
+                    && !admits_support_style(settings, options, None))
+                || !painted_support::admits(resolved, options, source, placements)
                 || (!support_brim && brim::enabled(settings, options)))
         {
             return Err(unsupported("support"));

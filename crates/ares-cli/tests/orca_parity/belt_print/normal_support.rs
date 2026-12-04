@@ -2,6 +2,8 @@ use super::{ARGS, CUBE, OrcaRunner, golden, run_ares, stages};
 
 #[path = "normal_support/brim.rs"]
 mod brim;
+#[path = "normal_support/painted_blocker.rs"]
+mod painted_blocker;
 #[path = "normal_support/support_volumes.rs"]
 mod support_volumes;
 #[path = "normal_support/tree_slot_cases.rs"]
