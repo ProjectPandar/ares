@@ -54,17 +54,13 @@ pub(super) struct Plan {
     pub(super) categories: Vec<i32>,
     ramming: Vec<super::filament::Ramming>,
     pub(super) area: f32,
-    pub(super) tpu: bool,
+
     no_sparse: bool,
     extra_rib: f32,
 }
 
 impl Plan {
-    pub(super) fn new(
-        settings: &ProjectSettings,
-        used: &[usize],
-        groups: Option<&crate::OrcaInts>,
-    ) -> Self {
+    pub(super) fn new(settings: &ProjectSettings, groups: Option<&crate::OrcaInts>) -> Self {
         use super::super::filament::at;
         let p = &settings.process.print;
         let g = &settings.filament.gcode;
@@ -115,7 +111,7 @@ impl Plan {
                 .map(|tool| super::filament::Ramming::new(g, tool))
                 .collect(),
             area: (std::f64::consts::FRAC_PI_4 * diameter.powi(2)) as f32,
-            tpu: used.iter().any(|&i| at(&g.filament_type.0, i) == "TPU"),
+
             no_sparse: super::super::sparse_layers_skipped(settings),
             extra_rib: p.wipe_tower_extra_rib_length.0 as f32,
         }

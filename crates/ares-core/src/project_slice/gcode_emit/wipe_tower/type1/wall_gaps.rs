@@ -9,12 +9,7 @@ pub(super) fn prepare(generator: &mut Generator<'_>) {
     for change in &layer.changes {
         let old = generator.plan.categories[change.old];
         let new = generator.plan.categories[change.new];
-        let spacing = if generator.plan.tpu && layer.spacing < 2.0 {
-            1.0
-        } else {
-            layer.spacing
-        };
-        let nozzle_depth = change.nozzle_depth * spacing;
+        let nozzle_depth = change.nozzle_depth;
         let Some(block) = generator
             .plan
             .blocks
@@ -23,7 +18,7 @@ pub(super) fn prepare(generator: &mut Generator<'_>) {
         else {
             continue;
         };
-        let wipe_depth = change.depth - change.nozzle_depth;
+        let wipe_depth = change.depth - nozzle_depth;
         let mut depth = *depths.entry(new).or_insert(block.start);
         let nozzle_change = generator.plan.needs_ramming(change.old, change.new);
         if nozzle_change && old == new {
@@ -51,9 +46,6 @@ pub(super) fn prepare(generator: &mut Generator<'_>) {
             0.0
         };
         generator.wall_gaps.push([x, y]);
-        depths.insert(
-            new,
-            depth + change.depth - change.nozzle_depth * layer.spacing,
-        );
+        depths.insert(new, depth + wipe_depth);
     }
 }
