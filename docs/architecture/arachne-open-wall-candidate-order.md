@@ -68,26 +68,36 @@ Do not replace the upstream greedy algorithm with a global open-first
 entity reorder or a special first-layer rule. Open/closed priority affects
 the existing candidate scan, including cross-class distance ties.
 
-### std::sort versus Rust stable sort
+### v2.5.0 available-candidate permutation
 
-Upstream uses **unstable std::sort**, not stable_sort. For the identified
-libstdc++ implementation, candidate counts at most16 use insertion sort,
-which preserves equivalent-key order; stable Rust boolean sorting is
-therefore equivalent for this branch, with the same input candidate order.
-With more than16 available candidates, introsort can reorder equal
-is_closed groups. Stable Rust sorting preserves their input order and is
-not generally equivalent to that upstream permutation. This also matters
-when same-class candidates have equal distance.
+OrcaSlicer v2.5.0 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` uses
+libstdc++ `std::sort` in `PerimeterGenerator.cpp:2952–2960`. Its insertion
+sort preserves equal `is_closed` keys for at most 16 candidates. Above that
+size, introsort can permute them. The strict distance comparison at
+`:2973–2980` keeps the first candidate at a tied distance. On Ares baseline
+`8d9499e8c`, a 5×5 narrow-neck grid reaches 20 available candidates at the
+first divergent selection and chooses a different open wall than Native.
 
-**Explicitly deferred:** reproducing libstdc++ introsort permutations for
-more than16 candidates, and a greater-than16-candidate Native witness.
-The six narrow-neck witnesses are intended to exercise the small candidate
-set (one open neck plus two closed lobes); that count is not inferred solely
-from G-code entity counts, because materialization can split paths. Record
-candidate cardinality if direct diagnosis of the existing Native binary is
-needed; do not claim general std::sort parity from the boolean-key fix.
-No comparator/sort abstraction or broad sorting-algorithm port is included.
-A later large-set port needs its own source-cited spec and real Native RED.
+Lift the large-candidate deferral for `arachne/order.rs::order_walls`.
+Use the existing libstdc++ port `crate::geometry::fixed_gcc_sort_by` for
+all candidate counts at this call site, with the upstream comparison
+`all_extrusions[a].is_closed < all_extrusions[b].is_closed`. Keep the
+candidate collection, region-order constraints, distance comparison and
+position updates from the existing port.
+
+Freeze six 3MF inputs and compare complete public slicing output against
+fresh Official and Seeded Native output with only the generator line
+normalized. The three regression cases are 5×5 Arachne Inner/Outer with
+0.23 mm and 0.48 mm necks in Nearest mode, and 0.23 mm necks in Aligned
+mode. The controls are 3×3 Arachne Inner/Outer with 0.23 mm necks, 5×5
+Arachne Inner/Outer with 0.36 mm necks, and 5×5 Classic Inner/Outer with
+0.23 mm necks and Aligned seams. Commit the tests and observe the three
+runtime comparison failures and three passing controls before editing the
+sort. Then rerun those tests and the existing narrow-neck regression suite
+with the same inputs and assertions.
+
+The 5×5 Outer/Inner cases at 0.36 mm and 0.48 mm retain their extrusion
+width differences with both sorts. Defer those width differences.
 
 Deferred also: generated Arachne geometry/widths, getRegionOrder graph
 construction, reversal and equal-class tie policies, seam/visibility/
@@ -129,8 +139,7 @@ Run fresh same-round base/candidate seeded and official control sets with
 independent caches and targets.
 List every changed status/reason and require candidate failures
 to be a subset of base failures, with oracle instability separately evidenced.
-A new failure from large candidate sets cannot be hidden by
-the deferred sorting scope: retain it and report before merge.
+Report any new failure from a large candidate set before merge.
 Run workspace nextest, strict workspace/all-target/all-feature clippy, fmt
 and wasm32 checks.
 Rebase conflict-free and fast-forward only. No production change precedes
