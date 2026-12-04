@@ -213,7 +213,15 @@ impl Generator<'_> {
         *solid_blocks = next_solid;
         if results.is_empty() {
             results.push(finish.expect("no-change tower layer retains finish output"));
-        } else if let Some(finish) = finish {
+        } else if let Some(finish) = finish
+            && finish
+                .common
+                .gcode
+                .split_inclusive('\n')
+                .filter_map(|line| line.strip_suffix('\n'))
+                .map(|line| line.trim_matches(' '))
+                .any(|line| !line.is_empty() && !line.starts_with(';'))
+        {
             if let Some(position) = finish_index {
                 let previous = results.remove(position);
                 results.insert(position, previous.merge(finish, self.max_speed()));
