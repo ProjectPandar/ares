@@ -10,8 +10,12 @@ const streamingSpec = /\/gcodeProcessorStreaming\.spec\.ts$/;
 // a page that imports one from its dist: one at a time, so no pack empties a dist another spec is
 // reading. A new spec that packs a package or builds a page from one belongs here.
 const packageSpecs =
-  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|planarCut|profileSlice|pluginAttachment)\.spec\.ts$/;
-const desktop = { browserName: "chromium" as const, viewport: { width: 1600, height: 900 }, launchOptions: chromium };
+  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|planarCut|planarCutDowel|planarCutDowelSave|planarCutPlug|planarCutPlugSave|planarCutSnap|profileSlice|pluginAttachment)\.spec\.ts$/;
+const desktop = {
+  browserName: "chromium" as const,
+  viewport: { width: 1600, height: 900 },
+  launchOptions: chromium,
+};
 
 export default defineConfig({
   testDir: "e2e",
@@ -44,18 +48,30 @@ export default defineConfig({
       // Bundled WebKit; on NixOS run through e2e/webkit-env.sh.
       name: "iphone",
       testMatch: touchSpecs,
-      use: { ...devices["iPhone 15"], launchOptions: webkit, actionTimeout: 30_000 },
+      use: {
+        ...devices["iPhone 15"],
+        launchOptions: webkit,
+        actionTimeout: 30_000,
+      },
     },
     {
       name: "pixel",
       testMatch: touchSpecs,
-      use: { ...devices["Pixel 7"], launchOptions: chromium, actionTimeout: 30_000 },
+      use: {
+        ...devices["Pixel 7"],
+        launchOptions: chromium,
+        actionTimeout: 30_000,
+      },
     },
     {
       // 810px wide: the tablet layout (641-1024px).
       name: "ipad",
       testMatch: touchSpecs,
-      use: { ...devices["iPad (gen 7)"], launchOptions: webkit, actionTimeout: 30_000 },
+      use: {
+        ...devices["iPad (gen 7)"],
+        launchOptions: webkit,
+        actionTimeout: 30_000,
+      },
     },
   ],
   webServer: {

@@ -1,5 +1,6 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
+use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_config::{
     own_imex_mode, own_locked, parse_plate_filament_map, parse_plate_volume_map,
@@ -38,6 +39,9 @@ pub(crate) fn write(
 ) -> Result<Vec<u8>, SliceError> {
     if !project.plates_custom_gcodes.is_empty() {
         return Err(unsupported("custom layer G-code"));
+    }
+    if project.unsupported_cut_information {
+        return Err(unsupported("unsupported cut information"));
     }
     let docs = &project.documents().model_settings;
     let objects = project
@@ -82,6 +86,11 @@ pub(crate) fn write(
                 .map(|volume| {
                     let unsupported_type = match volume.volume_type() {
                         ProjectVolumeType::ModelPart => None,
+                        ProjectVolumeType::NegativeVolume
+                            if object.cut_identity.is_some() && volume.cut_connector.is_some() =>
+                        {
+                            None
+                        }
                         ProjectVolumeType::NegativeVolume => Some("negative volumes"),
                         ProjectVolumeType::ParameterModifier => Some("parameter modifiers"),
                         ProjectVolumeType::SupportEnforcer => Some("support enforcers"),
@@ -259,6 +268,10 @@ impl<'a> SceneLayout<'a> {
 
     pub(super) fn layer_height_profiles(&self) -> Option<(String, Vec<u8>)> {
         crate::project::layer_height_profiles::write(self.objects)
+    }
+
+    pub(super) fn cut_information(&self) -> Result<Option<(String, Vec<u8>)>, SliceError> {
+        cut_information::write(self.objects)
     }
 
     pub(super) fn filament_sequence(&self) -> Vec<u8> {

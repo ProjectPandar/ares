@@ -15,4 +15,5 @@ export {
   type FilamentSlotState,
 } from "./presetCatalog.js";
 export type * from "./configDef.js";
+export type { CutDowel, CutPlug, CutSnap } from "./protocol.js";
 export type * from "./types.js";

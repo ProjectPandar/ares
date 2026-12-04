@@ -9,6 +9,25 @@ let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
+type CutPlane = number | { center: number[]; rotation: number[] };
+type Dowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+type CutArgs =
+  | [
+      object: number,
+      instance: number,
+      plane: CutPlane,
+      keepUpper: boolean,
+      keepLower: boolean,
+      placement?: CutPlacement,
+    ]
+  | [object: number, instance: number, plane: CutPlane, result: { keepAsParts: true }]
+  | [object: number, instance: number, z: number, result: { dowel: Dowel }];
 
 const plater = {
   async load(bytes: number[], filename: string) {
@@ -26,26 +45,7 @@ const plater = {
     const { positions, indices, ...scene } = await session.scene();
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
-  cut: (
-    object: number,
-    instance: number,
-    z: number,
-    keepUpper: boolean,
-    keepLower: boolean,
-    placement?: CutPlacement,
-  ) =>
-    (
-      session as unknown as {
-        cut: (
-          object: number,
-          instance: number,
-          z: number,
-          keepUpper: boolean,
-          keepLower: boolean,
-          placement?: CutPlacement,
-        ) => Promise<unknown>;
-      }
-    ).cut(object, instance, z, keepUpper, keepLower, placement),
+  cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
@@ -63,6 +63,8 @@ const plater = {
     session.setAbsoluteRotation(object, instance, axis, degrees),
   addPlate: () => session.addPlate(),
   deletePlate: (index: number) => session.deletePlate(index),
+  deleteObject: (object: number) => session.deleteObject(object),
+  saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {
     return new TextDecoder().decode((await session.slice(plate)).gcode);
   },

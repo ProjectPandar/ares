@@ -5,6 +5,7 @@ import type {
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
+  CutPlane,
   CutPlacement,
   DirectProjectSliceOptions,
   InstalledPrinters,
@@ -18,14 +19,44 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
-export type CutArgs = [
-  object: number,
-  instance: number,
-  z: number,
-  keepUpper: boolean,
-  keepLower: boolean,
-  placement?: CutPlacement,
-];
+export type CutDowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+type OneSidedConnectorDimensions = {
+  center: [number, number];
+  radius: number;
+  depth: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+export type CutPlug = OneSidedConnectorDimensions & { style: "prism" | "frustum" };
+export type CutSnap = OneSidedConnectorDimensions;
+
+type CutToParts = { keepAsParts: true; dowel?: never; plug?: never; snap?: never };
+type CutWithConnector = (
+  | { dowel: CutDowel; plug?: never; snap?: never }
+  | { plug: CutPlug; dowel?: never; snap?: never }
+  | { snap: CutSnap; dowel?: never; plug?: never }
+) & { keepAsParts?: never };
+type CutResult = CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
+
+export type CutArgs =
+  | [
+      object: number,
+      instance: number,
+      plane: CutPlane,
+      keepUpper: boolean,
+      keepLower: boolean,
+      placement?: CutPlacement,
+    ]
+  | [object: number, instance: number, plane: CutPlane, result: CutToParts]
+  | [object: number, instance: number, z: number, result: CutWithConnector];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -38,10 +69,8 @@ export type PlaterEdit =
       op: "cut";
       object: number;
       instance: number;
-      z: number;
-      keepUpper: boolean;
-      keepLower: boolean;
-      placement: CutPlacement | undefined;
+      plane: CutPlane;
+      result: CutResult;
     }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
