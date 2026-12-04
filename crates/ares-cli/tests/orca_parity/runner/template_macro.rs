@@ -4,6 +4,10 @@
 //! two-tool towerless host carries the verbatim Prusa XL stock
 //! `change_filament_gcode`, which stock profiles ship today.
 
+#[cfg(unix)]
+#[path = "template_macro/leading_whitespace.rs"]
+mod leading_whitespace;
+
 #[test]
 fn macro_block_statements_render_prusa_xl_stock_script() {
     crate::runner::native_stream_case::check(
