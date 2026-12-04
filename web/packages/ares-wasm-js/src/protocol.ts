@@ -1,3 +1,4 @@
+import type { PlateTicks } from "./layerTicks.js";
 import type {
   FilamentSlotEdit,
   FilamentTarget,
@@ -9,7 +10,6 @@ import type {
   DirectProjectSliceOptions,
   InstalledPrinters,
   PresetKind,
-  PlateTicks,
   LayerHeightProfileEdit,
   ScaleEdit,
   SlicingStatus,
