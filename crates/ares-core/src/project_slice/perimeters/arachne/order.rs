@@ -56,7 +56,7 @@ pub(in crate::project_slice) fn order_walls(
             .collect::<Vec<_>>();
         // Preserve the libstdc++ candidate permutation (`PerimeterGenerator.cpp:2952-2960`).
         fixed_gcc_sort_by(&mut available, |&a, &b| {
-            all_extrusions[a].is_closed < all_extrusions[b].is_closed
+            !all_extrusions[a].is_closed && all_extrusions[b].is_closed
         });
 
         for candidate in available {
