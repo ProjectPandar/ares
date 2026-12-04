@@ -8,7 +8,7 @@
 
 use crate::{
     arachne::{ExtrusionLine, wall_toolpaths::region_order::get_region_order},
-    geometry::Point,
+    geometry::{Point, fixed_gcc_sort_by},
 };
 
 use super::traverse::PerimeterGeneratorArachneExtrusion;
@@ -54,8 +54,10 @@ pub(in crate::project_slice) fn order_walls(
         let mut available = (0..all_extrusions.len())
             .filter(|candidate| !processed[*candidate] && blocked[*candidate] == 0)
             .collect::<Vec<_>>();
-        // Open walls first (`PerimeterGenerator.cpp:2326-2328`).
-        available.sort_by_key(|candidate| all_extrusions[*candidate].is_closed);
+        // Preserve the libstdc++ candidate permutation (`PerimeterGenerator.cpp:2952-2960`).
+        fixed_gcc_sort_by(&mut available, |&a, &b| {
+            !all_extrusions[a].is_closed && all_extrusions[b].is_closed
+        });
 
         for candidate in available {
             let path = &all_extrusions[candidate];
