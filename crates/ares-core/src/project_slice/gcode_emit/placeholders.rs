@@ -201,6 +201,7 @@ fn insert_runtime_placeholders(
         ),
     );
     config.insert("has_wipe_tower", Value::option_bool(false));
+    super::wipe_tower::insert_wait_position(config, None);
     config.insert("plate_name", Value::String(String::new()));
     config.insert("plate_number", Value::String("1".to_owned()));
     let model_name = traversal

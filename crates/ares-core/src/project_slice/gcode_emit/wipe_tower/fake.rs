@@ -9,6 +9,17 @@ use crate::{
 use std::f64::consts::PI;
 
 impl Data {
+    /// `Print.cpp:5491–5494,5613–5621`: Type2 rotates the rib offset before translation.
+    pub(super) fn fake_position(&self, [x, y]: [f32; 2], rotation: Option<f32>) -> [f32; 2] {
+        let [dx, dy] = self.rib_offset;
+        if let Some(angle) = rotation {
+            let (sin, cos) = angle.sin_cos();
+            [x + (cos * dx - sin * dy), y + (sin * dx + cos * dy)]
+        } else {
+            [x + dx, y + dy]
+        }
+    }
+
     pub(in crate::project_slice::gcode_emit) fn fake_layers(
         &self,
         settings: &ProjectSettings,
@@ -25,14 +36,9 @@ impl Data {
         let height_step = print.initial_layer_print_height.0 as f32;
         let angle = std::f32::consts::PI * print.wipe_tower_rotation_angle.0 as f32 / 180.0;
         let (sin, cos) = f64::from(angle).sin_cos();
-        // `Print.cpp:5610-5612`: the fake tower sits at the position plus the rib offset rotated
-        // into the bed frame.
-        let (sin_f, cos_f) = angle.sin_cos();
-        let [rib_x, rib_y] = self.rib_offset;
-        let shift = [
-            scale_value(position[0] as f32 + (cos_f * rib_x - sin_f * rib_y)),
-            scale_value(position[1] as f32 + (sin_f * rib_x + cos_f * rib_y)),
-        ];
+        let shift = self
+            .fake_position(position.map(|v| v as f32), Some(angle))
+            .map(scale_value);
         let place = |p: Point| {
             Point::new(
                 (cos * p.x() as f64 - sin * p.y() as f64).round() as i64 + shift[0],

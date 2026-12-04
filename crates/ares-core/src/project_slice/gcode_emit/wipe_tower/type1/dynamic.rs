@@ -140,6 +140,7 @@ pub(super) fn insert(
         ),
     );
     let tower = state.wipe_tower.as_ref().unwrap();
+    tower.wait_position.insert_change(config, start);
     let bounds = tower.data.first_layer_bounds.unwrap();
     let offset = [
         tower.position[0] + tower.data.rib_offset[0],

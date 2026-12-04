@@ -277,6 +277,9 @@ mod tree_support_plate_tilt;
 #[path = "wipe_tags.rs"]
 mod wipe_tags;
 #[cfg(test)]
+#[path = "wipe_tower_wait_position.rs"]
+mod wipe_tower_wait_position;
+#[cfg(test)]
 #[path = "wrapper_tests.rs"]
 mod wrapper_tests;
 #[cfg(test)]
