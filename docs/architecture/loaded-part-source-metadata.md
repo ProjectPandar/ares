@@ -54,4 +54,10 @@ In the admitted full selected-plate CLI route with one plate, object and printab
 
 Exercise one fresh owner, one later reuse and one independent part. Check all-omitted and mixed partial axes with an explicit zero. Compare with an all-explicit equivalent and a partial input with the sharing marker removed. Compare ordered world-space vertices and triangles with the input, and compare ordered G-code motion with Orca.
 
-Deferred cases include mesh resource re-emission (Orca writes two resources for the shared fixture and Ares writes three), missing or cross-object owners, repeated literal mesh IDs, multiple plates, objects or placements, flat models, unnamed-source fallback, and unsliced, library, scene and minimum-save routes.
+Deferred cases for source offsets include missing or cross-object owners, repeated literal mesh IDs, multiple plates, objects or placements, flat models, filename fallback on multipart projects, and unsliced, library, scene and minimum-save routes.
+
+### Filename fallback for a sole split part in full sliced export
+
+For one ordinary unshared split part on a single plate with one printable placement, the full sliced CLI export fills omitted offset axes from the import-time local center even when `source_file` is absent or empty. Orca centers the fresh mesh and applies each present axis (`bbs_3mf.cpp:5346,5446–5451`), then supplies the input filename and fills unset object and volume IDs (`:2360–2374`). The writer saves the basename and the resulting offsets (`:8374–8387`). A supplied zero overrides the center on its axis, and a supplied ID survives filename fallback.
+
+Use a shifted split mesh with center `(4,-2,4)`. An input with no filename, IDs or offset axes saves the input basename, IDs `0/0` and offsets `(4,-2,4)`. An input with an empty filename, IDs `-1/8`, Y `0` and Z `8.5` saves the basename, IDs `0/8` and offsets `(4,0,8.5)`. Compare the source fields, saved part matrix, ordered world geometry and ordered G-code motion with both Orca reference lanes.
