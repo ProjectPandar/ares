@@ -5,8 +5,8 @@
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 use super::{
-    DEFAULT_SLICED_FILAMENT_MAP, SavedModel, Sliced, SlicedMembers, deferred, geometry, invalid,
-    write_package, xml,
+    DEFAULT_SLICED_FILAMENT_MAP, MeshResources, SavedModel, Sliced, SlicedMembers, deferred,
+    geometry, invalid, write_package, xml,
 };
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
@@ -49,16 +49,33 @@ pub fn export_sliced_3mf(
         model,
         processed,
         first_print_object_id,
-        (min_save, false, catalog),
+        PackageOptions {
+            min_save,
+            full_saved_cli_slice: false,
+            catalog,
+            mesh_resources: None,
+        },
         SavedArchiveExtras::default(),
     )
+}
+
+struct PackageOptions<'a> {
+    min_save: bool,
+    full_saved_cli_slice: bool,
+    catalog: Option<&'a PresetCatalogHandle>,
+    mesh_resources: Option<MeshResources>,
 }
 
 fn write_sliced_3mf_package(
     model: SavedModel,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    (min_save, full_saved_cli_slice, catalog): (bool, bool, Option<&PresetCatalogHandle>),
+    PackageOptions {
+        min_save,
+        full_saved_cli_slice,
+        catalog,
+        mesh_resources,
+    }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
     let archive = processed
@@ -112,6 +129,7 @@ fn write_sliced_3mf_package(
             members: vec![sliced],
             skip_model: min_save,
             auxiliary: extras.auxiliary,
+            mesh_resources,
         }),
         (model.orca_version.as_deref(), None),
         None,
@@ -218,6 +236,14 @@ impl<'a> CliSavedSlicedProject<'a> {
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         let full_saved_cli_slice = upward.is_some() && !min_save;
+        let options = PackageOptions {
+            min_save,
+            full_saved_cli_slice,
+            catalog: system_catalog,
+            mesh_resources: full_saved_cli_slice
+                .then(|| MeshResources::for_project(loaded.project()))
+                .flatten(),
+        };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             loaded.project(),
@@ -247,13 +273,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             ));
         }
         let (model, extras) = saved_model?;
-        write_sliced_3mf_package(
-            model,
-            processed,
-            first_id,
-            (min_save, full_saved_cli_slice, system_catalog),
-            extras,
-        )
+        write_sliced_3mf_package(model, processed, first_id, options, extras)
     }
 }
 

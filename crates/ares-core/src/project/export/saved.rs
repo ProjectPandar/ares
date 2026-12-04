@@ -4,7 +4,7 @@ use super::super::super::{
     model_xml::ModelDocument,
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
-use super::{Instance, MODEL, cli_object_metadata, deferred, invalid};
+use super::{Instance, MODEL, cli_object_metadata, deferred, invalid, source_offsets};
 use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
 
@@ -69,8 +69,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
     let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
-    let seed_source_offsets = (full_cli_slice || seed_unsliced_source_offsets)
-        && super::source_offsets::saved_source_offsets_from_mesh(project, full_cli_slice);
+    let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
     let paths: std::collections::BTreeSet<_> = project
         .objects()
         .iter()
@@ -178,7 +177,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                             volume,
                             &settings.parts,
                             full_cli_slice,
-                            seed_source_offsets,
+                            offset_seeds.contains(&volume.id()),
                         )?;
                         project_source_provenance(
                             &mut part,
@@ -356,11 +355,11 @@ fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    if seed_source_offsets && !part.source_provenance.input_file.is_empty() {
-        // bbs_3mf.cpp:8374–8387 writes each volume's loaded source offset.
+    let source = &part.source_provenance;
+    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
         saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
-    saved.apply_loaded_source(&part.source_provenance);
+    saved.apply_loaded_source(source);
     if full_cli_slice {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
     }
