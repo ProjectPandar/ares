@@ -1,6 +1,6 @@
 use super::{model_parts, support_admission::admits_support};
 use crate::{
-    ProcessPrintSequence, ProjectObject, ProjectVolumeType, RegionOptionOverrides,
+    ProcessPrintSequence, ProjectObject, ProjectVolumeType,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
@@ -22,10 +22,7 @@ pub(super) fn admits_volumes(
         )
         && (placements == 1
             || (object.print_objects.len() == placements
-                && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
-                && volumes
-                    .iter()
-                    .all(|volume| *volume.region_overrides() == RegionOptionOverrides::default())));
+                && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer));
     let has_two_cutters_or_modifiers = volumes.len() == 3
         && volumes
             .iter()
