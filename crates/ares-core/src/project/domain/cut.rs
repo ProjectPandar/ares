@@ -47,7 +47,7 @@ impl ProjectObject {
         instance: usize,
         plane: &CutPlane,
         output: CutOutput<'_>,
-        ids @ (object_id, volume_id, label): (u32, u32, u32),
+        (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
             return Err(SliceError::InvalidInput(format!(
@@ -98,21 +98,21 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
-            CutOutput::Dowel(dowel) => {
+            CutOutput::Dowels(dowels) => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(
                         "a dowel cut must split the solid into two nonempty halves".into(),
                     ));
                 }
                 let [upper, lower] = parts;
-                return self.cut_dowel(
+                return self.cut_dowels(
                     selected,
                     [
                         materialize(upper, volume_id),
-                        materialize(lower, volume_id + 2),
+                        materialize(lower, volume_id + 1 + dowels.len() as u32),
                     ],
-                    (dowel, from_cut),
-                    ids,
+                    (dowels, from_cut),
+                    (object_id, label),
                 );
             }
             CutOutput::OneSided(cut) => {

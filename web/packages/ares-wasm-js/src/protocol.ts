@@ -38,14 +38,25 @@ type OneSidedConnectorDimensions = {
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
 export type CutSnap = OneSidedConnectorDimensions;
 
-type CutToParts = { keepAsParts: true; dowel?: never; plug?: never; plugs?: never; snap?: never };
+type CutToParts = { keepAsParts: true; dowel?: never; dowels?: never; plug?: never; plugs?: never; snap?: never };
 type CutWithConnector = (
-  | { dowel: CutDowel; plug?: never; plugs?: never; snap?: never }
-  | { plug: CutPlug; dowel?: never; plugs?: never; snap?: never }
-  | { plugs: readonly CutPlug[]; dowel?: never; plug?: never; snap?: never }
-  | { snap: CutSnap; dowel?: never; plug?: never; plugs?: never }
+  | { dowel: CutDowel; dowels?: never; plug?: never; plugs?: never; snap?: never }
+  | {
+      dowels: readonly [CutDowel, CutDowel];
+      dowel?: never;
+      plug?: never;
+      plugs?: never;
+      snap?: never;
+      keepUpper?: never;
+      keepLower?: never;
+      placement?: never;
+    }
+  | { plug: CutPlug; dowel?: never; dowels?: never; plugs?: never; snap?: never }
+  | { plugs: readonly CutPlug[]; dowel?: never; dowels?: never; plug?: never; snap?: never }
+  | { snap: CutSnap; dowel?: never; dowels?: never; plug?: never; plugs?: never }
 ) & { keepAsParts?: never };
-type CutResult = CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
+type CutResult =
+  CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement; dowels?: never };
 
 export type CutArgs =
   | [

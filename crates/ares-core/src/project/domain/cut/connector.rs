@@ -1,6 +1,5 @@
 use super::{CutMesh, Point3d, Transform3d};
 
-pub(super) const CONNECTOR: &str = "Connector-1";
 pub(super) const HOLE_OVERLAP: f64 = 0.05;
 
 pub(super) fn point([x, y, z]: [f32; 3]) -> Point3d {
