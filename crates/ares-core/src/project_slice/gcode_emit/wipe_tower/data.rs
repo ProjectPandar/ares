@@ -25,6 +25,24 @@ pub(in crate::project_slice::gcode_emit) struct Data {
     pub(super) tool_changes: usize,
 }
 
+impl Data {
+    /// WipeTower.hpp:258–263 and WipeTower2.hpp:91–97.
+    pub(super) fn bounding_box_mm(&self, scale: CoordinateScale) -> [[f64; 2]; 2] {
+        if let Some(bounds) = self.first_layer_bounds {
+            [bounds.min(), bounds.max()]
+                .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
+        } else if self.type1 {
+            [[0.0; 2]; 2]
+        } else {
+            let brim = f64::from(self.brim_width);
+            [
+                [-brim, -brim],
+                [f64::from(self.width) + brim, f64::from(self.depth) + brim],
+            ]
+        }
+    }
+}
+
 impl Planned {
     pub(in crate::project_slice::gcode_emit) fn generate(
         self,

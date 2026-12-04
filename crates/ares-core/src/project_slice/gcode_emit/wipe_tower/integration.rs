@@ -1,7 +1,7 @@
 //! `GCode.hpp::WipeTowerIntegration` and `GCode.cpp:1497–1534` Type2 cursor.
-use super::{Data, filament::at};
+use super::{Data, filament::at, wait_position::WaitPosition};
 use crate::{
-    geometry::BoundingBox,
+    SliceError, geometry::BoundingBox,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 use std::rc::Rc;
@@ -20,6 +20,7 @@ pub(in crate::project_slice::gcode_emit) struct Integration {
     pub(super) offsets: Vec<[f32; 2]>,
     pub(super) semm: bool,
     pub(super) priming: Priming,
+    pub(super) wait_position: WaitPosition,
     center_no_tower: [f64; 2],
     no_sparse: bool,
     layer: Option<usize>,
@@ -34,10 +35,7 @@ impl Integration {
         &self,
     ) -> Option<(BoundingBox, [f32; 2])> {
         let bounds = self.data.first_layer_bounds.filter(|_| self.data.type1)?;
-        // Print.cpp:5491–5494: FakeWipeTower position includes the Type1 rib offset.
-        let [x, y] = self.position;
-        let [dx, dy] = self.data.rib_offset;
-        Some((bounds, [x + dx, y + dy]))
+        Some((bounds, self.data.fake_position(self.position, None)))
     }
 
     pub(in crate::project_slice::gcode_emit) fn used_filament(&self, tool: usize) -> f64 {
@@ -57,6 +55,7 @@ impl Integration {
     ) {
         use super::super::value::Value;
         config.insert("has_wipe_tower", Value::option_bool(true));
+        self.wait_position.insert_startup(config);
         config.insert(
             "total_toolchanges",
             Value::Integer(self.tool_changes() as i64),
@@ -76,12 +75,13 @@ impl Integration {
         used_filaments: &[usize],
         center_no_tower: [f64; 2],
         priming_overlap: bool,
-    ) -> Self {
+    ) -> Result<Self, SliceError> {
         let settings = &traversal.resolved.views.full;
-        let position = super::plate_position(traversal);
+        let position = super::plate_position(traversal).map(|value| value as f32);
         let project = &settings.project.print;
-        Self {
-            position: position.map(|value| value as f32),
+        Ok(Self {
+            position,
+            wait_position: WaitPosition::new(&data, position, settings, traversal.scale)?,
             angle: settings.process.print.wipe_tower_rotation_angle.0 as f32 / 180.0
                 * std::f32::consts::PI,
             offsets: settings
@@ -121,7 +121,7 @@ impl Integration {
                     && used_filaments.len() <= 1),
             last_z: settings.printer.remaining.z_offset.0,
             data: Rc::new(data),
-        }
+        })
     }
 
     pub(in crate::project_slice::gcode_emit) fn next_layer(&mut self) {

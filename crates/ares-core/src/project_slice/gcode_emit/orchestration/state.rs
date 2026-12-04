@@ -108,23 +108,27 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             schedule,
             brim,
         )?,
-        wipe_tower: schedule.tower.take().map(|data| {
-            let overlap =
-                super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);
-            let center = footprint::first_layer_object_center(
-                traversal,
-                &schedule.instances,
-                brim,
-                &islands.support_spacing,
-            );
-            wipe_tower::Integration::new(
-                data,
-                traversal,
-                schedule.tool_ordering.all_extruders(),
-                center,
-                overlap,
-            )
-        }),
+        wipe_tower: schedule
+            .tower
+            .take()
+            .map(|data| {
+                let overlap =
+                    super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);
+                let center = footprint::first_layer_object_center(
+                    traversal,
+                    &schedule.instances,
+                    brim,
+                    &islands.support_spacing,
+                );
+                wipe_tower::Integration::new(
+                    data,
+                    traversal,
+                    schedule.tool_ordering.all_extruders(),
+                    center,
+                    overlap,
+                )
+            })
+            .transpose()?,
         auto_lift: motion::auto_lift::AutoLift::prepare(traversal)
             .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
         extruders,

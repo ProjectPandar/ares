@@ -39,6 +39,8 @@ pub(super) use runtime::{finalize, initialize, tool_change};
 mod tool_change;
 mod tower_gap;
 mod unload;
+mod wait_position;
+pub(super) use wait_position::insert as insert_wait_position;
 mod wipe;
 mod writer;
 
