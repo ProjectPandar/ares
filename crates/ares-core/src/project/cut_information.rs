@@ -17,6 +17,7 @@ pub(super) const PATH: &str = "Metadata/cut_information.xml";
 pub(super) enum CutConnectorKind {
     Plug = 0,
     Dowel = 1,
+    Snap = 2,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -35,7 +36,7 @@ impl CutIdentity {
         Self {
             id,
             checksum: match kind {
-                CutConnectorKind::Plug => 2,
+                CutConnectorKind::Plug | CutConnectorKind::Snap => 2,
                 CutConnectorKind::Dowel => 3,
             },
             connector_count: 1,
@@ -92,6 +93,7 @@ impl Connector {
         let kind = match self.kind {
             0 => CutConnectorKind::Plug,
             1 => CutConnectorKind::Dowel,
+            2 => CutConnectorKind::Snap,
             _ => return None,
         };
         [self.radius_tolerance, self.height_tolerance]
@@ -135,7 +137,7 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
         }
     }
     match connector.kind {
-        CutConnectorKind::Plug => (holes, pegs, pins) == (1, 1, 0),
+        CutConnectorKind::Plug | CutConnectorKind::Snap => (holes, pegs, pins) == (1, 1, 0),
         CutConnectorKind::Dowel => (holes, pegs, pins) == (2, 0, 1),
     }
 }

@@ -41,23 +41,23 @@ impl ProjectObject {
             hole_center,
         );
         let peg = connector_transform(radius, depth, peg_center);
-        let ([hole_mesh, peg_mesh], cut_connector) = match connector {
+        let ([hole_mesh, peg_mesh], connector_kind) = match connector {
             OneSidedConnector::Plug(plug) => {
                 let mesh = profile(square_mesh(match plug.style {
                     CutPlugStyle::Prism => 1.0,
                     CutPlugStyle::Frustum => 0.5,
                 }));
-                let metadata = CutConnector {
-                    kind: CutConnectorKind::Plug,
-                    radius_tolerance: radial,
-                    height_tolerance: axial,
-                };
-                ([mesh.clone(), mesh], Some(metadata))
+                ([mesh.clone(), mesh], CutConnectorKind::Plug)
             }
             OneSidedConnector::Snap(_) => (
                 [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
-                None,
+                CutConnectorKind::Snap,
             ),
+        };
+        let cut_connector = CutConnector {
+            kind: connector_kind,
+            radius_tolerance: radial,
+            height_tolerance: axial,
         };
 
         halves
@@ -81,7 +81,7 @@ impl ProjectObject {
                         Transform3d::IDENTITY,
                     ),
                 );
-                connector.cut_connector = cut_connector;
+                connector.cut_connector = Some(cut_connector);
                 self.cut_object(
                     selected,
                     vec![solid.volume, connector],
