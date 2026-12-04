@@ -36,12 +36,6 @@ pub(super) fn seeds(project: &Project, full_cli_slice: bool, seed_unsliced: bool
 }
 
 fn fresh_split_parts(volumes: &[ProjectVolume], parts: &[PartSettings]) -> Option<BTreeSet<u32>> {
-    if parts
-        .iter()
-        .any(|part| part.source_provenance.input_file.is_empty())
-    {
-        return None;
-    }
     let mut sharing: BTreeSet<_> = parts
         .iter()
         .filter(|part| {
