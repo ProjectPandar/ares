@@ -5,6 +5,8 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[path = "volumes/stock_multipart_copies.rs"]
+mod stock_multipart_copies;
 #[path = "volumes/stock_multipart_slots.rs"]
 mod stock_multipart_slots;
 

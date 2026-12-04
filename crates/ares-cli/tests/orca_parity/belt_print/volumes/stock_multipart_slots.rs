@@ -284,7 +284,7 @@ fn prints_four_model_parts_using_only_second_slot_on_stock_ir3_v2() {
     );
 }
 
-fn uses_only_slot(native: &str, active: usize, configured: usize) {
+pub(super) fn uses_only_slot(native: &str, active: usize, configured: usize) {
     let tools = native
         .lines()
         .take_while(|line| *line != "; CONFIG_BLOCK_START")
