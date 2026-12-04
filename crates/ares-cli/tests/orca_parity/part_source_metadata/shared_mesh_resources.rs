@@ -78,13 +78,13 @@ fn compare(input: &[u8], expected: ResourceGraph, print_id: u32) {
 }
 
 #[derive(Debug, PartialEq)]
-struct ResourceGraph {
+pub(super) struct ResourceGraph {
     parent: String,
     definitions: Vec<String>,
     components: Vec<String>,
 }
 
-fn graph(parent: &str, definitions: &[&str], components: &[&str]) -> ResourceGraph {
+pub(super) fn graph(parent: &str, definitions: &[&str], components: &[&str]) -> ResourceGraph {
     ResourceGraph {
         parent: parent.to_owned(),
         definitions: definitions.iter().map(|s| (*s).to_owned()).collect(),
@@ -93,13 +93,13 @@ fn graph(parent: &str, definitions: &[&str], components: &[&str]) -> ResourceGra
 }
 
 #[derive(Debug, PartialEq)]
-struct PartRecords {
+pub(super) struct PartRecords {
     source: Vec<[String; 7]>,
-    matrices: Vec<Vec<f64>>,
+    pub(super) matrices: Vec<Vec<f64>>,
     transforms: Vec<Vec<f64>>,
 }
 
-fn inspect(bytes: &[u8], print_id: u32) -> (ResourceGraph, PartRecords) {
+pub(super) fn inspect(bytes: &[u8], print_id: u32) -> (ResourceGraph, PartRecords) {
     let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let model = member(&mut zip, MAIN);
     let [object]: [Attributes; 1] = elements(&model, "object").try_into().unwrap();
