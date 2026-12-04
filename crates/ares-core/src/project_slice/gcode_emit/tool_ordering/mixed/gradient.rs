@@ -1,19 +1,24 @@
-//! Linear two-component runs from `ToolOrdering.cpp:2314–2460,2535–2579`.
+//! Two-component gradient runs from `ToolOrdering.cpp:2314–2460,2535–2579`.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::LayerTools;
+use crate::options::mixed_gradient::parse_curve;
 
-pub(super) struct LinearGradient {
+mod curve;
+use curve::Curve;
+
+pub(super) struct Gradient {
     pub(super) start: f64,
     end: f64,
+    curve: Option<Curve>,
     run_lengths: VecDeque<usize>,
     index: usize,
     object_ratios: BTreeMap<usize, Vec<(usize, f64)>>,
 }
 
-impl LinearGradient {
-    pub(super) fn new(range: &str) -> Self {
+impl Gradient {
+    pub(super) fn new(range: &str, curve: &str) -> Option<Self> {
         let [start, end] = range
             .split_once(',')
             .and_then(|(start, end)| {
@@ -24,13 +29,19 @@ impl LinearGradient {
             })
             .filter(|range| range.iter().all(|&value| value > 0.0 && value < 1.0))
             .map_or([0.1, 0.9], |range| range.map(f64::from));
-        Self {
+        let curve = if curve.is_empty() {
+            None
+        } else {
+            Curve::new(parse_curve(curve)?)
+        };
+        Some(Self {
             start,
             end,
+            curve,
             run_lengths: VecDeque::new(),
             index: 0,
             object_ratios: BTreeMap::new(),
-        }
+        })
     }
 
     pub(super) fn prepare_runs(
@@ -72,7 +83,10 @@ impl LinearGradient {
 
     pub(super) fn ratio(&self, index: usize, length: usize) -> f64 {
         let t = (2.0 * index as f64 + 1.0) / (2.0 * length as f64);
-        self.start + (self.end - self.start) * t
+        match &self.curve {
+            Some(curve) => curve.sample(t),
+            None => self.start + (self.end - self.start) * t,
+        }
     }
 
     pub(super) fn next(&mut self, components: [usize; 2], collapse: bool) -> Result<f64, usize> {

@@ -18,6 +18,9 @@ mod spiral_inset;
 #[path = "mixed_filament_runtime.rs"]
 mod mixed_filament_runtime;
 
+#[path = "by_object_filament_header.rs"]
+mod by_object_filament_header;
+
 #[path = "option_only_stl.rs"]
 mod option_only_stl;
 

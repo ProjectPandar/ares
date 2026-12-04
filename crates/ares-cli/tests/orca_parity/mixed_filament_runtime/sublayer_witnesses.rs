@@ -1,5 +1,11 @@
 use super::{body_tools, compare, layer_heights};
 
+mod per_part_by_object;
+#[path = "per_part_type1_tower.rs"]
+mod per_part_type1_tower;
+#[path = "per_part_type2_tower.rs"]
+mod per_part_type2_tower;
+
 #[test]
 fn fixed_mix_splits_two_object_grids_at_the_shared_slot_height() {
     compare(
@@ -206,6 +212,142 @@ fn fixed_mix_prints_whole_layers_alongside_type1_tower() {
             assert!(body_tools(gcode).any(|tool| tool == "T1"));
         },
     );
+}
+
+#[test]
+fn fixed_mix_fits_type2_tower_at_the_bed_edge() {
+    compare(
+        "type2-fit-edge",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-edge.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 173.694"));
+            assert!(gcode.contains("; WIPE_TOWER_START\n"));
+            assert!(gcode.lines().any(|line| line == ";HEIGHT:0.054"));
+            assert!(gcode.lines().any(|line| line == ";HEIGHT:0.146"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_type2_tower_at_a_printable_position() {
+    compare(
+        "type2-fit-interior",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-interior.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 150"));
+            assert!(gcode.contains("; WIPE_TOWER_START\n"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_prints_without_the_type2_tower_at_the_bed_edge() {
+    compare(
+        "type2-fit-disabled",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/type2-fit-disabled.3mf"),
+        |gcode| {
+            assert!(gcode.lines().any(|line| line == "; wipe_tower_y = 220"));
+            assert!(!gcode.contains("; WIPE_TOWER_START\n"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_splits_sublayers_by_object() {
+    compare(
+        "sequential-fixed-split",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/sequential-fixed-split.3mf"
+        ),
+        |gcode| {
+            assert!(gcode.contains("M620 S1A   ; switch material if AMS exist\n"));
+            let layer = model_layer(gcode, "0.4");
+            let (_, tools) = layer.split_once("\nT0\n").unwrap();
+            let (lower, upper) = tools.split_once("\nT1\n").unwrap();
+            assert!(wall_islands_at_height(lower, "0.054").contains(&true));
+            assert!(wall_islands_at_height(upper, "0.146").contains(&true));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_by_object() {
+    compare(
+        "sequential-fixed-whole",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/sequential-fixed-whole.3mf"
+        ),
+        |gcode| {
+            assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
+            assert!(body_tools(gcode).any(|tool| tool == "T0"));
+            assert!(body_tools(gcode).any(|tool| tool == "T1"));
+        },
+    );
+}
+
+#[test]
+fn fixed_mix_splits_sublayers_by_layer_with_physical_surfaces() {
+    compare(
+        "fixed-split-physical-surfaces",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/fixed-split-physical-surfaces.3mf"
+        ),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2, 0.054, 0.146])),
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_by_layer_with_physical_surfaces() {
+    compare(
+        "fixed-whole-physical-surfaces",
+        include_bytes!(
+            "../../../../../tests/parity/mixed-filament-runtime/fixed-whole-physical-surfaces.3mf"
+        ),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
+#[test]
+fn fixed_mix_splits_empty_ratios_equally() {
+    compare(
+        "fixed-empty-ratio-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-empty-split.3mf"),
+        assert_equal_sublayers,
+    );
+}
+
+#[test]
+fn fixed_mix_splits_explicit_equal_ratios_equally() {
+    compare(
+        "fixed-equal-ratio-split",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-equal-split.3mf"),
+        assert_equal_sublayers,
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_empty_ratios() {
+    compare(
+        "fixed-empty-ratio-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-empty-whole.3mf"),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_explicit_equal_ratios() {
+    compare(
+        "fixed-equal-ratio-whole",
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/fixed-equal-whole.3mf"),
+        |gcode| assert!(layer_heights(model_layer(gcode, "0.4")).eq([0.2])),
+    );
+}
+
+fn assert_equal_sublayers(gcode: &str) {
+    let layer = model_layer(gcode, "0.4");
+    assert!(layer_heights(layer).eq([0.2, 0.1]));
+    assert!(body_tools(layer).eq(["T0", "T1"]));
+    assert_eq!(layer.matches("; FEATURE: Outer wall\n").count(), 2);
 }
 
 fn assert_fixed_wall_pair(gcode: &str, z: &str, low: &str, high: &str) {

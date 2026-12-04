@@ -1,0 +1,9 @@
+# Trailing comma in a fixed-sublayer ratio list
+
+Port the final-delimiter behavior of OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) on Ares `6f614ba7f953979643f447b7779112f14d0a0b8f`.
+
+`FilamentMixer.cpp` lines 877–880 call `try_parse_mixed_ratios_strict` for the loaded slot. Its comma-delimited `std::getline` loop at lines 705–721 reads `0.73,0.27,` as two positive tokens, with no final empty token. The count check at lines 722–726 accepts two tokens for two components, and line 727 returns `true`. The runtime `parse_mixed_ratios` uses the same comma loop at lines 404–416. `GCode/ToolOrdering.cpp` lines 2299–2311 consume the weights, snapping only in whole-layer mode. Lines 2542–2551 and 2586–2612 use the unsnapped weights for fixed sublayers after the first layer.
+
+In `crates/ares-core/src/project_slice/gcode_emit/tool_ordering/mixed/ratios.rs::parse`, replace the current delimiter behavior for fixed-sublayer parsing. Rust's `split(',')` introduces a final empty token, causing the parser to return `None` and `MixedFilaments::from_config` to drop a valid slot. Preserve the accepted equal weights for a wholly empty string, the whole-layer schedule, and the literal ratio echo. This slice covers one final delimiter after two ordinary positive finite decimal tokens. Loaded validation, malformed lists, partial numeric syntax, nonfinite and hex values, and gradients are deferred.
+
+On the stock towerless X1 Carbon cube, logical slot 3 maps to physical filaments `2,1`. Use the existing `0.73,0.27` split-on and split-off fixtures as controls and add the single trailing comma to copies of those fixtures. With splitting on, both Native lanes start on T1 and print the Z 0.40 mm outer walls at 0.054 mm on T0 and 0.146 mm on T1. Before the fix, Ares starts on logical slot 3 and prints a single 0.20 mm wall. The other three cases match. The CLI compares the full ordered G-code with only generator metadata normalized.

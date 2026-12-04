@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
-use crate::ProcessPrintSequence;
 use crate::project::raw_settings::RawConfigValue;
 use crate::project::region_graph::gradient::supports_per_part;
 use crate::project_slice::{
@@ -12,7 +11,7 @@ use crate::project_slice::{
 };
 
 mod gradient;
-use gradient::LinearGradient;
+use gradient::Gradient;
 mod ratios;
 mod volumes;
 use volumes::{VolumeLayers, VolumeRuns};
@@ -59,7 +58,7 @@ struct Slot {
     ratios: Vec<f64>,
     deficits: Vec<i64>,
     split_fixed: bool,
-    gradient: Option<LinearGradient>,
+    gradient: Option<Gradient>,
     volumes: Option<VolumeRuns>,
     owners: BTreeMap<usize, Vec<usize>>,
     last_z: Option<f64>,
@@ -72,8 +71,6 @@ impl MixedFilaments {
         let settings = &traversal.resolved.views.full;
         let print = &settings.process.print;
         let sublayers = print.enable_mixed_color_sublayer.0;
-        let supports_fixed_split =
-            sublayers && print.print_sequence == ProcessPrintSequence::ByLayer;
         let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
@@ -115,15 +112,15 @@ impl MixedFilaments {
                     let per_part = enabled("filament_mixed_gradient_per_part");
                     let gradient_enabled = enabled("filament_mixed_gradient");
                     let two_tools = count == 2 && components[0] != components[1];
-                    let gradient = (sublayers
+                    let curve = (sublayers
                         && two_tools
                         && gradient_enabled
-                        && wire("filament_mixed_gradient_curve", index).is_empty()
                         && (!per_part || supports_per_part))
-                        .then(|| {
-                            LinearGradient::new(&wire("filament_mixed_gradient_range", index))
-                        });
-                    let split_fixed = supports_fixed_split
+                        .then(|| wire("filament_mixed_gradient_curve", index));
+                    let gradient = curve.and_then(|curve| {
+                        Gradient::new(&wire("filament_mixed_gradient_range", index), &curve)
+                    });
+                    let split_fixed = sublayers
                         && !gradient_enabled
                         && components
                             .iter()
