@@ -9,6 +9,26 @@ const STOCK_PLA: &[u8] = include_bytes!("../../../../../tests/parity/bbl-type1-t
 const STOCK_SUPPORT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/two-categories.3mf");
 
+fn x_extrusion_row(line: &str) -> Option<(f64, bool)> {
+    let mut fields = line.split_ascii_whitespace();
+    if fields.next()? != "G1" {
+        return None;
+    }
+    let mut x = None;
+    let mut extrusion = false;
+    let mut slow = false;
+    for field in fields {
+        if let Some(value) = field.strip_prefix('X') {
+            x = value.parse::<f64>().ok();
+        } else if let Some(value) = field.strip_prefix('E') {
+            extrusion = value.parse::<f64>().is_ok_and(|e| e > 0.0);
+        } else {
+            slow |= field == "F1200";
+        }
+    }
+    Some((x.filter(|_| extrusion)?, slow))
+}
+
 fn slow_raster_x(gcode: &str, z: &str) -> Option<[f64; 2]> {
     let z = format!("\n; Z_HEIGHT: {z}\n");
     let (_, layer) = gcode.split_once(&z)?;
@@ -19,25 +39,7 @@ fn slow_raster_x(gcode: &str, z: &str) -> Option<[f64; 2]> {
         .skip(1)
         .find_map(|rest| {
             let (grid, _) = rest.split_once("\n; CP EMPTY GRID END\n")?;
-            let mut rows = grid.lines().filter_map(|line| {
-                let mut fields = line.split_ascii_whitespace();
-                if fields.next()? != "G1" {
-                    return None;
-                }
-                let mut x = None;
-                let mut extrusion = false;
-                let mut slow = false;
-                for field in fields {
-                    if let Some(value) = field.strip_prefix('X') {
-                        x = value.parse::<f64>().ok();
-                    } else if let Some(value) = field.strip_prefix('E') {
-                        extrusion = value.parse::<f64>().is_ok_and(|e| e > 0.0);
-                    } else {
-                        slow |= field == "F1200";
-                    }
-                }
-                Some((x.filter(|_| extrusion)?, slow))
-            });
+            let mut rows = grid.lines().filter_map(x_extrusion_row);
             let (first, true) = rows.next()? else {
                 return None;
             };
