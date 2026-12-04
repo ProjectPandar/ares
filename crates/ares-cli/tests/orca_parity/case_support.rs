@@ -151,6 +151,8 @@ mod cli_load_defaultfila;
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
 mod cli_no_check;
+#[path = "cli_preset_source_errors.rs"]
+mod cli_preset_source_errors;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::inventory as cli_inventory, export_3mf_sliced::invoke as invoke_cli,
