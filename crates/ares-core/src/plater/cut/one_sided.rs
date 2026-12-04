@@ -7,11 +7,19 @@ pub enum CutPlugStyle {
     Frustum,
 }
 
-/// One square plug on a horizontal plane, in bed millimetres.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutPlugShape {
+    Circle,
+    Square,
+}
+
+/// One plug on a horizontal plane, in bed millimetres.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CutPlug {
     pub style: CutPlugStyle,
+    pub shape: CutPlugShape,
     pub center: [f64; 2],
     pub radius: f32,
     pub depth: f32,
@@ -67,6 +75,16 @@ impl OneSidedConnector {
     }
 
     pub(super) fn validate(&self) -> Result<(), SliceError> {
+        if let Self::Plug(CutPlug {
+            style: CutPlugStyle::Frustum,
+            shape: CutPlugShape::Circle,
+            ..
+        }) = self
+        {
+            return Err(SliceError::InvalidInput(
+                "a circular plug requires the prism style".into(),
+            ));
+        }
         let (center, [radius, depth, radial, axial]) = self.dimensions();
         if !center.iter().all(|&value| (value as f32).is_finite())
             || ![radial, axial, radius + radial, depth + axial]

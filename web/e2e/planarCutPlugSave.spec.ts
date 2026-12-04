@@ -98,7 +98,7 @@ for (const style of ["prism", "frustum"] as const) {
     }
     writeFileSync(info.outputPath("native-reference-lanes.json"), JSON.stringify(nativeReceipts));
 
-    await call(page, "cut", 0, 0, 5, { plug: { ...plug, style } });
+    await call(page, "cut", 0, 0, 5, { plug: { ...plug, style, shape: "square" } });
     const live = await call<PublicScene>(page, "scene");
     expectFamilyScene(live, receipt.objects);
     writeFileSync(info.outputPath("live-scene.json"), JSON.stringify(live));

@@ -7,7 +7,7 @@ use super::{
     snap::snap_mesh,
 };
 use crate::{
-    CutPlugStyle,
+    CutPlugShape, CutPlugStyle,
     plater::OneSidedConnector,
     project::cut_information::{CutConnector, CutConnectorKind},
 };
@@ -43,10 +43,13 @@ impl ProjectObject {
         let peg = connector_transform(radius, depth, peg_center);
         let ([hole_mesh, peg_mesh], connector_kind) = match connector {
             OneSidedConnector::Plug(plug) => {
-                let mesh = profile(square_mesh(match plug.style {
-                    CutPlugStyle::Prism => 1.0,
-                    CutPlugStyle::Frustum => 0.5,
-                }));
+                let mesh = profile(match plug.shape {
+                    CutPlugShape::Circle => radial_mesh(1.0, 360),
+                    CutPlugShape::Square => square_mesh(match plug.style {
+                        CutPlugStyle::Prism => 1.0,
+                        CutPlugStyle::Frustum => 0.5,
+                    }),
+                });
                 ([mesh.clone(), mesh], CutConnectorKind::Plug)
             }
             OneSidedConnector::Snap(_) => (
