@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     ProjectSettings,
-    geometry::{CoordinateScale, Polygon},
+    geometry::{BoundingBox, ClipperError, CoordinateScale, Polygon},
 };
 
 pub(super) struct Generator<'a> {
@@ -31,6 +31,8 @@ pub(super) struct Generator<'a> {
     pub(super) nozzle_change: NozzleChange,
     pub(super) outer_walls: Vec<Vec<Polygon>>,
     pub(super) rib_offset: [f32; 2],
+    tower_x: f32,
+    shared_bed_x: [f64; 2],
     pub(super) brim: f32,
     pub(super) finished: bool,
     pub(super) current_block: Option<usize>,
@@ -42,10 +44,26 @@ impl<'a> Generator<'a> {
         settings: &'a ProjectSettings,
         scale: CoordinateScale,
         planned: super::planning::Planned,
-    ) -> Self {
+        position: [f32; 2],
+    ) -> std::result::Result<Self, ClipperError> {
         let count = settings.filament.gcode.filament_colour.0.len();
         let slot = crate::options::mapped_extruder_id(settings, planned.first_tool);
-        Self {
+        let shared_bed_x = if settings.process.print.enable_tower_interface_features.0 {
+            let bed = super::super::route::shared_printable_polygons(settings, scale)?;
+            BoundingBox::from_points(
+                bed.iter()
+                    .flat_map(|polygon| polygon.points().iter().copied()),
+            )
+            .map_or([0.0; 2], |bounds| {
+                [
+                    scale.unscale(bounds.min().x()),
+                    scale.unscale(bounds.max().x()),
+                ]
+            })
+        } else {
+            [0.0; 2]
+        };
+        Ok(Self {
             settings,
             scale,
             plan: planned.plan,
@@ -65,15 +83,29 @@ impl<'a> Generator<'a> {
             nozzle_change: NozzleChange::default(),
             outer_walls: Vec::new(),
             rib_offset: [0.0; 2],
+            tower_x: position[0],
+            shared_bed_x,
             brim: 0.0,
             finished: false,
             current_block: None,
             wall_gaps: Vec::new(),
-        }
+        })
     }
 
     pub(super) fn first_layer(&self) -> bool {
         self.plan.first_layer == Some(self.index)
+    }
+
+    pub(super) fn contact_entry_x(&self, x: f32, tool: usize) -> f32 {
+        let distance = self.filaments[tool].interface_distance;
+        let x = if x < self.plan.width / 2.0 {
+            x - distance
+        } else {
+            x + distance
+        };
+        let offset = f64::from(-self.tower_x - self.rib_offset[0]);
+        let [min, max] = self.shared_bed_x.map(|x| x + offset);
+        f64::from(x).clamp(min, max) as f32
     }
 
     pub(super) fn flow_at(&self, height: f32) -> f32 {

@@ -32,12 +32,12 @@ pub(super) struct Filament {
     pub(super) category: i32,
     pub(super) soluble: bool,
     pub(super) temperature: i32,
-    pub(super) first_temperature: i32,
+
     pub(super) interface_temperature: i32,
     pub(super) interface_distance: f32,
     pub(super) interface_length: f32,
     pub(super) ironing_area: f32,
-    pub(super) interface_purge: f32,
+
     pub(super) area: f32,
     pub(super) max_e_speed: f32,
     pub(super) extruder_ramming_speed: f32,
@@ -87,7 +87,7 @@ impl Filament {
                 index != (chosen - 1) as usize
             },
             temperature: at(&p.nozzle_temperature.0, index).0,
-            first_temperature: at(&p.nozzle_temperature_initial_layer.0, index).0,
+
             interface_temperature: if interface == -1 {
                 at(&p.nozzle_temperature_range_high.0, index).0
             } else {
@@ -98,7 +98,7 @@ impl Filament {
             interface_length: at(&g.filament_tower_interface_pre_extrusion_length.0, index).0
                 as f32,
             ironing_area: at(&g.filament_tower_ironing_area.0, index).0 as f32,
-            interface_purge: at(&g.filament_tower_interface_purge_volume.0, index).0 as f32,
+
             area,
             max_e_speed: if maximum == 0.0 {
                 f32::MAX

@@ -188,7 +188,7 @@ impl Plan {
                 let nozzle_length = self.nozzle_length((change.old, change.new), layer.height);
                 let lines = (nozzle_length / f64::from(nozzle_opening)).ceil() as f32;
                 let nozzle_gap = self.nozzle_gap(change.old, self.nozzle_perimeter);
-                let wipe_gap = self.category_gaps[&self.categories[change.new]].wipe;
+                let wipe_gap = self.wipe_gap(change.new);
                 let change = &mut self.layers[layer_idx].changes[change_idx];
                 change.nozzle_depth = lines * nozzle_gap;
                 change.depth = (change.length / width).ceil() * wipe_gap + change.nozzle_depth;
@@ -347,6 +347,12 @@ impl Plan {
         self.rib_length += self.extra_rib;
         self.rib_length = diagonal.max(self.rib_length);
         self.rib_width = self.rib_width.min(self.depth.min(self.width) / 2.0);
+    }
+
+    pub(super) fn wipe_gap(&self, tool: usize) -> f32 {
+        self.category_gaps
+            .get(&self.categories[tool])
+            .map_or(self.perimeter, |gap| gap.wipe)
     }
 
     pub(super) fn nozzle_gap(&self, tool: usize, fallback: f32) -> f32 {

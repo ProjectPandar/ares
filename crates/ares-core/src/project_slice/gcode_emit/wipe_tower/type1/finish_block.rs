@@ -181,29 +181,50 @@ impl Generator<'_> {
         let phase = self.index % 4;
         self.left_to_right = matches!(phase, 0 | 3);
         let from_top = phase % 2 == 1;
-        writer.set_position(
-            [
-                if self.left_to_right {
-                    bounds.lower[0]
+        let mut entry = [
+            if self.left_to_right {
+                bounds.lower[0]
+            } else {
+                bounds.upper[0]
+            },
+            bounds.lower[1]
+                + if from_top {
+                    p * (count - 1) as f32
                 } else {
-                    bounds.upper[0]
+                    0.0
                 },
-                bounds.lower[1]
-                    + if from_top {
-                        p * (count - 1) as f32
-                    } else {
-                        0.0
-                    },
-            ],
-            [self.plan.width, self.plan.depth],
-            0.0,
-        );
+        ];
         writeln!(
             writer.gcode,
             ";--------------------\n; CP EMPTY GRID START\n; layer #{}",
             self.index + 2
         )
         .unwrap();
+        let contact = layer_type == LayerType::Contact
+            && self
+                .settings
+                .process
+                .print
+                .enable_tower_interface_features
+                .0;
+        let filament = &self.filaments[self.current];
+        let change_temperature = contact && filament.interface_temperature != filament.temperature;
+        let physical_tool = self
+            .settings
+            .printer
+            .gcode
+            .physical_extruder_map
+            .0
+            .get(self.plan.head_map[self.current])
+            .map(|tool| tool.0);
+        if contact && f64::from((block.current - block.start).abs()) < 1e-4 {
+            entry[0] = self.contact_entry_x(entry[0], self.current);
+            if change_temperature {
+                writer.format_line_m109(filament.interface_temperature, physical_tool);
+            }
+            writer.load(filament.interface_length + 2.0, 100.0);
+        }
+        writer.set_position(entry, [self.plan.width, self.plan.depth], 0.0);
         let speed = if matches!(layer_type, LayerType::Contact | LayerType::AboveContact) {
             1200.0
         } else {
@@ -234,6 +255,9 @@ impl Generator<'_> {
             }
             self.left_to_right = !self.left_to_right;
             writer.extrude([writer.position[0], writer.position[1] + step], speed);
+        }
+        if change_temperature {
+            writer.format_line_m104(filament.temperature, physical_tool);
         }
         writer
             .gcode

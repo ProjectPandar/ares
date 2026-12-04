@@ -13,9 +13,9 @@ impl Planned {
         settings: &ProjectSettings,
         scale: CoordinateScale,
         last: &LayerTools,
-        normal_height: f64,
+        (normal_height, position): (f64, [f32; 2]),
     ) -> std::result::Result<Data, ClipperError> {
-        let mut generator = Generator::new(settings, scale, self);
+        let mut generator = Generator::new(settings, scale, self, position)?;
         let changes = generator
             .generate()?
             .into_iter()
