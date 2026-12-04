@@ -82,6 +82,162 @@ fn prints_multipart_with_two_unused_slots_on_stock_ir3_v2() {
     );
 }
 
+#[test]
+fn prints_single_part_using_second_of_three_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-single-part-three-slots-slot2",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-three-slots-slot2.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 1, 3),
+    );
+}
+
+#[test]
+fn prints_single_part_using_third_of_three_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-single-part-three-slots-slot3",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-three-slots-slot3.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 2, 3),
+    );
+}
+
+#[test]
+fn prints_multipart_using_second_of_three_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-three-slots-slot2",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-three-slots-slot2.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 1, 3),
+    );
+}
+
+#[test]
+fn prints_multipart_using_third_of_three_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-three-slots-slot3",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-three-slots-slot3.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 2, 3),
+    );
+}
+
+#[test]
+fn prints_single_part_using_first_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-single-part-four-slots-slot1",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-four-slots-slot1.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 0, 4),
+    );
+}
+
+#[test]
+fn prints_single_part_using_fourth_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-single-part-four-slots-slot4",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-four-slots-slot4.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 3, 4),
+    );
+}
+
+#[test]
+fn prints_multipart_using_first_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-four-slots-slot1",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-four-slots-slot1.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 0, 4),
+    );
+}
+
+#[test]
+fn prints_multipart_using_second_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-four-slots-slot2",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-four-slots-slot2.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 1, 4),
+    );
+}
+
+#[test]
+fn prints_multipart_using_third_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-four-slots-slot3",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-four-slots-slot3.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 2, 4),
+    );
+}
+
+#[test]
+fn prints_multipart_using_fourth_of_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-four-slots-slot4",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-four-slots-slot4.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 3, 4),
+    );
+}
+
+#[test]
+fn prints_multipart_using_fifth_of_five_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-five-slots-slot5",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-five-slots-slot5.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 4, 5),
+    );
+}
+
+#[test]
+fn prints_multipart_using_first_of_sixty_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-64-slots-slot1",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-64-slots-slot1.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 0, 64),
+    );
+}
+
+#[test]
+fn prints_multipart_using_last_of_sixty_four_slots_on_stock_ir3_v2() {
+    compare_project_with_native(
+        "stock-ir3-v2-multipart-64-slots-slot64",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-64-slots-slot64.3mf"
+        )
+        .to_vec(),
+        |native| uses_only_slot(native, 63, 64),
+    );
+}
+
 fn uses_only_slot(native: &str, active: usize, configured: usize) {
     let tools = native
         .lines()

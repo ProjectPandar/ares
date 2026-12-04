@@ -22,7 +22,7 @@ pub(super) fn admits_volumes(
         && settings.project.print.nozzle_diameter.0.len() == 1
         && matches!(
             (slots, resolved.usage.supported_used_filaments.as_slice()),
-            (2, [0 | 1]) | (3, [0])
+            (2.., [slot]) if *slot < slots
         );
     let admits_enforcer_pair = options.enable_support.0
         && volumes.len() == 3
