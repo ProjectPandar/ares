@@ -1,48 +1,14 @@
 use std::{cell::Cell, rc::Rc};
 
 use ares_core::plugin::{
-    CapabilityReference, HookEdit, HookInput, PluginCapability, PluginError, PluginOption,
-    PluginOptionKind, PluginOptionScope, PluginOptions, PluginSliceSession, SlicingPipelineHook,
-    SlicingPipelineStep,
+    HookEdit, HookInput, PluginError, PluginOptions, PluginSliceSession, SlicingPipelineHook,
 };
-
-use crate::fixture;
+use ares_plugin_rust_starter::capability;
 
 pub fn session(called: Rc<Cell<bool>>) -> PluginSliceSession {
     let mut capability = capability();
     capability.hook = Box::new(Witness(called, capability.hook));
     PluginSliceSession::new(vec![capability])
-}
-
-fn capability() -> PluginCapability {
-    PluginCapability {
-        reference: CapabilityReference {
-            name: fixture::NAME.to_owned(),
-            uuid: fixture::UUID.to_owned(),
-            capability: fixture::CAPABILITY.to_owned(),
-        },
-        version: "0.0.0".to_owned(),
-        options: vec![PluginOption {
-            key: "tag".to_owned(),
-            scope: PluginOptionScope::Print,
-            label: "Tag".to_owned(),
-            tooltip: "Number appended to the export as a comment".to_owned(),
-            kind: PluginOptionKind::Integer {
-                default: 1,
-                range: Some(1..=9),
-            },
-        }],
-        steps: vec![SlicingPipelineStep::GCodePostProcess],
-        hook: Box::new(Unchanged),
-    }
-}
-
-struct Unchanged;
-
-impl SlicingPipelineHook for Unchanged {
-    fn run(&mut self, _: HookInput<'_>, _: &PluginOptions) -> Result<HookEdit, PluginError> {
-        Ok(HookEdit::Unchanged)
-    }
 }
 
 struct Witness(Rc<Cell<bool>>, Box<dyn SlicingPipelineHook>);

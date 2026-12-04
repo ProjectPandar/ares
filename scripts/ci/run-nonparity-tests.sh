@@ -43,7 +43,7 @@ PYEOF
 # The standalone samples are outside the workspace.
 rustup component add rustfmt clippy
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
-for sample in staggered-perimeters subdivided-outer-walls; do
+for sample in staggered-perimeters subdivided-outer-walls rust-starter; do
     manifest="plugins/$sample/Cargo.toml"
     cargo fmt --manifest-path "$manifest" --check
     cargo clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
