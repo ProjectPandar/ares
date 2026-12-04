@@ -17,7 +17,7 @@ mod statistics;
 pub(super) use sequential::build as build_sequential;
 
 mod nozzle_group;
-pub(super) use nozzle_group::{NozzleGroup, nozzle_count};
+pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};
 pub(super) mod wiping;
 
 pub(super) use collect::{object_options, print_extruders};
@@ -52,6 +52,7 @@ pub(super) struct LayerTools {
 pub(super) struct ToolOrdering {
     pub(super) layers: Vec<LayerTools>,
     pub(super) nozzle_groups: Vec<NozzleGroup>,
+    pub(super) grouped_filaments: Vec<usize>,
     all_extruders: Vec<usize>,
     last_layer_per_extruder: Vec<Option<f64>>,
     pub(super) first_extruder: Option<usize>,
@@ -383,6 +384,7 @@ fn finish_layers(
     Ok(ToolOrdering {
         layers,
         nozzle_groups: nozzle_group::static_groups(settings),
+        grouped_filaments: Vec::new(),
         all_extruders,
         last_layer_per_extruder,
         first_extruder,
