@@ -44,6 +44,7 @@ pub(super) fn append(
         (state.total_layer_count, state.writer_temperatures),
     )?;
     dynamic::insert(&mut config, state, old, filament, context);
+    dynamic::insert_retractions(&mut config, state, old, filament, context);
     let mut injected = Vec::new();
     motion::retract_for_custom_toolchange(&mut injected, state);
     let runtime = &context.traversal.resolved.views.runtime_gcode;
