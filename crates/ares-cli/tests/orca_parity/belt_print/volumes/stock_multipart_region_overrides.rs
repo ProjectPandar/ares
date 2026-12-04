@@ -22,7 +22,7 @@ fn prints_multipart_copies_with_a_region_override_using_one_slot_on_stock_ir3_v2
     compare_project_with_native(
         "stock-ir3-v2-multipart-copies-wall-override-one-slot",
         with_wall_override(ONE_SLOT),
-        |native| uses_one_slot(native),
+        uses_one_slot,
     );
 }
 
