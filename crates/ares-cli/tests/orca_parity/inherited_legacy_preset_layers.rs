@@ -98,8 +98,6 @@ fn compare_stock_case(case: StockCase) {
             &settings,
             "--load-filaments",
             filament.to_str().unwrap(),
-            "--arrange",
-            "0",
             "-o",
             ares_output.to_str().unwrap(),
             input.to_str().unwrap(),
