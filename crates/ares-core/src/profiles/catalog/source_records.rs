@@ -271,12 +271,16 @@ impl LoadedPresetSources {
             for layer in layers {
                 fields.extend(layer.fields.clone());
             }
-            if record.kind == ProfileKind::Machine {
-                // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
+            let machine = record.kind == ProfileKind::Machine;
+            let inherited_process = record.kind == ProfileKind::Process
+                && document
+                    .inherits
+                    .as_deref()
+                    .is_some_and(|parent| !parent.is_empty());
+            if machine || inherited_process {
                 let mut raw = ProjectSettingsRaw::default();
                 raw.extend(fields);
-                super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-                super::super::preset_normalization::normalize_machine(&mut raw)?;
+                complete_system_preset_variants(&mut raw, machine)?;
                 fields = raw.into_entries();
             }
             document.fields = fields;
@@ -290,6 +294,18 @@ impl LoadedPresetSources {
         }
         Ok(())
     }
+}
+
+fn complete_system_preset_variants(
+    raw: &mut ProjectSettingsRaw,
+    machine: bool,
+) -> Result<(), SliceError> {
+    // PresetBundle.cpp:7848–7865 completes variant widths, then normalizes the preset.
+    super::super::preset_normalization::extend_default_config_length(raw)?;
+    if machine {
+        super::super::preset_normalization::normalize_machine(raw)?;
+    }
+    Ok(())
 }
 
 impl Default for LoadedPresetSources {
