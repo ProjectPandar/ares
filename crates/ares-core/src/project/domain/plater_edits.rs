@@ -50,8 +50,12 @@ impl Project {
     /// Sets each listed instance's transformation and, with a plate list,
     /// replaces the plates; per-plate documents follow their source plate,
     /// while `Model::plates_custom_gcodes` stays keyed by plate index
-    /// (`PartPlateList::delete_plate`, `PartPlate.cpp:4554-4660`, leaves it).
+    /// (`PartPlateList::delete_plate`, `PartPlate.cpp:4554-4660`, leaves it)
+    /// and takes the slider's committed sets (`Plater.cpp:8200`).
     pub(crate) fn apply_plater_edits(&mut self, edits: &PlaterEdits) {
+        if let Some(gcodes) = &edits.plate_custom_gcodes {
+            self.plates_custom_gcodes = gcodes.clone();
+        }
         for id in &edits.deleted_objects {
             if let Some(object) = self.objects.iter().position(|o| o.id() == *id) {
                 self.delete_object(object);

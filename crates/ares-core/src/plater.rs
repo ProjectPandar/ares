@@ -13,6 +13,8 @@ mod arrange_job;
 mod arrange_settings;
 mod cad;
 mod current_plate;
+mod custom_gcodes;
+pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
     CutDowel, CutFrame, CutPlacement, CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle,
