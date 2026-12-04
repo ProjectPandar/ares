@@ -6,7 +6,7 @@ use crate::project::{Point3d, Transform3d};
 
 mod one_sided;
 pub(crate) use one_sided::OneSidedConnector;
-pub use one_sided::{CutPlug, CutPlugStyle, CutSnap};
+pub use one_sided::{CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]

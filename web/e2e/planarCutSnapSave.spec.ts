@@ -158,7 +158,7 @@ test("Save Project round trips a live round Snap family", async ({ page, context
 
   await open(page, fixture);
   await save(page, info.outputPath("uncut.3mf"));
-  await call(page, "cut", 0, 0, 5, { plug: { ...connector, style: "frustum" } });
+  await call(page, "cut", 0, 0, 5, { plug: { ...connector, shape: "square", style: "frustum" } });
   const plug = await save(page, info.outputPath("plug-control.3mf"));
   await expectPlugArchive(page, plug);
   await open(page, fixture);

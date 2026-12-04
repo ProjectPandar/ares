@@ -103,11 +103,11 @@ pub use options::{
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, CutDowel, CutFrame, CutPlacement, CutPlacementChoice, CutPlug,
-    CutPlugStyle, CutSnap, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget,
-    FlushData, FlushNozzle, FlushingVolumes, LayOnFacePlane, LayerHeightProfileEdit,
-    PlateFilamentGrouping, PlateGrouping, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
-    PlaterSnapshot, ScaleEdit, SlotPalette, StlFile, StlImportOptions, lay_on_face_planes,
-    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    CutPlugShape, CutPlugStyle, CutSnap, FilamentSlot, FilamentSlotEdit, FilamentSlots,
+    FilamentTarget, FlushData, FlushNozzle, FlushingVolumes, LayOnFacePlane,
+    LayerHeightProfileEdit, PlateFilamentGrouping, PlateGrouping, PlaterEdits, PlaterPlate,
+    PlaterSession, PlaterSlice, PlaterSnapshot, ScaleEdit, SlotPalette, StlFile, StlImportOptions,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
     slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};

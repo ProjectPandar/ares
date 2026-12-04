@@ -81,7 +81,7 @@ for (const style of ["prism", "frustum"] as const) {
         writeFileSync(info.outputPath(`${role}-before-cut.json`), JSON.stringify(before));
 
         const layout = await test.step(`cut a square ${style} plug through PlaterSession.cut`, () =>
-          call<PlaterLayout>(sessionPage, "cut", 0, 0, 5, { plug: { ...plug, style } }));
+          call<PlaterLayout>(sessionPage, "cut", 0, 0, 5, { plug: { ...plug, style, shape: "square" } }));
         const live = await call<PublicScene>(sessionPage, "scene");
         expectFamilyScene(live, receipt.objects);
         expect(layout.objects.map(({ id }) => id)).toEqual(live.objects.map(({ id }) => id));
@@ -104,5 +104,77 @@ for (const style of ["prism", "frustum"] as const) {
         if (sessionPage !== page) await sessionPage.close();
       }
     }
+  });
+}
+
+for (const { mode, member } of [
+  { mode: "round-plug-prism", member: 0 },
+  { mode: "round-plug-prism", member: 1 },
+  { mode: "plug-prism", member: 0 },
+  { mode: "no-connector", member: 1 },
+] as const) {
+  const role = members[member];
+  test(`Plug profile parity for ${mode} ${role}`, async ({ page }, info) => {
+    const probe = oraclePath("ARES_ORCA_CUT_ROUND_PLUG_BIN", "Orca round Plug probe", "pinned Cut::perform_with_plane");
+    test.skip(probe === null, "Round Plug probe was not provisioned");
+    test.skip(
+      lanes.some((lane) => orcaPlateReference(lane) === null),
+      "Both OrcaSlicer references are required",
+    );
+
+    const { receipt, project } = nativeCut(probe!, fixture, mode, info);
+    const volumeCount = mode === "no-connector" ? 2 : 4;
+    expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: volumeCount });
+    if (mode === "round-plug-prism") {
+      expect(receipt.objects.map(({ volumes: [, part] }) => [part.vertices, part.triangles])).toEqual([
+        [722, 1440],
+        [722, 1440],
+      ]);
+    }
+    const archive = `${project}.member-${member}.3mf`;
+    const references = lanes.map((lane) => orcaPlate(archive, 1, lane)!);
+    expect(references.every((stream) => stream.includes(";TYPE:Outer wall"))).toBe(true);
+    expect(firstDifferentLine(references[0], references[1]), "ordered Native lanes agree").toBeNull();
+    writeFileSync(
+      info.outputPath("native-lanes.json"),
+      JSON.stringify(
+        lanes.map((lane, index) => ({
+          lane,
+          lines: references[index].split("\n").length,
+        })),
+      ),
+    );
+
+    await page.goto(server.resolvedUrls!.local[0]);
+    await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+    await call(page, "load", [...readFileSync(fixture)], "cut-frustum.3mf");
+    const before = await call<PublicScene>(page, "scene");
+    expect(before.objects.map(({ instances, volumes }) => [instances.length, volumes.length])).toEqual([[1, 1]]);
+    await test.step(`cut ${mode} through PlaterSession.cut`, async () => {
+      if (mode === "no-connector") {
+        await call(page, "cut", 0, 0, 5, true, true);
+      } else if (mode === "round-plug-prism") {
+        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "circle" } });
+      } else {
+        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "square" } });
+      }
+    });
+    const live = await call<PublicScene>(page, "scene");
+    expectFamilyScene(live, receipt.objects);
+    writeFileSync(info.outputPath("live-scene.json"), JSON.stringify(live));
+
+    await call(page, "deleteObject", 1 - member);
+    expectFamilyScene(await call<PublicScene>(page, "scene"), [receipt.objects[member]]);
+    const gcode = await call<string>(page, "slice", 1);
+    writeFileSync(info.outputPath(`${role}.gcode`), gcode);
+    const actual = normalize(gcode, "Ares");
+    const differences = lanes.map((lane, index) => ({
+      lane,
+      firstDifferentLine: firstDifferentLine(actual, references[index]),
+    }));
+    writeFileSync(info.outputPath("gcode-comparison.json"), JSON.stringify(differences));
+    expect(differences, `ordered live ${role} plate 1 G-code matches both Native lanes`).toEqual(
+      lanes.map((lane) => ({ lane, firstDifferentLine: null })),
+    );
   });
 }
