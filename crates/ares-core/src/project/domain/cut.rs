@@ -18,11 +18,12 @@ mod snap;
 
 impl Project {
     pub(crate) fn install_cut(&mut self, object: usize, mut replacements: Vec<ProjectObject>) {
-        if let Some(connector) = replacements[0]
+        let mut connectors = replacements[0]
             .volumes
             .iter()
-            .find_map(|volume| volume.cut_connector)
-        {
+            .filter_map(|volume| volume.cut_connector);
+        if let Some(connector) = connectors.next() {
+            let count = 1 + connectors.count();
             let mut id = u64::from(replacements[0].id());
             while self
                 .objects
@@ -32,7 +33,7 @@ impl Project {
                 id += 1;
             }
             for member in &mut replacements {
-                member.cut_identity = Some(CutIdentity::new(id, connector.kind));
+                member.cut_identity = Some(CutIdentity::new(id, connector.kind, count));
             }
         }
         self.delete_object(object);
@@ -45,7 +46,7 @@ impl ProjectObject {
         &self,
         instance: usize,
         plane: &CutPlane,
-        output: CutOutput,
+        output: CutOutput<'_>,
         ids @ (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
@@ -114,22 +115,23 @@ impl ProjectObject {
                     ids,
                 );
             }
-            CutOutput::OneSided(connector) => {
+            CutOutput::OneSided(cut) => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
                         "a {} cut must split the solid into two nonempty halves",
-                        connector.name()
+                        cut.name()
                     )));
                 }
+                let connectors = cut.connectors();
                 let [upper, lower] = parts;
                 return Ok(self.cut_one_sided(
                     selected,
                     [
                         materialize(upper, volume_id),
-                        materialize(lower, volume_id + 2),
+                        materialize(lower, volume_id + 1 + connectors.len() as u32),
                     ],
-                    (connector, from_cut),
-                    ids,
+                    (connectors, from_cut),
+                    (object_id, label),
                 ));
             }
             CutOutput::Parts => {

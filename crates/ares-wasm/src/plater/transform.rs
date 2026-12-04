@@ -47,6 +47,7 @@ struct CutOptionsJson {
     plane: Option<CutFrame>,
     placement: Option<CutPlacement>,
     plug: Option<CutPlug>,
+    plugs: Option<Vec<CutPlug>>,
     snap: Option<CutSnap>,
 }
 
@@ -246,33 +247,39 @@ impl PlaterSession {
         match (
             options.dowel,
             options.plug,
+            options.plugs,
             options.snap,
             options.keep_as_parts,
             options.keep_upper,
             options.keep_lower,
         ) {
-            (Some(dowel), None, None, None, None, None)
+            (Some(dowel), None, None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
                 self.session.cut_with_dowel(target, z, dowel)
             }
-            (None, Some(plug), None, None, None, None)
+            (None, Some(plug), None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
                 self.session.cut_with_plug(target, z, plug)
             }
-            (None, None, Some(snap), None, None, None)
+            (None, None, Some(plugs), None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_plugs(target, z, &plugs)
+            }
+            (None, None, None, Some(snap), None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
                 self.session.cut_with_snap(target, z, snap)
             }
-            (None, None, None, Some(true), None, None) if options.placement.is_none() => {
+            (None, None, None, None, Some(true), None, None) if options.placement.is_none() => {
                 match options.plane {
                     Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
                     None => self.session.cut_to_parts(target, z),
                 }
             }
-            (None, None, None, None, Some(upper), Some(lower)) => {
+            (None, None, None, None, None, Some(upper), Some(lower)) => {
                 let keep = [upper, lower];
                 let placement = options.placement.unwrap_or_default();
                 match options.plane {
@@ -282,7 +289,7 @@ impl PlaterSession {
             }
             _ => {
                 return Err(js_error(
-                    "expected one of dowel, plug, snap, keepAsParts, or separate keep flags and placement",
+                    "expected one of dowel, plug, plugs, snap, keepAsParts, or separate keep flags and placement",
                 ));
             }
         }

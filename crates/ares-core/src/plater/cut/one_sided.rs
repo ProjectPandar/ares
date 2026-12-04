@@ -1,13 +1,13 @@
 use crate::SliceError;
 
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CutPlugStyle {
     Prism,
     Frustum,
 }
 
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CutPlugShape {
     Circle,
@@ -36,6 +36,31 @@ pub struct CutSnap {
     pub depth: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+}
+
+pub(crate) enum OneSidedCut<'a> {
+    Plugs(&'a [CutPlug]),
+    Snap(CutSnap),
+}
+
+impl OneSidedCut<'_> {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Self::Plugs(_) => "plug",
+            Self::Snap(_) => "snap",
+        }
+    }
+
+    pub(crate) fn connectors(&self) -> impl ExactSizeIterator<Item = OneSidedConnector> + '_ {
+        let count = match self {
+            Self::Plugs(plugs) => plugs.len(),
+            Self::Snap(_) => 1,
+        };
+        (0..count).map(|index| match self {
+            Self::Plugs(plugs) => OneSidedConnector::Plug(plugs[index]),
+            Self::Snap(snap) => OneSidedConnector::Snap(*snap),
+        })
+    }
 }
 
 pub(crate) enum OneSidedConnector {

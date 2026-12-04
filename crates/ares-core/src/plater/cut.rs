@@ -6,6 +6,7 @@ use crate::project::{Point3d, Transform3d};
 
 mod one_sided;
 pub(crate) use one_sided::OneSidedConnector;
+use one_sided::OneSidedCut;
 pub use one_sided::{CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
@@ -163,14 +164,14 @@ impl CutDowel {
     }
 }
 
-pub(crate) enum CutOutput {
+pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
     Dowel(CutDowel),
-    OneSided(OneSidedConnector),
+    OneSided(OneSidedCut<'a>),
 }
 
-impl CutOutput {
+impl CutOutput<'_> {
     fn separate([upper, lower]: [bool; 2], placement: CutPlacement) -> Self {
         Self::Separate([
             upper.then_some(placement.upper),
@@ -253,7 +254,31 @@ impl PlaterSession {
         z: f64,
         plug: CutPlug,
     ) -> Result<(), SliceError> {
-        self.cut_with_one_sided_connector(target, z, OneSidedConnector::Plug(plug))
+        self.cut_with_plugs(target, z, &[plug])
+    }
+
+    /// Keeps both halves, with the holes and pegs appended in the order of the supplied plugs.
+    /// The list must contain at least one plug, and all plugs must share a shape and style.
+    pub fn cut_with_plugs(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        plugs: &[CutPlug],
+    ) -> Result<(), SliceError> {
+        let Some(first) = plugs.first() else {
+            return Err(SliceError::InvalidInput(
+                "the cut needs at least one plug".into(),
+            ));
+        };
+        if plugs
+            .iter()
+            .any(|plug| (plug.shape, plug.style) != (first.shape, first.style))
+        {
+            return Err(SliceError::InvalidInput(
+                "all plugs must have the same shape and style".into(),
+            ));
+        }
+        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Plugs(plugs))
     }
 
     /// Keeps both halves, with a round hole above and the two Snap jaws below.
@@ -263,28 +288,26 @@ impl PlaterSession {
         z: f64,
         snap: CutSnap,
     ) -> Result<(), SliceError> {
-        self.cut_with_one_sided_connector(target, z, OneSidedConnector::Snap(snap))
+        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snap(snap))
     }
 
-    fn cut_with_one_sided_connector(
+    fn cut_with_one_sided_connectors(
         &mut self,
         target: (usize, usize),
         z: f64,
-        connector: OneSidedConnector,
+        cut: OneSidedCut<'_>,
     ) -> Result<(), SliceError> {
-        connector.validate()?;
-        self.cut_plane(
-            target,
-            &CutPlane::horizontal(z),
-            CutOutput::OneSided(connector),
-        )
+        for connector in cut.connectors() {
+            connector.validate()?;
+        }
+        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::OneSided(cut))
     }
 
     fn cut_plane(
         &mut self,
         (object, instance): (usize, usize),
         plane: &CutPlane,
-        output: CutOutput,
+        output: CutOutput<'_>,
     ) -> Result<(), SliceError> {
         let [x, y] = plane.center.unwrap_or_default();
         if ![x, y, plane.z]

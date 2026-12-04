@@ -32,14 +32,14 @@ pub(super) struct CutIdentity {
 }
 
 impl CutIdentity {
-    pub(super) fn new(id: u64, kind: CutConnectorKind) -> Self {
+    pub(super) fn new(id: u64, kind: CutConnectorKind, connector_count: usize) -> Self {
         Self {
             id,
             checksum: match kind {
                 CutConnectorKind::Plug | CutConnectorKind::Snap => 2,
                 CutConnectorKind::Dowel => 3,
             },
-            connector_count: 1,
+            connector_count: connector_count as u64,
         }
     }
 }
@@ -107,39 +107,95 @@ impl Connector {
     }
 }
 
-type Member = (usize, CutIdentity, usize, CutConnector);
+type Binding = (usize, CutConnector);
+type Member = (usize, CutIdentity, Vec<Binding>);
 
 fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
-    let Some(&(_, identity, _, connector)) = members.first() else {
+    let Some((_, identity, bindings)) = members.first() else {
+        return false;
+    };
+    let Some(&(_, connector)) = bindings.first() else {
         return false;
     };
     if identity.id == 0
-        || identity != CutIdentity::new(identity.id, connector.kind)
+        || *identity != CutIdentity::new(identity.id, connector.kind, bindings.len())
         || members.len() as u64 != identity.checksum
+        || members
+            .iter()
+            .any(|(index, id, _)| id != identity || objects[*index].instances().len() != 1)
     {
         return false;
     }
-    let (mut holes, mut pegs, mut pins) = (0, 0, 0);
-    for &(index, id, volume, info) in members {
-        let object = &objects[index];
-        if id != identity || info != connector || object.instances().len() != 1 {
+    match connector.kind {
+        CutConnectorKind::Plug => {
+            complete_one_sided(members, objects, bindings, CutConnectorKind::Plug)
+        }
+        CutConnectorKind::Snap => {
+            bindings.len() == 1
+                && complete_one_sided(members, objects, bindings, CutConnectorKind::Snap)
+        }
+        CutConnectorKind::Dowel => {
+            bindings.len() == 1 && complete_dowel(members, objects, connector)
+        }
+    }
+}
+
+fn complete_one_sided(
+    members: &[Member],
+    objects: &[ProjectObject],
+    bindings: &[Binding],
+    kind: CutConnectorKind,
+) -> bool {
+    use ProjectVolumeType::{ModelPart, NegativeVolume};
+    if bindings
+        .iter()
+        .enumerate()
+        .any(|(index, &(ordinal, connector))| ordinal != index + 1 || connector.kind != kind)
+    {
+        return false;
+    }
+    let mut upper = 0;
+    for (index, _, records) in members {
+        let [solid, tools @ ..] = objects[*index].volumes() else {
+            return false;
+        };
+        if records != bindings || solid.volume_type() != ModelPart || tools.len() != bindings.len()
+        {
             return false;
         }
-        use ProjectVolumeType::{ModelPart, NegativeVolume};
-        match (volume, object.volumes()) {
-            (1, [solid, tool]) if solid.volume_type() == ModelPart => match tool.volume_type() {
-                NegativeVolume => holes += 1,
-                ModelPart => pegs += 1,
-                _ => return false,
-            },
+        if tools
+            .iter()
+            .all(|tool| tool.volume_type() == NegativeVolume)
+        {
+            upper += 1;
+        } else if !tools.iter().all(|tool| tool.volume_type() == ModelPart) {
+            return false;
+        }
+    }
+    upper == 1
+}
+
+fn complete_dowel(members: &[Member], objects: &[ProjectObject], connector: CutConnector) -> bool {
+    use ProjectVolumeType::{ModelPart, NegativeVolume};
+    let (mut holes, mut pins) = (0, 0);
+    for (index, _, bindings) in members {
+        let &[(ordinal, info)] = bindings.as_slice() else {
+            return false;
+        };
+        if info != connector {
+            return false;
+        }
+        match (ordinal, objects[*index].volumes()) {
+            (1, [solid, tool])
+                if solid.volume_type() == ModelPart && tool.volume_type() == NegativeVolume =>
+            {
+                holes += 1
+            }
             (0, [pin]) if pin.volume_type() == ModelPart => pins += 1,
             _ => return false,
         }
     }
-    match connector.kind {
-        CutConnectorKind::Plug | CutConnectorKind::Snap => (holes, pegs, pins) == (1, 1, 0),
-        CutConnectorKind::Dowel => (holes, pegs, pins) == (2, 0, 1),
-    }
+    (holes, pins) == (2, 1)
 }
 
 // A sidecar outside the supported family must not be discarded by project save. It does not
@@ -179,10 +235,11 @@ fn restore(document: CutInformation, objects: &mut [ProjectObject]) -> Option<()
         if id.id == 0 && id.connector_count == 0 && connectors.is_empty() {
             continue;
         }
-        let [connector] = connectors.as_slice() else {
-            return None;
-        };
-        members.push((index, id, connector.volume, connector.info()?));
+        let bindings = connectors
+            .iter()
+            .map(|connector| Some((connector.volume, connector.info()?)))
+            .collect::<Option<Vec<_>>>()?;
+        members.push((index, id, bindings));
     }
     if members.is_empty() {
         return Some(());
@@ -190,9 +247,12 @@ fn restore(document: CutInformation, objects: &mut [ProjectObject]) -> Option<()
     if !complete_family(&members, objects) {
         return None;
     }
-    for (index, id, volume, connector) in members {
-        objects[index].cut_identity = Some(id);
-        objects[index].set_cut_connector(volume, connector);
+    for (index, id, bindings) in members {
+        let object = &mut objects[index];
+        object.cut_identity = Some(id);
+        for (volume, connector) in bindings {
+            object.set_cut_connector(volume, connector);
+        }
     }
     Some(())
 }
@@ -208,16 +268,13 @@ pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>
         let Some(identity) = object.cut_identity else {
             continue;
         };
-        let mut connectors = object
+        let bindings = object
             .volumes()
             .iter()
             .enumerate()
-            .filter_map(|(ordinal, volume)| volume.cut_connector.map(|info| (ordinal, info)));
-        let (volume, connector) = connectors.next().ok_or_else(unsupported)?;
-        if connectors.next().is_some() {
-            return Err(unsupported());
-        }
-        members.push((index, identity, volume, connector));
+            .filter_map(|(ordinal, volume)| volume.cut_connector.map(|info| (ordinal, info)))
+            .collect();
+        members.push((index, identity, bindings));
     }
     if members.is_empty() {
         return Ok(None);
@@ -226,20 +283,24 @@ pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>
         return Err(unsupported());
     }
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<objects>\n");
-    for (index, identity, volume, connector) in members {
+    for (index, identity, bindings) in members {
         let ordinal = index + 1;
         let CutIdentity {
             id,
             checksum,
             connector_count,
         } = identity;
-        let CutConnector {
-            kind,
-            radius_tolerance,
-            height_tolerance,
-        } = connector;
-        let kind = kind as u32;
-        writeln!(xml, "  <object id=\"{ordinal}\">\n    <cut_id id=\"{id}\" check_sum=\"{checksum}\" connectors_cnt=\"{connector_count}\"/>\n    <connectors>\n      <connector volume_id=\"{volume}\" type=\"{kind}\" r_tolerance=\"{radius_tolerance}\" h_tolerance=\"{height_tolerance}\"/>\n    </connectors>\n  </object>").unwrap();
+        writeln!(xml, "  <object id=\"{ordinal}\">\n    <cut_id id=\"{id}\" check_sum=\"{checksum}\" connectors_cnt=\"{connector_count}\"/>\n    <connectors>").unwrap();
+        for (volume, connector) in bindings {
+            let CutConnector {
+                kind,
+                radius_tolerance,
+                height_tolerance,
+            } = connector;
+            let kind = kind as u32;
+            writeln!(xml, "      <connector volume_id=\"{volume}\" type=\"{kind}\" r_tolerance=\"{radius_tolerance}\" h_tolerance=\"{height_tolerance}\"/>").unwrap();
+        }
+        xml.push_str("    </connectors>\n  </object>\n");
     }
     xml.push_str("</objects>\n");
     Ok(Some((PATH.into(), xml.into_bytes())))

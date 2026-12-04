@@ -3,7 +3,7 @@
 use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d, centered_mesh,
-    connector::{CONNECTOR, HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
+    connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
     snap::snap_mesh,
 };
 use crate::{
@@ -17,19 +17,51 @@ impl ProjectObject {
         &self,
         selected: &ProjectInstance,
         halves: [CutPart; 2],
-        (connector, from_cut): (OneSidedConnector, Transform3d),
-        (object_id, volume_id, label): (u32, u32, u32),
+        (connectors, from_cut): (impl Iterator<Item = OneSidedConnector>, Transform3d),
+        (object_id, label): (u32, u32),
     ) -> Vec<Self> {
+        let origin = Point3d::new(0.0, 0.0, 0.0);
+        let offset = selected.transform().transform_point(origin);
+        let frame = (offset, from_cut.transform_point(origin).z);
+        let mut halves = halves.map(|part| (part.uncentered_min_z, vec![part.volume]));
+        for (index, connector) in connectors.enumerate() {
+            let ordinal = index as u32 + 1;
+            let ids = halves
+                .each_ref()
+                .map(|(_, volumes)| volumes[0].id() + ordinal);
+            for ((_, volumes), tool) in
+                halves
+                    .iter_mut()
+                    .zip(self.connector_pair(connector, frame, (ordinal, ids)))
+            {
+                volumes.push(tool);
+            }
+        }
+        halves
+            .into_iter()
+            .enumerate()
+            .map(|(side, (min_z, volumes))| {
+                let side = side as u32;
+                self.cut_object(
+                    selected,
+                    volumes,
+                    (object_id + side, label + side),
+                    (Transform3d::IDENTITY, min_z),
+                )
+            })
+            .collect()
+    }
+
+    fn connector_pair(
+        &self,
+        connector: OneSidedConnector,
+        (offset, z): (Point3d, f64),
+        (ordinal, [upper_id, lower_id]): (u32, [u32; 2]),
+    ) -> [ProjectVolume; 2] {
         let (center, [radius, depth, radial, axial]) = connector.dimensions();
         let [radius, depth] = [radius, depth].map(f64::from);
         let height_tolerance = f64::from(axial);
-        let origin = Point3d::new(0.0, 0.0, 0.0);
-        let offset = selected.transform().transform_point(origin);
-        let peg_center = Point3d::new(
-            center[0] - offset.x,
-            center[1] - offset.y,
-            from_cut.transform_point(origin).z + 0.5 * depth,
-        );
+        let peg_center = Point3d::new(center[0] - offset.x, center[1] - offset.y, z + 0.5 * depth);
         let hole_center = Point3d::new(
             peg_center.x,
             peg_center.y,
@@ -64,36 +96,26 @@ impl ProjectObject {
             height_tolerance: axial,
         };
 
-        halves
-            .into_iter()
-            .zip([
-                (hole_mesh, hole, ProjectVolumeType::NegativeVolume),
-                (peg_mesh, peg, ProjectVolumeType::ModelPart),
-            ])
-            .enumerate()
-            .map(|(side, (solid, (mesh, transform, kind)))| {
-                let side = side as u32;
-                let mut connector = ProjectVolume::new(
-                    self.source_model_path.clone(),
-                    volume_id + 2 * side + 1,
-                    mesh,
-                    transform,
-                    (
-                        CONNECTOR.into(),
-                        kind,
-                        Default::default(),
-                        Transform3d::IDENTITY,
-                    ),
-                );
-                connector.cut_connector = Some(cut_connector);
-                self.cut_object(
-                    selected,
-                    vec![solid.volume, connector],
-                    (object_id + side, label + side),
-                    (Transform3d::IDENTITY, solid.uncentered_min_z),
-                )
-            })
-            .collect()
+        [
+            (upper_id, hole_mesh, hole, ProjectVolumeType::NegativeVolume),
+            (lower_id, peg_mesh, peg, ProjectVolumeType::ModelPart),
+        ]
+        .map(|(id, mesh, transform, kind)| {
+            let mut volume = ProjectVolume::new(
+                self.source_model_path.clone(),
+                id,
+                mesh,
+                transform,
+                (
+                    format!("Connector-{ordinal}"),
+                    kind,
+                    Default::default(),
+                    Transform3d::IDENTITY,
+                ),
+            );
+            volume.cut_connector = Some(cut_connector);
+            volume
+        })
     }
 }
 
