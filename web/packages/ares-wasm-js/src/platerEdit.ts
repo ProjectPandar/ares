@@ -46,6 +46,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.deletePlate(edit.index);
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
+    case "setPlateTicks":
+      return session.setPlateTicks(edit.plate, JSON.stringify(edit.ticks));
     case "selectPlate":
       return session.selectPlate(edit.index);
     case "increaseInstances":

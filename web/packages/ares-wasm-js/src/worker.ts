@@ -203,10 +203,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
+    case "platerPlateTicks":
+      return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
     case "platerEdit": {
       const session = sessions.get(request.sessionId)!;
       applyEdit(session, request.edit);
-      dropPlateViewers(request.sessionId);
+      // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
+      if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+      else dropPlateViewers(request.sessionId);
       return [JSON.parse(session.layout()), []];
     }
     case "platerTakeSnapshot": {

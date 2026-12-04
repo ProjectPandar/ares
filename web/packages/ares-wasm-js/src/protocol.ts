@@ -10,6 +10,7 @@ import type {
   DirectProjectSliceOptions,
   InstalledPrinters,
   PresetKind,
+  PlateTicks,
   LayerHeightProfileEdit,
   ScaleEdit,
   SlicingStatus,
@@ -85,6 +86,7 @@ export type PlaterEdit =
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
+  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
@@ -280,6 +282,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
+  | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
   | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
   | {
       id: number;
