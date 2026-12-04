@@ -238,10 +238,7 @@ pub(super) fn append(
     let mut phase_index = 0usize;
     let mut group_start = 0;
     let mut first_group = true;
-    let mut fan_chunks = LayerChunks {
-        start: output.len(),
-        ..Default::default()
-    };
+    let mut fan_chunks = LayerChunks::new(output.len());
     let mut last_object_copy: Option<(usize, usize)> = None;
     let mut previous_layer_z = 0.0;
     let mut chunk_index = 0;

@@ -51,9 +51,10 @@
                         bed_cache: &mut bed_cache,
                     },
                 )?;
-                if fan_mover_handle.is_some() && !first_group {
-                    fan_chunks.direct.push(direct_start..output.len());
-                }
+                fan_chunks.record_direct(
+                    direct_start..output.len(),
+                    fan_mover_handle.is_some() && !first_group,
+                );
                 cooling.reset_for_object(state, changed_tool);
                 second_layer_done = false;
             }
@@ -116,8 +117,7 @@
         // off `first_group`, not `first_layer == 0`). Upstream emits the
         // filament-start g-code at the raft base, not the object base.
         if first_group {
-            fan_chunks.start =
-                preamble::emit(output, state, traversal, metadata, first_layer_bounds)?;
+            fan_chunks.start = preamble::emit(output, state, traversal, metadata, first_layer_bounds)?;
             tower::emit(
                 output,
                 state,

@@ -3,14 +3,27 @@
 use super::fan_mover::FanMover;
 use std::ops::Range;
 
-#[derive(Default)]
 pub(super) struct LayerChunks {
     pub(super) start: usize,
     pub(super) end: usize,
-    pub(super) direct: Vec<Range<usize>>,
+    direct: Vec<Range<usize>>,
 }
 
 impl LayerChunks {
+    pub(super) fn new(start: usize) -> Self {
+        Self {
+            start,
+            end: start,
+            direct: Vec::new(),
+        }
+    }
+
+    pub(super) fn record_direct(&mut self, span: Range<usize>, filtering: bool) {
+        if filtering {
+            self.direct.push(span);
+        }
+    }
+
     pub(super) fn process_into(
         &self,
         mover: &mut FanMover,
