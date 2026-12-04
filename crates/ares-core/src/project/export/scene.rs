@@ -1,7 +1,9 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use crate::project::model_settings::{Metadata, PartSettings};
-use crate::project::plate_config::own_imex_mode;
+use crate::project::plate_config::{
+    own_imex_mode, own_locked, parse_plate_filament_map, parse_plate_volume_map,
+};
 use crate::{Project, ProjectVolumeType, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
@@ -103,13 +105,7 @@ pub(crate) fn write(
                     let settings = settings.and_then(|settings| {
                         settings.parts.iter().find(|part| part.id == volume.id())
                     });
-                    let mut part = geometry::model_part(volume, settings);
-                    part.source_file = part
-                        .source_file
-                        .rsplit(['/', '\\'])
-                        .next()
-                        .unwrap()
-                        .to_owned();
+                    let mut part = geometry::model_part(volume);
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings)?;
                     }
@@ -160,13 +156,8 @@ fn retain_part_settings(
             .filter(|item| item.key != "extruder")
             .cloned(),
     );
-    part.metadata.extend(
-        settings
-            .retained_metadata
-            .iter()
-            .filter(|item| matches!(item.key.as_str(), "source_in_inches" | "source_in_meters"))
-            .cloned(),
-    );
+    part.apply_loaded_source(&settings.source_provenance);
+    part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
     Ok(())
 }
@@ -309,17 +300,17 @@ impl<'a> SceneLayout<'a> {
                 "plater_name",
                 value("plater_name").unwrap_or(""),
             );
-            xml::metadata(out, "    ", "locked", value("locked").unwrap_or("false"));
+            let locked = if own_locked(plate.metadata) {
+                "true"
+            } else {
+                "false"
+            };
+            xml::metadata(out, "    ", "locked", locked);
             let fields = PLATE_FIELDS.iter().filter_map(|&key| {
-                let field = match key {
-                    "imex_parallel_mode" => own_imex_mode(plate.metadata),
-                    "filament_map_mode" => value(key).or(Some("Auto For Flush")),
-                    _ => value(key),
-                };
-                field.map(|value| (key, value))
+                plate_field(key, value(key), plate.metadata).map(|value| (key, value))
             });
             for (key, value) in fields {
-                xml::metadata(out, "    ", key, value);
+                xml::metadata(out, "    ", key, &value);
             }
             for instance in &plate.instances {
                 out.push_str("    <model_instance>\n");
@@ -336,4 +327,30 @@ impl<'a> SceneLayout<'a> {
             out.push_str("  </plate>\n");
         }
     }
+}
+
+fn plate_field<'a>(
+    key: &str,
+    value: Option<&'a str>,
+    metadata: &'a [Metadata],
+) -> Option<Cow<'a, str>> {
+    let wire = match key {
+        "print_sequence" if value == Some("by default") => "by layer",
+        "imex_parallel_mode" => own_imex_mode(metadata)?,
+        "filament_map_mode" => match value {
+            Some("Auto") | None => "Auto For Flush",
+            Some(mode) => mode,
+        },
+        "filament_maps" => return Some(plate_map_wire(value?, parse_plate_filament_map)),
+        "filament_volume_maps" => return Some(plate_map_wire(value?, parse_plate_volume_map)),
+        _ => value?,
+    };
+    Some(Cow::Borrowed(wire))
+}
+
+fn plate_map_wire(value: &str, parse: fn(&str) -> Option<Vec<i32>>) -> Cow<'_, str> {
+    let Some(map) = parse(value) else {
+        return Cow::Borrowed(value);
+    };
+    Cow::Owned(map.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
 }

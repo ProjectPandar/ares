@@ -120,23 +120,16 @@ pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metad
             // `bbs_3mf.cpp:4451` FILAMENT_MAP_ATTR) applied to the
             // singular `filament_map` config key.
             "filament_maps" | "filament_map" => {
-                // Upstream clamps each entry to `>= 1`
-                // (`bbs_3mf.cpp:4456-4460`).
-                if let Some(map) = parse_int_list(&item.value) {
+                if let Some(map) = parse_plate_filament_map(&item.value) {
                     settings.project.gcode.filament_map =
-                        OrcaInts(map.iter().map(|&v| OrcaInt(v.max(1))).collect());
+                        OrcaInts(map.into_iter().map(OrcaInt).collect());
                 }
             }
-            // bbs_3mf.cpp:4695–4707: clamp entries above High Flow to Standard.
             "filament_volume_maps" => {
-                let Some(map) = parse_int_list(&item.value) else {
-                    continue;
-                };
-                settings.project.gcode.filament_volume_map = OrcaInts(
-                    map.into_iter()
-                        .map(|v| OrcaInt(if v > 1 { 0 } else { v }))
-                        .collect(),
-                );
+                if let Some(map) = parse_plate_volume_map(&item.value) {
+                    settings.project.gcode.filament_volume_map =
+                        OrcaInts(map.into_iter().map(OrcaInt).collect());
+                }
             }
             "bed_type" => {
                 // bbs_3mf.cpp:4641–4646 initializes btPC before parsing any present value.
@@ -191,8 +184,8 @@ pub(super) fn own_filament_map(
         match item.key.as_str() {
             "filament_map_mode" => mode = parse_map_mode(&item.value).or(mode),
             "filament_maps" | "filament_map" => {
-                if let Some(values) = parse_int_list(&item.value) {
-                    map = values.into_iter().map(|value| value.max(1)).collect();
+                if let Some(values) = parse_plate_filament_map(&item.value) {
+                    map = values;
                 }
             }
             _ => {}
@@ -215,13 +208,12 @@ pub(super) fn own_imex_mode(metadata: &[Metadata]) -> Option<&str> {
         .map(|item| item.value.as_str())
 }
 
-/// The plate's `locked` attribute (`bbs_3mf.cpp:4637-4640`), read with `std::boolalpha`: only
-/// "true" locks; the last one stored wins.
+/// The plate's `locked` attribute (`bbs_3mf.cpp:4639`), read with `std::boolalpha`.
 pub(super) fn own_locked(metadata: &[Metadata]) -> bool {
     metadata
         .iter()
         .rfind(|item| item.key == "locked")
-        .is_some_and(|item| item.value == "true")
+        .is_some_and(|item| item.value.trim_ascii_start().starts_with("true"))
 }
 
 fn parse_map_mode(value: &str) -> Option<ProjectFilamentMapMode> {
@@ -252,6 +244,26 @@ fn parse_print_sequence(value: &str) -> Option<ProcessPrintSequence> {
         "by object" => Some(ProcessPrintSequence::ByObject),
         _ => None,
     }
+}
+
+pub(super) fn parse_plate_filament_map(value: &str) -> Option<Vec<i32>> {
+    let mut map = parse_int_list(value)?;
+    // bbs_3mf.cpp:4687 clamps each entry to at least 1.
+    for entry in &mut map {
+        *entry = (*entry).max(1);
+    }
+    Some(map)
+}
+
+pub(super) fn parse_plate_volume_map(value: &str) -> Option<Vec<i32>> {
+    let mut map = parse_int_list(value)?;
+    // bbs_3mf.cpp:4703 clamps entries above High Flow to Standard.
+    for entry in &mut map {
+        if *entry > 1 {
+            *entry = 0;
+        }
+    }
+    Some(map)
 }
 
 pub(super) fn parse_int_list(value: &str) -> Option<Vec<i32>> {

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::super::{
     ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
-    model_settings::{MeshStatistics, Metadata},
+    model_settings::{MeshStatistics, Metadata, SourceProvenance},
     model_xml::ModelDocument,
 };
 use super::{MODEL, deferred, invalid};
@@ -15,7 +15,7 @@ pub(super) struct Mesh {
     pub triangles: Vec<[usize; 3]>,
     pub use_f32_vertices: bool,
     pub placement: [f64; 3],
-    pub source_offset: [f32; 3],
+    pub source_offset: [f64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,8 +58,39 @@ pub(super) struct Part {
     pub source_file: String,
     pub source_object: i32,
     pub source_volume: i32,
+    pub precise_source_offsets: bool,
     pub metadata: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
+}
+
+impl Part {
+    pub(super) fn apply_loaded_source(&mut self, source: &SourceProvenance) {
+        self.source_file.clone_from(&source.input_file);
+        self.source_object = source.object_index;
+        self.source_volume = source.volume_index;
+        for (offset, loaded) in self.mesh.source_offset.iter_mut().zip(source.offset) {
+            *offset = loaded.unwrap_or(*offset);
+        }
+        self.precise_source_offsets = true;
+        let key = if source.converted_from_inches {
+            "source_in_inches"
+        } else if source.converted_from_meters {
+            "source_in_meters"
+        } else {
+            return;
+        };
+        self.metadata.push(Metadata {
+            key: key.into(),
+            value: "1".into(),
+        });
+    }
+
+    pub(super) fn strip_source_directory(&mut self) {
+        // bbs_3mf.cpp:8249–8259,8374–8387: write the basename.
+        if let Some(separator) = self.source_file.rfind(['/', '\\']) {
+            self.source_file.replace_range(..=separator, "");
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,7 +130,7 @@ impl Object {
                 volume_placement[13],
                 volume_placement[14],
             ],
-            source_offset: volume.stl_source_offset(),
+            source_offset: volume.stl_source_offset().map(f64::from),
         };
         let metadata = volume.converted_from().map(|unit| Metadata {
             key: match unit {
@@ -126,6 +157,7 @@ impl Object {
                 source_file: name.to_owned(),
                 source_object: 0,
                 source_volume: 0,
+                precise_source_offsets: false,
                 metadata: metadata.into_iter().collect(),
                 mesh_stat: None,
             }],
@@ -146,6 +178,7 @@ impl Object {
                 source_file: filename.to_owned(),
                 source_object: 0,
                 source_volume: 0,
+                precise_source_offsets: false,
                 metadata: Vec::new(),
                 mesh_stat: None,
             }],
@@ -176,6 +209,9 @@ mod saved;
 pub(super) use saved::{
     from_saved_project, from_saved_project_with_extras, load_saved, model_part,
 };
+
+#[path = "source_offsets.rs"]
+mod source_offsets;
 
 pub(super) fn load(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
@@ -323,7 +359,7 @@ impl Mesh {
                 vertex[axis] -= center;
             }
             if loaded_placement {
-                self.source_offset[axis] = center;
+                self.source_offset[axis] = f64::from(center);
                 self.placement[axis] += f64::from(center);
             }
             if axis == 2 {

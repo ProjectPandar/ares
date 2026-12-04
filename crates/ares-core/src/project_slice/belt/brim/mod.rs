@@ -112,6 +112,8 @@ pub(super) fn admits_support_brim<'a>(
     let options = &owner.object;
     let placement_allowed = match (options.support_type, options.support_style) {
         (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => matches!(placements, 1 | 2),
+        // BeltBrim.cpp:403–435 clips against installed support fills regardless of style.
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => placements == 2,
         (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
@@ -119,7 +121,7 @@ pub(super) fn admits_support_brim<'a>(
         _ => false,
     };
     let rotation_allowed = match (options.support_type, options.support_style) {
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => {
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid | ProcessSupportStyle::Snug) => {
             printer.belt_slice_rotation == BeltRotationAxis::X
                 && printer.belt_slice_rotation_angle.0 == 45.0
         }

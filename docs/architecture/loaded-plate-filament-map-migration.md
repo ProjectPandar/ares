@@ -1,0 +1,9 @@
+# Loaded plate filament map migration
+
+OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` initializes a plate’s mode to `fmmAutoForFlush` in `src/slic3r/GUI/PartPlate.cpp:264`. The importer skips the legacy `Auto` value in `src/libslic3r/Format/bbs_3mf.cpp:4678`. Applying the imported config at `PartPlate.cpp:8552` therefore leaves the initialized mode in place. The enum maps to `Auto For Flush` at `src/libslic3r/PrintConfig.cpp:735`, and the plate writer emits that name at `bbs_3mf.cpp:8510`.
+
+The importer parses the saved plate lists as integers. For `filament_maps`, the check at `bbs_3mf.cpp:4687` replaces each value below `1` with `1`. For `filament_volume_maps`, the check at `:4703` replaces each value above `1` with `0`. The writer emits the typed lists, when present in the plate config, as space-separated integers at `:8517` and `:8529`, respectively.
+
+The Ares scene writer must save a loaded legacy `Auto` mode as `Auto For Flush` and apply the same entry clamps when writing present plate map lists. Ares already applies these rules when slicing from loaded plate metadata in `crates/ares-core/src/project/plate_config.rs`. Use the saved plate metadata in `Metadata/model_settings.config` to verify migration through `PlaterSession::save_project`.
+
+Use the two-slot H2D fixture with an explicit X coordinate in the change-filament move. Save with pinned Native and with the Ares session, then slice each original and reopened archive. A legacy `Auto` plate must save `Auto For Flush` and keep effective map `2,1`, nozzle map `1,0`, and nozzle-change marker `ON1 NN0`. A Manual plate with maps `0 2` and volume maps `2 3` must save `1 2` and `0 0`, respectively, and keep effective map `1,2`, nozzle map `0,1`, volume map `0,0`, and marker `ON0 NN1`. Use one canonical Manual control with maps `1 2` and volume maps `0 0`, which must retain those values in the archive and have the same reopened slice observations as the clamped case.
