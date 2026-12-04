@@ -33,8 +33,8 @@ fn append_jaw(mesh: &mut CutMesh, center_x: f32, rotation: f32) {
     let squared_bulge_factor = bulge_factor * bulge_factor;
 
     for sector in 0..=2 * SECTORS {
-        let (sin, cos) = base_angle.sin_cos();
-        let (tip_sin, tip_cos) = tip_angle.sin_cos();
+        let (sin, cos) = crate::scalar_math::sincosf::sin_cos(base_angle);
+        let (tip_sin, tip_cos) = crate::scalar_math::sincosf::sin_cos(tip_angle);
         let bulge = (1.0 / (1.0 + (1.0 / squared_bulge_factor - 1.0) * (sin * sin))).sqrt();
         mesh.vertices.extend([
             [-sin, cos, 0.0],
