@@ -279,12 +279,12 @@ fn elements(bytes: &[u8], tag: &str) -> Vec<Attributes> {
 }
 
 #[derive(Debug, PartialEq)]
-struct WorldMesh {
+pub(super) struct WorldMesh {
     vertices: Vec<[f64; 3]>,
     triangles: Vec<[u32; 3]>,
 }
 
-fn world_parts(bytes: &[u8]) -> Vec<WorldMesh> {
+pub(super) fn world_parts(bytes: &[u8]) -> Vec<WorldMesh> {
     let project = load_project(bytes).unwrap();
     let [object] = project.objects() else {
         panic!("expected one object")
