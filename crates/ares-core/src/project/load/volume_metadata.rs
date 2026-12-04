@@ -146,27 +146,20 @@ fn atoi(value: &str) -> i32 {
 
 fn parse_volume_type(key: &str, value: &str) -> Result<ProjectVolumeType, SliceError> {
     match value {
-        "normal_part" => Ok(ProjectVolumeType::ModelPart),
         "negative_part" => Ok(ProjectVolumeType::NegativeVolume),
         "modifier_part" => Ok(ProjectVolumeType::ParameterModifier),
         "support_enforcer" => Ok(ProjectVolumeType::SupportEnforcer),
         "support_blocker" => Ok(ProjectVolumeType::SupportBlocker),
-        _ => Err(invalid(format!(
-            "{key} \"{}\" is not a fixed volume type",
-            bounded(value)
+        // Model.cpp:2910–2938 recognizes precise seams but defaults unknown strings to MODEL_PART.
+        "precise_seam_center"
+        | "precise_seam_left"
+        | "precise_seam_right"
+        | "precise_seam_enforced"
+        | "precise_seam_blocked"
+        | "precise_seam_neutral" => Err(invalid(format!(
+            "{key} \"{value}\" is not a fixed volume type"
         ))),
-    }
-}
-
-fn bounded(value: &str) -> String {
-    let mut escaped = value.escape_debug();
-    let output = escaped.by_ref().take(96).collect::<String>();
-    if escaped.next().is_some() {
-        let mut output = output;
-        output.push_str("...");
-        output
-    } else {
-        output
+        _ => Ok(ProjectVolumeType::ModelPart),
     }
 }
 
