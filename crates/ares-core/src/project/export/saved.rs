@@ -4,7 +4,7 @@ use super::super::super::{
     model_xml::ModelDocument,
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
-use super::{Instance, MODEL, cli_object_metadata, deferred, invalid};
+use super::{Instance, MODEL, cli_object_metadata, deferred, invalid, source_offsets};
 use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
 
@@ -70,8 +70,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
     let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
-    let seed_source_offsets = (full_cli_slice || seed_unsliced_source_offsets)
-        && super::source_offsets::saved_source_offsets_from_mesh(project, full_cli_slice);
+    let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
     let paths: std::collections::BTreeSet<_> = project
         .objects()
         .iter()
@@ -179,7 +178,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                             volume,
                             &settings.parts,
                             full_cli_slice,
-                            seed_source_offsets,
+                            offset_seeds.contains(&volume.id()),
                         )?;
                         project_source_provenance(
                             &mut part,
