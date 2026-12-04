@@ -13,7 +13,7 @@ use crate::{
 pub(super) struct Generator<'a> {
     pub(super) settings: &'a ProjectSettings,
     pub(super) scale: CoordinateScale,
-    pub(super) switcher_bed: Option<([f64; 2], f32)>,
+    pub(super) has_filament_switcher: bool,
     pub(super) plan: Plan,
     pub(super) filaments: Vec<Filament>,
     pub(super) current: usize,
@@ -32,6 +32,8 @@ pub(super) struct Generator<'a> {
     pub(super) nozzle_change: NozzleChange,
     pub(super) outer_walls: Vec<Vec<Polygon>>,
     pub(super) rib_offset: [f32; 2],
+    tower_x: f32,
+    shared_bed_x: [f64; 2],
     pub(super) brim: f32,
     pub(super) finished: bool,
     pub(super) current_block: Option<usize>,
@@ -43,14 +45,14 @@ impl<'a> Generator<'a> {
         settings: &'a ProjectSettings,
         scale: CoordinateScale,
         planned: super::planning::Planned,
-        switcher_bed: Option<([f64; 2], f32)>,
+        (shared_bed_x, tower_x): ([f64; 2], f32),
     ) -> Self {
         let count = settings.filament.gcode.filament_colour.0.len();
         let slot = crate::options::mapped_extruder_id(settings, planned.first_tool);
         Self {
             settings,
             scale,
-            switcher_bed,
+            has_filament_switcher: planned.has_filament_switcher,
             plan: planned.plan,
             filaments: planned.filaments,
             current: planned.first_tool,
@@ -68,6 +70,8 @@ impl<'a> Generator<'a> {
             nozzle_change: NozzleChange::default(),
             outer_walls: Vec::new(),
             rib_offset: [0.0; 2],
+            tower_x,
+            shared_bed_x,
             brim: 0.0,
             finished: false,
             current_block: None,
@@ -77,6 +81,18 @@ impl<'a> Generator<'a> {
 
     pub(super) fn first_layer(&self) -> bool {
         self.plan.first_layer == Some(self.index)
+    }
+
+    pub(super) fn offset_entry_x(&self, x: f32, tool: usize) -> f32 {
+        let distance = self.filaments[tool].interface_distance;
+        let x = if x < self.plan.width / 2.0 {
+            x - distance
+        } else {
+            x + distance
+        };
+        let offset = f64::from(-self.tower_x - self.rib_offset[0]);
+        let [min, max] = self.shared_bed_x.map(|x| x + offset);
+        f64::from(x).clamp(min, max) as f32
     }
 
     pub(super) fn flow_at(&self, height: f32) -> f32 {
