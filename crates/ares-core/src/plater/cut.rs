@@ -167,7 +167,7 @@ impl CutDowel {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
-    Dowel(CutDowel),
+    Dowels(&'a [CutDowel]),
     OneSided(OneSidedCut<'a>),
 }
 
@@ -244,7 +244,29 @@ impl PlaterSession {
         dowel: CutDowel,
     ) -> Result<(), SliceError> {
         dowel.validate()?;
-        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Dowel(dowel))
+        self.cut_plane(
+            target,
+            &CutPlane::horizontal(z),
+            CutOutput::Dowels(&[dowel]),
+        )
+    }
+
+    /// Keeps both halves with two holes each, followed by two pins in input order.
+    pub fn cut_with_dowels(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        dowels: &[CutDowel],
+    ) -> Result<(), SliceError> {
+        if dowels.len() != 2 {
+            return Err(SliceError::InvalidInput(
+                "the cut needs exactly two dowels".into(),
+            ));
+        }
+        for dowel in dowels {
+            dowel.validate()?;
+        }
+        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Dowels(dowels))
     }
 
     /// Keeps both halves, placing the plug hole on the upper half and the peg on the lower.

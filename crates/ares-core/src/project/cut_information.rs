@@ -37,7 +37,7 @@ impl CutIdentity {
             id,
             checksum: match kind {
                 CutConnectorKind::Plug | CutConnectorKind::Snap => 2,
-                CutConnectorKind::Dowel => 3,
+                CutConnectorKind::Dowel => 2 + connector_count as u64,
             },
             connector_count: connector_count as u64,
         }
@@ -117,8 +117,16 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
     let Some(&(_, connector)) = bindings.first() else {
         return false;
     };
+    let count = match connector.kind {
+        CutConnectorKind::Plug | CutConnectorKind::Snap => bindings.len(),
+        CutConnectorKind::Dowel => match members.len() {
+            3 => 1,
+            4 => 2,
+            _ => return false,
+        },
+    };
     if identity.id == 0
-        || *identity != CutIdentity::new(identity.id, connector.kind, bindings.len())
+        || *identity != CutIdentity::new(identity.id, connector.kind, count)
         || members.len() as u64 != identity.checksum
         || members
             .iter()
@@ -134,9 +142,7 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
             bindings.len() == 1
                 && complete_one_sided(members, objects, bindings, CutConnectorKind::Snap)
         }
-        CutConnectorKind::Dowel => {
-            bindings.len() == 1 && complete_dowel(members, objects, connector)
-        }
+        CutConnectorKind::Dowel => complete_dowels(members, objects, count),
     }
 }
 
@@ -175,27 +181,47 @@ fn complete_one_sided(
     upper == 1
 }
 
-fn complete_dowel(members: &[Member], objects: &[ProjectObject], connector: CutConnector) -> bool {
+fn complete_dowels(members: &[Member], objects: &[ProjectObject], count: usize) -> bool {
     use ProjectVolumeType::{ModelPart, NegativeVolume};
-    let (mut holes, mut pins) = (0, 0);
+    let mut halves = Vec::with_capacity(2);
+    let mut pins = Vec::with_capacity(count);
     for (index, _, bindings) in members {
-        let &[(ordinal, info)] = bindings.as_slice() else {
-            return false;
-        };
-        if info != connector {
-            return false;
-        }
-        match (ordinal, objects[*index].volumes()) {
-            (1, [solid, tool])
-                if solid.volume_type() == ModelPart && tool.volume_type() == NegativeVolume =>
-            {
-                holes += 1
+        match objects[*index].volumes() {
+            [pin] if pin.volume_type() == ModelPart => {
+                let &[(0, connector)] = bindings.as_slice() else {
+                    return false;
+                };
+                pins.push((*index, connector));
             }
-            (0, [pin]) if pin.volume_type() == ModelPart => pins += 1,
+            [solid, tools @ ..]
+                if solid.volume_type() == ModelPart
+                    && tools.len() == count
+                    && tools
+                        .iter()
+                        .all(|tool| tool.volume_type() == NegativeVolume)
+                    && bindings.len() == count
+                    && bindings
+                        .iter()
+                        .enumerate()
+                        .all(|(index, &(ordinal, connector))| {
+                            ordinal == index + 1 && connector.kind == CutConnectorKind::Dowel
+                        }) =>
+            {
+                halves.push(bindings.as_slice());
+            }
             _ => return false,
         }
     }
-    (holes, pins) == (2, 1)
+    let [upper, lower] = halves.as_slice() else {
+        return false;
+    };
+    // The pin order comes from model object ordinals, not the sidecar's XML order.
+    pins.sort_unstable_by_key(|&(index, _)| index);
+    upper == lower
+        && pins
+            .into_iter()
+            .map(|(_, connector)| connector)
+            .eq(upper.iter().map(|&(_, connector)| connector))
 }
 
 // A sidecar outside the supported family must not be discarded by project save. It does not
