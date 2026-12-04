@@ -62,7 +62,7 @@ pub(super) fn admit(
     let slots = resolved.logical_filament_count;
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
-        if !volume_admission::admits_volumes(source, placements, resolved, &object.object) {
+        if !volume_admission::admits_volumes(source, placements, resolved, object) {
             return Err(unsupported("volumes"));
         }
     }
