@@ -12,7 +12,7 @@ use super::{MeshStatistics, Metadata, PartSettings, is_part_structural_metadata}
 struct PartSettingsWire {
     #[serde(rename = "@id")]
     id: u32,
-    #[serde(rename = "@subtype")]
+    #[serde(rename = "@subtype", default)]
     subtype: String,
     #[serde(rename = "$value", default)]
     children: Vec<PartChild>,

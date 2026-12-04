@@ -31,6 +31,8 @@ mod three_part_offsets;
 mod unsliced_cli;
 #[path = "part_source_metadata/volume_metadata_order.rs"]
 mod volume_metadata_order;
+#[path = "part_source_metadata/volume_type_fallback.rs"]
+mod volume_type_fallback;
 
 const FIXTURE: &[u8] = include_bytes!("../../../../tests/parity/seam-paint-spiral/k1-plain.3mf");
 const SETTINGS: &str = "Metadata/model_settings.config";
