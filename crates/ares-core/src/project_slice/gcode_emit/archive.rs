@@ -150,6 +150,16 @@ pub(super) fn sliced_archive(
     statistics: &PrintEstimatedStatistics,
     settings: &ProjectSettings,
 ) -> Result<crate::SlicedArchive, SliceError> {
+    let project_settings = if facts.stl_model.is_some() {
+        crate::project::export::write_project_settings_raw(&facts.project_settings)?
+    } else {
+        // OrcaSlicer.cpp:4226,8393: export the pre-slice config, without a used-filament count.
+        crate::project::export::write_sliced_project_settings_raw(
+            &facts.project_settings,
+            settings.filament.gcode.filament_diameter.0.len(),
+            0,
+        )?
+    };
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         layer_count: facts.layer_count,
@@ -163,12 +173,7 @@ pub(super) fn sliced_archive(
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),
-        project_settings: crate::project::export::write_sliced_project_settings_raw(
-            &facts.project_settings,
-            settings.filament.gcode.filament_diameter.0.len(),
-            // OrcaSlicer.cpp:4226,8393: export the pre-slice config, without a used-filament count.
-            0,
-        )?,
+        project_settings,
         stl_model: facts.stl_model,
     })
 }
