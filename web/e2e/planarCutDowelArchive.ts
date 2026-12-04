@@ -46,7 +46,7 @@ export function expectFamilyScene(scene: PublicScene, native: NativeObject[]) {
   );
 }
 
-async function familyArchive(page: Page, path: string) {
+export async function familyArchive(page: Page, path: string) {
   const members = ["3D/3dmodel.model", "Metadata/model_settings.config", "Metadata/cut_information.xml"];
   const files = unzipSync(readFileSync(path), { filter: (entry) => members.includes(entry.name) });
   const documents = members.map((name) => {
