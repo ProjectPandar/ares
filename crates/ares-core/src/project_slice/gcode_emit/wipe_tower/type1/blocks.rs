@@ -1,8 +1,17 @@
-//! `WipeTower.cpp:3516–3703`: category blocks and downward depth propagation.
+//! `WipeTower.cpp:4563–4685`: category blocks, depth propagation, and layer types.
 use super::{
     category_depths::Depths,
     plan::{Layer, Plan},
 };
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LayerType {
+    Normal,
+    Solid,
+    Contact,
+    AboveContact,
+}
 
 fn category_depths(layer: &Layer, plan: &Plan) -> Depths {
     let ids = &plan.categories;
@@ -28,7 +37,7 @@ fn install_layer(blocks: &mut Vec<Block>, layer: usize, categories: &Depths, cou
                 blocks.push(Block {
                     category,
                     layer_depths: vec![0.0; count],
-                    solid_infill: vec![false; count],
+                    layer_types: vec![LayerType::Normal; count],
                     finish_depth: vec![0.0; count],
                     depth: 0.0,
                     start: 0.0,
@@ -43,16 +52,26 @@ fn install_layer(blocks: &mut Vec<Block>, layer: usize, categories: &Depths, cou
     }
 }
 
-fn mark_solid(block: &mut Block, depths: &[Depths]) {
+fn classify_layers(block: &mut Block, depths: &[Depths], used: &[BTreeSet<i32>], perimeter: f32) {
+    let category = block.category;
     for (layer, depth) in depths.iter().enumerate() {
-        if depth.get(block.category).abs() >= 1e-4 {
-            continue;
-        }
-        block.solid_infill[layer] = (1..=4).rev().any(|offset| {
-            depths
-                .get(layer + offset)
-                .is_some_and(|upper| upper.get(block.category).abs() >= 1e-4)
-        });
+        let here = used[layer].contains(&category);
+        let kind = if layer > 0 && here != used[layer - 1].contains(&category) {
+            LayerType::Contact
+        } else if layer > 0 && block.layer_types[layer - 1] == LayerType::Contact {
+            LayerType::AboveContact
+        } else if depth.get(category) < block.layer_depths[layer] - perimeter
+            && used
+                .iter()
+                .skip(layer + 1)
+                .take(4)
+                .any(|upper| upper.contains(&category) != here)
+        {
+            LayerType::Solid
+        } else {
+            LayerType::Normal
+        };
+        block.layer_types[layer] = kind;
     }
 }
 
@@ -69,7 +88,7 @@ fn framework(blocks: &mut [Block], layers: &mut [Layer]) {
 pub(super) struct Block {
     pub(super) category: i32,
     pub(super) layer_depths: Vec<f32>,
-    pub(super) solid_infill: Vec<bool>,
+    pub(super) layer_types: Vec<LayerType>,
     pub(super) finish_depth: Vec<f32>,
     pub(super) depth: f32,
     pub(super) start: f32,
@@ -79,7 +98,7 @@ pub(super) struct Block {
 }
 
 impl Plan {
-    pub(super) fn generate_blocks(&mut self) {
+    pub(super) fn generate_blocks(&mut self, classify: bool) {
         let depths = self
             .layers
             .iter()
@@ -88,9 +107,6 @@ impl Plan {
         self.blocks.clear();
         for (layer, categories) in depths.iter().enumerate() {
             install_layer(&mut self.blocks, layer, categories, self.layers.len());
-        }
-        for block in &mut self.blocks {
-            mark_solid(block, &depths);
         }
         for layer in (0..self.layers.len()).rev() {
             self.layers[layer].depth = 0.0;
@@ -106,6 +122,36 @@ impl Plan {
         }
         if self.framework {
             framework(&mut self.blocks, &mut self.layers);
+        }
+        if !classify {
+            return;
+        }
+        let Some(mut tool) = self
+            .layers
+            .iter()
+            .find_map(|layer| layer.changes.first())
+            .map(|change| change.old)
+        else {
+            return;
+        };
+        let categories = &self.categories;
+        let used = self
+            .layers
+            .iter()
+            .map(|layer| {
+                let Some(last) = layer.changes.last() else {
+                    return BTreeSet::from([categories[tool]]);
+                };
+                tool = last.new;
+                layer
+                    .changes
+                    .iter()
+                    .flat_map(|change| [categories[change.old], categories[change.new]])
+                    .collect()
+            })
+            .collect::<Vec<_>>();
+        for block in &mut self.blocks {
+            classify_layers(block, &depths, &used, self.perimeter);
         }
     }
 
