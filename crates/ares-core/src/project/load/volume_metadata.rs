@@ -53,8 +53,7 @@ pub(super) fn validate(part: &PartSettings) -> Result<(), SliceError> {
 fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> {
     let mut name = String::new();
     let mut volume_type = parse_volume_type("subtype", &part.subtype)?;
-    let mut source_transform = Transform3d::IDENTITY;
-    let mut has_source_transform = false;
+    let (source_transform, mesh_shared_id) = matrix_and_sharing_key(&part.retained_metadata)?;
 
     for entry in &part.retained_metadata {
         match entry.key.as_str() {
@@ -62,17 +61,9 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
             "volume_type" | "part_type" => {
                 volume_type = parse_volume_type(&entry.key, &entry.value)?;
             }
-            "matrix" => {
-                if has_source_transform {
-                    return Err(invalid("repeated metadata \"matrix\""));
-                }
-                source_transform = Transform3d::parse_row_major(&entry.value)
-                    .map_err(|_| invalid("matrix is not a valid row-major transform"))?;
-                has_source_transform = true;
-            }
             "source_file" | "source_object_id" | "source_volume_id" | "source_offset_x"
             | "source_offset_y" | "source_offset_z" | "source_in_inches" | "source_in_meters"
-            | "mesh_shared" => {}
+            | "matrix" | "mesh_shared" => {}
             _ => unreachable!("part structural metadata was classified before assembly"),
         }
     }
@@ -83,30 +74,48 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         volume_type,
         region_overrides: part.region_overrides.clone(),
         source_transform,
-        mesh_shared_id: sharing_key(&part.retained_metadata),
+        mesh_shared_id,
 
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
     })
 }
 
-// bbs_3mf.cpp:4931-4949: matrix/shared lookup stops after two matches.
-fn sharing_key(entries: &[Metadata]) -> Option<i32> {
-    let mut found = 0;
+// bbs_3mf.cpp:5245–5267 shares two matches between the matrix and mesh sharing key.
+fn matrix_and_sharing_key(entries: &[Metadata]) -> Result<(Transform3d, Option<i32>), SliceError> {
+    let mut matrix = Transform3d::IDENTITY;
     let mut key = None;
-    for entry in entries {
-        match entry.key.as_str() {
-            "matrix" => found += 1,
-            "mesh_shared" => {
-                key = Some(atoi(&entry.value));
-                found += 1;
-            }
-            _ => {}
-        }
-        if found >= 2 {
-            break;
+    let matches = entries
+        .iter()
+        .filter(|entry| matches!(entry.key.as_str(), "matrix" | "mesh_shared"));
+    for entry in matches.take(2) {
+        if entry.key == "matrix" {
+            let transform = Transform3d::parse_row_major(&entry.value)
+                .map_err(|_| invalid("matrix is not a valid row-major transform"))?;
+            matrix = if is_approx_identity(transform) {
+                Transform3d::IDENTITY
+            } else {
+                transform
+            };
+        } else {
+            key = Some(atoi(&entry.value));
         }
     }
-    key
+    Ok((matrix, key))
+}
+
+fn is_approx_identity(matrix: Transform3d) -> bool {
+    let (norm, distance) = matrix
+        .as_matrix()
+        .iter()
+        .flatten()
+        .zip(Transform3d::IDENTITY.as_matrix().iter().flatten())
+        .fold((0.0, 0.0), |(norm, distance), (value, identity)| {
+            let delta = value - identity;
+            (norm + value * value, distance + delta * delta)
+        });
+    // Eigen 5.0.1 Core/Fuzzy.h:20–27 compares squared Frobenius norms.
+    const PRECISION: f64 = 1e-10;
+    distance <= PRECISION * PRECISION * norm.min(4.0)
 }
 
 fn atoi(value: &str) -> i32 {
