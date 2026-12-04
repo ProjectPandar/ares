@@ -10,7 +10,7 @@ const streamingSpec = /\/gcodeProcessorStreaming\.spec\.ts$/;
 // a page that imports one from its dist: one at a time, so no pack empties a dist another spec is
 // reading. A new spec that packs a package or builds a page from one belongs here.
 const packageSpecs =
-  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|planarCut|planarCutDowel|planarCutDowelSave|planarCutPlug|planarCutPlugSave|planarCutSnap|profileSlice|pluginAttachment)\.spec\.ts$/;
+  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|planarCut|planarCutDowel|planarCutDowelSave|planarCutPlug|planarCutPlugSave|planarCutSnap|planarCutSnapSave|profileSlice|pluginAttachment)\.spec\.ts$/;
 const desktop = {
   browserName: "chromium" as const,
   viewport: { width: 1600, height: 900 },
