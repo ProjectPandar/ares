@@ -22,7 +22,7 @@ fn prints_multipart_copies_with_a_region_override_using_one_slot_on_stock_ir3_v2
     compare_project_with_native(
         "stock-ir3-v2-multipart-copies-wall-override-one-slot",
         with_wall_override(ONE_SLOT),
-        |native| uses_only_slot(native, 0, 1),
+        |native| uses_one_slot(native),
     );
 }
 
@@ -38,6 +38,20 @@ fn prints_multipart_copies_without_a_region_override_using_only_the_second_slot_
 #[test]
 fn rejects_multipart_copies_with_a_region_override_using_two_slots_on_stock_ir3_v2() {
     rejects_project(Some("volumes"), with_two_used_slots(TWO_SLOTS));
+}
+
+fn uses_one_slot(native: &str) {
+    let usage = native
+        .lines()
+        .find_map(|line| line.strip_prefix("; filament used [mm] = "))
+        .expect("Native filament usage");
+    let amounts: Vec<f64> = usage
+        .split(',')
+        .map(|amount| amount.trim().parse().unwrap())
+        .collect();
+    assert_eq!(amounts.len(), 1);
+    assert!(amounts[0] > 0.0);
+    assert!(!native.lines().any(|line| line == ";TYPE:Prime tower"));
 }
 
 fn with_wall_override(input: &[u8]) -> Vec<u8> {
