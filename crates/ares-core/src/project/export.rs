@@ -1,6 +1,7 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
 mod geometry;
 mod json_float;
+mod mesh_resources;
 mod project_settings;
 mod saved_assets;
 mod saved_presets;
@@ -25,6 +26,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
+use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::direct_stl_settings;
 use saved_assets::{PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW};
 
@@ -47,6 +49,7 @@ struct Sliced {
     members: Vec<SlicedMembers>,
     skip_model: bool,
     auxiliary: Vec<(String, Vec<u8>)>,
+    mesh_resources: Option<MeshResources>,
 }
 
 struct SlicedMembers {
@@ -58,27 +61,6 @@ struct SlicedMembers {
     filament_map: Vec<i32>,
     logical_filament: u32,
     previews: Option<PlatePreviews>,
-}
-
-struct ObjectEntry<'a> {
-    object: &'a geometry::Object,
-    id: u32,
-    backup_id: u32,
-    path: String,
-}
-
-impl ObjectEntry<'_> {
-    fn parts(&self) -> impl Iterator<Item = (u32, u32, &geometry::Part)> {
-        let first = self.id - self.object.parts.len() as u32;
-        self.object
-            .parts
-            .iter()
-            .enumerate()
-            .map(move |(index, part)| {
-                let index = index as u32;
-                (first + index, (self.backup_id << 16) + index, part)
-            })
-    }
 }
 
 /// Export one ordinary mesh or saved project as a headless unsliced FFF project. The model and
@@ -186,6 +168,7 @@ pub fn export_arranged_sliced_3mf(
             members: sliced,
             skip_model: false,
             auxiliary: Vec::new(),
+            mesh_resources: None,
         }),
         (model.orca_version.as_deref(), None),
         None,
@@ -195,37 +178,14 @@ pub fn export_arranged_sliced_3mf(
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
-    sliced: Option<Sliced>,
+    mut sliced: Option<Sliced>,
     (orca_version, saved_instance_id): (Option<&str>, Option<u32>),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
-    let mut next_id = 1;
-    let restored_id = |object: &geometry::Object| object.backup_id.map(i64::from);
-    let mut next_backup_id = objects
-        .iter()
-        .filter_map(restored_id)
-        .max()
-        .unwrap_or(0)
-        .max(0)
-        + 1;
-    let objects = objects
-        .iter()
-        .map(|object| {
-            let id = next_id + object.parts.len() as u32;
-            next_id = id + 1;
-            let backup_id = restored_id(object).unwrap_or_else(|| {
-                let id = next_backup_id;
-                next_backup_id += 1;
-                id
-            });
-            ObjectEntry {
-                object,
-                id,
-                backup_id: backup_id as u32,
-                path: format!("3D/Objects/{}_{backup_id}.model", object.name),
-            }
-        })
-        .collect::<Vec<_>>();
+    let sharing = sliced
+        .as_mut()
+        .and_then(|sliced| sliced.mesh_resources.take());
+    let objects = object_entries(objects, sharing.as_ref());
     let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
         (Some(sliced.members), sliced.auxiliary)
