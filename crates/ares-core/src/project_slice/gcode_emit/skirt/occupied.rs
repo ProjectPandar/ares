@@ -13,30 +13,33 @@ pub(super) fn items(
     traversal: &PreparedPostClassicTraversal,
     support: &[Vec<InstalledSupportLayer>],
     brim: &[Option<BrimPlan>],
-    layer_limit: usize,
+    layer_limit: Option<usize>,
     raft: Option<&super::super::layers::RaftSchedule>,
 ) -> Vec<((usize, usize), Vec<Point>)> {
-    let skirt_height_z = traversal
-        .objects
-        .iter()
-        .map(|object| {
-            object
-                .predecessor
-                .predecessor
-                .predecessor
-                .predecessor
-                .object
-                .object
-                .as_parts()
-                .0
-                .plan
-                .layers
-                .iter()
-                .take(layer_limit)
-                .next_back()
-                .map_or(0.0, |layer| layer.print_z)
-        })
-        .fold(0.0_f64, f64::max);
+    // Print.cpp:4066–4081: without a skirt, brim grouping sees all layers.
+    let skirt_height_z = layer_limit.map_or(f64::INFINITY, |limit| {
+        traversal
+            .objects
+            .iter()
+            .map(|object| {
+                object
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .object
+                    .object
+                    .as_parts()
+                    .0
+                    .plan
+                    .layers
+                    .iter()
+                    .take(limit)
+                    .next_back()
+                    .map_or(0.0, |layer| layer.print_z)
+            })
+            .fold(0.0_f64, f64::max)
+    });
     let scale = traversal.scale;
     let mut items = Vec::new();
     for (object_index, object) in traversal.objects.iter().enumerate() {
