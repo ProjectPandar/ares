@@ -69,6 +69,8 @@ mod h2c_stock_nozzles;
 mod h2c_tower_return;
 #[path = "part_source_metadata.rs"]
 mod part_source_metadata;
+#[path = "physical_layer_nominal_z.rs"]
+mod physical_layer_nominal_z;
 #[path = "plate_filament_map_mode.rs"]
 mod plate_filament_map_mode;
 #[path = "plate_imex_mode_migration.rs"]
