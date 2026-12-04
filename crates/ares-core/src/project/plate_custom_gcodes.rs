@@ -2,6 +2,7 @@
 //! `Model.hpp:1562-1570`), loaded from `Metadata/custom_gcode_per_layer.xml`
 //! (`bbs_3mf.cpp:220`, `:3208-3292`).
 mod json;
+pub(super) mod save;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
