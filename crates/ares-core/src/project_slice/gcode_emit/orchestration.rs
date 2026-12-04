@@ -237,7 +237,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         (first_layer_bounds, &mode_gcode),
     )?;
     let filtered_layers_start = output.len();
-    let (max_layer_z, mut fan_mover_handle, fan_layers_end, fan_layers_start) = layers::append(
+    let (max_layer_z, mut fan_mover_handle, fan_chunks) = layers::append(
         prepared,
         &mut output,
         &mut state,
@@ -334,41 +334,31 @@ pub(in crate::project_slice) fn emit_to_sink(
         (None, false) => {}
         (Some(mover), false) => {
             let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..fan_layers_start]);
-            fan_chunks::process_layer_chunks_into(
-                mover,
-                &output[fan_layers_start..fan_layers_end],
-                state.tags.layer_change(),
-                &mut rebuilt,
-            );
-            rebuilt.extend_from_slice(&output[fan_layers_end..]);
+            rebuilt.extend_from_slice(&output[..fan_chunks.start]);
+            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut rebuilt);
+            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
             output = rebuilt;
         }
         (None, true) => {
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..filtered_layers_start]);
             adaptive_pa::process_into(
-                &output[filtered_layers_start..fan_layers_end],
+                &output[filtered_layers_start..fan_chunks.end],
                 traversal,
                 &state,
                 &mut rebuilt,
             );
-            rebuilt.extend_from_slice(&output[fan_layers_end..]);
+            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
             output = rebuilt;
         }
         (Some(mover), true) => {
-            let mut fan_layers = Vec::with_capacity(fan_layers_end - filtered_layers_start);
-            fan_layers.extend_from_slice(&output[filtered_layers_start..fan_layers_start]);
-            fan_chunks::process_layer_chunks_into(
-                mover,
-                &output[fan_layers_start..fan_layers_end],
-                state.tags.layer_change(),
-                &mut fan_layers,
-            );
+            let mut fan_layers = Vec::with_capacity(fan_chunks.end - filtered_layers_start);
+            fan_layers.extend_from_slice(&output[filtered_layers_start..fan_chunks.start]);
+            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut fan_layers);
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..filtered_layers_start]);
             adaptive_pa::process_into(&fan_layers, traversal, &state, &mut rebuilt);
-            rebuilt.extend_from_slice(&output[fan_layers_end..]);
+            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
             output = rebuilt;
         }
     }
