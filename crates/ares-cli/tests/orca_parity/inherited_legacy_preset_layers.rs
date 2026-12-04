@@ -2,7 +2,7 @@
 //! every authored preset layer must be converted before the layer is overlaid.
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path};
+use std::fs;
 
 use crate::{artifacts, load_settings_cli::banner_normalized, runner::OrcaRunner};
 
@@ -124,7 +124,8 @@ fn compare_stock_case(case: StockCase) {
 
 fn assert_header_value(gcode: &[u8], key: &str, expected: &str) {
     let prefix = format!("; {key} = ");
-    let line = String::from_utf8_lossy(gcode)
+    let text = String::from_utf8_lossy(gcode);
+    let line = text
         .lines()
         .find(|line| line.starts_with(&prefix))
         .unwrap_or_else(|| panic!("missing {key} header"));
