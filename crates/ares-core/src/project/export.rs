@@ -287,6 +287,8 @@ fn write_package(
             .iter()
             .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
     );
+    // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
+    entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
     entries.extend(scene.and_then(scene::SceneLayout::layer_height_profiles));
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {

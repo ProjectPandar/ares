@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_config::own_imex_mode;
+use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{Project, ProjectVolumeType, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
@@ -22,6 +24,10 @@ struct ScenePlate<'a> {
 pub(super) struct SceneLayout<'a> {
     plates: Vec<ScenePlate<'a>>,
     objects: &'a [crate::ProjectObject],
+    /// `Model::plates_custom_gcodes` and the config strings their `gcode`
+    /// attribute takes (`bbs_3mf.cpp:9079-9132`).
+    custom_gcodes: &'a BTreeMap<i32, CustomGCodeInfo>,
+    tick_gcodes: TickGCodes<'a>,
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -31,12 +37,9 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
 
 pub(crate) fn write(
     project: &Project,
-    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    raw: &ProjectSettingsRaw,
     plates: Option<&[crate::PlaterPlate]>,
 ) -> Result<Vec<u8>, SliceError> {
-    if !project.plates_custom_gcodes.is_empty() {
-        return Err(unsupported("custom layer G-code"));
-    }
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -141,7 +144,7 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates);
+    let scene = SceneLayout::new(project, plates, raw);
     let settings = project_settings::write_secure(raw)?;
     write_package(&objects, settings, None, (None, None), Some(&scene))
 }
@@ -175,6 +178,15 @@ pub(super) fn unsupported(reason: &str) -> SliceError {
     invalid(format!("Cannot save a project containing {reason}."))
 }
 
+/// A project config string as `DynamicPrintConfig::opt_string` reads it; a key
+/// the project does not carry reads as empty.
+fn text<'a>(raw: &'a ProjectSettingsRaw, key: &str) -> &'a str {
+    match raw.get(key) {
+        Some(RawConfigValue::Text(value)) => value,
+        _ => "",
+    }
+}
+
 fn field(key: &str, value: impl Into<String>) -> Metadata {
     Metadata {
         key: key.into(),
@@ -183,7 +195,11 @@ fn field(key: &str, value: impl Into<String>) -> Metadata {
 }
 
 impl<'a> SceneLayout<'a> {
-    fn new(project: &'a Project, plater_plates: Option<&[crate::PlaterPlate]>) -> Self {
+    fn new(
+        project: &'a Project,
+        plater_plates: Option<&[crate::PlaterPlate]>,
+        raw: &'a ProjectSettingsRaw,
+    ) -> Self {
         let docs = &project.documents().model_settings;
         let instances: BTreeMap<_, _> = project
             .objects()
@@ -263,11 +279,22 @@ impl<'a> SceneLayout<'a> {
         Self {
             plates,
             objects: project.objects(),
+            custom_gcodes: &project.plates_custom_gcodes,
+            tick_gcodes: TickGCodes {
+                pause: text(raw, "machine_pause_gcode"),
+                template: text(raw, "template_custom_gcode"),
+            },
         }
     }
 
     pub(super) fn layer_height_profiles(&self) -> Option<(String, Vec<u8>)> {
         crate::project::layer_height_profiles::write(self.objects)
+    }
+
+    /// `_add_custom_gcode_per_print_z_file_to_archive` over the project the
+    /// GUI saves, whose `config` is the composed config written beside it.
+    pub(super) fn custom_gcodes(&self) -> Option<(String, Vec<u8>)> {
+        crate::project::plate_custom_gcodes::save::write(self.custom_gcodes, &self.tick_gcodes)
     }
 
     pub(super) fn filament_sequence(&self) -> Vec<u8> {
