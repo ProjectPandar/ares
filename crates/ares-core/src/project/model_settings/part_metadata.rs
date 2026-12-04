@@ -46,9 +46,6 @@ impl<'de> Deserialize<'de> for PartSettings {
         for child in children {
             match child {
                 PartChild::Metadata(entry) => metadata.push(entry),
-                PartChild::MeshStatistics(_) if mesh_stat.is_some() => {
-                    return Err(D::Error::duplicate_field("mesh_stat"));
-                }
                 PartChild::MeshStatistics(stat) => mesh_stat = Some(stat),
                 PartChild::ParametricShape => has_parametric_shape = true,
                 PartChild::Other => {}
