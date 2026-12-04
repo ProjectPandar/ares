@@ -58,29 +58,11 @@ async function sliceAll(page: Page) {
   await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
 }
 
-/**
- * Shows plate `id` in the Preview with that plate's own result on screen. `selectPlate` makes the
- * plate current one worker request before `setSliceResult` loads its slice and resets the layer
- * span, so until then the summary names this plate over the layers of the plate left behind: the
- * wait ends once the plate it names and the slider's layer count have stopped changing together.
- */
+/** Shows plate `id` in the Preview once its toolpaths are loaded. */
 async function previewPlate(page: Page, id: number) {
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await thumb(page, id).click();
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
-  if ((await slider(page).count()) === 0) return;
-  let last = "";
-  await expect
-    .poll(
-      async () => {
-        const shown = `${await page.getByTestId("slice-plate").innerText()}/${await topThumb(page).getAttribute("aria-valuemax")}`;
-        const settled = shown === last && shown.startsWith(`${id}/`);
-        last = shown;
-        return settled;
-      },
-      { intervals: [100, 200, 300, 500, 1000], timeout: 120_000 },
-    )
-    .toBe(true);
 }
 
 /** Slices plate 1 alone, exports its G-code, and returns the capture's path and lines. */
@@ -106,9 +88,27 @@ async function unsliced(page: Page) {
   return marked;
 }
 
-/** Puts plate 1's top thumb ten layers below the top, and returns its layer number and Z. */
+/**
+ * Puts plate 1's top thumb ten layers below the top, and returns its layer number and Z. Plate 1
+ * becomes current one worker request before its own result loads and the layer span is reset to
+ * every layer, so until then the slider on screen is the plate left behind: the thumb is moved off
+ * the top first, and the top layer it is put back at is this plate's slider arriving.
+ */
 async function pickLayer(page: Page) {
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await topThumb(page).focus();
+  await topThumb(page).press("Home");
+  await expect(topThumb(page)).toHaveAttribute("aria-valuenow", "1");
   await previewPlate(page, 1);
+  await expect
+    .poll(async () => {
+      const [shown, top] = await Promise.all([
+        topThumb(page).getAttribute("aria-valuenow"),
+        topThumb(page).getAttribute("aria-valuemax"),
+      ]);
+      return shown === top;
+    })
+    .toBe(true);
   await topThumb(page).focus();
   await topThumb(page).press("End");
   await topThumb(page).press("PageDown");
