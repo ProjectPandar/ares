@@ -52,27 +52,7 @@ pub(super) fn waypoints(
         return Ok(Vec::new());
     }
     let bed = route::shared_printable_area(state, context, scale)?;
-    // `WipeTower2::get_bbx` (`WipeTower2.hpp:91-97`).
-    let bbx = match data.first_layer_bounds {
-        Some(bounds) => [
-            [
-                scale.unscale(bounds.min().x()),
-                scale.unscale(bounds.min().y()),
-            ],
-            [
-                scale.unscale(bounds.max().x()),
-                scale.unscale(bounds.max().y()),
-            ],
-        ],
-        None => {
-            let brim = f64::from(data.brim_width);
-            [
-                [-brim, -brim],
-                [f64::from(data.width) + brim, f64::from(data.depth) + brim],
-            ]
-        }
-    };
-    let corners = tower_polygon(bbx);
+    let corners = tower_polygon(data.bounding_box_mm(scale));
     let (mut low, mut high) = ([i64::MAX; 2], [i64::MIN; 2]);
     for p in corners {
         for a in 0..2 {
