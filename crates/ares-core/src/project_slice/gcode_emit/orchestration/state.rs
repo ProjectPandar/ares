@@ -16,6 +16,7 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) skirt: Option<&'a skirt::SkirtPlan>,
     pub(super) tower_corners: &'a [Point],
     pub(super) islands: &'a footprint::FirstLayerIslands,
+    pub(super) observed_hull: Option<Vec<Point>>,
     pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
     pub(super) initial_filaments: machine::first_filaments::InitialFilaments,
     pub(super) sliced_layer_count: usize,
@@ -33,6 +34,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         skirt,
         tower_corners,
         islands,
+        observed_hull,
         first_layer_bounds,
         initial_filaments,
         sliced_layer_count,
@@ -91,13 +93,15 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         template_rng: template_rng.clone(),
         template_context: template::ExportContext::new(traversal),
         writer_temperatures,
-        first_layer_hull: footprint::first_layer_convex_hull(
-            traversal,
-            skirt,
-            brim,
-            tower_corners,
-            &islands.plate,
-        ),
+        first_layer_hull: observed_hull.unwrap_or_else(|| {
+            footprint::first_layer_convex_hull(
+                traversal,
+                skirt,
+                brim,
+                tower_corners,
+                &islands.plate,
+            )
+        }),
         hold_chamber_temp_for_flat_print: chamber::hold_temperature(
             traversal,
             &prepared.support_layers,

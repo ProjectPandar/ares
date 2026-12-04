@@ -11,6 +11,14 @@ pub use options::{
 };
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
+pub use crate::project_slice::gcode_emit::{
+    ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,
+    WipeTowerTransition,
+};
+pub use crate::project_slice::gcode_emit::{
+    ObservedBrim, ObservedSkirtBrim, SimplifiedArc, SimplifiedExtrusions, SimplifiedFit,
+    SimplifiedLayer, SimplifiedPath, SkirtBrimGroup,
+};
 pub use crate::project_slice::{
     ContouredPath, ContouredPaths, CurledExtrusions, CurledLayer, CurledLine, DetectedOverhangs,
     GeneratedInfill, GeneratedIroning, InfillPath, InstalledSupport, LiftOverhangLayer,
@@ -47,6 +55,9 @@ pub enum HookInput<'a> {
     SupportMaterial(InstalledSupport<'a>),
     EstimateCurledExtrusions(CurledExtrusions<'a>),
     DetectOverhangsForLift(DetectedOverhangs<'a>),
+    WipeTower(ObservedWipeTower<'a>),
+    SkirtBrim(ObservedSkirtBrim<'a>),
+    SimplifyPath(SimplifiedExtrusions<'a>),
     /// Complete finalized G-code for the current plate.
     GCodePostProcess(&'a [u8]),
 }
