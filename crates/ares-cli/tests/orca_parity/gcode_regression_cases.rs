@@ -103,6 +103,9 @@ mod type1_incoming_category_purge_gap;
 #[path = "type1_nozzle_depth_spacing.rs"]
 mod type1_nozzle_depth_spacing;
 
+#[path = "type1_same_head_skip_points.rs"]
+mod type1_same_head_skip_points;
+
 #[path = "type1_zero_area_flat_ironing.rs"]
 mod type1_zero_area_flat_ironing;
 
