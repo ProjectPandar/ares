@@ -3,13 +3,20 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PlaterLayout } from "@ares-slicer/wasm";
 import { expect, type Page } from "@playwright/test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { lanes, nativeMember } from "./planarCutDowelArchive";
-import { columnMajor, meshSha1, nativeCut, type PublicScene } from "./planarCutOracle";
+import {
+  columnMajor,
+  expectCutArchive,
+  exportedGeometry,
+  meshSha1,
+  nativeCut,
+  type PublicScene,
+} from "./planarCutOracle";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -115,6 +122,114 @@ test.beforeAll(async () => {
   server = await preview({ root, logLevel: "warn", build: { outDir }, preview: { host: "127.0.0.1", port: 0 } });
 });
 test.afterAll(async () => server?.close());
+
+function tetrahedron(stock: Uint8Array) {
+  const files = unzipSync(stock);
+  const meshes = Object.keys(files).filter((name) => /^3D\/Objects\/[^/]+\.model$/.test(name));
+  expect(meshes).toHaveLength(1);
+  const [mesh] = meshes;
+  const xml = strFromU8(files[mesh]);
+  const vertices = [
+    [-12, -14, -6],
+    [12, -14, -6],
+    [0, 14, -6],
+    [0, 0, 6],
+  ];
+  const faces = [
+    [0, 2, 1],
+    [0, 1, 3],
+    [1, 2, 3],
+    [2, 0, 3],
+  ];
+  const vertexTags = vertices.map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join("");
+  const faceTags = faces.map(([a, b, c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join("");
+  expect(xml.match(/<vertices>/g)).toHaveLength(1);
+  expect(xml.match(/<triangles>/g)).toHaveLength(1);
+  files[mesh] = strToU8(
+    xml
+      .replace(/<vertices>[\s\S]*?<\/vertices>/, `<vertices>${vertexTags}</vertices>`)
+      .replace(/<triangles>[\s\S]*?<\/triangles>/, `<triangles>${faceTags}</triangles>`),
+  );
+  return zipSync(files);
+}
+
+function firstDifferentWord(reference: ArrayLike<number>, live: ArrayLike<number>) {
+  for (let index = 0; index < Math.max(reference.length, live.length); index++) {
+    if (reference[index] !== live[index]) return { index, native: reference[index], ares: live[index] };
+  }
+  return null;
+}
+
+const vertexBits = (positions: number[]) => new Uint32Array(new Float32Array(positions).buffer);
+
+for (const shape of ["stock", "tetra"] as const) {
+  for (const mode of ["snap", "no-connector"] as const) {
+    test(`Planar Cut ordered ${shape} ${mode} live mesh matches Native`, async ({ page }, info) => {
+      const probe = oraclePath("ARES_ORCA_CUT_SNAP_BIN", "Orca planar Snap probe", "pinned Cut::perform_with_plane");
+      test.skip(probe === null, "Planar Snap probe was not provisioned");
+      const stock = readFileSync(fixture);
+      const input = shape === "stock" ? stock : tetrahedron(stock);
+      const witness = info.outputPath("input.3mf");
+      writeFileSync(witness, input);
+      const { receipt, project } = nativeCut(probe!, witness, mode, info);
+      const withSnap = mode === "snap";
+      expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: withSnap ? 4 : 2 });
+      if (withSnap) {
+        expect(receipt.objects.map(({ volumes: [, part] }) => [part.vertices, part.triangles])).toEqual([
+          [722, 1440],
+          [130, 252],
+        ]);
+      }
+
+      await page.goto(server.resolvedUrls!.local[0]);
+      await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+      const expected = await exportedGeometry(page, project);
+      expectCutArchive(expected, receipt.objects);
+      await call(page, "load", [...input], "input.3mf");
+      const initial = await call<PublicScene>(page, "scene");
+      expect(
+        initial.objects.map(({ instances, volumes }) => [
+          instances.length,
+          volumes.length,
+          volumes[0].vertexCount,
+          volumes[0].indexCount,
+        ]),
+      ).toEqual([shape === "stock" ? [1, 1, 8, 36] : [1, 1, 4, 12]]);
+      if (withSnap) {
+        await call(page, "cut", 0, 0, 5, { snap });
+      } else {
+        await call(page, "cut", 0, 0, 5, true, true);
+      }
+      const live = await call<PublicScene>(page, "scene");
+      expect(live.objects.map(({ volumes }) => volumes.map(({ type }) => type))).toEqual(
+        withSnap ? assemblyTypes : [["ModelPart"], ["ModelPart"]],
+      );
+      expectSnapScene(live, receipt.objects);
+      const comparisons = live.objects.flatMap(({ volumes }, object) =>
+        volumes.map((volume, part) => {
+          const { positions, indices } = expected[object].volumes[part];
+          return {
+            role: members[object],
+            part: volume.type,
+            firstVertexWord: firstDifferentWord(
+              vertexBits(positions),
+              vertexBits(live.positions.slice(volume.vertexOffset * 3, (volume.vertexOffset + volume.vertexCount) * 3)),
+            ),
+            firstIndexWord: firstDifferentWord(
+              indices,
+              live.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount),
+            ),
+          };
+        }),
+      );
+      writeFileSync(info.outputPath("ordered-local-comparison.json"), JSON.stringify(comparisons));
+      expect(
+        comparisons.filter(({ firstVertexWord, firstIndexWord }) => firstVertexWord || firstIndexWord),
+        `${shape} ${mode}: ordered local vertex bits and indices`,
+      ).toEqual([]);
+    });
+  }
+}
 
 test("Planar Cut with a round Snap slices both live pieces like Native", async ({ page, context }, info) => {
   const probe = oraclePath("ARES_ORCA_CUT_SNAP_BIN", "Orca planar Snap probe", "pinned Cut::perform_with_plane");
