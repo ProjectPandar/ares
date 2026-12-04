@@ -17,6 +17,8 @@ mod multipart_offsets;
 mod nonfinite;
 #[path = "part_source_metadata/shared_mesh_offsets.rs"]
 mod shared_mesh_offsets;
+#[path = "part_source_metadata/shared_mesh_resources.rs"]
+mod shared_mesh_resources;
 #[path = "part_source_metadata/sliced_cli.rs"]
 mod sliced_cli;
 #[path = "part_source_metadata/three_part_offsets.rs"]
