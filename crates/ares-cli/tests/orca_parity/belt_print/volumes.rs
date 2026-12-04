@@ -243,7 +243,7 @@ fn placement_single_part_control_keeps_unmodified_walls() {
 }
 
 #[test]
-fn placement_volumes_reject_second_configured_slot() {
+fn placement_volumes_with_an_unused_second_slot_match_native() {
     let input =
         super::rewrite_project(&with_volumes(ACROSS, &[PLACEMENT_VOLUME]), |name, bytes| {
             if name != "Metadata/project_settings.config" {
@@ -253,7 +253,7 @@ fn placement_volumes_reject_second_configured_slot() {
             super::multi_filament::configure_filaments(&mut config, 2);
             serde_json::to_vec(&config).unwrap()
         });
-    super::rejects_project(Some("volumes"), input);
+    super::compare_project("placement-volume-unused-second-slot", input);
 }
 
 #[test]
