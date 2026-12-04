@@ -29,6 +29,8 @@ mod direct_variants;
 #[path = "export_3mf_sliced/invoke.rs"]
 mod invoke;
 pub(crate) use invoke::invoke;
+#[path = "export_3mf_sliced/project_settings_normalization.rs"]
+mod project_settings_normalization;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/retained_catalog.rs"]
 mod retained_catalog;
