@@ -61,6 +61,7 @@ impl PlaterSession {
                 .collect(),
             filament: self.filament_edits.clone(),
             slot_changes: self.slot_changes.clone(),
+            plate_custom_gcodes: Some(self.project.plates_custom_gcodes().clone()),
         }
     }
 }

@@ -314,6 +314,12 @@ impl Project {
         self.plates_custom_gcodes = BTreeMap::from([(plate_index, info)]);
     }
 
+    /// `model.plates_custom_gcodes[plate_index] = …`
+    /// (`Plater.cpp:8200`): the plate's own entry, leaving the others.
+    pub(crate) fn set_plate_custom_gcodes(&mut self, plate_index: i32, info: CustomGCodeInfo) {
+        self.plates_custom_gcodes.insert(plate_index, info);
+    }
+
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.
     pub(crate) fn remove_custom_plate_gcodes(&mut self) {
         for info in self.plates_custom_gcodes.values_mut() {

@@ -49,6 +49,10 @@ pub struct PlaterEdits {
     pub(crate) object_support: BTreeMap<u32, Option<crate::OrcaBool>>,
     pub(crate) filament: super::FilamentEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
+    /// `Model::plates_custom_gcodes` after the layer slider's commits
+    /// (`Plater.cpp:8195-8215`), by plate index: the session's whole map, which
+    /// replaces the loaded project's.
+    pub(crate) plate_custom_gcodes: Option<BTreeMap<i32, crate::CustomGCodeInfo>>,
 }
 
 impl PlaterEdits {
@@ -64,6 +68,7 @@ impl PlaterEdits {
         object_support: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
+        plate_custom_gcodes: None,
     };
 
     pub(crate) fn transform(&self, object_id: u32, instance_id: u32) -> Option<Transform3d> {
