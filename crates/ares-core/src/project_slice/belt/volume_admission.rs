@@ -17,8 +17,8 @@ pub(super) fn admits_volumes(
     let slots = resolved.logical_filament_count;
     let settings = &resolved.views.full;
     let admits_unused_slot = placements == 1
-        && volumes.len() == 2
-        && model_parts(source).count() == 2
+        && volumes.len() >= 2
+        && model_parts(source).count() == volumes.len()
         && settings.project.print.nozzle_diameter.0.len() == 1
         && matches!(
             (slots, resolved.usage.supported_used_filaments.as_slice()),
