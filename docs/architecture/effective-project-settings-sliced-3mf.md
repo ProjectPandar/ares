@@ -2,97 +2,112 @@
 
 ## Status
 
-Architecture specification. The implementation and public parity tests are intentionally deferred until a separate GO.
+Architecture specification, revised after review of commit `b0ae2f0d573a83d096bc0fb0bc871b5fcc2ad8b2`. The implementation and public parity tests are intentionally deferred until a separate GO.
 
 ## Problem
 
-A sliced saved-project export currently writes `Metadata/project_settings.config` from the embedded raw settings map. That map is preserved for source/archive provenance, but it is not the effective configuration that drove slicing.
+A sliced saved-project export currently writes `Metadata/project_settings.config` from the embedded raw settings map. That map is useful source/archive state, but it is not the configuration after the complete `DynamicPrintConfig::normalize_fdm` pass that Native saves and uses for export.
 
-The accepted K1 witness is a stock single-nozzle project using:
+A four-key overlay is insufficient. In spiral mode, Native also rewrites wall and infill settings, clamps resolution, and can apply the prime-tower part of `normalize_fdm`. A raw project whose values already happen to match the four-key witness would still diverge on those other keys.
+
+## Upstream contract
+
+The pinned OrcaSlicer source is `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+
+- `src/OrcaSlicer.cpp:4226` runs `m_print_config.normalize_fdm()` after the imported project configuration has been assembled.
+- `src/OrcaSlicer.cpp:8393` passes that normalized configuration into the sliced `store_bbs_3mf` route.
+- `src/libslic3r/Format/bbs_3mf.cpp:8199-8204` implements `_add_project_config_file_to_archive`; it calls `config.save_to_json(temp_file, "project_settings", "project", SLIC3R_VERSION)` and archives the result as `Metadata/project_settings.config`.
+- `src/libslic3r/PrintConfig.hpp:933` gives `normalize_fdm` a default `used_filaments = 0`. The no-argument call at `OrcaSlicer.cpp:4226` therefore does not enter the `used_filaments > 0` prime-tower block, although that block remains part of the complete function contract and must be represented in the shared rule.
+- `src/libslic3r/PrintConfig.cpp:10348-10422` is the complete `DynamicPrintConfig::normalize_fdm` implementation that the saved project-settings serialization must mirror.
+
+`save_to_json` is the reference for both the normalized values and the output key set. The Rust export must apply the complete normalization to the map it serializes; it must not special-case only the original four-key witness.
+
+## Every key changed by `normalize_fdm`
+
+The raw-map serializer must cover every mutation in `PrintConfig.cpp:10348-10422`. Predicate-only inputs such as `spiral_mode`, `print_sequence`, and `timelapse_type` are read but are not themselves rewritten.
+
+| Upstream lines | Mutated output keys | Rule |
+| --- | --- | --- |
+| `PrintConfig.cpp:10350-10376` | `extruder` (removed); `sparse_infill_filament_id`, `outer_wall_filament_id`, `inner_wall_filament_id`, `internal_solid_filament_id`, `top_surface_filament_id`, `bottom_surface_filament_id` | Remove `extruder`. When its value is nonzero, fill each listed feature-filament key from it only when that key is absent or currently zero. `support_filament` and `support_interface_filament` are explicitly commented out upstream and are not covered. |
+| `PrintConfig.cpp:10377-10400` | `retract_when_changing_layer`, `filament_retract_when_changing_layer`, `wall_loops`, `alternate_extra_wall`, `top_shell_layers`, `sparse_infill_density` | When `spiral_mode` is true, set both retraction vectors false for their existing slot count, then set wall loops to `1`, alternate extra wall to `0`, top shell layers to `0`, and sparse infill density to `0%`. |
+| `PrintConfig.cpp:10402-10404` | `resolution` | If present, clamp the numeric value to at least `0.001`. |
+| `PrintConfig.cpp:10406-10422` | `enable_prime_tower`, `independent_support_layer_height` | Only when `used_filaments > 0`: disable prime tower for non-smooth-timelapse single-filament or by-object conditions; when prime tower remains enabled, disable independent support layer height. The export call at `OrcaSlicer.cpp:4226` uses the default `used_filaments=0`, so this block is a no-op for that exact pre-export call. The effective Ares pipeline already has its later `normalize_fdm_2` seam; the serializer must not invent a different used-filament count. |
+
+The `adaptive_layer_height`, `support_filament`, and `support_interface_filament` assignments visible as comments in the upstream block are not mutations and are not part of the key list.
+
+## Rust seam and normalization strategy
+
+The implementation seam remains the sliced archive path:
+
+- `crates/ares-core/src/project_slice/gcode_emit/archive.rs::sliced_archive` currently produces `facts.project_settings` and calls `write_project_settings_raw`.
+- `crates/ares-core/src/project/export/project_settings.rs::write_raw` is the final project-settings map-to-JSON writer.
+- `crates/ares-core/src/project/settings_export.rs::normalize_fdm` already contains a raw-map implementation of part of this upstream normalization. It is the existing shared seam to extend, not a reason to add a second four-key helper in `project/export`.
+- `crates/ares-core/src/options/project_fdm_normalization/stage1.rs` and `project/effective_config/phases.rs` are the typed runtime normalization path. They already port the spiral/retraction and resolution behavior needed by slicing; the export writer must not duplicate that logic in a new local overlay.
+
+### Chosen design: normalize the serialized raw map completely
+
+Do **not** project only selected fields from `ProjectSettings` into the raw map. Do **not** switch wholesale to a second typed-config serializer. Instead, normalize the exact raw map that the sliced writer will serialize:
+
+1. Clone the saved `ProjectSettingsRaw` before serialization. Keep the source map as the base so unrelated project values, legacy handling, and deterministic key ordering remain unchanged.
+2. Complete the clone with the same `full_config` default key set that the existing project-settings exporter uses: walk `option_definitions()` and insert each missing `full_config_default` value before normalization. Keep the existing sliced exclusion for device-connection fields.
+3. Move or promote the existing raw-map `settings_export::normalize_fdm` helper to a shared project/raw-settings seam, expand it to implement every mutation in the table above, and call that shared helper from both `settings_export.rs` and `project/export/project_settings.rs`. The project export writer must not contain a second copy of the normalization rules.
+4. Pass the export normalization context from `archive.rs` to the writer. For the Native-equivalent pre-export pass, use `used_filaments=0`, matching the no-argument `m_print_config.normalize_fdm()` call at `OrcaSlicer.cpp:4226`. Do not use the later runtime filament count to activate the prime-tower block during this serializer pass.
+5. Normalize the raw clone, then serialize it through the existing definition-driven `write_raw` loop. The existing loop remains responsible for scalar/vector wire conversion, connection-field exclusion, metadata fields, and the full-config key set.
+6. Run the same shared raw-map helper from the standalone project-settings export path so the two Ares project-settings writers do not drift. The typed `normalize_fdm_1` and later effective-config phases remain the runtime source for slicing; the raw helper is the serialization adapter for the Native export contract.
+7. Keep one shared normalization policy for the overlapping spiral and resolution rules. If the raw helper is moved, make `normalize_fdm_1` and the raw serializer consume that shared rule seam rather than maintaining independent constants or condition branches. The raw and typed adapters may differ in representation, but they must not diverge in which keys are changed or what values are applied.
+
+This strategy matches `OrcaSlicer.cpp:4226`/`:8393` more directly than a four-key overlay: the map is transformed by the full normalization pass before the equivalent of `save_to_json` emits it. It also preserves the existing raw writer rather than reimplementing every typed option serializer.
+
+### Full-config key set and nullable columns
+
+`save_to_json` receives a full configuration. In Ares, the corresponding key-set adapter is the existing `option_definitions()` loop plus its `full_config_default` completion. Sliced output continues to exclude device-connection fields, while ordinary full-config defaults are inserted before serialization.
+
+The nil-slot rule must be derived from the complete upstream filament override list, not from the two cut fields that exposed the first witness. `src/libslic3r/PrintConfig.cpp:97-139` names these 19 nullable filament-extruder override keys:
+
+```text
+filament_retraction_length
+filament_z_hop
+filament_z_hop_types
+filament_retract_lift_above
+filament_retract_lift_below
+filament_retract_lift_enforce
+filament_retraction_speed
+filament_deretraction_speed
+filament_retract_restart_extra
+filament_retraction_minimum_travel
+filament_retract_length_toolchange
+filament_retract_restart_extra_toolchange
+filament_wipe_distance
+filament_retract_when_changing_layer
+filament_wipe
+filament_retract_before_wipe
+filament_retract_after_wipe
+filament_long_retractions_when_cut
+filament_retraction_distances_when_cut
+```
+
+`PrintConfig.cpp:8796-8810` creates these as nullable variants of the corresponding full-config options. Therefore, for sliced full-config output, every one of the 19 keys must have a vector of explicit `"nil"` slots when no filament layer supplies a value. The slot count must follow the existing full-config filament-column cardinality; it must not be hard-coded to one. A present value remains present, and `Nullable::Nil` must serialize as the literal string `"nil"` in its column.
+
+Current Ares coverage before this change:
+
+- All 19 keys are already known to the option registry and typed `FilamentRetractOverrideOptions` model.
+- Only these six receive an unconditional nil fallback today through `saved_unset_retraction` in `project/export/project_settings.rs`: `filament_retract_after_wipe`, `filament_retract_length_toolchange`, `filament_retract_lift_above`, `filament_retract_lift_below`, `filament_retract_lift_enforce`, and `filament_retract_restart_extra_toolchange`.
+- These 13 are not guaranteed to be emitted when absent from the raw saved map: `filament_retraction_length`, `filament_z_hop`, `filament_z_hop_types`, `filament_retraction_speed`, `filament_deretraction_speed`, `filament_retract_restart_extra`, `filament_retraction_minimum_travel`, `filament_wipe_distance`, `filament_retract_when_changing_layer`, `filament_wipe`, `filament_retract_before_wipe`, `filament_long_retractions_when_cut`, and `filament_retraction_distances_when_cut`.
+
+The implementation must use the full 19-key list. The six-key `saved_unset_retraction` exception is therefore subsumed by the generic all-19 nil-slot rule for sliced output. Remove the narrow helper after the generic rule is in place; its six behaviors must remain byte-for-byte equivalent, while the other 13 gain the missing nil slots. Unsliced project export behavior remains unchanged.
+
+## Witnesses and recorded Native values
+
+### Stock K1 spiral witness
+
+Use the existing stock single-nozzle K1 project in both official and seeded lanes:
 
 - machine: `Creality K1 (0.4 nozzle)`;
 - process: `0.20mm Standard @Creality K1 (0.4 nozzle)`;
 - filament: `Generic PLA HF @Creality`;
 - `spiral_mode="1"`.
 
-Its four relevant values are currently:
-
-| key | Native sliced output | Ares sliced output |
-| --- | --- | --- |
-| `retract_when_changing_layer.0` | `"0"` | `"1"` |
-| `filament_retract_when_changing_layer.0` | `"0"` | `"nil"` |
-| `filament_long_retractions_when_cut.0` | `"nil"` | missing |
-| `filament_retraction_distances_when_cut.0` | `"nil"` | missing |
-
-The first two values are changed by spiral-mode normalization. The last two are nullable filament columns that Native retains as nil slots in the saved full configuration even when the source raw map has no entries.
-
-## Upstream contract
-
-The pinned OrcaSlicer source is `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
-
-- `src/slic3r/GUI/OrcaSlicer.cpp:4226` runs `m_print_config.normalize_fdm()` before the export action. The config passed onward is therefore normalized effective configuration, not the untouched project JSON.
-- `src/slic3r/GUI/OrcaSlicer.cpp:8393` passes that config to `store_bbs_3mf` for the sliced package.
-- `src/libslic3r/Format/bbs_3mf.cpp:8199-8204` implements `_add_project_config_file_to_archive`; it calls `config.save_to_json(temp_file, "project_settings", "project", SLIC3R_VERSION)` and archives the result as `Metadata/project_settings.config`.
-- `src/libslic3r/PrintConfig.cpp:10377-10385` shows the relevant normalization: in spiral mode, both `retract_when_changing_layer` and `filament_retract_when_changing_layer` are assigned false for every slot.
-- `src/libslic3r/PrintConfig.cpp:97-139` identifies the three `filament_*` fields as filament-extruder override keys. `PrintConfig.cpp:8796-8810` registers those overrides as nullable options, so a nil override is serialized as a slot value rather than disappearing from the full config.
-
-`save_to_json` is the reference for both the effective values and the output key set. Ares must preserve that contract for the four-key slice without replacing the whole project-settings serialization subsystem.
-
-## Rust seam and scope
-
-The implementation seam is the sliced archive path:
-
-- `crates/ares-core/src/project_slice/gcode_emit/archive.rs::sliced_archive` currently receives `traversal.resolved.views.full` as `settings`, but calls `write_project_settings_raw` with only `facts.project_settings`.
-- `crates/ares-core/src/project/export/project_settings.rs::write_raw` currently serializes the raw map, registered full-config defaults, and a narrow saved-project nullable exception.
-
-### Chosen design: overlay effective values onto the raw map
-
-Do **not** switch the writer wholesale to a second serialization of the typed `ProjectSettings`. Do **not** rebuild the full effective configuration from preset layers inside the writer. Instead:
-
-1. Keep the raw map as the base input to `write_raw`. This preserves the existing deterministic key ordering, legacy handling, and all unrelated raw project settings.
-2. At the `archive.rs` caller, pass the already-resolved `traversal.resolved.views.full` effective settings to the project-settings writer.
-3. In `project/export/project_settings.rs`, clone the raw map and overlay exactly the four effective values before the existing definition-driven writer runs:
-   - `retract_when_changing_layer` from the effective project print view;
-   - `filament_retract_when_changing_layer` from the effective filament retract-overrides view;
-   - `filament_long_retractions_when_cut` from the effective filament retract-overrides view;
-   - `filament_retraction_distances_when_cut` from the effective filament retract-overrides view.
-4. Convert the typed Boolean/float/nullable vectors into `RawConfigValue` vectors without collapsing `Nullable::Nil`. A nil element must reach `wire_element` as `"nil"`, producing a JSON array such as `["nil"]`.
-5. Run the existing `write_raw` definition loop over that overlaid map. The writer continues to provide registered full-config defaults in the same way it does today, while the overlay makes the four target keys present with the values that `save_to_json` would emit.
-
-The overlay is intentionally limited to these four keys. It is a deep, local seam: the caller supplies the effective configuration that slicing already uses, and the writer adapts only the project-config fields whose raw/effective distinction is demonstrated by the witness. It does not create a second preset merge or alter G-code generation.
-
-### Why overlay, not wholesale replacement
-
-A wholesale replacement would require teaching the writer to serialize every typed option, including raw-only project metadata, compatibility fields, legacy aliases, dynamic values, and future registry additions. That would duplicate `save_to_json` semantics and widen this fix beyond the demonstrated divergence.
-
-The existing `write_raw` loop already mirrors the required key-set policy for the rest of the archive: it walks `option_definitions()`, emits present values, emits full-config defaults where the registry marks them, and adds the archive metadata fields. Overlaying the four effective vectors before that loop gives the same observable result as `save_to_json` for this slice:
-
-- effective normalized values replace stale raw values;
-- nullable filament columns are present even when the raw saved map omitted them;
-- nil nullable elements remain explicit `"nil"` slots;
-- unrelated raw values and existing full-config-default behavior remain unchanged.
-
-The implementation must not use `project_config_views::retract::apply` again in the writer. That merge has already happened in `traversal.resolved.views.full`; applying it twice would risk remapping filament slots or changing the runtime view. The writer only projects the already-effective fields into the archive wire representation.
-
-## `saved_unset_retraction` exception
-
-Keep `saved_unset_retraction` as a compatibility exception for its existing six nullable fields that are outside this four-key scope. Do not add the four target keys to that list and do not use the exception as a substitute for effective serialization.
-
-The four target fields are supplied by the effective overlay, including their nil slots. The six existing exception fields retain their current behavior until a broader full-config serializer is authorized. Add a comment making this separation explicit so a future cleanup can retire the exception only when all nullable filament columns are projected from effective configuration.
-
-## Preset ownership and effective source
-
-- `retract_when_changing_layer` is the machine/printer `Bools` option.
-- The three `filament_*` fields are nullable filament override options. Their catalog values are merged per filament slot and then materialized through the effective filament map before `traversal.resolved.views.full` is produced.
-- The writer must consume the effective view, not independently infer ownership from the raw map. In particular, spiral normalization is already represented in the effective project and filament views, and the cut-retraction enable level has already determined the effective nullable values.
-
-## Witness and control
-
-The later public parity test should exercise both reference lanes:
-
-### Stock witness
-
-Use the K1 spiral sliced export described above in both official and seeded lanes. Assert key-level equality with Native for all four values, in addition to the existing normalized G-code comparison:
+Native currently emits:
 
 ```text
 retract_when_changing_layer=["0"]
@@ -101,9 +116,37 @@ filament_long_retractions_when_cut=["nil"]
 filament_retraction_distances_when_cut=["nil"]
 ```
 
-### Control
+### Second spiral normalization witness
 
-Use a flattened single-nozzle non-spiral control preset with:
+Before revising this spec, a foreground pinned Native run was performed first on CPU 8. Evidence:
+
+- input: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/spiral-nonspiral-raw.3mf`;
+- output: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/native/native.3mf`;
+- recorded values: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/native-project-settings.txt`;
+- command: `--slice 1 --export-3mf native.3mf spiral-nonspiral-raw.3mf`;
+- Native exit status: `0`.
+
+The raw project deliberately had `spiral_mode="1"` while setting `wall_loops="3"`, `alternate_extra_wall="1"`, `top_shell_layers="4"`, `sparse_infill_density="25%"`, and `resolution="0.0001"`. Native output was:
+
+| key | raw input | Native output |
+| --- | --- | --- |
+| `wall_loops` | `"3"` | `"1"` |
+| `alternate_extra_wall` | `"1"` | `"0"` |
+| `top_shell_layers` | `"4"` | `"0"` |
+| `sparse_infill_density` | `"25%"` | `"0%"` |
+| `resolution` | `"0.0001"` | `"0.001"` |
+| `retract_when_changing_layer` | `["1"]` | `["0"]` |
+| `filament_retract_when_changing_layer` | `["nil"]` | `["0"]` |
+| `filament_long_retractions_when_cut` | missing | `["nil"]` |
+| `filament_retraction_distances_when_cut` | missing | `["nil"]` |
+| `enable_prime_tower` | `"1"` | `"1"` |
+| `independent_support_layer_height` | `"1"` | `"1"` |
+
+The unchanged prime-tower values are expected: the pre-export call uses `used_filaments=0`, so the conditional block at `PrintConfig.cpp:10406-10422` does not run.
+
+### Non-spiral control
+
+Keep a flattened single-nozzle control preset with:
 
 ```text
 spiral_mode="0"
@@ -114,26 +157,27 @@ filament_retraction_distances_when_cut=["nil"]
 enable_long_retraction_when_cut="0"
 ```
 
-The control starts with all four target keys already in the expected shape. It guards against a test that passes only because the exporter happens to normalize the stock witness, and it verifies that the overlay does not alter already-matching values.
+The control starts with the target values already in the expected shape. It verifies that full normalization and generic nil-slot completion preserve already-matching values rather than only fixing spiral projects.
 
-The test should compare parsed JSON key values, not raw member hashes alone. It should retain the standard G-code normalization and the existing official/seeded execution split.
+The later public parity test should exercise the stock witness, second witness, and control in both official and seeded lanes. It should compare parsed JSON key values, retain standard G-code normalization, and inspect the complete 19-key filament override presence/value rule rather than raw member hashes alone.
 
 ## Deferred GUI path
 
-The GUI project export path is out of scope for this change. Upstream GUI export uses `PresetBundle::full_config`; it is not assumed to share the headless sliced archive writer. Ares `project/export/scene.rs` and its `write_secure` path are likewise not changed by this spec unless code inspection proves that they call the same effective project-settings writer. A separate GUI parity investigation is required before extending the overlay there.
+The GUI project export path is out of scope for this change. Upstream GUI export uses `PresetBundle::full_config`; it is not assumed to share the headless sliced archive writer. Ares `project/export/scene.rs` and its `write_secure` path are likewise not changed by this spec unless code inspection proves that they call the same effective project-settings writer. A separate GUI parity investigation is required before extending the shared normalization seam.
 
 ## Non-goals
 
 - Do not change saved multi-part admission (`saved_presets.rs:74`).
 - Do not change painted facet mesh import/export or mesh-resource sharing.
 - Do not change G-code motion, retraction behavior, preset composition, filament mapping, or the effective-config resolver.
-- Do not broaden this change into wholesale `DynamicPrintConfig::save_to_json` emulation.
+- Do not broaden this change into wholesale typed `DynamicPrintConfig` serialization; normalize the raw serialization map and retain the existing wire writer.
 
 ## Acceptance criteria for the implementation phase
 
-1. The stock K1 spiral sliced export matches Native for all four parsed project-settings values in official and seeded lanes.
-2. The non-spiral control remains equal for all four values in both lanes.
-3. Existing normalized G-code parity remains unchanged.
-4. The output still contains the same unrelated project-settings keys and preserves explicit nil slots for the target nullable filament columns.
-5. The six-key `saved_unset_retraction` compatibility behavior remains unchanged.
-6. The implementation changes only the sliced archive caller and project-settings writer seam described above; no GUI, saved-route, or painted-mesh code is changed.
+1. The stock K1 spiral sliced export matches Native for all `normalize_fdm`-affected keys in official and seeded lanes.
+2. The second spiral witness changes every deliberately non-spiral raw value to the recorded Native output, including wall/infill settings and resolution.
+3. The non-spiral control remains equal for the full 19-key nullable filament list and all normalization keys in both lanes.
+4. The output contains the same full-config key set as the Native project-settings contract, excluding connection fields as the existing sliced writer does.
+5. All 19 filament override keys are present in sliced full-config output with explicit nil slots when unset; the six old exception behaviors remain unchanged through the generic rule.
+6. Existing normalized G-code parity remains unchanged.
+7. The implementation changes only the shared raw normalization seam, sliced archive caller, and project-settings writer described above; no GUI, saved-route, or painted-mesh code is changed.
