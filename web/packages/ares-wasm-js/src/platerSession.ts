@@ -1,4 +1,4 @@
-import { PlaterGroupingMethods } from "./platerGrouping.js";
+import { PlaterTicks } from "./platerTicks.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, PlaterEdit } from "./protocol.js";
@@ -16,8 +16,6 @@ import type {
   OptionMap,
   ParsedPresetBundle,
   PlaterLayout,
-  PlateSliderTicks,
-  PlateTicks,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -38,7 +36,7 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterGroupingMethods {
+export class PlaterSession extends PlaterTicks {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -266,24 +264,6 @@ export class PlaterSession extends PlaterGroupingMethods {
    */
   lockPlate(index: number, locked: boolean): Promise<PlaterLayout> {
     return this.#edit({ op: "lockPlate", index, locked });
-  }
-
-  /**
-   * The custom G-codes of the plate at 0-based `plate`, which the Preview's layer slider shows as its
-   * ticks (`Model::get_curr_plate_custom_gcodes`, `IMSlider::SetTicksValues`), with the slider's mode
-   * and `m_can_change_color` for that plate (`Preview::update_layers_slider_mode`).
-   */
-  async plateTicks(plate: number): Promise<PlateSliderTicks> {
-    const view = await this.request({ kind: "platerPlateTicks", sessionId: this.sessionId, plate });
-    return view as PlateSliderTicks;
-  }
-
-  /**
-   * Replaces that plate's custom G-codes with the slider's whole set, as its commit does
-   * (`EVT_CUSTOMEVT_TICKSCHANGED`, Plater.cpp:8195-8215). Only that plate's slice result is dropped.
-   */
-  setPlateTicks(plate: number, ticks: PlateTicks): Promise<PlaterLayout> {
-    return this.#edit({ op: "setPlateTicks", plate, ticks });
   }
 
   /**

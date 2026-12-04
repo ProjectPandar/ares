@@ -5,6 +5,7 @@
 @import "./styles/plateGrouping.css";
 @import "./styles/devices.css";
 @import "./styles/viewport.css";
+@import "./styles/layerTicks.css";
 @import "./styles/viewCube.css";
 @import "./styles/preview.css";
 @import "./styles/mobile.css";
