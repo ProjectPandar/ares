@@ -5,7 +5,7 @@ use wasm_encoder::{
 use wasmparser::{BinaryReader, CodeSectionReader, Operator, Parser, Payload, Validator};
 
 use crate::{
-    LoadError,
+    Entry, LoadError,
     admission::{self, Profile},
 };
 
@@ -16,8 +16,12 @@ const MAX_METERED_RUNNER_BYTES: usize = 4 << 20;
 const MAX_MEMORY_PAGES: u64 = 1_024;
 const MEMORY_OPERATION_COST: i64 = 65_536;
 
-pub(super) fn instrument(wasm: &[u8], profile: Profile) -> Result<Vec<u8>, LoadError> {
-    admission::validate(wasm, profile)?;
+pub(super) fn instrument(
+    wasm: &[u8],
+    profile: Profile,
+    entry: Entry,
+) -> Result<Vec<u8>, LoadError> {
+    admission::validate(wasm, profile, entry)?;
 
     let mut module = Module::new();
     let mut fuel_index = None;

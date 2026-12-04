@@ -1,3 +1,4 @@
+mod plugin_perimeter_copies;
 mod plugin_project;
 
 use std::{cell::RefCell, rc::Rc};
@@ -6,8 +7,8 @@ use ares_core::{
     ConfigOverrides, ExtrusionRole, GenerationMetadata, ProcessedGCode, SlicerContext,
     gcode_processor::EMoveType,
     plugin::{
-        CapabilityReference, HookEdit, HookInput, PerimeterEdit, PluginCapability, PluginError,
-        PluginOptions, PluginSliceSession, PreparedPerimeters, SlicingPipelineHook,
+        CapabilityReference, HookEdit, HookInput, PerimeterCopy, PerimeterEdit, PluginCapability,
+        PluginError, PluginOptions, PluginSliceSession, PreparedPerimeters, SlicingPipelineHook,
         SlicingPipelineStep,
     },
     slice_project_plate_processed,
@@ -60,7 +61,12 @@ impl SlicingPipelineHook for EditPerimeters {
             height: Some(target.new_height),
             flow_multiplier: Some(1.5),
             order: Some(0),
-            duplicate: true,
+            duplicate: Some(PerimeterCopy {
+                z: Some(target.new_z),
+                height: Some(target.new_height),
+                flow_multiplier: Some(1.5),
+                order: path.order + 1,
+            }),
         }]))
     }
 }
@@ -204,7 +210,7 @@ async fn invalid_perimeter_edit_is_rejected_at_the_hook_boundary() {
                 height: Some(0.0),
                 flow_multiplier: None,
                 order: None,
-                duplicate: false,
+                duplicate: None,
             }]))
         }
     }

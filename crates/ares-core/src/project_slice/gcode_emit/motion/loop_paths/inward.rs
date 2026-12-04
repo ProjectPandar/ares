@@ -68,7 +68,7 @@ pub(super) fn append_inward_move(
 
 fn clipped_last(path: &ExtrusionPath, distance: f64, scale: CoordinateScale) -> Cow<'_, [Point3]> {
     let points = &path.polyline.points;
-    if path.z_contoured {
+    if path.z_kind.is_some() {
         return super::super::path::contour::clipped(points, distance);
     }
     if distance <= 0.0 {
@@ -284,7 +284,7 @@ pub(super) fn path_length(path: &ExtrusionPath, geometry: LayerGeometry<'_>) -> 
         .points
         .windows(2)
         .map(|segment| {
-            if path.z_contoured {
+            if path.z_kind.is_some() {
                 let dx = (segment[1].x - segment[0].x) as f64;
                 let dy = (segment[1].y - segment[0].y) as f64;
                 let dz = (segment[1].z - segment[0].z) as f64;

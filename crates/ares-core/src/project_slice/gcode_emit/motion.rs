@@ -188,7 +188,10 @@ fn emit_fill_entity(
                 .iter()
                 .map(|point| (point.x(), point.y())),
             PathProperties {
-                contour: path.z_contoured.then_some(path.polyline.points.as_slice()),
+                explicit_z: path.z_contoured.then_some(features::ZProfile {
+                    points: &path.polyline.points,
+                    kind: crate::project_slice::perimeters::classic::materialize::ZKind::Contoured,
+                }),
                 mm3_per_mm: path.mm3_per_mm,
                 width: path.width,
                 height: path.height,

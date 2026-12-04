@@ -110,10 +110,7 @@ impl GCodePlugin {
         source: &str,
         declaration_json: &str,
     ) -> Result<Self, JsValue> {
-        use ares_plugin_host::{PluginDeclaration, load_js_gcode_plugin};
-
-        PluginDeclaration::from_json(declaration_json.as_bytes())
-            .and_then(|declaration| load_js_gcode_plugin(runner, source, declaration))
+        ares_plugin_host::load_js_plugin(runner, source, declaration_json.as_bytes())
             .map(Self)
             .map_err(|error| js_sys::Error::new(&error.to_string()).into())
     }

@@ -7,7 +7,7 @@ use inward::{ccw_angle, loop_is_counter_clockwise, path_length};
 use super::{EmitState, LayerGeometry};
 use crate::project_slice::perimeters::classic::{
     chained_loops::ExtrusionLoopRole,
-    materialize::{ExtrusionPath, ExtrusionRole, Point3},
+    materialize::{ExtrusionPath, ExtrusionRole, Point3, ZKind},
 };
 
 pub(super) fn emit(
@@ -34,6 +34,7 @@ pub(super) fn emit(
         .flatten()
     };
     if !state.spiral_vase
+        && paths.iter().all(|path| path.z_kind != Some(ZKind::Planar))
         && let Some(scarf) = super::scarf::build(
             paths,
             (loop_role, unsupported_distance),
@@ -281,7 +282,7 @@ fn append_wipe_before_external(
         output,
         [(point.x(), point.y()), (current.x, current.y)].into_iter(),
         super::features::PathProperties {
-            contour: None,
+            explicit_z: None,
             mm3_per_mm: 0.0,
             width: first.width,
             height: first.height,
@@ -305,7 +306,7 @@ fn clipped_loop_end(
         for segment in path.polyline.points.windows(2).rev() {
             let dx = geometry.scale.unscale(segment[1].x - segment[0].x);
             let dy = geometry.scale.unscale(segment[1].y - segment[0].y);
-            let length = if path.z_contoured {
+            let length = if path.z_kind.is_some() {
                 let dz = geometry.scale.unscale(segment[1].z - segment[0].z);
                 (dx * dx + dy * dy + dz * dz).sqrt()
             } else {

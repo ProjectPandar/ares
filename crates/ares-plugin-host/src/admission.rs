@@ -4,7 +4,7 @@ use wasmparser::{
     Operator, Parser, Payload, ValType, ValidPayload, Validator, ValidatorResources, WasmFeatures,
 };
 
-use crate::{ALLOC, LoadError, MAX_MODULE_BYTES, MEMORY, POST_PROCESS};
+use crate::{ALLOC, Entry, LoadError, MAX_MODULE_BYTES, MEMORY, PERIMETERS, POST_PROCESS};
 
 const FEATURES: WasmFeatures = WasmFeatures::WASM1
     .union(WasmFeatures::BULK_MEMORY)
@@ -31,7 +31,7 @@ impl Profile {
     }
 }
 
-pub(super) fn validate(wasm: &[u8], profile: Profile) -> Result<(), LoadError> {
+pub(super) fn validate(wasm: &[u8], profile: Profile, entry: Entry) -> Result<(), LoadError> {
     let max_bytes = match profile {
         Profile::Guest => MAX_MODULE_BYTES,
         Profile::Runner => crate::javascript::MAX_RUNNER_BYTES,
@@ -67,7 +67,7 @@ pub(super) fn validate(wasm: &[u8], profile: Profile) -> Result<(), LoadError> {
             ValidPayload::Func(function, body) => {
                 allocations = validate_function(function, body, allocations, profile)?;
             }
-            ValidPayload::End(types) => exports.check(types.as_ref())?,
+            ValidPayload::End(types) => exports.check(types.as_ref(), entry)?,
             _ => {}
         }
     }
@@ -160,6 +160,7 @@ struct GuestExports {
     memory: bool,
     alloc: Option<u32>,
     process: Option<u32>,
+    perimeters: Option<u32>,
 }
 
 impl GuestExports {
@@ -170,13 +171,14 @@ impl GuestExports {
                 (MEMORY, ExternalKind::Memory) => self.memory = true,
                 (ALLOC, ExternalKind::Func) => self.alloc = Some(export.index),
                 (POST_PROCESS, ExternalKind::Func) => self.process = Some(export.index),
+                (PERIMETERS, ExternalKind::Func) => self.perimeters = Some(export.index),
                 _ => {}
             }
         }
         Ok(())
     }
 
-    fn check(&self, types: TypesRef<'_>) -> Result<(), LoadError> {
+    fn check(&self, types: TypesRef<'_>, entry: Entry) -> Result<(), LoadError> {
         if !self.memory {
             return Err(LoadError("WASM guest must export memory".into()));
         }
@@ -188,7 +190,14 @@ impl GuestExports {
                 &[ValType::I32; 4][..],
                 ValType::I64,
             ),
-        ] {
+        ]
+        .into_iter()
+        .chain(matches!(entry, Entry::Perimeters).then_some((
+            PERIMETERS,
+            self.perimeters,
+            &[ValType::I32; 4][..],
+            ValType::I64,
+        ))) {
             let matches = index.is_some_and(|index| {
                 let signature = types[types.core_function_at(index)].unwrap_func();
                 signature.params() == params && signature.results() == [result]

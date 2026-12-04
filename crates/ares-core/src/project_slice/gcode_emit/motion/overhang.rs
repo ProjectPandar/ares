@@ -104,7 +104,10 @@ pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
         width_inverse: 1.0_f32 / request.properties.width,
         fan_threshold,
     };
-    let extended = context.add_boundary_intersections(request.points, request.properties.contour);
+    let extended = context.add_boundary_intersections(
+        request.points,
+        request.properties.explicit_z.map(|profile| profile.points),
+    );
     let extended = context.add_interior_points(extended, minimum_slowdown_distance, &printing);
     let extended = context.add_segmentation_points(&extended, &printing);
     let points = process_points(&request, &context, &extended, &sections);

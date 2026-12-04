@@ -1,0 +1,10 @@
+{
+  "reference": {
+    "name": "Staggered Perimeters",
+    "uuid": "1db38ec2-6271-4af3-8e47-a2799a13c64e",
+    "capability": "staggered-perimeters"
+  },
+  "version": "0.0.0",
+  "step": "perimeters",
+  "options": []
+}

@@ -4,7 +4,7 @@ use ares_core::plugin::PluginError;
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, JsValue};
 
-use crate::{ALLOC, FUEL, FUEL_EXPORT, LoadError, MEMORY, POST_PROCESS, execution, guest_trap};
+use crate::{ALLOC, FUEL, FUEL_EXPORT, LoadError, MEMORY, execution, guest_trap};
 
 pub(super) struct GuestModule(WebAssembly::Module);
 
@@ -16,7 +16,7 @@ impl GuestModule {
             .map_err(|_| LoadError("WASM module compilation failed".into()))
     }
 
-    pub(super) fn instantiate(&self) -> Result<GuestInstance, PluginError> {
+    pub(super) fn instantiate(&self, export: &str) -> Result<GuestInstance, PluginError> {
         let instance = WebAssembly::Instance::new(&self.0, &Object::new())
             .map_err(|_| execution("WASM plugin instantiation failed"))?;
         let exports = instance.exports();
@@ -29,7 +29,7 @@ impl GuestModule {
             memory: exported(MEMORY).unchecked_into(),
             fuel,
             alloc: exported(ALLOC).unchecked_into(),
-            process: exported(POST_PROCESS).unchecked_into(),
+            process: exported(export).unchecked_into(),
         })
     }
 }

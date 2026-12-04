@@ -94,7 +94,7 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
             state.current_feedrate = original_feedrate;
             last_feedrate = original_feedrate;
         }
-        if properties.contour.is_some() {
+        if properties.explicit_z.is_some() {
             super::contour::segment(
                 output,
                 crate::Point3d::new(end.x, end.y, processed[index].z),

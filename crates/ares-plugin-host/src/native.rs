@@ -3,7 +3,7 @@ use std::ops::Range;
 use ares_core::plugin::PluginError;
 use wasmtime::{Config, Engine, Global, Instance, Memory, Module, Store, TypedFunc, Val};
 
-use crate::{ALLOC, FUEL, FUEL_EXPORT, LoadError, MEMORY, POST_PROCESS, execution, guest_trap};
+use crate::{ALLOC, FUEL, FUEL_EXPORT, LoadError, MEMORY, execution, guest_trap};
 
 type PostProcess = TypedFunc<(u32, u32, u32, u32), u64>;
 
@@ -18,7 +18,7 @@ impl GuestModule {
             .map_err(|error| LoadError(format!("WASM module compilation failed: {error}")))
     }
 
-    pub(super) fn instantiate(&self) -> Result<GuestInstance, PluginError> {
+    pub(super) fn instantiate(&self, export: &str) -> Result<GuestInstance, PluginError> {
         let mut store = Store::new(self.0.engine(), ());
         let instance = Instance::new(&mut store, &self.0, &[])
             .map_err(|_| execution("WASM plugin instantiation failed"))?;
@@ -34,8 +34,8 @@ impl GuestModule {
             .get_typed_func(&mut store, ALLOC)
             .expect("validated allocator export");
         let process = instance
-            .get_typed_func(&mut store, POST_PROCESS)
-            .expect("validated post-processing export");
+            .get_typed_func(&mut store, export)
+            .expect("validated hook export");
         Ok(GuestInstance {
             store,
             memory,

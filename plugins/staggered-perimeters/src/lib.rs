@@ -47,23 +47,15 @@ impl SlicingPipelineHook for StaggeredPerimeters {
             .map(|path| {
                 let first_path =
                     collections[path.layer][path.order].expect("validated wall entity");
-                let z = RAISED_Z[path.layer];
-                let flow = FLOW[path.layer];
-                // The existing Z-contoured writer scales volume by effective bead
-                // height. Cancel that factor to control the emitted planar flow.
-                let flow_multiplier = z.map_or(flow, |raised| {
-                    let height = f64::from(path.height);
-                    Some(flow.unwrap_or(1.0) * height / (height + (raised - path.z)))
-                });
                 PerimeterEdit {
                     id: path.id,
-                    z,
+                    z: RAISED_Z[path.layer],
                     height: None,
-                    flow_multiplier,
+                    flow_multiplier: FLOW[path.layer],
                     // The single odd wall moves after both even walls as one entity.
                     order: (path.id == first_path.id && path.order != WALLS - 1)
                         .then_some(WALLS - 1),
-                    duplicate: false,
+                    duplicate: None,
                 }
             })
             .collect();

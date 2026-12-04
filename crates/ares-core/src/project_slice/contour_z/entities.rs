@@ -5,7 +5,7 @@ use super::{
 };
 use crate::project_slice::perimeters::classic::{
     entity_collections::{ExtrusionEntity, ExtrusionEntityCollection},
-    materialize::{ExtrusionPath, ExtrusionRole},
+    materialize::{ExtrusionPath, ExtrusionRole, ZKind},
 };
 pub(super) fn collection(
     collection: &mut ExtrusionEntityCollection,
@@ -29,6 +29,9 @@ pub(super) fn collection(
     }
 }
 fn apply(path: &mut ExtrusionPath, mesh: &IndexedMesh, context: &Context<'_>) {
+    if path.z_kind == Some(ZKind::Planar) {
+        return;
+    }
     let role = match path.role {
         ExtrusionRole::ExternalPerimeter => crate::ExtrusionRole::ExternalPerimeter,
         ExtrusionRole::Perimeter => crate::ExtrusionRole::Perimeter,
@@ -42,7 +45,7 @@ fn apply(path: &mut ExtrusionPath, mesh: &IndexedMesh, context: &Context<'_>) {
     if let Some(points) = path::contour(&path.polyline.points, role, path.width, mesh, context) {
         path.polyline.points = points;
         path.polyline.fitting.clear();
-        path.z_contoured = true;
+        path.z_kind = Some(ZKind::Contoured);
     }
 }
 

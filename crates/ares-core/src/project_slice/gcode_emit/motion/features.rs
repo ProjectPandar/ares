@@ -1,6 +1,6 @@
 use super::{EmitState, MotionOptions, options::helpers::rounded_acceleration};
 use crate::ExtrusionRole;
-use crate::project_slice::perimeters::classic::materialize::FittedMove;
+use crate::project_slice::perimeters::classic::materialize::{FittedMove, Point3, ZKind};
 
 fn is_first_layer_for_path(state: &EmitState) -> bool {
     if state.belt.is_some() {
@@ -38,9 +38,14 @@ pub(super) fn role_id(feature: &str) -> u32 {
 }
 
 #[derive(Clone, Copy)]
+pub(super) struct ZProfile<'a> {
+    pub(super) points: &'a [Point3],
+    pub(super) kind: ZKind,
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct PathProperties<'a> {
-    pub(super) contour:
-        Option<&'a [crate::project_slice::perimeters::classic::materialize::Point3]>,
+    pub(super) explicit_z: Option<ZProfile<'a>>,
     pub(super) mm3_per_mm: f64,
     pub(super) width: f32,
     pub(super) height: f32,
