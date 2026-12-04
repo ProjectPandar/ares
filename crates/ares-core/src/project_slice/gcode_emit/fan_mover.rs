@@ -165,13 +165,16 @@ impl FanMover {
             if let Some(role) = comment.strip_prefix("TYPE:") {
                 self.current_role = role_from_str(role);
             }
-            if raw.starts_with(";_FAN_MOVER_SKIP_") {
+            let internal_marker = raw.starts_with(";_FAN_MOVER_SKIP_");
+            if internal_marker {
                 self.is_custom_gcode = raw.starts_with(";_FAN_MOVER_SKIP_START");
-                // `FanMover.cpp:453–457,469,524`: negative-time markers neither buffer nor flush.
-                return;
             }
-            if raw.contains("; custom gcode") {
-                self.is_custom_gcode = !raw.contains("; custom gcode end");
+            if raw.len() > 16 && raw.starts_with("; custom gcode") {
+                self.is_custom_gcode = !raw.starts_with("; custom gcode end");
+            }
+            // `FanMover.cpp:453–469,524`: negative-time markers neither buffer nor flush.
+            if internal_marker {
+                return;
             }
         }
 
@@ -211,18 +214,18 @@ impl FanMover {
     }
 
     fn process_m_command(&mut self, raw: &str, time: &mut f64) -> (i16, bool) {
-        let mut need_flush = false;
         let fan_speed = read_fan_speed(raw, self.flavor);
-        if fan_speed >= 0 {
-            self.current_kickstart = None;
-            if !self.is_custom_gcode {
-                self.process_fan_command(raw, fan_speed, time);
-            } else {
-                need_flush = true;
-            }
-            self.back_buffer_fan_speed = fan_speed;
+        if fan_speed < 0 {
+            return (fan_speed, false);
         }
-        (fan_speed, need_flush)
+        self.current_kickstart = None;
+        if self.is_custom_gcode {
+            // The flush updates emitted fan state while retaining the previous scheduling speed.
+            return (fan_speed, true);
+        }
+        self.process_fan_command(raw, fan_speed, time);
+        self.back_buffer_fan_speed = fan_speed;
+        (fan_speed, false)
     }
 
     fn advance_kickstart(&mut self, time: f64) {
