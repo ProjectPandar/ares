@@ -86,42 +86,41 @@ pub(super) fn append(
     if traversal.resolved.views.runtime_gcode.enable_pre_heating.0 {
         output.extend_from_slice(b"; MACHINE_END_GCODE_START\n");
     }
-    let mut ending_nozzle = state
-        .initial_filaments
-        .nozzle_id(state.extruders.active_id());
-    if state.options.single_extruder_multi_material {
-        let filament = state.extruders.active_id();
-        let source = gcode
-            .filament_end_gcode
-            .0
+    let active_filament = state.extruders.active_id();
+    let sources = &gcode.filament_end_gcode.0;
+    let slots = if state.options.single_extruder_multi_material && !sources.is_empty() {
+        active_filament..active_filament + 1
+    } else {
+        0..sources.len()
+    };
+    let filament_map = &traversal.resolved.views.full.project.gcode.filament_map.0;
+    let end_slot = |state: &super::motion::EmitState, filament| EndSlot {
+        filament,
+        extruder: filament_map
             .get(filament)
-            .unwrap_or(&gcode.filament_end_gcode.0[0]);
+            .map_or(0, |id| i64::from(id.0) - 1),
+        nozzle: state.initial_filaments.nozzle_id(filament),
+    };
+    let active = end_slot(state, active_filament);
+    let mut last = None;
+    for filament in slots {
+        let slot = end_slot(state, filament);
+        // GCode.cpp:4860-4878: the final slot owns the override even with an empty script.
+        last = Some(slot);
         append_template(
             output,
             state,
-            source,
+            sources.get(filament).unwrap_or(&sources[0]),
             &mut config,
-            EndTemplate::Filament(filament),
+            EndTemplate::Filament(slot),
         )?;
-    } else {
-        for (filament, source) in gcode.filament_end_gcode.0.iter().enumerate() {
-            // GCode.cpp:4838-4849: machine-end inherits the last ending-loop value.
-            ending_nozzle = state.initial_filaments.nozzle_id(filament);
-            append_template(
-                output,
-                state,
-                source,
-                &mut config,
-                EndTemplate::Filament(filament),
-            )?;
-        }
     }
     append_template(
         output,
         state,
         &gcode.machine_end_gcode.0,
         &mut config,
-        EndTemplate::Machine(ending_nozzle),
+        EndTemplate::Machine { active, last },
     )?;
     Ok(())
 }
@@ -215,23 +214,33 @@ fn float_at(values: &crate::OrcaFloats, index: usize) -> f64 {
 }
 
 #[derive(Clone, Copy)]
+struct EndSlot {
+    filament: usize,
+    extruder: i64,
+    nozzle: i64,
+}
+
+#[derive(Clone, Copy)]
 enum EndTemplate {
-    Filament(usize),
-    Machine(i64),
+    Filament(EndSlot),
+    Machine {
+        active: EndSlot,
+        last: Option<EndSlot>,
+    },
 }
 
 impl EndTemplate {
     fn name(self) -> &'static str {
         match self {
             Self::Filament(_) => "filament-end",
-            Self::Machine(_) => "machine-end",
+            Self::Machine { .. } => "machine-end",
         }
     }
 
     fn template_name(self) -> &'static str {
         match self {
             Self::Filament(_) => "filament_end_gcode",
-            Self::Machine(_) => "machine_end_gcode",
+            Self::Machine { .. } => "machine_end_gcode",
         }
     }
 }
@@ -249,19 +258,21 @@ fn append_template(
         return Ok(());
     }
     super::motion::refresh_writer_state(config, state);
-    let filament = match template {
-        EndTemplate::Filament(filament) => filament,
-        EndTemplate::Machine(_) => state.extruders.active_id(),
+    let (filament, current, slot) = match template {
+        EndTemplate::Filament(slot) => (slot.filament, slot, Some(slot)),
+        EndTemplate::Machine { active, last } => (active.filament, last.unwrap_or(active), last),
     };
-    let nozzle = match template {
-        EndTemplate::Filament(filament) => state.initial_filaments.nozzle_id(filament),
-        EndTemplate::Machine(nozzle) => nozzle,
-    };
-    config.insert("current_nozzle_id", value::Value::Integer(nozzle));
-    if matches!(template, EndTemplate::Filament(_)) {
+    for (name, id) in [
+        ("current_filament_id", current.filament as i64),
+        ("current_extruder_id", current.extruder),
+        ("current_nozzle_id", current.nozzle),
+    ] {
+        config.insert(name, value::Value::Integer(id));
+    }
+    if let Some(slot) = slot {
         config.insert(
             "filament_extruder_id",
-            value::Value::Integer(filament as i64),
+            value::Value::Integer(slot.filament as i64),
         );
     }
     // Render or write-back failure emits only the inline report — the
