@@ -33,7 +33,7 @@ pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
     let angle_step = std::f64::consts::TAU / f64::from(sectors);
     for sector in 1..sectors {
         let angle = (f64::from(sector) * angle_step) as f32;
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = crate::scalar_math::sincosf::sin_cos(angle);
         vertices.extend([
             [-sin, cos, -0.5],
             [-sin * top_radius, cos * top_radius, 0.5],

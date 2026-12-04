@@ -81,7 +81,7 @@ for (const style of ["prism", "frustum"] as const) {
         writeFileSync(info.outputPath(`${role}-before-cut.json`), JSON.stringify(before));
 
         const layout = await test.step(`cut a square ${style} plug through PlaterSession.cut`, () =>
-          call<PlaterLayout>(sessionPage, "cut", 0, 0, 5, { plug: { ...plug, style } }));
+          call<PlaterLayout>(sessionPage, "cut", 0, 0, 5, { plug: { ...plug, style, shape: "square" } }));
         const live = await call<PublicScene>(sessionPage, "scene");
         expectFamilyScene(live, receipt.objects);
         expect(layout.objects.map(({ id }) => id)).toEqual(live.objects.map(({ id }) => id));
@@ -156,7 +156,7 @@ for (const { mode, member } of [
       } else if (mode === "round-plug-prism") {
         await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "circle" } });
       } else {
-        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism" } });
+        await call(page, "cut", 0, 0, 5, { plug: { ...plug, style: "prism", shape: "square" } });
       }
     });
     const live = await call<PublicScene>(page, "scene");
