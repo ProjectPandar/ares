@@ -1,8 +1,57 @@
 use super::{EPSILON, back_transform, brim};
 use crate::{
-    ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject, ProjectSettings,
-    ProjectVolumeType,
+    BeltRotationAxis, ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject,
+    ProjectSettings, ProjectVolumeType,
 };
+
+pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
+    let across = match axis {
+        BeltRotationAxis::X => 0,
+        BeltRotationAxis::Y => 1,
+        _ => return false,
+    };
+    let mut placements = source
+        .instances()
+        .iter()
+        .filter(|instance| instance.is_printable())
+        .map(|instance| instance.transform());
+    let (Some(left), Some(right), None) = (placements.next(), placements.next(), placements.next())
+    else {
+        return false;
+    };
+    let local = left.without_xy_translation();
+    let left = left.as_matrix();
+    if local != right.without_xy_translation()
+        || left[1 - across][3] != right.as_matrix()[1 - across][3]
+        || left[across][3] == right.as_matrix()[across][3]
+    {
+        return false;
+    }
+
+    // Disjoint lateral intervals prove separation without changing volume slicing.
+    let mut bounds = source
+        .volumes()
+        .iter()
+        .filter(|volume| {
+            volume.volume_type() == ProjectVolumeType::SupportEnforcer
+                && !volume.mesh().triangles().is_empty()
+        })
+        .map(|volume| {
+            let transform = local.then(volume.transform());
+            volume.mesh().vertices().iter().fold(
+                (f64::INFINITY, f64::NEG_INFINITY),
+                |(lower, upper), &vertex| {
+                    let point = transform.transform_point(vertex);
+                    let lateral = [point.x, point.y][across];
+                    (lower.min(lateral), upper.max(lateral))
+                },
+            )
+        });
+    let (Some((lo_a, hi_a)), Some((lo_b, hi_b))) = (bounds.next(), bounds.next()) else {
+        return false;
+    };
+    hi_a < lo_b || hi_b < lo_a
+}
 
 pub(super) fn admits_support(
     settings: &ProjectSettings,
