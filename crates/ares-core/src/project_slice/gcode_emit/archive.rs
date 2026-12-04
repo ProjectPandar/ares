@@ -163,9 +163,11 @@ pub(super) fn sliced_archive(
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),
-        project_settings: crate::project::export::write_project_settings_raw(
+        project_settings: crate::project::export::write_sliced_project_settings_raw(
             &facts.project_settings,
-            facts.stl_model.is_none(),
+            settings.filament.gcode.filament_diameter.0.len(),
+            // OrcaSlicer.cpp:4226,8393: export the pre-slice config, without a used-filament count.
+            0,
         )?,
         stl_model: facts.stl_model,
     })

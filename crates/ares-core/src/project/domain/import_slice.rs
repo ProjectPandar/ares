@@ -4,6 +4,15 @@ use super::Project;
 use crate::{ConfigOverrides, SliceError, options::flush_matrix::PreparationContext};
 
 impl Project {
+    pub(crate) fn normalize_imported_extruder(&mut self) {
+        use crate::options::project_fdm_normalization::{
+            normalize_imported_extruder, raw_legacy_extruder,
+        };
+
+        let extruder = raw_legacy_extruder(&self.documents.project_settings_raw);
+        normalize_imported_extruder(&mut self.settings, extruder);
+    }
+
     // PartPlateList initializes the first plate before Plater loads model objects (PartPlate.cpp:5990–5993).
     pub(crate) fn initialize_import_plate(&mut self) {
         if !self.plates.is_empty() {

@@ -128,7 +128,8 @@ pub(super) fn write_entries(
     }
     for entry in raw_settings.iter() {
         let (key, token) = entry.map_err(config_error)?;
-        if matches!(key, "from" | "name" | "version") {
+        // PrintConfig.cpp:10350–10352 removes the global selector from the applied config.
+        if matches!(key, "from" | "name" | "version" | "extruder") {
             continue;
         }
         // PrintConfig.cpp:10002-10035 consumes obsolete/renamed input keys.

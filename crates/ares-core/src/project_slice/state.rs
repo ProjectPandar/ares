@@ -76,6 +76,7 @@ pub(super) fn load_project_source(
     }
     project.apply_plater_edits(source.edits);
     project.replay_slot_options(&source.edits.slot_changes)?;
+    source.input.publish_imported_settings(&mut project);
     if let Some(refresh) = source.refresh {
         refresh.place(&mut project);
     }

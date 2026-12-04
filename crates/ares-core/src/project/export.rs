@@ -37,10 +37,11 @@ const DEFAULT_SLICED_FILAMENT_MAP: &[i32] = &[1];
 
 pub(crate) fn write_project_settings_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
-    saved: bool,
 ) -> Result<Vec<u8>, SliceError> {
-    project_settings::write_raw(raw, saved)
+    project_settings::write_raw(raw, false)
 }
+
+pub(crate) use project_settings::write_sliced_raw as write_sliced_project_settings_raw;
 
 /// The G-code members of a sliced package. `skip_model` is `SaveStrategy::SkipModel`
 /// (`bbs_3mf.cpp:6328`), set by the CLI `--min-save` (`OrcaSlicer.cpp:8402-8403`) and by

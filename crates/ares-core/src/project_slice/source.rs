@@ -114,6 +114,22 @@ pub(crate) enum ProjectInput<'a> {
 }
 
 impl ProjectInput<'_> {
+    pub(super) fn publish_imported_settings(self, project: &mut crate::Project) {
+        let imported = match self {
+            Self::Bytes(bytes) | Self::SavedCliBytes(bytes) => {
+                crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
+            }
+            Self::ImportedThreeMf(_, decision) => decision == crate::ThreeMfImportDecision::Project,
+            Self::Assembly(assembly) => assembly.archive().is_some(),
+            _ => false,
+        };
+        if imported {
+            // OrcaSlicer.cpp:4226: normalize the composed global config before placement
+            // (including the plain-slice tower fit) and Print::apply.
+            project.normalize_imported_extruder();
+        }
+    }
+
     pub(crate) fn load(
         self,
         overrides: &ConfigOverrides,

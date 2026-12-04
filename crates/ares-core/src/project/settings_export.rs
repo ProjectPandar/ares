@@ -10,7 +10,10 @@ use super::{
 use crate::{
     ConfigOverrides, ORCA_SLICER_COMPATIBILITY_VERSION, OptionValueKind as Kind,
     PresetCatalogHandle, SliceError, option_definitions,
-    options::{escape_scalar_string, flush_matrix, format_number, json_deserialize},
+    options::{
+        escape_scalar_string, flush_matrix, format_number, json_deserialize,
+        project_fdm_normalization::normalize_fdm,
+    },
     profiles::is_connection_option,
 };
 
@@ -133,7 +136,8 @@ pub(crate) fn export_loaded_settings(
             raw.insert(definition.key.to_owned(), value);
         }
     }
-    normalize_fdm(&mut raw);
+    // OrcaSlicer.cpp:4226: the pre-export normalization has no used-filament count.
+    normalize_fdm(&mut raw, 0);
     raw.normalize_filament_values_to_variants();
     for key in ["different_settings_to_system", "inherits_group"] {
         if !raw.contains_key(key) {
@@ -167,51 +171,6 @@ pub(crate) fn export_loaded_settings(
         .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
     output.push(b'\n');
     Ok(output)
-}
-
-// DynamicPrintConfig::normalize_fdm (PrintConfig.cpp:10348–10422),
-// called before action dispatch with no slice-time used-filament count.
-fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
-    let resolution = raw
-        .get("resolution")
-        .and_then(RawConfigValue::token)
-        .and_then(|token| {
-            json_deserialize::scalar_token(Kind::Float, &token)
-                .ok()?
-                .parse::<f64>()
-                .ok()
-        });
-    if resolution.is_some_and(|value| value < 0.001) {
-        raw.insert(
-            "resolution".to_owned(),
-            RawConfigValue::Text("0.001".to_owned()),
-        );
-    }
-    if !raw
-        .get("spiral_mode")
-        .and_then(RawConfigValue::token)
-        .is_some_and(|value| value == "1")
-    {
-        return;
-    }
-    for key in [
-        "retract_when_changing_layer",
-        "filament_retract_when_changing_layer",
-    ] {
-        let count = raw.get(key).map_or(0, RawConfigValue::len);
-        raw.insert(
-            key.to_owned(),
-            RawConfigValue::List(vec![RawConfigValue::Flag(false); count]),
-        );
-    }
-    for (key, token) in [
-        ("wall_loops", "1"),
-        ("alternate_extra_wall", "0"),
-        ("top_shell_layers", "0"),
-        ("sparse_infill_density", "0%"),
-    ] {
-        raw.insert(key.to_owned(), RawConfigValue::Text(token.to_owned()));
-    }
 }
 
 #[derive(Serialize)]

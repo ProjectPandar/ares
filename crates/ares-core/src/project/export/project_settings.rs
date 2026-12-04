@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Value, ser::PrettyFormatter};
 
+use crate::options::project_fdm_normalization::{FILAMENT_OVERRIDE_KEYS, normalize_fdm};
 use crate::options::{format_number, json_deserialize::decode};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions};
@@ -111,9 +112,7 @@ pub(super) fn write_raw(
         }
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
-            None if sliced && saved_unset_retraction(def.key) => {
-                Value::Array(vec![Value::String("nil".into())])
-            }
+
             None if def.full_config_default && full_print_config_default(def.key) => {
                 from_token(def.kind, def.default_wire_value)?
             }
@@ -138,6 +137,33 @@ pub(super) fn write_raw(
     Ok(bytes)
 }
 
+pub(crate) fn write_sliced_raw(
+    raw: &ProjectSettingsRaw,
+    filament_count: usize,
+    used_filaments: usize,
+) -> Result<Vec<u8>, SliceError> {
+    let mut raw = raw.clone();
+    for key in FILAMENT_OVERRIDE_KEYS {
+        if !raw.contains_key(key) {
+            raw.insert(
+                key.to_owned(),
+                RawConfigValue::List(vec![RawConfigValue::Null; filament_count]),
+            );
+        }
+    }
+    for def in option_definitions() {
+        if def.full_config_default
+            && full_print_config_default(def.key)
+            && !raw.contains_key(def.key)
+        {
+            let value = decode(def.kind, def.default_wire_value).map_err(invalid)?;
+            raw.insert(def.key.to_owned(), value);
+        }
+    }
+    normalize_fdm(&mut raw, used_filaments);
+    write_raw(&raw, true)
+}
+
 fn full_print_config_default(key: &str) -> bool {
     // Host access lives in the device configuration; the deretract option
     // is registered as dynamic only (PrintConfig.cpp:6480–6483).
@@ -146,20 +172,6 @@ fn full_print_config_default(key: &str) -> bool {
 
 fn device_connection_field(key: &str) -> bool {
     key.starts_with("printhost_") || matches!(key, "print_host" | "print_host_webui")
-}
-
-fn saved_unset_retraction(key: &str) -> bool {
-    // PrintConfig.cpp:100–120 and Preset.cpp:1542–1555: per-filament
-    // retraction overrides serialized as a nullable slot when not supplied.
-    matches!(
-        key,
-        "filament_retract_after_wipe"
-            | "filament_retract_length_toolchange"
-            | "filament_retract_lift_above"
-            | "filament_retract_lift_below"
-            | "filament_retract_lift_enforce"
-            | "filament_retract_restart_extra_toolchange"
-    )
 }
 
 fn applied(key: &str, kind: OptionValueKind, value: RawConfigValue) -> Result<Value, SliceError> {

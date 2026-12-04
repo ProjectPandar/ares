@@ -42,7 +42,7 @@ pub fn export_imported_stl_3mf(
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             let model = placed_stl_model(&project)?;
-            let settings = write_project_settings_raw(&direct_stl_settings(&project), false)?;
+            let settings = write_project_settings_raw(&direct_stl_settings(&project))?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());
             write_package(&model.objects, settings, None, (None, identify_id), None)
