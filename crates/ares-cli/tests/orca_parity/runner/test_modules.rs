@@ -17,6 +17,9 @@ mod arachne_counterbore_none;
 #[path = "arachne_open_wall_order.rs"]
 mod arachne_open_wall_order;
 #[cfg(test)]
+#[path = "arachne_wall_candidate_sort.rs"]
+mod arachne_wall_candidate_sort;
+#[cfg(test)]
 #[path = "automatic_inner_brim_ears.rs"]
 mod automatic_inner_brim_ears;
 #[cfg(test)]
