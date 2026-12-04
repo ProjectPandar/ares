@@ -2,16 +2,21 @@
 //! browser saved (`Plater.cpp:8195-8215`). Native slices the saved bytes with `--slice 0`, and
 //! re-saves them with `--export-3mf`, whose `Metadata/custom_gcode_per_layer.xml`
 //! (`bbs_3mf.cpp:9079-9132`) must equal the browser's byte for byte. The capture and the saved
-//! project come from web/e2e/layerTicks.spec.ts.
+//! project come from web/e2e/layerTicks.spec.ts, which also compares Native's G-code against the
+//! capture: the browser opts into thumbnail images the headless reference has none of, and taking
+//! them out needs the browser page that validates them (ARD-0113), so this run leaves its
+//! reference in the file `ARES_NATIVE_GCODE_OUT` names and the spec compares the bytes.
 
 use crate::{
-    OrcaRunner, golden,
+    OrcaRunner,
     runner::{native_api_cli::NativeCase, stages},
 };
 use serde_json::{Map, Value};
 use std::{fs, io::Read, path::Path};
 
 const TICKS: &str = "Metadata/custom_gcode_per_layer.xml";
+/// The file this run writes Native's G-code to, for the spec's byte comparison.
+const REFERENCE: &str = "ARES_NATIVE_GCODE_OUT";
 /// The groups the Native CLI prints for a config without them (`OrcaSlicer.cpp:3202-3205`), while
 /// the plater stores a group only when some entry is non-empty (`PresetBundle.cpp:5776-5838`).
 const GROUPS: [&str; 4] = [
@@ -91,22 +96,19 @@ fn browser_layer_ticks_match_native_on_the_saved_project() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    let out = std::env::var_os(REFERENCE)
+        .unwrap_or_else(|| panic!("{REFERENCE} names the file the spec compares the capture with"));
     let project = fs::read(saved).unwrap();
     let case = NativeCase::slice(&runner, &project, "web-layer-ticks-");
     let reference = without_cli_groups(&case.native, &project);
     fs::write(case.root.join("native.plater.gcode"), &reference).unwrap();
-    let browser = fs::read(capture).unwrap();
-    fs::write(case.root.join("browser.gcode"), &browser).unwrap();
-    // Both checks run before either is asserted, so the artifacts hold both.
-    let gcode = golden::compare_ordered_bytes_generator_only(reference.as_bytes(), &browser);
+    fs::write(out, &reference).unwrap();
+    fs::write(case.root.join("browser.gcode"), fs::read(capture).unwrap()).unwrap();
     let ticks = entry(&project, TICKS).expect("the saved project holds the plate's ticks");
     let resaved = entry(&native_resave(&runner, &case.root), TICKS)
         .expect("Native re-saves the plate's ticks");
     fs::write(case.root.join("browser.ticks.xml"), &ticks).unwrap();
     fs::write(case.root.join("native.ticks.xml"), &resaved).unwrap();
-    gcode
-        .map_err(|error| format!("{error}; artifacts {:?}", case.root))
-        .unwrap();
     assert!(
         resaved == ticks,
         "{TICKS} differs from Native's re-save; artifacts {:?}",
