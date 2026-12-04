@@ -6,7 +6,7 @@ use crate::{
     },
 };
 
-use super::super::{layers::Schedule, value};
+use super::super::{layers::Schedule, tool_ordering::nozzle_volume_types_by_nozzle_id, value};
 
 mod used_mask;
 
@@ -25,6 +25,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     first: Vec<i32>,
     first_non_support: Vec<i32>,
     nozzle_diameters: Vec<f64>,
+    nozzle_volume_types: Vec<&'static str>,
     initial_nozzle: i64,
     non_support_nozzle: i64,
     nozzle_ids: Vec<i64>,
@@ -100,6 +101,15 @@ impl InitialFilaments {
                     .iter()
                     .copied()
                     .map(value::Value::Number)
+                    .collect(),
+            ),
+        );
+        config.insert(
+            "nozzle_volume_types",
+            value::Value::List(
+                self.nozzle_volume_types
+                    .iter()
+                    .map(|name| value::Value::String((*name).to_owned()))
                     .collect(),
             ),
         );
@@ -302,6 +312,13 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .iter()
             .map(|group| group.diameter)
             .collect(),
+        nozzle_volume_types: nozzle_volume_types_by_nozzle_id(
+            (!no_group_result).then_some(&ordering.nozzle_groups),
+            ordering
+                .grouped_filaments
+                .iter()
+                .filter_map(|&filament| nozzle(filament).map(|group| group.group_id)),
+        ),
         used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {

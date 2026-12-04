@@ -13,6 +13,29 @@ pub(in crate::project_slice::gcode_emit) struct NozzleGroup {
     pub(in crate::project_slice::gcode_emit) volume: i32,
 }
 
+// GCode.cpp:296–319: size by used assignments, then fill from the group inventory.
+pub(in crate::project_slice::gcode_emit) fn nozzle_volume_types_by_nozzle_id(
+    groups: Option<&[NozzleGroup]>,
+    used_group_ids: impl Iterator<Item = usize>,
+) -> Vec<&'static str> {
+    let Some(groups) = groups else {
+        return Vec::new();
+    };
+    let keys = NozzleVolumeType::TYPE_KEYS;
+    let mut volume_types = vec![keys[0]; used_group_ids.max().unwrap_or(0) + 1];
+    for group in groups {
+        if let Some(name) = volume_types.get_mut(group.group_id) {
+            *name = match group.volume {
+                0..=3 => keys[group.volume as usize],
+                // PrintConfig.hpp:619–630 reserves volume type 4.
+                5..=6 => keys[group.volume as usize - 1],
+                _ => "",
+            };
+        }
+    }
+    volume_types
+}
+
 // MultiNozzleUtils.cpp:380–447: resolve the published group, not a head-local guess.
 pub(super) fn process_assignments(
     nozzle_map: &OrcaInts,

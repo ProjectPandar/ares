@@ -219,6 +219,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             traversal.resolved.logical_filament_count,
         )
     });
+    ordering.grouped_filaments = used;
     Ok(ordering)
 }
 
