@@ -182,36 +182,39 @@ impl FanMover {
         }
     }
 
-    /// `_print_in_middle_G1` (FanMover.cpp:171-212): flush the front line
-    /// (optionally split) with the fan command inside.
+    /// `_print_in_middle_G1` (FanMover.cpp:193–235) emits the fan command
+    /// before, after, or within the front move.
     fn print_in_middle(&mut self, index: usize, nb_sec: f32, fan_line: &str) {
-        let item = self.buffer.remove(index).expect("valid buffer index");
-        self.buffer_time_size -= f64::from(item.time);
-        if nb_sec < item.time * 0.1 {
+        let mut item = self.buffer.remove(index).expect("valid buffer index");
+        let duration = f64::from(item.time);
+        self.buffer_time_size -= duration;
+        let insertion = f64::from(nb_sec);
+        if insertion < duration * 0.1 {
+            self.append_fan_line(fan_line);
             self.output.push_str(&item.raw);
             self.output.push('\n');
-            self.output.push_str(fan_line);
-            if !fan_line.ends_with('\n') {
-                self.output.push('\n');
-            }
-        } else if nb_sec > item.time * 0.9 || !item.raw.starts_with("G1 ") {
-            self.output.push_str(fan_line);
-            if !fan_line.ends_with('\n') {
-                self.output.push('\n');
-            }
+        } else if insertion > duration * 0.9 {
             self.output.push_str(&item.raw);
             self.output.push('\n');
-        } else {
+            self.append_fan_line(fan_line);
+        } else if item.raw.starts_with("G1 ") {
             let percent = nb_sec / item.time;
-            let mut item = item;
             let (before, after) = split_line(&mut item, percent, self.relative_e);
             self.output.push_str(&before);
             self.output.push('\n');
-            self.output.push_str(fan_line);
-            if !fan_line.ends_with('\n') {
-                self.output.push('\n');
-            }
+            self.append_fan_line(fan_line);
             self.output.push_str(&after);
+            self.output.push('\n');
+        } else {
+            self.append_fan_line(fan_line);
+            self.output.push_str(&item.raw);
+            self.output.push('\n');
+        }
+    }
+
+    fn append_fan_line(&mut self, fan_line: &str) {
+        self.output.push_str(fan_line);
+        if !fan_line.ends_with('\n') {
             self.output.push('\n');
         }
     }
