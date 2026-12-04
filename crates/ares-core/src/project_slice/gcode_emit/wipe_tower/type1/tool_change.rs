@@ -24,10 +24,9 @@ impl Generator<'_> {
             .changes
             .iter()
             .find(|change| change.new == new);
-        let (mut length, depth, mut purge, nozzle_depth) = change
-            .map_or((0.0, 0.0, 0.0, 0.0), |c| {
-                (c.length, c.depth, c.purge, c.nozzle_depth)
-            });
+        let (length, depth, purge, nozzle_depth) = change.map_or((0.0, 0.0, 0.0, 0.0), |c| {
+            (c.length, c.depth, c.purge, c.nozzle_depth)
+        });
         let interface = solid
             && self
                 .settings
@@ -35,13 +34,7 @@ impl Generator<'_> {
                 .print
                 .enable_tower_interface_features
                 .0;
-        if interface {
-            let extra = self.filaments[new].interface_purge;
-            if extra > 0.0 {
-                purge += extra * self.filaments[new].area;
-                length += extra;
-            }
-        }
+
         let block_index = self
             .plan
             .blocks
@@ -85,19 +78,9 @@ impl Generator<'_> {
             },
             bounds.lower[1] + if self.index % 2 == 1 { offset } else { 0.0 },
         ];
-        // WipeTower.cpp:2238–2283 shifts non-contact PETG before the writer's first wipe.
-        if !interface
-            && material == "PETG"
-            && let Some((bed_x, tower_x)) = self.switcher_bed
-        {
-            let distance = self.filaments[new].interface_distance;
-            let x = if initial[0] < self.plan.width / 2.0 {
-                initial[0] - distance
-            } else {
-                initial[0] + distance
-            };
-            let shift = f64::from(-tower_x - self.rib_offset[0]);
-            initial[0] = f64::from(x).clamp(bed_x[0] + shift, bed_x[1] + shift) as f32;
+        // WipeTower.cpp:2267–2283 selects one outward entry offset.
+        if interface || (material == "PETG" && self.has_filament_switcher) {
+            initial[0] = self.offset_entry_x(initial[0], new);
         }
         writer.set_position(initial, [self.plan.width, self.plan.depth], 0.0);
         writer.gcode.push_str("; WIPE_TOWER_START\n");
@@ -114,49 +97,7 @@ impl Generator<'_> {
             self.settings.printer.gcode.gcode_flavor,
         );
         self.current = new;
-        let base = if self.first_layer() {
-            self.filaments[new].first_temperature
-        } else {
-            self.filaments[new].temperature
-        };
-        let interface_temp = self.filaments[new].interface_temperature;
-        let cooldown = self
-            .settings
-            .process
-            .print
-            .enable_tower_interface_cooldown_during_tower
-            .0;
-        if interface {
-            if interface_temp > 0 && interface_temp != base {
-                writer.temperature(interface_temp, true);
-            }
-            if cooldown && interface_temp > 0 && interface_temp != base {
-                writer.temperature(base, false);
-            }
-            let distance = self.filaments[new].interface_distance;
-            let amount = self.filaments[new].interface_length;
-            let displacement = if matches!(self.index % 4, 0 | 3) {
-                distance
-            } else {
-                -distance
-            };
-            if distance > 0.0 && amount > 0.0 {
-                let x = writer.position[0] + displacement;
-                writer.explicit(
-                    [
-                        x.clamp(bounds.lower[0], bounds.upper[0]),
-                        writer.position[1],
-                    ],
-                    amount,
-                    600.0,
-                    (false, true),
-                );
-            }
-        }
         self.wipe(&mut writer, bounds, length, solid);
-        if interface && !cooldown && interface_temp > 0 && interface_temp != base {
-            writer.temperature(base, false);
-        }
         writer.gcode.push_str("; WIPE_TOWER_END\n");
         self.changes += 1;
         self.plan.blocks[block_index].current +=

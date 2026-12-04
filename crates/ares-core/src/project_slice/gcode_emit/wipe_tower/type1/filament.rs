@@ -37,7 +37,7 @@ pub(super) struct Filament {
     pub(super) interface_distance: f32,
     pub(super) interface_length: f32,
     pub(super) ironing_area: f32,
-    pub(super) interface_purge: f32,
+
     pub(super) area: f32,
     pub(super) max_e_speed: f32,
     pub(super) extruder_ramming_speed: f32,
@@ -104,7 +104,7 @@ impl Filament {
             interface_length: at(&g.filament_tower_interface_pre_extrusion_length.0, index).0
                 as f32,
             ironing_area: at(&g.filament_tower_ironing_area.0, index).0 as f32,
-            interface_purge: at(&g.filament_tower_interface_purge_volume.0, index).0 as f32,
+
             area,
             max_e_speed: if maximum == 0.0 {
                 f32::MAX

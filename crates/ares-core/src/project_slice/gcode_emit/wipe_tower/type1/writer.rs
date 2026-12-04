@@ -212,19 +212,19 @@ impl Writer {
     }
 
     pub(super) fn format_line_m104(&mut self, temperature: i32, tool: Option<i32>) {
-        self.gcode.push_str("M400\nM104");
+        self.gcode.push_str("M400\n");
+        self.format_interface_temperature("M104", temperature, tool);
+    }
+
+    pub(super) fn format_line_m109(&mut self, temperature: i32, tool: Option<i32>) {
+        self.format_interface_temperature("M109", temperature, tool);
+    }
+
+    fn format_interface_temperature(&mut self, command: &str, temperature: i32, tool: Option<i32>) {
+        self.gcode.push_str(command);
         if let Some(tool) = tool {
             write!(self.gcode, " T{tool}").unwrap();
         }
         writeln!(self.gcode, " S{temperature} N0").unwrap();
-    }
-
-    pub(super) fn temperature(&mut self, temperature: i32, wait: bool) {
-        writeln!(
-            self.gcode,
-            "M{} S{temperature}",
-            if wait { 109 } else { 104 }
-        )
-        .unwrap();
     }
 }

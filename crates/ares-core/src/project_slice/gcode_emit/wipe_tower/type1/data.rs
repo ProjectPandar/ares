@@ -15,16 +15,18 @@ impl Planned {
         last: &LayerTools,
         (normal_height, tower_x): (f64, f32),
     ) -> std::result::Result<Data, ClipperError> {
-        // Print.cpp:5323–5328 supplies the switcher flag and shared printable bed.
-        let switcher_bed = if self.has_filament_switcher {
+        // Print.cpp:5323–5330 supplies the switcher flag and shared printable bed.
+        let shared_bed_x = if self.has_filament_switcher
+            || settings.process.print.enable_tower_interface_features.0
+        {
             let bed = super::super::route::shared_printable_polygons(settings, scale)?;
             let bounds = BoundingBox::from_polygons(&bed)
                 .map_or([0, 0], |bounds| [bounds.min().x(), bounds.max().x()]);
-            Some((bounds.map(|x| scale.unscale(x)), tower_x))
+            bounds.map(|x| scale.unscale(x))
         } else {
-            None
+            [0.0; 2]
         };
-        let mut generator = Generator::new(settings, scale, self, switcher_bed);
+        let mut generator = Generator::new(settings, scale, self, (shared_bed_x, tower_x));
         let changes = generator
             .generate()?
             .into_iter()

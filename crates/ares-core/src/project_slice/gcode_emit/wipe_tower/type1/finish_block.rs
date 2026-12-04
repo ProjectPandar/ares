@@ -1,6 +1,6 @@
-//! Type1 finish-layer/block shared infill (`WipeTower.cpp:3036–3387`).
+//! Type1 finish-block infill (`WipeTower.cpp:4008–4232`).
 use super::super::geometry::BoxCoordinates;
-use super::{generator::Generator, result::Result, writer::Writer};
+use super::{blocks::LayerType, generator::Generator, result::Result, writer::Writer};
 use crate::geometry::ClipperError;
 use std::fmt::Write;
 
@@ -151,7 +151,6 @@ impl Generator<'_> {
         &mut self,
         block: usize,
         tool: usize,
-        interface: bool,
     ) -> std::result::Result<Result, ClipperError> {
         let block = &self.plan.blocks[block];
         let p = self.plan.perimeter;
@@ -162,8 +161,10 @@ impl Generator<'_> {
                 block.start + block.layer_depths[self.index] - block.current - p,
             ],
         );
-        let thicker =
-            self.index > 1 && !block.solid_infill[self.index - 1] && self.flow < self.flow_at(0.2);
+        let layer_type = block.layer_types[self.index];
+        let thicker = self.index > 1
+            && block.layer_types[self.index - 1] == LayerType::Normal
+            && self.flow < self.flow_at(0.2);
         let mut writer = if thicker {
             let mut w = self.new_writer(0.2, p, tool);
             w.configure_accelerations(self.settings, self.index == 0);
@@ -175,33 +176,61 @@ impl Generator<'_> {
             self.writer(tool)
         };
         writer.gcode.push_str("; WIPE_TOWER_START\n");
-        writer.set_position(
-            [
-                if self.left_to_right {
-                    bounds.upper[0]
+        let count =
+            ((f64::from(bounds.size()[1]) + 0.25 * f64::from(p)) / f64::from(p) + 1.0) as i32;
+        let phase = self.index % 4;
+        self.left_to_right = matches!(phase, 0 | 3);
+        let from_top = phase % 2 == 1;
+        let mut entry = [
+            if self.left_to_right {
+                bounds.lower[0]
+            } else {
+                bounds.upper[0]
+            },
+            bounds.lower[1]
+                + if from_top {
+                    p * (count - 1) as f32
                 } else {
-                    bounds.lower[0]
+                    0.0
                 },
-                bounds.lower[1],
-            ],
-            [self.plan.width, self.plan.depth],
-            0.0,
-        );
-        self.left_to_right = !self.left_to_right;
+        ];
         writeln!(
             writer.gcode,
             ";--------------------\n; CP EMPTY GRID START\n; layer #{}",
             self.index + 2
         )
         .unwrap();
-        let count =
-            ((f64::from(bounds.size()[1]) + 0.25 * f64::from(p)) / f64::from(p) + 1.0) as i32;
-        let speed = if interface {
+        let contact = layer_type == LayerType::Contact
+            && self
+                .settings
+                .process
+                .print
+                .enable_tower_interface_features
+                .0;
+        let filament = &self.filaments[self.current];
+        let change_temperature = contact && filament.interface_temperature != filament.temperature;
+        let physical_tool = self
+            .settings
+            .printer
+            .gcode
+            .physical_extruder_map
+            .0
+            .get(self.plan.head_map[self.current])
+            .map(|tool| tool.0);
+        if contact && f64::from((block.current - block.start).abs()) < 1e-4 {
+            entry[0] = self.offset_entry_x(entry[0], self.current);
+            if change_temperature {
+                writer.format_line_m109(filament.interface_temperature, physical_tool);
+            }
+            writer.load(filament.interface_length + 2.0, 100.0);
+        }
+        writer.set_position(entry, [self.plan.width, self.plan.depth], 0.0);
+        let speed = if matches!(layer_type, LayerType::Contact | LayerType::AboveContact) {
             1200.0
         } else {
             self.finish_speed(tool)
         };
-        let mut y = bounds.lower[1];
+        let step = if from_top { -p } else { p };
         for i in 0..count {
             writer.extrude(
                 [
@@ -225,8 +254,10 @@ impl Generator<'_> {
                 break;
             }
             self.left_to_right = !self.left_to_right;
-            y += p;
-            writer.extrude([writer.position[0], y], speed);
+            writer.extrude([writer.position[0], writer.position[1] + step], speed);
+        }
+        if change_temperature {
+            writer.format_line_m104(filament.temperature, physical_tool);
         }
         writer
             .gcode

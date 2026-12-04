@@ -1,9 +1,23 @@
-//! `WipeTower.cpp:3036–3211,4190–4246`: Type1 outer wall and brim consumers.
+//! `WipeTower.cpp:3812–4006,5247–5304`: Type1 layer fill, outer wall and brim.
 use super::super::geometry::BoxCoordinates;
 use super::{generator::Generator, result::Result};
 use crate::geometry::{ClipperError, JoinType, Point, Polygon, raw_offset_paths};
 
 impl Generator<'_> {
+    // WipeTower.cpp:3834–3851: one fill box per category with interior room.
+    fn category_fill_boxes(&self, width: f32) -> Vec<BoxCoordinates> {
+        let p = self.plan.perimeter;
+        self.plan
+            .blocks
+            .iter()
+            .filter_map(|block| {
+                let height = block.layer_depths[self.index] - 2.0 * p;
+                (height > 1e-3)
+                    .then_some(BoxCoordinates::new([p, block.start + p], [width, height]))
+            })
+            .collect()
+    }
+
     pub(super) fn finish_layer(
         &mut self,
         perimeter: bool,
@@ -17,23 +31,39 @@ impl Generator<'_> {
         } else {
             self.plan.depth
         };
-        let bounds = BoxCoordinates::new([p, p], [self.plan.width - 2.0 * p, depth - 2.0 * p]);
+        let width = self.plan.width - 2.0 * p;
+        let mut boxes = if self.plan.blocks.len() > 1 && (fill || fill_wall) {
+            self.category_fill_boxes(width)
+        } else {
+            Vec::new()
+        };
+        if boxes.is_empty() {
+            boxes.push(BoxCoordinates::new([p, p], [width, depth - 2.0 * p]));
+        }
         let mut writer = self.writer(self.current);
         writer.gcode.push_str("; WIPE_TOWER_START\n");
-        writer.set_position(
-            [
+        let speed = self.finish_speed(self.current);
+        let mut wipe = None;
+        for (index, bounds) in boxes.into_iter().enumerate() {
+            let start = [
                 if self.left_to_right {
                     bounds.upper[0]
                 } else {
                     bounds.lower[0]
                 },
                 bounds.upper[1],
-            ],
-            [self.plan.width, self.plan.depth],
-            0.0,
-        );
-        let speed = self.finish_speed(self.current);
-        let wipe = super::grid::fill(self, &mut writer, bounds, (fill, fill_wall), speed);
+            ];
+            if index == 0 {
+                writer.set_position(start, [self.plan.width, self.plan.depth], 0.0);
+            } else {
+                writer.travel(start, 0.0);
+            }
+            if let Some(path) =
+                super::grid::fill(self, &mut writer, bounds, (fill, fill_wall), speed)
+            {
+                wipe = Some(path);
+            }
+        }
         let depth = if self.plan.blocks.len() == 1 {
             self.plan.layers[self.index].depth + p
         } else {

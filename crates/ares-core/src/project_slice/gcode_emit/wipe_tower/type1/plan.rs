@@ -188,7 +188,7 @@ impl Plan {
                 let nozzle_length = self.nozzle_length((change.old, change.new), layer.height);
                 let lines = (nozzle_length / f64::from(nozzle_opening)).ceil() as f32;
                 let nozzle_gap = self.nozzle_gap(change.old, self.nozzle_perimeter);
-                let wipe_gap = self.category_gaps[&self.categories[change.new]].wipe;
+                let wipe_gap = self.purge_gap(change.new);
                 let change = &mut self.layers[layer_idx].changes[change_idx];
                 change.nozzle_depth = lines * nozzle_gap;
                 change.depth = (change.length / width).ceil() * wipe_gap + change.nozzle_depth;
@@ -303,13 +303,13 @@ impl Plan {
         }
         self.calc_block_infill_gap();
         if self.rib {
-            self.generate_blocks();
+            self.generate_blocks(false);
             let depth = self.blocks.iter().map(|b| b.depth).sum::<f32>() + self.perimeter;
             self.width = (depth * self.width * self.spacing).sqrt();
             self.width = (self.width / self.perimeter).ceil() * self.perimeter;
             self.replan_changes();
         }
-        self.generate_blocks();
+        self.generate_blocks(true);
         let mut depth = self.blocks.iter().map(|b| b.depth).sum::<f32>();
         let minimum = minimum_depth(self.height);
         if self.wrapping && f64::from(depth) < 1e-4 {
