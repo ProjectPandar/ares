@@ -68,24 +68,8 @@ fn prints_automatic_snug_with_painted_enforcer_only_on_belt() {
     let project = single_placement(&[("support_style", "snug")]);
     let control_work = runner.work_dir().join("belt-snug-enforcer-unpainted");
     let control = native_slice(&runner, &control_work, &project);
-    let painted = super::super::rewrite_project(&project, |name, bytes| {
-        if name != "3D/Objects/cube10.stl_1.model" {
-            return bytes;
-        }
-        let model = String::from_utf8(bytes).unwrap();
-        let triangle = r#"<triangle v1="4" v2="5" v3="11"/>"#;
-        assert!(!model.contains("paint_supports="));
-        assert_eq!(model.matches(triangle).count(), 1);
-        model
-            .replacen(
-                triangle,
-                r#"<triangle v1="4" v2="5" v3="11" paint_supports="4"/>"#,
-                1,
-            )
-            .into_bytes()
-    });
     let work = runner.work_dir().join("belt-snug-painted-enforcer");
-    let native = native_slice(&runner, &work, &painted);
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Enforcer));
     let before = extract_extrusions(&control);
     let after = extract_extrusions(&native);
     for (role, before, after) in [
@@ -102,6 +86,87 @@ fn prints_automatic_snug_with_painted_enforcer_only_on_belt() {
         );
     }
     matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_automatic_snug_with_one_painted_blocker_on_belt() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("belt-snug-one-painted-blocker");
+    let project = single_placement(&[("support_style", "snug")]);
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Blocker));
+    let support = extract_extrusions(&native);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_automatic_snug_with_painted_enforcer_and_blocker_on_belt() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[("support_style", "snug")]);
+    let work = runner.work_dir().join("belt-snug-mixed-paint");
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Mixed));
+    let both = extract_extrusions(&native);
+    for (name, paint) in [
+        ("belt-snug-mixed-blocker-control", SnugPaint::Blocker),
+        ("belt-snug-mixed-enforcer-control", SnugPaint::Enforcer),
+    ] {
+        let control_work = runner.work_dir().join(name);
+        let control = native_slice(&runner, &control_work, &paint_snug(&project, paint));
+        let before = extract_extrusions(&control);
+        for (role, before, after) in [
+            ("support", &before.base, &both.base),
+            ("interface", &before.interface, &both.interface),
+        ] {
+            assert!(!before.is_empty() && !after.is_empty());
+            assert!(
+                before
+                    .iter()
+                    .map(|(_, motion)| motion)
+                    .ne(after.iter().map(|(_, motion)| motion)),
+                "mixed paint should change Native Snug {role} extrusion relative to {control_work:?}"
+            );
+        }
+    }
+    matches_reference(&native, &work);
+}
+
+#[derive(Clone, Copy)]
+enum SnugPaint {
+    Blocker,
+    Enforcer,
+    Mixed,
+}
+
+fn paint_snug(project: &[u8], paint: SnugPaint) -> Vec<u8> {
+    let faces = [
+        (
+            r#"v1="4" v2="5" v3="11""#,
+            "4",
+            !matches!(paint, SnugPaint::Blocker),
+        ),
+        (
+            r#"v1="4" v2="11" v3="10""#,
+            "8",
+            !matches!(paint, SnugPaint::Enforcer),
+        ),
+    ];
+    super::super::rewrite_project(project, |name, bytes| {
+        if name != "3D/Objects/cube10.stl_1.model" {
+            return bytes;
+        }
+        let mut model = String::from_utf8(bytes).unwrap();
+        assert!(!model.contains("paint_supports="));
+        for (face, state, _) in faces.into_iter().filter(|(_, _, painted)| *painted) {
+            let triangle = format!("<triangle {face}/>");
+            assert_eq!(model.matches(&triangle).count(), 1);
+            model = model.replacen(
+                &triangle,
+                &format!(r#"<triangle {face} paint_supports="{state}"/>"#),
+                1,
+            );
+        }
+        model.into_bytes()
+    })
 }
 
 #[test]
