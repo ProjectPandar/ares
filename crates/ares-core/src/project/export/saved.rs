@@ -356,11 +356,11 @@ fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    if seed_source_offsets && !part.source_provenance.input_file.is_empty() {
-        // bbs_3mf.cpp:8374–8387 writes each volume's loaded source offset.
+    let source = &part.source_provenance;
+    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
         saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
-    saved.apply_loaded_source(&part.source_provenance);
+    saved.apply_loaded_source(source);
     if full_cli_slice {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
     }
