@@ -1,5 +1,7 @@
+use std::borrow::Cow;
+
 use crate::{
-    ProjectVolumeType, SliceError,
+    ProcessBrimType, ProjectVolumeType, SliceError,
     geometry::{self},
     project_slice::{
         compensation::RawBrimVolume, perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -11,6 +13,42 @@ use super::brim_geometry_error;
 pub(super) struct BrimVolumeGroup {
     pub(super) volume_ids: Vec<usize>,
     pub(super) slices: Vec<geometry::ExPolygon>,
+}
+
+impl BrimVolumeGroup {
+    pub(super) fn brim_slices(
+        &self,
+        efc_bottom: Option<&[geometry::ExPolygon]>,
+    ) -> Result<Cow<'_, [geometry::ExPolygon]>, SliceError> {
+        // Brim.cpp:553-559 clips the per-polygon consumer, not group width estimation.
+        match efc_bottom {
+            Some(bottom) => geometry::intersection_ex(bottom, &self.slices)
+                .map(Cow::Owned)
+                .map_err(brim_geometry_error),
+            None => Ok(Cow::Borrowed(&self.slices)),
+        }
+    }
+}
+
+/// `Brim.cpp:609-615`: both owners lack an inner brim, but only `NoBrim` lacks outer mode.
+pub(super) fn non_emitting_mask(
+    groups: &[BrimVolumeGroup],
+    efc_bottom: Option<&[geometry::ExPolygon]>,
+    mode: ProcessBrimType,
+    spacing: f32,
+) -> Result<Vec<geometry::ExPolygon>, SliceError> {
+    use crate::brims::inner::{no_inner_hole_strip, no_outer_contour_mask, reversed_holes};
+    let mut mask = Vec::new();
+    for group in groups {
+        for polygon in group.brim_slices(efc_bottom)?.iter() {
+            let holes = reversed_holes(polygon);
+            mask.extend(no_inner_hole_strip(&holes, spacing)?);
+            if mode == ProcessBrimType::NoBrim {
+                mask.extend(no_outer_contour_mask(polygon, &holes, spacing)?);
+            }
+        }
+    }
+    Ok(mask)
 }
 
 pub(super) fn volume_materials(

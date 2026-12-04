@@ -17,6 +17,9 @@ mod arachne_counterbore_none;
 #[path = "arachne_open_wall_order.rs"]
 mod arachne_open_wall_order;
 #[cfg(test)]
+#[path = "automatic_inner_brim_ears.rs"]
+mod automatic_inner_brim_ears;
+#[cfg(test)]
 #[path = "avoid_crossing_routes_around_top_surfaces.rs"]
 mod avoid_crossing_routes_around_top_surfaces;
 #[cfg(test)]
@@ -31,6 +34,9 @@ mod classic_layer_id;
 #[cfg(test)]
 #[path = "clipped_loop_motion.rs"]
 mod clipped_loop_motion;
+#[cfg(test)]
+#[path = "combined_brim_bed_exclusion.rs"]
+mod combined_brim_bed_exclusion;
 #[cfg(test)]
 #[path = "compatible_regions.rs"]
 mod compatible_regions;
@@ -57,11 +63,17 @@ mod counterbore_n_split;
 #[cfg(test)]
 #[path = "counterbore_partiallybridge.rs"]
 mod counterbore_partiallybridge;
+#[cfg(test)]
+#[path = "cross_entry_brim_contact.rs"]
+mod cross_entry_brim_contact;
 #[path = "direct_stl_bed_placement.rs"]
 mod direct_stl_bed_placement;
 #[cfg(test)]
 #[path = "direct_stl_override_bookkeeping.rs"]
 mod direct_stl_override_bookkeeping;
+#[cfg(test)]
+#[path = "disabled_neighbor_brim_mask.rs"]
+mod disabled_neighbor_brim_mask;
 #[cfg(test)]
 #[path = "embedded_script_whole_file.rs"]
 mod embedded_script_whole_file;
@@ -129,8 +141,26 @@ mod object_range_regions;
 #[path = "overhang_reverse.rs"]
 mod overhang_reverse;
 #[cfg(test)]
+#[path = "painted_brim_rotated_instance.rs"]
+mod painted_brim_rotated_instance;
+#[cfg(test)]
+#[path = "painted_brim_small_positive_width.rs"]
+mod painted_brim_small_positive_width;
+#[cfg(test)]
 #[path = "path_tests.rs"]
 mod path_tests;
+#[cfg(test)]
+#[path = "planar_auto_brim_support.rs"]
+mod planar_auto_brim_support;
+#[cfg(test)]
+#[path = "planar_brim_contact_retention.rs"]
+mod planar_brim_contact_retention;
+#[cfg(test)]
+#[path = "planar_brim_raft.rs"]
+mod planar_brim_raft;
+#[cfg(test)]
+#[path = "plate_brim_object_island_contact.rs"]
+mod plate_brim_object_island_contact;
 #[cfg(test)]
 #[path = "plate_custom_gcode_emission.rs"]
 mod plate_custom_gcode_emission;
