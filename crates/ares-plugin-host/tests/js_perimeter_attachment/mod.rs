@@ -4,9 +4,7 @@ use ares_core::plugin::{
     HookEdit, HookInput, PluginCapability, PluginError, PluginOptions, PluginSliceSession,
     SlicingPipelineHook,
 };
-use ares_plugin_host::{PluginDeclaration, load_js_gcode_plugin};
-
-use crate::fixture;
+use ares_plugin_host::load_js_plugin;
 
 const RUNNER: &[u8] =
     include_bytes!("../../../../tools/gcode-js-runner/assets/ares-gcode-js-runner.wasm");
@@ -18,16 +16,10 @@ pub fn session(called: Rc<Cell<bool>>) -> PluginSliceSession {
 }
 
 fn capability() -> PluginCapability {
-    let declaration = serde_json::json!({
-        "reference": { "name": fixture::NAME, "uuid": fixture::UUID, "capability": fixture::CAPABILITY },
-        "version": "0.0.0",
-        "options": [],
-    });
-    let bytes = serde_json::to_vec(&declaration).unwrap();
-    load_js_gcode_plugin(
+    load_js_plugin(
         RUNNER,
-        "function gcodePostProcess() {}",
-        PluginDeclaration::from_json(&bytes).unwrap(),
+        include_str!("../../../../plugins/staggered-perimeters/staggered.js"),
+        include_bytes!("../../../../plugins/staggered-perimeters/declaration.json"),
     )
     .expect("the installed runner admits the JavaScript capability")
 }

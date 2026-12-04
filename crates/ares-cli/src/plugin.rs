@@ -8,7 +8,7 @@ use std::{
 use ares_core::plugin::PluginSliceSession;
 use ares_plugin_host::{
     JS_RUNNER_FILE, MAX_DECLARATION_BYTES, MAX_JS_SOURCE_BYTES, MAX_MODULE_BYTES, MAX_RUNNER_BYTES,
-    PluginDeclaration, load_gcode_plugin, load_js_gcode_plugin,
+    PluginDeclaration, load_gcode_plugin, load_js_plugin,
 };
 
 #[derive(clap::Args)]
@@ -21,7 +21,7 @@ pub(crate) struct PluginArgs {
         group = "plugin_source"
     )]
     wasm_plugin: Option<PathBuf>,
-    /// Attach a JavaScript final G-code plugin to this 3MF slice.
+    /// Attach a JavaScript plugin to this 3MF slice.
     #[arg(
         long = "ares-js-plugin",
         value_name = "SOURCE",
@@ -49,9 +49,9 @@ impl PluginArgs {
             return Ok(None);
         };
         let config = read_bounded(declaration, MAX_DECLARATION_BYTES)?;
-        let config = PluginDeclaration::from_json(&config)
-            .map_err(|error| file_error(declaration, io::ErrorKind::InvalidData, error))?;
         let capability = if let Some(module) = self.wasm_plugin.as_deref() {
+            let config = PluginDeclaration::from_json(&config)
+                .map_err(|error| file_error(declaration, io::ErrorKind::InvalidData, error))?;
             let wasm = read_bounded(module, MAX_MODULE_BYTES)?;
             load_gcode_plugin(&wasm, config)
                 .map_err(|error| file_error(module, io::ErrorKind::InvalidData, error))?
@@ -62,7 +62,7 @@ impl PluginArgs {
                 .map_err(|error| file_error(path, io::ErrorKind::InvalidData, error))?;
             let runner = env::current_exe()?.with_file_name(JS_RUNNER_FILE);
             let wasm = read_bounded(&runner, MAX_RUNNER_BYTES)?;
-            load_js_gcode_plugin(&wasm, source, config)
+            load_js_plugin(&wasm, source, &config)
                 .map_err(|error| file_error(&runner, io::ErrorKind::InvalidData, error))?
         };
         Ok(Some(PluginSliceSession::new(vec![capability])))

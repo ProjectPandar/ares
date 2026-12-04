@@ -1,4 +1,4 @@
-# Staggered perimeters (Rust sample)
+# Staggered perimeters (Rust and JavaScript samples)
 
 This sample implements the public Rust `Perimeters` hook. It moves the odd
 wall after both even walls, raises it by half a layer except on the penultimate
@@ -19,6 +19,17 @@ The [E2E](tests/e2e.rs) generates the project with the matching `plugins` and
 `slice_project_plate_processed`. Selecting the name in a project does not
 install the capability. With the registration but no selection, the complete
 G-code bytes match the export without a session.
+
+## JavaScript attachment
+
+[`staggered.js`](staggered.js) applies the same edits to the same prism. Use
+[`declaration.json`](declaration.json) with the fixture's existing capability
+selection. For a one-shot CLI slice, pass `--ares-js-plugin staggered.js`
+and `--ares-plugin-declaration declaration.json`, using the paths to these
+files. The CLI expects the pinned `ares-gcode-js-runner.wasm` beside the
+executable. In the browser, pass the source and declaration text as
+`jsGCodePlugin: { source, declarationJson }` to `sliceProject`. See the
+[JavaScript perimeter contract](../../docs/architecture/plugin-p4-js-perimeters.md).
 
 ## Run locally
 

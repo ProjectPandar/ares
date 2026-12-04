@@ -21,7 +21,7 @@ The scratch runner built from `d28de36f3` with Rust 1.99.0 and Clang 21.1.8 reta
 | Brotli 11 | 314,489 | 315,054 | +565 |
 | Metered | 2,745,950 | 2,751,782 | +5,832 |
 
-The current SHA-256 is `645c8c6ab5e25666f4d8cebb8f68f5296e2d75f090e771e486584af97e63e4ba`. The scratch SHA-256 is `b8d3bb5a153fe91e1bd4872d41ccd88d581f92c2fde44c02257969706e048495`. The metered scratch SHA-256 is `1bc94521f9242088d7bb687c113379b2f504519fa749de92663124fe20603947`. The synthetic perimeter callback used 28,606,539 of 100 million fuel units and 22 memory pages, with identical results at both CPU counts in Wasmtime. The implementation must check the committed runner bytes against the pin and use the current runtime caps and metering in both engines.
+The current SHA-256 is `645c8c6ab5e25666f4d8cebb8f68f5296e2d75f090e771e486584af97e63e4ba`. The scratch SHA-256 is `b8d3bb5a153fe91e1bd4872d41ccd88d581f92c2fde44c02257969706e048495`. The metered scratch SHA-256 is `1bc94521f9242088d7bb687c113379b2f504519fa749de92663124fe20603947`. The synthetic perimeter callback used 28,606,539 of 100 million fuel units and 22 memory pages, with identical results at both CPU counts in Wasmtime. The formatted release source rebuilds to SHA-256 `4f491330057e493b4c4e1b4e45631f81a03db048ea23f608df550148e2cdaa52`. Its raw and metered sizes match the scratch build. Its gzip 9 size is 400,115 B (+574 B against the previous release), and its Brotli 11 size is 315,031 B (+542 B). The rebuilt asset passed the same Wasmtime probes with identical fuel and memory use. The implementation checks the runner against the release pin and uses the current runtime caps and metering in both engines.
 
 ## Verification
 
