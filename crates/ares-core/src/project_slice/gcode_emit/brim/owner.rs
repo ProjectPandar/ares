@@ -4,8 +4,7 @@ use super::bed_area::translate;
 use super::types::{InstanceArea, InstanceBrim};
 use super::{BrimPlan, bed_area};
 use crate::{
-    ProcessBrimType,
-    geometry::ExPolygon,
+    geometry::{ExPolygon, Point},
     project_slice::{
         gcode_emit::footprint, perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
@@ -15,7 +14,6 @@ use crate::{
 pub(super) struct InstanceEntry {
     pub(super) copy: usize,
     pub(super) area: Vec<ExPolygon>,
-    pub(super) islands: Vec<ExPolygon>,
 }
 
 /// The generated collections: per-instance infills, the per-instance
@@ -34,7 +32,6 @@ pub(super) struct Area {
     pub(super) spacing: f32,
     pub(super) resolution: f64,
     pub(super) logical_filament: usize,
-    pub(super) brim_type: ProcessBrimType,
     pub(super) collision_volumes: Option<bed_area::CollisionVolumeSource>,
 }
 
@@ -70,26 +67,22 @@ impl Area {
         }))
     }
 
-    /// `Brim.cpp:718-722,726-766`: masks and contact retention per map
-    /// entry — split from the infill so the ordered claimed-area
-    /// subtraction (:953-958) can run between them, as in `make_brim`.
-    pub(super) fn mask_entries(
+    /// `Brim.cpp:715-721`: subtract the masks before testing contact.
+    pub(super) fn clip_entries(
         &mut self,
         traversal: &PreparedPostClassicTraversal,
         no_brim_area: &[ExPolygon],
         tower_exclusions: &[ExPolygon],
     ) -> Result<(), crate::SliceError> {
-        let entries = std::mem::take(&mut self.entries);
-        self.entries = entries
-            .into_iter()
-            .map(|mut entry| {
-                let islands = std::mem::take(&mut entry.islands);
-                let area = std::mem::take(&mut entry.area);
-                entry.area =
-                    self.masked(traversal, (area, &islands, no_brim_area, tower_exclusions))?;
-                Ok(entry)
-            })
-            .collect::<Result<Vec<_>, crate::SliceError>>()?;
+        for entry in &mut self.entries {
+            entry.area = bed_area::clip_plate(
+                traversal,
+                (self.logical_filament, self.collision_volumes),
+                (std::mem::take(&mut entry.area), no_brim_area.to_vec()),
+                tower_exclusions,
+                (self.flow, self.resolution),
+            )?;
+        }
         Ok(())
     }
 
@@ -126,38 +119,6 @@ impl Area {
         Ok((instances, instance_areas, Vec::new(), area_all))
     }
 
-    /// Brim.cpp:718-722,726-766: the no-brim/tower masks and contact
-    /// retention applied to one area (per map entry).
-    fn masked(
-        &self,
-        traversal: &PreparedPostClassicTraversal,
-        (area, islands, no_brim_area, tower_exclusions): (
-            Vec<ExPolygon>,
-            &[ExPolygon],
-            &[ExPolygon],
-            &[ExPolygon],
-        ),
-    ) -> Result<Vec<ExPolygon>, crate::SliceError> {
-        let brim_area = bed_area::clip_plate(
-            traversal,
-            (self.logical_filament, self.collision_volumes),
-            (area, no_brim_area.to_vec()),
-            tower_exclusions,
-            (self.flow, self.resolution),
-        )?;
-        if matches!(
-            self.brim_type,
-            ProcessBrimType::OuterOnly
-                | ProcessBrimType::InnerOnly
-                | ProcessBrimType::OuterAndInner
-                | ProcessBrimType::LeadingEdgeOnly
-        ) {
-            crate::brims::inner::retain_contact(brim_area, islands, self.spacing, self.resolution)
-        } else {
-            Ok(brim_area)
-        }
-    }
-
     /// `makeBrimInfill` over one area; Brim.cpp:820 keeps the fractional
     /// lattice resolution.
     fn infill(
@@ -174,17 +135,43 @@ impl Area {
     }
 }
 
+/// `Brim.cpp:725-751`: earlier entries have been retained, later ones only clipped.
+pub(super) fn retain_contacts(
+    areas: &mut [Option<Area>],
+    object_islands: &[ExPolygon],
+) -> Result<(), crate::SliceError> {
+    let mut entries: Vec<_> = areas
+        .iter_mut()
+        .flatten()
+        .flat_map(|area| {
+            let geometry = (area.spacing, area.resolution);
+            area.entries.iter_mut().map(move |entry| (entry, geometry))
+        })
+        .collect();
+    for index in 0..entries.len() {
+        let (earlier, rest) = entries.split_at_mut(index);
+        let ((entry, (spacing, resolution)), later) = rest.split_first_mut().unwrap();
+        let other_entries: Vec<_> = earlier
+            .iter()
+            .chain(later.iter())
+            .flat_map(|(other, _)| &other.area)
+            .collect();
+        entry.area = crate::brims::inner::retain_contact(
+            std::mem::take(&mut entry.area),
+            object_islands,
+            &other_entries,
+            *spacing,
+            *resolution,
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<usize> {
     let mut owners = Vec::new();
     let mut centers = Vec::new();
     for index in 0..traversal.objects.len() {
-        let (resolved, group) = traversal.print_object_config(index);
-        let object = &traversal.project.objects()[resolved.source_object_index];
-        let center = crate::project_slice::centering::center(object, group, traversal.scale)
-            .expect("sliced object retains its raw center");
-        for &member in &group.instance_indices {
-            let shift =
-                footprint::instance_shift(&object.instances()[member], center, traversal.scale);
+        for shift in instance_shifts(traversal, index) {
             owners.push(index);
             centers.push((shift.x(), shift.y()));
         }
@@ -200,30 +187,56 @@ pub(super) fn generation_order(traversal: &PreparedPostClassicTraversal) -> Vec<
 
 type OwnerAreas = (Vec<InstanceEntry>, Vec<ExPolygon>);
 
+pub(super) struct PlateMasks<'a> {
+    pub(super) no_brim_area: &'a mut Vec<ExPolygon>,
+    pub(super) object_islands: &'a mut Vec<ExPolygon>,
+}
+
+fn instance_shifts(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> impl Iterator<Item = Point> + '_ {
+    let (resolved, group) = traversal.print_object_config(object_index);
+    let object = &traversal.project.objects()[resolved.source_object_index];
+    let scale = traversal.scale;
+    let center = crate::project_slice::centering::center(object, group, scale)
+        .expect("sliced object retains its raw center");
+    group
+        .instance_indices
+        .iter()
+        .map(move |&member| footprint::instance_shift(&object.instances()[member], center, scale))
+}
+
+/// `Brim.cpp:622-628`: translate into separate plate-wide clipping and contact collections.
+pub(super) fn append_mask(
+    plate_mask: &mut Vec<ExPolygon>,
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    mask: &[ExPolygon],
+) {
+    for shift in instance_shifts(traversal, object_index) {
+        plate_mask.extend(translate(mask.to_vec(), shift));
+    }
+}
+
 /// `Brim.cpp:619-633`: append each copy's translated area whole — no
 /// subtraction at append; the map-level claimed-area loop (:953-958)
 /// runs after the masks/retention.
 pub(super) fn append(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-    (area, forbidden, islands): (&[ExPolygon], &[ExPolygon], &[ExPolygon]),
-) -> Result<OwnerAreas, crate::SliceError> {
-    let (resolved, group) = traversal.print_object_config(object_index);
-    let object = &traversal.project.objects()[resolved.source_object_index];
-    let center = crate::project_slice::centering::center(object, group, traversal.scale)
-        .expect("sliced object retains its raw center");
+    (area, forbidden): (&[ExPolygon], &[ExPolygon]),
+) -> OwnerAreas {
     let mut entries = Vec::new();
     let mut owner_forbidden = Vec::new();
-    for (copy, &member) in group.instance_indices.iter().enumerate() {
-        let shift = footprint::instance_shift(&object.instances()[member], center, traversal.scale);
+    for (copy, shift) in instance_shifts(traversal, object_index).enumerate() {
         owner_forbidden.extend(translate(forbidden.to_vec(), shift));
         entries.push(InstanceEntry {
             copy,
             area: translate(area.to_vec(), shift),
-            islands: translate(islands.to_vec(), shift),
         });
     }
-    Ok((entries, owner_forbidden))
+    (entries, owner_forbidden)
 }
 
 pub(super) fn painted_points(

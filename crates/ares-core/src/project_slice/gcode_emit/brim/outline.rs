@@ -2,24 +2,16 @@
 //! consumer and painted-ear snap outline source.
 
 use crate::{
-    ObjectOptions, ProcessBrimType, SliceError,
-    geometry::{CoordinateScale, ExPolygon, JoinType, closing_ex, intersection_ex},
+    ObjectOptions, SliceError,
+    geometry::{
+        CoordinateScale, ExPolygon, JoinType, closing_ex, intersection_ex, offset_expolygons,
+    },
     project_slice::compensation::PostCompensationPrintObject,
 };
 
-/// `use_brim_efc_outline` (Brim.cpp:56-62). The EFC base-slices swap of
-/// `:468-472` is brim-type agnostic upstream; NoBrim remains deferred.
+/// `use_brim_efc_outline` (Brim.cpp:96-102).
 pub(super) fn efc_enabled(options: &ObjectOptions) -> bool {
-    matches!(
-        options.brim_type,
-        ProcessBrimType::AutoBrim
-            | ProcessBrimType::OuterOnly
-            | ProcessBrimType::InnerOnly
-            | ProcessBrimType::OuterAndInner
-            | ProcessBrimType::BrimEars
-            | ProcessBrimType::Painted
-            | ProcessBrimType::LeadingEdgeOnly
-    ) && options.brim_use_efc_outline.0
+    options.brim_use_efc_outline.0
         && options.elefant_foot_compensation.0 > 0.0
         && options.elefant_foot_compensation_layers.0 > 0
         && options.raft_layers.0 == 0
@@ -53,4 +45,13 @@ pub(super) fn select(
         return Ok(ordinary);
     };
     intersection_ex(bottom, &ordinary).map_err(super::brim_geometry_error)
+}
+
+/// `Brim.cpp:618-628`: the same gap-offset outline can clip or retain pieces.
+pub(super) fn object_islands(
+    outline: &[ExPolygon],
+    gap: f32,
+    resolution: f64,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    offset_expolygons(outline, gap, JoinType::Round, resolution).map_err(super::brim_geometry_error)
 }

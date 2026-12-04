@@ -12,7 +12,6 @@ pub(crate) mod paths;
 pub(crate) struct EarArea {
     pub(crate) area: Vec<ExPolygon>,
     pub(crate) forbidden: Vec<ExPolygon>,
-    pub(crate) object_islands: Vec<ExPolygon>,
 }
 
 pub(crate) struct AreaParameters {
@@ -236,10 +235,10 @@ pub(crate) fn area(
             forbidden.extend(no_inner_hole_strip(&holes, spacing)?);
             continue;
         }
-        let inset = offset_expolygons(&holes, -width - gap, JoinType::Round, resolution)
+        let inset = offset_expolygons(&holes, -width - gap, JoinType::Miter, 3.0)
             .map_err(geometry_error)?;
         let ear_source =
-            offset_expolygons(&holes, -gap, JoinType::Round, resolution).map_err(geometry_error)?;
+            offset_expolygons(&holes, -gap, JoinType::Miter, 3.0).map_err(geometry_error)?;
         let ears = auto::make_auto(&ear_source, radius, detection_length, max_angle, false);
         let inner_ears = difference_ex(&ears, &inset).map_err(geometry_error)?;
         result.extend(intersection_ex(&inner_ears, &holes).map_err(geometry_error)?);
@@ -256,12 +255,8 @@ fn finish(
     // Brim.cpp:617-618: append the object footprint after any hole strips.
     let object_islands =
         offset_expolygons(source, gap, JoinType::Round, resolution).map_err(geometry_error)?;
-    forbidden.extend(object_islands.iter().cloned());
-    Ok(EarArea {
-        area,
-        forbidden,
-        object_islands,
-    })
+    forbidden.extend(object_islands);
+    Ok(EarArea { area, forbidden })
 }
 
 fn geometry_error(_: crate::geometry::ClipperError) -> SliceError {
