@@ -52,7 +52,12 @@ fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Optio
 }
 
 fn normalize_legacy_scalar(mut key: String, mut token: String) -> Option<RawEntry> {
+    let source = crate::options::find_explicit_rule(&key).map(|rule| rule.source);
     crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
+    if let Some(source) = source {
+        // Keep an invalid token intact for load rejection instead of dropping the option.
+        let _ = crate::options::legacy::normalize_renamed_numeric_scalar(source, &key, &mut token);
+    }
     (!key.is_empty()).then_some((key, RawConfigValue::Text(token)))
 }
 

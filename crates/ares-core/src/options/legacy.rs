@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::Value;
 
 use super::SliceOptions;
+use super::registry::{OptionValueKind, option_definition};
 
 mod sla;
 mod thumbnails;
@@ -15,6 +16,30 @@ pub(crate) use self::token::{
     erases_percentage_for_absolute_keys, handle_legacy, handle_legacy_derived,
     handle_legacy_dest_bool, handle_legacy_scalar,
 };
+
+/// `Config.cpp:600-622,686`: extract by the destination type after a legacy rename.
+pub(crate) fn normalize_renamed_numeric_scalar(
+    source: &str,
+    target: &str,
+    value: &mut String,
+) -> Result<(), String> {
+    if source != target
+        && let Some(definition) = option_definition(target)
+        && matches!(
+            definition.kind,
+            OptionValueKind::Float
+                | OptionValueKind::Int
+                | OptionValueKind::Percent
+                | OptionValueKind::FloatOrPercent
+        )
+    {
+        let token = super::json_deserialize::scalar_token(definition.kind, value)?;
+        if token.as_ref() != value.as_str() {
+            *value = token.into_owned();
+        }
+    }
+    Ok(())
+}
 
 impl<'de> Deserialize<'de> for SliceOptions {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>

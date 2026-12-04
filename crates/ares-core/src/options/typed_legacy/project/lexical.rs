@@ -37,6 +37,13 @@ where
         let value = if origin == ValueOrigin::Array {
             array_joined_scalar::<E>(source, target, value)?
         } else {
+            let mut value = value;
+            crate::options::legacy::normalize_renamed_numeric_scalar(source, target, &mut value)
+                .map_err(|error| {
+                    E::custom(format_args!(
+                        "invalid legacy Orca option {source} for {target}: {error}"
+                    ))
+                })?;
             value
         };
         builder.deserialize_known_value(target, StringDeserializer::<E>::new(value))
