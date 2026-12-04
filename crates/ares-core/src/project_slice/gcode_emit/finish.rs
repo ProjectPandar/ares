@@ -86,26 +86,32 @@ pub(super) fn append(
     if traversal.resolved.views.runtime_gcode.enable_pre_heating.0 {
         output.extend_from_slice(b"; MACHINE_END_GCODE_START\n");
     }
-    let mut ending_nozzle = state
-        .initial_filaments
-        .nozzle_id(state.extruders.active_id());
+    let active_filament = state.extruders.active_id();
+    config.insert(
+        "current_filament_id",
+        value::Value::Integer(active_filament as i64),
+    );
+    let mut ending_nozzle = state.initial_filaments.nozzle_id(active_filament);
     if state.options.single_extruder_multi_material {
-        let filament = state.extruders.active_id();
         let source = gcode
             .filament_end_gcode
             .0
-            .get(filament)
+            .get(active_filament)
             .unwrap_or(&gcode.filament_end_gcode.0[0]);
         append_template(
             output,
             state,
             source,
             &mut config,
-            EndTemplate::Filament(filament),
+            EndTemplate::Filament(active_filament),
         )?;
     } else {
         for (filament, source) in gcode.filament_end_gcode.0.iter().enumerate() {
-            // GCode.cpp:4838-4849: machine-end inherits the last ending-loop value.
+            // GCode.cpp:4869-4878: machine end inherits the final slot's override.
+            config.insert(
+                "current_filament_id",
+                value::Value::Integer(filament as i64),
+            );
             ending_nozzle = state.initial_filaments.nozzle_id(filament);
             append_template(
                 output,
