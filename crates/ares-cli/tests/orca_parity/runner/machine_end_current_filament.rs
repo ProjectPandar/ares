@@ -53,26 +53,7 @@ fn stock_h2c_machine_end_uses_the_active_filament_after_switching_back() {
 fn non_semm_machine_end_inherits_the_last_configured_filament_slot() {
     check(
         "tiq2-end-last-slot-",
-        || {
-            rewrite_archive(TIQ2, |name, text| {
-                if name != "Metadata/project_settings.config" {
-                    return None;
-                }
-                let mut settings: Value = serde_json::from_str(text).unwrap();
-                assert_eq!(settings["single_extruder_multi_material"], "0");
-                settings["enable_prime_tower"] = json!("0");
-                settings["support_filament"] = json!("1");
-                settings["support_interface_filament"] = json!("1");
-                let stock_end = settings["machine_end_gcode"].as_str().unwrap();
-                settings["machine_end_gcode"] = json!(format!(
-                    "{stock_end}\n{SLOT_MARKER}{{current_filament_id}}\n"
-                ));
-                let filament_end = settings["filament_end_gcode"].as_array_mut().unwrap();
-                assert_eq!(filament_end.len(), 2);
-                filament_end[1] = json!("");
-                Some(serde_json::to_string(&settings).unwrap())
-            })
-        },
+        || with_tiq2_end(&format!("{SLOT_MARKER}{{current_filament_id}}")),
         |stream| {
             let (printed, _) = end_parts(stream, MARLIN_CUSTOM);
             assert_eq!(tool_changes(printed).last(), Some("T0"));
@@ -100,6 +81,108 @@ fn stock_ender3_machine_end_without_the_alias_matches_native() {
         |_| {},
         |stream| end_parts(stream, MARLIN_CUSTOM).1,
     );
+}
+
+#[test]
+fn semm_end_override_uses_the_active_filament_and_its_extruder_and_nozzle() {
+    check_end_aliases(
+        "h2c-end-override-",
+        BBL_CUSTOM,
+        "{current_filament_id} {filament_extruder_id} {current_extruder_id} {current_nozzle_id}",
+        "0 0 0 0",
+    );
+}
+
+#[test]
+fn non_semm_end_override_uses_the_last_slots_extruder() {
+    check_end_aliases(
+        "tiq2-end-extruder-",
+        MARLIN_CUSTOM,
+        "{current_filament_id} {current_extruder_id} {current_nozzle_id}",
+        "1 1 1",
+    );
+}
+
+#[test]
+fn non_semm_end_override_keeps_the_empty_last_slot_as_filament_extruder() {
+    check_end_aliases(
+        "tiq2-end-filament-extruder-",
+        MARLIN_CUSTOM,
+        "{current_filament_id} {filament_extruder_id}",
+        "1 1",
+    );
+}
+
+#[test]
+fn semm_end_override_keeps_the_active_nozzle() {
+    check_end_aliases("h2c-end-nozzle-", BBL_CUSTOM, "{current_nozzle_id}", "0");
+}
+
+#[test]
+fn non_semm_end_override_keeps_the_last_slots_nozzle() {
+    check_end_aliases(
+        "tiq2-end-nozzle-",
+        MARLIN_CUSTOM,
+        "{current_nozzle_id}",
+        "1",
+    );
+}
+
+fn check_end_aliases(prefix: &str, custom: &str, aliases: &str, expected: &str) {
+    const MARKER: &str = "; END_ALIASES ";
+    let marker = format!("{MARKER}{aliases}");
+    check(
+        prefix,
+        || {
+            if custom == BBL_CUSTOM {
+                let project = with_stock_h2c_end(H2C_DUAL, true);
+                rewrite_archive(&project, |name, text| {
+                    rewrite_settings(name, text, |settings| append_end_marker(settings, &marker))
+                })
+            } else {
+                with_tiq2_end(&marker)
+            }
+        },
+        |stream| {
+            let (printed, footer) = end_parts(stream, custom);
+            let changes = tool_changes(printed).collect::<Vec<_>>();
+            assert!(
+                changes.ends_with(&["T1", "T0"]),
+                "Native changes: {changes:?}"
+            );
+            assert_eq!(end_marker(footer, MARKER), format!("{MARKER}{expected}"));
+        },
+        |stream| end_marker(end_parts(stream, custom).1, MARKER),
+    );
+}
+
+fn with_tiq2_end(marker: &str) -> Vec<u8> {
+    rewrite_archive(TIQ2, |name, text| {
+        rewrite_settings(name, text, |settings| {
+            assert_eq!(settings["single_extruder_multi_material"], "0");
+            settings["enable_prime_tower"] = json!("0");
+            settings["support_filament"] = json!("1");
+            settings["support_interface_filament"] = json!("1");
+            let filament_end = settings["filament_end_gcode"].as_array_mut().unwrap();
+            assert_eq!(filament_end.len(), 2);
+            filament_end[1] = json!("");
+            append_end_marker(settings, marker);
+        })
+    })
+}
+
+fn rewrite_settings(name: &str, text: &str, update: impl FnOnce(&mut Value)) -> Option<String> {
+    if name != "Metadata/project_settings.config" {
+        return None;
+    }
+    let mut settings = serde_json::from_str(text).unwrap();
+    update(&mut settings);
+    Some(serde_json::to_string(&settings).unwrap())
+}
+
+fn append_end_marker(settings: &mut Value, marker: &str) {
+    let source = settings["machine_end_gcode"].as_str().unwrap();
+    settings["machine_end_gcode"] = json!(format!("{source}\n{marker}\n"));
 }
 
 fn with_stock_h2c_end(project: &[u8], shorter_second_cube: bool) -> Vec<u8> {
@@ -187,7 +270,11 @@ fn tool_changes(stream: &str) -> impl Iterator<Item = &str> {
 
 fn end_slot_marker(stream: &str) -> &str {
     let (_, footer) = end_parts(stream, MARLIN_CUSTOM);
-    let mut markers = footer.lines().filter(|line| line.starts_with(SLOT_MARKER));
+    end_marker(footer, SLOT_MARKER)
+}
+
+fn end_marker<'a>(footer: &'a str, prefix: &str) -> &'a str {
+    let mut markers = footer.lines().filter(|line| line.starts_with(prefix));
     let marker = markers.next().unwrap();
     assert!(markers.next().is_none());
     marker
