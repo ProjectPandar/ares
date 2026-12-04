@@ -11,6 +11,8 @@ use crate::{OrcaRunner, runner::stages};
 mod four_part_offsets;
 #[path = "part_source_metadata/implicit_offsets.rs"]
 mod implicit_offsets;
+#[path = "part_source_metadata/mesh_stat_records.rs"]
+mod mesh_stat_records;
 #[path = "part_source_metadata/multipart_fallback.rs"]
 mod multipart_fallback;
 #[path = "part_source_metadata/multipart_offsets.rs"]
