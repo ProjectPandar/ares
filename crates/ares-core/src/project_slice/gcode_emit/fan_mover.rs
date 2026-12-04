@@ -169,8 +169,8 @@ impl FanMover {
             if internal_marker {
                 self.is_custom_gcode = raw.starts_with(";_FAN_MOVER_SKIP_START");
             }
-            if raw.len() > 16 && raw.contains("; custom gcode") {
-                self.is_custom_gcode = !raw.contains("; custom gcode end");
+            if raw.len() > 16 && raw.starts_with("; custom gcode") {
+                self.is_custom_gcode = !raw.starts_with("; custom gcode end");
             }
             // `FanMover.cpp:453–469,524`: negative-time markers neither buffer nor flush.
             if internal_marker {
