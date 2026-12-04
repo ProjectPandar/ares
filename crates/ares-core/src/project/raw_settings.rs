@@ -266,11 +266,9 @@ impl ProjectSettingsRaw {
     /// join) — a non-float element is invalid input, not a verbatim
     /// echo.
     pub(crate) fn iter(&self) -> impl Iterator<Item = Result<(&str, Option<String>), String>> {
-        self.0.iter().map(|(key, value)| {
-            value
-                .option_token(key, None)
-                .map(|token| (key.as_str(), token))
-        })
+        self.0
+            .iter()
+            .map(|(key, value)| value.option_token(key).map(|token| (key.as_str(), token)))
     }
 }
 
@@ -288,7 +286,7 @@ pub(crate) enum RawConfigValue {
 impl RawConfigValue {
     /// Raw coStrings retain logical slots for typed deserialization; only
     /// export renders `escape_strings_cstyle` (Config.cpp:72-120).
-    fn option_token(&self, key: &str, count: Option<usize>) -> Result<Option<String>, String> {
+    pub(crate) fn option_token(&self, key: &str) -> Result<Option<String>, String> {
         use crate::options::registry::{OptionValueKind, option_definition};
         let definition = option_definition(key);
         if definition.is_some_and(|definition| definition.kind == OptionValueKind::String)
@@ -299,8 +297,8 @@ impl RawConfigValue {
         if definition.is_some_and(|definition| definition.kind == OptionValueKind::Strings)
             && let Self::List(values) = self
         {
-            let count = count.unwrap_or(values.len()).min(values.len());
-            let rendered = values[..count]
+            let count = values.len();
+            let rendered = values
                 .iter()
                 .map(|value| match value {
                     Self::Text(text) => crate::options::escape_string_vector_element(text, count),
@@ -313,10 +311,9 @@ impl RawConfigValue {
             && numeric::is_vector(definition.kind)
             && let Self::List(values) = self
         {
-            let count = count.unwrap_or(values.len()).min(values.len());
-            return numeric::token(&values[..count], definition.kind, key);
+            return numeric::token(values, definition.kind, key);
         }
-        Ok(count.map_or_else(|| self.token(), |count| self.token_prefix(count)))
+        Ok(self.token())
     }
 
     /// `ConfigOptionVector::get_at(index)` equivalent: lists return their
@@ -361,30 +358,6 @@ impl RawConfigValue {
                 (!rendered.is_empty()).then(|| render_list_token(&rendered))
             }
             Self::Object(_) | Self::Null => None,
-        }
-    }
-
-    /// `token()` over only the first `count` list items.
-    fn token_prefix(&self, count: usize) -> Option<String> {
-        match self {
-            Self::List(values) => {
-                let rendered: Vec<String> = values
-                    .iter()
-                    .take(count)
-                    .filter_map(|item| match item {
-                        Self::Text(text) if text != "nil" => Some(text.clone()),
-                        Self::Number(number) => Some(number.to_string()),
-                        Self::Flag(flag) => Some(if *flag {
-                            "1".to_owned()
-                        } else {
-                            "0".to_owned()
-                        }),
-                        _ => None,
-                    })
-                    .collect();
-                (!rendered.is_empty()).then(|| render_list_token(&rendered))
-            }
-            other => other.token(),
         }
     }
 }

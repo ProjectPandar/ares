@@ -1,17 +1,14 @@
 use crate::{
-    ProcessPrintSequence, ProjectSettings, RegionOptions,
+    ProjectSettings, RegionOptions,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
     project_slice::gcode_emit::wipe_tower_estimate::parse_mixed_components,
 };
 
 pub(crate) fn supports_per_part(settings: &ProjectSettings) -> bool {
-    let print = &settings.process.print;
-    print.enable_mixed_color_sublayer.0
-        && print.print_sequence == ProcessPrintSequence::ByLayer
-        && !print.enable_prime_tower.0
+    settings.process.print.enable_mixed_color_sublayer.0
 }
 
-// PrintApply.cpp:2060–2079. Custom curves are outside the linear port.
+// PrintApply.cpp:2060–2079.
 pub(crate) fn enabled_slots(raw: &ProjectSettingsRaw) -> Vec<i32> {
     let Some(per_part) = raw.get("filament_mixed_gradient_per_part") else {
         return Vec::new();
@@ -30,8 +27,6 @@ pub(crate) fn enabled_slots(raw: &ProjectSettingsRaw) -> Vec<i32> {
                 .is_some_and(|value| enabled(&value))
                 && token("filament_is_mixed", index).is_some_and(|value| enabled(&value))
                 && token("filament_mixed_gradient", index).is_some_and(|value| enabled(&value))
-                && token("filament_mixed_gradient_curve", index)
-                    .is_none_or(|value| value.is_empty())
                 && token("filament_mixed_components", index)
                     .is_some_and(|value| parse_mixed_components(&value).len() == 2)
         })

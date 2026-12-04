@@ -9,6 +9,13 @@ use crate::{
 mod sublayer_witnesses;
 use sublayer_witnesses::wall_islands_at_height;
 
+#[path = "mixed_filament_runtime/gradient_curve.rs"]
+mod gradient_curve;
+#[path = "mixed_filament_runtime/per_part_curve.rs"]
+mod per_part_curve;
+#[path = "mixed_filament_runtime_toolchange.rs"]
+mod toolchange;
+
 #[test]
 fn fixed_mix_alternates_physical_filaments_on_whole_layers() {
     compare(
@@ -41,20 +48,31 @@ fn fixed_mix_prints_unsnapped_sublayers_in_physical_tool_order() {
     compare(
         "fixed-split",
         include_bytes!("../../../../tests/parity/mixed-filament-runtime/fixed-split.3mf"),
-        |gcode| {
-            let (start, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
-            let mut layers = body.split("; CHANGE_LAYER\n");
-            assert!(start.lines().any(|line| line.starts_with("M620 S1A ")));
-            assert!(layer_heights(layers.next().unwrap()).eq([0.2]));
-            let early = layers.next().unwrap();
-            for layer in [early, layers.last().unwrap()] {
-                let (_, lower) = layer.split_once("\nT0\n").unwrap();
-                let (lower, upper) = lower.split_once("\nT1\n").unwrap();
-                assert!(wall_islands_at_height(lower, "0.054").contains(&true));
-                assert!(wall_islands_at_height(upper, "0.146").contains(&true));
-            }
-        },
+        assert_fixed_sublayers,
     );
+}
+
+#[test]
+fn fixed_mix_splits_with_trailing_ratio_comma() {
+    compare(
+        "comma-split",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/comma-split.3mf"),
+        assert_fixed_sublayers,
+    );
+}
+
+fn assert_fixed_sublayers(gcode: &str) {
+    let (start, body) = gcode.split_once("; CHANGE_LAYER\n").unwrap();
+    let mut layers = body.split("; CHANGE_LAYER\n");
+    assert!(start.lines().any(|line| line.starts_with("M620 S1A ")));
+    assert!(layer_heights(layers.next().unwrap()).eq([0.2]));
+    let early = layers.next().unwrap();
+    for layer in [early, layers.last().unwrap()] {
+        let (_, lower) = layer.split_once("\nT0\n").unwrap();
+        let (lower, upper) = lower.split_once("\nT1\n").unwrap();
+        assert!(wall_islands_at_height(lower, "0.054").contains(&true));
+        assert!(wall_islands_at_height(upper, "0.146").contains(&true));
+    }
 }
 
 #[test]
@@ -62,12 +80,23 @@ fn fixed_mix_keeps_whole_layers_when_splitting_is_disabled() {
     compare(
         "fixed-whole",
         include_bytes!("../../../../tests/parity/mixed-filament-runtime/fixed-whole.3mf"),
-        |gcode| {
-            assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
-            assert!(body_tools(gcode).any(|tool| tool == "T0"));
-            assert!(body_tools(gcode).any(|tool| tool == "T1"));
-        },
+        assert_fixed_whole_layers,
     );
+}
+
+#[test]
+fn fixed_mix_keeps_whole_layers_with_trailing_ratio_comma() {
+    compare(
+        "comma-whole",
+        include_bytes!("../../../../tests/parity/mixed-filament-runtime/comma-whole.3mf"),
+        assert_fixed_whole_layers,
+    );
+}
+
+fn assert_fixed_whole_layers(gcode: &str) {
+    assert!(layer_heights(gcode).all(|height| height >= 0.2 - 0.000002));
+    assert!(body_tools(gcode).any(|tool| tool == "T0"));
+    assert!(body_tools(gcode).any(|tool| tool == "T1"));
 }
 
 #[test]
@@ -155,44 +184,6 @@ fn single_physical_filament_disables_requested_prime_tower() {
         |gcode| {
             assert!(gcode.lines().any(|line| line == "; enable_prime_tower = 0"));
             assert!(!gcode.contains("; WIPE_TOWER_START\n"));
-        },
-    );
-}
-
-#[test]
-fn towerless_mixed_gradient_waits_for_the_incoming_filament_temperature() {
-    compare(
-        "gradient-temperature",
-        include_bytes!("../../../../tests/parity/mixed-filament-runtime/gradient-temperature.3mf"),
-        |gcode| {
-            assert!(!gcode.contains("; WIPE_TOWER_START\n"));
-            assert_incoming_temperatures(first_physical_changes(gcode));
-        },
-    );
-}
-
-#[test]
-fn towerless_mixed_gradient_uses_directional_flush_volumes() {
-    compare(
-        "gradient-flush",
-        include_bytes!("../../../../tests/parity/mixed-filament-runtime/gradient-flush.3mf"),
-        |gcode| {
-            assert!(!gcode.contains("; WIPE_TOWER_START\n"));
-            assert_directional_flush(first_physical_changes(gcode));
-        },
-    );
-}
-
-#[test]
-fn mixed_gradient_tower_combines_directional_flush_and_incoming_temperature() {
-    compare(
-        "gradient-all",
-        include_bytes!("../../../../tests/parity/mixed-filament-runtime/gradient-all.3mf"),
-        |gcode| {
-            let changes = first_physical_changes(gcode)
-                .map(|change| change.split_once("; WIPE_TOWER_END\n").unwrap().0);
-            assert_incoming_temperatures(changes);
-            assert_directional_flush(changes);
         },
     );
 }
@@ -309,37 +300,6 @@ fn assert_sublayer_heights(gcode: &str, z: &str, expected: &[&str]) {
         .filter_map(|line| line.strip_prefix("; LAYER_HEIGHT: "))
         .collect::<Vec<_>>();
     assert!(heights.ends_with(expected), "at Z {z}: {heights:?}");
-}
-
-fn first_physical_changes(gcode: &str) -> [&str; 2] {
-    let (_, to_second) = gcode.split_once("\nT1\n").unwrap();
-    let (to_second, to_first) = to_second.split_once("\nT0\n").unwrap();
-    [to_second, to_first.split_once("\nT1\n").unwrap().0]
-}
-
-fn assert_incoming_temperatures(changes: [&str; 2]) {
-    for (change, command) in changes.into_iter().zip(["M109 S230", "M109 S215"]) {
-        assert!(change.lines().any(|line| line == command));
-    }
-}
-
-fn assert_directional_flush(changes: [&str; 2]) {
-    let [to_second, to_first] = changes.map(|change| {
-        change
-            .split("; FLUSH_START\n")
-            .skip(1)
-            .flat_map(|block| block.split_once("; FLUSH_END\n").unwrap().0.lines())
-            .filter_map(|line| line.strip_prefix("G1 E"))
-            .map(|line| {
-                line.split_ascii_whitespace()
-                    .next()
-                    .unwrap()
-                    .parse::<f64>()
-                    .unwrap()
-            })
-            .sum::<f64>()
-    });
-    assert!(to_first > to_second && to_second > 0.0);
 }
 
 fn layer_heights(gcode: &str) -> impl Iterator<Item = f64> {

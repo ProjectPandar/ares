@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{
-    LayerTools, LinearGradient, MixedFilaments, MixedSublayerGroup, Sublayer, layer_index,
-};
+use super::{Gradient, LayerTools, MixedFilaments, MixedSublayerGroup, Sublayer, layer_index};
 use crate::project_slice::{
     perimeters::classic::traversal::PreparedPostClassicTraversal, region_slices::PostRegion,
 };
@@ -64,7 +62,7 @@ impl VolumeRuns {
         &mut self,
         (layer, print_z, height): (usize, f64, f64),
         components: [usize; 2],
-        gradient: &LinearGradient,
+        gradient: &Gradient,
         split: impl Fn(f64) -> [Sublayer; 2],
     ) -> VolumeLayers {
         self.layers
