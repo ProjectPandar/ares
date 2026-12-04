@@ -41,11 +41,21 @@ export function keepPlateViewer(sessionId: number, plate: number | undefined) {
   if (previous !== viewer) previous?.free();
 }
 
-/** An edit or release invalidates every slice result of the session. */
-export function dropPlateViewers(sessionId: number) {
+/**
+ * An edit or release invalidates every slice result of the session, or with
+ * `plate` (1-based) only that plate's, as a tick change does
+ * (`PartPlate::update_slice_result_valid_state`, Plater.cpp:8205-8210).
+ */
+export function dropPlateViewers(sessionId: number, plate?: number) {
+  const dropped = (key: string) =>
+    plate === undefined ? key.startsWith(`${sessionId}:`) : key === `${sessionId}:${plate}`;
   for (const [key, plateViewer] of plateViewers) {
-    if (!key.startsWith(`${sessionId}:`)) continue;
+    if (!dropped(key)) continue;
     plateViewers.delete(key);
+    // One invalidated plate keeps its vertices on screen, as the plate keeps its
+    // G-code result until it is sliced again; `replaceViewer` frees them with the
+    // next result.
+    if (plateViewer === viewer && plate !== undefined) continue;
     if (plateViewer === viewer) viewer = undefined;
     plateViewer.free();
   }
