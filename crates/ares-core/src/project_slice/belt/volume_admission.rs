@@ -1,26 +1,31 @@
 use super::{model_parts, support_admission::admits_support};
 use crate::{
-    ObjectOptions, ProjectObject, ProjectVolumeType,
-    project::effective_config::types::BoundedResolvedProjectConfig,
+    ProcessPrintSequence, ProjectObject, ProjectVolumeType, RegionOptionOverrides,
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
 pub(super) fn admits_volumes(
     source: &ProjectObject,
     placements: usize,
     resolved: &BoundedResolvedProjectConfig,
-    options: &ObjectOptions,
+    object: &ResolvedProjectObject,
 ) -> bool {
     let volumes = source.volumes();
     let slots = resolved.logical_filament_count;
     let settings = &resolved.views.full;
-    let admits_unused_slot = placements == 1
-        && volumes.len() >= 2
+    let admits_unused_slot = volumes.len() >= 2
         && model_parts(source).count() == volumes.len()
         && settings.project.print.nozzle_diameter.0.len() == 1
         && matches!(
             (slots, resolved.usage.supported_used_filaments.as_slice()),
             (2.., [slot]) if *slot < slots
-        );
+        )
+        && (placements == 1
+            || (object.print_objects.len() == placements
+                && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
+                && volumes
+                    .iter()
+                    .all(|volume| *volume.region_overrides() == RegionOptionOverrides::default())));
     let has_two_cutters_or_modifiers = volumes.len() == 3
         && volumes
             .iter()
@@ -40,7 +45,8 @@ pub(super) fn admits_volumes(
             }
             annotation @ (ProjectVolumeType::SupportEnforcer
             | ProjectVolumeType::SupportBlocker) => {
-                volumes.len() != 2 || !admits_support(settings, options, source, Some(annotation))
+                volumes.len() != 2
+                    || !admits_support(settings, &object.object, source, Some(annotation))
             }
         })
         && (volumes.len() <= 1 || slots == 1 || admits_unused_slot)
