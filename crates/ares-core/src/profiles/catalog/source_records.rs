@@ -262,24 +262,27 @@ impl LoadedPresetSources {
         for (position, identity) in &self.bindings {
             let record = &self.catalog.records[*position];
             let mut document = record.document.clone();
-            let mut fields = super::super::project_refresh::default_preset_fields(record.kind)?;
             let layers = self.catalog.resolved_layers(*position)?;
             document.preserve_default_thumbnails = record.kind == ProfileKind::Machine
                 && !layers
                     .iter()
                     .any(|layer| layer.fields.contains_key("thumbnails"));
+            let mut raw = ProjectSettingsRaw::default();
+            raw.extend(super::super::project_refresh::default_preset_fields(
+                record.kind,
+            )?);
             for layer in layers {
-                fields.extend(layer.fields.clone());
+                let mut authored = ProjectSettingsRaw::default();
+                authored.extend(layer.fields.clone());
+                authored.handle_legacy();
+                raw.extend_raw(&authored);
             }
             if record.kind == ProfileKind::Machine {
                 // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
-                let mut raw = ProjectSettingsRaw::default();
-                raw.extend(fields);
                 super::super::preset_normalization::extend_default_config_length(&mut raw)?;
                 super::super::preset_normalization::normalize_machine(&mut raw)?;
-                fields = raw.into_entries();
             }
-            document.fields = fields;
+            document.fields = raw.into_entries();
             target.source_records.push(Record {
                 scope: record.scope,
                 kind: record.kind,
