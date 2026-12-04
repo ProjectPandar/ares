@@ -145,7 +145,12 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
         if state.belt.is_some() {
             update_belt_lift(state, z);
         } else {
-            state.lifted_amount = state.writer_z.unwrap_or(0.0) - z;
+            let lift = state.writer_z.unwrap_or(0.0) - z;
+            state.lifted_amount = if lift.abs() < travel::EPSILON {
+                0.0
+            } else {
+                lift
+            };
         }
         return;
     }
