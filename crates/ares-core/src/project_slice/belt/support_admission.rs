@@ -13,6 +13,19 @@ pub(super) fn admits_support(
     if annotation.is_some() && (object.enforce_support_layers.0 != 0 || object.raft_layers.0 != 0) {
         return false;
     }
+    admits_support_style(settings, object, annotation)
+        && source
+            .volumes()
+            .iter()
+            .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
+        && (annotation.is_none() || !brim::enabled(settings, object))
+}
+
+pub(super) fn admits_support_style(
+    settings: &ProjectSettings,
+    object: &ObjectOptions,
+    annotation: Option<ProjectVolumeType>,
+) -> bool {
     let supported_style = match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
         (
@@ -48,9 +61,4 @@ pub(super) fn admits_support(
     let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
     supported_style
         && (!object.enable_support.0 || (cos.abs() > EPSILON && (sin / cos).abs() >= EPSILON))
-        && source
-            .volumes()
-            .iter()
-            .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
-        && (annotation.is_none() || !brim::enabled(settings, object))
 }
