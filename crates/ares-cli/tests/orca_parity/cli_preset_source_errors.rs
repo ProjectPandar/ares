@@ -110,10 +110,7 @@ fn assert_source_rejection(profiles: [&str; 3], (rejected, source): (usize, &str
     assert_eq!(native.code, Some(251), "{root:?}");
     assert_eq!(report["return_code"], -5, "{root:?}");
     assert_eq!(report["plate_index"], 0, "{root:?}");
-    assert!(
-        report["sliced_plates"].as_array().unwrap().is_empty(),
-        "{root:?}"
-    );
+    assert!(report.get("sliced_plates").is_none(), "{root:?}");
     assert_eq!(
         report["error_string"], "The input preset file is invalid and can not be parsed.",
         "{root:?}"
