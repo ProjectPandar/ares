@@ -127,6 +127,7 @@ pub(crate) struct Metadata {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
 pub(crate) struct MeshStatistics {
     #[serde(rename = "@edges_fixed")]
     pub edges_fixed: u32,
