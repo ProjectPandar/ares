@@ -54,10 +54,20 @@ Do **not** project only selected fields from `ProjectSettings` into the raw map.
 3. Move or promote the existing raw-map `settings_export::normalize_fdm` helper to a shared project/raw-settings seam, expand it to implement every mutation in the table above, and call that shared helper from both `settings_export.rs` and `project/export/project_settings.rs`. The project export writer must not contain a second copy of the normalization rules.
 4. Pass the export normalization context from `archive.rs` to the writer. For the Native-equivalent pre-export pass, use `used_filaments=0`, matching the no-argument `m_print_config.normalize_fdm()` call at `OrcaSlicer.cpp:4226`. Do not use the later runtime filament count to activate the prime-tower block during this serializer pass.
 5. Normalize the raw clone, then serialize it through the existing definition-driven `write_raw` loop. The existing loop remains responsible for scalar/vector wire conversion, connection-field exclusion, metadata fields, and the full-config key set.
-6. Run the same shared raw-map helper from the standalone project-settings export path so the two Ares project-settings writers do not drift. The typed `normalize_fdm_1` and later effective-config phases remain the runtime source for slicing; the raw helper is the serialization adapter for the Native export contract.
+6. Run the same shared raw-map helper from the standalone project-settings export path so the two Ares project-settings writers do not drift. The raw helper is the serialization adapter for the Native export contract. The typed slice path must also apply the legacy extruder rule at the imported-config boundary described below.
 7. Keep one shared normalization policy for the overlapping spiral and resolution rules. If the raw helper is moved, make `normalize_fdm_1` and the raw serializer consume that shared rule seam rather than maintaining independent constants or condition branches. The raw and typed adapters may differ in representation, but they must not diverge in which keys are changed or what values are applied.
 
 This strategy matches `OrcaSlicer.cpp:4226`/`:8393` more directly than a four-key overlay: the map is transformed by the full normalization pass before the equivalent of `save_to_json` emits it. It also preserves the existing raw writer rather than reimplementing every typed option serializer.
+
+### Legacy extruder in the applied slice config
+
+`OrcaSlicer.cpp:4226` normalizes the imported global config before plain-slice wipe-tower fitting (`:6484–6508`) and `Print::apply`. Ares calls `normalize_fdm_1` in `project/effective_config/phases.rs:65`; its typed implementation only handles spiral and resolution (`options/project_fdm_normalization/stage1.rs:4–24`). The plain-slice fit runs before that phase (`project_slice/cli_plates.rs:211–219`, `project_slice/state.rs:150–152`) and reads `project.settings()` (`plater/slice_tower_fit.rs:21–25`). Applying the rule only inside `normalize_fdm_1` would be too late.
+
+Apply the typed legacy extruder rule once when publishing the composed imported settings for slicing: after preset composition, overrides, and slot edits, but before placement and slicing. `project_slice/state.rs::load_project_source` and `project_slice/profile_entry.rs::load_with_profile_preparation` are the unprofiled and profiled callers of that single publication operation. The typed settings it produces feed the existing tower fit and effective views; `normalize_fdm_1` does not run the extruder rule again. Keep the saved raw document unchanged.
+
+Use one implementation of `PrintConfig.cpp:10350–10376` for typed publication and both raw serializers. Each adapter supplies the consumable scalar `extruder` and the six selectors. The shared rule consumes the scalar, fills only absent or zero selectors from a nonzero value, and never changes support selections. A second pass on the normalized config is a no-op. The G-code footer projects the applied config: `options/config_export/full_config.rs:129–154` must not reintroduce the consumed `extruder` from the raw document after emitting the normalized typed selectors.
+
+The saved-project CLI slice and direct Rust/WASM project-slice APIs enter this boundary for imported 3MF settings, with or without profile composition. The web plater's `slice_plater_plate` and `slice_plater_with_profiles` also enter it when slicing imported 3MF settings. The plater's import/edit/save state and its `full_fff_config` construction are not normalized at construction; those paths and Orca GUI `PresetBundle::full_config` are deferred. API calls which only load a `Project` or inspect its raw settings are likewise deferred. Fresh settings constructed for STL, STEP, or a geometry-only import are not imported project settings for this rule.
 
 ### Full-config key set and nullable columns
 
@@ -165,7 +175,9 @@ top_surface_filament_id: "2"
 bottom_surface_filament_id: "2"
 ```
 
-The committed synthetic fixture must assert those values in Native `settings.json` and in sliced `Metadata/project_settings.config`, then compare Ares against both results. This proves the `extruder` block is covered rather than merely documented as unreachable.
+The committed synthetic fixture must assert those values in Native `settings.json` and in sliced `Metadata/project_settings.config`, then compare Ares against both results. Supply the nullable override slots explicitly on this input to isolate the legacy rule; the stock spiral case checks missing slots and the non-spiral control checks explicit slots.
+
+Both Native runs emitted the same motion and filament assignment as the stock spiral input: one `T0` and one used filament, with no added tool change. The G-code config block changed: the six selectors became `2`, the legacy key disappeared, and `wipe_tower_y` changed because the fit used the normalized selectors. A diagnostic slice with the legacy key removed and only the six selectors filled to `2` made Ares's whole-file generator-normalized G-code match the original Native legacy run. The test must use the unnormalized legacy input and retain the strict whole-file comparison, including the fitted coordinates in the config block.
 
 ### Non-spiral control
 
@@ -192,7 +204,7 @@ The GUI project export path is out of scope for this change. Upstream GUI export
 
 - Do not change saved multi-part admission (`saved_presets.rs:74`).
 - Do not change painted facet mesh import/export or mesh-resource sharing.
-- Do not change G-code motion, retraction behavior, preset composition, filament mapping, or the effective-config resolver.
+- Do not change motion, retraction, preset composition, object/volume selectors, filament/tool remapping, the tower-fitting algorithm, or `normalize_fdm_2`. The effective-config change is limited to publishing the upstream global legacy extruder rule before the existing consumers.
 - Do not broaden this change into wholesale typed `DynamicPrintConfig` serialization; normalize the raw serialization map and retain the existing wire writer.
 
 ## Acceptance criteria for the implementation phase
@@ -202,5 +214,5 @@ The GUI project export path is out of scope for this change. Upstream GUI export
 3. The non-spiral control remains equal for the full 19-key nullable filament list and all normalization keys in both lanes.
 4. The output contains the same full-config key set as the Native project-settings contract, excluding connection fields as the existing sliced writer does.
 5. All 19 filament override keys are present in sliced full-config output with explicit nil slots when unset; the six old exception behaviors remain unchanged through the generic rule.
-6. Existing normalized G-code parity remains unchanged.
-7. The implementation changes only the shared raw normalization seam, sliced archive caller, and project-settings writer described above; no GUI, saved-route, or painted-mesh code is changed.
+6. Existing normalized G-code parity remains unchanged; the legacy input also matches the entire Native G-code after generator normalization, including the config footer.
+7. The implementation is limited to the shared normalization rule, its imported-config and export adapters, and the footer projection of the consumed key. GUI config construction, saved multi-part admission, and painted-mesh behavior remain unchanged.
