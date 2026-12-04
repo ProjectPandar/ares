@@ -39,8 +39,8 @@ pub(super) use schedule::Schedule;
 pub(super) use schedule::build as build_schedule;
 
 use super::{
-    GenerationMetadata, PreparedPostIslandPrintOrder, SliceError, cooling, fan_mover, layer_gcode,
-    motion, object, spiral_vase,
+    GenerationMetadata, PreparedPostIslandPrintOrder, SliceError, cooling, fan_chunks::LayerChunks,
+    fan_mover, layer_gcode, motion, object, spiral_vase,
 };
 
 pub(super) fn append(
@@ -49,7 +49,7 @@ pub(super) fn append(
     state: &mut motion::EmitState,
     context: Context<'_>,
     slicer: &mut crate::SlicerContext,
-) -> Result<(f64, Option<fan_mover::FanMover>, usize, usize), SliceError> {
+) -> Result<(f64, Option<fan_mover::FanMover>, LayerChunks), SliceError> {
     let Context {
         metadata,
         first_layer_bounds,
@@ -238,7 +238,7 @@ pub(super) fn append(
     let mut phase_index = 0usize;
     let mut group_start = 0;
     let mut first_group = true;
-    let mut fan_layers_start = output.len();
+    let mut fan_chunks = LayerChunks::new(output.len());
     let mut last_object_copy: Option<(usize, usize)> = None;
     let mut previous_layer_z = 0.0;
     let mut chunk_index = 0;
@@ -261,7 +261,7 @@ pub(super) fn append(
         .as_bytes(),
     );
 
-    let filtered_end = output.len();
+    fan_chunks.end = output.len();
     if let Some((tool_ordering, entry, slices, spacing)) = final_chunk {
         tower::emit(
             output,
@@ -289,10 +289,5 @@ pub(super) fn append(
             },
         )?;
     }
-    Ok((
-        max_layer_z,
-        fan_mover_handle,
-        filtered_end,
-        fan_layers_start,
-    ))
+    Ok((max_layer_z, fan_mover_handle, fan_chunks))
 }

@@ -27,17 +27,15 @@
                     .as_bytes(),
                 );
                 state.power_loss_recovery = Default::default();
-                // `GCode.cpp:3309-3342`: the instance transition between
-                // the sequential objects; `:3369-3372` resets the
-                // second-layer flag for the incoming instance, and the
-                // layer height restarts from the object's own first
-                // layer (the per-object `process_layers` z tracking).
+                // `GCode.cpp:4668–4702` writes the transition directly before
+                // the next object's layer pipeline.
                 let origin = instance_origin(
                     &instances[phase.object][phase
                         .copy
                         .min(instances[phase.object].len().saturating_sub(1))..],
                     traversal.scale.factor(),
                 );
+                let direct_start = output.len();
                 let changed_tool = transition::emit(
                     output,
                     state,
@@ -53,6 +51,10 @@
                         bed_cache: &mut bed_cache,
                     },
                 )?;
+                fan_chunks.record_direct(
+                    direct_start..output.len(),
+                    fan_mover_handle.is_some() && !first_group,
+                );
                 cooling.reset_for_object(state, changed_tool);
                 second_layer_done = false;
             }
@@ -115,8 +117,7 @@
         // off `first_group`, not `first_layer == 0`). Upstream emits the
         // filament-start g-code at the raft base, not the object base.
         if first_group {
-            fan_layers_start =
-                preamble::emit(output, state, traversal, metadata, first_layer_bounds)?;
+            fan_chunks.start = preamble::emit(output, state, traversal, metadata, first_layer_bounds)?;
             tower::emit(
                 output,
                 state,

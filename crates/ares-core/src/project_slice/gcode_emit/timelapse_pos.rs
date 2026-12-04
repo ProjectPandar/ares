@@ -7,8 +7,8 @@
 //! opened by 5 mm, and the picked position is the boundary candidate with
 //! the minimum penalty: target-to-candidate L1 when engaged, otherwise
 //! `|curr − cand|₁ − ⅓ |cand|₁` (camera at the origin). Traditional by-layer
-//! picking also excludes the Type1 tower. Raft, rod limits, by-object picking
-//! and the Type2 tower exclusion remain outside this port.
+//! picking also excludes the prepared wipe tower. Raft, rod limits and
+//! by-object picking remain outside this port.
 
 use crate::geometry::{self, BoundingBox, ClipperError, ExPolygon, Point, Polygon};
 use crate::options::Nullable;
@@ -250,7 +250,8 @@ pub(super) fn position(
 
     let tower = if print.timelapse_type == crate::ProcessTimelapseType::Traditional
         && print.print_sequence == crate::ProcessPrintSequence::ByLayer
-        && let Some(footprint) = tower.and_then(wipe_tower::Integration::type1_bounds_and_position)
+        && let Some(footprint) = tower
+            .and_then(|tower| tower.timelapse_footprint(print.wipe_tower_rotation_angle.0 as f32))
     {
         tower_keepout(footprint, traversal.scale.factor(), clearance_radius).ok()?
     } else {
