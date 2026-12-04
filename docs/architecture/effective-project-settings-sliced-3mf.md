@@ -42,6 +42,7 @@ The implementation seam remains the sliced archive path:
 - `crates/ares-core/src/project_slice/gcode_emit/archive.rs::sliced_archive` currently produces `facts.project_settings` and calls `write_project_settings_raw`.
 - `crates/ares-core/src/project/export/project_settings.rs::write_raw` is the final project-settings map-to-JSON writer.
 - `crates/ares-core/src/project/settings_export.rs::normalize_fdm` already contains a raw-map implementation of part of this upstream normalization. It is the existing shared seam to extend, not a reason to add a second four-key helper in `project/export`.
+- That helper is used by `export_loaded_settings`, the Ares `--export-settings` route. The route corresponds to the same Native post-import normalization call at `OrcaSlicer.cpp:4226`, so extending the helper with the `extruder` block changes both `--export-settings` output and sliced project-settings output. The shared helper must therefore be tested through both routes.
 - `crates/ares-core/src/options/project_fdm_normalization/stage1.rs` and `project/effective_config/phases.rs` are the typed runtime normalization path. They already port the spiral/retraction and resolution behavior needed by slicing; the export writer must not duplicate that logic in a new local overlay.
 
 ### Chosen design: normalize the serialized raw map completely
@@ -118,13 +119,7 @@ filament_retraction_distances_when_cut=["nil"]
 
 ### Second spiral normalization witness
 
-Before revising this spec, a foreground pinned Native run was performed first on CPU 8. Evidence:
-
-- input: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/spiral-nonspiral-raw.3mf`;
-- output: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/native/native.3mf`;
-- recorded values: `/home/indexyz/ares-evidence/worker9/project-settings-normalize-2028-r1/native-project-settings.txt`;
-- command: `--slice 1 --export-3mf native.3mf spiral-nonspiral-raw.3mf`;
-- Native exit status: `0`.
+Before revising this spec, a foreground pinned Native run was performed first. The future public test fixture will be a committed synthetic project containing the stock K1 spiral project settings with raw `wall_loops=3`, `alternate_extra_wall=1`, `top_shell_layers=4`, `sparse_infill_density=25%`, and `resolution=0.0001`. The sliced Native command exited successfully.
 
 The raw project deliberately had `spiral_mode="1"` while setting `wall_loops="3"`, `alternate_extra_wall="1"`, `top_shell_layers="4"`, `sparse_infill_density="25%"`, and `resolution="0.0001"`. Native output was:
 
@@ -144,6 +139,34 @@ The raw project deliberately had `spiral_mode="1"` while setting `wall_loops="3"
 
 The unchanged prime-tower values are expected: the pre-export call uses `used_filaments=0`, so the conditional block at `PrintConfig.cpp:10406-10422` does not run.
 
+### Extruder normalization witness
+
+Because the shared raw helper is also used by `export_loaded_settings`, the public test set must include a second committed synthetic fixture for the upstream `extruder` mutation. Its content is a stock K1 single-nozzle project with:
+
+```text
+extruder="2"
+sparse_infill_filament_id="0"
+outer_wall_filament_id="0"
+inner_wall_filament_id="0"
+internal_solid_filament_id="0"
+top_surface_filament_id="0"
+bottom_surface_filament_id="0"
+```
+
+A foreground pinned Native run was performed first through both `--export-settings` and `--slice 1 --export-3mf`; both routes exited successfully and produced the same normalized values:
+
+```text
+extruder: missing
+sparse_infill_filament_id: "2"
+outer_wall_filament_id: "2"
+inner_wall_filament_id: "2"
+internal_solid_filament_id: "2"
+top_surface_filament_id: "2"
+bottom_surface_filament_id: "2"
+```
+
+The committed synthetic fixture must assert those values in Native `settings.json` and in sliced `Metadata/project_settings.config`, then compare Ares against both results. This proves the `extruder` block is covered rather than merely documented as unreachable.
+
 ### Non-spiral control
 
 Keep a flattened single-nozzle control preset with:
@@ -159,7 +182,7 @@ enable_long_retraction_when_cut="0"
 
 The control starts with the target values already in the expected shape. It verifies that full normalization and generic nil-slot completion preserve already-matching values rather than only fixing spiral projects.
 
-The later public parity test should exercise the stock witness, second witness, and control in both official and seeded lanes. It should compare parsed JSON key values, retain standard G-code normalization, and inspect the complete 19-key filament override presence/value rule rather than raw member hashes alone.
+The later public parity test should exercise the stock witness, second spiral witness, extruder witness, and control in both official and seeded lanes. It should compare parsed JSON key values, retain standard G-code normalization, and inspect the complete 19-key filament override presence/value rule rather than raw member hashes alone. The extruder witness must cover both the `--export-settings` route and the sliced project-settings route because they share `settings_export.rs::normalize_fdm`.
 
 ## Deferred GUI path
 
