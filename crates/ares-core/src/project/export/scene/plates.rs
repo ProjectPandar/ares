@@ -1,0 +1,101 @@
+//! The `<plate>` entries of a saved scene, written as the GUI writes them.
+
+use std::borrow::Cow;
+
+use crate::project::model_settings::Metadata;
+use crate::project::plate_config::{
+    own_imex_mode, own_locked, parse_plate_filament_map, parse_plate_volume_map,
+};
+
+use super::{ObjectEntry, SceneLayout, xml};
+
+impl SceneLayout<'_> {
+    pub(in crate::project::export) fn write_plates(
+        &self,
+        out: &mut String,
+        objects: &[ObjectEntry<'_>],
+    ) {
+        // A plate's G-code paths and thumbnails belong to a sliced or rendered result, not to this model.
+        const PLATE_FIELDS: &[&str] = &[
+            "bed_type",
+            "print_sequence",
+            "first_layer_print_sequence",
+            "other_layers_print_sequence",
+            "other_layers_print_sequence_nums",
+            "spiral_mode",
+            "imex_parallel_mode",
+            "imex_head_filament_map",
+            "filament_map_mode",
+            "filament_maps",
+            "filament_volume_maps",
+        ];
+        for plate in &self.plates {
+            let value = |key| {
+                plate
+                    .metadata
+                    .iter()
+                    .find(|item| item.key == key)
+                    .map(|item| item.value.as_str())
+            };
+            out.push_str("  <plate>\n");
+            xml::metadata(out, "    ", "plater_id", &plate.id.to_string());
+            xml::metadata(
+                out,
+                "    ",
+                "plater_name",
+                value("plater_name").unwrap_or(""),
+            );
+            let locked = if own_locked(&plate.metadata) {
+                "true"
+            } else {
+                "false"
+            };
+            xml::metadata(out, "    ", "locked", locked);
+            let fields = PLATE_FIELDS.iter().filter_map(|&key| {
+                plate_field(key, value(key), &plate.metadata).map(|value| (key, value))
+            });
+            for (key, value) in fields {
+                xml::metadata(out, "    ", key, &value);
+            }
+            for instance in &plate.instances {
+                out.push_str("    <model_instance>\n");
+                xml::metadata(
+                    out,
+                    "      ",
+                    "object_id",
+                    &objects[instance.object].id.to_string(),
+                );
+                xml::metadata(out, "      ", "instance_id", &instance.ordinal.to_string());
+                xml::metadata(out, "      ", "identify_id", &instance.identify.to_string());
+                out.push_str("    </model_instance>\n");
+            }
+            out.push_str("  </plate>\n");
+        }
+    }
+}
+
+fn plate_field<'a>(
+    key: &str,
+    value: Option<&'a str>,
+    metadata: &'a [Metadata],
+) -> Option<Cow<'a, str>> {
+    let wire = match key {
+        "print_sequence" if value == Some("by default") => "by layer",
+        "imex_parallel_mode" => own_imex_mode(metadata)?,
+        "filament_map_mode" => match value {
+            Some("Auto") | None => "Auto For Flush",
+            Some(mode) => mode,
+        },
+        "filament_maps" => return Some(plate_map_wire(value?, parse_plate_filament_map)),
+        "filament_volume_maps" => return Some(plate_map_wire(value?, parse_plate_volume_map)),
+        _ => value?,
+    };
+    Some(Cow::Borrowed(wire))
+}
+
+fn plate_map_wire(value: &str, parse: fn(&str) -> Option<Vec<i32>>) -> Cow<'_, str> {
+    let Some(map) = parse(value) else {
+        return Cow::Borrowed(value);
+    };
+    Cow::Owned(map.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
+}
