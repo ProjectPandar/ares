@@ -93,6 +93,9 @@ mod filament_map_tests;
 #[path = "filament_self_index.rs"]
 mod filament_self_index;
 #[cfg(test)]
+#[path = "first_non_support_hotend.rs"]
+mod first_non_support_hotend;
+#[cfg(test)]
 #[path = "flush_matrix_cli_reconstruction.rs"]
 mod flush_matrix_cli_reconstruction;
 #[cfg(test)]
