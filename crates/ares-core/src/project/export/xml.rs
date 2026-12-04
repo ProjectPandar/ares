@@ -183,7 +183,7 @@ pub(super) fn model_settings(
             // `_add_model_config_file_to_archive` uses double::max_digits10 (bbs_3mf.cpp:8301).
             let values = part.matrix.as_matrix().iter().flatten().copied();
             let matrix = numbers(values, 17);
-            let [x, y, z] = source_offsets(&part.mesh);
+            let [x, y, z] = source_offsets(part);
 
             let (source_object, source_volume) = (part.source_object, part.source_volume);
             writeln!(out, "    <part id=\"{id}\" subtype=\"normal_part\">\n      <metadata key=\"name\" value=\"{name}\"/>\n      <metadata key=\"matrix\" value=\"{matrix}\"/>").unwrap();
@@ -368,25 +368,31 @@ pub(super) fn slice_info_header() -> String {
 
 fn numbers(values: impl Iterator<Item = f64>, digits: usize) -> String {
     values
-        .map(|value| {
-            if value.is_finite() {
-                crate::options::format_number_precision(value, digits)
-            } else {
-                let sign = if value.is_sign_negative() { "-" } else { "" };
-                let word = if value.is_nan() { "nan" } else { "inf" };
-                format!("{sign}{word}")
-            }
-        })
+        .map(|value| stream_number(value, digits))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn stream_number(value: f64, digits: usize) -> String {
+    if value.is_finite() {
+        return crate::options::format_number_precision(value, digits);
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let word = if value.is_nan() { "nan" } else { "inf" };
+    format!("{sign}{word}")
 }
 
 fn f32_number(value: f32) -> String {
     crate::options::format_number_precision(f64::from(value), 9)
 }
 
-fn source_offsets(mesh: &super::geometry::Mesh) -> [String; 3] {
-    let digits = if mesh.use_f32_vertices { 17 } else { 6 };
-    mesh.source_offset
-        .map(|value| crate::options::format_number_precision(f64::from(value), digits))
+fn source_offsets(part: &super::geometry::Part) -> [String; 3] {
+    let digits = if part.precise_source_offsets || part.mesh.use_f32_vertices {
+        17
+    } else {
+        6
+    };
+    part.mesh
+        .source_offset
+        .map(|value| stream_number(value, digits))
 }

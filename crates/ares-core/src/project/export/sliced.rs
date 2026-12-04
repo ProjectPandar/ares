@@ -43,7 +43,7 @@ pub fn export_sliced_3mf(
                 "sliced export requires a saved 3MF or a captured STL model",
             ));
         }
-        geometry::load_saved(input)?
+        geometry::load_saved(input, filename)?
     };
     write_sliced_3mf_package(
         model,
@@ -221,7 +221,9 @@ impl<'a> CliSavedSlicedProject<'a> {
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             loaded.project(),
-            full_saved_cli_slice.then_some(filename),
+            filename,
+            full_saved_cli_slice,
+            false,
         );
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded)),

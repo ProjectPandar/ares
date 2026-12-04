@@ -67,10 +67,14 @@ mod h2c_stock_nozzles;
 #[cfg(unix)]
 #[path = "h2c_tower_return.rs"]
 mod h2c_tower_return;
+#[path = "part_source_metadata.rs"]
+mod part_source_metadata;
 #[path = "plate_filament_map_mode.rs"]
 mod plate_filament_map_mode;
 #[path = "plate_imex_mode_migration.rs"]
 mod plate_imex_mode_migration;
+#[path = "plate_scene_metadata.rs"]
+mod plate_scene_metadata;
 #[path = "plate_spiral_mode.rs"]
 mod plate_spiral_mode;
 #[path = "sparse_anchor_object_layer.rs"]

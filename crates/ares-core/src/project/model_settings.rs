@@ -5,6 +5,7 @@ use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
 
 mod object_metadata;
 mod part_metadata;
+pub(super) use part_metadata::SourceProvenance;
 
 fn is_part_structural_metadata(key: &str) -> bool {
     matches!(
@@ -111,6 +112,7 @@ pub(crate) struct PartSettings {
     pub subtype: String,
     pub region_overrides: RegionOptionOverrides,
     pub retained_metadata: Vec<Metadata>,
+    pub(super) source_provenance: SourceProvenance,
     pub options: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
     pub has_parametric_shape: bool,
@@ -172,13 +174,39 @@ impl<'de> Deserialize<'de> for PlateSettings {
         };
         for child in wire.children {
             match child {
-                PlateChild::Metadata(metadata) => plate.metadata.push(metadata),
+                PlateChild::Metadata(metadata) => {
+                    plate.metadata.push(decode_plate_metadata(metadata))
+                }
                 PlateChild::ModelInstance(instance) => plate.model_instances.push(instance),
                 PlateChild::Other => {}
             }
         }
         Ok(plate)
     }
+}
+
+// bbs_3mf.cpp:4635 unescapes these three entities after attribute decoding.
+fn decode_plate_metadata(mut metadata: Metadata) -> Metadata {
+    if metadata.key != "plater_name" || !metadata.value.contains('&') {
+        return metadata;
+    }
+    let mut parts = metadata.value.split('&');
+    let mut name = String::with_capacity(metadata.value.len());
+    name.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        if let Some(suffix) = part.strip_prefix("lt;") {
+            name.push('<');
+            name.push_str(suffix);
+        } else if let Some(suffix) = part.strip_prefix("gt;") {
+            name.push('>');
+            name.push_str(suffix);
+        } else {
+            name.push('&');
+            name.push_str(part.strip_prefix("amp;").unwrap_or(part));
+        }
+    }
+    metadata.value = name;
+    metadata
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

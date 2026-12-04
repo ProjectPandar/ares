@@ -45,7 +45,7 @@ impl<'a> CliUnsliced3mf<'a> {
 
     pub fn export(self, presets: LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
         if let Some((archive, loaded)) = self.saved {
-            return export_saved(archive, self.input, loaded, presets);
+            return export_saved(archive, self.input, self.filename, loaded, presets);
         }
         let object =
             geometry::Object::unsliced(geometry::load(self.input, self.filename)?, self.filename);
@@ -57,6 +57,7 @@ impl<'a> CliUnsliced3mf<'a> {
 fn export_saved(
     archive: ProjectArchive<'_>,
     input: &[u8],
+    filename: &str,
     loaded: Box<LoadedProfileProject>,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -72,7 +73,7 @@ fn export_saved(
     if project.plates().len() != 1 || object.volumes().len() != 1 {
         return Err(deferred("expected one saved plate and ordinary part"));
     }
-    let saved = geometry::from_saved_project(archive, &project)?;
+    let saved = geometry::from_saved_project(archive, &project, filename, true)?;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
