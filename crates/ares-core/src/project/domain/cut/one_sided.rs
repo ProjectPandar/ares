@@ -43,12 +43,13 @@ impl ProjectObject {
         let peg = connector_transform(radius, depth, peg_center);
         let ([hole_mesh, peg_mesh], connector_kind) = match connector {
             OneSidedConnector::Plug(plug) => {
+                let top_radius = match plug.style {
+                    CutPlugStyle::Prism => 1.0,
+                    CutPlugStyle::Frustum => 0.5,
+                };
                 let mesh = profile(match plug.shape {
-                    CutPlugShape::Circle => radial_mesh(1.0, 360),
-                    CutPlugShape::Square => square_mesh(match plug.style {
-                        CutPlugStyle::Prism => 1.0,
-                        CutPlugStyle::Frustum => 0.5,
-                    }),
+                    CutPlugShape::Circle => radial_mesh(top_radius, 360),
+                    CutPlugShape::Square => square_mesh(top_radius),
                 });
                 ([mesh.clone(), mesh], CutConnectorKind::Plug)
             }
