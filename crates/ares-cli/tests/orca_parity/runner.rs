@@ -13,6 +13,9 @@ mod fan_speedup_sign;
 mod loaded_filament_dev_scalars;
 #[path = "runner/loaded_system_inherits_group.rs"]
 mod loaded_system_inherits_group;
+#[cfg(target_os = "linux")]
+#[path = "runner/loaded_system_process_width.rs"]
+mod loaded_system_process_width;
 #[path = "runner/modifier_feature_filament.rs"]
 mod modifier_feature_filament;
 #[path = "runner/native_stream_registry.rs"]

@@ -1,0 +1,9 @@
+{
+  "upstream_revision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "model": "cube20.stl",
+  "model_sha256": "7296393dad8bac64fbaf290b53e5f8be88daed55d4de1698d03639ca6d3f52ee",
+  "model_origin": "Synthetic binary STL with 12 outward-wound triangles, centered on X and Y at ±10 mm, with Z from 0 to 20 mm. No external geometry.",
+  "preset_origin": "The test stages pinned Volumic or Meltingplot vendor manifests and preset files along with OrcaFilamentLibrary. The three stock comparisons do not edit their presets.",
+  "synthetic_preset": "For the SH65 speed variant comparison only, the staged Volumic/process/fdm_process_volumic_common.json adds a distinct second bridge_speed column (100, 110) in place of the authored 100. The selected child inherits it with one print variant; the other settings are unchanged.",
+  "reference": "Generate a fresh whole-file stream from OrcaSlicer for each comparison. Normalize only the generator banner."
+}
