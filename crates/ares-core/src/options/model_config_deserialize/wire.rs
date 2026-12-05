@@ -60,8 +60,12 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         | OptionValueKind::BoolsNullable
         | OptionValueKind::Enums
         | OptionValueKind::EnumsNullable
-        | OptionValueKind::Floats
-        | OptionValueKind::FloatsOrPercents => Ok(WireValue::Sequence(split_flat(value))),
+        | OptionValueKind::Floats => Ok(WireValue::Sequence(split_flat(value))),
+        OptionValueKind::FloatsOrPercents => value
+            .split_terminator(',')
+            .map(float_or_percent_vector_element)
+            .collect::<Result<_, _>>()
+            .map(WireValue::Sequence),
         OptionValueKind::Float
         | OptionValueKind::FloatOrPercent
         | OptionValueKind::Percent
@@ -69,6 +73,24 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         | OptionValueKind::Bool
         | OptionValueKind::Enum => Ok(WireValue::Scalar(value.to_owned())),
     }
+}
+
+fn float_or_percent_vector_element(value: &str) -> Result<String, String> {
+    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    match value {
+        "" => return Err("empty Orca float-or-percent vector element".to_owned()),
+        "nil" => return Ok(value.to_owned()),
+        _ => {}
+    }
+    // Config.hpp:1457–1478 retains the extracted value even on failbit.
+    let mut element = super::super::decode::cxx_float_prefix_untrimmed(value)
+        .0
+        .clamp(-f64::MAX, f64::MAX)
+        .to_string();
+    if value.contains('%') {
+        element.push('%');
+    }
+    Ok(element)
 }
 
 fn split_flat(value: &str) -> Vec<String> {

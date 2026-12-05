@@ -125,7 +125,8 @@ numeric_vector!(OrcaPercents, Percent, CONFIG_OPTION_NUMERIC_VECTOR);
 numeric_vector!(
     OrcaFloatOrPercents,
     FloatOrPercent,
-    CONFIG_OPTION_NUMERIC_VECTOR
+    CONFIG_OPTION_NUMERIC_VECTOR,
+    "super::nullable_vector::floats_or_percents"
 );
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
