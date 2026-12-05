@@ -80,13 +80,13 @@ impl ProjectObject {
 
         let instance_matrix = selected.transform();
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
-        let (from_cut, to_cut) = plane.in_instance_frame(offset);
+        let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let instance_linear = instance_matrix.without_translation();
         let has_frame = plane.has_frame();
         let to_cut = if has_frame {
-            to_cut.then(instance_linear).then(volume.transform)
+            instance_to_cut.then(instance_linear).then(volume.transform)
         } else {
-            to_cut.then(instance_linear.then(volume.transform))
+            instance_to_cut.then(instance_linear.then(volume.transform))
         };
         let mut triangles = volume.mesh.triangles().to_vec();
         if to_cut.linear_determinant() < 0.0 {
@@ -108,6 +108,7 @@ impl ProjectObject {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
                     CutConnectors::OrientedPlug(_) => (1, "plug"),
+                    CutConnectors::OrientedDowel(_) => (1, "dowel"),
                 };
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
@@ -130,6 +131,12 @@ impl ProjectObject {
                         (plug, plane, offset, from_cut),
                         ids,
                     )),
+                    CutConnectors::OrientedDowel(dowel) => self.cut_oriented_dowel(
+                        selected,
+                        halves,
+                        (dowel, plane, offset, from_cut, instance_to_cut),
+                        ids,
+                    ),
                 };
             }
             CutOutput::Parts => {
@@ -216,20 +223,20 @@ impl ProjectObject {
                 CutConnectorEntry::Dowel(dowel) => {
                     let pin_index = pins.len() as u32;
                     let [upper, lower] = ids;
+                    let [x, y] = dowel.center;
+                    let center = Point3d::new(x - offset.x, y - offset.y, 0.0);
                     let (tools, pin) = self.dowel_volumes(
                         dowel,
-                        (offset, from_cut),
+                        (center, from_cut, None),
                         &name,
                         [upper, lower, pin_start + pin_index],
                     )?;
-                    let mut pin = self.cut_object(
+                    pins.push(self.cut_dowel_pin(
                         selected,
-                        vec![pin],
+                        pin,
                         (object_id + 2 + pin_index, label + 2 + pin_index),
-                        (Transform3d::IDENTITY, -f64::from(dowel.depth_per_side)),
-                    );
-                    pin.name.push_str(&format!("-Dowel-{name}"));
-                    pins.push(pin);
+                        dowel.depth_per_side,
+                    ));
                     tools
                 }
             };

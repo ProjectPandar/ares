@@ -1,5 +1,5 @@
 use super::{CutConnectors, CutDowel, CutFrame, CutOutput, CutPlane, PlaterSession};
-use crate::{SliceError, project::Point3d};
+use crate::SliceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,16 +89,7 @@ impl PlaterSession {
             ));
         }
         validate_one_sided("plug", plug.dimensions())?;
-        let plane = CutPlane::from_frame(frame)?;
-        let normal = plane.rotation.transform_point(Point3d::new(0.0, 0.0, 1.0));
-        let [x, y, z] = plug.center;
-        let [cx, cy, cz] = frame.center;
-        let distance = normal.x * (x - cx) + normal.y * (y - cy) + normal.z * (z - cz);
-        if !distance.is_finite() || distance.abs() > 1e-9 {
-            return Err(SliceError::InvalidInput(
-                "the plug center must lie on the cut plane".into(),
-            ));
-        }
+        let plane = CutPlane::with_connector_center(frame, plug.center, "plug")?;
         self.cut_plane(
             target,
             &plane,
@@ -144,9 +135,9 @@ impl PlaterSession {
     content = "value",
     deny_unknown_fields
 )]
-pub enum CutConnectorEntry<PlugCenter = [f64; 2]> {
-    Plug(CutPlug<PlugCenter>),
-    Dowel(CutDowel),
+pub enum CutConnectorEntry<Center = [f64; 2]> {
+    Plug(CutPlug<Center>),
+    Dowel(CutDowel<Center>),
     Snap(CutSnap),
 }
 

@@ -4,7 +4,9 @@ use super::PlaterSession;
 use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
 
+mod dowel;
 mod one_sided;
+pub use dowel::CutDowel;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
@@ -54,6 +56,23 @@ impl CutPlane {
             rotation,
             inverse,
         })
+    }
+
+    fn with_connector_center(
+        frame: CutFrame,
+        [x, y, z]: [f64; 3],
+        kind: &str,
+    ) -> Result<Self, SliceError> {
+        let plane = Self::from_frame(frame)?;
+        let normal = plane.rotation.transform_point(Point3d::new(0.0, 0.0, 1.0));
+        let [cx, cy, cz] = frame.center;
+        let distance = normal.x * (x - cx) + normal.y * (y - cy) + normal.z * (z - cz);
+        if !distance.is_finite() || distance.abs() > 1e-9 {
+            return Err(SliceError::InvalidInput(format!(
+                "the {kind} center must lie on the cut plane"
+            )));
+        }
+        Ok(plane)
     }
 
     pub(crate) fn in_instance_frame(&self, offset: Point3d) -> (Transform3d, Transform3d) {
@@ -126,43 +145,6 @@ impl Default for CutPlacement {
     }
 }
 
-/// One square prismatic dowel on a horizontal plane, in bed millimetres.
-#[derive(Clone, Copy, Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CutDowel {
-    pub center: [f64; 2],
-    pub radius: f32,
-    pub depth_per_side: f32,
-    pub radius_tolerance: f32,
-    pub height_tolerance: f32,
-}
-
-impl CutDowel {
-    fn validate(self) -> Result<(), SliceError> {
-        let sizes = [
-            self.radius,
-            self.depth_per_side,
-            self.radius_tolerance,
-            self.height_tolerance,
-            self.radius + self.radius_tolerance,
-            2.0 * self.depth_per_side + self.height_tolerance,
-        ];
-        if !self.center.iter().all(|&value| (value as f32).is_finite())
-            || !sizes
-                .into_iter()
-                .all(|value| value.is_finite() && value >= 0.0)
-            || self.radius == 0.0
-            || self.depth_per_side == 0.0
-        {
-            return Err(SliceError::InvalidInput(
-                "the dowel needs a finite center, positive radius and depth, and nonnegative tolerances"
-                    .into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
@@ -172,6 +154,7 @@ pub(crate) enum CutOutput<'a> {
 pub(crate) enum CutConnectors<'a> {
     Horizontal(&'a [CutConnectorEntry], &'static str),
     OrientedPlug(CutPlug<[f64; 3]>),
+    OrientedDowel(CutDowel<[f64; 3]>),
 }
 
 impl CutOutput<'_> {
@@ -237,35 +220,6 @@ impl PlaterSession {
         frame: CutFrame,
     ) -> Result<(), SliceError> {
         self.cut_plane(target, &CutPlane::from_frame(frame)?, CutOutput::Parts)
-    }
-
-    /// Keeps both halves and makes a separate pin with one negative tool on each half.
-    pub fn cut_with_dowel(
-        &mut self,
-        target: (usize, usize),
-        z: f64,
-        dowel: CutDowel,
-    ) -> Result<(), SliceError> {
-        self.cut_connector_list(target, z, &[CutConnectorEntry::Dowel(dowel)], "dowel")
-    }
-
-    /// Keeps both halves with two holes each, followed by two pins in input order.
-    pub fn cut_with_dowels(
-        &mut self,
-        target: (usize, usize),
-        z: f64,
-        dowels: &[CutDowel],
-    ) -> Result<(), SliceError> {
-        let &[first, second] = dowels else {
-            return Err(SliceError::InvalidInput(
-                "the cut needs exactly two dowels".into(),
-            ));
-        };
-        let entries = [
-            CutConnectorEntry::Dowel(first),
-            CutConnectorEntry::Dowel(second),
-        ];
-        self.cut_connector_list(target, z, &entries, "dowel")
     }
 
     /// Keeps both halves, placing the plug hole on the upper half and the peg on the lower.
