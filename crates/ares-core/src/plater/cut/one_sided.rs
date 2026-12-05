@@ -1,4 +1,6 @@
-use super::{CutConnectors, CutDowel, CutFrame, CutOutput, CutPlane, PlaterSession};
+use super::{
+    CutConnectors, CutDowel, CutFrame, CutOrientedConnector, CutOutput, CutPlane, PlaterSession,
+};
 use crate::SliceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -76,24 +78,33 @@ impl PlaterSession {
         )
     }
 
-    /// Keeps both halves with a round prismatic Plug aligned to the cut frame.
-    pub fn cut_with_oriented_plug(
+    /// Keeps both halves with an ordered list of connectors aligned to the cut frame.
+    pub fn cut_with_oriented_connectors(
         &mut self,
         target: (usize, usize),
         frame: CutFrame,
-        plug: CutPlug<[f64; 3]>,
+        connectors: &[CutOrientedConnector],
     ) -> Result<(), SliceError> {
-        if plug.style != CutPlugStyle::Prism || plug.shape != CutPlugShape::Circle {
+        if connectors.is_empty() {
             return Err(SliceError::InvalidInput(
-                "an oriented cut needs a single round prismatic plug".into(),
+                "the cut needs at least one connector".into(),
             ));
         }
-        validate_one_sided("plug", plug.dimensions())?;
-        let plane = CutPlane::with_connector_center(frame, plug.center, "plug")?;
+        for connector in connectors {
+            match *connector {
+                CutOrientedConnector::Plug(plug) => validate_oriented_plug(plug)?,
+                CutOrientedConnector::Dowel(dowel) => dowel.validate()?,
+            }
+        }
+        let plane = CutPlane::with_connector_centers(
+            frame,
+            connectors.iter().map(|connector| connector.center()),
+            "connector",
+        )?;
         self.cut_plane(
             target,
             &plane,
-            CutOutput::Connectors(CutConnectors::OrientedPlug(plug)),
+            CutOutput::Connectors(CutConnectors::Oriented(connectors)),
         )
     }
 
@@ -167,6 +178,15 @@ impl CutSnap {
             ],
         )
     }
+}
+
+fn validate_oriented_plug(plug: CutPlug<[f64; 3]>) -> Result<(), SliceError> {
+    if plug.style != CutPlugStyle::Prism || plug.shape != CutPlugShape::Circle {
+        return Err(SliceError::InvalidInput(
+            "an oriented cut needs round prismatic plugs".into(),
+        ));
+    }
+    validate_one_sided("plug", plug.dimensions())
 }
 
 fn validate_one_sided<const N: usize>(

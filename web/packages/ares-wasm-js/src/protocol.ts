@@ -83,7 +83,7 @@ type CutResult =
       connectors?: never;
     };
 
-type CutWithOrientedConnector = CutWithConnectorList<readonly [CutOrientedEntry]>;
+type CutWithOrientedConnector = CutWithConnectorList<readonly [CutOrientedEntry, ...CutOrientedEntry[]]>;
 export type CutEdit = { op: "cut"; object: number; instance: number } & (
   | { plane: CutPlane; result: CutResult }
   | { plane: number; result: CutWithConnectorList }

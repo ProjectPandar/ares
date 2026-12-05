@@ -1,4 +1,4 @@
-use super::{CutConnectorEntry, CutConnectors, CutFrame, CutOutput, CutPlane, PlaterSession};
+use super::{CutConnectorEntry, PlaterSession};
 use crate::SliceError;
 
 /// A square prismatic Dowel at bed XY on a horizontal cut or bed XYZ on a cut frame.
@@ -66,21 +66,5 @@ impl PlaterSession {
             CutConnectorEntry::Dowel(second),
         ];
         self.cut_connector_list(target, z, &entries, "dowel")
-    }
-
-    /// Keeps both halves and a separate pin for a Dowel centered on the cut frame.
-    pub fn cut_with_oriented_dowel(
-        &mut self,
-        target: (usize, usize),
-        frame: CutFrame,
-        dowel: CutDowel<[f64; 3]>,
-    ) -> Result<(), SliceError> {
-        dowel.validate()?;
-        let plane = CutPlane::with_connector_center(frame, dowel.center, "dowel")?;
-        self.cut_plane(
-            target,
-            &plane,
-            CutOutput::Connectors(CutConnectors::OrientedDowel(dowel)),
-        )
     }
 }

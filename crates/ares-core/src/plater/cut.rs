@@ -10,6 +10,21 @@ pub use dowel::CutDowel;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
+#[derive(Clone, Copy, Debug)]
+pub enum CutOrientedConnector {
+    Plug(CutPlug<[f64; 3]>),
+    Dowel(CutDowel<[f64; 3]>),
+}
+
+impl CutOrientedConnector {
+    fn center(self) -> [f64; 3] {
+        match self {
+            Self::Plug(plug) => plug.center,
+            Self::Dowel(dowel) => dowel.center,
+        }
+    }
+}
+
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,19 +73,21 @@ impl CutPlane {
         })
     }
 
-    fn with_connector_center(
+    fn with_connector_centers(
         frame: CutFrame,
-        [x, y, z]: [f64; 3],
+        centers: impl IntoIterator<Item = [f64; 3]>,
         kind: &str,
     ) -> Result<Self, SliceError> {
         let plane = Self::from_frame(frame)?;
         let normal = plane.rotation.transform_point(Point3d::new(0.0, 0.0, 1.0));
         let [cx, cy, cz] = frame.center;
-        let distance = normal.x * (x - cx) + normal.y * (y - cy) + normal.z * (z - cz);
-        if !distance.is_finite() || distance.abs() > 1e-9 {
-            return Err(SliceError::InvalidInput(format!(
-                "the {kind} center must lie on the cut plane"
-            )));
+        for [x, y, z] in centers {
+            let distance = normal.x * (x - cx) + normal.y * (y - cy) + normal.z * (z - cz);
+            if !distance.is_finite() || distance.abs() > 1e-9 {
+                return Err(SliceError::InvalidInput(format!(
+                    "the {kind} center must lie on the cut plane"
+                )));
+            }
         }
         Ok(plane)
     }
@@ -153,8 +170,7 @@ pub(crate) enum CutOutput<'a> {
 
 pub(crate) enum CutConnectors<'a> {
     Horizontal(&'a [CutConnectorEntry], &'static str),
-    OrientedPlug(CutPlug<[f64; 3]>),
-    OrientedDowel(CutDowel<[f64; 3]>),
+    Oriented(&'a [CutOrientedConnector]),
 }
 
 impl CutOutput<'_> {

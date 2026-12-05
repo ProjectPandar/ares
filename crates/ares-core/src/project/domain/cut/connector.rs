@@ -1,39 +1,4 @@
-use super::{
-    CutMesh, CutPart, CutPlane, Point3d, ProjectInstance, ProjectObject, ProjectVolume,
-    ProjectVolumeType, Transform3d, placed_min_z,
-};
-use crate::CutPlacement;
-
-impl ProjectObject {
-    pub(super) fn cut_oriented_halves(
-        &self,
-        (selected, plane): (&ProjectInstance, &CutPlane),
-        halves: [CutPart; 2],
-        tools: [ProjectVolume; 2],
-        (object_id, label): (u32, u32),
-    ) -> Vec<Self> {
-        let placement = CutPlacement::default();
-        halves
-            .into_iter()
-            .zip(tools)
-            .zip([placement.upper, placement.lower])
-            .enumerate()
-            .map(|(side, ((part, tool), placement))| {
-                let rotation = plane.placement(side, placement);
-                let mut min_z = placed_min_z(&part.volume, rotation);
-                if tool.volume_type == ProjectVolumeType::ModelPart {
-                    min_z = min_z.min(placed_min_z(&tool, rotation));
-                }
-                self.cut_object(
-                    selected,
-                    vec![part.volume, tool],
-                    (object_id + side as u32, label + side as u32),
-                    (rotation, min_z),
-                )
-            })
-            .collect()
-    }
-}
+use super::{CutMesh, Point3d, Transform3d};
 
 pub(super) const HOLE_OVERLAP: f64 = 0.05;
 
