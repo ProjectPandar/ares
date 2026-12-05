@@ -68,6 +68,13 @@ const plater = {
   async slice(plate: number) {
     return new TextDecoder().decode((await session.slice(plate)).gcode);
   },
+  async sliceWithConflict(plate: number) {
+    const result = await session.slice(plate);
+    return {
+      gcode: new TextDecoder().decode(result.gcode),
+      pathConflict: Reflect.get(result, "pathConflict") ?? null,
+    };
+  },
 };
 
 Object.assign(window, { plater });

@@ -148,7 +148,16 @@ export const checks = [
       { worker: Worker; wasmUrl: string | URL; jsRunnerUrl?: string | URL; onCrash?: (message: string) => void }
     >
   >(),
-  assert<Equal<SliceResult, { gcode: Uint8Array<ArrayBuffer>; toolpaths: Toolpaths | null }>>(),
+  assert<
+    Equal<
+      SliceResult,
+      {
+        gcode: Uint8Array<ArrayBuffer>;
+        toolpaths: Toolpaths | null;
+        pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+      }
+    >
+  >(),
   assert<Equal<Scene["format"], "3mf" | "stl" | "step">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
