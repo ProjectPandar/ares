@@ -2,9 +2,7 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{
-    CutDowel, CutFrame, CutOneSidedConnector, CutPlacement, CutPlug, CutSnap, ScaleEdit,
-};
+use ares_core::{CutConnectorEntry, CutDowel, CutFrame, CutPlacement, CutPlug, CutSnap, ScaleEdit};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -42,7 +40,7 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
-    connectors: Option<Vec<CutOneSidedConnector>>,
+    connectors: Option<Vec<CutConnectorEntry>>,
     dowel: Option<CutDowel>,
     dowels: Option<Vec<CutDowel>>,
     keep_upper: Option<bool>,

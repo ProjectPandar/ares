@@ -37,3 +37,4 @@ type OneSidedConnectorDimensions = {
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
 export type CutSnap = OneSidedConnectorDimensions;
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
+export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };

@@ -1,4 +1,4 @@
-use super::PlaterSession;
+use super::{CutDowel, CutOutput, CutPlane, PlaterSession};
 use crate::SliceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -40,30 +40,40 @@ pub struct CutSnap {
 }
 
 impl PlaterSession {
-    /// Keeps both halves with ordered Plug and Snap holes and pegs.
+    /// Keeps both halves with connector tools in input order, then any Dowel pins.
     pub fn cut_with_connectors(
         &mut self,
         target: (usize, usize),
         z: f64,
-        connectors: &[CutOneSidedConnector],
+        connectors: &[CutConnectorEntry],
     ) -> Result<(), SliceError> {
-        let has_plug = connectors
-            .iter()
-            .any(|entry| matches!(entry, CutOneSidedConnector::Plug(_)));
-        let has_snap = connectors
-            .iter()
-            .any(|entry| matches!(entry, CutOneSidedConnector::Snap(_)));
-        if !has_plug || !has_snap {
+        self.cut_connector_list(target, z, connectors, "connector")
+    }
+
+    pub(super) fn cut_connector_list(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        connectors: &[CutConnectorEntry],
+        name: &'static str,
+    ) -> Result<(), SliceError> {
+        if connectors.is_empty() {
             return Err(SliceError::InvalidInput(
-                "the cut needs at least one Plug and at least one Snap".into(),
+                "the cut needs at least one connector".into(),
             ));
         }
-        if connectors.len() != 2 {
-            return Err(SliceError::InvalidInput(
-                "the cut supports exactly one Plug and one Snap".into(),
-            ));
+        for connector in connectors {
+            match *connector {
+                CutConnectorEntry::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
+                CutConnectorEntry::Dowel(dowel) => dowel.validate()?,
+                CutConnectorEntry::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
+            }
         }
-        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Mixed(connectors))
+        self.cut_plane(
+            target,
+            &CutPlane::horizontal(z),
+            CutOutput::Connectors(connectors, name),
+        )
     }
 
     /// Keeps both halves, with a round hole above and the two Snap jaws below.
@@ -73,7 +83,7 @@ impl PlaterSession {
         z: f64,
         snap: CutSnap,
     ) -> Result<(), SliceError> {
-        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snaps(&[snap]))
+        self.cut_connector_list(target, z, &[CutConnectorEntry::Snap(snap)], "snap")
     }
 
     /// Keeps both halves with two round Snap holes and pegs in input order.
@@ -83,45 +93,20 @@ impl PlaterSession {
         z: f64,
         snaps: &[CutSnap],
     ) -> Result<(), SliceError> {
-        if snaps.len() != 2 {
+        let &[first, second] = snaps else {
             return Err(SliceError::InvalidInput(
                 "the cut needs exactly two snaps".into(),
             ));
-        }
-        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snaps(snaps))
-    }
-}
-
-pub(crate) enum OneSidedCut<'a> {
-    Plugs(&'a [CutPlug]),
-    Snaps(&'a [CutSnap]),
-    Mixed(&'a [CutOneSidedConnector]),
-}
-
-impl OneSidedCut<'_> {
-    pub(crate) fn name(&self) -> &'static str {
-        match self {
-            Self::Plugs(_) => "plug",
-            Self::Snaps(_) => "snap",
-            Self::Mixed(_) => "mixed connector",
-        }
-    }
-
-    pub(crate) fn connectors(&self) -> impl ExactSizeIterator<Item = CutOneSidedConnector> + '_ {
-        let count = match self {
-            Self::Plugs(plugs) => plugs.len(),
-            Self::Snaps(snaps) => snaps.len(),
-            Self::Mixed(connectors) => connectors.len(),
         };
-        (0..count).map(|index| match self {
-            Self::Plugs(plugs) => CutOneSidedConnector::Plug(plugs[index]),
-            Self::Snaps(snaps) => CutOneSidedConnector::Snap(snaps[index]),
-            Self::Mixed(connectors) => connectors[index],
-        })
+        let entries = [
+            CutConnectorEntry::Snap(first),
+            CutConnectorEntry::Snap(second),
+        ];
+        self.cut_connector_list(target, z, &entries, "snap")
     }
 }
 
-/// One entry in an ordered horizontal Plug and Snap cut.
+/// One entry in an ordered horizontal connector cut.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(
     rename_all = "camelCase",
@@ -129,56 +114,54 @@ impl OneSidedCut<'_> {
     content = "value",
     deny_unknown_fields
 )]
-pub enum CutOneSidedConnector {
+pub enum CutConnectorEntry {
     Plug(CutPlug),
+    Dowel(CutDowel),
     Snap(CutSnap),
 }
 
-impl CutOneSidedConnector {
-    pub(crate) fn name(&self) -> &'static str {
-        match self {
-            Self::Plug(_) => "plug",
-            Self::Snap(_) => "snap",
-        }
+impl CutPlug {
+    pub(crate) fn dimensions(self) -> ([f64; 2], [f32; 4]) {
+        (
+            self.center,
+            [
+                self.radius,
+                self.depth,
+                self.radius_tolerance,
+                self.height_tolerance,
+            ],
+        )
     }
+}
 
-    pub(crate) fn dimensions(&self) -> ([f64; 2], [f32; 4]) {
-        match *self {
-            Self::Plug(plug) => (
-                plug.center,
-                [
-                    plug.radius,
-                    plug.depth,
-                    plug.radius_tolerance,
-                    plug.height_tolerance,
-                ],
-            ),
-            Self::Snap(snap) => (
-                snap.center,
-                [
-                    snap.radius,
-                    snap.depth,
-                    snap.radius_tolerance,
-                    snap.height_tolerance,
-                ],
-            ),
-        }
+impl CutSnap {
+    pub(crate) fn dimensions(self) -> ([f64; 2], [f32; 4]) {
+        (
+            self.center,
+            [
+                self.radius,
+                self.depth,
+                self.radius_tolerance,
+                self.height_tolerance,
+            ],
+        )
     }
+}
 
-    pub(super) fn validate(&self) -> Result<(), SliceError> {
-        let (center, [radius, depth, radial, axial]) = self.dimensions();
-        if !center.iter().all(|&value| (value as f32).is_finite())
-            || ![radial, axial, radius + radial, depth + axial]
-                .into_iter()
-                .all(|value| value.is_finite() && value >= 0.0)
-            || radius <= 0.0
-            || depth <= 0.0
-        {
-            return Err(SliceError::InvalidInput(format!(
-                "the {} needs a finite center, positive radius and depth, and nonnegative tolerances",
-                self.name()
-            )));
-        }
-        Ok(())
+fn validate_one_sided(
+    name: &str,
+    (center, [radius, depth, radial, axial]): ([f64; 2], [f32; 4]),
+) -> Result<(), SliceError> {
+    if !center.iter().all(|&value| (value as f32).is_finite())
+        || ![radial, axial, radius + radial, depth + axial]
+            .into_iter()
+            .all(|value| value.is_finite() && value >= 0.0)
+        || radius <= 0.0
+        || depth <= 0.0
+    {
+        return Err(SliceError::InvalidInput(format!(
+            "the {name} needs a finite center, positive radius and depth, and nonnegative tolerances",
+        )));
     }
+    Ok(())
 }
