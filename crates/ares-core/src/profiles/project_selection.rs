@@ -66,7 +66,7 @@ pub(super) fn refresh(
     project: &Project,
     filename: &str,
     file_version: Option<&str>,
-) -> Result<(ProjectSettingsRaw, PresetSelection), SliceError> {
+) -> Result<(ProjectSettingsRaw, PresetSelection, bool), SliceError> {
     let raw = &project.documents().project_settings_raw;
     let filament_count = strings(raw, "filament_colour").len();
     if filament_count == 0 {
@@ -101,6 +101,7 @@ pub(super) fn refresh(
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
+    let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
             ("inherits", &inherited, slot),
@@ -135,7 +136,11 @@ pub(super) fn refresh(
             ]
             .map(str::to_owned),
         );
-        let config = collection.materialize(&combined, &protected)?;
+        let (config, refreshed) = collection.materialize(&combined, &protected)?;
+        // CLI:3188-3193 copies the machine preset's own thumbnails text, which the refresh owns
+        // unless the project records that key as its own.
+        retained_thumbnails |=
+            kind == ProfileKind::Machine && refreshed && !protected.contains("thumbnails");
         let filament_id = if kind == ProfileKind::Filament {
             filament_ids.first().map_or("", String::as_str)
         } else {
@@ -215,5 +220,5 @@ pub(super) fn refresh(
         }
     }
     result.insert_strings("filament_multi_colour", &multi);
-    Ok((result, selection))
+    Ok((result, selection, retained_thumbnails))
 }

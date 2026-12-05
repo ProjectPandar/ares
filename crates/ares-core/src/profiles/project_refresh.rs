@@ -87,9 +87,14 @@ pub(crate) fn select_imported_project_presets(
     file_version: &str,
 ) -> Result<(), SliceError> {
     let catalog = super::project_selection::loaded_catalog(catalog_json)?;
-    let (raw, selection) =
+    let (raw, selection, retained_thumbnails) =
         super::project_selection::refresh(&catalog, project, filename, Some(file_version))?;
-    project.apply_project_preset_selection(raw, selection, &ConfigOverrides::default())
+    project.apply_project_preset_selection(
+        raw,
+        selection,
+        &ConfigOverrides::default(),
+        retained_thumbnails,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -302,9 +307,14 @@ impl<'a> ProjectPresetRefresh<'a> {
                 let RefreshSource::Catalog { catalog, .. } = self.source else {
                     unreachable!("plater selection has a catalog")
                 };
-                let (raw, selection) =
+                let (raw, selection, retained_thumbnails) =
                     super::project_selection::refresh(catalog, &project, self.filename, None)?;
-                project.apply_project_preset_selection(raw, selection, overrides)?;
+                project.apply_project_preset_selection(
+                    raw,
+                    selection,
+                    overrides,
+                    retained_thumbnails,
+                )?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {
                 if uptodate {

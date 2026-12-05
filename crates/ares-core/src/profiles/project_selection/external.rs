@@ -169,7 +169,8 @@ pub(super) fn load_external_filaments(
             ]
             .map(str::to_owned),
         );
-        let config = collection.materialize(&configs[filament].0, &protected)?;
+        // The thumbnails signal is the machine's alone (CLI:3188-3193).
+        let (config, _) = collection.materialize(&configs[filament].0, &protected)?;
         let select = if filament == 0 {
             collection::LoadAndSelect::Always
         } else {
