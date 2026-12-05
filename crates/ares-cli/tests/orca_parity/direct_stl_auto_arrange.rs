@@ -7,6 +7,8 @@ use crate::{artifacts, runner::OrcaRunner};
 
 #[path = "direct_stl_auto_arrange/single_stl.rs"]
 mod single_stl;
+#[path = "direct_stl_auto_arrange/stock_labels.rs"]
+mod stock_labels;
 
 #[test]
 fn cli_direct_stl_arranges_separate_inputs_by_default() {
