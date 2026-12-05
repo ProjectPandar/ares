@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "direct_stl_plate_action/exclusion_bins.rs"]
+mod exclusion_bins;
+
 use std::{ffi::OsString, fs, path::Path, process::Command};
 
 use super::direct_stl_slice::{inventory, normalized_gcode, normalized_report, square_stl};
