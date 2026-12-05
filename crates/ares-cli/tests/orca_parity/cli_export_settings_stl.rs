@@ -1,6 +1,10 @@
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use serde_json::{Value, json};
 
@@ -113,6 +117,107 @@ fn cli_export_settings_stl_stdout_conflicts_with_arrange() {
     );
 }
 
+#[test]
+fn cli_export_settings_stl_rejects_out_of_range_ints() {
+    compare_range("initial_layer_fan_speed", "150", "filament");
+}
+
+#[test]
+fn cli_export_settings_stl_rejects_out_of_range_ints_nullable() {
+    compare_range("filament_flush_temp", "215", "filament_nullable");
+}
+
+#[test]
+fn cli_export_settings_stl_rejects_out_of_range_floats() {
+    compare_range("nozzle_diameter", "101", "machine");
+}
+
+#[test]
+fn cli_export_settings_stl_rejects_out_of_range_scalar_int() {
+    compare_range("top_shell_layers", "-1", "process");
+}
+
+fn compare_range(key: &str, value: &str, location: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-export-settings-range-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap();
+    super::cli_mtcpp::write_fixture(root.path(), true);
+    set_range_value(root.path(), key, value, location);
+    let filaments = if location == "filament_nullable" {
+        vec![
+            root.path().join("filament.json"),
+            root.path().join("filament-2.json"),
+        ]
+    } else {
+        vec![root.path().join("filament.json")]
+    };
+    let expected = 238;
+    for args in [
+        vec!["--slice", "1", "--outputdir", "out"],
+        vec!["--export-settings", "out/settings.json"],
+    ] {
+        let route = if args[0] == "--export-settings" {
+            "export"
+        } else {
+            "slice"
+        };
+        let native = run_with_filaments(
+            runner.bin(),
+            root.path(),
+            &format!("native-{route}"),
+            &args,
+            &filaments,
+        );
+        let ares = run_with_filaments(
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            root.path(),
+            &format!("ares-{route}"),
+            &args,
+            &filaments,
+        );
+        assert_eq!(native.exit, Some(expected), "Native {key} {args:?}");
+        if args[0] == "--export-settings" {
+            assert_ne!(ares.exit, Some(0), "Ares accepted {key} {args:?}");
+        } else {
+            assert_eq!(ares.exit, native.exit, "Ares {key} {args:?}");
+        }
+        assert!(
+            String::from_utf8_lossy(&ares.stderr).contains(key),
+            "Ares did not name {key}: {}",
+            String::from_utf8_lossy(&ares.stderr)
+        );
+    }
+}
+
+fn set_range_value(root: &Path, key: &str, value: &str, location: &str) {
+    let file = match location {
+        "machine" => "machine.json",
+        "process" => "process.json",
+        _ => "filament.json",
+    };
+    let path = root.join(file);
+    let mut document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    if location == "process" {
+        document[key] = value.into();
+    } else {
+        document[key] = json!([value]);
+    }
+    fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+    if location == "filament_nullable" {
+        document["name"] = "Synthetic PLA 2".into();
+        document[key] = json!(["nil"]);
+        fs::write(
+            root.join("filament-2.json"),
+            serde_json::to_vec(&document).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
 fn compare(args: &[&str], exit: i32, inventory: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -170,6 +275,16 @@ struct Artifacts {
 }
 
 fn run(bin: &Path, root: &Path, engine: &str, args: &[&str]) -> Artifacts {
+    run_with_filaments(bin, root, engine, args, &[root.join("filament.json")])
+}
+
+fn run_with_filaments(
+    bin: &Path,
+    root: &Path,
+    engine: &str,
+    args: &[&str],
+    filaments: &[PathBuf],
+) -> Artifacts {
     let work = root.join(engine);
     let cwd = work.join("cwd");
     let out = cwd.join("out");
@@ -190,7 +305,13 @@ fn run(bin: &Path, root: &Path, engine: &str, args: &[&str]) -> Artifacts {
             root.join("process.json").display()
         ))
         .arg("--load-filaments")
-        .arg(root.join("filament.json"))
+        .arg(
+            filaments
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(";"),
+        )
         .arg(root.join("first.stl"))
         .output()
         .unwrap();
