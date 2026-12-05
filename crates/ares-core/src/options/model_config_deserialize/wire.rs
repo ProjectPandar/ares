@@ -22,7 +22,9 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         OptionValueKind::String => decode_scalar_string(value).map(WireValue::Scalar),
         OptionValueKind::Strings => decode_string_vector(value).map(WireValue::Sequence),
         OptionValueKind::Point => Ok(WireValue::Scalar(value.to_owned())),
-        OptionValueKind::Points => Ok(WireValue::Sequence(split_flat(value))),
+        OptionValueKind::Points => Ok(WireValue::Sequence(
+            value.split_terminator(',').map(str::to_owned).collect(),
+        )),
         OptionValueKind::PointsGroups => Ok(WireValue::Sequence(split_groups(value))),
         OptionValueKind::Floats | OptionValueKind::FloatsNullable if value.is_empty() => {
             Ok(WireValue::Sequence(vec!["0".to_owned()]))

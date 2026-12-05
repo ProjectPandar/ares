@@ -6,6 +6,7 @@ use serde::{
     ser::SerializeSeq,
 };
 
+use super::super::decode::point_vector_coordinate;
 use super::scalar::format_number;
 use super::semantic::CONFIG_OPTION_POINTS_GROUPS;
 
@@ -154,17 +155,12 @@ fn parse_vector_point(value: &str) -> Result<Point2d, &'static str> {
         return Err("Orca point vectors cannot contain extended volume markers");
     }
     let mut coordinates = value.split('x');
-    let x = parse_vector_coordinate(coordinates.next().unwrap_or_default());
+    let x = point_vector_coordinate(coordinates.next().unwrap_or_default());
     let y = coordinates
         .next()
-        .map(parse_vector_coordinate)
+        .map(point_vector_coordinate)
         .unwrap_or(0.0);
     Ok(Point2d { x, y })
-}
-
-fn parse_vector_coordinate(value: &str) -> f64 {
-    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
-    super::super::decode::cxx_float_prefix_untrimmed(value).0
 }
 
 fn parse_coordinate(value: Option<&str>) -> Result<f64, &'static str> {

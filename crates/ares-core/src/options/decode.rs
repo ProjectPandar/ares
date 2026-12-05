@@ -69,6 +69,11 @@ pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
     (value[..end].parse::<f64>().unwrap_or(0.0), true)
 }
 
+pub(super) fn point_vector_coordinate(value: &str) -> f64 {
+    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    cxx_float_prefix_untrimmed(value).0
+}
+
 fn decimal_int_prefix(value: &str) -> Option<&str> {
     let bytes = value.as_bytes();
     let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
@@ -315,11 +320,11 @@ pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<St
             // `istringstream >> double` (missing coordinate -> 0).
             join_elements(&elements, |element| {
                 let mut coordinates = element.split('x');
-                let x = cxx_float_prefix(coordinates.next().unwrap_or_default()).0;
-                let y = match coordinates.next() {
-                    Some(rest) => cxx_float_prefix(rest).0,
-                    None => 0.0,
-                };
+                let x = point_vector_coordinate(coordinates.next().unwrap_or_default());
+                let y = coordinates
+                    .next()
+                    .map(point_vector_coordinate)
+                    .unwrap_or(0.0);
                 Ok(format!("[{},{}]", number(x), number(y)))
             })
         }
