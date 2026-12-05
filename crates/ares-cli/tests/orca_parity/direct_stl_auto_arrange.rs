@@ -5,6 +5,9 @@ use std::{ffi::OsString, path::Path};
 use super::{cli_no_check::run, direct_stl_slice::compare_slice};
 use crate::{artifacts, runner::OrcaRunner};
 
+#[path = "direct_stl_auto_arrange/single_stl.rs"]
+mod single_stl;
+
 #[test]
 fn cli_direct_stl_arranges_separate_inputs_by_default() {
     compare_slice("1", 2, None, false);
