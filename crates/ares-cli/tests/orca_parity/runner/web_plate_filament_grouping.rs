@@ -1,7 +1,7 @@
 //! A plate's filament grouping set in the browser against Native `--slice 0` on the
 //! project the browser saved (`Plater::open_filament_map_setting_dialog`,
 //! `Plater.cpp:23269-23330`). The capture and the saved project come from
-//! web/e2e/plateFilamentGrouping.spec.ts.
+//! web/e2e/plateFilamentGrouping.spec.ts or web/e2e/sidebarFilamentGrouping.spec.ts.
 
 use crate::{OrcaRunner, golden, runner::native_api_cli::NativeCase};
 use serde_json::{Map, Value};

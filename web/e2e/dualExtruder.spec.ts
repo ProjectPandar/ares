@@ -19,6 +19,10 @@ const FIXTURE = `${repositoryRoot}tests/parity/master-extruder-id/stock-right-on
 const LEGAL = { master_extruder_id: "2" };
 // The sidebar edits the test makes, as project config values.
 const EDITS = { filament_map_mode: "Manual", filament_map: ["2", "1"], nozzle_volume_type: ["Standard", "High Flow"] };
+// Custom Mode in the sidebar lands on the plate: FilamentGroupPopup::SetFilamentMapMode writes the plates
+// (FilamentGroupPopup.cpp:330-345) and Save stores each plate's mode and maps beside its model
+// (bbs_3mf.cpp:8507-8530). The project keys stay in EDITS, which a plate's own grouping overrides.
+const PLATE_EDITS = { filament_map_mode: "Manual", filament_maps: "2 1" };
 
 const combo = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const select = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
@@ -134,7 +138,7 @@ test("an H2D project shows the left and right nozzles and slices its filament ma
   if (orca) {
     const selection = nativeSelection(probe!, `${artifacts}selection/`, legal, ["BBL"]);
     const native = withoutCliGroups(
-      orcaGcode(platerExport(selection, legal, `${artifacts}edited.3mf`, EDITS)),
+      orcaGcode(platerExport(selection, legal, `${artifacts}edited.3mf`, EDITS, PLATE_EDITS)),
       selection,
     );
     expect(normalize(web, "Ares"), "the sidebar edits slice as the plater export").toBe(native);
