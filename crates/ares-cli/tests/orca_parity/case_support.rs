@@ -177,6 +177,8 @@ mod concentric_thick_polyline_rotation;
 mod direct_stl_auto_arrange;
 #[path = "direct_stl_plate_action.rs"]
 mod direct_stl_plate_action;
+#[path = "direct_stl_print_validation.rs"]
+mod direct_stl_print_validation;
 #[path = "direct_stl_slice.rs"]
 mod direct_stl_slice;
 #[path = "export_statistics.rs"]
