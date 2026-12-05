@@ -139,7 +139,7 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
             complete_one_sided(members, objects, bindings, CutConnectorKind::Plug)
         }
         CutConnectorKind::Snap => {
-            bindings.len() == 1
+            matches!(bindings.len(), 1 | 2)
                 && complete_one_sided(members, objects, bindings, CutConnectorKind::Snap)
         }
         CutConnectorKind::Dowel => complete_dowels(members, objects, count),

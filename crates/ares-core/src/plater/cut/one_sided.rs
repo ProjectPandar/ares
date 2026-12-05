@@ -1,3 +1,4 @@
+use super::PlaterSession;
 use crate::SliceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -38,27 +39,54 @@ pub struct CutSnap {
     pub height_tolerance: f32,
 }
 
+impl PlaterSession {
+    /// Keeps both halves, with a round hole above and the two Snap jaws below.
+    pub fn cut_with_snap(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        snap: CutSnap,
+    ) -> Result<(), SliceError> {
+        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snaps(&[snap]))
+    }
+
+    /// Keeps both halves with two round Snap holes and pegs in input order.
+    pub fn cut_with_snaps(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        snaps: &[CutSnap],
+    ) -> Result<(), SliceError> {
+        if snaps.len() != 2 {
+            return Err(SliceError::InvalidInput(
+                "the cut needs exactly two snaps".into(),
+            ));
+        }
+        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snaps(snaps))
+    }
+}
+
 pub(crate) enum OneSidedCut<'a> {
     Plugs(&'a [CutPlug]),
-    Snap(CutSnap),
+    Snaps(&'a [CutSnap]),
 }
 
 impl OneSidedCut<'_> {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Plugs(_) => "plug",
-            Self::Snap(_) => "snap",
+            Self::Snaps(_) => "snap",
         }
     }
 
     pub(crate) fn connectors(&self) -> impl ExactSizeIterator<Item = OneSidedConnector> + '_ {
         let count = match self {
             Self::Plugs(plugs) => plugs.len(),
-            Self::Snap(_) => 1,
+            Self::Snaps(snaps) => snaps.len(),
         };
         (0..count).map(|index| match self {
             Self::Plugs(plugs) => OneSidedConnector::Plug(plugs[index]),
-            Self::Snap(snap) => OneSidedConnector::Snap(*snap),
+            Self::Snaps(snaps) => OneSidedConnector::Snap(snaps[index]),
         })
     }
 }

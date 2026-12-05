@@ -38,25 +38,47 @@ type OneSidedConnectorDimensions = {
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
 export type CutSnap = OneSidedConnectorDimensions;
 
-type CutToParts = { keepAsParts: true; dowel?: never; dowels?: never; plug?: never; plugs?: never; snap?: never };
+type CutToParts = {
+  keepAsParts: true;
+  dowel?: never;
+  dowels?: never;
+  plug?: never;
+  plugs?: never;
+  snap?: never;
+  snaps?: never;
+};
 type CutWithConnector = (
-  | { dowel: CutDowel; dowels?: never; plug?: never; plugs?: never; snap?: never }
+  | { dowel: CutDowel; dowels?: never; plug?: never; plugs?: never; snap?: never; snaps?: never }
   | {
       dowels: readonly [CutDowel, CutDowel];
       dowel?: never;
       plug?: never;
       plugs?: never;
       snap?: never;
+      snaps?: never;
       keepUpper?: never;
       keepLower?: never;
       placement?: never;
     }
-  | { plug: CutPlug; dowel?: never; dowels?: never; plugs?: never; snap?: never }
-  | { plugs: readonly CutPlug[]; dowel?: never; dowels?: never; plug?: never; snap?: never }
-  | { snap: CutSnap; dowel?: never; dowels?: never; plug?: never; plugs?: never }
+  | { plug: CutPlug; dowel?: never; dowels?: never; plugs?: never; snap?: never; snaps?: never }
+  | { plugs: readonly CutPlug[]; dowel?: never; dowels?: never; plug?: never; snap?: never; snaps?: never }
+  | { snap: CutSnap; dowel?: never; dowels?: never; plug?: never; plugs?: never; snaps?: never }
+  | {
+      snaps: readonly [CutSnap, CutSnap];
+      snap?: never;
+      dowel?: never;
+      dowels?: never;
+      plug?: never;
+      plugs?: never;
+      keepUpper?: never;
+      keepLower?: never;
+      placement?: never;
+    }
 ) & { keepAsParts?: never };
 type CutResult =
-  CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement; dowels?: never };
+  | CutToParts
+  | CutWithConnector
+  | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement; dowels?: never; snaps?: never };
 
 export type CutArgs =
   | [
