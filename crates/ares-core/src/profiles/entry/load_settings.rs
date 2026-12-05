@@ -152,8 +152,9 @@ pub async fn slice_assembly(
                 system_catalog: None,
                 overrides: request.overrides,
                 validate_print: true,
-                normative_check: true,
+                validate_post_process: input.has_embedded_3mf(),
                 validate_config: true,
+                validate_loaded_config: true,
                 skip_modified_gcodes: false,
                 allow_mix_temp: false,
                 orient: false,
@@ -269,11 +270,8 @@ pub(crate) fn with_load_settings_source<T>(
     let catalog = catalog_json
         .map(crate::profiles::project_selection::loaded_catalog)
         .transpose()?;
-    // `OrcaSlicer.cpp:1682-1690`: the embedded `post_process` check lives
-    // in the 3MF load block, so the composite entry validates 3MF inputs
-    // only — `from_3mf_with_profiles` checks the pre-overlay embedded raw.
-    let validate_print = matches!(input, ProjectInput::Assembly(_))
-        || crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf;
+    // STEP keeps its existing validation policy.
+    let step_input = crate::InputFormat::detect(bytes) == crate::InputFormat::Step;
     body(ProjectSource {
         loaded: None,
         input,
@@ -300,14 +298,14 @@ pub(crate) fn with_load_settings_source<T>(
             }),
             placement,
             enable_timelapse: false,
-            validate_print,
         }),
         refresh: None,
         system_catalog: None,
         overrides,
-        validate_print,
-        normative_check: true,
+        validate_print: !step_input,
+        validate_post_process: input.has_embedded_3mf(),
         validate_config: true,
+        validate_loaded_config: !step_input,
         skip_modified_gcodes: false,
         allow_mix_temp: false,
         orient,

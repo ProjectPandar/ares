@@ -186,12 +186,12 @@ pub(crate) fn slice(
     bytes: &[u8],
     filename: &str,
     options: &SliceOptions,
-    validate_print: bool,
+    validated: bool,
 ) -> Result<Vec<u8>, SliceError> {
     slice_with_report(
         Input::Bytes(bytes, filename),
         options,
-        (validate_print, false),
+        (validated, false),
         None,
         SlicerContext::new(0),
     )
@@ -201,14 +201,15 @@ pub(crate) fn slice(
 fn slice_with_report(
     input: Input<'_>,
     options: &SliceOptions,
-    (validate_print, record_moves): (bool, bool),
+    (validated, record_moves): (bool, bool),
     sliced_plate: Option<&mut crate::SlicedPlate>,
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
     super::slice_source(
         ProjectSource {
             input: ProjectInput::OptionStl { input, options },
-            validate_print,
+            validate_print: validated,
+            validate_loaded_config: validated,
             sliced_plate,
             max_triangle_count: 0,
             ..ProjectSource::from(&[][..])

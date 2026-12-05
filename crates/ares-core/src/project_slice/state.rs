@@ -60,13 +60,12 @@ type Preparation = crate::options::flush_matrix::PreparationContext;
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<(Project, Preparation), SliceError> {
-    let check_post_process = source.validate_print && source.normative_check;
     let (mut project, preparation) = source.input.load(
         source.overrides,
         source.refresh,
         source.system_catalog,
         (
-            check_post_process,
+            source.validate_post_process,
             source.skip_modified_gcodes,
             source.loaded,
         ),
@@ -80,7 +79,7 @@ pub(super) fn load_project_source(
         refresh.place(&mut project);
     }
     // OrcaSlicer.cpp:1800–1809 checks the imported config, not the retained merge.
-    if check_post_process && !source.refresh.is_some_and(|refresh| refresh.is_native()) {
+    if source.validate_post_process && !source.refresh.is_some_and(|refresh| refresh.is_native()) {
         super::validated::validate_post_process(&project)?;
     }
     // `OrcaSlicer.cpp:2653-2654`: the plain-3MF compatible-printers gate
@@ -104,7 +103,7 @@ pub(super) fn load_project_source(
     if source.validate_config {
         project.settings().validate_loaded_config(
             &project.documents().project_settings_raw,
-            source.validate_print,
+            source.validate_loaded_config,
         )?;
     }
     use super::ProjectInput;

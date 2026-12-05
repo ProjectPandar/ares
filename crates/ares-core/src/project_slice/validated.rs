@@ -8,11 +8,8 @@ use crate::{
     gcode_processor::ProcessedGCode,
 };
 
-/// `OrcaSlicer.cpp:1682-1690`: a 3MF whose embedded `post_process` array
-/// is non-empty (including `[""]`) is rejected before slicing with the
-/// exact `:131` message. Called from the shared loading path when
-/// `validate_print` is true — after the single `load_project` and before
-/// `Print::validate` (profile paths check the pre-overlay embedded raw).
+/// Reject a nonempty `post_process` array in the embedded 3MF config
+/// before preset overlay (`OrcaSlicer.cpp:1800-1809`).
 pub(crate) fn validate_post_process(project: &Project) -> Result<(), SliceError> {
     let Some(value) = project.documents().project_settings_raw.get("post_process") else {
         return Ok(());
@@ -154,19 +151,21 @@ pub async fn slice_project_plate_validated_with_catalog(
         system_catalog,
     } = request;
     overrides.validate_cli_config()?;
+    let input = super::ProjectInput::Bytes(input.as_ref());
     slice_source(
         ProjectSource {
             loaded: None,
-            input: crate::project_slice::ProjectInput::Bytes(input.as_ref()),
+            input,
             plate,
             profile: None,
             refresh: None,
             system_catalog,
             overrides,
             validate_print: true,
-            normative_check: true,
+            validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
             validate_config: true,
+            validate_loaded_config: true,
             skip_modified_gcodes: false,
             orient: false,
             upward: None,
@@ -226,19 +225,21 @@ pub async fn slice_project_plate_processed_validated_with_custom_gcodes(
         system_catalog,
     } = request;
     overrides.validate_cli_config()?;
+    let input = super::ProjectInput::Bytes(input.as_ref());
     slice_source_with_custom_gcodes(
         ProjectSource {
             loaded: None,
-            input: crate::project_slice::ProjectInput::Bytes(input.as_ref()),
+            input,
             plate,
             profile: None,
             refresh: None,
             system_catalog,
             overrides,
             validate_print: true,
-            normative_check: true,
+            validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
             validate_config: true,
+            validate_loaded_config: true,
             skip_modified_gcodes: false,
             orient: false,
             upward: None,
@@ -319,8 +320,9 @@ fn slice_project_plate_with_archive_loaded(
             system_catalog: request.system_catalog,
             overrides: request.overrides,
             validate_print: true,
-            normative_check: true,
+            validate_post_process: input.has_embedded_3mf(),
             validate_config: true,
+            validate_loaded_config: true,
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             orient: false,

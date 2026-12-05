@@ -13,11 +13,14 @@ pub(crate) struct ProjectSource<'a> {
     pub(crate) overrides: &'a ConfigOverrides,
     /// Adapter boundary: apply once, validate, then process (`Print.hpp:911,935`).
     pub(crate) validate_print: bool,
-    pub(crate) normative_check: bool,
+    /// Check the imported 3MF's `post_process` before preset overlay.
+    pub(crate) validate_post_process: bool,
     pub(crate) allow_mix_temp: bool,
     /// `DynamicPrintConfig::validate` of the loaded config, which the CLI rejects on
     /// (`OrcaSlicer.cpp:4277-4282`); the GUI only warns at load (`Plater.cpp:9466-9481`).
     pub(crate) validate_config: bool,
+    /// Include the CLI's positive flow and clearance checks in loaded-config validation.
+    pub(crate) validate_loaded_config: bool,
     pub(crate) skip_modified_gcodes: bool,
     pub(crate) orient: bool,
     pub(crate) upward: Option<CliUpwardMachine<'a>>,
@@ -81,9 +84,6 @@ pub(crate) struct ProfileInput<'a> {
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
     pub(crate) placement: crate::profiles::Placement,
     pub(crate) enable_timelapse: bool,
-    /// CLI composite entries set this; the profile path checks the
-    /// embedded `post_process` on it before overlay (O5).
-    pub(crate) validate_print: bool,
 }
 
 impl<'a> ProfileInput<'a> {
@@ -114,6 +114,17 @@ pub(crate) enum ProjectInput<'a> {
 }
 
 impl ProjectInput<'_> {
+    pub(crate) fn has_embedded_3mf(self) -> bool {
+        match self {
+            Self::Bytes(bytes) | Self::SavedCliBytes(bytes) => {
+                crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
+            }
+            Self::Assembly(assembly) => assembly.archive().is_some(),
+            Self::ImportedThreeMf(..) => true,
+            Self::Model(_) | Self::ImportedStl(_) | Self::OptionStl { .. } => false,
+        }
+    }
+
     pub(crate) fn load(
         self,
         overrides: &ConfigOverrides,
@@ -292,9 +303,10 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             system_catalog: None,
             overrides: &EMPTY_OVERRIDES,
             validate_print: false,
-            normative_check: true,
+            validate_post_process: false,
             allow_mix_temp: false,
             validate_config: true,
+            validate_loaded_config: false,
             skip_modified_gcodes: false,
             orient: false,
             upward: None,

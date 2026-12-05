@@ -50,7 +50,7 @@ fn load_with_profile_preparation(
         settings: profile.composed.settings(),
         profile_raw: profile.raw,
         filament_raws: profile.filament_raws,
-        validate_post_process: project.validate_print && project.normative_check,
+        validate_post_process: project.validate_post_process,
         enable_timelapse: profile.enable_timelapse,
         load_names: profile.load_names,
         retained_refresh: profile.retained_refresh,
@@ -219,16 +219,8 @@ pub(crate) fn load_profile_slice(
     // loaded-names adjudication for the `--load-settings` composite
     // (branches 1-2); the catalog/profile entry has no CLI file loop
     // (its adjudication semantics are a deferred slice — no gate).
-    let loaded_from_3mf = matches!(
-        project.input,
-        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes(bytes)
-            if crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
-    ) || matches!(
-        project.input,
-        super::ProjectInput::Assembly(assembly) if assembly.archive().is_some()
-    ) || matches!(project.input, super::ProjectInput::ImportedThreeMf(..));
     if let Some(names) = profile.load_names
-        && !loaded_from_3mf
+        && !project.input.has_embedded_3mf()
     {
         super::compatibility::reject_incompatible_load_settings(
             &loaded.documents().project_settings_raw,
@@ -240,7 +232,7 @@ pub(crate) fn load_profile_slice(
     if project.validate_config {
         loaded.settings().validate_loaded_config(
             &loaded.documents().project_settings_raw,
-            project.validate_print,
+            project.validate_loaded_config,
         )?;
     }
     if project.skip_modified_gcodes {

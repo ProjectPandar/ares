@@ -149,7 +149,7 @@ fn precheck(
                 project.plate_view(id, false)?,
                 None,
                 state::PlateValidation {
-                    print: true,
+                    print: source.validate_print,
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
                     ..Default::default()
