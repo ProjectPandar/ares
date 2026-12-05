@@ -66,7 +66,15 @@ fn stl_object(name: &str, index: u32, volume: ProjectVolume) -> ProjectObject {
 }
 
 impl Project {
-    pub(crate) fn from_cli_stl_models(models: Vec<ImportedStl>) -> Self {
+    pub(crate) fn from_cli_stl_models(mut models: Vec<ImportedStl>) -> Self {
+        // OrcaSlicer.cpp:4040–4055: only multiple input models are cloned into a merged model.
+        if models.len() == 1 {
+            return Self::from_imported_stl(
+                models.pop().unwrap(),
+                Default::default(),
+                Default::default(),
+            );
+        }
         let filename = models[0].volume().name.clone();
         let transforms: Vec<_> = models.iter().map(ImportedStl::ground_transform).collect();
         let model_count = models.len();
