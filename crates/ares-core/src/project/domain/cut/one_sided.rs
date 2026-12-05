@@ -7,8 +7,7 @@ use super::{
     snap::snap_mesh,
 };
 use crate::{
-    CutPlugShape, CutPlugStyle,
-    plater::OneSidedConnector,
+    CutOneSidedConnector, CutPlugShape, CutPlugStyle,
     project::cut_information::{CutConnector, CutConnectorKind},
 };
 
@@ -17,7 +16,7 @@ impl ProjectObject {
         &self,
         selected: &ProjectInstance,
         halves: [CutPart; 2],
-        (connectors, from_cut): (impl Iterator<Item = OneSidedConnector>, Transform3d),
+        (connectors, from_cut): (impl Iterator<Item = CutOneSidedConnector>, Transform3d),
         (object_id, label): (u32, u32),
     ) -> Vec<Self> {
         let origin = Point3d::new(0.0, 0.0, 0.0);
@@ -54,7 +53,7 @@ impl ProjectObject {
 
     fn connector_pair(
         &self,
-        connector: OneSidedConnector,
+        connector: CutOneSidedConnector,
         (offset, z): (Point3d, f64),
         (ordinal, [upper_id, lower_id]): (u32, [u32; 2]),
     ) -> [ProjectVolume; 2] {
@@ -74,7 +73,7 @@ impl ProjectObject {
         );
         let peg = connector_transform(radius, depth, peg_center);
         let ([hole_mesh, peg_mesh], connector_kind) = match connector {
-            OneSidedConnector::Plug(plug) => {
+            CutOneSidedConnector::Plug(plug) => {
                 let top_radius = match plug.style {
                     CutPlugStyle::Prism => 1.0,
                     CutPlugStyle::Frustum => 0.5,
@@ -85,7 +84,7 @@ impl ProjectObject {
                 });
                 ([mesh.clone(), mesh], CutConnectorKind::Plug)
             }
-            OneSidedConnector::Snap(_) => (
+            CutOneSidedConnector::Snap(_) => (
                 [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
                 CutConnectorKind::Snap,
             ),

@@ -135,28 +135,21 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
         return false;
     }
     match connector.kind {
-        CutConnectorKind::Plug => {
-            complete_one_sided(members, objects, bindings, CutConnectorKind::Plug)
-        }
-        CutConnectorKind::Snap => {
-            matches!(bindings.len(), 1 | 2)
-                && complete_one_sided(members, objects, bindings, CutConnectorKind::Snap)
+        CutConnectorKind::Plug | CutConnectorKind::Snap => {
+            complete_one_sided(members, objects, bindings)
         }
         CutConnectorKind::Dowel => complete_dowels(members, objects, count),
     }
 }
 
-fn complete_one_sided(
-    members: &[Member],
-    objects: &[ProjectObject],
-    bindings: &[Binding],
-    kind: CutConnectorKind,
-) -> bool {
+fn complete_one_sided(members: &[Member], objects: &[ProjectObject], bindings: &[Binding]) -> bool {
+    use CutConnectorKind::{Dowel, Snap};
     use ProjectVolumeType::{ModelPart, NegativeVolume};
     if bindings
         .iter()
         .enumerate()
-        .any(|(index, &(ordinal, connector))| ordinal != index + 1 || connector.kind != kind)
+        .any(|(index, &(ordinal, connector))| ordinal != index + 1 || connector.kind == Dowel)
+        || (bindings.len() > 2 && bindings.iter().any(|(_, connector)| connector.kind == Snap))
     {
         return false;
     }

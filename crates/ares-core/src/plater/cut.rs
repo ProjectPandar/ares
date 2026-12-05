@@ -5,9 +5,8 @@ use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
 
 mod one_sided;
-pub(crate) use one_sided::OneSidedConnector;
 use one_sided::OneSidedCut;
-pub use one_sided::{CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
+pub use one_sided::{CutOneSidedConnector, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]

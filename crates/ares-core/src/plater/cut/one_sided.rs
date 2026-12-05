@@ -40,6 +40,32 @@ pub struct CutSnap {
 }
 
 impl PlaterSession {
+    /// Keeps both halves with ordered Plug and Snap holes and pegs.
+    pub fn cut_with_connectors(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        connectors: &[CutOneSidedConnector],
+    ) -> Result<(), SliceError> {
+        let has_plug = connectors
+            .iter()
+            .any(|entry| matches!(entry, CutOneSidedConnector::Plug(_)));
+        let has_snap = connectors
+            .iter()
+            .any(|entry| matches!(entry, CutOneSidedConnector::Snap(_)));
+        if !has_plug || !has_snap {
+            return Err(SliceError::InvalidInput(
+                "the cut needs at least one Plug and at least one Snap".into(),
+            ));
+        }
+        if connectors.len() != 2 {
+            return Err(SliceError::InvalidInput(
+                "the cut supports exactly one Plug and one Snap".into(),
+            ));
+        }
+        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Mixed(connectors))
+    }
+
     /// Keeps both halves, with a round hole above and the two Snap jaws below.
     pub fn cut_with_snap(
         &mut self,
@@ -69,6 +95,7 @@ impl PlaterSession {
 pub(crate) enum OneSidedCut<'a> {
     Plugs(&'a [CutPlug]),
     Snaps(&'a [CutSnap]),
+    Mixed(&'a [CutOneSidedConnector]),
 }
 
 impl OneSidedCut<'_> {
@@ -76,27 +103,38 @@ impl OneSidedCut<'_> {
         match self {
             Self::Plugs(_) => "plug",
             Self::Snaps(_) => "snap",
+            Self::Mixed(_) => "mixed connector",
         }
     }
 
-    pub(crate) fn connectors(&self) -> impl ExactSizeIterator<Item = OneSidedConnector> + '_ {
+    pub(crate) fn connectors(&self) -> impl ExactSizeIterator<Item = CutOneSidedConnector> + '_ {
         let count = match self {
             Self::Plugs(plugs) => plugs.len(),
             Self::Snaps(snaps) => snaps.len(),
+            Self::Mixed(connectors) => connectors.len(),
         };
         (0..count).map(|index| match self {
-            Self::Plugs(plugs) => OneSidedConnector::Plug(plugs[index]),
-            Self::Snaps(snaps) => OneSidedConnector::Snap(snaps[index]),
+            Self::Plugs(plugs) => CutOneSidedConnector::Plug(plugs[index]),
+            Self::Snaps(snaps) => CutOneSidedConnector::Snap(snaps[index]),
+            Self::Mixed(connectors) => connectors[index],
         })
     }
 }
 
-pub(crate) enum OneSidedConnector {
+/// One entry in an ordered horizontal Plug and Snap cut.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    tag = "kind",
+    content = "value",
+    deny_unknown_fields
+)]
+pub enum CutOneSidedConnector {
     Plug(CutPlug),
     Snap(CutSnap),
 }
 
-impl OneSidedConnector {
+impl CutOneSidedConnector {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Plug(_) => "plug",
