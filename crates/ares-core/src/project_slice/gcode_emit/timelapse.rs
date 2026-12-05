@@ -135,7 +135,7 @@ fn append(
     let mut config = super::placeholders::base_config(
         traversal,
         metadata,
-        first_layer_bounds,
+        (first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
         (state.total_layer_count, state.writer_temperatures),
     )?;
@@ -145,15 +145,6 @@ fn append(
     config.insert("layer_num", value::Value::number(layer.index as f64));
     config.insert("layer_z", value::Value::number(layer.z));
     config.insert("max_layer_z", value::Value::number(layer.max_z));
-    if let Some((min_x, min_y, size_x, size_y)) = first_layer_bounds {
-        config.insert(
-            "first_layer_center_no_wipe_tower",
-            value::Value::List(vec![
-                value::Value::number(min_x + 0.5 * size_x),
-                value::Value::number(min_y + 0.5 * size_y),
-            ]),
-        );
-    }
     // `timelapse_gcode_config` (`GCode.cpp:6516-6550`) serves every render.
     // `ToolOrdering::cal_most_used_extruder` (`ToolOrdering.cpp:955-981`,
     // `state.most_used_extruder`) picks the photo head.

@@ -21,7 +21,6 @@ pub(in crate::project_slice::gcode_emit) struct Integration {
     pub(super) semm: bool,
     pub(super) priming: Priming,
     pub(super) wait_position: WaitPosition,
-    center_no_tower: [f64; 2],
     no_sparse: bool,
     layer: Option<usize>,
     change: usize,
@@ -75,16 +74,11 @@ impl Integration {
             "has_single_extruder_multi_material_priming",
             Value::option_bool(self.priming_enabled()),
         );
-        config.insert(
-            "first_layer_center_no_wipe_tower",
-            Value::List(self.center_no_tower.map(Value::number).to_vec()),
-        );
     }
     pub(in crate::project_slice::gcode_emit) fn new(
         data: Data,
         traversal: &PreparedPostClassicTraversal,
         used_filaments: &[usize],
-        center_no_tower: [f64; 2],
         priming_overlap: bool,
     ) -> Result<Self, SliceError> {
         let settings = &traversal.resolved.views.full;
@@ -120,7 +114,6 @@ impl Integration {
             } else {
                 Priming::Clear
             },
-            center_no_tower,
             no_sparse: super::sparse_layers_skipped(settings),
             layer: None,
             change: 0,

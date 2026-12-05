@@ -2,7 +2,8 @@
 
 use super::FirstLayerBounds;
 use crate::{
-    geometry::{CoordinateScale, Point},
+    geometry::{BoundingBox, CoordinateScale, Point},
+    project::effective_config::usage::supported_brim,
     project_slice::{
         gcode_emit::{brim::BrimPlan, layers::Schedule, skirt::SkirtPlan},
         perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -125,16 +126,27 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_convex_hull(
     super::convex_hull(&points)
 }
 
-/// `PrintObject::get_first_layer_bbox` (Print.cpp:2126–2148) uses only
-/// the first PrintInstance without brim; the brim bbox covers all copies
-/// (Brim.cpp:908–934). GCode.cpp:2999–3006 merges those object boxes.
+/// GCode.cpp:3994–4000 merges the unscaled PrintObject boxes, not the print hull.
 pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
     traversal: &PreparedPostClassicTraversal,
     instances: &[Vec<super::super::layers::Instance>],
-    brim: &[Option<BrimPlan>],
+    brim_areas: &[Option<BoundingBox>],
     support_spacing: &[Vec<Point>],
-) -> [f64; 2] {
+) -> Option<[f64; 2]> {
     let scale = traversal.scale;
+    let (plate_x, plate_y) = traversal.project.plate_origin();
+    let plate_shift = Point::new(
+        -scale.scaled_delta(plate_x) as i64,
+        -scale.scaled_delta(plate_y) as i64,
+    );
+    let flat_plate = !traversal
+        .resolved
+        .views
+        .full
+        .printer
+        .remaining
+        .belt_printer
+        .0;
     let mut bounds = None;
     for (index, (prepared, copies)) in traversal.objects.iter().zip(instances).enumerate() {
         let object = &prepared
@@ -142,42 +154,37 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
             .predecessor
             .predecessor
             .predecessor
+            .object
             .object;
-        let (source_index, _) = object.identity();
-        let config = &traversal
-            .resolved
-            .objects
-            .iter()
-            .find(|object| object.source_object_index == source_index)
-            .expect("print object retains its resolved configuration")
-            .object;
-        let has_brim = config.raft_layers.0 <= 0
-            && (config.brim_type == crate::ProcessBrimType::AutoBrim
-                || (config.brim_type != crate::ProcessBrimType::NoBrim
-                    && config.brim_width.0 > 0.0));
+        let Some(mut local) = object
+            .as_parts()
+            .1
+            .first()
+            .and_then(|layer| BoundingBox::from_expolygons(layer))
+        else {
+            continue;
+        };
+        // Print.cpp:3197–3221, Brim.cpp:963–984: the default uses only the
+        // first copy; the defined flat-brim box uses all copies and support.
+        let has_brim = flat_plate && supported_brim(&traversal.print_object_config(index).0.object);
+        if has_brim {
+            for &point in &support_spacing[index] {
+                local.merge_point(point);
+            }
+        }
         let count = if has_brim { copies.len() } else { 1 };
-        for copy in copies.iter().take(count) {
-            for polygon in object.object.as_parts().1.iter().take(1).flatten() {
-                include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
-            }
-            if has_brim {
-                include_points(&support_spacing[index], copy.shift, scale, &mut bounds);
-            }
+        let points = copies.iter().take(count).flat_map(|copy| {
+            [local.min(), local.max()]
+                .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))
+        });
+        let brim = brim_areas[index].filter(|_| has_brim);
+        if let Some(bbox) = BoundingBox::from_points(
+            points.chain(brim.into_iter().flat_map(|area| [area.min(), area.max()])),
+        ) {
+            include_points(&[bbox.min(), bbox.max()], plate_shift, scale, &mut bounds);
         }
     }
-    for (index, brim) in brim.iter().enumerate() {
-        if traversal.print_object_config(index).0.object.raft_layers.0 <= 0
-            && let Some(brim) = brim
-            && let Some((min_x, min_y, max_x, max_y)) = brim.covered_bounds(scale)
-        {
-            // Brim.cpp:914-935: the plate-frame owner box already includes
-            // every instance.
-            include_bounds(Some((min_x, min_y, max_x, max_y)), &mut bounds);
-        }
-    }
-    bounds.map_or([0.0; 2], |(min_x, min_y, max_x, max_y)| {
-        [(min_x + max_x) / 2.0, (min_y + max_y) / 2.0]
-    })
+    bounds.map(|(min_x, min_y, max_x, max_y)| [(min_x + max_x) / 2.0, (min_y + max_y) / 2.0])
 }
 
 fn include_bounds(additional: Option<FirstLayerBounds>, bounds: &mut Option<FirstLayerBounds>) {

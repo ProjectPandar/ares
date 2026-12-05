@@ -75,7 +75,7 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
         let mut config = super::super::placeholders::base_config(
             traversal,
             metadata,
-            first_layer_bounds,
+            (first_layer_bounds, state.first_layer_center),
             Some(&state.template_rng),
             (state.total_layer_count, state.writer_temperatures),
         )?;

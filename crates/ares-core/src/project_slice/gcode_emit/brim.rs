@@ -19,7 +19,7 @@ impl BrimPlan {
             usize,
         )
             -> &'a [crate::project_slice::extrusion_islands::RegionToolUsage],
-    ) -> Result<Vec<Option<Self>>, SliceError> {
+    ) -> Result<GeneratedBrims, SliceError> {
         // Brim.cpp:944: belt brim is not part of the plate brim map.
         let belt_printer = traversal
             .resolved
@@ -36,7 +36,10 @@ impl BrimPlan {
             || !(0..traversal.objects.len())
                 .any(|index| supported_brim(&traversal.print_object_config(index).0.object))
         {
-            return Ok((0..traversal.objects.len()).map(|_| None).collect());
+            return Ok(GeneratedBrims {
+                plans: (0..traversal.objects.len()).map(|_| None).collect(),
+                owner_area_bounds: vec![None; traversal.objects.len()],
+            });
         }
         let mut areas = (0..traversal.objects.len())
             .map(|_| None)
@@ -78,14 +81,22 @@ impl BrimPlan {
                 entry.area = assigned;
             }
         }
-        areas
+        let owner_area_bounds = areas
+            .iter()
+            .map(|area| area.as_ref().and_then(owner::Area::bounds))
+            .collect();
+        let plans = areas
             .into_iter()
             .enumerate()
             .map(|(index, area)| match area {
                 Some(area) => area.finish(traversal, index, &no_brim_area, tower_exclusions),
                 None => Ok(None),
             })
-            .collect()
+            .collect::<Result<_, _>>()?;
+        Ok(GeneratedBrims {
+            plans,
+            owner_area_bounds,
+        })
     }
 
     fn prepare_area(
@@ -371,7 +382,7 @@ mod geometry;
 mod groups;
 mod types;
 use groups::{group_volume_slices, volume_materials};
-pub(super) use types::BrimPlan;
+pub(super) use types::{BrimPlan, GeneratedBrims};
 mod auto;
 mod bed_area;
 mod combined;

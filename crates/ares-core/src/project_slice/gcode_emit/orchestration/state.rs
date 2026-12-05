@@ -18,6 +18,7 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) islands: &'a footprint::FirstLayerIslands,
     pub(super) observed_hull: Option<Vec<Point>>,
     pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
+    pub(super) first_layer_center: Option<[f64; 2]>,
     pub(super) initial_filaments: machine::first_filaments::InitialFilaments,
     pub(super) sliced_layer_count: usize,
     pub(super) tail_layer_count: usize,
@@ -36,6 +37,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         islands,
         observed_hull,
         first_layer_bounds,
+        first_layer_center,
         initial_filaments,
         sliced_layer_count,
         tail_layer_count,
@@ -93,6 +95,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         template_rng: template_rng.clone(),
         template_context: template::ExportContext::new(traversal),
         writer_temperatures,
+        first_layer_center,
         first_layer_hull: observed_hull.unwrap_or_else(|| {
             footprint::first_layer_convex_hull(
                 traversal,
@@ -114,17 +117,10 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             .map(|data| {
                 let overlap =
                     super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);
-                let center = footprint::first_layer_object_center(
-                    traversal,
-                    &schedule.instances,
-                    brim,
-                    &islands.support_spacing,
-                );
                 wipe_tower::Integration::new(
                     data,
                     traversal,
                     schedule.tool_ordering.all_extruders(),
-                    center,
                     overlap,
                 )
             })
@@ -159,7 +155,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                     placeholders::base_config(
                         traversal,
                         metadata,
-                        first_layer_bounds,
+                        (first_layer_bounds, first_layer_center),
                         Some(&template_rng),
                         (sliced_layer_count, writer_temperatures),
                     )
