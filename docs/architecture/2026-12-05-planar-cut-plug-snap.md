@@ -9,8 +9,8 @@ Ares base: `71891199748ff63dcdaec006057d1c6651efe6b0`. OrcaSlicer pin:
   connector types and appends manual entries to one ordered `CutConnectors` vector.
   `:3479–3499,4070–4126` shifts each one-sided entry half its depth along the cut normal,
   makes its unit mesh, appends a transformed source volume, and increments the connector
-  count by the list length. Neither insertion nor application groups entries by type or
-  caps the number of Snaps. `:3521–3538` derives the checksum from the retained objects.
+  count by the list length without grouping entries by type. `:3521–3538` derives the
+  checksum from the retained objects.
 - `src/libslic3r/CutUtils.cpp:316–368` splits the solid and dispatches connector volumes in
   source order. `:100–136` copies the Plug mesh or makes a cylindrical Snap hole for the
   upper half and copies the authored peg to the lower half. `:28–57` expands only the hole
@@ -24,22 +24,21 @@ Ares base: `71891199748ff63dcdaec006057d1c6651efe6b0`. OrcaSlicer pin:
 
 Add `PlaterSession::cut_with_connectors(target: (usize, usize), z: f64,
 connectors: &[CutOneSidedConnector]) -> Result<(), SliceError>` in `ares-core` and expose
-`CutOneSidedConnector::{Plug(CutPlug), Snap(CutSnap)}`. The list must contain at least one
-Plug and at least one Snap, in any order. There is no additional Snap-count limit: the
-mixed list accepts three or more Snaps just as the Orca one-sided dispatch does. Keep
-`plug`, `plugs`, `snap`, `snaps`, `dowel`, and `dowels` and their existing contracts,
-including the exact pair required by the homogeneous `snaps` request.
+`CutOneSidedConnector::{Plug(CutPlug), Snap(CutSnap)}`. The core validates that the list
+contains at least one Plug and at least one Snap. This slice covers one of each in
+both orders. Keep `plug`, `plugs`, `snap`, `snaps`, `dowel`, and `dowels` and their
+existing contracts, including the exact pair required by `snaps`.
 
 Reuse the existing connector inputs. Centers are bed XY in millimetres, radius and
-one-sided depth are positive finite, and tolerances are finite and nonnegative. Plug
-entries share one already supported shape/style; Snaps are round with default space
-`0.3` and bulge `0.15`. All entries use zero spin and already valid positions. Accept
-one horizontal cut through one solid volume and instance that yields two nonempty
-halves. Reject an invalid request without changing the scene. Preserve source plate
-membership, upper Place on Cut, lower Keep Orientation, and the existing bed drop.
-Keep the solid first on each half, then append one upper negative hole and one lower
-positive peg per input entry as `Connector-1` onward, with distinct volume IDs. Do not
-sort the list or split the solid separately for each kind.
+one-sided depth are positive finite, and tolerances are finite and nonnegative. Use an
+existing Plug shape/style and a round Snap with default space `0.3` and bulge `0.15`.
+Both entries use zero spin and already valid positions. Accept one horizontal cut
+through one solid volume and instance that yields two nonempty halves. Reject an
+invalid request without changing the scene. Preserve source plate membership, upper
+Place on Cut, lower Keep Orientation, and the existing bed drop. Keep the solid first
+on each half, then append the negative holes on the upper half and the positive pegs
+on the lower half. Name the volumes on each half `Connector-1` and `Connector-2` in
+input order and assign distinct volume IDs. Split the solid once.
 
 In the browser package, add the tagged values and the numeric-Z `CutArgs` form below.
 WASM deserializes the same `connectors` array in the existing Cut options JSON; the
@@ -64,14 +63,12 @@ use the existing homogeneous request for one kind.
 ## Complete mixed families
 
 Save and reopen the two halves as one complete family with one instance each, a shared
-nonzero `cut_id`, `check_sum=2`, and `connectors_cnt=N` for `N` input entries. The solid
-at ordinal 0 has no connector binding. Each half has all `N` bindings at consecutive
-ordinals `1..=N`, with type `0` for Plug and `2` for Snap. The corresponding ordinal
-must have the same type and both tolerances on each half, regardless of the type at
-ordinal 1; the bindings may differ across ordinals. One half has a solid then `N`
-negative volumes, the other a solid then `N` model parts. Use the actual record count
-for mixed families, including those with more than two Snaps. A missing half or
-mismatched ordinal record makes the family incomplete.
+nonzero `cut_id`, `check_sum=2`, and `connectors_cnt=2`. The solid at ordinal 0 has no
+connector binding. Each half has one Plug binding (type `0`) and one Snap binding
+(type `2`) at ordinals `1` and `2` in input order. The type and both tolerances must
+agree between halves at the same ordinal. One half has a solid then two negative
+volumes, the other a solid then two model parts. A missing half or mismatched ordinal
+record makes the family incomplete.
 
 Save leaves the live scene unchanged. Reopen and resave a complete Ares- or Orca-authored
 family with the same identity, part types, volume order, transforms and bindings. No
@@ -93,7 +90,7 @@ unsupported cut information, and standalone negative volumes.
   `web/packages/ares-wasm-js/src/protocol.ts`, and `publicExports.ts` expose the mixed
   option and type through the existing Cut transport.
 
-Defer mixed-in Dowels, differing Plug shapes or styles within a list, tilted-frame
+Defer mixed lists longer than one Plug and one Snap, mixed-in Dowels, tilted-frame
 connectors, nondefault Snap proportions, placement and collision authoring, editing
 or re-cutting a saved family, the toolbar Cut UI, and slicing an overlapping assembly.
 
@@ -118,6 +115,4 @@ or re-cutting a saved family, the toolbar Cut UI, and slicing an overlapping ass
   with official and seeded Orca (seed 0), using only the existing timestamp normalization.
   Compare each ordering against its own Native reference, not the other ordering.
 - Exercise empty, single-kind, conflicting-option and invalid-entry requests without
-  scene changes, and verify the public Cut/save/reopen path preserves a mixed list with
-  at least three Snaps without inheriting the homogeneous pair limit. Keep existing
-  connector and connector-free cases unchanged.
+  scene changes. Keep existing connector and connector-free cases unchanged.
