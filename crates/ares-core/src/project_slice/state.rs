@@ -42,6 +42,7 @@ pub(super) fn prepare_project_source(
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
         cli_manual_filament_check,
+        ..Default::default()
     };
     let overrides = source.overrides;
     let (project, preparation) = load_project_source(source)?;
@@ -136,6 +137,7 @@ pub(super) struct PlateValidation {
     pub(super) max_triangle_count: i32,
     pub(super) allow_mix_temp: bool,
     pub(super) cli_manual_filament_check: bool,
+    pub(super) arranged_without_rotations: bool,
 }
 
 pub(super) fn prepare_loaded_project_slice_with_validation(
@@ -174,9 +176,15 @@ pub(super) fn apply_plate(
     let plate_id = project.first_plate_id();
     // `OrcaSlicer.cpp:6562-6573`: unconditional — if no model-part instance
     // is fully inside the plate's print volume, reject with the upstream
-    // -50 text (`Model.cpp:839-852 update_print_volume_state`; text `OrcaSlicer.cpp:220`).
+    // -50 family (`Model.cpp:839–852`). Only this pre-apply check uses arrange provenance.
     if print_volume::update_print_volume_state(&mut project)? == 0 {
-        return Err(no_printable_objects());
+        return Err(if validation.arranged_without_rotations {
+            SliceError::EmptyVolumeAfterUnrotatedArrange {
+                plate_index: plate_id,
+            }
+        } else {
+            no_printable_objects()
+        });
     }
     if validation.max_triangle_count != 0 {
         inside_triangle_count(&project, validation.max_triangle_count)?;

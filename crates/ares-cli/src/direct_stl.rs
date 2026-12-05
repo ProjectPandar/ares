@@ -2,7 +2,7 @@ use std::{fs, io, path::Path};
 
 use ares_core::{
     ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
-    LoadSettingsSliceRequest, SlicedPlate, SlicedStlPlate, SlicerContext,
+    LoadSettingsSliceRequest, Placement, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
@@ -99,7 +99,14 @@ pub(super) async fn run(
         )
     })?;
     let multiple = args.inputs.len() > 1;
-    let arranged = multiple || selection > 1;
+    let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    // OrcaSlicer.cpp:2042–2045,6441–6445: STL arrangement precedes slice selection.
+    let single_loaded_stl_slice = has_loaded_presets
+        && args.selection.is_some()
+        && matches!(args.inputs.as_slice(), [input]
+            if crate::input_extension(input).as_deref() == Some("stl"));
+    let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
+    let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
     let mut models = Vec::new();
     let mut imported = None;
     let mut single_input = Vec::new();
@@ -145,7 +152,7 @@ pub(super) async fn run(
                 &output,
             )?;
         }
-        if !is_cad && (arranged || args.convert_unit) {
+        if !is_cad && (plate_batch || args.convert_unit) {
             let mut model = ImportedStl::read(&bytes, name).map_err(|_| {
                 CliFailure::invalid_stl_input(
                     path,
@@ -158,7 +165,7 @@ pub(super) async fn run(
             {
                 model.convert_to_millimeters(unit);
             }
-            if arranged {
+            if plate_batch {
                 models.push(model);
             } else {
                 imported = Some(model);
@@ -180,7 +187,7 @@ pub(super) async fn run(
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
-    let plates = if args.load_settings.is_none() && args.load_filaments.is_none() && !multiple {
+    let plates = if !has_loaded_presets && !multiple {
         if selection > 1 {
             Vec::new()
         } else {
@@ -275,7 +282,7 @@ pub(super) async fn run(
             filaments: &filaments,
             plate: None,
             overrides: &ConfigOverrides::default(),
-            placement: args.arrange.placement(args.inputs.len()),
+            placement,
             orient: false,
             sliced_plate: &mut sliced_plate,
         };

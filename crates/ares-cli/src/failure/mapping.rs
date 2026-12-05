@@ -135,6 +135,9 @@ pub(crate) fn slice_error_to_failure(
             "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.",
             String::new(),
         ),
+        SliceError::EmptyVolumeAfterUnrotatedArrange { plate_index } => {
+            super::slicing::empty_volume_after_unrotated_arrange(output, plate_index)
+        }
         SliceError::InvalidValuesInProject(detail) => family(
             -18,
             #[cfg(target_os = "linux")]

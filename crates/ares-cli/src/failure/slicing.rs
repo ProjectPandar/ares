@@ -16,6 +16,11 @@ impl CliFailure {
             let Self::Family(mut family) = self else {
                 return self;
             };
+            // `CLI_CONFIG_FILE_ERROR` is global (`OrcaSlicer.cpp:2205–2260`),
+            // so an arranged STL batch must not attach plate metadata to it.
+            if family.return_code == -5 {
+                return Self::Family(family);
+            }
             if _plate != 0 {
                 family.plate_index = _plate;
             }
@@ -43,6 +48,25 @@ impl CliFailure {
         #[cfg(not(target_os = "linux"))]
         self
     }
+}
+
+pub(super) fn empty_volume_after_unrotated_arrange(
+    output: &std::path::Path,
+    plate: u32,
+) -> CliFailure {
+    // OrcaSlicer.cpp:6565–6572 writes the reason to both stderr and the result report.
+    const REASON: &str = "No object is fully inside the print volume. Arrange ran without rotations. If an object only fits the bed when rotated, pass --allow-rotations. Otherwise the plate is empty or an object is larger than the printable area or height.";
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    CliFailure::admission_error(
+        #[cfg(target_os = "linux")]
+        output,
+        format!("plate {plate}: {REASON}\n"),
+        -50,
+        #[cfg(target_os = "linux")]
+        plate,
+        REASON,
+    )
 }
 
 fn is_empty_layer_warning(warning: &PrintWarning) -> bool {
