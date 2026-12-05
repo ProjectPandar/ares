@@ -11,6 +11,8 @@ use serde_json::Value;
 
 use crate::load_settings_3mf::load_settings_3mf_fixture;
 
+#[path = "load_settings_3mf_inherits/manifest_wall_order.rs"]
+mod manifest_wall_order;
 #[path = "load_settings_3mf_inherits/user_datadir.rs"]
 mod user_datadir;
 
