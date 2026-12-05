@@ -40,7 +40,7 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
-    connectors: Option<Vec<CutConnectorEntry>>,
+    connectors: Option<Vec<CutConnectorEntry<Vec<f64>>>>,
     dowel: Option<CutDowel>,
     dowels: Option<Vec<CutDowel>>,
     keep_upper: Option<bool>,
@@ -54,10 +54,60 @@ struct CutOptionsJson {
     snaps: Option<Vec<CutSnap>>,
 }
 
+const CONNECTOR_OPTIONS_EXCLUSIVE: &str = "connectors and other cut options are mutually exclusive";
+
+fn plug_center<const N: usize>(plug: CutPlug<Vec<f64>>) -> Result<CutPlug<[f64; N]>, JsValue> {
+    Ok(CutPlug {
+        center: plug
+            .center
+            .try_into()
+            .map_err(|_| js_error(format!("expected a plug center with {N} coordinates")))?,
+        style: plug.style,
+        shape: plug.shape,
+        radius: plug.radius,
+        depth: plug.depth,
+        radius_tolerance: plug.radius_tolerance,
+        height_tolerance: plug.height_tolerance,
+    })
+}
+
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
     values
         .try_into()
         .map_err(|_| js_error(format!("expected [x, y, z], got {} values", values.len())))
+}
+
+impl PlaterSession {
+    fn cut_connectors(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        plane: Option<CutFrame>,
+        connectors: Vec<CutConnectorEntry<Vec<f64>>>,
+    ) -> Result<(), JsValue> {
+        if let Some(frame) = plane {
+            let Ok([CutConnectorEntry::Plug(plug)]) = <[_; 1]>::try_from(connectors) else {
+                return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
+            };
+            return self
+                .session
+                .cut_with_oriented_plug(target, frame, plug_center(plug)?)
+                .map_err(js_error);
+        }
+        let entries = connectors
+            .into_iter()
+            .map(|entry| {
+                Ok(match entry {
+                    CutConnectorEntry::Plug(plug) => CutConnectorEntry::Plug(plug_center(plug)?),
+                    CutConnectorEntry::Dowel(dowel) => CutConnectorEntry::Dowel(dowel),
+                    CutConnectorEntry::Snap(snap) => CutConnectorEntry::Snap(snap),
+                })
+            })
+            .collect::<Result<Vec<_>, JsValue>>()?;
+        self.session
+            .cut_with_connectors(target, z, &entries)
+            .map_err(js_error)
+    }
 }
 
 #[wasm_bindgen]
@@ -258,16 +308,10 @@ impl PlaterSession {
                 || options.keep_upper.is_some()
                 || options.keep_lower.is_some()
                 || options.placement.is_some()
-                || options.plane.is_some()
             {
-                return Err(js_error(
-                    "connectors and other cut options are mutually exclusive",
-                ));
+                return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
             }
-            return self
-                .session
-                .cut_with_connectors(target, z, &connectors)
-                .map_err(js_error);
+            return self.cut_connectors(target, z, options.plane, connectors);
         }
         if options.snap.is_some() && options.snaps.is_some() {
             return Err(js_error("snap and snaps are mutually exclusive"));

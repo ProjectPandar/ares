@@ -75,7 +75,7 @@ export class PlaterSession extends PlaterGroupingMethods {
    */
   cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
-    // CutArgs already pairs the mixed result with a numeric plane.
+    // CutArgs already pairs each connector list with its plane form.
     return this.#edit({ op: "cut", object, instance, plane, result } as CutEdit);
   }
 

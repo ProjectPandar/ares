@@ -166,7 +166,12 @@ impl CutDowel {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
-    Connectors(&'a [CutConnectorEntry], &'static str),
+    Connectors(CutConnectors<'a>),
+}
+
+pub(crate) enum CutConnectors<'a> {
+    Horizontal(&'a [CutConnectorEntry], &'static str),
+    OrientedPlug(CutPlug<[f64; 3]>),
 }
 
 impl CutOutput<'_> {
