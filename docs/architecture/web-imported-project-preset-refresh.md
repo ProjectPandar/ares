@@ -6,8 +6,10 @@ A 3MF project opened in the web plater slices with the values the archive stores
 refreshes, from each preset's system parent, every key that preset's own `different_settings_to_system` entry does
 not list, and slices the refreshed config.
 
-The web already runs that refresh for the presets it shows and for the project it saves, and not for the project it
-slices. A project whose machine entry records one printer setting the user changed shows it:
+The web runs that refresh for the project it slices too, and then undoes part of it: the value the refresh has just
+taken from the system preset is put through the load-time composite conversion a second time, so a key whose
+canonical text is not the text the system preset holds slices with the rewritten form. A project whose machine entry
+records one printer setting the user changed shows it:
 
 | | `thumbnails` in the config block |
 |---|---|
@@ -25,9 +27,11 @@ is `coString`, so the refresh replaces the text (`:12189` compares the options, 
 check compares the two lists parsed (`Preset.cpp:4124-4132`, `:4159-4167`) and therefore does not record a
 spacing-only difference as a change.
 
-The difference is one line of the config block here, but the refresh is not thumbnail-specific: it reaches every
-printer and process key the slot's entry does not list, so a project saved before an option existed, or against an
-older system preset, slices with stale values throughout.
+The refresh itself does reach every printer and process key the slot's entry does not list, and the browser's slice
+carries those values already. What the second conversion can undo is confined to the keys that conversion touches,
+and in the typed builder that is `thumbnails` alone (`crates/ares-core/src/options/project_settings.rs:115-127`,
+`apply_thumbnail_composite`). So the witness is one line of the config block, and the fix is to stop rewriting a
+refreshed value rather than to refresh more.
 
 ## Upstream boundary
 
@@ -58,13 +62,30 @@ follows the plater.
 
 ## Destination
 
-- **Core**, `crates/ares-core/src/plater/session/import.rs:8-26`: the session keeps the model as the archive
-  loaded it as its slice input (`:18`, `:25`), and applies the project-load selection
-  (`crates/ares-core/src/profiles/project_refresh.rs:83-93`, `select_imported_project_presets`) to the model it
-  publishes. The slice then reads the unrefreshed copy through `PlaterSession::source`
-  (`crates/ares-core/src/plater/session/input.rs:20-29`, `ProjectInput::ImportedThreeMf`) and
-  `Project::prepare_import_slice` (`crates/ares-core/src/project_slice/profile_entry.rs:84-90`). The imported-project
-  slice must read the config that selection produced.
+- **Core**, `crates/ares-core/src/project/domain/preset_refresh.rs:13-24`,
+  `Project::apply_project_preset_selection`: the plater path, taken both by the project-load selection
+  (`crates/ares-core/src/profiles/project_refresh.rs:83-93`, `select_imported_project_presets`) and by the slice's
+  `Always` arm (`project_refresh.rs:300-308`), calls `apply_project_preset_refresh` with `retained_thumbnails`
+  hard-coded `false` (`:19`). `apply_project_config` (`:42-67`) then picks `deserialize_refreshed_config` at
+  `:55-59`, the loader whose visitor carries `apply_thumbnail: true`
+  (`crates/ares-core/src/options/json_deserialize.rs:35-42`,
+  `crates/ares-core/src/options/project_deserialize.rs:22-31`, `:82-84`), so
+  `PrinterOptionsBuilder::normalize_present_thumbnails` rewrites the machine value the refresh has just written
+  (`crates/ares-core/src/options/project_settings.rs:115-127`). Upstream converts once, at load, and refreshes
+  afterwards, so the system preset's own text survives. That one argument is the defect.
+- The command line's arm already carries the signal this path lacks: `preset::refresh` records that the machine's
+  `thumbnails` was replaced (`crates/ares-core/src/profiles/project_refresh/preset.rs:132-140`, `:157`, `:184`),
+  `apply_to_project` passes it on (`project_refresh.rs:313-322`), and `apply_project_config` then uses
+  `deserialize_config_values`, which does not load another JSON file or rerun its composite conversion
+  (`crates/ares-core/src/options/json_deserialize.rs:44-51`), because `OrcaSlicer.cpp:3193` copies the preset scalar
+  after the JSON-load composite conversion. The plater path must report the same signal from
+  `crates/ares-core/src/profiles/project_selection.rs:64-69`, `refresh`, and thread it through
+  `apply_project_preset_selection`.
+- The session, its slice input and the project's slice entry do **not** change:
+  `crates/ares-core/src/plater/session/import.rs`, `crates/ares-core/src/plater/session/input.rs` and
+  `crates/ares-core/src/project_slice/profile_entry.rs` are already correct. The imported-project slice does read
+  the config the selection produced: its config block carries the system process's `enable_prime_tower` over the
+  project's stored value in every shape, the shape where no entry records anything included.
 - The refresh itself is already ported and already faithful per slot: the plater route protects the slot's own
   entry plus the same four bookkeeping keys (`crates/ares-core/src/profiles/project_selection.rs:128-137`), reaches
   `update_non_diff_values_to_base_config` through `collection.rs:139-164` and `variants.rs:9-65`, and compares each
@@ -93,55 +114,102 @@ follows the plater.
 
 ## Verification
 
-Public-API browser E2E, over the installed-vendor catalog, with each case comparing the browser's own G-code.
+Public-API browser E2E over the installed-vendor catalog, one spec of four cases on one fixture, each case
+comparing the browser's whole G-code against a Native reference.
 
-1. **A recorded printer change (the witness).** A project whose process entry lists its own key and whose machine
-   entry lists a printer setting that renders nothing and only echoes into the config block, the printer note
-   (`Preset.cpp:1627`). Oracle: OrcaSlicer `--slice 0` on the same project. Both upstream routes refresh here, so
-   the command-line oracle is the plater's answer too. The browser must emit the machine's system value for
-   `thumbnails`, which the machine entry does not list, and the same bytes everywhere else.
-2. **A clean machine entry (control).** A project whose process entry lists a process key and whose machine entry
-   is empty. The machine slot is still refreshed, because the list it is given holds the four bookkeeping keys, and
-   the command line refreshes it too, because the process entry is non-empty. Oracle: OrcaSlicer `--slice 0` on that
-   project.
-3. **A protected key (control).** The same project with `thumbnails` listed in its machine entry at a value that
-   differs from the system preset's as a parsed list, not only as text. Both routes must keep the project's value;
-   the browser must too. This is the case that proves the fix refreshes what the entry omits rather than everything.
-4. **Every entry empty (the divergent shape).** The command line keeps the stored values (`:3190`), the plater
-   refreshes the unlisted ones, so `--slice 0` on the project is not an oracle for the web here and is not used.
-   The oracle is the plater's own load: the preset-select probe
-   (`tools/chain-probe/preset-select.patch`, built at `40ecc66f7`, `ARES_ORCA_PRESET_SELECT_BIN`) replays
-   `PresetBundle::load_config_model` on the project and reports `full_fff_config`, the config the plater slices and
-   saves (`web/e2e/presetSelectOracle.ts:30-32`, `:44-50`); `web/e2e/platerExport.ts:20-30` repacks that config into
-   the opened 3MF, and OrcaSlicer `--slice 0` renders it. The comparison is therefore Native bytes from the plater's
-   own load. `web/e2e/projectPresetSelection.spec.ts:41-77` already asserts this shape for one process key through
-   the probe; this case adds the printer slot and the G-code bytes. Where CI does not provision the probe the case
-   asserts the browser's value against the installed preset's value read through the public API, as the existing
-   specs do, and the byte comparison runs where the probe is present.
+The fixture is `tests/parity/bbl-eager-enforce/all-surfaces.3mf`: an X1C project with **one** filament, whose
+process `0.20mm Standard @BBL X1C - Mine` inherits the installed system process
+(`inherits_group`), whose machine is the system `Bambu Lab X1 Carbon 0.4 nozzle`, whose
+`different_settings_to_system` entries are all empty, and which stores `thumbnails` as
+`48x48/PNG,300x300/PNG`, the unspaced text the defect rewrites.
+`web/e2e/projectPresetSelection.spec.ts:41-77` already drives the same fixture through the wizard, the import and a
+slice, and records the Native premises: the `- Mine` process is not installed, so the parent is selected, and the
+plater refreshes the unprotected `wall_loops` from it although every entry is empty.
 
-Each case compares the whole config block and body, so every key the refresh moves is covered rather than
-`thumbnails` alone; for this preset chain `thumbnails` is the only one that moves, while case 2 moves a process key
-as well.
+One filament is part of the fixture's job: the body then carries no prime tower at all (`Print.cpp:5205`), so a
+whole-G-code comparison is not spent on tower paths. An X2D project of the same four shapes was tried first and
+could not serve: its refresh turns the prime tower on, and the browser's tower travel moves match neither Native
+build, which is a divergence of its own and is recorded as a separate candidate.
+
+Each case writes its own project by editing that fixture's `Metadata/project_settings.config`: the edited values,
+and a `different_settings_to_system` of one column per slot, process first, then the filament, then the machine.
+
+1. **A recorded printer change (the witness).** The process entry lists `wall_loops` at a value the system process
+   does not hold, and the machine entry lists the printer note (`Preset.cpp:1627`), a setting that renders nothing
+   and only echoes into the config block. The browser must emit the machine system preset's `thumbnails`, which the
+   machine entry does not list, keep the note and the wall count it does list, and match the reference everywhere
+   else.
+2. **A clean machine entry (control).** Only the process entry lists a key; the machine entry is empty. The machine
+   slot is refreshed all the same, because the list it is given always holds the four bookkeeping keys.
+3. **A protected key (control).** The machine entry lists `thumbnails` at a value that differs from the system
+   preset's as a parsed list, not only as text. The project's value must survive. This is the case that proves the
+   fix stops rewriting a refreshed value rather than refreshing everything.
+4. **Every entry empty (the divergent shape).** The fixture's own shape. The command line keeps the stored values
+   (`OrcaSlicer.cpp:3190`), the plater refreshes the unlisted ones, so `--slice 0` on the project is not an oracle
+   for the web here.
+
+**The reference.** All four cases take the plater's own load, not `--slice 0` on the project: the preset-select
+probe (`tools/chain-probe/preset-select.patch`, built at `40ecc66f7`, `ARES_ORCA_PRESET_SELECT_BIN`) replays
+`PresetBundle::load_config_model` on the case's project and reports `full_fff_config`, the config the plater slices
+and saves (`web/e2e/presetSelectOracle.ts:30-32`, `:44-50`); `web/e2e/platerExport.ts:20-30` repacks that config
+into the opened 3MF, and OrcaSlicer renders it. Case 4 needs that route, because the command line's global gate
+would keep the stored values, and cases 1 to 3 use it too so that one route answers for the whole spec rather than
+two routes whose agreement would itself need proving. The `thumbnails` a case expects is the value the probe reports
+in `full_fff_config`, the plater's own answer before any reload rewrites it; the constant stands only where the
+probe is absent, as the existing specs do.
+
+The declared adjustments:
+
+- `web/e2e/platerExport.ts:94-109` `withoutCliGroups` drops the group lines the Native CLI prints for a config that
+  does not store them, asserting every entry of a dropped line is empty (`PresetBundle.cpp:5776-5838`,
+  `OrcaSlicer.cpp:3202-3205`).
+- `thumbnails` is declared out of **case 4's** byte comparison, and of no other case's. The reference is the
+  plater's config repacked into a 3MF and rendered, and that load runs the composite conversion over the repacked
+  text again, while the write-back that would restore the preset's own scalar is gated off for a project that
+  records nothing (`OrcaSlicer.cpp:2775-2779`, applied at `:3190`). On that shape the reference therefore carries
+  the rewrite under test: its repacked config holds `48x48/PNG,300x300/PNG` and its G-code prints
+  `48x48/PNG, 300x300/PNG`. `full_fff_config` answers for the line instead, and the rest of the config block and the
+  whole body stay compared. Cases 1 to 3 compare the line: their entries are not empty, so the gate opens and the
+  Native route prints the system preset's scalar, and case 3's protected value is kept by both routes.
+- The one-colour prime-tower helper `withPlaterTower` (`web/e2e/platerExport.ts:158-189`) is **not** among them. It
+  reconciles a `--load-filaments` reference, and this route passes `--slice` alone
+  (`web/e2e/platerOracle.ts:164-173`), so `load_filament_count` is zero and the rule that turns the tower off and
+  appends `enable_prime_tower` to the process column never fires (`OrcaSlicer.cpp:2531-2535`, `:4316-4343`).
+  `normalize_fdm_2` clears the setting on both routes in any case (`PrintConfig.cpp:10478-10505`): a Native slice of
+  the fixture prints `enable_prime_tower = 0` with an untouched `different_settings_to_system`, so the two sides
+  agree on both lines with no adjustment at all.
+
+Each lane is its own oracle: the official lane compares the browser against the official AppImage
+(`scripts/orca-parity.sh`, `ORCA_APPDIR`), the seeded lane against seed-replay (`scripts/orca-seeded-parity.sh`,
+`ORCA_REPLAY_BIN`), selected by `ARES_PARITY_LANE`, and no case compares one lane's browser bytes with the other
+lane's reference. Each case keeps its own artifact directory, named for the case and the lane, so a failure that
+restarts the Playwright worker destroys no earlier case's evidence, and records its outcome, the two `thumbnails`
+values and the first differing lines.
 
 ## Failure modes and how each is ruled out
 
-1. **The refresh reaches the slice but not the save, or the two disagree.** Each case slices the opened project and
-   saves it, and compares both against the oracle of that case.
+1. **The refresh reaches the slice but not the save, or the two disagree.** The reference of every case is the
+   config the plater both slices and saves (`full_fff_config`, `Plater.cpp:20493`), so a slice that drifted from
+   the save would differ from it; the save's own bytes stay covered by the existing `saveProject` specs.
 2. **A listed key loses the user's value.** Case 3 lists a printer key whose value differs from the system preset's
    as a parsed list and asserts the project's value survives in the slice.
 3. **An explicit sidebar selection stops overriding the project.** The existing preset-selection specs
    (`projectPresetSelection`, `presetSlice`, `projectPresets`, `saveProject`) run unchanged.
-4. **The all-empty shape is quietly compared against the command line.** Case 4 names its oracle and takes the
-   config from the plater probe; no case uses `--slice 0` on an all-empty project.
+4. **The all-empty shape is quietly compared against the command line.** Every case names the plater probe as its
+   reference; no case slices the project itself with the command line.
+6. **A body divergence is read as a preset defect.** The fixture has one filament, so no prime tower enters the
+   body; the X2D tower travel divergence is a separate candidate and is kept out of this slice.
 5. **Plater edits or overrides are dropped.** The plate and object edits are applied after the refresh, and the
    plater specs that slice after an edit (`plateFilamentGrouping`, `multiPlate`, `plateLock`) run unchanged.
 
 ## Commits and acceptance
 
 1. `docs(web)`: this document.
-2. `test(web)`: the four cases. Cases 1, 2 and 4 fail first on the `thumbnails` line; case 3 passes before and
-   after, as the protection it asserts already holds.
-3. `fix(core)`: the imported-project slice reads the selected config.
+2. `docs(web)`: this document amended, after the first failing-first runs showed the slice already applies the
+   refresh and located the defect in the rewrite that follows it.
+3. `test(web)`: the four cases. Cases 1, 2 and 4 fail first on the `thumbnails` line, in both lanes; case 3 passes
+   before and after, whole bytes included, as the protection it asserts already holds.
+4. `fix(core)`: the plater's preset refresh keeps the system preset's text.
 
 The gates are lint, web fmt, typecheck, the web unit tests, the fast checks, Rust fmt, the wasm and native clippy
 runs and the Windows CLI clippy run, with the browser lanes in both the official and the seeded parity lane.
