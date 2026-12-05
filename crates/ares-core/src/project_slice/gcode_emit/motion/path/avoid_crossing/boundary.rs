@@ -7,7 +7,7 @@ mod resample;
 
 use crate::geometry::{
     ClipperError, Coord, CoordinateScale, EdgeGrid, ExPolygon, JoinType, Point, Polygon,
-    difference_ex, offset_expolygons, offset_paths,
+    difference_ex, offset_expolygons, offset_paths, union_expolygons,
 };
 use crate::project_slice::gcode_emit::motion::state::AvoidCrossingGeometry;
 use resample::inner_offset;
@@ -163,21 +163,30 @@ impl Boundary {
         let Some(scaled_spacing) = unit(f64::from(geometry.perimeter_spacing)) else {
             return Ok(BuildResult::Unavailable);
         };
-        Self::build_with_spacing(geometry, scale, endpoints, scaled_spacing as f32)
+        Self::build_with_spacing(geometry, scale, endpoints, scaled_spacing as f32, None)
     }
 
-    pub(in crate::project_slice::gcode_emit) fn build_with_spacing(
+    pub(super) fn build_with_spacing(
         geometry: &AvoidCrossingGeometry<'_>,
         scale: CoordinateScale,
         endpoints: [Point; 2],
         scaled_spacing: f32,
+        normal_support_below: Option<&[ExPolygon]>,
     ) -> Result<BuildResult, ClipperError> {
-        if geometry.layer_slices.is_empty() {
+        if geometry.layer_slices.is_empty()
+            && normal_support_below.is_none_or(<[ExPolygon]>::is_empty)
+        {
             return Ok(BuildResult::Unavailable);
         }
         let unit = |millimetres: f64| scale.checked_scale(millimetres);
         let offset_dis = 1.5 * f64::from(scaled_spacing);
-        let mut boundary = inner_offset(geometry.layer_slices, offset_dis, scale)?;
+        let active = inner_offset(geometry.layer_slices, offset_dis, scale)?;
+        let mut boundary = union_expolygons(&active, &[])?;
+        if let Some(below) = normal_support_below {
+            // AvoidCrossingPerimeters.cpp:1122–1136 insets each layer before their union.
+            let below = inner_offset(below, offset_dis, scale)?;
+            boundary = union_expolygons(&boundary, &below)?;
+        }
         if !geometry.top_surfaces.is_empty() {
             // perimeter_offset = spacing / 2; the diff insets the top
             // surfaces by 1.2 * perimeter_offset. `offset_ex` defaults:
