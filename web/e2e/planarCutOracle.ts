@@ -55,7 +55,7 @@ export function indexedMeshSha1(positions: number[], indices: number[]) {
   return sha1(bytes);
 }
 
-function volumePositions(scene: PublicScene, volume: Scene["objects"][number]["volumes"][number]) {
+export function volumePositions(scene: PublicScene, volume: Scene["objects"][number]["volumes"][number]) {
   const vertexStart = volume.vertexOffset * 3;
   return scene.positions.slice(vertexStart, vertexStart + volume.vertexCount * 3);
 }
@@ -67,7 +67,7 @@ export function meshSha1(scene: PublicScene, volume: Scene["objects"][number]["v
 
 const close = (values: number[]) => values.map((value) => expect.closeTo(value, 6));
 
-function placedBounds(positions: number[], volume: readonly number[], instance: readonly number[]) {
+export function placedBounds(positions: number[], volume: readonly number[], instance: readonly number[]) {
   const point = (matrix: readonly number[], [x, y, z]: number[]) =>
     [0, 1, 2].map((axis) => matrix[axis] * x + matrix[axis + 4] * y + matrix[axis + 8] * z + matrix[axis + 12]);
   const points = Array.from({ length: positions.length / 3 }, (_, i) =>
@@ -156,7 +156,15 @@ export function nativeCut(probe: string, fixture: string, mode: string, info: Te
     LC_ALL: "C",
     TZ: "UTC",
   };
-  const run = spawnSync(probe, args, { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 120_000 });
+  const cpu = process.env.ORCA_REPLAY_CPU;
+  if (!cpu || !/^\d+$/.test(cpu))
+    throw new Error(`ORCA_REPLAY_CPU=${cpu ?? "(unset)"} must name the one CPU the Native probe runs on`);
+  const run = spawnSync("taskset", ["-c", cpu, probe, ...args], {
+    cwd,
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+    timeout: 120_000,
+  });
   writeFileSync(join(cwd, "argv.json"), JSON.stringify({ argv: [probe, ...args], env, status: run.status }));
   writeFileSync(join(cwd, "stdout"), run.stdout ?? "");
   writeFileSync(join(cwd, "stderr"), run.stderr ?? "");
