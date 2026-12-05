@@ -15,6 +15,7 @@ import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { SliceConflictNotice } from "./SliceConflictNotice";
 import { StatusBar } from "./StatusBar";
 import { StepMeshDialog } from "./StepMeshDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
@@ -122,7 +123,10 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <LoadWarning />
+        <div className="notifications">
+          <LoadWarning />
+          <SliceConflictNotice />
+        </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or STL model to import

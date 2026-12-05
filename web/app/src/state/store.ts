@@ -8,13 +8,13 @@ import type {
   FilamentSlotState,
   InstalledPrinters,
   ParsedPresetBundle,
+  SliceResult,
   PlaterSession,
   Scene,
   SelectablePrinter,
   SlicingStatus,
   StlFile,
   StlImportOptions,
-  Toolpaths,
 } from "@ares-slicer/wasm";
 import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
@@ -33,7 +33,7 @@ export type SliceState =
   | { status: "idle" }
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
-  | { status: "done"; gcode: Uint8Array<ArrayBuffer>; toolpaths: Toolpaths | null; elapsedMs: number }
+  | ({ status: "done"; elapsedMs: number } & SliceResult)
   | { status: "error"; error: string };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;

@@ -1,5 +1,5 @@
 use crate::MoveBuffers;
-use ares_core::gcode_processor::{ChunkedMoves, PrintEstimatedStatistics};
+use ares_core::gcode_processor::{ChunkedMoves, PathConflict, PrintEstimatedStatistics};
 use ares_vgcode::{
     CustomGCodeOverviewRow, FilamentLegend, GCodeExtrusionRole, MovesSlider, OptionType,
     SequentialView, ViewerImpl,
@@ -13,6 +13,7 @@ pub struct SliceOutput {
     moves: ChunkedMoves,
     pub(crate) vertices: VertexBuffers,
     print_statistics: Option<PrintEstimatedStatistics>,
+    path_conflict: Option<PathConflict>,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
 }
@@ -45,6 +46,14 @@ impl SliceOutput {
     #[wasm_bindgen(js_name = takeVertices)]
     pub fn take_vertices(&mut self) -> VertexBuffers {
         std::mem::take(&mut self.vertices)
+    }
+
+    /// Non-fatal path conflict as JSON, when the completed slice found one.
+    #[wasm_bindgen(getter, js_name = pathConflict)]
+    pub fn path_conflict(&self) -> Option<String> {
+        self.path_conflict
+            .as_ref()
+            .map(|conflict| serde_json::to_string(conflict).expect("PathConflict serializes"))
     }
 
     /// Legend estimation footer inputs as JSON (`GCodeViewer.cpp:4547-4644`).

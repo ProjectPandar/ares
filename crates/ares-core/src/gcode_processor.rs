@@ -162,9 +162,18 @@ pub struct CustomGCodeTime {
     pub remaining: f32,
 }
 
+/// `ConflictResult` from `Print::process`, attached after export (`Print.cpp:4020`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathConflict {
+    pub object_names: [String; 2],
+    pub bottom_z_mm: f32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GCodeProcessorResult {
     pub moves: ChunkedMoves,
+    pub path_conflict: Option<PathConflict>,
     pub spiral_vase_mode: bool,
     /// `GCodeProcessorResult::custom_gcode_per_print_z` (`:260`).
     pub custom_gcode_per_print_z: Vec<CustomGCodeItem>,

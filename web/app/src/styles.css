@@ -1,5 +1,6 @@
 @import "./styles/tokens.css";
 @import "./styles/shell.css";
+@import "./styles/notifications.css";
 @import "./styles/sidebar.css";
 @import "./styles/printer.css";
 @import "./styles/plateGrouping.css";

@@ -1,16 +1,18 @@
-//! `ConflictChecker.cpp/.hpp`: the activated Type2 `Print::process` consumer.
+//! `ConflictChecker.cpp/.hpp`: `Print::process` conflict detection.
 mod collect;
 mod intersect;
 
 use super::layers::Schedule;
 use crate::{
     SliceError, SlicerContext,
+    gcode_processor::PathConflict,
     geometry::{Line, Point},
     project_slice::{
         island_print_order::OrderedExtrusionLayer,
         perimeters::classic::traversal::PreparedPostClassicTraversal,
         support_material::InstalledSupportLayer,
     },
+    slicer_context::PathConflictMode,
 };
 
 pub(super) struct Layer {
@@ -76,24 +78,31 @@ pub(super) fn check_print(
     support: &[Vec<InstalledSupportLayer>],
     schedule: &Schedule,
     context: &SlicerContext<'_>,
-) -> Result<(), SliceError> {
-    if !context.no_check
-        && let Some(names) = check(
-            traversal,
-            objects,
-            support,
-            schedule,
-            context.cli_path_conflict_check,
-        )
-    {
-        let error = SliceError::GcodePathConflict(names.map(str::to_owned));
-        return Err(if context.cli_path_conflict_check {
-            error
-        } else {
-            SliceError::InvalidInput(error.to_string())
-        });
+) -> Result<Option<PathConflict>, SliceError> {
+    if context.no_check {
+        return Ok(None);
     }
-    Ok(())
+    let mode = context.path_conflict_mode;
+    let Some((names, bottom_z_mm)) = check(
+        traversal,
+        objects,
+        support,
+        schedule,
+        !matches!(mode, PathConflictMode::TowerOnly),
+    ) else {
+        return Ok(None);
+    };
+    let object_names = names.map(str::to_owned);
+    match mode {
+        PathConflictMode::Gui if schedule.tower.is_none() => Ok(Some(PathConflict {
+            object_names,
+            bottom_z_mm,
+        })),
+        PathConflictMode::Cli => Err(SliceError::GcodePathConflict(object_names)),
+        _ => Err(SliceError::InvalidInput(
+            SliceError::GcodePathConflict(object_names).to_string(),
+        )),
+    }
 }
 
 fn check<'a>(
@@ -102,7 +111,7 @@ fn check<'a>(
     support: &[Vec<InstalledSupportLayer>],
     schedule: &Schedule,
     check_without_tower: bool,
-) -> Option<[&'a str; 2]> {
+) -> Option<([&'a str; 2], f32)> {
     let mut sources = Vec::new();
     let mut buckets = Vec::new();
     let mut names = Vec::new();
@@ -162,7 +171,7 @@ fn check<'a>(
             if schedule.tower.is_some() && second == 0 {
                 std::mem::swap(&mut first, &mut second);
             }
-            return Some([names[first], names[second]]);
+            return Some(([names[first], names[second]], minimum));
         }
         for bucket in &mut buckets {
             if bucket.queued && f64::from((bucket.bottom - minimum).abs()) < 1e-4 {

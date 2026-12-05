@@ -267,7 +267,7 @@ impl PlaterSession {
                 validate_print: true,
             },
             GenerationMetadata::default(),
-            crate::status::context(0, report.as_mut()),
+            crate::status::context(0, report.as_mut()).with_gui_path_conflict_check(),
         )
         .await
         .map_err(js_error)?;
@@ -303,6 +303,7 @@ impl PlaterSession {
             true,
             GenerationMetadata::default(),
             crate::status::context(options.seed, report.as_mut())
+                .with_gui_path_conflict_check()
                 .with_render_thumbnails(options.render_thumbnails),
         )
         .await

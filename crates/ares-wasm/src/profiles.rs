@@ -157,7 +157,9 @@ pub async fn slice_with_profiles_processed_bytes(
         input,
         request,
         ares_core::GenerationMetadata::default(),
-        SlicerContext::new(options.seed).with_render_thumbnails(options.render_thumbnails),
+        SlicerContext::new(options.seed)
+            .with_gui_path_conflict_check()
+            .with_render_thumbnails(options.render_thumbnails),
     )
     .await
     .map_err(|error| error.to_string())

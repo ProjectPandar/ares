@@ -101,7 +101,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     );
     schedule.simplify_raft(traversal);
     simplify_plugin::observe(traversal, prepared, schedule.raft.as_ref(), context)?;
-    conflict::check_print(
+    let path_conflict = conflict::check_print(
         traversal,
         &prepared.objects,
         &prepared.support_layers,
@@ -369,6 +369,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         (&nozzle_groups, (record_moves, tower_statistics)),
         (context, sink),
     )?;
+    result.result.path_conflict = path_conflict;
     result.archive = archive_facts
         .map(|facts| {
             archive::sliced_archive(

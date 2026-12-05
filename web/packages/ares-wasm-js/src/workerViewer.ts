@@ -12,6 +12,7 @@ import type {
   ColorRange,
   MovesSlider,
   MovesView,
+  PathConflict,
   SliceResult,
   Toolpaths,
   ViewColors,
@@ -71,10 +72,12 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
   const gcode = owned(output.takeGcode());
   const vertices = output.takeVertices();
   const estimation = JSON.parse(output.estimation);
+  const conflictJson = output.pathConflict;
   const customGcodeOverview = JSON.parse(output.customGcodeOverview());
   output.free();
   let retained = false;
   try {
+    const pathConflict = conflictJson === undefined ? undefined : (JSON.parse(conflictJson) as PathConflict);
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
     const toolpaths: Toolpaths = {
       vertexCount: vertices.count,
@@ -124,7 +127,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths },
+      { gcode, toolpaths, pathConflict },
       [
         gcode.buffer,
         values.buffer,

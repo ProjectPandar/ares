@@ -34,6 +34,7 @@ impl SliceOutput {
             moves: output.result.moves,
             vertices,
             print_statistics: Some(output.result.print_statistics),
+            path_conflict: output.result.path_conflict,
             estimation,
             custom_gcode_overview: Vec::new(),
         }
