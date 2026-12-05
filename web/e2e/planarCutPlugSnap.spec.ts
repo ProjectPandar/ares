@@ -6,12 +6,12 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
+import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
 import {
   expectCutArchive,
+  expectSceneGeometry,
   exportedGeometry,
-  indexedMeshSha1,
   meshSha1,
   nativeCut,
   type PublicScene,
@@ -116,31 +116,6 @@ async function expectArchive(page: Page, path: string, { order }: CutCase, retai
   expect(identifyIds).toEqual([expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+$/)]);
   expect(new Set(identifyIds).size).toBe(2);
   return { path, id, identifyIds };
-}
-
-type ArchiveGeometry = Awaited<ReturnType<typeof exportedGeometry>>;
-function expectSceneGeometry(scene: PublicScene, geometry: ArchiveGeometry) {
-  const close = (values: number[]) => values.map((value) => expect.closeTo(value, 6));
-  expect(scene.objects).toHaveLength(geometry.length);
-  for (const [index, { instances, volumes }] of scene.objects.entries()) {
-    const reference = geometry[index];
-    expect(instances[0].matrix).toEqual(close(reference.buildMatrix));
-    expect(volumes).toHaveLength(reference.volumes.length);
-    for (const [part, volume] of volumes.entries()) {
-      const { positions, indices, matrix } = reference.volumes[part];
-      expect(volume.matrix).toEqual(close(matrix));
-      expect(meshSha1(scene, volume)).toBe(indexedMeshSha1(positions, indices));
-    }
-  }
-}
-
-function firstDifferentLine(a: string, b: string) {
-  const left = a.split("\n");
-  const right = b.split("\n");
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    if (left[index] !== right[index]) return index + 1;
-  }
-  return null;
 }
 
 async function oracle(page: Page, scenario: CutCase, info: TestInfo) {
@@ -261,7 +236,29 @@ const conflicts = {
   keepLower: { keepLower: true },
   placement: { placement: { upper: "placeOnCut" } },
 };
-const mixedRequired = /at least one plug and (?:at least )?one snap/i;
+for (const entry of connectors) {
+  test(`Planar Cut accepts a single ${entry.kind} in the ordered connector list`, async ({ page }) => {
+    await open(page, fixture);
+    await call(page, "cut", 0, 0, 5, { [entry.kind]: entry.value });
+    const dedicated = await call<PublicScene>(page, "scene");
+    await open(page, fixture);
+    await call(page, "cut", 0, 0, 5, { connectors: [entry] });
+    const listed = await call<PublicScene>(page, "scene");
+    const geometry = (scene: PublicScene) =>
+      scene.objects.map(({ name, instances, volumes }) => ({
+        name,
+        instances: instances.map(({ matrix }) => matrix),
+        volumes: volumes.map((volume) => ({
+          name: volume.name,
+          type: volume.type,
+          matrix: volume.matrix,
+          mesh: meshSha1(scene, volume),
+        })),
+      }));
+    expect(geometry(listed)).toEqual(geometry(dedicated));
+  });
+}
+
 const exclusive = /mutually exclusive/i;
 const rejections: {
   name: string;
@@ -269,17 +266,7 @@ const rejections: {
   diagnostic: RegExp;
   plane?: number | { center: number[]; rotation: number[] };
 }[] = [
-  { name: "an empty connector list", options: { connectors: [] }, diagnostic: mixedRequired },
-  {
-    name: "a mixed-list request that contains only a Plug",
-    options: { connectors: [plugEntry] },
-    diagnostic: mixedRequired,
-  },
-  {
-    name: "a mixed-list request that contains only a Snap",
-    options: { connectors: [snapEntry] },
-    diagnostic: mixedRequired,
-  },
+  { name: "an empty connector list", options: { connectors: [] }, diagnostic: /empty|at least one/i },
   ...Object.entries(conflicts).map(([key, other]) => ({
     name: `mixed connectors combined with ${key}`,
     options: { connectors, ...other },
