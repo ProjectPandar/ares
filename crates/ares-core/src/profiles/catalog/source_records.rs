@@ -271,6 +271,7 @@ impl LoadedPresetSources {
             raw.extend(super::super::project_refresh::default_preset_fields(
                 record.kind,
             )?);
+            // PresetBundle.cpp:8424–8435 deserializes each vendor file before overlay.
             for layer in layers {
                 let mut authored = ProjectSettingsRaw::default();
                 authored.extend(layer.fields.clone());
