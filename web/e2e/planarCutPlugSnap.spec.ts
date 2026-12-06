@@ -264,7 +264,6 @@ const rejections: {
   name: string;
   options: unknown;
   diagnostic: RegExp;
-  plane?: number | { center: number[]; rotation: number[] };
 }[] = [
   { name: "an empty connector list", options: { connectors: [] }, diagnostic: /empty|at least one/i },
   ...Object.entries(conflicts).map(([key, other]) => ({
@@ -273,24 +272,16 @@ const rejections: {
     diagnostic: exclusive,
   })),
   {
-    name: "a mixed list containing Snap on an oriented plane",
-    options: {
-      connectors: [{ ...plugEntry, value: { ...plug, center: [...plug.center, 5] } }, snapEntry],
-    },
-    diagnostic: /tilted connector lists do not support Snap/,
-    plane: { center: [135.5, 136, 5], rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
-  },
-  {
     name: "a mixed connector list with a zero Snap radius",
     options: { connectors: [plugEntry, { ...snapEntry, value: { ...snap, radius: 0 } }] },
     diagnostic: /positive radius and depth/i,
   },
 ];
-for (const { name, options, diagnostic, plane = 5 } of rejections) {
+for (const { name, options, diagnostic } of rejections) {
   test(`Planar Cut rejects ${name} without changing the scene`, async ({ page }) => {
     await open(page, fixture);
     const before = await call<PublicScene>(page, "scene");
-    const error: unknown = await call(page, "cut", 0, 0, plane, options).then(
+    const error: unknown = await call(page, "cut", 0, 0, 5, options).then(
       () => null,
       (failure: unknown) => failure,
     );

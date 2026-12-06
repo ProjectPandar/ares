@@ -33,8 +33,8 @@ pub struct CutPlug<Center = [f64; 2]> {
 /// One round Snap at the default space and bulge proportions, in bed millimetres.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CutSnap {
-    pub center: [f64; 2],
+pub struct CutSnap<Center = [f64; 2]> {
+    pub center: Center,
     pub radius: f32,
     pub depth: f32,
     pub radius_tolerance: f32,
@@ -90,10 +90,20 @@ impl PlaterSession {
                 "the cut needs at least one connector".into(),
             ));
         }
+        if connectors.len() > 1
+            && connectors
+                .iter()
+                .any(|entry| matches!(entry, CutOrientedConnector::Snap(_)))
+        {
+            return Err(SliceError::InvalidInput(
+                "a framed Snap must be the only connector".into(),
+            ));
+        }
         for connector in connectors {
             match *connector {
                 CutOrientedConnector::Plug(plug) => validate_oriented_plug(plug)?,
                 CutOrientedConnector::Dowel(dowel) => dowel.validate()?,
+                CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
         }
         let plane = CutPlane::with_connector_centers(
@@ -149,7 +159,7 @@ impl PlaterSession {
 pub enum CutConnectorEntry<Center = [f64; 2]> {
     Plug(CutPlug<Center>),
     Dowel(CutDowel<Center>),
-    Snap(CutSnap),
+    Snap(CutSnap<Center>),
 }
 
 impl<Center> CutPlug<Center> {
@@ -166,8 +176,8 @@ impl<Center> CutPlug<Center> {
     }
 }
 
-impl CutSnap {
-    pub(crate) fn dimensions(self) -> ([f64; 2], [f32; 4]) {
+impl<Center> CutSnap<Center> {
+    pub(crate) fn dimensions(self) -> (Center, [f32; 4]) {
         (
             self.center,
             [

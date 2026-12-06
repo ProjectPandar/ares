@@ -52,6 +52,20 @@ impl ProjectObject {
         )
     }
 
+    pub(super) fn oriented_snap_volumes(
+        &self,
+        snap: CutSnap<[f64; 3]>,
+        (offset, from_cut, name, ids): (Point3d, Transform3d, &str, [u32; 2]),
+    ) -> [ProjectVolume; 2] {
+        let ([x, y, z], sizes) = snap.dimensions();
+        let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
+        self.snap_at(
+            sizes,
+            (center, Some(from_cut.without_translation())),
+            (name, ids),
+        )
+    }
+
     pub(super) fn snap_volumes(
         &self,
         snap: CutSnap,
@@ -60,14 +74,27 @@ impl ProjectObject {
         ids: [u32; 2],
     ) -> [ProjectVolume; 2] {
         let ([x, y], sizes) = snap.dimensions();
+        self.snap_at(
+            sizes,
+            (Point3d::new(x - offset.x, y - offset.y, z), None),
+            (name, ids),
+        )
+    }
+
+    fn snap_at(
+        &self,
+        sizes: [f32; 4],
+        placement: (Point3d, Option<Transform3d>),
+        identity: (&str, [u32; 2]),
+    ) -> [ProjectVolume; 2] {
         self.one_sided_volumes(
             sizes,
             (
                 CutConnectorKind::Snap,
                 [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
             ),
-            (Point3d::new(x - offset.x, y - offset.y, z), None),
-            (name, ids),
+            placement,
+            identity,
         )
     }
 
