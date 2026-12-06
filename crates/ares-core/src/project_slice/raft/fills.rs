@@ -114,7 +114,6 @@ fn closing_polygons(
 /// `Polyline::clip_end` (`Polyline.cpp`): shorten the polyline tail by
 /// `distance`, dropping exhausted segments.
 mod geom;
-use geom::checked_scale_f32;
 pub(in crate::project_slice) mod support_base;
 
 mod patterns;
@@ -196,7 +195,6 @@ fn fill_expolygons(
                 angle: spec.angle as f32,
                 reference,
                 reference_angle: spec.angle as f32,
-                outer_offset: checked_scale_f32(scale, -0.5 * spec.spacing)?,
             },
             scale,
         )?);

@@ -132,7 +132,6 @@ impl Filler {
                     angle: self.angle,
                     reference,
                     reference_angle: self.angle + std::f32::consts::FRAC_PI_2,
-                    outer_offset: scale.scaled_delta(-0.5 * self.spacing) as f32,
                 },
                 scale,
             ),

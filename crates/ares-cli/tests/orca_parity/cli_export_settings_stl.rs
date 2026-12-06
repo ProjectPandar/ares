@@ -137,6 +137,50 @@ fn cli_export_settings_stl_rejects_out_of_range_scalar_int() {
     compare_range("top_shell_layers", "-1", "process");
 }
 
+#[test]
+fn cli_export_settings_stl_file_validation_reports_invalid_values() {
+    compare_file_validation(
+        "150",
+        (238, -18),
+        Some("Invalid parameter value(s) included in the 3mf file."),
+    );
+}
+
+#[test]
+fn cli_export_settings_stl_file_validation_writes_valid_settings() {
+    compare_file_validation("40", (0, 0), None);
+}
+
+fn compare_file_validation(
+    fan_speed: &str,
+    (exit, return_code): (i32, i32),
+    message: Option<&str>,
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-export-settings-file-validation-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    super::cli_mtcpp::write_fixture(&root, true);
+    set_range_value(&root, "initial_layer_fan_speed", fan_speed, "filament");
+    let args = ["--export-settings", "out/settings.json"];
+    let native = run(runner.bin(), &root, "native", &args);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &args);
+
+    for (engine, output) in [("Native", native), ("Ares", ares)] {
+        assert_eq!(output.exit, Some(exit), "{engine} exit: {root:?}");
+        let report: Value = serde_json::from_slice(&output.report).unwrap();
+        assert_eq!(report["return_code"], return_code, "{engine}: {root:?}");
+        if let Some(message) = message {
+            assert_eq!(report["error_string"], message, "{engine}: {root:?}");
+        }
+        assert_eq!(output.settings.is_some(), exit == 0, "{engine}: {root:?}");
+    }
+}
+
 fn compare_range(key: &str, value: &str, location: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

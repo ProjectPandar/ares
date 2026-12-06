@@ -4,7 +4,8 @@ pub(crate) use cleanup::remove_sticks_from_polygon;
 use cleanup::{clean_expolygon, clean_paths};
 
 use crate::geometry::{
-    ClipperError, ExPolygon, JoinType, Point, Polygon, offset_expolygon_refs_paths, offset_paths,
+    ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon,
+    offset_expolygon_refs_paths, offset_paths,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,11 +91,26 @@ pub(crate) struct RectilinearSlice {
     pub(crate) lines: Vec<SegmentedLine>,
 }
 
+pub(crate) fn checked_scaled_contour_offset(
+    scale: CoordinateScale,
+    value: f64,
+) -> Result<i64, ClipperError> {
+    let scaled = value / scale.factor();
+    // Callers narrow to float before ExPolygonWithOffset converts to coord_t
+    // (FillRectilinear.cpp:409-415,2772-2777,3718).
+    let delta = scaled as f32;
+    let min = i64::MIN as f64;
+    if !(min..-min).contains(&scaled) || f64::from(delta) >= -min {
+        return Err(ClipperError::CoordinateOutOfRange);
+    }
+    Ok(delta as i64)
+}
+
 pub(crate) fn prepare_rectilinear_contours(
     expolygon: &ExPolygon,
     angle: f64,
-    outer_offset: f32,
-    inner_offset: f32,
+    outer_offset: i64,
+    inner_offset: i64,
 ) -> Result<RectilinearSlice, ClipperError> {
     let (source, contours) = prepare_contours(expolygon, angle, outer_offset, inner_offset)?;
     Ok(RectilinearSlice {
@@ -204,24 +220,27 @@ fn add_segment_intersections(
 fn prepare_contours(
     expolygon: &ExPolygon,
     angle: f64,
-    outer_offset: f32,
-    inner_offset: f32,
+    outer_offset: i64,
+    inner_offset: i64,
 ) -> Result<(ExPolygon, Vec<OffsetContour>), ClipperError> {
     let rotated = clean_expolygon(rotate_expolygon(expolygon, angle)?);
-    let outer = if outer_offset == 0.0 {
+    let outer = if outer_offset == 0 {
         let mut polygons = Vec::with_capacity(1 + rotated.holes().len());
         polygons.push(rotated.contour().clone());
         polygons.extend_from_slice(rotated.holes());
         polygons
     } else {
-        offset_expolygon_refs_paths(&[&rotated], outer_offset, JoinType::Miter, 3.0)?
+        offset_expolygon_refs_paths(&[&rotated], outer_offset as f32, JoinType::Miter, 3.0)?
     };
-    let inner = if inner_offset < 0.0 {
-        offset_paths(&outer, inner_offset - outer_offset, JoinType::Miter, 3.0)?
+    let inner = if inner_offset < 0 {
+        let shrink = outer_offset
+            .checked_sub(inner_offset)
+            .ok_or(ClipperError::CoordinateOutOfRange)?;
+        offset_paths(&outer, -(shrink as f32), JoinType::Miter, 3.0)?
     } else {
         Vec::new()
     };
-    let minimum_area = 0.01 * f64::from(inner_offset).powi(2);
+    let minimum_area = 0.01 * (inner_offset as f64).powi(2);
     let outer = clean_paths(outer, minimum_area);
     let inner = clean_paths(inner, minimum_area);
     let mut contours = flatten(outer, false);

@@ -1,7 +1,7 @@
 //! `raft::fills` geometry helpers, split from `fills.rs` for the <400 LOC rule.
 
 use crate::fill::rectilinear::segments::{IntersectionKind, SegmentedLine};
-use crate::geometry::{ClipperError, CoordinateScale, Point, Polyline};
+use crate::geometry::{ClipperError, Point, Polyline};
 
 pub(super) fn clip_polyline_end(polyline: &mut Polyline, distance: f64) {
     let mut points = polyline.clone().into_points();
@@ -62,11 +62,4 @@ pub(super) fn align_to_grid(coordinate: i64, spacing: i64, base: i64) -> Result<
     let delta = i128::from(coordinate) - i128::from(base);
     i64::try_from(i128::from(base) + delta.div_euclid(spacing) * spacing)
         .map_err(|_| ClipperError::CoordinateOutOfRange)
-}
-
-pub(super) fn checked_scale_f32(scale: CoordinateScale, value: f64) -> Result<f32, ClipperError> {
-    let scaled = scale
-        .checked_scale(value)
-        .ok_or(ClipperError::CoordinateOutOfRange)?;
-    Ok(scaled as f32)
 }
