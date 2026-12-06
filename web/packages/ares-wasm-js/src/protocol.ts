@@ -1,4 +1,4 @@
-import type { CutConnectorEntry, CutDowel, CutOrientedEntry, CutPlug, CutSnap } from "./publicExports.js";
+import type { CutConnectorEntry, CutDowel, CutOrientedConnectorList, CutPlug, CutSnap } from "./publicExports.js";
 import type {
   CutPlacement,
   CutPlane,
@@ -83,7 +83,7 @@ type CutResult =
       connectors?: never;
     };
 
-type CutWithOrientedConnector = CutWithConnectorList<readonly [CutOrientedEntry, ...CutOrientedEntry[]]>;
+type CutWithOrientedConnector = CutWithConnectorList<CutOrientedConnectorList>;
 export type CutEdit = { op: "cut"; object: number; instance: number } & (
   | { plane: CutPlane; result: CutResult }
   | { plane: number; result: CutWithConnectorList }

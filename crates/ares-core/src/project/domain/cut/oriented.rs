@@ -44,6 +44,9 @@ impl ProjectObject {
                 CutOrientedConnector::Plug(plug) => {
                     self.oriented_plug_volumes(plug, (offset, from_cut, &name, ids))
                 }
+                CutOrientedConnector::Snap(snap) => {
+                    self.oriented_snap_volumes(snap, (offset, from_cut, &name, ids))
+                }
                 CutOrientedConnector::Dowel(dowel) => {
                     let pin_index = pins.len() as u32;
                     let [upper, lower] = ids;

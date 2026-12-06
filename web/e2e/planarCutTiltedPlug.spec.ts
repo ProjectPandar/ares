@@ -245,22 +245,19 @@ const snap = {
 } satisfies CutSnap;
 const dedicatedMessage =
   "expected one of dowel, dowels, plug, plugs, snap, snaps, keepAsParts, or separate keep flags and placement";
-for (const { kind, value } of [
-  { kind: "dowel", value: dowel },
-  { kind: "snap", value: snap },
+for (const [input, result, message] of [
+  [
+    "list dowel with a two-coordinate center",
+    { connectors: [{ kind: "dowel", value: dowel }] },
+    "expected a dowel center with 3 coordinates",
+  ],
+  ["dedicated dowel", { dowel }, dedicatedMessage],
+  ["dedicated snap", { snap }, dedicatedMessage],
 ] as const) {
-  for (const [form, result, message] of [
-    kind === "dowel"
-      ? ["list", { connectors: [{ kind, value }] }, "expected a dowel center with 3 coordinates"]
-      : ["list", { connectors: [{ kind, value }] }, "tilted connector lists do not support Snap"],
-    ["dedicated", { [kind]: value }, dedicatedMessage],
-  ] as const) {
-    const input = form === "list" && kind === "dowel" ? "list dowel with a two-coordinate center" : `${form} ${kind}`;
-    test(`Tilted Cut rejects a ${input} without changing the scene`, async ({ page }) => {
-      await load(page, fixture);
-      const before = await scene(page);
-      await expect(call(page, "cut", 0, 0, plane, result)).rejects.toThrow(message);
-      expect(await scene(page)).toEqual(before);
-    });
-  }
+  test(`Tilted Cut rejects a ${input} without changing the scene`, async ({ page }) => {
+    await load(page, fixture);
+    const before = await scene(page);
+    await expect(call(page, "cut", 0, 0, plane, result)).rejects.toThrow(message);
+    expect(await scene(page)).toEqual(before);
+  });
 }

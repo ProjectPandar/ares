@@ -53,6 +53,19 @@ fn dowel_center<const N: usize>(
     })
 }
 
+fn snap_center<const N: usize>(snap: CutSnap<Vec<f64>>) -> Result<CutSnap<[f64; N]>, JsValue> {
+    Ok(CutSnap {
+        center: snap
+            .center
+            .try_into()
+            .map_err(|_| js_error(format!("expected a snap center with {N} coordinates")))?,
+        radius: snap.radius,
+        depth: snap.depth,
+        radius_tolerance: snap.radius_tolerance,
+        height_tolerance: snap.height_tolerance,
+    })
+}
+
 fn oriented_connector(entry: CutConnectorEntry<Vec<f64>>) -> Result<CutOrientedConnector, JsValue> {
     match entry {
         CutConnectorEntry::Plug(plug) => Ok(CutOrientedConnector::Plug(plug_center(plug)?)),
@@ -60,7 +73,7 @@ fn oriented_connector(entry: CutConnectorEntry<Vec<f64>>) -> Result<CutOrientedC
             dowel,
             "expected a dowel center with 3 coordinates",
         )?)),
-        CutConnectorEntry::Snap(_) => Err(js_error("tilted connector lists do not support Snap")),
+        CutConnectorEntry::Snap(snap) => Ok(CutOrientedConnector::Snap(snap_center(snap)?)),
     }
 }
 
@@ -91,7 +104,7 @@ impl PlaterSession {
                         dowel,
                         "expected a dowel center with 2 coordinates",
                     )?),
-                    CutConnectorEntry::Snap(snap) => CutConnectorEntry::Snap(snap),
+                    CutConnectorEntry::Snap(snap) => CutConnectorEntry::Snap(snap_center(snap)?),
                 })
             })
             .collect::<Result<Vec<_>, JsValue>>()?;

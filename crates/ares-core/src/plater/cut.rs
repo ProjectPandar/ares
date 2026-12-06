@@ -14,6 +14,7 @@ pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutS
 pub enum CutOrientedConnector {
     Plug(CutPlug<[f64; 3]>),
     Dowel(CutDowel<[f64; 3]>),
+    Snap(CutSnap<[f64; 3]>),
 }
 
 impl CutOrientedConnector {
@@ -21,6 +22,7 @@ impl CutOrientedConnector {
         match self {
             Self::Plug(plug) => plug.center,
             Self::Dowel(dowel) => dowel.center,
+            Self::Snap(snap) => snap.center,
         }
     }
 }

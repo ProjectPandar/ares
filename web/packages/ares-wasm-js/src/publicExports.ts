@@ -47,4 +47,9 @@ export type CutOrientedEntry =
         style: "prism";
       };
     }
-  | { kind: "dowel"; value: Omit<CutDowel, "center"> & { center: [number, number, number] } };
+  | { kind: "dowel"; value: Omit<CutDowel, "center"> & { center: [number, number, number] } }
+  | { kind: "snap"; value: Omit<CutSnap, "center"> & { center: [number, number, number] } };
+
+type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
+export type CutOrientedConnectorList =
+  readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
