@@ -50,7 +50,7 @@ pub(super) fn admits(
             ProcessSupportStyle::Grid,
         ) => states[1] || states[2],
         // Support/SupportMaterial.cpp:1741–1762,2002–2047 processes enforcer contacts with Snug.
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => states[1] ^ states[2],
+        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => states[1] || states[2],
         _ => states[2] && !states[1],
     };
     admitted_states && !states[3..].contains(&true)
