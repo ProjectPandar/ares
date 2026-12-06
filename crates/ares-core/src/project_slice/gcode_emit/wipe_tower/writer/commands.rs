@@ -85,7 +85,12 @@ impl Writer {
     }
 
     pub(in super::super) fn wait(&mut self, seconds: f32) {
-        if seconds != 0.0 {
+        if seconds == 0.0 {
+            return;
+        }
+        if self.flavor == GCodeFlavor::Klipper {
+            writeln!(self.gcode, "G4 P{}", (seconds * 1000.0_f32).round() as i64).unwrap();
+        } else {
             writeln!(self.gcode, "G4 S{seconds:.3}").unwrap();
         }
     }
