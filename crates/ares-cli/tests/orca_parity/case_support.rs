@@ -223,6 +223,8 @@ mod normal_raft_interface_arcs;
 #[path = "organic_vertical_enforcer.rs"]
 mod organic_vertical_enforcer;
 
+#[path = "no_move_z_lift.rs"]
+mod no_move_z_lift;
 #[path = "sequential_incoming_tool.rs"]
 mod sequential_incoming_tool;
 #[path = "sequential_origin_label_flush.rs"]
