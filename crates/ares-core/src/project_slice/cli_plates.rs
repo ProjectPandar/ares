@@ -321,6 +321,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         sliced_plate: &mut report,
                     },
                     None,
+                    false,
                     run,
                 )
             }

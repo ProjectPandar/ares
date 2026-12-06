@@ -36,7 +36,7 @@ pub(crate) fn project_for_3mf_export(
         )
     } else {
         let (composed, names) =
-            super::compose_project_load_settings((input, embedded_raw.as_ref()), request)?;
+            super::compose_project_load_settings((input, embedded_raw.as_ref()), request, false)?;
         (Some(composed), names)
     };
     let mut default_settings = crate::ProjectSettings::default();

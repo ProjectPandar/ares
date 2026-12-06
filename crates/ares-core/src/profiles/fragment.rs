@@ -5,7 +5,10 @@ use std::{collections::BTreeMap, fmt};
 
 use crate::{
     SliceError,
-    options::{ProjectRuntimeOptionsBuilder, ProjectSettingsBuilder},
+    options::{
+        FilamentOptionsBuilder, PrinterOptionsBuilder, ProcessOptionsBuilder,
+        ProjectRuntimeOptionsBuilder, ProjectSettingsBuilder,
+    },
 };
 
 use self::{
@@ -14,6 +17,13 @@ use self::{
 };
 
 pub use super::inheritance::merge_profile_fragments;
+
+#[derive(Default)]
+pub(super) struct CliPresetOverlay {
+    pub printer: PrinterOptionsBuilder,
+    pub process: ProcessOptionsBuilder,
+    pub filament: FilamentOptionsBuilder,
+}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ProfileKind {
@@ -91,13 +101,14 @@ impl ProfileFragment {
         });
         // OrcaSlicer.cpp::load_config_file loads into an empty DynamicPrintConfig;
         // collection defaults belong to resolved presets, not flattened files.
-        Self::from_catalog_values(values, BTreeMap::new(), false).map(|(profile, _)| profile)
+        Self::from_catalog_values(values, BTreeMap::new(), false, None).map(|(profile, _)| profile)
     }
 
     pub(super) fn from_catalog_values(
         mut input: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
         mut defaults: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
         preserve_default_thumbnails: bool,
+        cli_overlay: Option<&mut CliPresetOverlay>,
     ) -> Result<(Self, ProjectRuntimeOptionsBuilder), SliceError> {
         // The collection default bypasses the authored thumbnail composite conversion.
         if preserve_default_thumbnails && let Some((key, value)) = input.remove_entry("thumbnails")
@@ -109,6 +120,9 @@ impl ProfileFragment {
         let parsed = metadata::parse_values(crate::project::raw_settings::RawConfigValue::Object(
             metadata_values,
         ))?;
+        if cli_overlay.is_some() {
+            input.retain(|key, _| super::catalog::applies_loaded_option(parsed.preset.kind, key));
+        }
         let input = crate::project::raw_settings::RawConfigValue::Object(input);
         // Config.cpp's preset loader uses the same typed legacy normalization as
         // project loading, before parent/child overlay; keep absence as absence.
@@ -128,6 +142,12 @@ impl ProfileFragment {
         process.overlay(authored_process);
         filament.overlay(authored_filament);
         runtime.overlay(authored_runtime);
+        if let Some(overlay) = cli_overlay {
+            overlay.printer.overlay(printer.clone());
+            overlay.process.overlay(process.clone());
+            overlay.filament.overlay(filament);
+            filament = FilamentOptionsBuilder::default();
+        }
         let payload = match parsed.preset.kind {
             ProfileKind::Machine => ProfilePayload::Machine(Box::new(printer)),
             ProfileKind::Process => ProfilePayload::Process(Box::new(process)),

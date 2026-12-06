@@ -53,6 +53,7 @@ pub fn export_stl_settings(
         (ProjectInput::ImportedStl(&model), &[], None),
         request,
         None,
+        false,
         |source| {
             let project = crate::project_slice::load_profile_project(&source)?;
             project.settings().validate_loaded_config(
@@ -118,6 +119,7 @@ pub(super) fn slice_load_settings_source(
         request,
         refresh
             .map(|presets| ProjectPresetRefresh::native(presets, context.skip_modified_gcodes())),
+        true,
         |mut source| {
             if let Some(profile) = source.profile.as_mut() {
                 profile.retained_refresh = profile.retained_refresh.map(|refresh| {
@@ -176,7 +178,7 @@ pub async fn slice_assembly(
         .map(|processed| processed.gcode);
     }
     let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
-    with_load_settings_source((input, bytes, None), request, None, |source| {
+    with_load_settings_source((input, bytes, None), request, None, false, |source| {
         slice_source(source, metadata, false, context)
     })
     .map(|processed| processed.gcode)
@@ -209,6 +211,7 @@ pub async fn slice_stl_with_load_settings_for_export(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
         None,
+        false,
         |source| {
             slice_source_with_archive(
                 source,
@@ -233,6 +236,7 @@ pub async fn slice_imported_stl_with_load_settings_processed(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
         None,
+        true,
         |source| slice_source(source, metadata, record_moves, context),
     )
 }
@@ -245,6 +249,7 @@ pub(crate) fn with_load_settings_source<T>(
     ),
     request: LoadSettingsSliceRequest<'_>,
     refresh: Option<ProjectPresetRefresh<'_>>,
+    stl_slice: bool,
     body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
     let LoadSettingsSliceRequest {
@@ -270,7 +275,9 @@ pub(crate) fn with_load_settings_source<T>(
         settings,
         filaments,
     };
-    let (composed, load_names) = compose_project_load_settings((bytes, embedded_raw), &request)?;
+    let overlay = stl_slice && !uptodate && overrides.is_empty();
+    let (composed, load_names) =
+        compose_project_load_settings((bytes, embedded_raw), &request, overlay)?;
     let catalog = catalog_json
         .map(crate::profiles::project_selection::loaded_catalog)
         .transpose()?;

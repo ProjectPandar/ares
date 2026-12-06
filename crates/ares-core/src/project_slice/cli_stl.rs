@@ -69,6 +69,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
         (ProjectInput::Model(&model), &[], None),
         request,
         None,
+        true,
         |source| {
             precheck(
                 source,

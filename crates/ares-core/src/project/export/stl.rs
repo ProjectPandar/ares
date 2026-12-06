@@ -34,6 +34,7 @@ pub fn export_imported_stl_3mf(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
         None,
+        false,
         |source| {
             let project =
                 load_and_place(&source, source.profile.expect("loaded settings profile"))?;
