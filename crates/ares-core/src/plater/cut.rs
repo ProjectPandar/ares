@@ -303,16 +303,6 @@ impl PlaterSession {
         self.cut_with_one_sided_connectors(target, z, OneSidedCut::Plugs(plugs))
     }
 
-    /// Keeps both halves, with a round hole above and the two Snap jaws below.
-    pub fn cut_with_snap(
-        &mut self,
-        target: (usize, usize),
-        z: f64,
-        snap: CutSnap,
-    ) -> Result<(), SliceError> {
-        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Snap(snap))
-    }
-
     fn cut_with_one_sided_connectors(
         &mut self,
         target: (usize, usize),

@@ -21,6 +21,8 @@ import { orcaPlateReference } from "./platerOracle";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const connector = { center: [136.75, 135], radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
+const second = { ...connector, center: [134.25, 137] };
+const snaps = [connector, second];
 const roles = ["upper", "lower"] as const;
 const kinds = [
   ["ModelPart", "NegativeVolume"],
@@ -44,11 +46,11 @@ function difference(reference: string, actual: string) {
   return null;
 }
 
-async function expectSnapArchive(page: Page, path: string, retainedId?: string) {
+async function expectSnapArchive(page: Page, path: string, retainedId?: string, connectors = [connector]) {
   const { kinds: partKinds, records, build: buildIds, instances } = await familyArchive(page, path);
   expect(partKinds).toEqual([
-    ["normal_part", "negative_part"],
-    ["normal_part", "normal_part"],
+    ["normal_part", ...connectors.map(() => "negative_part")],
+    ["normal_part", ...connectors.map(() => "normal_part")],
   ]);
   expect(records).toHaveLength(2);
   const id = records[0].identity.id;
@@ -57,8 +59,13 @@ async function expectSnapArchive(page: Page, path: string, retainedId?: string) 
   expect(records).toEqual(
     ["1", "2"].map((ordinal) => ({
       ordinal,
-      identity: { id, check_sum: "2", connectors_cnt: "1" },
-      connectors: [{ volume_id: "1", type: "2", r_tolerance: "0.25", h_tolerance: "0.5" }],
+      identity: { id, check_sum: "2", connectors_cnt: String(connectors.length) },
+      connectors: connectors.map(({ radiusTolerance, heightTolerance }, index) => ({
+        volume_id: String(index + 1),
+        type: "2",
+        r_tolerance: String(radiusTolerance),
+        h_tolerance: String(heightTolerance),
+      })),
     })),
   );
   expect(instances).toHaveLength(2);
@@ -120,15 +127,19 @@ async function save(page: Page, path: string) {
   return path;
 }
 
-function witness(info: TestInfo) {
-  const probe = oraclePath("ARES_ORCA_CUT_SNAP_BIN", "Orca planar Snap probe", "pinned Cut::perform_with_plane");
+function witness(info: TestInfo, mode: "snap" | "two-snaps" = "snap") {
+  const probe = oraclePath(
+    mode === "snap" ? "ARES_ORCA_CUT_SNAP_BIN" : "ARES_ORCA_CUT_MULTIPLE_SNAPS_BIN",
+    "Orca planar Snap probe",
+    "pinned Cut::perform_with_plane",
+  );
   test.skip(probe === null, "Planar Snap probe was not provisioned");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { project, receipt } = nativeCut(probe!, fixture, "snap", info);
-  expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: 4 });
+  const { project, receipt } = nativeCut(probe!, fixture, mode, info);
+  expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: mode === "snap" ? 4 : 6 });
   expect(receipt.reopened_objects).toHaveLength(2);
   return { project, receipt, reopened: receipt.reopened_objects! };
 }
@@ -236,3 +247,131 @@ test("Save Project retains a reopened Native round Snap family", async ({ page }
   await open(page, resaved);
   expectFamilyScene(await call<PublicScene>(page, "scene"), reopened);
 });
+
+test("Planar Cut saves two round Snaps in input order and slices each reopened half like Native", async ({
+  page,
+}, info) => {
+  const { project, receipt, reopened } = witness(info, "two-snaps");
+  const original = await expectSnapArchive(page, project, undefined, snaps);
+  expectCutArchive(await exportedGeometry(page, project), receipt.objects);
+  const references = roles.map((role, member) => {
+    const skip = [original.identifyIds[1 - member]];
+    const streams = lanes.map((lane) =>
+      nativeMember(project, lane, info.outputPath("native-reference", lane, role), skip),
+    );
+    expect(difference(streams[0], streams[1]), `Native lanes agree for the ${role}`).toBeNull();
+    return streams;
+  });
+
+  await open(page, fixture);
+  await test.step("cut both round Snaps through PlaterSession.cut", () => call(page, "cut", 0, 0, 5, { snaps }));
+  const live = await call<PublicScene>(page, "scene");
+  expectFamilyScene(live, receipt.objects);
+  const saved = await save(page, info.outputPath("snaps-saved.3mf"));
+  expect(await call<PublicScene>(page, "scene")).toEqual(live);
+  const { id, identifyIds } = await expectSnapArchive(page, saved, undefined, snaps);
+  expectCutArchive(await exportedGeometry(page, saved), receipt.objects);
+  const readbacks: ArchiveGeometry[] = [];
+  for (const lane of lanes) {
+    const archive = nativeReadback(saved, lane, info.outputPath("saved-readback", lane));
+    await expectSnapArchive(page, archive, id, snaps);
+    readbacks.push(await exportedGeometry(page, archive));
+  }
+  for (const [member, role] of roles.entries()) {
+    await test.step(`reopen and slice only the ${role} on plate 1`, async () => {
+      await open(page, saved);
+      const scene = await call<PublicScene>(page, "scene");
+      expectFamilyScene(scene, reopened);
+      for (const geometry of readbacks) expectSceneGeometry(scene, geometry);
+      await call(page, "deleteObject", 1 - member);
+      expectFamilyScene(await call<PublicScene>(page, "scene"), [reopened[member]]);
+      const gcode = await call<string>(page, "slice", 1);
+      writeFileSync(info.outputPath(`${role}.gcode`), gcode);
+      const actual = normalize(gcode, "Ares");
+      const comparisons = lanes.map((lane, index) => {
+        const native = nativeMember(saved, lane, info.outputPath("saved-sliced", lane, role), [
+          identifyIds[1 - member],
+        ]);
+        return {
+          lane,
+          nativeFirstDiff: difference(references[member][index], native),
+          aresFirstDiff: difference(native, actual),
+        };
+      });
+      writeFileSync(info.outputPath(`${role}-comparison.json`), JSON.stringify(comparisons));
+      expect(comparisons).toEqual(lanes.map((lane) => ({ lane, nativeFirstDiff: null, aresFirstDiff: null })));
+    });
+  }
+
+  await open(page, saved);
+  const scene = await call<PublicScene>(page, "scene");
+  const resaved = await save(page, info.outputPath("snaps-resaved.3mf"));
+  expect(await call<PublicScene>(page, "scene")).toEqual(scene);
+  await expectSnapArchive(page, resaved, id, snaps);
+  expectCutArchive(await exportedGeometry(page, resaved), reopened);
+});
+
+test("Save Project retains a reopened Native family with two round Snaps", async ({ page }, info) => {
+  const { project, reopened } = witness(info, "two-snaps");
+  const { id } = await expectSnapArchive(page, project, undefined, snaps);
+  await open(page, project);
+  const scene = await call<PublicScene>(page, "scene");
+  expectFamilyScene(scene, reopened);
+  const resaved = await test.step("resave both Native Snaps through PlaterSession.saveProject", () =>
+    save(page, info.outputPath("native-snaps-resaved.3mf")));
+  expect(await call<PublicScene>(page, "scene")).toEqual(scene);
+  await expectSnapArchive(page, resaved, id, snaps);
+  expectCutArchive(await exportedGeometry(page, resaved), reopened);
+  for (const lane of lanes) {
+    const archive = nativeReadback(resaved, lane, info.outputPath("native-snaps-resaved-readback", lane));
+    await expectSnapArchive(page, archive, id, snaps);
+    expectCutArchive(await exportedGeometry(page, archive), reopened);
+  }
+  await open(page, resaved);
+  expectFamilyScene(await call<PublicScene>(page, "scene"), reopened);
+});
+
+test("Save Project retains distinct Snap tolerances at their volume ordinals", async ({ page }, info) => {
+  const connectors = [connector, { ...second, radiusTolerance: 0.375, heightTolerance: 0.75 }];
+  await open(page, fixture);
+  await call(page, "cut", 0, 0, 5, { snaps: connectors });
+  const saved = await save(page, info.outputPath("distinct-snaps.3mf"));
+  const { id } = await expectSnapArchive(page, saved, undefined, connectors);
+  await open(page, saved);
+  const scene = await call<PublicScene>(page, "scene");
+  const resaved = await save(page, info.outputPath("distinct-snaps-resaved.3mf"));
+  expect(await call<PublicScene>(page, "scene")).toEqual(scene);
+  await expectSnapArchive(page, resaved, id, connectors);
+  expectSceneGeometry(scene, await exportedGeometry(page, resaved));
+});
+
+for (const { name, options, diagnostic } of [
+  { name: "an empty Snap list", options: { snaps: [] }, diagnostic: /exactly two snaps/i },
+  { name: "a singleton Snap list", options: { snaps: [connector] }, diagnostic: /exactly two snaps/i },
+  {
+    name: "a list of three Snaps",
+    options: { snaps: [...snaps, { ...connector, center: [138, 139] }] },
+    diagnostic: /exactly two snaps/i,
+  },
+  {
+    name: "a Snap pair with an invalid second radius",
+    options: { snaps: [connector, { ...second, radius: 0 }] },
+    diagnostic: /positive radius and depth/i,
+  },
+  {
+    name: "a Snap pair combined with a single Snap",
+    options: { snap: connector, snaps },
+    diagnostic: /\bsnap and snaps are mutually exclusive\b/i,
+  },
+]) {
+  test(`Planar Cut rejects ${name} without changing the scene`, async ({ page }) => {
+    await open(page, fixture);
+    const before = await call<PublicScene>(page, "scene");
+    const error: unknown = await call(page, "cut", 0, 0, 5, options).then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(await call<PublicScene>(page, "scene")).toEqual(before);
+    expect(String(error)).toMatch(diagnostic);
+  });
+}
