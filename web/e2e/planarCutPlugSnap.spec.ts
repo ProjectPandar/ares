@@ -273,9 +273,11 @@ const rejections: {
     diagnostic: exclusive,
   })),
   {
-    name: "mixed connectors on an oriented plane",
-    options: { connectors },
-    diagnostic: exclusive,
+    name: "a mixed list containing Snap on an oriented plane",
+    options: {
+      connectors: [{ ...plugEntry, value: { ...plug, center: [...plug.center, 5] } }, snapEntry],
+    },
+    diagnostic: /tilted connector lists do not support Snap/,
     plane: { center: [135.5, 136, 5], rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
   },
   {

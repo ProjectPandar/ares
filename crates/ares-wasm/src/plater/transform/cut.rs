@@ -1,4 +1,6 @@
-use ares_core::{CutConnectorEntry, CutDowel, CutFrame, CutPlacement, CutPlug, CutSnap};
+use ares_core::{
+    CutConnectorEntry, CutDowel, CutFrame, CutOrientedConnector, CutPlacement, CutPlug, CutSnap,
+};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -51,6 +53,17 @@ fn dowel_center<const N: usize>(
     })
 }
 
+fn oriented_connector(entry: CutConnectorEntry<Vec<f64>>) -> Result<CutOrientedConnector, JsValue> {
+    match entry {
+        CutConnectorEntry::Plug(plug) => Ok(CutOrientedConnector::Plug(plug_center(plug)?)),
+        CutConnectorEntry::Dowel(dowel) => Ok(CutOrientedConnector::Dowel(dowel_center(
+            dowel,
+            "expected a dowel center with 3 coordinates",
+        )?)),
+        CutConnectorEntry::Snap(_) => Err(js_error("tilted connector lists do not support Snap")),
+    }
+}
+
 impl PlaterSession {
     fn cut_connectors(
         &mut self,
@@ -60,19 +73,14 @@ impl PlaterSession {
         connectors: Vec<CutConnectorEntry<Vec<f64>>>,
     ) -> Result<(), JsValue> {
         if let Some(frame) = plane {
-            return match <[_; 1]>::try_from(connectors) {
-                Ok([CutConnectorEntry::Plug(plug)]) => {
-                    self.session
-                        .cut_with_oriented_plug(target, frame, plug_center(plug)?)
-                }
-                Ok([CutConnectorEntry::Dowel(dowel)]) => self.session.cut_with_oriented_dowel(
-                    target,
-                    frame,
-                    dowel_center(dowel, CONNECTOR_OPTIONS_EXCLUSIVE)?,
-                ),
-                _ => return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE)),
-            }
-            .map_err(js_error);
+            let connectors = connectors
+                .into_iter()
+                .map(oriented_connector)
+                .collect::<Result<Vec<_>, JsValue>>()?;
+            return self
+                .session
+                .cut_with_oriented_connectors(target, frame, &connectors)
+                .map_err(js_error);
         }
         let entries = connectors
             .into_iter()

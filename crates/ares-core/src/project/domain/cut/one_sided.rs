@@ -1,8 +1,8 @@
 //! The one-sided connectors of `CutUtils.cpp::process_connector_cut`.
 
 use super::{
-    CutMesh, CutPart, CutPlane, Point3d, ProjectInstance, ProjectMesh, ProjectObject,
-    ProjectVolume, ProjectVolumeType, Transform3d, centered_mesh,
+    CutMesh, Point3d, ProjectMesh, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
+    centered_mesh,
     connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
     snap::snap_mesh,
 };
@@ -12,26 +12,20 @@ use crate::{
 };
 
 impl ProjectObject {
-    pub(super) fn cut_oriented_plug(
+    pub(super) fn oriented_plug_volumes(
         &self,
-        selected: &ProjectInstance,
-        halves: [CutPart; 2],
-        (plug, plane, offset, from_cut): (CutPlug<[f64; 3]>, &CutPlane, Point3d, Transform3d),
-        (object_id, label): (u32, u32),
-    ) -> Vec<Self> {
+        plug: CutPlug<[f64; 3]>,
+        (offset, from_cut, name, ids): (Point3d, Transform3d, &str, [u32; 2]),
+    ) -> [ProjectVolume; 2] {
         let ([x, y, z], sizes) = plug.dimensions();
         let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
         let mesh = profile(radial_mesh(1.0, 360));
-        let tools = self.one_sided_volumes(
+        self.one_sided_volumes(
             sizes,
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),
             (center, Some(from_cut.without_translation())),
-            (
-                "Connector-1",
-                halves.each_ref().map(|part| part.volume.id() + 1),
-            ),
-        );
-        self.cut_oriented_halves((selected, plane), halves, tools, (object_id, label))
+            (name, ids),
+        )
     }
 
     pub(super) fn plug_volumes(
