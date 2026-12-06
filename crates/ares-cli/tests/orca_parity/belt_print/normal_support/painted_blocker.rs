@@ -89,6 +89,20 @@ fn prints_automatic_snug_with_painted_enforcer_only_on_belt() {
 }
 
 #[test]
+fn prints_manual_snug_with_painted_enforcer_only_on_belt() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[
+        ("support_type", "normal(manual)"),
+        ("support_style", "snug"),
+    ]);
+    let work = runner.work_dir().join("belt-manual-snug-painted-enforcer");
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Enforcer));
+    let support = extract_extrusions(&native);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    matches_reference(&native, &work);
+}
+
+#[test]
 fn prints_automatic_snug_with_one_painted_blocker_on_belt() {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir().join("belt-snug-one-painted-blocker");

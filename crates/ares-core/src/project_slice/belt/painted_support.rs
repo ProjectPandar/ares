@@ -26,7 +26,10 @@ pub(super) fn admits(
             ProcessSupportStyle::Grid,
         ) => true,
         // Support/SupportMaterial.cpp:1592–1597 subtracts blockers before Snug extraction (923–936).
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => true,
+        (
+            ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
+            ProcessSupportStyle::Snug,
+        ) => true,
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default) => {
             options.support_on_build_plate_only.0
         }
@@ -51,6 +54,7 @@ pub(super) fn admits(
         ) => states[1] || states[2],
         // Support/SupportMaterial.cpp:1741–1762,2002–2047 processes enforcer contacts with Snug.
         (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => states[1] || states[2],
+        (ProcessSupportType::NormalManual, ProcessSupportStyle::Snug) => states[1] && !states[2],
         _ => states[2] && !states[1],
     };
     admitted_states && !states[3..].contains(&true)
