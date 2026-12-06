@@ -1,9 +1,9 @@
 use super::{OrcaRunner, VendorProfiles, export};
 use crate::{
     golden,
-    runner::{application, repo_root},
+    runner::{CaseInputs, application, repo_root},
 };
-use serde_json::json;
+use serde_json::{Map, json};
 use std::fs;
 
 #[test]
@@ -81,6 +81,44 @@ fn stock_ender3_preserves_thin_walls_and_complete_output() {
     .unwrap();
     application::verify_value(&exported.project, "detect_thin_wall", &json!("1")).unwrap();
     let outcome = crate::compare_exported(&runner, &exported);
+    assert_eq!(outcome.status, "PASS", "{}", outcome.detail);
+}
+
+#[test]
+fn stock_kinarb_1hb_tree_slim_feature_plate_matches_native_complete_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = repo_root();
+    let profiles =
+        VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), "Pragostroj").unwrap();
+    let selection =
+        crate::select_printer(&profiles, "Pragostroj", "KINARB 1HB 0.4 nozzle").unwrap();
+    let machine = profiles.machine(&selection.printer).unwrap();
+    let process = profiles.process(&selection.process).unwrap();
+    let filaments = selection
+        .filaments
+        .iter()
+        .map(|name| profiles.filament(name))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let mut overrides = Map::new();
+    overrides.insert("enable_support".to_owned(), json!("1"));
+    let exported = runner
+        .export_case(
+            &CaseInputs {
+                label: "stock/Pragostroj/KINARB 1HB 0.4 nozzle/tree-slim-feature-plate",
+                machine: &machine,
+                process: &process,
+                filaments: &filaments,
+            },
+            &overrides,
+            &repo.join("tests/parity/pragostroj-tree-hole-propagation/feature-plate.stl"),
+        )
+        .unwrap();
+    application::verify_value(&exported.project, "enable_support", &json!("1")).unwrap();
+    let case = runner.slice_case(&exported).unwrap();
+    let outcome = crate::compare_case(&case);
     assert_eq!(outcome.status, "PASS", "{}", outcome.detail);
 }
 

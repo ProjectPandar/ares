@@ -1,4 +1,4 @@
-//! `TreeSupport.cpp:2538-2622` descending hole state and Roof1 expansion.
+//! `Support/TreeSupport.cpp:2739-2795` descending hole propagation.
 
 use std::collections::HashMap;
 
@@ -8,9 +8,10 @@ use super::super::{
 use super::{areas::LayerAreas, contour_intersection::intersects_contour, groups::AreaKind};
 use crate::geometry::{
     ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, difference_ex,
-    offset_paths, union_polygons_paths_pair,
+    raw_offset_paths, union_polygons_paths_pair,
 };
 
+// Layer, area kind/index, and hole index survive growth of the hole vector.
 type HoleId = (usize, AreaKind, usize, usize);
 
 #[derive(Clone, Copy)]
@@ -89,6 +90,7 @@ impl HolePropagation<'_> {
         infos: &mut HashMap<HoleId, PropagationInfo>,
     ) -> Result<(), ClipperError> {
         let (lower_layer, lower) = lower;
+        // TreeSupport.cpp:2767 tests the current group, not the lower group.
         for group_index in 0..lower.groups.len() {
             let group = &lower.groups[group_index];
             let (kind, index) = (group.kind, group.index);
@@ -169,7 +171,8 @@ fn append_hole(
             })
             .collect(),
     );
-    let expanded = offset_paths(
+    // ClipperUtils.cpp:582-597: a negative offset expands a clockwise hole.
+    let expanded = raw_offset_paths(
         std::slice::from_ref(&translated),
         offset as f32,
         JoinType::Square,
