@@ -93,10 +93,22 @@ pub(super) async fn run(
         .into());
     }
     let selection = u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "expected a nonnegative --slice",
-        )
+        if args
+            .inputs
+            .iter()
+            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+        {
+            CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
+                &output,
+            )
+        } else {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a nonnegative --slice",
+            )
+            .into()
+        }
     })?;
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();

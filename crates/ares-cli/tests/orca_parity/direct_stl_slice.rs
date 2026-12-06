@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+const INVALID_PARAMS_EXIT: i32 = 254;
+
 #[test]
 fn cli_direct_stl_selects_one_plate() {
     compare_slice("1", 1, None, false);
@@ -14,6 +16,11 @@ fn cli_direct_stl_selects_one_plate() {
 #[test]
 fn cli_direct_stl_selects_all_plates() {
     compare_slice("0", 1, None, false);
+}
+
+#[test]
+fn cli_direct_stl_rejects_negative_slice_selector() {
+    compare_slice_with_exit("-1", 1, None, false, INVALID_PARAMS_EXIT);
 }
 
 #[test]
@@ -32,6 +39,17 @@ fn cli_direct_stl_missing_input_leaves_only_report() {
 }
 
 pub(super) fn compare_slice(selection: &str, count: usize, arrange: Option<&str>, missing: bool) {
+    let expected_exit = if missing { 253 } else { 0 };
+    compare_slice_with_exit(selection, count, arrange, missing, expected_exit);
+}
+
+fn compare_slice_with_exit(
+    selection: &str,
+    count: usize,
+    arrange: Option<&str>,
+    missing: bool,
+    expected_exit: i32,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -73,27 +91,40 @@ pub(super) fn compare_slice(selection: &str, count: usize, arrange: Option<&str>
         (dir, output)
     };
     let (native_dir, native) = run(runner.bin(), "native");
-    let expected_files = if missing {
-        &["result.json"][..]
-    } else {
+    let expected_files = if expected_exit == 0 {
         &["plate_1.gcode", "result.json"][..]
+    } else {
+        &["result.json"][..]
     };
-    assert_eq!(
-        native.status.code(),
-        Some(if missing { 253 } else { 0 }),
-        "{root:?}"
-    );
+    assert_eq!(native.status.code(), Some(expected_exit), "{root:?}");
     assert_eq!(inventory(&native_dir), expected_files, "{root:?}");
     let (ares_dir, ares) = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert!(ares.stderr == native.stderr, "stderr differs at {root:?}");
     assert_eq!(inventory(&ares_dir), expected_files, "{root:?}");
-    assert_eq!(
-        normalized_report(&ares_dir),
-        normalized_report(&native_dir),
-        "{root:?}"
-    );
-    if !missing {
+    if expected_exit == INVALID_PARAMS_EXIT {
+        let mut ares = read_report(&ares_dir);
+        let mut native = read_report(&native_dir);
+        let ares = ares.as_object_mut().unwrap();
+        let native = native.as_object_mut().unwrap();
+        // OrcaSlicer.cpp:258-259 leaves both timings uninitialized on this exit.
+        for field in ["prepare_time", "export_time"] {
+            assert_eq!(
+                ares.remove(field).and_then(|value| value.as_u64()),
+                Some(0),
+                "{field}: {root:?}"
+            );
+            let _ = native.remove(field);
+        }
+        assert_eq!(ares, native, "{root:?}");
+    } else {
+        assert_eq!(
+            normalized_report(&ares_dir),
+            normalized_report(&native_dir),
+            "{root:?}"
+        );
+    }
+    if expected_exit == 0 {
         assert!(
             normalized_gcode(&ares_dir.join("plate_1.gcode"))
                 == normalized_gcode(&native_dir.join("plate_1.gcode")),
@@ -121,9 +152,12 @@ pub(super) fn normalized_gcode(path: &Path) -> Vec<u8> {
         .collect()
 }
 
+fn read_report(dir: &Path) -> Value {
+    serde_json::from_slice(&fs::read(dir.join("result.json")).unwrap()).unwrap()
+}
+
 pub(super) fn normalized_report(dir: &Path) -> Value {
-    let mut result: Value =
-        serde_json::from_slice(&fs::read(dir.join("result.json")).unwrap()).unwrap();
+    let mut result = read_report(dir);
     let zero_timing = |object: &mut Value, key: &str| {
         assert!(object[key].is_u64(), "{key} at {dir:?}");
         object[key] = Value::from(0);
