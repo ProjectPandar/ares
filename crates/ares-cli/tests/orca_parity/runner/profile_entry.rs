@@ -10,6 +10,9 @@ pub(super) use flattened::slice_flattened;
 #[path = "native_user_presets.rs"]
 pub(super) mod native_user_presets;
 
+#[path = "profile_entry/normal_support_entry_route.rs"]
+mod normal_support_entry_route;
+
 #[path = "profile_entry/nozzle_diameter_system.rs"]
 mod nozzle_diameter_system;
 

@@ -108,14 +108,16 @@ pub(super) fn route(
             SliceError::InvalidInput("avoid-crossing endpoint out of range".into())
         })?,
     );
-    // Travels fully inside the lslices safe zone never route
-    // (`any_expolygon_contains(m_lslices_offset, ...)`,
-    // `AvoidCrossingPerimeters.cpp:1255`).
-    if boundary.safe_zone.is_empty()
-        || boundary
-            .safe_zone
-            .iter()
-            .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))
+    let normal_support_below = geometry
+        .support_islands
+        .and_then(|layer| layer.normal_support_below);
+    // An internal SupportLayer route bypasses the object safe zone (OrcaSlicer 2.5.0 :1271–1274).
+    if (use_external || normal_support_below.is_none())
+        && (boundary.safe_zone.is_empty()
+            || boundary
+                .safe_zone
+                .iter()
+                .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon)))
     {
         return Ok(Vec::new());
     }
@@ -134,6 +136,7 @@ pub(super) fn route(
                 scale,
                 [scaled_start, scaled_end],
                 spacing,
+                normal_support_below,
             )
         } else {
             boundary::Boundary::build(&geometry.avoid_crossing, scale, [scaled_start, scaled_end])

@@ -4,7 +4,7 @@
 use super::MITER_LIMIT;
 use crate::geometry::{
     ClipperError, Coord, CoordinateScale, EdgeGrid, ExPolygon, JoinType, Point, Polygon,
-    offset_paths, union_expolygons,
+    offset_paths,
 };
 use crate::project_slice::elephant_foot::distance::{
     DistanceThresholds, ResampledPoint, filtered_contour_distances,
@@ -175,7 +175,7 @@ pub(super) fn inner_offset(
         }
         result.push(ex_poly);
     }
-    union_expolygons(&result, &[])
+    Ok(result)
 }
 
 pub(super) fn resample_expolygon(
