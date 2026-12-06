@@ -30,6 +30,77 @@ fn cli_convert_unit_leaves_millimeter_stl_unchanged() {
 }
 
 #[test]
+fn cli_standalone_stl_export_preserves_inch_sized_cube_without_conversion() {
+    compare_standalone_stl("inches-off", 1.0, false);
+}
+
+#[test]
+fn cli_standalone_stl_export_converts_inch_sized_cube() {
+    compare_standalone_stl("inches-on", 1.0, true);
+}
+
+#[test]
+fn cli_standalone_stl_export_preserves_meter_sized_cube_without_conversion() {
+    compare_standalone_stl("meters-off", 0.125, false);
+}
+
+#[test]
+fn cli_standalone_stl_export_converts_meter_sized_cube() {
+    compare_standalone_stl("meters-on", 0.125, true);
+}
+
+fn compare_standalone_stl(label: &str, side: f32, convert: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("cli-standalone-stl-export-{label}-"))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("cube.stl");
+    fs::write(&input, cube_stl(side)).unwrap();
+    let presets = preset_files(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let argv = [
+        "--load-settings",
+        &presets[..2].join(";"),
+        "--load-filaments",
+        &presets[2..].join(";"),
+        "--arrange",
+        "0",
+        "--orient",
+        "0",
+        "--outputdir",
+        "out",
+        "--export-stl",
+    ]
+    .into_iter()
+    .chain(convert.then_some("--convert-unit"))
+    .map(OsString::from)
+    .chain([input.into_os_string()])
+    .collect::<Vec<_>>();
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+
+    let export = |engine, binary: &Path| {
+        let output = run(binary, &root, engine, &argv);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{engine}: {root:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stl_dir = root.join(engine).join("cwd/out/stl");
+        assert_eq!(inventory(&stl_dir), ["obj_1_cube.stl"], "{stl_dir:?}");
+        fs::read(stl_dir.join("obj_1_cube.stl")).unwrap()
+    };
+    let native = export("native", runner.bin());
+    let ares = export("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert_eq!(native.len(), ares.len(), "STL byte count: {root:?}");
+    let mismatch = native.iter().zip(&ares).position(|(a, b)| a != b);
+    assert_eq!(mismatch, None, "first differing STL byte: {root:?}");
+}
+
+#[test]
 fn cli_convert_unit_scales_all_stls_before_arranging_selected_plate() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

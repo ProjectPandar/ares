@@ -10,6 +10,26 @@ pub enum StlUnit {
     Inches,
 }
 
+impl StlUnit {
+    pub(in crate::project) fn infer_from_solid_volume(solid_volume: f32) -> Option<Self> {
+        let volume = f64::from(solid_volume);
+        if volume < 0.008 {
+            Some(Self::Meters)
+        } else if volume < 8.0 {
+            Some(Self::Inches)
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::project) fn millimeter_scale(self) -> f32 {
+        match self {
+            Self::Meters => 1000.0,
+            Self::Inches => 25.4,
+        }
+    }
+}
+
 /// The single volume of a fresh STL import, before placement or profile application.
 #[derive(Clone, Debug)]
 pub struct ImportedStl {
@@ -50,14 +70,7 @@ impl ImportedStl {
         if self.volume.stl_conversion.is_some() {
             return None;
         }
-        let volume = f64::from(self.solid_volume?);
-        if volume < 0.008 {
-            Some(StlUnit::Meters)
-        } else if volume < 8.0 {
-            Some(StlUnit::Inches)
-        } else {
-            None
-        }
+        StlUnit::infer_from_solid_volume(self.solid_volume?)
     }
 
     /// Scale the imported mesh and its offset, recording its source unit.
@@ -66,10 +79,7 @@ impl ImportedStl {
             self.volume.stl_conversion.is_none(),
             "STL units were already converted"
         );
-        let factor = match unit {
-            StlUnit::Meters => 1000.0_f32,
-            StlUnit::Inches => 25.4_f32,
-        };
+        let factor = unit.millimeter_scale();
         for vertex in &mut Arc::make_mut(&mut self.volume.mesh.geometry).vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),

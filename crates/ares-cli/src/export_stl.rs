@@ -1,20 +1,25 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use ares_core::{LoadSettingsFile, LoadSettingsRequest, SliceError};
 
-use crate::{CliFailure, SliceArgs, failure::StlExportFailure};
+use crate::{CliFailure, SliceArgs, args::DirectSliceArgs, failure::StlExportFailure};
+
+struct ExportRequest<'a> {
+    inputs: &'a [PathBuf],
+    outputdir: &'a Path,
+    export_stls: Option<&'a Path>,
+    repair: bool,
+    convert_unit: bool,
+    allow_newer_file: bool,
+    load_settings: Option<&'a str>,
+    load_filaments: Option<&'a str>,
+}
 
 pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
-    let report_path = outputdir.join("result.stl");
-    let failure = |kind, detail| {
-        CliFailure::stl_export(
-            #[cfg(target_os = "linux")]
-            &report_path,
-            kind,
-            detail,
-        )
-    };
     let unsupported = [
         (
             args.export_stl.is_none() && args.export_stls.is_none(),
@@ -42,12 +47,84 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         (args.resources_dir.is_some(), "--resources-dir"),
         (args.progress, "--progress"),
     ];
-    if let Some((_, option)) = unsupported.into_iter().find(|(present, _)| *present) {
-        return Err(failure(
+    reject_unsupported(outputdir, &unsupported)?;
+    export(ExportRequest {
+        inputs: &args.inputs,
+        outputdir,
+        export_stls: args.export_stls.as_deref(),
+        repair: args.repair.unwrap_or_default(),
+        convert_unit: false,
+        allow_newer_file: args.allow_newer_file,
+        load_settings: args.load_settings.as_deref(),
+        load_filaments: args.load_filaments.as_deref(),
+    })
+}
+
+pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
+    let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
+    if !matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("stl")))
+    {
+        return Err(stl_failure(
+            &outputdir.join("result.stl"),
+            StlExportFailure::Unsupported,
+            "standalone STL export requires exactly one positional STL".to_owned(),
+        ));
+    }
+    reject_unsupported(
+        outputdir,
+        &[
+            (args.arrange.arrange == Some(1), "--arrange"),
+            (args.orient.is_some_and(|value| value != 0), "--orient"),
+            (args.export_statistics, "--export-statistics"),
+            (args.mtcpp.is_some(), "--mtcpp"),
+            (args.enable_timelapse, "--enable-timelapse"),
+            (args.uptodate, "--uptodate"),
+            (args.uptodate_settings.is_some(), "--uptodate-settings"),
+            (args.uptodate_filaments.is_some(), "--uptodate-filaments"),
+            (args.load_defaultfila, "--load-defaultfila"),
+            (args.filament_map.is_some(), "--filament-map"),
+            (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
+            (args.filament_volume_map.is_some(), "--filament-volume-map"),
+            (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
+        ],
+    )?;
+    export(ExportRequest {
+        inputs: &args.inputs,
+        outputdir,
+        export_stls: None,
+        repair: false,
+        convert_unit: args.convert_unit,
+        allow_newer_file: false,
+        load_settings: args.load_settings.as_deref(),
+        load_filaments: args.load_filaments.as_deref(),
+    })
+}
+
+fn reject_unsupported(outputdir: &Path, options: &[(bool, &str)]) -> Result<(), CliFailure> {
+    if let Some((_, option)) = options.iter().find(|(present, _)| *present) {
+        return Err(stl_failure(
+            &outputdir.join("result.stl"),
             StlExportFailure::Unsupported,
             format!("unsupported STL export option {option}"),
         ));
     }
+    Ok(())
+}
+
+fn stl_failure(report_path: &Path, kind: StlExportFailure, detail: String) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = report_path;
+    CliFailure::stl_export(
+        #[cfg(target_os = "linux")]
+        report_path,
+        kind,
+        detail,
+    )
+}
+
+fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
+    let report_path = args.outputdir.join("result.stl");
+    let failure = |kind, detail| stl_failure(&report_path, kind, detail);
     let files = args
         .inputs
         .iter()
@@ -79,12 +156,17 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     {
         crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
     }
-    let artifacts = ares_core::export_stls(
-        files
-            .iter()
-            .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
-        args.repair.unwrap_or_default(),
-    )
+    let artifacts = if args.convert_unit {
+        let (bytes, filename) = &files[0];
+        ares_core::export_stl_with_unit_conversion(bytes, filename)
+    } else {
+        ares_core::export_stls(
+            files
+                .iter()
+                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+            args.repair,
+        )
+    }
     .map_err(|err| match err {
         SliceError::UnsupportedProjectFeature(reason) => failure(
             StlExportFailure::Unsupported,
@@ -92,12 +174,11 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    validate_presets(args, &report_path)?;
+    validate_presets(args.load_settings, args.load_filaments, &report_path)?;
     let dir = args
         .export_stls
-        .as_deref()
         .filter(|path| !path.as_os_str().is_empty())
-        .map_or_else(|| outputdir.join("stl"), Path::to_path_buf);
+        .map_or_else(|| args.outputdir.join("stl"), Path::to_path_buf);
     let write_failed = |path: &Path, err| {
         failure(
             StlExportFailure::Output,
@@ -127,7 +208,11 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     Ok(())
 }
 
-fn validate_presets(args: &SliceArgs, report: &Path) -> Result<(), CliFailure> {
+fn validate_presets(
+    settings: Option<&str>,
+    filaments: Option<&str>,
+    report: &Path,
+) -> Result<(), CliFailure> {
     let preset_error = |code, message, stderr| {
         CliFailure::export_failure(
             #[cfg(target_os = "linux")]
@@ -155,14 +240,8 @@ fn validate_presets(args: &SliceArgs, report: &Path) -> Result<(), CliFailure> {
             _ => invalid(String::new()),
         })
     };
-    let settings = args
-        .load_settings
-        .as_deref()
-        .into_iter()
-        .flat_map(crate::split_native_list);
-    let filaments = args
-        .load_filaments
-        .as_deref()
+    let settings = settings.into_iter().flat_map(crate::split_native_list);
+    let filaments = filaments
         .into_iter()
         .flat_map(crate::split_native_list)
         .filter(|label| !label.is_empty());

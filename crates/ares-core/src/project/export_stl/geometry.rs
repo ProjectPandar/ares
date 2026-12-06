@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use quick_xml::{Reader, events::Event};
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
+    ArchiveLimits, PackagePath, ProjectArchive, StlUnit, Transform3d,
     model_xml::{ModelDocument, ModelObjectType, ModelUnit},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
@@ -20,6 +20,7 @@ pub(super) struct Mesh {
     pub faces: Vec<Face>,
     center: [f64; 3],
     offset: [f64; 3],
+    unit_converted: bool,
 }
 
 impl Mesh {
@@ -54,6 +55,7 @@ impl Mesh {
             faces,
             center,
             offset,
+            unit_converted: false,
         })
     }
 
@@ -66,9 +68,9 @@ impl Mesh {
         for (i, component) in out.iter_mut().enumerate() {
             let restored = f64::from(p[i]) + self.center[i];
             let raw = restored as f32;
-            // Exclude rounding-sensitive placements: require the volume
-            // restoration to be exact before composing a nonzero shift.
-            if self.offset[i] != 0.0 && f64::from(raw) != restored {
+            // Unit conversion uses Native's two binary32 rounds (Model.cpp:1675–1703).
+            // Keep the existing exact-restoration restriction for unconverted meshes.
+            if !self.unit_converted && self.offset[i] != 0.0 && f64::from(raw) != restored {
                 return Err(unsupported(
                     "STL export placement requires exact volume restoration",
                 ));
@@ -79,19 +81,27 @@ impl Mesh {
     }
 }
 
-pub(super) fn load(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
+pub(super) fn load(
+    input: &[u8],
+    filename: &str,
+    convert_unit: bool,
+) -> Result<Vec<Mesh>, SliceError> {
     let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl")) {
-        return stl(input, filename).map(|mesh| vec![mesh]);
+        return stl(input, filename, convert_unit).map(|mesh| vec![mesh]);
     }
-    if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+    if !convert_unit && extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         return plain(input, filename);
     }
-    Err(unsupported("STL export expects STL or plain 3MF input"))
+    Err(unsupported(if convert_unit {
+        "STL unit conversion requires STL input"
+    } else {
+        "STL export expects STL or plain 3MF input"
+    }))
 }
 
-fn stl(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
-    let model = crate::stl::load_closed(input)?;
+fn stl(input: &[u8], filename: &str, convert_unit: bool) -> Result<Mesh, SliceError> {
+    let (model, solid_volume) = crate::stl::load_closed(input)?;
     let mut index = HashMap::new();
     let mut vertices = Vec::new();
     let faces = model
@@ -107,7 +117,17 @@ fn stl(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
             })
         })
         .collect();
-    Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])
+    let mut mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
+    if convert_unit && let Some(unit) = StlUnit::infer_from_solid_volume(solid_volume) {
+        let scale = unit.millimeter_scale();
+        for point in &mut mesh.vertices {
+            *point = point.map(|value| value * scale);
+        }
+        // ModelObject::scale_mesh_after_creation scales volume offsets, not instance offsets.
+        mesh.center = mesh.center.map(|value| value * f64::from(scale));
+        mesh.unit_converted = true;
+    }
+    Ok(mesh)
 }
 
 fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
