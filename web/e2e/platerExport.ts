@@ -12,19 +12,40 @@ const GROUPS = [
   "different_settings_to_system",
 ];
 
+const MODEL_SETTINGS = "Metadata/model_settings.config";
+
+/**
+ * `text` with `plate` on its one plate, as Save writes a plate's own config (bbs_3mf.cpp:8507-8530). A sidebar
+ * edit that FilamentGroupPopup::SetFilamentMapMode writes to the plates (FilamentGroupPopup.cpp:330-345) has to
+ * be modelled here: a plate's own mode and maps override the project's when that plate slices.
+ */
+function withPlateMetadata(text: string, plate: Record<string, string>) {
+  const parts = text.split("<plate>");
+  expect(parts, "one plate").toHaveLength(2);
+  const inside = Object.entries(plate).reduce((config, [key, value]) => {
+    const line = `<metadata key="${key}" value="${value}"/>`;
+    const written = new RegExp(`<metadata key="${key}" value="[^"]*"/>`);
+    return written.test(config) ? config.replace(written, line) : `\n    ${line}${config}`;
+  }, parts[1]);
+  return `${parts[0]}<plate>${inside}`;
+}
+
 /**
  * The 3MF `out` the plater saves after the session `selection`, which the preset-select probe replayed on the
  * opened 3MF `opened`: the model is the opened one, the project config is full_config_secure() (Plater.cpp:20493),
- * the probe's full_fff_config, with the sidebar edits `edit` on top.
+ * the probe's full_fff_config, with the sidebar edits `edit` on top and the plate's own `plate` keys on its plate.
  */
 export function platerExport(
   selection: NativeSelection,
   opened: string,
   out: string,
   edit: Record<string, unknown> = {},
+  plate: Record<string, string> = {},
 ) {
   const entries = unzipSync(readFileSync(opened));
   entries[PROJECT_CONFIG] = strToU8(JSON.stringify({ ...JSON.parse(selection.full_fff_config), ...edit }));
+  if (Object.keys(plate).length)
+    entries[MODEL_SETTINGS] = strToU8(withPlateMetadata(strFromU8(entries[MODEL_SETTINGS]), plate));
   writeFileSync(out, zipSync(entries));
   return out;
 }

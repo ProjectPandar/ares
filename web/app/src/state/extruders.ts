@@ -92,9 +92,14 @@ export function setVolumeType(extruder: number, type: string) {
   update({ nozzleVolumeTypes: volumeTypes }, { nozzle_volume_type: volumeTypes });
 }
 
+/** The stored preference of the mode in FilamentGroupPopup (FilamentGroupPopup.cpp:61-71), which is Ares-owned. */
+export function savePreferredMapMode(mode: MapMode) {
+  saveConfig({ preferredFilamentMapMode: mode });
+}
+
 /** Plater::set_global_filament_map_mode (Plater.cpp:16949-16957). Auto For Match needs a connected printer. */
 export function setFilamentMapMode(mode: MapMode) {
-  saveConfig({ preferredFilamentMapMode: mode });
+  savePreferredMapMode(mode);
   update({ filamentMapMode: mode }, { filament_map_mode: mode });
 }
 

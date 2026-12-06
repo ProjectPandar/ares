@@ -20,6 +20,7 @@ import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
+import type { GroupingInput } from "./plateGrouping";
 import { type CloudSession, storedConfig } from "./persistence";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
@@ -121,6 +122,11 @@ export interface AppState {
   plateSlices: Record<number, SlicedPlate>;
   /** Each plate's thumbnail (`PartPlate::thumbnail_data`) as a data URL, while there are several plates. */
   plateThumbnails: readonly string[];
+  /**
+   * The current plate's filament grouping, which the sidebar's panel shows and writes
+   * (`refreshPlateGrouping`); null without a plate to target.
+   */
+  plateGrouping: GroupingInput | null;
   /** `scene.settings` options decoded for typed fields. */
   typedSettings: TypedSettings | null;
   loadingFile: boolean;
@@ -211,6 +217,7 @@ export const useApp = create<AppState>(() => ({
   orienting: false,
   plateSlices: {},
   plateThumbnails: [],
+  plateGrouping: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
