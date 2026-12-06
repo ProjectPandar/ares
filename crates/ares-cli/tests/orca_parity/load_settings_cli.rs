@@ -19,6 +19,8 @@ mod integer_vectors;
 mod machine_only;
 #[path = "load_settings_cli/nullable_metadata.rs"]
 mod nullable_metadata;
+#[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
+mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
 
