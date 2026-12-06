@@ -5,6 +5,9 @@
 //! runtime-Native reference whole-file (generator banner normalized).
 #![cfg(target_os = "linux")]
 
+#[path = "inherited_legacy_preset_layers.rs"]
+mod inherited_legacy_preset_layers;
+
 use std::{fs, path::Path};
 
 use serde_json::{Map, Value};
