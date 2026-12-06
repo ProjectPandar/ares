@@ -64,10 +64,10 @@ impl PresetSelection {
 pub(super) fn refresh(
     catalog: &LoadedCatalog,
     project: &Project,
+    raw: &ProjectSettingsRaw,
     filename: &str,
     file_version: Option<&str>,
 ) -> Result<(ProjectSettingsRaw, PresetSelection), SliceError> {
-    let raw = &project.documents().project_settings_raw;
     let filament_count = strings(raw, "filament_colour").len();
     if filament_count == 0 {
         return Err(SliceError::InvalidInput(

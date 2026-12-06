@@ -87,9 +87,21 @@ pub(crate) fn select_imported_project_presets(
     file_version: &str,
 ) -> Result<(), SliceError> {
     let catalog = super::project_selection::loaded_catalog(catalog_json)?;
-    let (raw, selection) =
-        super::project_selection::refresh(&catalog, project, filename, Some(file_version))?;
-    project.apply_project_preset_selection(raw, selection, &ConfigOverrides::default())
+    let (raw, selection) = super::project_selection::refresh(
+        &catalog,
+        project,
+        &project.documents().project_settings_raw,
+        filename,
+        Some(file_version),
+    )?;
+    project.apply_project_preset_selection(
+        raw,
+        selection,
+        &ConfigOverrides::default(),
+        // CLI:3190 copies a preset's own value only where the project's saved columns ask
+        // for it (:2775-2779); an open writes no such value, so it retains nothing of its own.
+        false,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -302,9 +314,32 @@ impl<'a> ProjectPresetRefresh<'a> {
                 let RefreshSource::Catalog { catalog, .. } = self.source else {
                     unreachable!("plater selection has a catalog")
                 };
-                let (raw, selection) =
-                    super::project_selection::refresh(catalog, &project, self.filename, None)?;
-                project.apply_project_preset_selection(raw, selection, overrides)?;
+                // `load_project_preset` (`OrcaSlicer.cpp:3196-3199`) refreshes a project's own
+                // machine and process values whenever the command line named no replacement for
+                // them, which is a session's case, and `refresh_unlisted` (`:2778`) decides from
+                // the whole saved column vector whether an unlisted key adopts the system value.
+                // The selection then composes from the refreshed values, as the rest of the
+                // command line's run reads the config `:3190` has written.
+                let (mut refreshed, preset_retained_thumbnails) = preset::refresh(
+                    self.lookup(),
+                    &project.documents().project_settings_raw,
+                    false,
+                    preset::RefreshScope::Project(None),
+                )?;
+                apply_retained_preset_defaults(&mut refreshed, None)?;
+                let (raw, selection) = super::project_selection::refresh(
+                    catalog,
+                    &project,
+                    &refreshed,
+                    self.filename,
+                    None,
+                )?;
+                project.apply_project_preset_selection(
+                    raw,
+                    selection,
+                    overrides,
+                    preset_retained_thumbnails,
+                )?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {
                 if uptodate {
