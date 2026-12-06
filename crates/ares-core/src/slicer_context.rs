@@ -65,6 +65,13 @@ impl SlicingStatus<'_> {
     pub const RELOAD_SCENE: u32 = 1 << 1;
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum PathConflictMode {
+    TowerOnly,
+    Cli,
+    Gui,
+}
+
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
     seed: u32,
@@ -78,7 +85,7 @@ pub struct SlicerContext<'a> {
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
     pub(crate) no_check: bool,
-    pub(crate) cli_path_conflict_check: bool,
+    pub(crate) path_conflict_mode: PathConflictMode,
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
     pub(crate) enable_timelapse: bool,
@@ -103,7 +110,7 @@ impl<'a> SlicerContext<'a> {
             render_thumbnails: false,
             max_triangle_count: 0,
             no_check: false,
-            cli_path_conflict_check: false,
+            path_conflict_mode: PathConflictMode::TowerOnly,
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
             enable_timelapse: false,
@@ -183,7 +190,14 @@ impl<'a> SlicerContext<'a> {
     /// (`Print.cpp:3946–3964`) and reports a typed conflict to the CLI consumer.
     #[must_use]
     pub fn with_cli_path_conflict_check(mut self) -> Self {
-        self.cli_path_conflict_check = true;
+        self.path_conflict_mode = PathConflictMode::Cli;
+        self
+    }
+
+    /// Reports no-tower `Print::process` conflicts in the processed result (`Print.cpp:3946–3964,4020`).
+    #[must_use]
+    pub fn with_gui_path_conflict_check(mut self) -> Self {
+        self.path_conflict_mode = PathConflictMode::Gui;
         self
     }
 
