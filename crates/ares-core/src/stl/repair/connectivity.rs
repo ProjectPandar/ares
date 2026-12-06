@@ -10,10 +10,60 @@ struct Edge {
     paired: bool,
 }
 
-// admesh/connect.cpp: HashEdge::load_exact and record_neighbors, two-use domain.
+const OPEN: usize = usize::MAX;
+const ISOLATED: [usize; 3] = [OPEN; 3];
+
 pub(super) fn exact_neighbors(facets: &[Facet]) -> Option<Vec<Neighbors>> {
+    let neighbors = classify_exact(facets)?;
+    neighbors.iter().all(is_closed).then_some(neighbors)
+}
+
+pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
+    let mut neighbors = classify_exact(facets)?;
+    let Some(mut index) = neighbors.iter().position(|n| !is_closed(n)) else {
+        return Some(neighbors);
+    };
+    if neighbors[index..]
+        .iter()
+        .any(|n| !is_closed(n) && n.facet != ISOLATED)
+        || neighbors.iter().all(|n| n.facet == ISOLATED)
+    {
+        return None;
+    }
+    require_no_nearby_match(facets, &neighbors)?;
+
+    // admesh/connect.cpp:513–543,640–650: replace with the last facet and recheck the slot.
+    while index < neighbors.len() {
+        if neighbors[index].facet != ISOLATED {
+            index += 1;
+            continue;
+        }
+        facets.swap_remove(index);
+        neighbors.swap_remove(index);
+        if index < neighbors.len() && neighbors[index].facet != ISOLATED {
+            let Neighbors { facet, vnot } = neighbors[index];
+            for (other, opposite) in facet.into_iter().zip(vnot) {
+                neighbors[other].facet[(opposite + 1) % 3] = index;
+            }
+        }
+    }
+    Some(neighbors)
+}
+
+fn is_closed(neighbors: &Neighbors) -> bool {
+    !neighbors.facet.contains(&OPEN)
+}
+
+// admesh/connect.cpp: HashEdge::load_exact and record_neighbors, two-use domain.
+fn classify_exact(facets: &[Facet]) -> Option<Vec<Neighbors>> {
     let mut edges = HashMap::with_capacity(facets.len() * 3);
-    let mut neighbors = vec![Neighbors::default(); facets.len()];
+    let mut neighbors = vec![
+        Neighbors {
+            facet: ISOLATED,
+            vnot: [0; 3],
+        };
+        facets.len()
+    ];
     for (index, facet) in facets.iter().enumerate() {
         if degenerate(facet) {
             return None;
@@ -46,7 +96,65 @@ pub(super) fn exact_neighbors(facets: &[Facet]) -> Option<Vec<Neighbors>> {
             }
         }
     }
-    edges.values().all(|edge| edge.paired).then_some(neighbors)
+    Some(neighbors)
+}
+
+// TriangleMesh.cpp:114–137, admesh/connect.cpp:87–113,481–506. This only
+// detects matches between the still-open edges; it does not weld them.
+fn require_no_nearby_match(facets: &[Facet], neighbors: &[Neighbors]) -> Option<()> {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    let mut shortest = f32::INFINITY;
+    for f in facets {
+        let vertices = f.vertices.map(coordinates);
+        for slot in 0..3 {
+            let point = vertices[slot];
+            let next = vertices[(slot + 1) % 3];
+            let mut length = 0.0_f32;
+            for axis in 0..3 {
+                min[axis] = min[axis].min(point[axis]);
+                max[axis] = max[axis].max(point[axis]);
+                length = length.max((point[axis] - next[axis]).abs());
+            }
+            shortest = shortest.min(length);
+        }
+    }
+    let [x, y, z] = std::array::from_fn(|axis| max[axis] - min[axis]);
+    let increment = (x * x + (y * y + z * z)).sqrt() / 10_000.0;
+    let mut keys = HashMap::new();
+    for tolerance in [shortest, shortest + increment] {
+        keys.clear();
+        for (index, (facet, neighbors)) in facets.iter().zip(neighbors).enumerate() {
+            if neighbors.facet != ISOLATED {
+                continue;
+            }
+            let [a, b, c] = nearby_cells(facet, min, tolerance)?;
+            if [(a, b), (b, c), (c, a)].into_iter().any(|(a, b)| {
+                a != b
+                    && keys
+                        .insert([a.min(b), a.max(b)], index)
+                        .is_some_and(|previous| previous != index)
+            }) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+fn nearby_cells(facet: &Facet, min: [f32; 3], tolerance: f32) -> Option<[[i32; 3]; 3]> {
+    let mut cells = [[0; 3]; 3];
+    for (cell, point) in cells.iter_mut().zip(facet.vertices.map(coordinates)) {
+        for axis in 0..3 {
+            let grid = (point[axis] - min[axis]) / tolerance;
+            // A nonrepresentable float-to-i32 conversion is outside admesh's defined domain.
+            if !(0.0..2_147_483_648.0).contains(&grid) {
+                return None;
+            }
+            cell[axis] = grid as i32;
+        }
+    }
+    Some(cells)
 }
 
 fn record_neighbors(previous: &mut Edge, edge: Edge, neighbors: &mut [Neighbors]) -> Option<()> {
