@@ -1,4 +1,9 @@
-use crate::geometry::Point;
+use crate::geometry::{BoundingBox, Point};
+
+pub(in crate::project_slice::gcode_emit) struct GeneratedBrims {
+    pub(in crate::project_slice::gcode_emit) plans: Vec<Option<BrimPlan>>,
+    pub(in crate::project_slice::gcode_emit) owner_area_bounds: Vec<Option<BoundingBox>>,
+}
 
 /// `Brim.cpp:1004-1010`: one map entry's infill — an uncombined owner's
 /// copy emits exactly these paths at its own chunk

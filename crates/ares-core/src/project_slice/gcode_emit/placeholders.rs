@@ -21,6 +21,7 @@ use super::value::{self, Value};
 struct CacheKey {
     timestamp: (u16, u8, u8, u8, u8, u8),
     first_layer_bounds: Option<(u64, u64, u64, u64)>,
+    first_layer_center: Option<[u64; 2]>,
     layer_count: usize,
     temperatures: (i32, i32),
 }
@@ -38,7 +39,10 @@ pub(in crate::project_slice) struct PlaceholderCache {
 pub(super) fn base_config(
     traversal: &PreparedPostClassicTraversal,
     metadata: GenerationMetadata,
-    first_layer_bounds: Option<super::footprint::FirstLayerBounds>,
+    (first_layer_bounds, first_layer_center): (
+        Option<super::footprint::FirstLayerBounds>,
+        Option<[f64; 2]>,
+    ),
     rng: Option<&value::TemplateRng>,
     (layer_count, writer_temperatures): (usize, super::machine::WriterTemperatures),
 ) -> Result<value::Config, SliceError> {
@@ -46,6 +50,7 @@ pub(super) fn base_config(
         timestamp: metadata.timestamp(),
         first_layer_bounds: first_layer_bounds
             .map(|(a, b, c, d)| (a.to_bits(), b.to_bits(), c.to_bits(), d.to_bits())),
+        first_layer_center: first_layer_center.map(|center| center.map(f64::to_bits)),
         layer_count,
         temperatures: (
             writer_temperatures.minimum_vitrification,
@@ -129,6 +134,7 @@ pub(super) fn base_config(
     bounds::insert_first_layer_bounds(
         &mut config,
         first_layer_bounds,
+        first_layer_center,
         traversal.project.plate_origin(),
     );
     insert_outer_wall_volumetric_speed(&mut config, traversal)?;

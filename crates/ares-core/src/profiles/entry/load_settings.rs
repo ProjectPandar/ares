@@ -55,6 +55,10 @@ pub fn export_stl_settings(
         None,
         |source| {
             let project = crate::project_slice::load_profile_project(&source)?;
+            project.settings().validate_loaded_config(
+                &project.documents().project_settings_raw,
+                source.validate_print,
+            )?;
             let mut raw = project.documents().project_settings_raw.clone();
             let mut settings = project.settings().clone();
             // OrcaSlicer.cpp:3857–4023 computes the flush values before the action loop.

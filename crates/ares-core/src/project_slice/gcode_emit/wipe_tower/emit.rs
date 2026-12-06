@@ -184,7 +184,7 @@ pub(super) fn append(
     let mut config = placeholders::base_config(
         context.traversal,
         context.metadata,
-        context.first_layer_bounds,
+        (context.first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
         (state.total_layer_count, state.writer_temperatures),
     )?;
