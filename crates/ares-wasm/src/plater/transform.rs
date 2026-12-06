@@ -2,7 +2,9 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::{CutDowel, CutFrame, CutPlacement, CutPlug, CutSnap, ScaleEdit};
+use ares_core::{
+    CutDowel, CutFrame, CutOneSidedConnector, CutPlacement, CutPlug, CutSnap, ScaleEdit,
+};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -40,6 +42,7 @@ impl ScaleEditJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
+    connectors: Option<Vec<CutOneSidedConnector>>,
     dowel: Option<CutDowel>,
     dowels: Option<Vec<CutDowel>>,
     keep_upper: Option<bool>,
@@ -245,10 +248,32 @@ impl PlaterSession {
         options: &str,
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
+        let target = (object, instance);
+        if let Some(connectors) = options.connectors {
+            if options.dowel.is_some()
+                || options.dowels.is_some()
+                || options.plug.is_some()
+                || options.plugs.is_some()
+                || options.snap.is_some()
+                || options.snaps.is_some()
+                || options.keep_as_parts.is_some()
+                || options.keep_upper.is_some()
+                || options.keep_lower.is_some()
+                || options.placement.is_some()
+                || options.plane.is_some()
+            {
+                return Err(js_error(
+                    "connectors and other cut options are mutually exclusive",
+                ));
+            }
+            return self
+                .session
+                .cut_with_connectors(target, z, &connectors)
+                .map_err(js_error);
+        }
         if options.snap.is_some() && options.snaps.is_some() {
             return Err(js_error("snap and snaps are mutually exclusive"));
         }
-        let target = (object, instance);
         match (
             options.dowel,
             options.dowels,

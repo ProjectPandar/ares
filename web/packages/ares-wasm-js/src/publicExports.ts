@@ -16,5 +16,24 @@ export {
   type FilamentSlotState,
 } from "./presetCatalog.js";
 export type * from "./configDef.js";
-export type { CutDowel, CutPlug, CutSnap } from "./protocol.js";
 export type * from "./types.js";
+
+export type CutDowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+type OneSidedConnectorDimensions = {
+  center: [number, number];
+  radius: number;
+  depth: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
+export type CutSnap = OneSidedConnectorDimensions;
+export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
