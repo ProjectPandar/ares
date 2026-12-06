@@ -288,8 +288,15 @@ export type OptionValue = string | number | boolean | (string | number | boolean
 /** User edits on top of the project config, keyed by option key. */
 export type ConfigOverrides = Record<string, OptionValue>;
 
+export interface PathConflict {
+  objectNames: [string, string];
+  bottomZMm: number;
+}
+
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
+  /** The non-fatal conflict found during path preparation, if any. */
+  pathConflict?: PathConflict;
 }
