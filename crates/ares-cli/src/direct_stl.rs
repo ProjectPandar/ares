@@ -1,4 +1,4 @@
-use std::{fs, io, path::Path};
+use std::{io, path::Path};
 
 use ares_core::{
     ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+mod inputs;
 mod plates;
 
 pub(super) async fn run(
@@ -154,7 +155,7 @@ pub(super) async fn run(
         if filename.is_empty() {
             filename = name;
         }
-        let bytes = read_input(path, &output)?;
+        let bytes = inputs::read(path, &output)?;
         if let Some(ext) = ext.as_deref() {
             crate::ensure_cad_bytes_match(
                 ext,
@@ -389,22 +390,4 @@ pub(super) async fn run(
         &completed,
     );
     Ok(())
-}
-
-fn read_input(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    match fs::read(path) {
-        Ok(bytes) => Ok(bytes),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(CliFailure::missing_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        )),
-        Err(_) => Err(CliFailure::invalid_stl_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        )),
-    }
 }

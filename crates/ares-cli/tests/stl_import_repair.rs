@@ -101,12 +101,15 @@ fn translated_near_cancelling_volume_matches_native() {
 }
 
 #[test]
+fn closed_remainder_with_isolated_facet_matches_native() {
+    // OrcaSlicer v2.5.0: TriangleMesh.cpp:139–145 calls the zero-neighbor
+    // removal pass in deps_src/admesh/connect.cpp:640–650.
+    compare_import("excluded-open");
+}
+
+#[test]
 fn excluded_domains_preserve_all_original_facets() {
-    for case in [
-        "excluded-open",
-        "excluded-degenerate",
-        "excluded-high-valence",
-    ] {
+    for case in ["excluded-degenerate", "excluded-high-valence"] {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/parity/stl-closed-import-repair")
             .join(format!("{case}.stl"));

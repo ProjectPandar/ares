@@ -27,6 +27,30 @@ fn cli_top_level_stl_exports_unsliced_without_arranging() {
 }
 
 #[test]
+fn cli_top_level_stl_import_preserves_the_closed_cube() {
+    compare_imported_cube(&cube_stl(10.0));
+}
+
+#[test]
+fn cli_top_level_stl_import_removes_the_detached_facet() {
+    let mut stl = cube_stl(10.0);
+    stl[80..84].copy_from_slice(&13_u32.to_le_bytes());
+    stl.extend([0; 12]);
+    for coordinate in [
+        [60.0_f32, 60.0, 15.0],
+        [80.0, 60.0, 15.0],
+        [60.0, 80.0, 15.0],
+    ]
+    .into_iter()
+    .flatten()
+    {
+        stl.extend(coordinate.to_le_bytes());
+    }
+    stl.extend([0; 2]);
+    compare_imported_cube(&stl);
+}
+
+#[test]
 fn cli_top_level_stl_exports_unsliced_with_forced_arrangement() {
     compare_unsliced(&["--arrange", "1"], 10.0, |members| {
         assert!(
@@ -199,8 +223,35 @@ fn cli_top_level_stl_export_writes_native_sidecars() {
 
 type Members = [(String, Vec<u8>)];
 
+fn compare_imported_cube(stl: &[u8]) {
+    let Some((runner, native, ares)) = prepare_pair(stl) else {
+        return;
+    };
+    let argv = ["--arrange", "0", "--export-3mf", ARCHIVE, "model.stl"];
+    run_export(runner.bin(), &native, &argv);
+    run_export(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
+    let expected = archive_members(&native.join(ARCHIVE));
+    let actual = archive_members(&ares.join(ARCHIVE));
+    let object = "3D/Objects/model.stl_1.model";
+    let native_mesh = text_member(&expected, object);
+    assert_eq!(native_mesh.matches("<vertex ").count(), 8);
+    assert_eq!(native_mesh.matches("<triangle ").count(), 12);
+    for path in [object, "3D/3dmodel.model"] {
+        let expected = text_member(&expected, path).as_bytes();
+        let actual = text_member(&actual, path).as_bytes();
+        let mismatch = expected.iter().zip(actual).position(|(a, b)| a != b);
+        assert!(
+            mismatch.is_none() && expected.len() == actual.len(),
+            "{path} differs at byte {mismatch:?} ({} != {} bytes) in {}",
+            expected.len(),
+            actual.len(),
+            runner.work_dir().display()
+        );
+    }
+}
+
 fn compare_unsliced(flags: &[&str], edge: f32, witness: impl FnOnce(&Members)) {
-    let Some((runner, native, ares)) = prepare_pair(edge) else {
+    let Some((runner, native, ares)) = prepare_pair(&square_stl([0.0, 0.0], edge, edge)) else {
         return;
     };
     let argv = [flags, &["--export-3mf", ARCHIVE, "model.stl"]].concat();
@@ -234,7 +285,7 @@ fn compare_unsliced(flags: &[&str], edge: f32, witness: impl FnOnce(&Members)) {
 }
 
 fn compare_sliced(flags: &[&str], edge: f32) {
-    let Some((runner, native, ares)) = prepare_pair(edge) else {
+    let Some((runner, native, ares)) = prepare_pair(&square_stl([0.0, 0.0], edge, edge)) else {
         return;
     };
     let argv = [
@@ -251,15 +302,14 @@ fn compare_sliced(flags: &[&str], edge: f32) {
     }
 }
 
-fn prepare_pair(edge: f32) -> Option<(OrcaRunner, std::path::PathBuf, std::path::PathBuf)> {
+fn prepare_pair(stl: &[u8]) -> Option<(OrcaRunner, std::path::PathBuf, std::path::PathBuf)> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let native = runner.work_dir().join("native");
     let ares = runner.work_dir().join("ares");
-    let stl = square_stl([0.0, 0.0], edge, edge);
     for dir in [&native, &ares] {
         fs::create_dir(dir).unwrap();
         fs::write(dir.join("machine.json"), MACHINE).unwrap();
-        fs::write(dir.join("model.stl"), &stl).unwrap();
+        fs::write(dir.join("model.stl"), stl).unwrap();
     }
     Some((runner, native, ares))
 }

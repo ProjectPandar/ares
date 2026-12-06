@@ -9,15 +9,14 @@ pub(super) struct Facet {
     pub(super) vertices: [Point3; 3],
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct Neighbors {
     facet: [usize; 3],
     vnot: [usize; 3],
 }
 
 pub(super) fn into_triangles(mut facets: Vec<Facet>) -> (Vec<Triangle>, Option<f32>) {
-    // Classify the complete input before any direction or normal mutation.
-    let volume = connectivity::exact_neighbors(&facets).map(|n| fix_exact(&mut facets, n));
+    let volume = connectivity::repair_neighbors(&mut facets).map(|n| fix_exact(&mut facets, n));
     (triangles(facets), volume)
 }
 
