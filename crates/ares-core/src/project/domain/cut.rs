@@ -5,7 +5,7 @@ use super::{
     ProjectVolumeType, Transform3d,
 };
 use crate::{
-    SliceError,
+    CutConnectorEntry, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
     plater::{CutOutput, CutPlane},
     project::cut_information::CutIdentity,
@@ -18,13 +18,18 @@ mod snap;
 
 impl Project {
     pub(crate) fn install_cut(&mut self, object: usize, mut replacements: Vec<ProjectObject>) {
-        let mut connectors = replacements[0]
-            .volumes
-            .iter()
-            .filter_map(|volume| volume.cut_connector);
-        if let Some(connector) = connectors.next() {
-            let count = 1 + connectors.count();
-            let mut id = u64::from(replacements[0].id());
+        if let [upper, lower, pins @ ..] = replacements.as_slice()
+            && let ([_, upper_tools @ ..], [_, lower_tools @ ..]) =
+                (upper.volumes.as_slice(), lower.volumes.as_slice())
+            && !upper_tools.is_empty()
+            && upper_tools.len() == lower_tools.len()
+            && upper_tools.iter().zip(lower_tools).all(|(upper, lower)| {
+                upper.cut_connector.is_some() && upper.cut_connector == lower.cut_connector
+            })
+        {
+            let count = upper_tools.len();
+            let pin_count = pins.len();
+            let mut id = u64::from(upper.id());
             while self
                 .objects
                 .iter()
@@ -32,8 +37,9 @@ impl Project {
             {
                 id += 1;
             }
+            let identity = CutIdentity::new(id, count, pin_count);
             for member in &mut replacements {
-                member.cut_identity = Some(CutIdentity::new(id, connector.kind, count));
+                member.cut_identity = Some(identity);
             }
         }
         self.delete_object(object);
@@ -98,41 +104,22 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
-            CutOutput::Dowels(dowels) => {
-                if parts.iter().any(|part| part.triangles.is_empty()) {
-                    return Err(SliceError::InvalidInput(
-                        "a dowel cut must split the solid into two nonempty halves".into(),
-                    ));
-                }
-                let [upper, lower] = parts;
-                return self.cut_dowels(
-                    selected,
-                    [
-                        materialize(upper, volume_id),
-                        materialize(lower, volume_id + 1 + dowels.len() as u32),
-                    ],
-                    (dowels, from_cut),
-                    (object_id, label),
-                );
-            }
-            CutOutput::OneSided(cut) => {
+            CutOutput::Connectors(connectors, name) => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
-                        "a {} cut must split the solid into two nonempty halves",
-                        cut.name()
+                        "a {name} cut must split the solid into two nonempty halves"
                     )));
                 }
-                let connectors = cut.connectors();
                 let [upper, lower] = parts;
-                return Ok(self.cut_one_sided(
+                return self.cut_connectors(
                     selected,
                     [
                         materialize(upper, volume_id),
                         materialize(lower, volume_id + 1 + connectors.len() as u32),
                     ],
-                    (connectors, from_cut),
+                    (connectors, offset, from_cut),
                     (object_id, label),
-                ));
+                );
             }
             CutOutput::Parts => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
@@ -191,6 +178,68 @@ impl ProjectObject {
             ));
         }
         Ok(halves)
+    }
+
+    fn cut_connectors(
+        &self,
+        selected: &ProjectInstance,
+        halves: [CutPart; 2],
+        (connectors, offset, from_cut): (&[CutConnectorEntry], Point3d, Transform3d),
+        (object_id, label): (u32, u32),
+    ) -> Result<Vec<Self>, SliceError> {
+        let solid_ids = halves.each_ref().map(|part| part.volume.id());
+        let pin_start = solid_ids[1] + 1 + connectors.len() as u32;
+        let mut halves = halves.map(|part| (part.uncentered_min_z, vec![part.volume]));
+        let mut pins = Vec::new();
+        let plane_z = from_cut.transform_point(Point3d::new(0.0, 0.0, 0.0)).z;
+        for (index, &entry) in connectors.iter().enumerate() {
+            let ordinal = index as u32 + 1;
+            let name = format!("Connector-{ordinal}");
+            let ids = solid_ids.map(|id| id + ordinal);
+            let tools = match entry {
+                CutConnectorEntry::Plug(plug) => {
+                    self.plug_volumes(plug, (offset, plane_z), &name, ids)
+                }
+                CutConnectorEntry::Snap(snap) => {
+                    self.snap_volumes(snap, (offset, plane_z), &name, ids)
+                }
+                CutConnectorEntry::Dowel(dowel) => {
+                    let pin_index = pins.len() as u32;
+                    let [upper, lower] = ids;
+                    let (tools, pin) = self.dowel_volumes(
+                        dowel,
+                        (offset, from_cut),
+                        &name,
+                        [upper, lower, pin_start + pin_index],
+                    )?;
+                    let mut pin = self.cut_object(
+                        selected,
+                        vec![pin],
+                        (object_id + 2 + pin_index, label + 2 + pin_index),
+                        (Transform3d::IDENTITY, -f64::from(dowel.depth_per_side)),
+                    );
+                    pin.name.push_str(&format!("-Dowel-{name}"));
+                    pins.push(pin);
+                    tools
+                }
+            };
+            for ((_, volumes), tool) in halves.iter_mut().zip(tools) {
+                volumes.push(tool);
+            }
+        }
+        let halves = halves
+            .into_iter()
+            .enumerate()
+            .map(|(side, (min_z, volumes))| {
+                let side = side as u32;
+                self.cut_object(
+                    selected,
+                    volumes,
+                    (object_id + side, label + side),
+                    (Transform3d::IDENTITY, min_z),
+                )
+            });
+        Ok(halves.chain(pins).collect())
     }
 
     fn cut_object(

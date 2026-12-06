@@ -122,7 +122,21 @@ export function expectCutArchive(geometry: Awaited<ReturnType<typeof exportedGeo
   }
 }
 
-export function nativeCut(probe: string, fixture: string, mode: string, info: TestInfo) {
+export function expectSceneGeometry(scene: PublicScene, geometry: Awaited<ReturnType<typeof exportedGeometry>>) {
+  expect(scene.objects).toHaveLength(geometry.length);
+  for (const [index, { instances, volumes }] of scene.objects.entries()) {
+    const reference = geometry[index];
+    expect(instances[0].matrix).toEqual(close(reference.buildMatrix));
+    expect(volumes).toHaveLength(reference.volumes.length);
+    for (const [part, volume] of volumes.entries()) {
+      const { positions, indices, matrix } = reference.volumes[part];
+      expect(volume.matrix).toEqual(close(matrix));
+      expect(meshSha1(scene, volume)).toBe(indexedMeshSha1(positions, indices));
+    }
+  }
+}
+
+export function nativeCut(probe: string, fixture: string, mode: string, info: TestInfo, input = mode) {
   const share = join(dirname(realpathSync(probe)), "..", "share", "cut-plane");
   const resources = join(share, "resources");
   expect(existsSync(resources), `Cut probe resources at ${resources}`).toBe(true);
@@ -133,7 +147,7 @@ export function nativeCut(probe: string, fixture: string, mode: string, info: Te
   for (const path of [home, config, data, cache]) mkdirSync(path, { recursive: true });
   const project = join(cwd, "cut.3mf");
   const manifest = join(cwd, "manifest.json");
-  const args = [mode, fixture, resources, data, project, manifest];
+  const args = [input, fixture, resources, data, project, manifest];
   const env = {
     HOME: home,
     XDG_CONFIG_HOME: config,
