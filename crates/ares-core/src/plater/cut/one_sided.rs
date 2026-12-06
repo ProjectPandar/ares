@@ -1,5 +1,5 @@
-use super::{CutDowel, CutOutput, CutPlane, PlaterSession};
-use crate::SliceError;
+use super::{CutConnectors, CutDowel, CutFrame, CutOutput, CutPlane, PlaterSession};
+use crate::{SliceError, project::Point3d};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,13 +15,13 @@ pub enum CutPlugShape {
     Square,
 }
 
-/// One plug on a horizontal plane, in bed millimetres.
+/// A Plug centered at bed XY on a horizontal cut, or at a bed-space point on a cut frame.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CutPlug {
+pub struct CutPlug<Center = [f64; 2]> {
     pub style: CutPlugStyle,
     pub shape: CutPlugShape,
-    pub center: [f64; 2],
+    pub center: Center,
     pub radius: f32,
     pub depth: f32,
     pub radius_tolerance: f32,
@@ -72,7 +72,37 @@ impl PlaterSession {
         self.cut_plane(
             target,
             &CutPlane::horizontal(z),
-            CutOutput::Connectors(connectors, name),
+            CutOutput::Connectors(CutConnectors::Horizontal(connectors, name)),
+        )
+    }
+
+    /// Keeps both halves with a round prismatic Plug aligned to the cut frame.
+    pub fn cut_with_oriented_plug(
+        &mut self,
+        target: (usize, usize),
+        frame: CutFrame,
+        plug: CutPlug<[f64; 3]>,
+    ) -> Result<(), SliceError> {
+        if plug.style != CutPlugStyle::Prism || plug.shape != CutPlugShape::Circle {
+            return Err(SliceError::InvalidInput(
+                "an oriented cut needs a single round prismatic plug".into(),
+            ));
+        }
+        validate_one_sided("plug", plug.dimensions())?;
+        let plane = CutPlane::from_frame(frame)?;
+        let normal = plane.rotation.transform_point(Point3d::new(0.0, 0.0, 1.0));
+        let [x, y, z] = plug.center;
+        let [cx, cy, cz] = frame.center;
+        let distance = normal.x * (x - cx) + normal.y * (y - cy) + normal.z * (z - cz);
+        if !distance.is_finite() || distance.abs() > 1e-9 {
+            return Err(SliceError::InvalidInput(
+                "the plug center must lie on the cut plane".into(),
+            ));
+        }
+        self.cut_plane(
+            target,
+            &plane,
+            CutOutput::Connectors(CutConnectors::OrientedPlug(plug)),
         )
     }
 
@@ -106,7 +136,7 @@ impl PlaterSession {
     }
 }
 
-/// One entry in an ordered horizontal connector cut.
+/// One entry in an ordered connector cut.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(
     rename_all = "camelCase",
@@ -114,14 +144,14 @@ impl PlaterSession {
     content = "value",
     deny_unknown_fields
 )]
-pub enum CutConnectorEntry {
-    Plug(CutPlug),
+pub enum CutConnectorEntry<PlugCenter = [f64; 2]> {
+    Plug(CutPlug<PlugCenter>),
     Dowel(CutDowel),
     Snap(CutSnap),
 }
 
-impl CutPlug {
-    pub(crate) fn dimensions(self) -> ([f64; 2], [f32; 4]) {
+impl<Center> CutPlug<Center> {
+    pub(crate) fn dimensions(self) -> (Center, [f32; 4]) {
         (
             self.center,
             [
@@ -148,9 +178,9 @@ impl CutSnap {
     }
 }
 
-fn validate_one_sided(
+fn validate_one_sided<const N: usize>(
     name: &str,
-    (center, [radius, depth, radial, axial]): ([f64; 2], [f32; 4]),
+    (center, [radius, depth, radial, axial]): ([f64; N], [f32; 4]),
 ) -> Result<(), SliceError> {
     if !center.iter().all(|&value| (value as f32).is_finite())
         || ![radial, axial, radius + radial, depth + axial]

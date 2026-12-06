@@ -18,7 +18,7 @@ pub use cut::{
     CutConnectorEntry, CutDowel, CutFrame, CutOneSidedConnector, CutPlacement, CutPlacementChoice,
     CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
 };
-pub(crate) use cut::{CutOutput, CutPlane};
+pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
 mod edits;
 mod filament;
