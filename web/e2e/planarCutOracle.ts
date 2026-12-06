@@ -91,10 +91,9 @@ export function expectCutScene(scene: PublicScene, objects: CutObjectReceipt[]) 
     expect(object.volumes).toHaveLength(reference.volumes.length);
     for (const [part, volume] of object.volumes.entries()) {
       const expected = reference.volumes[part];
-      expect(expected.model_part).toBe(true);
       expect(volume).toMatchObject({
         name: expected.name,
-        type: "ModelPart",
+        type: expected.model_part ? "ModelPart" : "NegativeVolume",
         vertexCount: expected.vertices,
         indexCount: expected.triangles * 3,
       });

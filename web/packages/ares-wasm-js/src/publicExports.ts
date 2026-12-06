@@ -35,14 +35,16 @@ type OneSidedConnectorDimensions = {
 };
 
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
-export type CutOrientedPlug = Omit<OneSidedConnectorDimensions, "center"> & {
-  center: [number, number, number];
-  shape: "circle";
-  style: "prism";
-};
 export type CutSnap = OneSidedConnectorDimensions;
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
 export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
 export type CutOrientedEntry =
-  | { kind: "plug"; value: CutOrientedPlug }
+  | {
+      kind: "plug";
+      value: Omit<OneSidedConnectorDimensions, "center"> & {
+        center: [number, number, number];
+        shape: "circle";
+        style: "prism";
+      };
+    }
   | { kind: "dowel"; value: Omit<CutDowel, "center"> & { center: [number, number, number] } };

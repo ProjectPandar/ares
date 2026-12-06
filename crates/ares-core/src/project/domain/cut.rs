@@ -14,6 +14,7 @@ use crate::{
 mod connector;
 mod dowel;
 mod one_sided;
+mod oriented;
 mod snap;
 
 impl Project {
@@ -107,8 +108,7 @@ impl ProjectObject {
             CutOutput::Connectors(connectors) => {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
-                    CutConnectors::OrientedPlug(_) => (1, "plug"),
-                    CutConnectors::OrientedDowel(_) => (1, "dowel"),
+                    CutConnectors::Oriented(entries) => (entries.len() as u32, "connector"),
                 };
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
@@ -125,16 +125,10 @@ impl ProjectObject {
                     CutConnectors::Horizontal(entries, _) => {
                         self.cut_connectors(selected, halves, (entries, offset, from_cut), ids)
                     }
-                    CutConnectors::OrientedPlug(plug) => Ok(self.cut_oriented_plug(
+                    CutConnectors::Oriented(entries) => self.cut_oriented_connectors(
                         selected,
                         halves,
-                        (plug, plane, offset, from_cut),
-                        ids,
-                    )),
-                    CutConnectors::OrientedDowel(dowel) => self.cut_oriented_dowel(
-                        selected,
-                        halves,
-                        (dowel, plane, offset, from_cut, instance_to_cut),
+                        (entries, plane, offset, from_cut, instance_to_cut),
                         ids,
                     ),
                 };

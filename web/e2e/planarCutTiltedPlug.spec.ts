@@ -250,10 +250,13 @@ for (const { kind, value } of [
   { kind: "snap", value: snap },
 ] as const) {
   for (const [form, result, message] of [
-    ["list", { connectors: [{ kind, value }] }, "connectors and other cut options are mutually exclusive"],
+    kind === "dowel"
+      ? ["list", { connectors: [{ kind, value }] }, "expected a dowel center with 3 coordinates"]
+      : ["list", { connectors: [{ kind, value }] }, "tilted connector lists do not support Snap"],
     ["dedicated", { [kind]: value }, dedicatedMessage],
   ] as const) {
-    test(`Tilted Cut rejects a ${form} ${kind} without changing the scene`, async ({ page }) => {
+    const input = form === "list" && kind === "dowel" ? "list dowel with a two-coordinate center" : `${form} ${kind}`;
+    test(`Tilted Cut rejects a ${input} without changing the scene`, async ({ page }) => {
       await load(page, fixture);
       const before = await scene(page);
       await expect(call(page, "cut", 0, 0, plane, result)).rejects.toThrow(message);
