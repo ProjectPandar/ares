@@ -20,10 +20,8 @@ pub(super) struct EntryGeometry<'a> {
 }
 
 impl EntryGeometry<'_> {
-    /// Raft variant: no traversal lookups (no lower boundary, no seam
-    /// plans, no internal surfaces); the chunk slices are the raft
-    /// polygons and the external spacing is unused (support-only
-    /// layers do not run the perimeter-crossing planner).
+    /// Geometry without a paired object layer. Support emission attaches its
+    /// active-layer boundary input separately.
     pub(super) fn view_raft<'a>(
         &'a self,
         timelapse_context: super::super::timelapse::Context<'a>,
