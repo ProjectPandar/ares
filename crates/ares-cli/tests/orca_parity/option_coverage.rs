@@ -36,6 +36,8 @@ mod nullable_metadata;
 mod nullable_vector_placeholder;
 #[path = "option_coverage/pa_variant.rs"]
 mod pa_variant;
+#[path = "option_coverage/point_vector_stream.rs"]
+mod point_vector_stream;
 #[path = "option_coverage/pre_cooling_variant.rs"]
 mod pre_cooling_variant;
 #[path = "option_coverage/preset_extruder_normalization.rs"]
