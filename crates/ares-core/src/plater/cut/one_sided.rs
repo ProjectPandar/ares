@@ -75,16 +75,6 @@ impl OneSidedConnector {
     }
 
     pub(super) fn validate(&self) -> Result<(), SliceError> {
-        if let Self::Plug(CutPlug {
-            style: CutPlugStyle::Frustum,
-            shape: CutPlugShape::Circle,
-            ..
-        }) = self
-        {
-            return Err(SliceError::InvalidInput(
-                "a circular plug requires the prism style".into(),
-            ));
-        }
         let (center, [radius, depth, radial, axial]) = self.dimensions();
         if !center.iter().all(|&value| (value as f32).is_finite())
             || ![radial, axial, radius + radial, depth + axial]
