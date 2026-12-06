@@ -17,7 +17,7 @@ const GROUPS: [&str; 4] = [
     "different_settings_to_system",
 ];
 
-fn project_config(project: &[u8]) -> Map<String, Value> {
+pub(super) fn project_config(project: &[u8]) -> Map<String, Value> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(project)).unwrap();
     let mut text = String::new();
     archive
@@ -29,7 +29,7 @@ fn project_config(project: &[u8]) -> Map<String, Value> {
 }
 
 /// `native` without the group lines the saved config lacks; every entry of a removed line is empty.
-fn without_cli_groups(native: &str, config: &Map<String, Value>) -> String {
+pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> String {
     native
         .split_inclusive('\n')
         .filter(|line| {
