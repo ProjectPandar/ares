@@ -1,12 +1,13 @@
+import type { CutDowel, CutOneSidedConnector, CutPlug, CutSnap } from "./publicExports.js";
 import type {
+  CutPlacement,
+  CutPlane,
   FilamentSlotEdit,
   FilamentTarget,
   FlushingVolumesRoute,
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
-  CutPlane,
-  CutPlacement,
   DirectProjectSliceOptions,
   InstalledPrinters,
   PresetKind,
@@ -19,27 +20,9 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
-export type CutDowel = {
-  center: [number, number];
-  radius: number;
-  depthPerSide: number;
-  radiusTolerance: number;
-  heightTolerance: number;
-};
-
-type OneSidedConnectorDimensions = {
-  center: [number, number];
-  radius: number;
-  depth: number;
-  radiusTolerance: number;
-  heightTolerance: number;
-};
-
-export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
-export type CutSnap = OneSidedConnectorDimensions;
-
 type CutToParts = {
   keepAsParts: true;
+  connectors?: never;
   dowel?: never;
   dowels?: never;
   plug?: never;
@@ -74,11 +57,35 @@ type CutWithConnector = (
       keepLower?: never;
       placement?: never;
     }
-) & { keepAsParts?: never };
+) & { keepAsParts?: never; connectors?: never };
+type CutWithMixedConnectors = {
+  connectors: readonly CutOneSidedConnector[];
+  dowel?: never;
+  dowels?: never;
+  plug?: never;
+  plugs?: never;
+  snap?: never;
+  snaps?: never;
+  keepAsParts?: never;
+  keepUpper?: never;
+  keepLower?: never;
+  placement?: never;
+};
 type CutResult =
   | CutToParts
   | CutWithConnector
-  | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement; dowels?: never; snaps?: never };
+  | {
+      keepUpper: boolean;
+      keepLower: boolean;
+      placement?: CutPlacement;
+      dowels?: never;
+      snaps?: never;
+      connectors?: never;
+    };
+
+export type CutEdit = { op: "cut"; object: number; instance: number } & (
+  { plane: CutPlane; result: CutResult } | { plane: number; result: CutWithMixedConnectors }
+);
 
 export type CutArgs =
   | [
@@ -90,7 +97,7 @@ export type CutArgs =
       placement?: CutPlacement,
     ]
   | [object: number, instance: number, plane: CutPlane, result: CutToParts]
-  | [object: number, instance: number, z: number, result: CutWithConnector];
+  | [object: number, instance: number, z: number, result: CutWithConnector | CutWithMixedConnectors];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -99,13 +106,7 @@ export type PlaterEdit =
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
-  | {
-      op: "cut";
-      object: number;
-      instance: number;
-      plane: CutPlane;
-      result: CutResult;
-    }
+  | CutEdit
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
   | { op: "scale"; object: number; instance: number; factor: Vec3 }

@@ -15,10 +15,10 @@ mod cad;
 mod current_plate;
 mod cut;
 pub use cut::{
-    CutDowel, CutFrame, CutPlacement, CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle,
-    CutSnap,
+    CutDowel, CutFrame, CutOneSidedConnector, CutPlacement, CutPlacementChoice, CutPlug,
+    CutPlugShape, CutPlugStyle, CutSnap,
 };
-pub(crate) use cut::{CutOutput, CutPlane, OneSidedConnector};
+pub(crate) use cut::{CutOutput, CutPlane};
 mod delete_object;
 mod edits;
 mod filament;

@@ -1,7 +1,7 @@
 import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
-import type { CutArgs, PlaterEdit } from "./protocol.js";
+import type { CutArgs, CutEdit, PlaterEdit } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
@@ -75,7 +75,8 @@ export class PlaterSession extends PlaterGroupingMethods {
    */
   cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
-    return this.#edit({ op: "cut", object, instance, plane, result });
+    // CutArgs already pairs the mixed result with a numeric plane.
+    return this.#edit({ op: "cut", object, instance, plane, result } as CutEdit);
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
