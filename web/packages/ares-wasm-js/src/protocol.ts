@@ -38,11 +38,12 @@ type OneSidedConnectorDimensions = {
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
 export type CutSnap = OneSidedConnectorDimensions;
 
-type CutToParts = { keepAsParts: true; dowel?: never; plug?: never; snap?: never };
+type CutToParts = { keepAsParts: true; dowel?: never; plug?: never; plugs?: never; snap?: never };
 type CutWithConnector = (
-  | { dowel: CutDowel; plug?: never; snap?: never }
-  | { plug: CutPlug; dowel?: never; snap?: never }
-  | { snap: CutSnap; dowel?: never; plug?: never }
+  | { dowel: CutDowel; plug?: never; plugs?: never; snap?: never }
+  | { plug: CutPlug; dowel?: never; plugs?: never; snap?: never }
+  | { plugs: readonly CutPlug[]; dowel?: never; plug?: never; snap?: never }
+  | { snap: CutSnap; dowel?: never; plug?: never; plugs?: never }
 ) & { keepAsParts?: never };
 type CutResult = CutToParts | CutWithConnector | { keepUpper: boolean; keepLower: boolean; placement?: CutPlacement };
 
