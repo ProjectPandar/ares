@@ -29,19 +29,21 @@ pub async fn slice_plater_plate(
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let edits = session.edits();
+    let input = session.source();
     slice_source(
         ProjectSource {
             loaded: None,
-            input: session.source(),
+            input,
             plate: slice.plate,
             profile: None,
             refresh: None,
             system_catalog: None,
             overrides: slice.overrides,
             validate_print: slice.validate_print,
-            normative_check: true,
+            validate_post_process: slice.validate_print && input.has_embedded_3mf(),
             allow_mix_temp: false,
             validate_config: false,
+            validate_loaded_config: false,
             skip_modified_gcodes: false,
             orient: false,
             upward: None,
@@ -75,10 +77,8 @@ pub async fn slice_plater_with_profiles<'a>(
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {
         source.validate_print = validate_print;
+        source.validate_post_process = validate_print && source.input.has_embedded_3mf();
         source.validate_config = false;
-        if let Some(profile) = &mut source.profile {
-            profile.validate_print = validate_print;
-        }
         slice_source(source, metadata, true, context)
     })
 }

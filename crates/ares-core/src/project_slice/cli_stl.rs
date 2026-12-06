@@ -61,6 +61,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
             None,
         ));
     }
+    let single_input = models.len() == 1;
     let model = Project::from_cli_stl_models(models);
     let mut print_settings = None;
     let mut plate = 0;
@@ -71,7 +72,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
         |source| {
             precheck(
                 source,
-                selection,
+                (selection, single_input),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
@@ -118,12 +119,17 @@ pub fn slice_stl_models_with_load_settings<'a>(
 
 fn precheck(
     mut source: ProjectSource<'_>,
-    selection: u32,
+    (selection, single_input): (u32, bool),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<Vec<(u32, state::AppliedPlate)>, SliceError> {
     let profile = source.profile.expect("loaded settings supply a profile");
-    let (mut project, preparation) = profile_entry::load_profile_slice(&mut source, profile, None)?;
+    let profile_entry::LoadedProfileSlice {
+        mut project,
+        preparation,
+        arranged_without_rotations,
+    } = profile_entry::load_profile_slice(&mut source, profile, None)?;
+    let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project
         .plates()
         .iter()
@@ -147,11 +153,12 @@ fn precheck(
             *current = id;
             let state = state::apply_plate(
                 project.plate_view(id, false)?,
-                None,
+                selected_printer,
                 state::PlateValidation {
-                    print: true,
+                    print: source.validate_print,
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
+                    arranged_without_rotations: single_input && arranged_without_rotations,
                     ..Default::default()
                 },
                 Some((&preparation, source.overrides)),

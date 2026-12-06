@@ -1,7 +1,8 @@
 use super::{ArrangeOrigin, ArrangeScope, ArrangeSettings, PlaterSession};
 use crate::{Project, SliceError};
 
-pub(crate) fn arrange_cli_stl(project: Project) -> Result<Project, SliceError> {
+/// Returns the project and whether the completed arrange ran without rotations.
+pub(crate) fn arrange_cli_stl(project: Project) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     let settings = ArrangeSettings {
         avoid_extrusion_cali_region: false,
@@ -14,5 +15,5 @@ pub(crate) fn arrange_cli_stl(project: Project) -> Result<Project, SliceError> {
     // OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
     edits.wipe_tower = None;
     session.project.apply_plater_edits(&edits);
-    Ok(session.project)
+    Ok((session.project, !settings.enable_rotation))
 }

@@ -85,7 +85,8 @@ pub(crate) fn slice_source_to_sink(
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
                     sliced_plate: report,
-                    normative_check: context.normative_check(),
+                    validate_post_process: project.validate_post_process
+                        && context.normative_check(),
                     skip_modified_gcodes: context.skip_modified_gcodes(),
                     allow_mix_temp: context.allow_mix_temp(),
                     max_triangle_count: context.max_triangle_count,
@@ -119,7 +120,8 @@ fn slice_source_inner(
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
                     sliced_plate: report,
-                    normative_check: context.normative_check(),
+                    validate_post_process: project.validate_post_process
+                        && context.normative_check(),
                     skip_modified_gcodes: context.skip_modified_gcodes(),
                     allow_mix_temp: context.allow_mix_temp(),
                     max_triangle_count: context.max_triangle_count,

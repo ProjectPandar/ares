@@ -147,13 +147,14 @@ pub(super) fn slice_cli_project_to_sink(
     } = request;
     upward.report.clear();
     overrides.validate_cli_config()?;
+    let input = match refresh {
+        None => ProjectInput::SavedCliBytes(input),
+        Some(_) => ProjectInput::Bytes(input),
+    };
     slice_source_to_sink(
         ProjectSource {
             loaded,
-            input: match refresh {
-                None => ProjectInput::SavedCliBytes(input),
-                Some(_) => ProjectInput::Bytes(input),
-            },
+            input,
             plate,
             profile: None,
             refresh: refresh.map(|presets| {
@@ -164,9 +165,10 @@ pub(super) fn slice_cli_project_to_sink(
             }),
             overrides,
             validate_print: true,
-            normative_check: true,
+            validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
             validate_config: true,
+            validate_loaded_config: true,
             skip_modified_gcodes: false,
             orient,
             upward: Some(upward),
@@ -186,7 +188,7 @@ pub(super) fn slice_cli_project_to_sink(
 pub(super) fn slice_project_plate_to_sink_inner(
     input: &[u8],
     request: DirectProjectSliceRequest<'_>,
-    (metadata, record_moves, validate_print): (GenerationMetadata, bool, bool),
+    (metadata, record_moves, validated): (GenerationMetadata, bool, bool),
     context: SlicerContext<'_>,
     sink: &mut dyn GCodeSink,
 ) -> Result<StreamedGCode, SliceError> {
@@ -195,19 +197,21 @@ pub(super) fn slice_project_plate_to_sink_inner(
         overrides,
         system_catalog,
     } = request;
+    let input = ProjectInput::Bytes(input);
     slice_source_to_sink(
         ProjectSource {
             loaded: None,
-            input: ProjectInput::Bytes(input),
+            input,
             plate,
             profile: None,
             refresh: None,
             system_catalog,
             overrides,
-            validate_print,
-            normative_check: true,
+            validate_print: validated,
+            validate_post_process: validated && input.has_embedded_3mf(),
             allow_mix_temp: false,
             validate_config: true,
+            validate_loaded_config: validated,
             skip_modified_gcodes: false,
             orient: false,
             upward: None,
