@@ -289,7 +289,7 @@ impl ProjectSettingsRaw {
     /// post-normalize config.
     pub(crate) fn loaded_range_options(
         &self,
-        validate_print: bool,
+        validate_loaded_config: bool,
     ) -> Result<BTreeMap<String, String>, SliceError> {
         let mut errors = BTreeMap::new();
         collect_range_errors(self.as_map(), &mut errors)?;
@@ -304,7 +304,7 @@ impl ProjectSettingsRaw {
         merge_first(&mut errors, normalized.validate_gcode_flavor_option()?);
         // `PrintConfig.cpp:10426-10434` belongs to validate(), not process().
         // Pure processing retains the existing Flow preflight error boundary.
-        if validate_print {
+        if validate_loaded_config {
             merge_first(&mut errors, normalized.validate_bridge_flow_options()?);
             // `PrintConfig.cpp:10436-10447`: strict-positive clearance values.
             merge_first(
@@ -330,18 +330,18 @@ impl crate::ProjectSettings {
     pub(crate) fn validate_loaded_config(
         &self,
         raw: &ProjectSettingsRaw,
-        validate_print: bool,
+        validate_loaded_config: bool,
     ) -> Result<(), SliceError> {
-        loaded_config_error(self.loaded_config_errors(raw, validate_print)?)
+        loaded_config_error(self.loaded_config_errors(raw, validate_loaded_config)?)
     }
 
     /// The `Slic3r::validate` error map: key to message.
     pub(crate) fn loaded_config_errors(
         &self,
         raw: &ProjectSettingsRaw,
-        validate_print: bool,
+        validate_loaded_config: bool,
     ) -> Result<BTreeMap<String, String>, SliceError> {
-        let mut errors = raw.loaded_range_options(validate_print)?;
+        let mut errors = raw.loaded_range_options(validate_loaded_config)?;
         // O2 (firmware/wipe) writes the same std::map (PrintConfig.cpp:10391).
         merge_first(&mut errors, self.validate_loaded_retraction_map()?);
         merge_first(&mut errors, mixed_components::validation_errors(raw));

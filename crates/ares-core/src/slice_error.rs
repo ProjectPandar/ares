@@ -73,6 +73,10 @@ pub enum SliceError {
     /// empty or has no object fully inside it. The payload keeps the
     /// model-read detail for the stderr channel.
     NoSuitableObjects(String),
+    /// The pre-apply build-volume count was zero after arranging without rotations.
+    EmptyVolumeAfterUnrotatedArrange {
+        plate_index: u32,
+    },
     /// `CLI_TRIANGLE_COUNT_EXCEEDS_LIMIT` (`OrcaSlicer.cpp:6637–6641`).
     TriangleCountExceedsLimit {
         count: usize,
@@ -208,6 +212,9 @@ impl fmt::Display for SliceError {
                 "Printer Settings: the printable size {{{width}, {depth}, {height}}} exceeds the default size."
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
+            Self::EmptyVolumeAfterUnrotatedArrange { .. } => f.write_str(
+                "No object is fully inside the print volume after arranging without rotations.",
+            ),
             Self::InvalidValuesInProject(message) => f.write_str(message),
             Self::FilamentHeadGrouping {
                 filament_type,

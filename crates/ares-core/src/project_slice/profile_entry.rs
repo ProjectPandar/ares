@@ -50,7 +50,7 @@ fn load_with_profile_preparation(
         settings: profile.composed.settings(),
         profile_raw: profile.raw,
         filament_raws: profile.filament_raws,
-        validate_post_process: project.validate_print && project.normative_check,
+        validate_post_process: project.validate_post_process,
         enable_timelapse: profile.enable_timelapse,
         load_names: profile.load_names,
         retained_refresh: profile.retained_refresh,
@@ -166,7 +166,7 @@ fn load_and_place_with_preparation(
     } else if profile.placement == Placement::Arrange
         && matches!(project.input, super::ProjectInput::ImportedStl(_))
     {
-        loaded = crate::plater::arrange_cli_stl(loaded)?;
+        loaded = crate::plater::arrange_cli_stl(loaded)?.0;
     }
     Ok((loaded, preparation))
 }
@@ -182,7 +182,11 @@ pub(super) fn prepare_profile_slice(
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
-    let (loaded, preparation) = load_profile_slice(project, profile, upward_report)?;
+    let LoadedProfileSlice {
+        project: loaded,
+        preparation,
+        ..
+    } = load_profile_slice(project, profile, upward_report)?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         loaded,
@@ -192,6 +196,7 @@ pub(super) fn prepare_profile_slice(
             max_triangle_count: project.max_triangle_count,
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,
+            ..Default::default()
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
@@ -203,11 +208,17 @@ pub(super) fn prepare_profile_slice(
     )
 }
 
-pub(crate) fn load_profile_slice(
+pub(super) struct LoadedProfileSlice {
+    pub(super) project: Project,
+    pub(super) preparation: crate::options::flush_matrix::PreparationContext,
+    pub(super) arranged_without_rotations: bool,
+}
+
+pub(super) fn load_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
     let (mut loaded, preparation) =
         load_and_place_with_preparation(project, profile, upward_report, imported)?;
@@ -219,16 +230,8 @@ pub(crate) fn load_profile_slice(
     // loaded-names adjudication for the `--load-settings` composite
     // (branches 1-2); the catalog/profile entry has no CLI file loop
     // (its adjudication semantics are a deferred slice — no gate).
-    let loaded_from_3mf = matches!(
-        project.input,
-        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes(bytes)
-            if crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
-    ) || matches!(
-        project.input,
-        super::ProjectInput::Assembly(assembly) if assembly.archive().is_some()
-    ) || matches!(project.input, super::ProjectInput::ImportedThreeMf(..));
     if let Some(names) = profile.load_names
-        && !loaded_from_3mf
+        && !project.input.has_embedded_3mf()
     {
         super::compatibility::reject_incompatible_load_settings(
             &loaded.documents().project_settings_raw,
@@ -240,7 +243,7 @@ pub(crate) fn load_profile_slice(
     if project.validate_config {
         loaded.settings().validate_loaded_config(
             &loaded.documents().project_settings_raw,
-            project.validate_print,
+            project.validate_loaded_config,
         )?;
     }
     if project.skip_modified_gcodes {
@@ -254,10 +257,17 @@ pub(crate) fn load_profile_slice(
         super::ProjectInput::Assembly(assembly) => assembly.archive().is_none(),
         _ => false,
     };
-    if profile.placement == Placement::Arrange && arrange_stl {
-        loaded = crate::plater::arrange_cli_stl(loaded)?;
-    }
-    Ok((loaded, preparation))
+    let (project, arranged_without_rotations) =
+        if profile.placement == Placement::Arrange && arrange_stl {
+            crate::plater::arrange_cli_stl(loaded)?
+        } else {
+            (loaded, false)
+        };
+    Ok(LoadedProfileSlice {
+        project,
+        preparation,
+        arranged_without_rotations,
+    })
 }
 
 /// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area

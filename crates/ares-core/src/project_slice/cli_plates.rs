@@ -171,8 +171,8 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             loaded,
             max_triangle_count: 0,
             orient,
-            validate_print: true,
-            normative_check,
+            validate_post_process: normative_check && source_input.input.has_embedded_3mf(),
+            validate_loaded_config: true,
             skip_modified_gcodes,
             custom_gcodes,
             downward: None,
@@ -182,7 +182,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             .profile
             .map(super::source::ProfileInput::printer_name);
         let (project, preparation) = if let Some(profile) = source_input.profile {
-            profile_entry::load_profile_slice(&mut source_input, profile, Some(upward_report))?
+            let loaded =
+                profile_entry::load_profile_slice(&mut source_input, profile, Some(upward_report))?;
+            (loaded.project, loaded.preparation)
         } else {
             state::load_project_source(ProjectSource {
                 max_triangle_count: 0,

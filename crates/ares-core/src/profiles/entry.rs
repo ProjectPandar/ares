@@ -163,21 +163,20 @@ fn slice_validated_profile_source(
 ) -> Result<crate::gcode_processor::ProcessedGCode, SliceError> {
     request.overrides.validate_cli_config()?;
     with_profile_source(input, request, composition, |source| {
-        let mut source = ProjectSource {
+        let source = ProjectSource {
             loaded,
             max_triangle_count: 0,
             orient,
             sliced_plate,
             upward,
+            validate_print: true,
+            validate_post_process: source.input.has_embedded_3mf(),
+            validate_loaded_config: true,
             refresh: source
                 .refresh
                 .map(|refresh| refresh.with_skip_modified_gcodes(context.skip_modified_gcodes())),
             ..source
         };
-        source.validate_print = true;
-        if let Some(profile) = &mut source.profile {
-            profile.validate_print = true;
-        }
         slice_source(source, metadata, record_moves, context)
     })
 }
@@ -314,8 +313,9 @@ pub(crate) fn with_edited_profile_source<T>(
             system_catalog: None,
             overrides,
             validate_print: false,
-            normative_check: true,
+            validate_post_process: false,
             validate_config: true,
+            validate_loaded_config: false,
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             orient: false,
@@ -349,14 +349,14 @@ pub(crate) fn with_edited_profile_source<T>(
             retained_refresh: None,
             placement,
             enable_timelapse: false,
-            validate_print: false,
         }),
         refresh: None,
         system_catalog: None,
         overrides,
         validate_print: false,
-        normative_check: true,
+        validate_post_process: false,
         validate_config: true,
+        validate_loaded_config: false,
         skip_modified_gcodes: false,
         allow_mix_temp: false,
         orient: false,
