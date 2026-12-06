@@ -166,7 +166,7 @@ fn load_and_place_with_preparation(
     } else if profile.placement == Placement::Arrange
         && matches!(project.input, super::ProjectInput::ImportedStl(_))
     {
-        loaded = crate::plater::arrange_cli_stl(loaded)?.0;
+        loaded = crate::plater::arrange_cli_stl(loaded, false)?.0;
     }
     Ok((loaded, preparation))
 }
@@ -186,7 +186,7 @@ pub(super) fn prepare_profile_slice(
         project: loaded,
         preparation,
         ..
-    } = load_profile_slice(project, profile, upward_report)?;
+    } = load_profile_slice(project, profile, upward_report, false)?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         loaded,
@@ -218,6 +218,7 @@ pub(super) fn load_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
+    allow_rotations: bool,
 ) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
     let (mut loaded, preparation) =
@@ -259,7 +260,7 @@ pub(super) fn load_profile_slice(
     };
     let (project, arranged_without_rotations) =
         if profile.placement == Placement::Arrange && arrange_stl {
-            crate::plater::arrange_cli_stl(loaded)?
+            crate::plater::arrange_cli_stl(loaded, allow_rotations)?
         } else {
             (loaded, false)
         };

@@ -8,6 +8,8 @@ use super::super::{
 };
 use crate::{artifacts, runner::OrcaRunner};
 
+#[path = "single_stl/allow_rotations.rs"]
+mod allow_rotations;
 #[path = "single_stl/presets.rs"]
 mod presets;
 use presets::{CONSTRUCT, KOBRA_02, KOBRA_04, KOBRA_06, KOBRA_08, Presets, SNAPMAKER};

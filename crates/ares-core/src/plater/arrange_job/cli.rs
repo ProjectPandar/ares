@@ -2,9 +2,13 @@ use super::{ArrangeOrigin, ArrangeScope, ArrangeSettings, PlaterSession};
 use crate::{Project, SliceError};
 
 /// Returns the project and whether the completed arrange ran without rotations.
-pub(crate) fn arrange_cli_stl(project: Project) -> Result<(Project, bool), SliceError> {
+pub(crate) fn arrange_cli_stl(
+    project: Project,
+    allow_rotations: bool,
+) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     let settings = ArrangeSettings {
+        enable_rotation: allow_rotations,
         avoid_extrusion_cali_region: false,
         ..session.default_arrange_settings()
     };
