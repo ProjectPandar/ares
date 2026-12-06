@@ -89,9 +89,7 @@ fn decode_borrowed_value<'a>(
         RawConfigValue::Text(text) if is_vector(kind) => decode(kind, text)
             .map(RawValueRef::Owned)
             .map_err(|error| format!("invalid Orca option {key}: {error}")),
-        RawConfigValue::List(values) if is_string_array(values) => encode_array(kind, values)
-            .map_err(str::to_owned)
-            .and_then(|wire| decode(kind, &wire))
+        RawConfigValue::List(values) if is_string_array(values) => decode_array(kind, values)
             .map(RawValueRef::Owned)
             .map_err(|error| format!("invalid Orca option {key}: {error}")),
         _ => Ok(RawValueRef::Borrowed(value)),
@@ -118,11 +116,9 @@ fn decode_preset_values(
             {
                 Some(decode(kind, value))
             }
-            RawConfigValue::List(values) if is_string_array(values) => Some(
-                encode_array(kind, values)
-                    .map_err(str::to_owned)
-                    .and_then(|wire| decode(kind, &wire)),
-            ),
+            RawConfigValue::List(values) if is_string_array(values) => {
+                Some(decode_array(kind, values))
+            }
             // Numeric/boolean typed representations are not preset wire strings.
             _ => None,
         };
@@ -169,18 +165,36 @@ pub(crate) fn normalize_empty_vector_strings(values: &mut BTreeMap<String, RawCo
     }
 }
 
-/// Decode the catalog's authored wire scalars before consumers select vector slots.
-/// JSON arrays already supply logical members and must not be split again.
-pub(crate) fn normalize_preset_string_vectors(
+/// Decode strings and integer-vector wire values before selecting preset slots.
+/// String arrays already supply logical members and must not be split again.
+pub(crate) fn normalize_preset_vectors(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
     for (key, value) in values {
-        if let RawConfigValue::Text(text) = value
-            && option_definition(key).is_some_and(|def| def.kind == OptionValueKind::Strings)
-        {
-            *value = decode(OptionValueKind::Strings, text)
-                .map_err(|error| format!("invalid Orca option {key}: {error}"))?;
-        }
+        let Some(definition) = option_definition(key) else {
+            continue;
+        };
+        let kind = definition.kind;
+        let decoded = match value {
+            RawConfigValue::Text(text)
+                if matches!(
+                    kind,
+                    OptionValueKind::Strings
+                        | OptionValueKind::Ints
+                        | OptionValueKind::IntsNullable
+                ) =>
+            {
+                decode(kind, text)
+            }
+            RawConfigValue::List(items)
+                if matches!(kind, OptionValueKind::Ints | OptionValueKind::IntsNullable)
+                    && is_string_array(items) =>
+            {
+                decode_array(kind, items)
+            }
+            _ => continue,
+        };
+        *value = decoded.map_err(|error| format!("invalid Orca option {key}: {error}"))?;
     }
     Ok(())
 }
@@ -198,8 +212,8 @@ pub(crate) fn normalize_preset_string_vectors(
 /// ordinary and nullable coFloats use the shared empty-wire rule and become
 /// `[0]`, while coStrings remain empty. coStrings JSON arrays take the same
 /// quote/join/decode route as presets (`Config.cpp:945-1001`), retaining
-/// logical slots for the typed builder. Nullable coFloats arrays use their wire
-/// decoder before validation and export (`Config.hpp:932-958`).
+/// logical slots for the typed builder. Nullable coFloats and coInts arrays
+/// use their element decoders before validation and export (`Config.hpp:932–958,1116–1136`).
 pub(crate) fn normalize_scalar_vector_strings(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
@@ -215,14 +229,13 @@ pub(crate) fn normalize_scalar_vector_strings(
                 if definition.kind == OptionValueKind::Strings
                     || (matches!(
                         definition.kind,
-                        OptionValueKind::Floats | OptionValueKind::FloatsNullable
+                        OptionValueKind::Floats
+                            | OptionValueKind::FloatsNullable
+                            | OptionValueKind::Ints
+                            | OptionValueKind::IntsNullable
                     ) && is_string_array(values)) =>
             {
-                Some(
-                    encode_array(definition.kind, values)
-                        .map_err(str::to_owned)
-                        .and_then(|wire| decode(definition.kind, &wire)),
-                )
+                Some(decode_array(definition.kind, values))
             }
             _ => None,
         };
@@ -307,6 +320,14 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<RawConfigValu
             RawConfigValue::List(values.into_iter().map(RawConfigValue::Text).collect())
         }
     })
+}
+
+fn decode_array(
+    kind: OptionValueKind,
+    values: &[RawConfigValue],
+) -> Result<RawConfigValue, String> {
+    let wire = encode_array(kind, values).map_err(str::to_owned)?;
+    decode(kind, &wire)
 }
 
 pub(crate) fn is_string_array(values: &[RawConfigValue]) -> bool {
