@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 
-export async function expectPlugArchive(page: Page, path: string, retainedId?: string) {
+export async function expectPlugArchive(page: Page, path: string, retainedId?: string, connectorCount = 1) {
   const names = ["3D/3dmodel.model", "Metadata/model_settings.config", "Metadata/cut_information.xml"];
   const files = unzipSync(readFileSync(path), { filter: ({ name }) => names.includes(name) });
   const xml = names.map((name) => {
@@ -43,10 +43,9 @@ export async function expectPlugArchive(page: Page, path: string, retainedId?: s
     }));
     return { kinds, records, identifyIds };
   }, xml);
-  expect(archive.kinds).toEqual([
-    ["normal_part", "negative_part"],
-    ["normal_part", "normal_part"],
-  ]);
+  expect(archive.kinds).toEqual(
+    ["negative_part", "normal_part"].map((kind) => ["normal_part", ...Array<string>(connectorCount).fill(kind)]),
+  );
   expect(archive.records).toHaveLength(2);
   const id = archive.records[0].identity.id;
   expect(id).toMatch(/^[1-9]\d*$/);
@@ -54,8 +53,13 @@ export async function expectPlugArchive(page: Page, path: string, retainedId?: s
   expect(archive.records).toEqual(
     ["1", "2"].map((ordinal) => ({
       ordinal,
-      identity: { id, check_sum: "2", connectors_cnt: "1" },
-      connectors: [{ volume_id: "1", type: "0", r_tolerance: "0.25", h_tolerance: "0.5" }],
+      identity: { id, check_sum: "2", connectors_cnt: String(connectorCount) },
+      connectors: Array.from({ length: connectorCount }, (_, index) => ({
+        volume_id: String(index + 1),
+        type: "0",
+        r_tolerance: "0.25",
+        h_tolerance: "0.5",
+      })),
     })),
   );
   expect(archive.identifyIds).toEqual([expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+$/)]);
