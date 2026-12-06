@@ -7,7 +7,7 @@ use super::{
 use crate::{
     CutConnectorEntry, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
-    plater::{CutOutput, CutPlane},
+    plater::{CutConnectors, CutOutput, CutPlane},
     project::cut_information::CutIdentity,
 };
 
@@ -104,22 +104,33 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
-            CutOutput::Connectors(connectors, name) => {
+            CutOutput::Connectors(connectors) => {
+                let (count, name) = match connectors {
+                    CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
+                    CutConnectors::OrientedPlug(_) => (1, "plug"),
+                };
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
                         "a {name} cut must split the solid into two nonempty halves"
                     )));
                 }
                 let [upper, lower] = parts;
-                return self.cut_connectors(
-                    selected,
-                    [
-                        materialize(upper, volume_id),
-                        materialize(lower, volume_id + 1 + connectors.len() as u32),
-                    ],
-                    (connectors, offset, from_cut),
-                    (object_id, label),
-                );
+                let halves = [
+                    materialize(upper, volume_id),
+                    materialize(lower, volume_id + 1 + count),
+                ];
+                let ids = (object_id, label);
+                return match connectors {
+                    CutConnectors::Horizontal(entries, _) => {
+                        self.cut_connectors(selected, halves, (entries, offset, from_cut), ids)
+                    }
+                    CutConnectors::OrientedPlug(plug) => Ok(self.cut_oriented_plug(
+                        selected,
+                        halves,
+                        (plug, plane, offset, from_cut),
+                        ids,
+                    )),
+                };
             }
             CutOutput::Parts => {
                 if parts.iter().any(|part| part.triangles.is_empty()) {
@@ -133,9 +144,8 @@ impl ProjectObject {
                 upper.volume.name.push_str("_A");
                 lower.volume.name.push_str("_B");
                 let rotation = Transform3d::IDENTITY;
-                let min_z = upper
-                    .placed_min_z(rotation)
-                    .min(lower.placed_min_z(rotation));
+                let min_z = placed_min_z(&upper.volume, rotation)
+                    .min(placed_min_z(&lower.volume, rotation));
                 return Ok(vec![self.cut_object(
                     selected,
                     vec![upper.volume, lower.volume],
@@ -162,7 +172,7 @@ impl ProjectObject {
                 let min_z = if !has_frame && rotation == Transform3d::IDENTITY {
                     part.uncentered_min_z
                 } else {
-                    part.placed_min_z(rotation)
+                    placed_min_z(&part.volume, rotation)
                 };
                 self.cut_object(
                     selected,
@@ -316,18 +326,18 @@ impl CutPart {
             uncentered_min_z: min_z,
         }
     }
+}
 
-    fn placed_min_z(&self, rotation: Transform3d) -> f64 {
-        // `ensure_on_bed` measures the mesh after resetting the instance rotation.
-        let placed_volume = rotation.then(self.volume.transform);
-        self.volume
-            .mesh
-            .vertices()
-            .iter()
-            .fold(f64::INFINITY, |min_z, &point| {
-                min_z.min(placed_volume.transform_point(point).z)
-            })
-    }
+fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
+    // `ensure_on_bed` measures the mesh after resetting the instance rotation.
+    let placed_volume = rotation.then(volume.transform);
+    volume
+        .mesh
+        .vertices()
+        .iter()
+        .fold(f64::INFINITY, |min_z, &point| {
+            min_z.min(placed_volume.transform_point(point).z)
+        })
 }
 
 fn centered_mesh(
