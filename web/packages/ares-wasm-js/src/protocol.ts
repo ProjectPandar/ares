@@ -1,4 +1,4 @@
-import type { CutConnectorEntry, CutDowel, CutOrientedPlug, CutPlug, CutSnap } from "./publicExports.js";
+import type { CutConnectorEntry, CutDowel, CutOrientedEntry, CutPlug, CutSnap } from "./publicExports.js";
 import type {
   CutPlacement,
   CutPlane,
@@ -83,11 +83,11 @@ type CutResult =
       connectors?: never;
     };
 
-type CutWithOrientedPlug = CutWithConnectorList<readonly [{ kind: "plug"; value: CutOrientedPlug }]>;
+type CutWithOrientedConnector = CutWithConnectorList<readonly [CutOrientedEntry]>;
 export type CutEdit = { op: "cut"; object: number; instance: number } & (
   | { plane: CutPlane; result: CutResult }
   | { plane: number; result: CutWithConnectorList }
-  | { plane: Exclude<CutPlane, number>; result: CutWithOrientedPlug }
+  | { plane: Exclude<CutPlane, number>; result: CutWithOrientedConnector }
 );
 
 export type CutArgs =
@@ -100,7 +100,7 @@ export type CutArgs =
       placement?: CutPlacement,
     ]
   | [object: number, instance: number, plane: CutPlane, result: CutToParts]
-  | [object: number, instance: number, plane: Exclude<CutPlane, number>, result: CutWithOrientedPlug]
+  | [object: number, instance: number, plane: Exclude<CutPlane, number>, result: CutWithOrientedConnector]
   | [object: number, instance: number, z: number, result: CutWithConnector | CutWithConnectorList];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */

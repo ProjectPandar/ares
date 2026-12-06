@@ -1,8 +1,8 @@
 //! The prismatic `Dowel` branch of `CutUtils.cpp::process_connector_cut`.
 
 use super::{
-    CutMesh, CutPart, Point3d, ProjectMesh, ProjectObject, ProjectVolume, ProjectVolumeType,
-    Transform3d,
+    CutMesh, CutPart, CutPlane, Point3d, ProjectInstance, ProjectMesh, ProjectObject,
+    ProjectVolume, ProjectVolumeType, Transform3d,
     connector::{HOLE_OVERLAP, connector_transform, point, square_mesh},
     cut_mesh,
 };
@@ -12,24 +12,81 @@ use crate::{
 };
 
 impl ProjectObject {
-    pub(super) fn dowel_volumes(
+    pub(super) fn cut_oriented_dowel(
         &self,
-        dowel: CutDowel,
-        (offset, from_cut): (Point3d, Transform3d),
+        selected: &ProjectInstance,
+        halves: [CutPart; 2],
+        (dowel, plane, offset, from_cut, to_cut): (
+            CutDowel<[f64; 3]>,
+            &CutPlane,
+            Point3d,
+            Transform3d,
+            Transform3d,
+        ),
+        (object_id, label): (u32, u32),
+    ) -> Result<Vec<Self>, SliceError> {
+        let [x, y, z] = dowel.center;
+        let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
+        let [upper, lower] = halves.each_ref().map(|part| part.volume.id() + 1);
+        let (tools, pin) = self.dowel_volumes(
+            dowel,
+            (center, from_cut, Some(to_cut)),
+            "Connector-1",
+            [upper, lower, lower + 1],
+        )?;
+        let mut objects =
+            self.cut_oriented_halves((selected, plane), halves, tools, (object_id, label));
+        objects.push(self.cut_dowel_pin(
+            selected,
+            pin,
+            (object_id + 2, label + 2),
+            dowel.depth_per_side,
+        ));
+        Ok(objects)
+    }
+
+    pub(super) fn cut_dowel_pin(
+        &self,
+        selected: &ProjectInstance,
+        pin: ProjectVolume,
+        ids: (u32, u32),
+        depth_per_side: f32,
+    ) -> Self {
+        let suffix = format!("-Dowel-{}", pin.name);
+        let mut object = self.cut_object(
+            selected,
+            vec![pin],
+            ids,
+            (Transform3d::IDENTITY, -f64::from(depth_per_side)),
+        );
+        object.name.push_str(&suffix);
+        object
+    }
+
+    pub(super) fn dowel_volumes<Center>(
+        &self,
+        dowel: CutDowel<Center>,
+        (center, from_cut, to_cut): (Point3d, Transform3d, Option<Transform3d>),
         name: &str,
         [upper_id, lower_id, pin_id]: [u32; 3],
     ) -> Result<([ProjectVolume; 2], ProjectVolume), SliceError> {
-        let [x, y] = dowel.center;
-        let center = Point3d::new(x - offset.x, y - offset.y, 0.0);
         let radius = f64::from(dowel.radius);
         let height = f64::from(2.0 * dowel.depth_per_side);
         let prism = square_mesh(1.0);
-        // In the horizontal cut frame only Z differs from the instance frame.
         let hole_transform = connector_transform(
             radius + f64::from(dowel.radius_tolerance),
             height + f64::from(dowel.height_tolerance),
             center,
         );
+        let hole_transform = if let Some(to_cut) = to_cut {
+            let rotated = from_cut
+                .without_translation()
+                .then(hole_transform.without_translation())
+                .pretranslated(center);
+            to_cut.then(rotated)
+        } else {
+            hole_transform
+        };
         let [upper, lower] = hole_tools(&prism, hole_transform, from_cut)?;
         let connector = CutConnector {
             kind: CutConnectorKind::Dowel,
@@ -58,7 +115,7 @@ impl ProjectObject {
                 prism.triangles,
                 Vec::new(),
             ),
-            connector_transform(radius, height, center),
+            connector_transform(radius, height, Point3d::new(center.x, center.y, 0.0)),
             (
                 name.to_owned(),
                 ProjectVolumeType::ModelPart,

@@ -43,3 +43,6 @@ export type CutOrientedPlug = Omit<OneSidedConnectorDimensions, "center"> & {
 export type CutSnap = OneSidedConnectorDimensions;
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
 export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
+export type CutOrientedEntry =
+  | { kind: "plug"; value: CutOrientedPlug }
+  | { kind: "dowel"; value: Omit<CutDowel, "center"> & { center: [number, number, number] } };

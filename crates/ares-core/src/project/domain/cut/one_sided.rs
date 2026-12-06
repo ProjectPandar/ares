@@ -4,11 +4,10 @@ use super::{
     CutMesh, CutPart, CutPlane, Point3d, ProjectInstance, ProjectMesh, ProjectObject,
     ProjectVolume, ProjectVolumeType, Transform3d, centered_mesh,
     connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
-    placed_min_z,
     snap::snap_mesh,
 };
 use crate::{
-    CutPlacement, CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
+    CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
     project::cut_information::{CutConnector, CutConnectorKind},
 };
 
@@ -32,26 +31,7 @@ impl ProjectObject {
                 halves.each_ref().map(|part| part.volume.id() + 1),
             ),
         );
-        let placement = CutPlacement::default();
-        halves
-            .into_iter()
-            .zip(tools)
-            .zip([placement.upper, placement.lower])
-            .enumerate()
-            .map(|(side, ((part, tool), placement))| {
-                let rotation = plane.placement(side, placement);
-                let mut min_z = placed_min_z(&part.volume, rotation);
-                if tool.volume_type == ProjectVolumeType::ModelPart {
-                    min_z = min_z.min(placed_min_z(&tool, rotation));
-                }
-                self.cut_object(
-                    selected,
-                    vec![part.volume, tool],
-                    (object_id + side as u32, label + side as u32),
-                    (rotation, min_z),
-                )
-            })
-            .collect()
+        self.cut_oriented_halves((selected, plane), halves, tools, (object_id, label))
     }
 
     pub(super) fn plug_volumes(
