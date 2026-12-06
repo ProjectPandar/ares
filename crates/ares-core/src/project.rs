@@ -50,7 +50,7 @@ pub use export::{
     export_imported_stl_3mf, export_project_3mf, export_saved_sliced_3mf, export_sliced_3mf,
     print_object_id,
 };
-pub use export_stl::{StlExport, export_stl, export_stls};
+pub use export_stl::{StlExport, export_stl, export_stl_with_unit_conversion, export_stls};
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
     import_three_mf,

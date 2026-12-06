@@ -72,13 +72,14 @@ pub(crate) enum Commands {
 
 #[derive(clap::Args)]
 #[command(group(ArgGroup::new("slice_destination").args(["outputdir", "export_3mf"]).multiple(true)))]
+#[command(group(ArgGroup::new("model_export").args(["export_3mf", "export_stl"])))]
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -93,6 +94,9 @@ pub(crate) struct DirectSliceArgs {
     /// Export a 3MF project, including completed plates when --slice is used.
     #[arg(long, value_name = "3MF", conflicts_with = "export_settings")]
     pub(crate) export_3mf: Option<PathBuf>,
+    /// Export one positional STL as a binary STL without slicing.
+    #[arg(long, conflicts_with_all = ["selection", "export_settings"])]
+    pub(crate) export_stl: bool,
     /// Load a saved 3MF whose producer version is newer than this CLI.
     #[arg(
         long,
@@ -113,8 +117,8 @@ pub(crate) struct DirectSliceArgs {
     /// Flattened refresh files in project filament slot order, `;` separated.
     #[arg(long)]
     pub(crate) uptodate_filaments: Option<String>,
-    /// Preserve orientation (0) when exporting a project.
-    #[arg(long, requires = "export_3mf")]
+    /// Preserve orientation (0) when exporting a model.
+    #[arg(long, requires = "model_export")]
     pub(crate) orient: Option<u8>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
     #[arg(long, requires = "export_3mf")]

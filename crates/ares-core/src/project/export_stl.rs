@@ -29,13 +29,30 @@ pub fn export_stls<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     repair: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
+    export_models(inputs, repair, false)
+}
+
+/// Export a single STL, applying inferred meter or inch conversion before writing.
+/// An STL that meets neither threshold is exported unchanged.
+pub fn export_stl_with_unit_conversion(
+    input: &[u8],
+    filename: &str,
+) -> Result<Vec<StlExport>, SliceError> {
+    export_models([(input, filename)], false, true)
+}
+
+fn export_models<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    repair: bool,
+    convert_unit: bool,
+) -> Result<Vec<StlExport>, SliceError> {
     let mut objects = Vec::new();
     // OrcaSlicer.cpp:4040–4055 appends the objects of each model before dispatch.
     for (input, filename) in inputs {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
-        objects.extend(geometry::load(input, filename)?);
+        objects.extend(geometry::load(input, filename, convert_unit)?);
     }
     objects
         .into_iter()

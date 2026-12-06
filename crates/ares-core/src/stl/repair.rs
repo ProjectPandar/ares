@@ -21,10 +21,10 @@ pub(super) fn into_triangles(mut facets: Vec<Facet>) -> (Vec<Triangle>, Option<f
     (triangles(facets), volume)
 }
 
-pub(super) fn into_closed_triangles(mut facets: Vec<Facet>) -> Option<Vec<Triangle>> {
+pub(super) fn into_closed_triangles(mut facets: Vec<Facet>) -> Option<(Vec<Triangle>, f32)> {
     let neighbors = connectivity::exact_neighbors(&facets)?;
-    fix_exact(&mut facets, neighbors);
-    Some(triangles(facets))
+    let volume = fix_exact(&mut facets, neighbors);
+    Some((triangles(facets), volume))
 }
 
 fn fix_exact(facets: &mut [Facet], mut neighbors: Vec<Neighbors>) -> f32 {

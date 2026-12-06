@@ -48,6 +48,7 @@ async fn main() {
             }
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
+        None if cli.direct.export_stl => export_stl::run_direct(&cli.direct),
         None => {
             let export_3mf = cli.direct.export_3mf.clone();
             match export_3mf.as_deref() {
