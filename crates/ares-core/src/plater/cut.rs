@@ -5,8 +5,8 @@ use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
 
 mod one_sided;
-use one_sided::OneSidedCut;
-pub use one_sided::{CutOneSidedConnector, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
+pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
+pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
@@ -166,8 +166,7 @@ impl CutDowel {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
-    Dowels(&'a [CutDowel]),
-    OneSided(OneSidedCut<'a>),
+    Connectors(&'a [CutConnectorEntry], &'static str),
 }
 
 impl CutOutput<'_> {
@@ -242,12 +241,7 @@ impl PlaterSession {
         z: f64,
         dowel: CutDowel,
     ) -> Result<(), SliceError> {
-        dowel.validate()?;
-        self.cut_plane(
-            target,
-            &CutPlane::horizontal(z),
-            CutOutput::Dowels(&[dowel]),
-        )
+        self.cut_connector_list(target, z, &[CutConnectorEntry::Dowel(dowel)], "dowel")
     }
 
     /// Keeps both halves with two holes each, followed by two pins in input order.
@@ -257,15 +251,16 @@ impl PlaterSession {
         z: f64,
         dowels: &[CutDowel],
     ) -> Result<(), SliceError> {
-        if dowels.len() != 2 {
+        let &[first, second] = dowels else {
             return Err(SliceError::InvalidInput(
                 "the cut needs exactly two dowels".into(),
             ));
-        }
-        for dowel in dowels {
-            dowel.validate()?;
-        }
-        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Dowels(dowels))
+        };
+        let entries = [
+            CutConnectorEntry::Dowel(first),
+            CutConnectorEntry::Dowel(second),
+        ];
+        self.cut_connector_list(target, z, &entries, "dowel")
     }
 
     /// Keeps both halves, placing the plug hole on the upper half and the peg on the lower.
@@ -299,19 +294,8 @@ impl PlaterSession {
                 "all plugs must have the same shape and style".into(),
             ));
         }
-        self.cut_with_one_sided_connectors(target, z, OneSidedCut::Plugs(plugs))
-    }
-
-    fn cut_with_one_sided_connectors(
-        &mut self,
-        target: (usize, usize),
-        z: f64,
-        cut: OneSidedCut<'_>,
-    ) -> Result<(), SliceError> {
-        for connector in cut.connectors() {
-            connector.validate()?;
-        }
-        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::OneSided(cut))
+        let entries: Vec<_> = plugs.iter().copied().map(CutConnectorEntry::Plug).collect();
+        self.cut_connector_list(target, z, &entries, "plug")
     }
 
     fn cut_plane(

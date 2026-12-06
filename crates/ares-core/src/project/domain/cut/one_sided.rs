@@ -1,63 +1,65 @@
 //! The one-sided connectors of `CutUtils.cpp::process_connector_cut`.
 
 use super::{
-    CutMesh, CutPart, Point3d, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
-    ProjectVolumeType, Transform3d, centered_mesh,
+    CutMesh, Point3d, ProjectMesh, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
+    centered_mesh,
     connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
     snap::snap_mesh,
 };
 use crate::{
-    CutOneSidedConnector, CutPlugShape, CutPlugStyle,
+    CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
     project::cut_information::{CutConnector, CutConnectorKind},
 };
 
 impl ProjectObject {
-    pub(super) fn cut_one_sided(
+    pub(super) fn plug_volumes(
         &self,
-        selected: &ProjectInstance,
-        halves: [CutPart; 2],
-        (connectors, from_cut): (impl Iterator<Item = CutOneSidedConnector>, Transform3d),
-        (object_id, label): (u32, u32),
-    ) -> Vec<Self> {
-        let origin = Point3d::new(0.0, 0.0, 0.0);
-        let offset = selected.transform().transform_point(origin);
-        let frame = (offset, from_cut.transform_point(origin).z);
-        let mut halves = halves.map(|part| (part.uncentered_min_z, vec![part.volume]));
-        for (index, connector) in connectors.enumerate() {
-            let ordinal = index as u32 + 1;
-            let ids = halves
-                .each_ref()
-                .map(|(_, volumes)| volumes[0].id() + ordinal);
-            for ((_, volumes), tool) in
-                halves
-                    .iter_mut()
-                    .zip(self.connector_pair(connector, frame, (ordinal, ids)))
-            {
-                volumes.push(tool);
-            }
-        }
-        halves
-            .into_iter()
-            .enumerate()
-            .map(|(side, (min_z, volumes))| {
-                let side = side as u32;
-                self.cut_object(
-                    selected,
-                    volumes,
-                    (object_id + side, label + side),
-                    (Transform3d::IDENTITY, min_z),
-                )
-            })
-            .collect()
+        plug: CutPlug,
+        frame: (Point3d, f64),
+        name: &str,
+        ids: [u32; 2],
+    ) -> [ProjectVolume; 2] {
+        let top_radius = match plug.style {
+            CutPlugStyle::Prism => 1.0,
+            CutPlugStyle::Frustum => 0.5,
+        };
+        let mesh = profile(match plug.shape {
+            CutPlugShape::Circle => radial_mesh(top_radius, 360),
+            CutPlugShape::Square => square_mesh(top_radius),
+        });
+        self.one_sided_volumes(
+            plug.dimensions(),
+            (CutConnectorKind::Plug, [mesh.clone(), mesh]),
+            frame,
+            (name, ids),
+        )
     }
 
-    fn connector_pair(
+    pub(super) fn snap_volumes(
         &self,
-        connector: CutOneSidedConnector,
-        (offset, z): (Point3d, f64),
-        (ordinal, [upper_id, lower_id]): (u32, [u32; 2]),
+        snap: CutSnap,
+        frame: (Point3d, f64),
+        name: &str,
+        ids: [u32; 2],
     ) -> [ProjectVolume; 2] {
-        let (center, [radius, depth, radial, axial]) = connector.dimensions();
+        self.one_sided_volumes(
+            snap.dimensions(),
+            (
+                CutConnectorKind::Snap,
+                [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
+            ),
+            frame,
+            (name, ids),
+        )
+    }
+
+    fn one_sided_volumes(
+        &self,
+        (center, [radius, depth, radial, axial]): ([f64; 2], [f32; 4]),
+        (connector_kind, [hole_mesh, peg_mesh]): (CutConnectorKind, [ProjectMesh; 2]),
+        (offset, z): (Point3d, f64),
+        (name, [upper_id, lower_id]): (&str, [u32; 2]),
+    ) -> [ProjectVolume; 2] {
         let [radius, depth] = [radius, depth].map(f64::from);
         let height_tolerance = f64::from(axial);
         let peg_center = Point3d::new(center[0] - offset.x, center[1] - offset.y, z + 0.5 * depth);
@@ -72,23 +74,6 @@ impl ProjectObject {
             hole_center,
         );
         let peg = connector_transform(radius, depth, peg_center);
-        let ([hole_mesh, peg_mesh], connector_kind) = match connector {
-            CutOneSidedConnector::Plug(plug) => {
-                let top_radius = match plug.style {
-                    CutPlugStyle::Prism => 1.0,
-                    CutPlugStyle::Frustum => 0.5,
-                };
-                let mesh = profile(match plug.shape {
-                    CutPlugShape::Circle => radial_mesh(top_radius, 360),
-                    CutPlugShape::Square => square_mesh(top_radius),
-                });
-                ([mesh.clone(), mesh], CutConnectorKind::Plug)
-            }
-            CutOneSidedConnector::Snap(_) => (
-                [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
-                CutConnectorKind::Snap,
-            ),
-        };
         let cut_connector = CutConnector {
             kind: connector_kind,
             radius_tolerance: radial,
@@ -106,7 +91,7 @@ impl ProjectObject {
                 mesh,
                 transform,
                 (
-                    format!("Connector-{ordinal}"),
+                    name.to_owned(),
                     kind,
                     Default::default(),
                     Transform3d::IDENTITY,
