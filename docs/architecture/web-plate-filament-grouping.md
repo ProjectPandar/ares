@@ -104,8 +104,9 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 - Convenience Mode, which needs a synced machine.
 - "File Saving" and the smart-filament section, which need a filament track switch.
 - Writing the auto result back to the plate after a slice (`BackgroundSlicingProcess.cpp:264-279`) and saving it.
-- **The sidebar panel's target (queued next).** It should write the current plate, or every plate under Slice all, as
-  `FilamentGroupPopup::SetFilamentMapMode` does (`FilamentGroupPopup.cpp:331-341`).
+- **The sidebar panel's target**, specified in `web-sidebar-filament-grouping-target.md`. It should write the
+  current plate, or every plate under Slice all, as `FilamentGroupPopup::SetFilamentMapMode` does
+  (`FilamentGroupPopup.cpp:330-345`).
 - **The core's no-key read and plate-mode write.** A separate core change.
 - **"Same as Global".** No caller in this revision offers it. `fmmDefault` never enters or leaves a file: "Default" is not
   in the enum's key map (`PrintConfig.cpp:734-739`).
