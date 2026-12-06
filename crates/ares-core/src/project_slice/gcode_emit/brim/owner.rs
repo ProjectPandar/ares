@@ -4,7 +4,7 @@ use super::bed_area::translate;
 use super::types::{InstanceArea, InstanceBrim};
 use super::{BrimPlan, bed_area};
 use crate::{
-    geometry::{ExPolygon, Point},
+    geometry::{BoundingBox, ExPolygon, Point},
     project_slice::{
         gcode_emit::footprint, perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
@@ -36,6 +36,16 @@ pub(super) struct Area {
 }
 
 impl Area {
+    /// Brim.cpp:980–984 records area extents before brim infill.
+    pub(super) fn bounds(&self) -> Option<BoundingBox> {
+        BoundingBox::from_points(
+            self.entries
+                .iter()
+                .flat_map(|entry| &entry.area)
+                .flat_map(|polygon| polygon.contour().points().iter().copied()),
+        )
+    }
+
     pub(super) fn finish(
         mut self,
         traversal: &PreparedPostClassicTraversal,

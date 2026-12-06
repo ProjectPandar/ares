@@ -45,7 +45,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     let tower_exclusions = schedule.tower.as_ref().map_or_else(Vec::new, |tower| {
         tower.brim_exclusions(wipe_tower::plate_position(traversal), traversal.scale)
     });
-    let brim = brim::BrimPlan::generate_all(
+    let brim::GeneratedBrims {
+        plans: brim,
+        owner_area_bounds,
+    } = brim::BrimPlan::generate_all(
         traversal,
         &prepared.support_layers,
         &tower_exclusions,
@@ -72,6 +75,12 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     let islands =
         footprint::FirstLayerIslands::collect(traversal, &prepared.support_layers, &schedule)?;
+    let first_layer_center = footprint::first_layer_object_center(
+        traversal,
+        &schedule.instances,
+        &owner_area_bounds,
+        &islands.support_spacing,
+    );
     let observed_hull = skirt::observe(
         traversal,
         skirt.as_ref(),
@@ -195,6 +204,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         islands: &islands,
         observed_hull,
         first_layer_bounds,
+        first_layer_center,
         initial_filaments,
         sliced_layer_count,
         tail_layer_count,

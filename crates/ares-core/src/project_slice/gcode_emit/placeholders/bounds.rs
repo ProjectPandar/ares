@@ -74,18 +74,21 @@ pub(super) fn insert_head_wrap_detect_zone(
     config.insert("in_head_wrap_detect_zone", Value::option_bool(in_zone));
 }
 
-/// `GCode.cpp:3894-3908` renders the bounds in print space (`Print::translate_to_print_space`,
-/// `Print.cpp:4543-4552`); `first_layer_center_no_wipe_tower` stays untranslated
-/// (`GCode.cpp:3968-3975`).
+/// GCode.cpp:3921–3933 translates the print hull bounds to print space;
+/// :3994–4000 publishes the separate center, already in plate coordinates.
 pub(super) fn insert_first_layer_bounds(
     config: &mut value::Config,
     bounds: Option<FirstLayerBounds>,
+    center: Option<[f64; 2]>,
     (origin_x, origin_y): (f64, f64),
 ) {
+    let point = |x, y| Value::List(vec![Value::number(x), Value::number(y)]);
+    if let Some([x, y]) = center {
+        config.insert("first_layer_center_no_wipe_tower", point(x, y));
+    }
     let Some((min_x, min_y, size_x, size_y)) = bounds else {
         return;
     };
-    let point = |x, y| Value::List(vec![Value::number(x), Value::number(y)]);
     let (print_x, print_y) = (min_x - origin_x, min_y - origin_y);
     config.insert("first_layer_print_min", point(print_x, print_y));
     config.insert(
@@ -93,10 +96,6 @@ pub(super) fn insert_first_layer_bounds(
         point(print_x + size_x, print_y + size_y),
     );
     config.insert("first_layer_print_size", point(size_x, size_y));
-    config.insert(
-        "first_layer_center_no_wipe_tower",
-        point(min_x + 0.5 * size_x, min_y + 0.5 * size_y),
-    );
 }
 
 /// `print_bed_min`/`print_bed_max`/`print_bed_size` from the printable-area
