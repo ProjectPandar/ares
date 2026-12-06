@@ -62,8 +62,11 @@ pub struct ArrangeSettings {
 /// `prepare_partplate`'s warning for a locked plate (`ArrangeJob.cpp:548-552`).
 const LOCKED_PLATE: &str = "This plate is locked.\nCannot auto-arrange on this plate.";
 
-/// `MAX_NUM_PLATES` the job reserves exclusion areas on (`ArrangeJob.cpp:410`).
+/// `MAX_NUM_PLATES` the GUI job reserves exclusion areas on (`ArrangeJob.cpp:410`).
 const MAX_NUM_PLATES: i32 = 36;
+/// The global CLI call uses the `num_plates` default (`OrcaSlicer.cpp:5727`,
+/// `PartPlate.hpp:1047-1048`).
+const CLI_EXCLUSION_PLATES: i32 = 16;
 
 /// `prepare_wipe_tower`'s `need_wipe_tower` (`ArrangeJob.cpp:442-489`).
 fn needs_wipe_tower(
@@ -153,6 +156,7 @@ impl PlaterSession {
                 )));
             }
         };
+        let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
         let project_settings = self.project.settings();
         let plate_sequence =
             current.map(|plate| prepare::real_print_sequence(&self.project, &self.plates, plate));
@@ -185,7 +189,12 @@ impl PlaterSession {
                 .map(|tower| tower.arrange_polygon())
                 .collect(),
         };
-        let beds = current.map_or(MAX_NUM_PLATES, |plate| plate as i32 + 1);
+        let exclusion_plates = if cli_global {
+            CLI_EXCLUSION_PLATES.min(MAX_NUM_PLATES)
+        } else {
+            MAX_NUM_PLATES
+        };
+        let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
         // check_unprintable (`ArrangeJob.cpp:697-720`)
         let printable_height = f64::from(params.printable_height);
@@ -242,7 +251,12 @@ impl PlaterSession {
             return Err(error);
         }
         let plates_before = self.plates.plates.len();
-        self.finalize(prepared, current, &uncompatible);
+        self.finalize(
+            prepared,
+            current,
+            &uncompatible,
+            cli_global.then_some(&full),
+        )?;
         self.place_new_towers(&full, &mut positions, plates_before)?;
         self.wipe_tower = Some(positions);
         Ok(())

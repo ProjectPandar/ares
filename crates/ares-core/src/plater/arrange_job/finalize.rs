@@ -2,6 +2,8 @@
 //! locked and unprintable items applied to their instances, and the plates rebuilt.
 
 use super::prepare::Prepared;
+use crate::DynamicPrintConfig;
+use crate::SliceError;
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
 use crate::geometry::fixed_gcc_sort_by;
 use crate::plater::PlaterSession;
@@ -39,14 +41,15 @@ impl PlaterSession {
         prepared: Prepared,
         current: Option<usize>,
         uncompatible: &[usize],
-    ) {
+        cli_config: Option<&DynamicPrintConfig>,
+    ) -> Result<(), SliceError> {
         let Prepared {
             mut selected,
             mut unprintable,
             mut locked,
         } = prepared;
         if !selected.is_empty() && selected.iter().all(|(_, ap)| !ap.is_arranged()) {
-            return;
+            return Ok(());
         }
         self.plates.clear_instances();
         let mut beds = 0;
@@ -71,15 +74,19 @@ impl PlaterSession {
             self.plates.move_to_plate(ap, true);
             apply(self, *key, ap);
         }
-        self.rebuild_plates_after_arrangement();
+        self.rebuild_plates_after_arrangement(cli_config)?;
         for &plate in uncompatible {
             self.plates.plates[plate].locked = false;
         }
+        Ok(())
     }
 
     /// `rebuild_plates_after_arrangement(false, true, plate_index)` (`PartPlate.cpp:8382-8422`):
     /// the objects sorted by their first instance's arrange order, then every plate reloaded.
-    fn rebuild_plates_after_arrangement(&mut self) {
+    fn rebuild_plates_after_arrangement(
+        &mut self,
+        cli_config: Option<&DynamicPrintConfig>,
+    ) -> Result<(), SliceError> {
         let order = |object: &crate::ProjectObject| {
             let first = object.instances()[0].instance_id();
             self.arrange_orders
@@ -96,6 +103,20 @@ impl PlaterSession {
         fixed_gcc_sort_by(&mut objects, |a, b| a.0 < b.0);
         let ids: Vec<u32> = objects.into_iter().map(|(_, id)| id).collect();
         self.project.order_objects(&ids);
-        self.plates.reload_all_objects(&Model(&mut self.project));
+        let outside_inputs = cli_config.map(|config| {
+            let zones = self.plates.imex_zones(&self.project, config);
+            (config, zones)
+        });
+        self.plates.reload_all_objects_for_arrangement(
+            &mut self.project,
+            outside_inputs
+                .as_ref()
+                .map(|(config, zones)| (*config, zones.as_slice())),
+        )?;
+        if cli_config.is_some() {
+            self.plates
+                .recycle_trailing_plates(&mut Model(&mut self.project));
+        }
+        Ok(())
     }
 }
