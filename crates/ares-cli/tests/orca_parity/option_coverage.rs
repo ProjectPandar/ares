@@ -116,6 +116,9 @@ mod arachne_first_layer_requires_bottom_shell;
 #[path = "arachne_center_wall_follows_inner_outer.rs"]
 mod arachne_center_wall_follows_inner_outer;
 
+#[path = "arachne_lattice_wall_width.rs"]
+mod arachne_lattice_wall_width;
+
 #[path = "top_layer_one_wall_requires_top_shell.rs"]
 mod top_layer_one_wall_requires_top_shell;
 
