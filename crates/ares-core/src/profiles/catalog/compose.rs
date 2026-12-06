@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::super::{
     MergedProfile, ProfileFragment, ProfileKind, ProfileSelection,
     composition::compose_resolved_profiles,
-    fragment::payload::ProfilePayload,
+    fragment::{CliPresetOverlay, payload::ProfilePayload},
     inheritance::{UnselectedKind, merge_direct_profile_fragment, unselected_profile},
     merge_profile_fragments,
 };
@@ -41,15 +41,21 @@ impl Catalog {
         &self,
         selection: &ProfileSelection,
     ) -> Result<ComposedSelection, SliceError> {
-        self.compose_with_slots(selection, None, false)
+        self.compose_with_slots(selection, None, false, None)
     }
 
     pub(in crate::profiles) fn compose_cli_stl(
         &self,
         selection: &ProfileSelection,
         sparse_slots: Option<(usize, &[usize])>,
+        flattened_pair: bool,
     ) -> Result<ComposedSelection, SliceError> {
-        self.compose_with_slots(selection, sparse_slots, sparse_slots.is_none())
+        self.compose_with_slots(
+            selection,
+            sparse_slots,
+            sparse_slots.is_none(),
+            flattened_pair.then(CliPresetOverlay::default),
+        )
     }
 
     fn compose_with_slots(
@@ -57,13 +63,19 @@ impl Catalog {
         selection: &ProfileSelection,
         sparse_slots: Option<(usize, &[usize])>,
         dense_cli_stl: bool,
+        mut cli_overlay: Option<CliPresetOverlay>,
     ) -> Result<ComposedSelection, SliceError> {
         let mut raw = ProjectSettingsRaw::default();
         let mut runtime = ProjectRuntimeOptionsBuilder::default();
         // OrcaSlicer.cpp:2849-2867,2993-3011 applies machine, then process.
         let machine = match selection.machine() {
             Some(name) => {
-                let merged = self.merge(ProfileKind::Machine, name, &mut raw, &mut runtime)?;
+                let merged = self.merge(
+                    ProfileKind::Machine,
+                    name,
+                    (&mut raw, &mut runtime),
+                    cli_overlay.as_mut(),
+                )?;
                 // `load_default_gcodes_to_config(load_machine_config,
                 // TYPE_PRINTER)` (`OrcaSlicer.cpp:2850,548-586`): every
                 // printer G-code option exists on the machine config,
@@ -78,7 +90,12 @@ impl Catalog {
             None => unselected_profile(UnselectedKind::Machine),
         };
         let process = match selection.process() {
-            Some(name) => self.merge(ProfileKind::Process, name, &mut raw, &mut runtime)?,
+            Some(name) => self.merge(
+                ProfileKind::Process,
+                name,
+                (&mut raw, &mut runtime),
+                cli_overlay.as_mut(),
+            )?,
             None => unselected_profile(UnselectedKind::Process),
         };
         // Each filament keeps its own merged raw for the 3MF per-slot overlay
@@ -94,8 +111,12 @@ impl Catalog {
             .iter()
             .map(|name| {
                 let mut filament_raw = ProjectSettingsRaw::default();
-                let mut merged =
-                    self.merge(ProfileKind::Filament, name, &mut filament_raw, &mut runtime)?;
+                let mut merged = self.merge(
+                    ProfileKind::Filament,
+                    name,
+                    (&mut filament_raw, &mut runtime),
+                    None,
+                )?;
                 let MergedProfile::Filament { options, .. } = &mut merged else {
                     unreachable!("filament merge changed profile kind")
                 };
@@ -142,6 +163,16 @@ impl Catalog {
             filaments,
             runtime.resolve(),
         );
+        if let Some(overlay) = cli_overlay {
+            let settings = &mut composed.settings;
+            settings.printer = overlay.printer.resolve();
+            settings.process = overlay.process.resolve();
+            let mut base = settings.filament.clone();
+            overlay.filament.apply_present(&mut base);
+            settings.filament.restore_absent(base, |key| {
+                filament_raws.iter().any(|source| source.contains_key(key))
+            });
+        }
         // OrcaSlicer.cpp:2250–2255,3616–3622: loaded identity is authored,
         // even when the resolved system preset inherits a nonempty ID.
         composed.settings.project.gcode.filament_ids = crate::OrcaStrings(
@@ -183,8 +214,8 @@ impl Catalog {
         &self,
         kind: ProfileKind,
         name: &str,
-        raw: &mut ProjectSettingsRaw,
-        runtime: &mut ProjectRuntimeOptionsBuilder,
+        (raw, runtime): (&mut ProjectSettingsRaw, &mut ProjectRuntimeOptionsBuilder),
+        mut cli_overlay: Option<&mut CliPresetOverlay>,
     ) -> Result<MergedProfile, SliceError> {
         let position = *self
             .selectable
@@ -218,6 +249,7 @@ impl Catalog {
                 layer.values(),
                 std::mem::take(&mut defaults),
                 layer.preserve_default_thumbnails,
+                cli_overlay.as_deref_mut(),
             )?;
             runtime.overlay(project);
             let mut authored = ProjectSettingsRaw::default();
@@ -240,8 +272,12 @@ impl Catalog {
             raw.extend_raw(&authored);
             // Config.cpp:1147-1149 converts authored JSON before preset completion.
             if layer.fields.contains_key("thumbnails")
-                && let ProfilePayload::Machine(printer) = fragment.payload()
-                && let Some(thumbnails) = printer.present_thumbnails()
+                && let Some(thumbnails) = match fragment.payload() {
+                    ProfilePayload::Machine(printer) => printer.present_thumbnails(),
+                    _ => cli_overlay
+                        .as_deref()
+                        .and_then(|overlay| overlay.printer.present_thumbnails()),
+                }
             {
                 raw.insert(
                     "thumbnails".to_owned(),

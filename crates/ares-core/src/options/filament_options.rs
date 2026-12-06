@@ -46,7 +46,10 @@ pub struct FilamentOptions {
 
 impl FilamentOptions {
     pub(crate) fn restore_absent_defaults(&mut self, present: impl Fn(&str) -> bool) {
-        let defaults = Self::default();
+        self.restore_absent(Self::default(), present);
+    }
+
+    pub(crate) fn restore_absent(&mut self, defaults: Self, present: impl Fn(&str) -> bool) {
         self.gcode.restore_absent_defaults(defaults.gcode, &present);
         self.print.restore_absent_defaults(defaults.print, &present);
         self.region

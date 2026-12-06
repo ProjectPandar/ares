@@ -46,11 +46,14 @@ fn invalid(message: String) -> SliceError {
 pub(crate) fn export_settings(
     request: &LoadSettingsRequest<'_>,
 ) -> Result<crate::project::raw_settings::ProjectSettingsRaw, SliceError> {
-    use crate::project::raw_settings::RawConfigValue;
-
-    let mut raw = compose_with_project(request, None, loaded_catalog(request)?, (false, false))?
-        .0
-        .raw;
+    let mut raw = compose_with_project(
+        request,
+        None,
+        loaded_catalog(request)?,
+        (false, false, false),
+    )?
+    .0
+    .raw;
     // CLI::run inserts selected machine/process identity and the process's
     // compatibility list separately from update_full_config (:2304,:2344-2346,:3381).
     for file in request.settings {
@@ -145,6 +148,7 @@ pub fn validate_stl_export_presets(request: &LoadSettingsRequest<'_>) -> Result<
 pub(crate) fn compose_project_load_settings(
     (input, embedded_raw): (&[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
+    stl_slice_overlay: bool,
 ) -> Result<
     (
         ComposedSelection,
@@ -163,7 +167,7 @@ pub(crate) fn compose_project_load_settings(
         request,
         names.embedded.as_ref(),
         catalog,
-        (direct_stl, sparse),
+        (direct_stl, sparse, stl_slice_overlay),
     )?;
     if !direct_stl {
         project::decode_filament_string_vectors(&mut composed.filament_raws)?;
@@ -187,13 +191,17 @@ fn compose_with_project(
     request: &LoadSettingsRequest<'_>,
     embedded: Option<&crate::project::raw_settings::ProjectSettingsRaw>,
     mut catalog: Catalog,
-    (direct_stl, sparse): (bool, bool),
+    (direct_stl, sparse, stl_slice_overlay): (bool, bool, bool),
 ) -> Result<(ComposedSelection, Vec<usize>), SliceError> {
     let mut machine: Option<String> = None;
     let mut process: Option<String> = None;
+    let mut flattened = true;
     for file in request.settings {
         let (kind, document) = parse_file(file)?;
         let profile_kind = ProfileKind::parse(&kind)?;
+        if profile_kind != ProfileKind::Filament {
+            flattened &= document.inherits.as_deref().is_none_or(str::is_empty);
+        }
         let document =
             catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
         match kind.as_str() {
@@ -248,6 +256,7 @@ fn compose_with_project(
         filament_slots.push(catalog.push_filament_slot(document, slot, file.source_identity)?);
         loaded_indices.push(slot);
     }
+    let overlay = stl_slice_overlay && flattened && machine.is_some() && process.is_some();
     let selection = match embedded {
         Some(config) => ProfileSelection::for_project_without_filaments(process, machine, config)?,
         None if direct_stl && request.filaments.is_empty() => {
@@ -257,9 +266,13 @@ fn compose_with_project(
     };
     let sparse = embedded.is_none() && sparse && loaded_indices.len() < request.filaments.len();
     let mut composed = if sparse {
-        catalog.compose_cli_stl(&selection, Some((request.filaments.len(), &loaded_indices)))?
+        catalog.compose_cli_stl(
+            &selection,
+            Some((request.filaments.len(), &loaded_indices)),
+            overlay,
+        )?
     } else if direct_stl && embedded.is_none() {
-        catalog.compose_cli_stl(&selection, None)?
+        catalog.compose_cli_stl(&selection, None, overlay)?
     } else {
         catalog.compose(&selection)?
     };

@@ -6,6 +6,9 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_slice/preset_overlay.rs"]
+mod preset_overlay;
+
 const INVALID_PARAMS_EXIT: i32 = 254;
 
 #[test]

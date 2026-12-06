@@ -13,6 +13,7 @@ mod preset_values;
 mod printer_models;
 #[allow(unused_imports)]
 mod raw;
+pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;

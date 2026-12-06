@@ -8,7 +8,7 @@ use crate::{
 
 // OrcaSlicer.cpp:2800-2804 update_full_config exclusions. This is the CLI
 // copy rule, not PresetBundle::full_fff_config's GUI metadata erasure.
-pub(super) fn applies(kind: ProfileKind, key: &str) -> bool {
+pub(in crate::profiles) fn applies(kind: ProfileKind, key: &str) -> bool {
     if matches!(
         key,
         "compatible_prints"

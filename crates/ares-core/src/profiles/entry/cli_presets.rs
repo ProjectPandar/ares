@@ -124,6 +124,7 @@ impl<'a> CliPresetProject<'a> {
         let (composed, names) = crate::profiles::load_settings::compose_project_load_settings(
             (self.input, embedded_raw),
             request,
+            false,
         )?;
         let profile = SelectedProfile {
             settings: composed.profile.settings(),
