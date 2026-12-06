@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { CutDowel } from "@ares-slicer/wasm";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { normalize } from "./orcaGcode";
@@ -86,27 +87,44 @@ export async function familyArchive(page: Page, path: string) {
   }, documents);
 }
 
-export async function expectFamilyArchive(page: Page, path: string, retainedId?: string) {
+export async function expectFamilyArchive(
+  page: Page,
+  path: string,
+  retainedId?: string,
+  dowels: readonly Pick<CutDowel, "radiusTolerance" | "heightTolerance">[] = [
+    { radiusTolerance: 0.25, heightTolerance: 0.5 },
+  ],
+) {
   const { kinds, records, build, instances } = await familyArchive(page, path);
-  expect(kinds).toEqual([["normal_part", "negative_part"], ["normal_part", "negative_part"], ["normal_part"]]);
-  expect(records).toHaveLength(3);
+  const half = ["normal_part", ...dowels.map(() => "negative_part")];
+  const memberCount = 2 + dowels.length;
+  expect(kinds).toEqual([half, half, ...dowels.map(() => ["normal_part"])]);
+  expect(records).toHaveLength(memberCount);
   const id = records[0].identity.id;
   expect(id).toMatch(/^[1-9]\d*$/);
   if (retainedId !== undefined) expect(id).toBe(retainedId);
+  const connector = ({ radiusTolerance, heightTolerance }: (typeof dowels)[number], ordinal: number) => ({
+    volume_id: String(ordinal),
+    type: "1",
+    r_tolerance: String(radiusTolerance),
+    h_tolerance: String(heightTolerance),
+  });
+  const holes = dowels.map((dowel, index) => connector(dowel, index + 1));
+  const pins = dowels.map((dowel) => [connector(dowel, 0)]);
   expect(records).toEqual(
-    ["1", "1", "0"].map((volume_id, index) => ({
+    [holes, holes, ...pins].map((connectors, index) => ({
       ordinal: String(index + 1),
-      identity: { id, check_sum: "3", connectors_cnt: "1" },
-      connectors: [{ volume_id, type: "1", r_tolerance: "0.25", h_tolerance: "0.5" }],
+      identity: { id, check_sum: String(memberCount), connectors_cnt: String(dowels.length) },
+      connectors,
     })),
   );
-  expect(instances).toHaveLength(3);
+  expect(instances).toHaveLength(memberCount);
   const identifyIds = build.map(
     (objectId) =>
       instances.find((instance) => instance.objectId === objectId && instance.instanceId === "0")!.identifyId!,
   );
-  expect(identifyIds).toEqual(Array.from({ length: 3 }, () => expect.stringMatching(/^\d+$/)));
-  expect(new Set(identifyIds).size).toBe(3);
+  expect(identifyIds).toEqual(Array.from({ length: memberCount }, () => expect.stringMatching(/^\d+$/)));
+  expect(new Set(identifyIds).size).toBe(memberCount);
   return { id, identifyIds };
 }
 
