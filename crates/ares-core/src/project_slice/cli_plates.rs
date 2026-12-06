@@ -182,8 +182,12 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             .profile
             .map(super::source::ProfileInput::printer_name);
         let (project, preparation) = if let Some(profile) = source_input.profile {
-            let loaded =
-                profile_entry::load_profile_slice(&mut source_input, profile, Some(upward_report))?;
+            let loaded = profile_entry::load_profile_slice(
+                &mut source_input,
+                profile,
+                Some(upward_report),
+                false,
+            )?;
             (loaded.project, loaded.preparation)
         } else {
             state::load_project_source(ProjectSource {

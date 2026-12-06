@@ -5,6 +5,18 @@ pub(crate) struct DirectArrangeArgs {
     /// Preserve loaded STL positions (0) or arrange them (1, the default).
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..=1))]
     pub(crate) arrange: Option<u8>,
+    /// Allow rotation when arranging a single STL with loaded presets.
+    #[arg(
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value_t = false,
+        overrides_with = "allow_rotations",
+        value_parser = crate::args::action_bool,
+    )]
+    pub(crate) allow_rotations: bool,
 }
 
 impl DirectArrangeArgs {

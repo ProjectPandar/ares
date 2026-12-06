@@ -80,6 +80,7 @@ pub struct SlicerContext<'a> {
     pub(crate) no_check: bool,
     pub(crate) cli_path_conflict_check: bool,
     pub(crate) cli_manual_filament_check: bool,
+    pub(crate) cli_arrange_rotations: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -104,6 +105,7 @@ impl<'a> SlicerContext<'a> {
             no_check: false,
             cli_path_conflict_check: false,
             cli_manual_filament_check: false,
+            cli_arrange_rotations: false,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -182,6 +184,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_cli_path_conflict_check(mut self) -> Self {
         self.cli_path_conflict_check = true;
+        self
+    }
+
+    /// Allows the global arranger to rotate a single STL in a loaded-settings CLI slice.
+    #[must_use]
+    pub fn with_cli_arrange_rotations(mut self, allow_rotations: bool) -> Self {
+        self.cli_arrange_rotations = allow_rotations;
         self
     }
 

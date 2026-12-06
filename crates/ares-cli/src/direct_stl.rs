@@ -328,7 +328,17 @@ pub(super) async fn run(
                     args.strict,
                     args.export_statistics,
                 ),
-                (models, request, selection, context),
+                (
+                    models,
+                    request,
+                    selection,
+                    context.with_cli_arrange_rotations(
+                        single_loaded_stl_slice
+                            && !settings.is_empty()
+                            && !filaments.is_empty()
+                            && args.arrange.allow_rotations,
+                    ),
+                ),
                 &mut completed,
             )?;
             Vec::new()

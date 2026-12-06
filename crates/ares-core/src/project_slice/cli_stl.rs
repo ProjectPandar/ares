@@ -128,7 +128,12 @@ fn precheck(
         mut project,
         preparation,
         arranged_without_rotations,
-    } = profile_entry::load_profile_slice(&mut source, profile, None)?;
+    } = profile_entry::load_profile_slice(
+        &mut source,
+        profile,
+        None,
+        single_input && context.cli_arrange_rotations,
+    )?;
     let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project
         .plates()

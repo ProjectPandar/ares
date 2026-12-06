@@ -373,7 +373,7 @@ impl SliceArgs {
     }
 }
 
-fn action_bool(value: &str) -> Result<bool, &'static str> {
+pub(crate) fn action_bool(value: &str) -> Result<bool, &'static str> {
     if value.is_empty() {
         return Ok(true);
     }
