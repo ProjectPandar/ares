@@ -2,12 +2,12 @@ use std::{fs, io, path::Path};
 
 use ares_core::{
     ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
-    LoadSettingsSliceRequest, Placement, SlicedPlate, SlicedStlPlate, SlicerContext,
+    LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
     args::DirectSliceArgs,
-    failure::CliFailure,
+    failure::{CliFailure, slice_error_to_failure},
     preset_sources::{as_load_settings_files, read_preset_list},
     settings_export,
 };
@@ -255,7 +255,19 @@ pub(super) async fn run(
                     filaments: &filaments,
                 },
             )
-            .map_err(io::Error::other);
+            .map_err(|error| match error {
+                SliceError::InvalidValuesInProject(_)
+                    if args.selection.is_none() && destination != Path::new("-") =>
+                {
+                    slice_error_to_failure(
+                        error,
+                        &output,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                }
+                error => io::Error::other(error).into(),
+            });
             if args.selection.is_none() {
                 settings_export::write(destination, &json?)?;
                 #[cfg(target_os = "linux")]

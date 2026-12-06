@@ -1,6 +1,8 @@
 use crate::geometry::{BoundingBox, ClipperError, CoordinateScale, ExPolygon, Point, Polyline};
 
-use super::segments::{populate_vertical_lines, prepare_rectilinear_contours};
+use super::segments::{
+    checked_scaled_contour_offset, populate_vertical_lines, prepare_rectilinear_contours,
+};
 use super::{
     chain_monotonic_regions, compute_region_costs, connect_contours, connect_region_neighbors,
     emit_monotonic_polylines, generate_monotonic_regions, insert_phony_outer_pairs,
@@ -220,21 +222,11 @@ pub(super) fn scaled_offsets(
     scale: CoordinateScale,
     overlap: f64,
     spacing: f64,
-) -> Result<(f32, f32), ClipperError> {
+) -> Result<(i64, i64), ClipperError> {
     Ok((
-        checked_scaled_f32(scale, overlap - (0.5 - 0.45) * spacing)?,
-        checked_scaled_f32(scale, overlap - 0.5 * spacing)?,
+        checked_scaled_contour_offset(scale, overlap - (0.5 - f64::from(0.45_f32)) * spacing)?,
+        checked_scaled_contour_offset(scale, overlap - f64::from(0.5_f32) * spacing)?,
     ))
-}
-
-// ExPolygonWithOffset receives coord_t parameters: the float offsets truncate to
-// integer microns before ClipperOffset sees them (FillRectilinear.cpp:391-397).
-fn checked_scaled_f32(scale: CoordinateScale, value: f64) -> Result<f32, ClipperError> {
-    let scaled = value / scale.factor();
-    if !scaled.is_finite() || !(i64::MIN as f64..-(i64::MIN as f64)).contains(&scaled) {
-        return Err(ClipperError::CoordinateOutOfRange);
-    }
-    Ok(scaled as f32 as i64 as f32)
 }
 
 fn adjust_solid_spacing(width: i64, distance: i64) -> i64 {

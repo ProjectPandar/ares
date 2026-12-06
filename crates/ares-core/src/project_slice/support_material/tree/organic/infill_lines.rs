@@ -71,7 +71,6 @@ pub(super) fn generate(
                     angle,
                     reference,
                     reference_angle: angle + std::f32::consts::FRAC_PI_2,
-                    outer_offset: (-0.5 * spacing / scale.factor()) as f32,
                 },
                 scale,
             )?),

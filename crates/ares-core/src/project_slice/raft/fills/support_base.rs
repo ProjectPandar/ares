@@ -1,9 +1,11 @@
-//! `FillSupportBase::fill_surface` (`FillRectilinear.cpp:3610-3634`).
+//! `FillSupportBase::fill_surface` (`FillRectilinear.cpp:3712-3734`).
 
 use super::geom::{align_to_grid, vertical_segments};
 use crate::fill::base_support::connect_base_support;
 use crate::fill::checked_rotate::rotate_point;
-use crate::fill::rectilinear::segments::{populate_vertical_lines, prepare_rectilinear_contours};
+use crate::fill::rectilinear::segments::{
+    checked_scaled_contour_offset, populate_vertical_lines, prepare_rectilinear_contours,
+};
 use crate::geometry::{
     BoundingBox, ClipperError, CoordinateScale, ExPolygon, Point, Polygon, Polyline,
 };
@@ -14,7 +16,6 @@ pub(in crate::project_slice) struct SupportBaseFillParams {
     pub(in crate::project_slice) angle: f32,
     pub(in crate::project_slice) reference: Point,
     pub(in crate::project_slice) reference_angle: f32,
-    pub(in crate::project_slice) outer_offset: f32,
 }
 
 pub(in crate::project_slice) fn fill_surface(
@@ -28,9 +29,9 @@ pub(in crate::project_slice) fn fill_surface(
         return Ok(Vec::new());
     }
     let rotate_by = f64::from(-(params.angle + std::f32::consts::FRAC_PI_2));
-    // ExPolygonWithOffset receives coord_t after the caller's float narrowing.
-    let outer_offset = params.outer_offset as i64 as f32;
-    let mut slice = prepare_rectilinear_contours(expolygon, rotate_by, outer_offset, 0.0)?;
+    // Support callers leave overlap at zero; FillSupportBase omits the inner delta.
+    let outer_offset = checked_scaled_contour_offset(scale, -0.5 * params.spacing)?;
+    let mut slice = prepare_rectilinear_contours(expolygon, rotate_by, outer_offset, 0)?;
     let boundary: Vec<Polygon> = slice
         .contours
         .iter()
