@@ -90,18 +90,6 @@ impl PlaterSession {
                 "the cut needs at least one connector".into(),
             ));
         }
-        let [.., normal_x, normal_y, _] = frame.rotation;
-        let horizontal = normal_x == 0.0 && normal_y == 0.0;
-        if horizontal
-            && connectors.len() > 1
-            && connectors
-                .iter()
-                .any(|entry| matches!(entry, CutOrientedConnector::Snap(_)))
-        {
-            return Err(SliceError::InvalidInput(
-                "a framed Snap must be the only connector".into(),
-            ));
-        }
         for connector in connectors {
             match *connector {
                 CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,

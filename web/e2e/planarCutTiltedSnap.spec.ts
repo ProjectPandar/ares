@@ -9,7 +9,7 @@ import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { familyArchive, lanes, nativeMember } from "./planarCutDowelArchive";
 import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
-import { expectTiltedCutFamily } from "./planarCutTiltedFamily";
+import { expectTiltedCutFamily, type TiltedConnector } from "./planarCutTiltedFamily";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -19,7 +19,6 @@ const angle = (degrees * Math.PI) / 180;
 const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
 const center = [135.5, 136, bedZ] as const;
 const plane = { center, rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
-const identityFrame = { center, rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
 const snap = {
   center: [136.75, 135],
   radius: 1.5,
@@ -27,23 +26,14 @@ const snap = {
   radiusTolerance: 0.25,
   heightTolerance: 0.5,
 } satisfies CutSnap;
-const onPlane = ([x, y]: [number, number], radians = angle): [number, number, number] => [
+const onPlane = ([x, y]: [number, number]): [number, number, number] => [
   x,
   y,
-  bedZ - (x - center[0]) * Math.tan(radians),
+  bedZ - (x - center[0]) * Math.tan(angle),
 ];
 const snapEntry = (point: [number, number] | [number, number, number]) => ({
   kind: "snap",
   value: { ...snap, center: point },
-});
-const plugEntry = (radians: number) => ({
-  kind: "plug",
-  value: {
-    ...snap,
-    center: onPlane([134.75, 137], radians),
-    shape: "circle",
-    style: "prism",
-  },
 });
 
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
@@ -212,6 +202,36 @@ test("Frame-scoped two-Snap entries match Native through reopen and slicing", as
   });
 });
 
+const horizontalPlug = {
+  kind: "plug",
+  value: { ...snap, center: [133.75, 137.75], shape: "circle", style: "prism" },
+} satisfies TiltedConnector;
+const horizontalSnap = {
+  kind: "snap",
+  value: { ...snap, center: [137.25, 134.25], depth: 3 },
+} satisfies TiltedConnector;
+
+for (const [label, mode, rotationDegrees] of [
+  ["Identity", "identity-plug-snap", [0, 0, 0]],
+  ["Yawed", "yawed-plug-snap", [0, 0, 12]],
+] as const) {
+  test(`${label} horizontal Plug then Snap matches Native through reopen and slicing`, async ({ page }, info) => {
+    await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+      mode,
+      order: [horizontalPlug, horizontalSnap],
+      rotationDegrees,
+    });
+  });
+}
+
+test("Yawed horizontal frame with one Snap matches Native through reopen and slicing", async ({ page }, info) => {
+  await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+    mode: "yawed-single-snap",
+    order: [horizontalSnap],
+    rotationDegrees: [0, 0, 12],
+  });
+});
+
 const validSnap = onPlane(snap.center);
 const rejections = [
   {
@@ -223,11 +243,6 @@ const rejections = [
     name: "a Snap with an off-plane center",
     frame: plane,
     connectors: [snapEntry([validSnap[0], validSnap[1], validSnap[2] + 0.25])],
-  },
-  {
-    name: "a mixed Plug and Snap list on an identity frame",
-    frame: identityFrame,
-    connectors: [plugEntry(0), snapEntry(onPlane(snap.center, 0))],
   },
 ];
 for (const { name, frame, connectors } of rejections) {
