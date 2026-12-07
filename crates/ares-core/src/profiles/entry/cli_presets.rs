@@ -55,6 +55,11 @@ impl<'a> CliPresetProject<'a> {
         self.input
     }
 
+    /// The loaded project geometry, when the admitted input is a saved 3MF.
+    pub fn project(&self) -> Option<&Project> {
+        self.loaded.as_deref().map(LoadedProfileProject::project)
+    }
+
     /// Embedded project-settings substitutions captured during the single 3MF load.
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
         self.loaded

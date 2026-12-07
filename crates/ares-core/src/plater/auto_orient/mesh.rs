@@ -54,13 +54,12 @@ impl Mesh {
         let hull = hull
             .facets
             .iter()
-            .zip(&hull.normals)
-            .map(|(face, &normal)| {
+            .map(|face| {
                 let vertices = face.map(|index| hull.vertices[index as usize]);
                 let [a, b, c] = vertices;
                 Facet {
                     vertices,
-                    normal,
+                    normal: face_normal(a, b, c),
                     area: facet_area(a, b, c),
                     appearance: false,
                 }

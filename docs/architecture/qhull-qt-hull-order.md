@@ -1,0 +1,38 @@
+# Qhull Qt facet and vertex order
+
+## Contract
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) pins Qhull 8.0.2, also called 2020.2 (`deps/Qhull/Qhull.cmake:1–5`). `TriangleMesh::convex_hull_3d` delegates to `its_convex_hull` (`src/libslic3r/TriangleMesh.cpp:515–520`). The latter passes mesh vertices in input order to reentrant Qhull with dimension `3` and only `Qt` (`:1358–1379`). Qhull's default `REALfloat=0` (`src/libqhull_r/user_r.h:146`) means each input `f32` coordinate is widened to `f64` without rounding.
+
+The contract is the ordered vertex buffer and ordered, outward-wound triangle indices for the same ordered input, including the cyclic corner order of each triangle. Different triangulations of the same plane can change a normal's last bit. Even cyclic permutations of the same triangle can change the signs of zero components through the float cross product `(b-a) × (c-b)` (`src/libslic3r/TriangleMesh.hpp:349–354`). Both are visible in `--inspect-mesh` even when every plane has a distinct area. The facet list and corner sequence are part of the hull result.
+
+## Source order
+
+The Qhull references below are relative to the pinned source archive.
+
+| Step | Upstream source and order to preserve |
+| --- | --- |
+| Initial simplex | `src/libqhullcpp/Qhull.cpp:313–334` initializes the hull, builds it, and prepares output. `src/libqhull_r/poly2_r.c:2111–2189` finds extremes, derives roundoff thresholds, creates the initial simplex, and partitions points. `geom2_r.c:1100–1349` picks axis extremes in order, starts from the X extremes, and selects additional vertices by absolute determinant with strict comparisons and the ordered narrow-simplex search. `poly2_r.c:1491–1518,2244–2430` constructs the ordered seed facets by omitted vertex and assigns their neighbors and orientation. |
+| Partition and next point | `src/libqhull_r/libqhull_r.c:1053–1132,1173–1287,1326–1520` establishes point ownership, outside-set order, and repartition from the visible list. Preserve the thresholded neighbor searches and fallbacks (`geom_r.c:156–269,306–408,560–671`). `qh_furthestnext` moves the facet with the greatest stored distance to the front once (`poly2_r.c:2003–2029,2187–2189`). `qh_nextfurthest` instead advances the facet cursor and pops the last point of the first eligible outside set (`libqhull_r.c:931–976`). |
+| Facet list and cone | `qh_addpoint` and `qh_findhorizon` walk the visible suffix and find horizon neighbors in stored order (`src/libqhull_r/libqhull_r.c:176–298,803–871`). `qh_makenewfacets` visits the visible facets and appends cone facets in neighbor-slot or stored ridge order (`poly2_r.c:2489–2533`, `poly_r.c:621–784`). `qh_appendfacet` and `qh_removefacet` maintain the linked list and cursor (`poly_r.c:38–60,1188–1216`). Preserve reachable premerge, duplicate-ridge handling, ridge order, and outside-set repartition. These change subsequent order, not just the final shape (`merge_r.c:75–99,223–329,2810–2866,3004–3025,3490–3521`). |
+| Qt triangulation | `qh_prepare_output` invokes `qh_triangulate` (`src/libqhull_r/io_r.c:1103–1110`). `poly2_r.c:3482–3626,3671–3732` retains existing simplex facets and appends replacement triangles in the original facet and stored ridge order. It uses the first vertex of the descending-ID set as apex. Preserve the upstream handling of null/mirror triangles, facet removal, inherited plane data, and vertex-ID allocation. Vertex IDs are creation counters, not input indices (`poly2_r.c:2129–2179,2425–2430,2924–2942`). |
+| Vertex packing and winding | Orca iterates Qhull's linked facet list (`src/libqhullcpp/Qhull.cpp:185–189`) and each facet's vertex set. `its_convex_hull` packs output vertices on first encounter by Qhull vertex ID, converts them back to mesh floats, and appends triangles in facet traversal order. It computes the float cross product and swaps corners 1 and 2 only if the dot with Qhull's plane normal is negative (`src/libslic3r/TriangleMesh.cpp:1395–1434`). |
+
+## Ares replacement boundary
+
+Replace the independent implementation in `crates/ares-core/src/geometry/quickhull.rs` outright. The pure Rust dimension-3 `Qt` specialization is the sole backend. Keep the public `convex_hull_3d` contract and align the derived `ConvexHull3d::normals` with the returned triangles. Return `None` for empty, failed, and rank-deficient hulls.
+
+Preserve scalar operation order and comparisons, separately rounded intermediates, signed zero, and the upstream transition from `f64` Qhull coordinates to `f32` packing and winding. Keep the pinned license with translated source. Specialize to branches reachable with `Qt` in 3D, including premerge and mirror handling. If an equal-key merge order depends on the C library's `qsort`, measure the reference behavior before making a parity claim (`src/libqhull_r/merge_r.c:895–904`).
+
+## Consumers
+
+- **Lay-on-face and grounding.** Native builds each part's hull in local mesh coordinates (`src/libslic3r/Model.cpp:2811–2815`), transforms those hull vertices into object space in volume order, and hulls the concatenation (`src/libslic3r/LayOnFace.cpp:23–32`). The first facet of each connected plane supplies its normal (`:38–77`). Preserve both input and output orders at the shared `crates/ares-core/src/plater/lay_on_face.rs::lay_on_face_planes` boundary. The slice covers the two hull calls and their inputs.
+- **Mesh inspection.** `src/slic3r/Utils/MeshInspect.cpp:38–48` reads the normal, center, and rounded area from the same planes. `crates/ares-cli/src/mesh_inspect.rs::object_summary` serializes these values directly.
+- **Automatic orientation.** `src/libslic3r/Orient.cpp:233–251,367–374,413–465` consumes ordered hull triangles, normals, and areas for orientation scoring. The Rust consumers are `crates/ares-core/src/plater/auto_orient/mesh.rs::Mesh::new` and `score.rs::evaluate`. Use the same hull replacement and preserve candidate and score behavior where the reference agrees.
+
+## Verification
+
+1. Compare Qhull and Ares ordered vertex bits and triangle indices for the irregular tetrahedron and non-symmetric wedge. Check the identical ordered inputs to both hull calls, first the local-volume hull and then the combined object hull. The tetrahedron checks cyclic corner order without coplanar triangulation. The wedge checks which triangle is visited first on a coplanar face. Retain public `auto_orientation_geometry` coverage for basic hull behavior and degeneracy.
+2. Run all five accepted `cli_inspect_mesh` cases from `68efe95b66` in the official and seeded Native parity lanes. The success witnesses are the irregular tetrahedron, non-symmetric wedge, and unequal-end prism. Include missing input and incompatible `--slice`. Require byte-for-byte stdout, including normal signs and center spellings, and the existing status, stderr, inventory, and report checks. Do not run the candidate's seeded inspect lane before the official five pass.
+3. Exercise all four direct STL ground-face variants (control, largest, normal, point) on a local verification-only stack based on `b834f5a966`. Include the direct-STL orient cases from descendant `37751a2cf3` without adding those CLI changes to this branch. Run the ground-face and orient cases in both Native parity lanes and record the tested tree. On the hull branch, run `crates/ares-core/tests/lay_on_face.rs` and the affected `auto_orientation` parity cases in each lane's environment. The core lay-on-face test checks candidate order through the public API. Compare the same cases before and after the change and report every changed outcome.
+4. Run formatting, native and wasm32 static checks, and the CLI MSVC check. A wasm32 build is a portability check, not evidence of bit-for-bit runtime equality.

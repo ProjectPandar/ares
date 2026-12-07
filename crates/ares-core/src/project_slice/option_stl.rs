@@ -20,6 +20,16 @@ pub(crate) fn load(
     load_input(Input::Bytes(input, filename), options)
 }
 
+/// Loads and arranges one direct STL for CLI inspection without slicing it.
+pub fn load_cli_stl_project(input: &[u8], filename: &str) -> Result<Project, SliceError> {
+    let (settings, raw, _) =
+        default_settings_with_overrides(&SliceOptions::default(), &ConfigOverrides::default())?;
+    let imported = crate::ImportedStl::read(input, filename)?;
+    let project = Project::from_imported_stl(imported, settings, raw);
+    // OrcaSlicer.cpp:5619–6270 arranges direct STL inputs before emitting the report.
+    crate::plater::arrange_cli_stl(project, false, None).map(|(project, _)| project)
+}
+
 pub(crate) fn default_settings_with_overrides(
     options: &SliceOptions,
     overrides: &ConfigOverrides,

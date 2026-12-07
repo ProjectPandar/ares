@@ -20,7 +20,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
-    if cli.command.is_none() && cli.direct.needs_slice_destination() {
+    if cli.command.is_none() && !cli.direct.inspect_mesh && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         preset_lists::command()
             .mut_arg("selection", |arg| arg.requires("slice_destination"))
@@ -84,10 +84,13 @@ pub(crate) enum Commands {
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
+    /// Inspect loaded mesh geometry and emit the upstream JSON summary.
+    #[arg(long)]
+    pub(crate) inspect_mesh: bool,
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -214,7 +217,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) arrange: crate::direct_stl::arrange::DirectArrangeArgs,
     #[command(flatten)]
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
-    #[arg(required = true)]
+    #[arg(required_unless_present = "inspect_mesh")]
     pub(crate) inputs: Vec<PathBuf>,
 }
 

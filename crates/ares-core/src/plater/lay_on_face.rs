@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::geometry::{ConvexHull3d, convex_hull_3d};
+use crate::geometry::{ConvexHull3d, convex_hull_3d, mesh_normals::face_normal};
 use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
 use super::{eigen, selection};
@@ -34,15 +34,29 @@ pub fn lay_on_face_planes(
             .mesh()
             .vertices()
             .iter()
-            .map(|point| volume.transform().transform_point(*point).map_f32())
+            .map(|point| point.map_f32())
             .collect();
         if let Some(hull) = convex_hull_3d(&points) {
-            vertices.extend(hull.vertices);
+            vertices.extend(hull.vertices.into_iter().map(|[x, y, z]| {
+                let point = Point3d::new(f64::from(x), f64::from(y), f64::from(z));
+                volume.transform().transform_point(point).map_f32()
+            }));
         }
     }
     let Some(hull) = convex_hull_3d(&vertices) else {
         return Vec::new();
     };
+    let normals: Vec<_> = hull
+        .facets
+        .iter()
+        .map(|[a, b, c]| {
+            face_normal(
+                hull.vertices[*a as usize],
+                hull.vertices[*b as usize],
+                hull.vertices[*c as usize],
+            )
+        })
+        .collect();
     let neighbors = facet_neighbors(&hull.facets);
     let mut visited = vec![false; hull.facets.len()];
     let mut planes = Vec::new();
@@ -50,32 +64,24 @@ pub fn lay_on_face_planes(
         if visited[start] {
             continue;
         }
-        let outline = coplanar_outline(&hull, &neighbors, &mut visited, start);
-        let normal = hull.normals[start].map(f64::from);
+        let outline = coplanar_outline(&hull, &normals, &neighbors, &mut visited, start);
+        let normal = normals[start].map(f64::from);
         let outline = outline
             .into_iter()
-            .map(|[x, y, z]| instance_matrix.transform_point(Point3d::new(x, y, z)))
+            .map(|point| outline_transform(instance_matrix, point))
             .collect::<Vec<_>>();
         if outline.len() == 3 && triangle_side_too_short(&outline) {
             continue;
         }
-        let normal_transformed = normal_matrix(instance_matrix).map_vector(normal);
+        let normal_transformed = plane_inverse3(linear(instance_matrix))
+            .transpose()
+            .map_vector(normal);
         let to_plane_frame = eigen::two_vector_transform(normal_transformed, [0., 0., 1.]);
-        let mut polygon: Vec<_> = outline
+        let polygon = outline
             .iter()
-            .map(|point| to_plane_frame.transform_point(*point))
+            .map(|point| outline_transform(to_plane_frame, [point.x, point.y, point.z]))
             .collect();
-        let size = bounds_size(&polygon);
-        let scale = (1. / size[0]).min(1. / size[1]);
-        polygon = polygon
-            .into_iter()
-            .map(|point| Point3d::new(point.x * scale, point.y * scale, point.z))
-            .collect();
-        polygon = convex_hull_2d(&polygon);
-        polygon = polygon
-            .into_iter()
-            .map(|point| Point3d::new(point.x / scale, point.y / scale, point.z))
-            .collect();
+        let polygon = plane_outline(polygon);
         let area = polygon_area(&polygon) as f32;
         if area < 5. || has_sharp_angle(&polygon) {
             continue;
@@ -148,16 +154,17 @@ pub(crate) fn lay_on_face_instance(
 
 fn coplanar_outline(
     hull: &ConvexHull3d,
+    normals: &[[f32; 3]],
     neighbors: &[[Option<usize>; 3]],
     visited: &mut [bool],
     start: usize,
 ) -> Vec<[f64; 3]> {
     visited[start] = true;
-    let reference = hull.normals[start];
+    let reference = normals[start];
     let mut queue = vec![start];
     let mut outline = Vec::new();
     while let Some(facet) = queue.pop() {
-        let normal = hull.normals[facet];
+        let normal = normals[facet];
         if normal
             .iter()
             .zip(reference)
@@ -197,6 +204,19 @@ fn facet_neighbors(facets: &[[u32; 3]]) -> Vec<[Option<usize>; 3]> {
     neighbors
 }
 
+fn outline_transform(transform: Transform3d, point: [f64; 3]) -> Point3d {
+    // Point.cpp:38–52 uses Eigen's batched homogeneous product. The
+    // first two rows use the SSE2 packet accumulation; the scalar tail
+    // uses the fixed-size reduction. Translation is added afterward.
+    let rows = transform.as_matrix();
+    let component = |row: usize| {
+        let [x, y, z] = std::array::from_fn(|column| rows[row][column] * point[column]);
+        let linear = if row == 2 { x + (y + z) } else { (x + y) + z };
+        linear + rows[row][3]
+    };
+    Point3d::new(component(0), component(1), component(2))
+}
+
 fn triangle_side_too_short(points: &[Point3d]) -> bool {
     [[0, 1], [0, 2], [1, 2]]
         .into_iter()
@@ -215,26 +235,55 @@ fn bounds_size(points: &[Point3d]) -> [f64; 2] {
     [max[0] - min[0], max[1] - min[1]]
 }
 
-fn convex_hull_2d(points: &[Point3d]) -> Vec<Point3d> {
-    let mut sorted = points.to_vec();
-    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    sorted.dedup_by(|a, b| a.x == b.x && a.y == b.y);
-    let turn = |a: Point3d, b: Point3d, c: Point3d| {
-        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0.
-    };
-    let mut hull = Vec::with_capacity(sorted.len() * 2);
-    for point in &sorted {
-        while hull.len() >= 2 && !turn(hull[hull.len() - 2], hull[hull.len() - 1], *point) {
-            hull.pop();
-        }
-        hull.push(*point);
+fn plane_outline(mut points: Vec<Point3d>) -> Vec<Point3d> {
+    // LayOnFace.cpp:113–118 stores the normalization factor as float.
+    let [width, height] = bounds_size(&points);
+    let scale = f64::from((1. / width).min(1. / height) as f32);
+    for point in &mut points {
+        point.x *= scale;
+        point.y *= scale;
     }
-    let lower_end = hull.len() + 1;
-    for point in sorted[..sorted.len() - 1].iter().rev() {
-        while hull.len() >= lower_end && !turn(hull[hull.len() - 2], hull[hull.len() - 1], *point) {
-            hull.pop();
+    let mut hull = convex_hull_2d(&mut points);
+    // Eigen's scale inverse multiplies every cofactor by the reciprocal
+    // determinant. Even the unscaled Z coefficient can round.
+    let determinant = scale * scale;
+    let reciprocal = 1. / determinant;
+    for point in &mut hull {
+        point.x *= scale * reciprocal;
+        point.y *= scale * reciprocal;
+        point.z *= determinant * reciprocal;
+    }
+    hull
+}
+
+fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
+    use crate::arrangement::SCALING_FACTOR;
+
+    points.sort_by(|a, b| {
+        let equal = std::cmp::Ordering::Equal;
+        a.x.partial_cmp(&b.x)
+            .unwrap_or(equal)
+            .then_with(|| a.y.partial_cmp(&b.y).unwrap_or(equal))
+    });
+    // Geometry/ConvexHull.cpp:50–105 keeps floating vertices but tests turns
+    // after truncating XY to scaled integers.
+    let fixed = |point: Point3d| {
+        [point.x, point.y].map(|value| i128::from((value / SCALING_FACTOR) as i64))
+    };
+    let turn = |a: Point3d, b: Point3d, c: Point3d| {
+        let [[ax, ay], [bx, by], [cx, cy]] = [fixed(a), fixed(b), fixed(c)];
+        (bx - ax) * (cy - ay) > (by - ay) * (cx - ax)
+    };
+    let mut hull = Vec::with_capacity(points.len());
+    for reverse in [false, true] {
+        let floor = if reverse { hull.len() + 1 } else { 2 };
+        for i in 0..points.len() - usize::from(reverse) {
+            let point = points[if reverse { points.len() - 2 - i } else { i }];
+            while hull.len() >= floor && !turn(hull[hull.len() - 2], hull[hull.len() - 1], point) {
+                hull.pop();
+            }
+            hull.push(point);
         }
-        hull.push(*point);
     }
     hull.pop();
     hull
@@ -304,7 +353,7 @@ fn linear(transform: Transform3d) -> Matrix3 {
 
 fn inverse(transform: Transform3d) -> Transform3d {
     let matrix = transform.as_matrix();
-    let inverse_linear = inverse3(linear(transform));
+    let inverse_linear = plane_inverse3(linear(transform));
     let offset = [matrix[0][3], matrix[1][3], matrix[2][3]];
     let translation = multiply_vector(inverse_linear, offset.map(|value| -value));
     let mut rows = [[0.; 4]; 4];
@@ -322,12 +371,25 @@ fn inverse3(matrix: Matrix3) -> Matrix3 {
     let determinant = matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
         - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
         + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]);
-    let cofactor = |row: usize, column: usize| {
-        let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);
-        let (c1, c2) = ((column + 1) % 3, (column + 2) % 3);
-        matrix[r1][c1] * matrix[r2][c2] - matrix[r1][c2] * matrix[r2][c1]
-    };
-    std::array::from_fn(|row| std::array::from_fn(|column| cofactor(column, row) / determinant))
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| cofactor3(matrix, column, row) / determinant)
+    })
+}
+
+fn plane_inverse3(matrix: Matrix3) -> Matrix3 {
+    // Eigen/src/LU/InverseImpl.h expands the first column and multiplies
+    // the transposed cofactor matrix by a single reciprocal determinant.
+    let [x, y, z] = std::array::from_fn(|row| matrix[row][0] * cofactor3(matrix, row, 0));
+    let reciprocal = 1. / (x + (y + z));
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| cofactor3(matrix, column, row) * reciprocal)
+    })
+}
+
+fn cofactor3(matrix: Matrix3, row: usize, column: usize) -> f64 {
+    let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);
+    let (c1, c2) = ((column + 1) % 3, (column + 2) % 3);
+    matrix[r1][c1] * matrix[r2][c2] - matrix[r1][c2] * matrix[r2][c1]
 }
 
 fn multiply_vector(matrix: Matrix3, value: [f64; 3]) -> [f64; 3] {
