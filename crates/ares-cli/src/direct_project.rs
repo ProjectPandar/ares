@@ -11,7 +11,7 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files},
+    preset_sources::{apply_default_filament, as_load_settings_files, read_preset_files},
     slice_plates::{self, PlateOptions},
 };
 
@@ -63,15 +63,16 @@ pub(super) async fn run(
         )
         .into());
     }
-    let files = (
-        args.load_settings.as_deref(),
-        args.load_filaments.as_deref(),
-    );
     let input = &args.inputs[0];
     let directory = args.outputdir.as_deref();
     let output = directory
         .unwrap_or_else(|| Path::new(""))
         .join(format!("plate_{}.gcode", plate.max(1)));
+    apply_default_filament(&mut args.load_filaments, args.load_defaultfila, &output)?;
+    let files = (
+        args.load_settings.as_deref(),
+        args.load_filaments.as_deref(),
+    );
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {

@@ -3,7 +3,10 @@ use std::{ffi::OsString, fs, path::Path};
 use serde_json::Value;
 
 use super::{
-    super::{cli_no_check::run, cli_saved_load_settings_remap::repack_project},
+    super::{
+        cli_no_check::{inventory, run},
+        cli_saved_load_settings_remap::repack_project,
+    },
     compare, outputs,
 };
 use crate::{
@@ -40,7 +43,51 @@ fn trailing_empty_filament_keeps_the_last_slot_on_all_plates() {
     verify("0", "AB", "A;", "1.24,1.27");
 }
 
+#[test]
+fn load_defaultfila_leading_gap_control_on_a_selected_plate() {
+    verify_default("1", ";A", Ok("1.24,1.24"));
+}
+
+#[test]
+fn load_defaultfila_leading_gap_control_on_all_plates() {
+    verify_default("0", ";A", Ok("1.24,1.24"));
+}
+
+#[test]
+fn load_defaultfila_fills_an_explicit_gap_on_a_selected_plate() {
+    verify_default("1", "A;", Ok("1.24,1.24"));
+}
+
+#[test]
+fn load_defaultfila_fills_an_explicit_gap_on_all_plates() {
+    verify_default("0", "A;", Ok("1.24,1.24"));
+}
+
+#[test]
+fn load_defaultfila_rejects_an_all_empty_list_on_a_selected_plate() {
+    verify_default("1", ";;", Err(251));
+}
+
+#[test]
+fn load_defaultfila_rejects_an_all_empty_list_on_all_plates() {
+    verify_default("0", ";;", Err(251));
+}
+
 fn verify(selection: &str, embedded: &str, replacements: &str, density: &str) {
+    verify_case(selection, embedded, replacements, false, Ok(density));
+}
+
+fn verify_default(selection: &str, replacements: &str, expected: Result<&str, i32>) {
+    verify_case(selection, "AB", replacements, true, expected);
+}
+
+fn verify_case(
+    selection: &str,
+    embedded: &str,
+    replacements: &str,
+    use_default: bool,
+    expected_result: Result<&str, i32>,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -91,7 +138,7 @@ fn verify(selection: &str, embedded: &str, replacements: &str, density: &str) {
         .map(|slot| slot.chars().next().map_or("", file))
         .collect::<Vec<_>>()
         .join(";");
-    let argv = [
+    let mut argv = [
         "--debug",
         "0",
         "--outputdir",
@@ -106,23 +153,43 @@ fn verify(selection: &str, embedded: &str, replacements: &str, density: &str) {
         &replacements,
         project.to_str().unwrap(),
     ]
-    .map(OsString::from);
+    .map(OsString::from)
+    .to_vec();
+    if use_default {
+        let input = argv.pop().unwrap();
+        argv.extend([OsString::from("--load-defaultfila"), input]);
+    }
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
     let native = run(runner.bin(), &root, "native", &argv);
-    assert_eq!(native.status.code(), Some(0), "{root:?}");
-    let expected = outputs(&root.join("native/cwd"), true, &["plate_1.gcode"]);
-    assert!(
-        std::str::from_utf8(&expected.0[0])
-            .unwrap()
-            .lines()
-            .any(|line| line.strip_prefix("; filament_density = ") == Some(density)),
-        "{root:?}"
-    );
+    let expected_exit = expected_result.err().unwrap_or(0);
+    assert_eq!(native.status.code(), Some(expected_exit), "{root:?}");
+    let expected_names = if expected_result.is_ok() {
+        &["plate_1.gcode"][..]
+    } else {
+        &[][..]
+    };
+    let native_cwd = root.join("native/cwd");
+    let expected = outputs(&native_cwd, true, expected_names);
+    if let Ok(density) = expected_result {
+        assert!(
+            std::str::from_utf8(&expected.0[0])
+                .unwrap()
+                .lines()
+                .any(|line| line.strip_prefix("; filament_density = ") == Some(density)),
+            "{root:?}"
+        );
+    } else {
+        let report: serde_json::Value = serde_json::from_slice(&expected.1).unwrap();
+        assert_eq!(report["return_code"], -5);
+        assert_eq!(inventory(&native_cwd), ["out/", "out/result.json"]);
+    }
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
-    let actual = outputs(&root.join("ares/cwd"), true, &["plate_1.gcode"]);
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    let actual = outputs(&ares_cwd, true, expected_names);
     compare(&expected, &actual, false, &root);
 }
 
