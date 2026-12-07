@@ -7,9 +7,9 @@
 use super::super::plate_list::{InstanceKey, volume_extruders};
 use super::super::{selection, transformation};
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
-use crate::geometry::{ExPolygon, Point, Polygon, convex_hull};
+use crate::geometry::{ExPolygon, Point, Polygon, convex_hull, convex_hull_3d};
 use crate::options::{ObjectOptions, ProcessSupportType, ProjectBedType, ProjectSettings};
-use crate::{Project, ProjectObject, ProjectVolumeType, Transform3d};
+use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
 /// `MaterialType::all()` (`MaterialType.cpp:18-98`): each type's maximum nozzle temperature.
 const MAX_TEMPERATURES: [(&str, i32); 75] = [
@@ -136,22 +136,31 @@ fn model_parts(object: &ProjectObject) -> impl Iterator<Item = &crate::ProjectVo
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
 }
 
-/// `ModelObject::convex_hull_2d(trafo_instance)`: each part's hull of its vertices through the
-/// matrix without offset, moved by the offset, then the hull of all parts.
+/// `ModelObject::convex_hull_2d`: project each part's 3D hull, translate its 2D hull,
+/// then form the hull of all parts.
 pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> Polygon {
     let mut points = Vec::new();
     for volume in model_parts(object) {
         let matrix = instance.then(volume.transform());
         let linear = transformation::without_offset(matrix);
-        let projected: Vec<Point> = volume
-            .mesh()
-            .vertices()
+        let project = |vertex| {
+            let p = linear.transform_point(vertex);
+            Point::new(scaled(p.x), scaled(p.y))
+        };
+        let vertices = volume.mesh().vertices();
+        let input: Vec<_> = vertices
             .iter()
-            .map(|vertex| {
-                let p = linear.transform_point(*vertex);
-                Point::new(scaled(p.x), scaled(p.y))
-            })
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect();
+        let projected: Vec<_> = match convex_hull_3d(&input) {
+            Some(hull) => hull
+                .vertices
+                .into_iter()
+                .map(|[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
+                .collect(),
+            // Preserve the mesh projection until empty-footprint placement is ported.
+            None => vertices.iter().copied().map(project).collect(),
+        };
         let offset = matrix.as_matrix();
         let shift = Point::new(scaled(offset[0][3]), scaled(offset[1][3]));
         points.extend(
