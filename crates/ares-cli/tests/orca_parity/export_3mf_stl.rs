@@ -18,6 +18,10 @@ use super::{
 };
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
 
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_stl/shared_vertices.rs"]
+mod stl_shared_vertices;
+
 const ARCHIVE: &str = "out.3mf";
 const MACHINE: &str = r#"{"name":"Synthetic machine","type":"machine","from":"system","instantiation":"true","before_layer_change_gcode":"G92 E0"}"#;
 

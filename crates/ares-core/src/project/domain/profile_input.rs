@@ -270,8 +270,6 @@ fn shift_first_slot(value: &RawConfigValue, offset: f64) -> Option<RawConfigValu
 }
 
 mod overlay;
-mod stl_mesh;
 
 pub(crate) use overlay::SelectedProfile;
 use overlay::{OverlayContext, machine_switch, merged_profile_raw};
-pub(super) use stl_mesh::index_stl_vertices;

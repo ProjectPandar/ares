@@ -2,6 +2,7 @@ mod repair;
 
 use crate::{InputFormat, Model, Point3, SliceError};
 use repair::Facet;
+pub(crate) use repair::index_vertices;
 
 const BINARY_HEADER_LEN: usize = 80;
 const TRIANGLE_COUNT_LEN: usize = 4;
