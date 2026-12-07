@@ -51,7 +51,7 @@ fn compare(tag: &str, arrange: Option<&str>, native_center: &str) {
         .unwrap_or_else(|difference| panic!("{root:?}: {difference}"));
 }
 
-fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Vec<u8> {
+pub(super) fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Vec<u8> {
     let output = run(bin, root, engine, argv);
     assert_eq!(
         output.status.code(),
@@ -77,7 +77,7 @@ fn object_center(gcode: &[u8]) -> &str {
         .expect("saved prism center in G-code")
 }
 
-fn stage(native: &Path, root: &Path) {
+pub(super) fn stage(native: &Path, root: &Path) {
     let prism = root.join("notched-90.stl");
     fs::write(&prism, prism_stl()).unwrap();
     let vendor = repo_root().join("OrcaSlicer/resources/profiles/Snapmaker");

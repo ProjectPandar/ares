@@ -2,6 +2,7 @@ mod archive_import;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod cli_scale;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;

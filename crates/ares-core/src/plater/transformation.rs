@@ -215,6 +215,14 @@ pub(super) fn with_scaling_factor(transform: Transform3d, scaling_factor: [f64; 
     affine(multiply(rotation, scale), offset(transform))
 }
 
+/// `ModelVolume::scale` (`Model.cpp:3054–3057`), not a world-space scale of the offset.
+pub(crate) fn scale_volume(transform: Transform3d, ratio: f64) -> Transform3d {
+    with_scaling_factor(
+        transform,
+        scaling_factor(transform).map(|axis| axis * ratio),
+    )
+}
+
 /// `Transformation::get_mirror` (`Geometry.cpp:550-554`): each extracted scale's sign.
 pub(super) fn mirror(transform: Transform3d) -> [f64; 3] {
     let scale = rotation_scale(transform).1;
