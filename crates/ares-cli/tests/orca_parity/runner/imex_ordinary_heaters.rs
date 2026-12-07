@@ -3,6 +3,9 @@ use serde_json::{Value, json};
 use super::{native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive};
 use crate::OrcaRunner;
 
+#[path = "imex_ordinary_heaters/shared_heater_last_use.rs"]
+mod shared_heater_last_use;
+
 const PROJECT: &[u8] = include_bytes!(
     "../../../../../tests/parity/imex-plate-routing/idex-primary-two-colours-standard.3mf"
 );
