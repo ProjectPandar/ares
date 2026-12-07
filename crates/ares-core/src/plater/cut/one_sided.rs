@@ -90,10 +90,21 @@ impl PlaterSession {
                 "the cut needs at least one connector".into(),
             ));
         }
+        if connectors.len() > 1
+            && connectors
+                .iter()
+                .any(|entry| matches!(entry, CutOrientedConnector::RoundDowel(_)))
+        {
+            return Err(SliceError::InvalidInput(
+                "a round dowel must be the only connector".into(),
+            ));
+        }
         for connector in connectors {
             match *connector {
                 CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
-                CutOrientedConnector::Dowel(dowel) => dowel.validate()?,
+                CutOrientedConnector::Dowel(dowel) | CutOrientedConnector::RoundDowel(dowel) => {
+                    dowel.validate()?
+                }
                 CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
         }

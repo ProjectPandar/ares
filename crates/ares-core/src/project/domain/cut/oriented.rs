@@ -1,6 +1,6 @@
 use super::{
     CutPart, CutPlane, Point3d, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType,
-    Transform3d, placed_min_z,
+    Transform3d, dowel::DowelProfile, placed_min_z,
 };
 use crate::{CutOrientedConnector, SliceError};
 
@@ -40,6 +40,10 @@ impl ProjectObject {
             let ordinal = index as u32 + 1;
             let name = format!("Connector-{ordinal}");
             let ids = solid_ids.map(|id| id + ordinal);
+            let dowel_profile = match connector {
+                CutOrientedConnector::RoundDowel(_) => DowelProfile::Round,
+                _ => DowelProfile::Square,
+            };
             let tools = match connector {
                 CutOrientedConnector::Plug(plug) => {
                     self.oriented_plug_volumes(plug, (offset, from_cut, &name, ids))
@@ -47,7 +51,7 @@ impl ProjectObject {
                 CutOrientedConnector::Snap(snap) => {
                     self.oriented_snap_volumes(snap, (offset, from_cut, &name, ids))
                 }
-                CutOrientedConnector::Dowel(dowel) => {
+                CutOrientedConnector::Dowel(dowel) | CutOrientedConnector::RoundDowel(dowel) => {
                     let pin_index = pins.len() as u32;
                     let [upper, lower] = ids;
                     let center = Point3d::new(
@@ -56,7 +60,7 @@ impl ProjectObject {
                         dowel.center[2] - offset.z,
                     );
                     let (tools, pin) = self.dowel_volumes(
-                        dowel,
+                        (dowel, dowel_profile),
                         (center, from_cut, Some(to_cut)),
                         &name,
                         [upper, lower, pin_start + pin_index],
