@@ -16,8 +16,7 @@ use crate::{GCodeSink, SliceError};
 
 pub(super) struct StreamPass<'a> {
     pub(super) text: &'a str,
-    pub(super) emit_progress: bool,
-    pub(super) first_marker: usize,
+    pub(super) post_process: bool,
     pub(super) line_count: usize,
     pub(super) layer_count: u32,
     pub(super) record_moves: bool,
@@ -41,7 +40,11 @@ pub(super) fn emit(
         pass.record_moves.then_some(pass.line_count),
         sink,
     );
-    let mut last_progress = None;
+    let emit_progress = pass.post_process && !config.settings.printer.gcode.disable_m73.0;
+    let track_progress =
+        pass.post_process && (emit_progress || !pass.estimate.stop_times.is_empty());
+    let total_minutes = minutes(pass.estimate.total);
+    let mut last_progress = (0, total_minutes);
     let mut stop_export = pass.estimate.stop_times.exporter(pass.estimate.total);
     let mut export_cursor = ExportElapsedCursor::default();
     let mut progress_cursor = ProgressElapsedCursor::default();
@@ -60,8 +63,7 @@ pub(super) fn emit(
             .has_backtrace()
             .then(|| export_cursor.step(raw_line, &pass.estimate.cache))
             .flatten();
-        let progress_snapshot = pass
-            .emit_progress
+        let progress_snapshot = track_progress
             .then(|| progress_cursor.step(raw_line, &pass.estimate.cache))
             .flatten();
         let material = pass.materials.process(raw_line);
@@ -75,26 +77,26 @@ pub(super) fn emit(
         if line == "; EXECUTABLE_BLOCK_START" {
             result.flush_section()?;
         }
-        if raw_line == FIRST_M73_TAG {
-            if pass.emit_progress {
-                let remaining = minutes(pass.estimate.total);
-                last_progress = Some((0, remaining));
-                result.append(format!("M73 P0 R{remaining}\n"))?;
+        // The reserved-tag matcher removes LF only (GCodeProcessor.cpp:1276).
+        let tag = original.strip_suffix('\n').unwrap_or(original);
+        if tag == FIRST_M73_TAG {
+            if emit_progress {
+                result.append(format!("M73 P0 R{total_minutes}\n"))?;
             }
-            if pass.emit_progress
-                && let Some(line) = stop_export.initial()
+            if pass.post_process
+                && let Some(line) = stop_export.initial(emit_progress)
             {
                 result.append(line)?;
             }
             continue;
         }
-        if raw_line == LAST_M73_TAG {
-            if pass.emit_progress {
+        if tag == LAST_M73_TAG {
+            if emit_progress {
                 result.append_parts("M73 P100 R0", "\n", index + 1)?;
             }
             continue;
         }
-        if raw_line == ESTIMATED_PRINTING_TIME_TAG {
+        if tag == ESTIMATED_PRINTING_TIME_TAG {
             if limits.bbl_printer {
                 result.append(format!(
                     "; model printing time: {}; total estimated time: {}\n",
@@ -113,7 +115,7 @@ pub(super) fn emit(
             ))?;
             continue;
         }
-        if raw_line == TOTAL_LAYER_NUMBER_TAG {
+        if tag == TOTAL_LAYER_NUMBER_TAG {
             result.append_parts(
                 &format!("; total layer number: {}", pass.layer_count),
                 "\n",
@@ -125,31 +127,33 @@ pub(super) fn emit(
         if line == "; EXECUTABLE_BLOCK_END" {
             result.flush_section()?;
         }
-        if index < pass.first_marker || !pass.emit_progress || !is_progress_motion(line) {
+        if !is_progress_motion(line) {
             continue;
         }
         let Some(snapshot) = progress_snapshot else {
             continue;
         };
         let elapsed = snapshot.elapsed;
-        // Upstream computes `int(100.0f * elapsed_time / machine.time)`
-        // (`GCodeProcessor.cpp:1251-1252`): the 100× product stays f32, then
-        // the division promotes to f64 against `machine.time` — a `double`
-        // (`GCodeProcessor.hpp:544`), matching `estimate.total` in f64.
-        // `time_in_minutes(machine.time - elapsed_time)` subtracts the
-        // f32 `elapsed_time` from the f64 `machine.time` in f64, then
-        // `time_in_minutes` narrows to float (:1013).
-        let percent = if pass.estimate.total > 0.0 {
-            (f64::from(100.0_f32 * elapsed) / pass.estimate.total) as u64
-        } else {
-            0
-        };
-        let remaining = minutes(pass.estimate.total - f64::from(elapsed));
-        if last_progress != Some((percent, remaining)) {
-            last_progress = Some((percent, remaining));
-            result.append(format!("M73 P{percent} R{remaining}\n"))?;
+        if emit_progress {
+            // Upstream computes `int(100.0f * elapsed_time / machine.time)`
+            // (`GCodeProcessor.cpp:1465`): the 100× product stays f32, then
+            // the division promotes to f64 against `machine.time` — a `double`
+            // (`GCodeProcessor.hpp:544`), matching `estimate.total` in f64.
+            // `time_in_minutes(machine.time - elapsed_time)` subtracts the
+            // f32 `elapsed_time` from the f64 `machine.time` in f64, then
+            // `time_in_minutes` narrows to float (:1013).
+            let percent = if pass.estimate.total > 0.0 {
+                (f64::from(100.0_f32 * elapsed) / pass.estimate.total) as u64
+            } else {
+                0
+            };
+            let remaining = minutes(pass.estimate.total - f64::from(elapsed));
+            if last_progress != (percent, remaining) {
+                last_progress = (percent, remaining);
+                result.append(format!("M73 P{percent} R{remaining}\n"))?;
+            }
         }
-        if let Some(line) = stop_export.progress(elapsed, snapshot.next) {
+        if let Some(line) = stop_export.progress(elapsed, snapshot.next, emit_progress) {
             result.append(line)?;
         }
     }

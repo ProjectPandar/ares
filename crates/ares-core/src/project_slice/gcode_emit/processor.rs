@@ -188,7 +188,7 @@ pub fn process_gcode(
 
 pub(super) fn process_to_sink(
     output: Vec<u8>,
-    (emit_progress, machine_load_filament_time): (bool, f64),
+    (post_process, machine_load_filament_time): (bool, f64),
     config: &ProcessorConfig<'_>,
     printable_area_check: Option<&super::PreparedPostClassicTraversal>,
     sink: &mut dyn crate::GCodeSink,
@@ -199,18 +199,13 @@ pub(super) fn process_to_sink(
     let (bytes_written, processor_result, estimate, print_statistics) = {
         let text = std::str::from_utf8(&output).expect("generated G-code is UTF-8");
         let mut line_count = 0usize;
-        let mut first_marker = None;
         let mut has_custom_tag = false;
         for line in text.lines() {
-            if first_marker.is_none() && line == FIRST_M73_TAG {
-                first_marker = Some(line_count);
-            }
             if !record_moves && !has_custom_tag && line.starts_with(';') {
                 has_custom_tag = moves::tags::has_custom_tag(line, limits.bbl_printer);
             }
             line_count += 1;
         }
-        let first_marker = first_marker.unwrap_or(0);
         let record_mode = if record_moves {
             RecordMode::Full
         } else if has_custom_tag {
@@ -240,8 +235,7 @@ pub(super) fn process_to_sink(
         );
         let pass = export_stream::StreamPass {
             text,
-            emit_progress,
-            first_marker,
+            post_process,
             line_count,
             layer_count: recorder.layer_count(),
             record_moves,
