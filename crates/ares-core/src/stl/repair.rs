@@ -35,10 +35,10 @@ pub(super) fn into_triangles(mut facets: Vec<Facet>) -> (Vec<Triangle>, Option<f
         Some(ImportTopology::Closed(links)) => Some(finish_repair(&mut facets, links)),
         Some(ImportTopology::Open {
             mut candidate,
-            mut links,
+            links,
         }) => {
-            // Do not publish an open candidate that needs whole-mesh reversal.
-            if orient_facets(&mut candidate, &mut links) >= 0.0 {
+            // Use the signed volume for orientation, not as a solid volume.
+            if !finish_repair(&mut candidate, links).is_nan() {
                 facets = candidate;
             }
             None
