@@ -284,7 +284,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 },
                 plate: selected,
                 overrides,
-                refresh: Some(crate::profiles::ProjectPresetRefresh::native(
+                refresh: Some(crate::profiles::ProjectPresetRefresh::native_cli_slice(
                     refresh,
                     skip_modified_gcodes,
                 )),

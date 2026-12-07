@@ -1,3 +1,6 @@
+mod defaults;
+pub(super) use defaults::default_preset_fields;
+pub(crate) use defaults::{apply_retained_preset_defaults, preset_owns_option};
 mod filament;
 pub(crate) use filament::loaded_filament_ordinary_values;
 pub(in crate::profiles) mod keys;
@@ -11,73 +14,11 @@ pub(crate) use filament::{dev_key as is_filament_dev_key, set_filament_dev_optio
 mod native;
 pub use native::{NativeRefreshFile, NativeRefreshPresets};
 
-use std::collections::BTreeMap;
-
 use super::{Placement, ProfileKind, catalog::Catalog, project_selection::LoadedCatalog};
 use crate::{
     ConfigOverrides, Project, ProjectSettings, SliceError,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+    project::raw_settings::ProjectSettingsRaw,
 };
-
-pub(super) fn default_preset_fields(
-    kind: super::ProfileKind,
-) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
-    let mut fields = BTreeMap::new();
-    for key in keys::names(kind) {
-        if let Some(value) = keys::default_value(key)? {
-            fields.insert(key.to_owned(), value);
-        }
-    }
-    Ok(fields)
-}
-
-/// Preset.cpp: source-owned print, filament and printer option membership.
-pub(crate) fn preset_owns_option(kind: super::ProfileKind, key: &str) -> bool {
-    keys::names(kind).any(|name| name == key)
-}
-
-/// CLI:3167-3200 applies the collection-default keyset for retained project presets.
-pub(crate) fn apply_retained_preset_defaults(
-    raw: &mut ProjectSettingsRaw,
-    selected: Option<&ProjectSettings>,
-) -> Result<(), SliceError> {
-    let inherited = preset::strings(raw, "inherits_group");
-    let filament_count = preset::strings(raw, "filament_settings_id").len();
-    let selection = selected.map(|settings| &settings.project.preset);
-    for (kind, identity, loaded, slot) in [
-        (
-            super::ProfileKind::Machine,
-            "printer_settings_id",
-            selection.map_or("", |preset| preset.printer_settings_id.0.as_str()),
-            filament_count + 1,
-        ),
-        (
-            super::ProfileKind::Process,
-            "print_settings_id",
-            selection.map_or("", |preset| preset.print_settings_id.0.as_str()),
-            0,
-        ),
-    ] {
-        let names = preset::strings(raw, identity);
-        let name = names.first().map(String::as_str).unwrap_or("");
-        if !loaded.is_empty() || preset::system_name(name, &inherited, slot).is_empty() {
-            continue;
-        }
-        for key in keys::names(kind) {
-            let connection = preset::connection(key);
-            if preset::bookkeeping(key)
-                || (connection && selected.is_some())
-                || (raw.contains_key(key) && !connection)
-            {
-                continue;
-            }
-            if let Some(value) = keys::default_value(key)? {
-                raw.insert(key.to_owned(), value);
-            }
-        }
-    }
-    Ok(())
-}
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
 pub(crate) fn select_imported_project_presets(
@@ -119,6 +60,7 @@ pub(super) enum RefreshSource<'a> {
     Native {
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
+        recenter_slice_bed: bool,
     },
 }
 
@@ -207,10 +149,26 @@ pub(super) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn native(presets: &'a NativeRefreshPresets, skip_modified_gcodes: bool) -> Self {
+        Self::native_refresh(presets, skip_modified_gcodes, false)
+    }
+
+    pub(crate) fn native_cli_slice(
+        presets: &'a NativeRefreshPresets,
+        skip_modified_gcodes: bool,
+    ) -> Self {
+        Self::native_refresh(presets, skip_modified_gcodes, true)
+    }
+
+    fn native_refresh(
+        presets: &'a NativeRefreshPresets,
+        skip_modified_gcodes: bool,
+        recenter_slice_bed: bool,
+    ) -> Self {
         Self {
             source: RefreshSource::Native {
                 presets,
                 skip_modified_gcodes,
+                recenter_slice_bed,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: true },
             filename: "",
@@ -250,6 +208,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             RefreshSource::Native {
                 presets,
                 skip_modified_gcodes,
+                ..
             } => PresetLookup::Native {
                 presets,
                 skip_modified_gcodes,
@@ -296,7 +255,20 @@ impl<'a> ProjectPresetRefresh<'a> {
             Some(project) => project.into_profile_project()?,
             None => crate::project::load_project_for_profiles(input)?,
         };
-        self.apply_to_project(project, preparation, overrides, validate_post_process)
+        let saved_bed = match self.source {
+            RefreshSource::Native {
+                recenter_slice_bed: true,
+                ..
+            } => project.capture_cli_refresh_bed(),
+            _ => None,
+        };
+        let (project, preparation) =
+            self.apply_to_project(project, preparation, overrides, validate_post_process)?;
+        let project = match saved_bed {
+            Some(saved_bed) => saved_bed.recenter(project)?,
+            None => project,
+        };
+        Ok((project, preparation))
     }
 
     pub(crate) fn apply_to_project(
