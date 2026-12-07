@@ -262,7 +262,7 @@ pub(super) async fn run(
                     GenerationMetadata::default(),
                     (catalog.as_deref(), refresh.as_deref()),
                 ),
-                context,
+                context.with_cli_force_arrange(args.arrange.forced()),
                 &mut sink,
             );
             if streamed.is_err()

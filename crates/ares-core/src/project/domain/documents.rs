@@ -23,6 +23,12 @@ impl PlateMetadata {
     }
 }
 
+impl super::Project {
+    pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
+        self.plates[index].instances = instances;
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ProjectDocuments {
     pub model_settings: ModelSettings,

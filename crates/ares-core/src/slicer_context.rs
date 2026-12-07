@@ -88,6 +88,7 @@ pub struct SlicerContext<'a> {
     pub(crate) path_conflict_mode: PathConflictMode,
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
+    pub(crate) cli_force_arrange: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -113,6 +114,7 @@ impl<'a> SlicerContext<'a> {
             path_conflict_mode: PathConflictMode::TowerOnly,
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
+            cli_force_arrange: false,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -281,6 +283,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_normative_check(mut self, enabled: bool) -> Self {
         self.normative_check = enabled;
+        self
+    }
+
+    /// Requests arrangement for a selected CLI plate sliced with its saved presets.
+    #[must_use]
+    pub fn with_cli_force_arrange(mut self, enabled: bool) -> Self {
+        self.cli_force_arrange = enabled;
         self
     }
 

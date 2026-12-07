@@ -263,7 +263,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .validate_cli_config()
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
-                input: ProjectInput::SavedCliBytes(input),
+                input: ProjectInput::SavedCliBytes {
+                    bytes: input,
+                    force_arrange: false,
+                },
                 max_triangle_count: 0,
                 plate: selected,
                 overrides,
@@ -271,7 +274,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
-                input: ProjectInput::SavedCliBytes(input),
+                input: ProjectInput::SavedCliBytes {
+                    bytes: input,
+                    force_arrange: false,
+                },
                 plate: selected,
                 overrides,
                 refresh: Some(crate::profiles::ProjectPresetRefresh::native(

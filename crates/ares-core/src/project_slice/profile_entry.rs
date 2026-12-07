@@ -102,7 +102,7 @@ fn load_with_profile_preparation(
                 },
             )
         }
-        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes(bytes)
+        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes { bytes, .. }
             if crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf =>
         {
             Project::from_3mf_with_profiles(
@@ -113,7 +113,7 @@ fn load_with_profile_preparation(
                 upward_report,
             )
         }
-        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes(bytes) => {
+        super::ProjectInput::Bytes(bytes) | super::ProjectInput::SavedCliBytes { bytes, .. } => {
             let imported = match crate::InputFormat::detect(bytes) {
                 crate::InputFormat::Step => Project::from_step_with_profiles(
                     bytes,
