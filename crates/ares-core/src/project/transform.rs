@@ -60,7 +60,7 @@ impl Transform3d {
         transform
     }
 
-    pub(crate) fn without_translation(self) -> Self {
+    pub fn without_translation(self) -> Self {
         let mut transform = self;
         transform.0[0][3] = 0.0;
         transform.0[1][3] = 0.0;

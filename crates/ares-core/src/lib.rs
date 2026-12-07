@@ -118,7 +118,7 @@ pub use profiles::entry::slice_assembly;
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::option_stl::{
-    slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
+    load_cli_stl_project, slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
     slice_imported_stl_with_defaults_processed, slice_stl_named_validated, slice_stl_validated,
 };
 pub use project_slice::{

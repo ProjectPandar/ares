@@ -12,6 +12,7 @@ mod failure;
 mod gcode_file_sink;
 mod installed_resources;
 mod load_settings;
+mod mesh_inspect;
 mod moves_csv;
 mod native_refresh;
 mod plugin;
@@ -49,6 +50,7 @@ async fn main() {
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
         None if cli.direct.export_stl => export_stl::run_direct(&cli.direct),
+        None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None => {
             let export_3mf = cli.direct.export_3mf.clone();
             match export_3mf.as_deref() {

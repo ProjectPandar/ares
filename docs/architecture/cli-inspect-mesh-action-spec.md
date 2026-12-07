@@ -1,0 +1,79 @@
+# CLI `--inspect-mesh` action
+
+## Owning upstream boundary
+
+This slice follows OrcaSlicer v2.5.0 at commit `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+
+The CLI admission boundary is `src/OrcaSlicer.cpp:1404–1424`:
+
+- `--inspect-mesh` is a terminal action. The compatible action set is the inspection action itself plus `uptodate`, `load_defaultfila`, `min_save`, `mtcpp`, `mstpp`, `no_check`, `normative_check`, and `pipe`.
+- Every other action is rejected before model work. The diagnostic is `--inspect-mesh cannot be combined with --<action>`. The branch records `CLI_INVALID_PARAMS` and terminates.
+- An invocation with no input file and no `load_assemble_list` is rejected with `--inspect-mesh needs an input file or --load-assemble-list`, using the same structured error path.
+
+The action boundary is `src/OrcaSlicer.cpp:6341–6363`. After input loading, Orca adds default instances for every model, calls `Slic3r::MeshInspect::inspect_to_json(model, m_input_files, stdout)`, flushes stdout, stops the Linux status callback, removes temporary backup paths, records `CLI_SUCCESS`, and returns success. It does not use `flush_and_exit`, because that path writes non-JSON text to stdout.
+
+The CLI codes are defined by `src/libslic3r/Utils.hpp:42–47`: `CLI_SUCCESS` is `0` and `CLI_INVALID_PARAMS` is `-2`. The generic messages are owned by `src/OrcaSlicer.cpp:193–202`.
+
+## JSON contract
+
+`src/slic3r/Utils/MeshInspect.hpp:14–18` defines `MeshInspect::inspect_to_json` as a summary of every object in the merged model, all input source paths, object bounds, and the faces available to the lay-on-face operation. The default face limit is eight, and the candidates are ordered largest first by the upstream lay-on-face routine.
+
+`src/slic3r/Utils/MeshInspect.cpp` is the producer:
+
+- `:23–28` serializes each three-dimensional value as `[x, y, z]` and each bounding box as `{ "min": [...], "max": [...], "size": [...] }`.
+- `:30–37` appends one object with fields in this order: `name`, `triangle_count`, `instance_count`, and `bbox_object`.
+- `:38–49` handles an object with instances. It computes lay-on-face candidates using the first instance's transform without its offset, then appends `bbox_world`, `instance_offset`, `plane_count`, and `planes` in that order. The candidate list is capped at eight entries.
+- `:41–44` emits each plane with fields in this order: `normal`, `area_mm2`, and `center`. `area_mm2` is rounded as `round(area * 1000) / 1000` before serialization.
+- `:53–60` emits the root fields in this order: `sources`, `note`, and `objects`. The note defines millimetre units, object-coordinate bounds/normals/centres, and instance-0 world-coordinate bounds.
+- `:61–63` pretty-prints with two-space indentation, appends one newline, and replaces invalid UTF-8 in object names and paths with U+FFFD rather than failing serialization.
+
+The complete contract includes field presence, insertion order, number rounding, plane truncation and ordering, coordinate frame, source-path propagation, pretty-printing, newline termination, and invalid-UTF-8 handling. A semantic JSON comparison alone is insufficient for the byte-oriented CLI output contract.
+
+## Shared plane arithmetic
+
+- **Center.** `src/libslic3r/LayOnFace.cpp:108–118,152–153` rounds the XY normalization factor to float, applies its inverse after building the 2D hull, and sums the resulting vertices in hull order before applying the inverse plane and instance transforms. `src/libslic3r/Geometry/ConvexHull.cpp:50–105` orders by floating-point XY and uses scaled integer orientation. Ares `lay_on_face_planes` (`crates/ares-core/src/plater/lay_on_face.rs:60–81`) keeps the scale in double and divides by it per vertex. Its `convex_hull_2d` (`:185–209`) uses a floating-point turn test, which can change the vertices passed to `centroid` (`:234–243`).
+- **Hull order prerequisite.** `src/libslic3r/LayOnFace.cpp:38–77` uses the first hull facet in each plane. Ares takes that facet from its independent `convex_hull_3d` (`crates/ares-core/src/geometry/quickhull.rs:169–179`). Different triangles and cyclic corner orders change normal components and zero signs even when both implementations use the same float calculation. Exact inspect output depends on matching the upstream triangulated hull and its order.
+
+Verify inspect-mesh, ground-face, and lay-on-face/orient consumers in both parity lanes because they share these plane values.
+
+## Rust destination boundary
+
+The JSON producer belongs in `ares-cli`: the upstream producer is under `src/slic3r/Utils`, a CLI-adapter utility boundary, rather than a `libslic3r` core concept. The CLI action owns argument parsing, action ordering, input loading, stdout serialization, result reporting, and process-facing exit behavior.
+
+Reuse existing `ares-core` APIs for the geometry and model data:
+
+- `crates/ares-core/src/plater/lay_on_face.rs:9–92` already exposes `LayOnFacePlane` and `lay_on_face_planes`.
+- `crates/ares-core/src/plater/selection.rs:83–194` already computes transformed instance bounds and world box values.
+- Existing project and STL loading paths provide the merged object, raw vertices/facets, instances, transforms, and input sources used by the CLI adapter.
+
+Add a core API only when one of those existing boundaries cannot expose a concept required by the cited upstream contract. Such an addition must cite the missing `libslic3r` concept and remain a platform-neutral data operation. Do not add JSON formatting, process exits, filesystem behavior, or terminal output to `ares-core`.
+
+## Included behavior
+
+1. Add the `--inspect-mesh` action to the CLI adapter and route it before slicing while preserving the upstream action ordering.
+2. Produce the complete upstream JSON contract for a simple STL, a saved 3MF, and a multi-object 3MF, including source paths, object fields, bounding boxes, instance data, lay-on-face candidates, number formatting, and invalid-UTF-8 handling.
+3. Preserve the two admission rejections: an incompatible action such as `--slice`, and an invocation with neither input files nor `--load-assemble-list`. Both use `CLI_INVALID_PARAMS` (`-2`, status `254` on Unix), the upstream diagnostic, structured result reporting, and no slice products.
+4. Keep stdout JSON-only on a successful inspection. Do not route successful inspection through the ordinary slicing completion message.
+5. Compare Native and Ares in the official and seeded lanes for every focused witness. Successful stdout is compared byte-for-byte and repeated successful runs must be deterministic.
+
+## Deferred behavior
+
+`--inspect-paint` is a separate action and remains deferred. The `--load-assemble-list` input route remains deferred; the no-input rejection is included, but this slice does not add assembly-list loading. Slicing, exporting, model repair policy, new lay-on-face geometry, and unrelated action compatibility are unchanged.
+
+## Witnesses and verification
+
+Use these repository inputs without committing Native output:
+
+- `tests/parity/cube10.stl`: one-object STL success, including the complete JSON field and number contract.
+- `tests/parity/classic-layer-id/m-later-owner.3mf`: one-object saved-3MF success and source-path preservation.
+- `tests/parity/sequential-incoming-tool-prime/two-boxes.3mf`: multi-object saved-3MF success, object ordering, per-object bounds, and per-object candidate lists.
+- `cube10.stl` with `--inspect-mesh --slice 1`: incompatible-action rejection.
+- `--inspect-mesh` without an input file: missing-input rejection and the explicit `--load-assemble-list` diagnostic.
+
+For each lane, capture process status, stdout, stderr, structured result JSON, and output inventory. Require successful inspection to return `0`, write `result.json.return_code = 0`, and produce no G-code. Require both rejection witnesses to return the signed upstream `-2` behavior and produce no slice product. Preserve the full JSON bytes for the STL, saved 3MF, and multi-object witnesses; compare repeated runs and the two Native lanes before comparing Ares.
+
+## Size and implementation constraints
+
+This is a medium CLI-adapter slice. Reusing the existing model, bounds, transforms, and lay-on-face APIs should keep the new producer and adapter plumbing near 150–250 Rust lines, plus focused CLI E2E coverage. A small additional adapter of roughly 50–100 lines is acceptable only if existing loaders do not expose merged object metadata or source paths at the action boundary. No new geometry algorithm is part of this slice.
+
+The implementation must remain source-cited to the upstream action and `MeshInspect` producer, keep the core free of CLI concerns, and avoid widening the action into inspect-paint or assembly-list support.

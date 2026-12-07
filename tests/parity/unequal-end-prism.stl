@@ -1,0 +1,58 @@
+solid unequal_end_prism
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 5 19 0
+      vertex 37 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 4 3 27
+      vertex 49.51 3 27
+      vertex 10.15 26.37 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 37 0 0
+      vertex 49.51 3 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 49.51 3 27
+      vertex 4 3 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 37 0 0
+      vertex 5 19 0
+      vertex 10.15 26.37 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 37 0 0
+      vertex 10.15 26.37 27
+      vertex 49.51 3 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 5 19 0
+      vertex 0 0 0
+      vertex 4 3 27
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 5 19 0
+      vertex 4 3 27
+      vertex 10.15 26.37 27
+    endloop
+  endfacet
+endsolid unequal_end_prism
