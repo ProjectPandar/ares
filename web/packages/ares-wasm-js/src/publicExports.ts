@@ -56,8 +56,6 @@ export type CutOrientedEntry =
   | OrientedShapedDowel
   | { kind: "snap"; value: Omit<CutSnap, "center"> & { center: [number, number, number] } };
 
-type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" } | OrientedShapedDowel>;
+type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
 export type CutOrientedConnectorList =
-  | readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]]
-  | readonly [OrientedShapedDowel]
-  | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
+  readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
