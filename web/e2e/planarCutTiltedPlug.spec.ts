@@ -209,6 +209,7 @@ for (const [title, mode, rotationDegrees, shape, style] of [
   ["Identity-frame square prism Plug", "horizontal-oriented-square-plug", identity, "square", "prism"],
   ["Tilted square Plug", "tilted-square-plug", tilt, "square", "prism"],
   ["Tilted hexagonal prism Plug", "tilted-hexagonal-prism-plug", tilt, "hexagon", "prism"],
+  ["Tilted triangular prism Plug", "tilted-triangular-prism-plug", tilt, "triangle", "prism"],
 ] as const) {
   test(`${title} matches Native through reopen and slicing`, async ({ page }, info) => {
     await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {

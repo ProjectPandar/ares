@@ -171,6 +171,7 @@ fn plug_profile(shape: CutPlugShape, style: CutPlugStyle) -> ProjectMesh {
         CutPlugShape::Circle => radial_mesh(top_radius, 360),
         CutPlugShape::Square => square_mesh(top_radius),
         CutPlugShape::Hexagon => radial_mesh(top_radius, 6),
+        CutPlugShape::Triangle => radial_mesh(top_radius, 3),
     })
 }
 
