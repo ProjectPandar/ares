@@ -179,6 +179,13 @@ pub(super) async fn run_direct(
             )
         };
         match err {
+            SliceError::StlModelRead(_) if stl && args.inputs.len() == 1 => {
+                CliFailure::invalid_stl_input(
+                    &args.inputs[0],
+                    #[cfg(target_os = "linux")]
+                    &version_report,
+                )
+            }
             SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
@@ -252,7 +259,8 @@ async fn export_stl(
     let models = inputs
         .into_iter()
         .map(|(bytes, name)| {
-            let mut model = ImportedStl::read(&bytes, name)?;
+            let mut model = ImportedStl::read(&bytes, name)
+                .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
             }

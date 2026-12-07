@@ -40,8 +40,8 @@ pub enum SliceError {
     InvalidPresetFile(String),
     /// The CLI flush calculation cannot index the support flags for each slot.
     FilamentSupportCount,
-    /// `Model::read_from_file` rejected the model in the option-only STL entry.
-    OptionStlModelRead(Box<SliceError>),
+    /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
+    StlModelRead(Box<SliceError>),
     PresetAdmission(PresetAdmissionError),
     /// `CLI_FILE_VERSION_NOT_SUPPORTED` (`Utils.hpp:67`): a BBL project
     /// whose effective major/minor version is newer than the CLI.
@@ -183,7 +183,7 @@ impl fmt::Display for SliceError {
             Self::TriangleCountExceedsLimit { .. } => {
                 f.write_str("plate triangle count exceeds the limit")
             }
-            Self::OptionStlModelRead(error) => fmt::Display::fmt(error, f),
+            Self::StlModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(message) => f.write_str(message),
             Self::FileVersionNotSupported => f.write_str(

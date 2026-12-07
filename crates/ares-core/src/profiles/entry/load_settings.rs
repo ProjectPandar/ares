@@ -35,7 +35,8 @@ pub fn export_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let model = crate::ImportedStl::read(input.as_ref(), filename)?;
+    let model = crate::ImportedStl::read(input.as_ref(), filename)
+        .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
     let request = LoadSettingsSliceRequest {
         filename,
         catalog_json: None,

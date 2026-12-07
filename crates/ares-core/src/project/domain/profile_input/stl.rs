@@ -25,7 +25,12 @@ impl Project {
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
-        Ok((Self::from_stl(input, filename, settings, raw)?, preparation))
+        let imported = crate::ImportedStl::read(input, filename)
+            .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+        Ok((
+            Self::from_imported_stl(imported, settings, raw),
+            preparation,
+        ))
     }
 
     pub(crate) fn from_imported_stl_with_profiles(
@@ -38,16 +43,6 @@ impl Project {
             Self::from_imported_stl(imported.clone(), settings, raw),
             preparation,
         ))
-    }
-
-    pub(crate) fn from_stl(
-        input: &[u8],
-        filename: &str,
-        settings: crate::ProjectSettings,
-        raw: crate::project::raw_settings::ProjectSettingsRaw,
-    ) -> Result<Self, SliceError> {
-        let imported = crate::ImportedStl::read(input, filename)?;
-        Ok(Self::from_imported_stl(imported, settings, raw))
     }
 
     pub(crate) fn from_imported_stl(

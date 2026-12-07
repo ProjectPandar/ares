@@ -74,7 +74,7 @@ pub(super) fn slice_failure(
         ));
     }
     match error {
-        SliceError::OptionStlModelRead(_) => CliFailure::invalid_stl_input(
+        SliceError::StlModelRead(_) => CliFailure::invalid_stl_input(
             input,
             #[cfg(target_os = "linux")]
             output,
