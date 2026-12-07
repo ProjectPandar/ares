@@ -34,7 +34,7 @@ pub(super) fn load_external_filaments(
         version,
     }: ExternalFilamentArgs<'_>,
 ) -> Result<Vec<collection::PresetCollectionState>, SliceError> {
-    let mut variant_values = strings(source, "filament_extruder_variant");
+    let extruder_variant_count = strings(source, "filament_extruder_variant").len();
     let mut self_indices = strings(source, "filament_self_index")
         .into_iter()
         .map(|value| value.parse::<usize>().unwrap_or_default())
@@ -45,12 +45,8 @@ pub(super) fn load_external_filaments(
             *value = index + 1;
         }
     }
-    if variant_values.len() < filament_count {
-        variant_values.resize(filament_count, "Direct Drive Standard".to_owned());
-    }
-    let extruder_variant_count = variant_values.len();
     if source.contains_key("extruder_variant_list")
-        && (variant_values.len() != self_indices.len() || variant_values.len() < filament_count)
+        && (extruder_variant_count != self_indices.len() || extruder_variant_count < filament_count)
     {
         return Err(SliceError::InvalidInput(
             "invalid configuration file: filament variant and self-index counts differ".to_owned(),
