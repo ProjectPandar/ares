@@ -203,21 +203,21 @@ impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
         let mut document: Self = serde_json::from_slice(bytes)?;
-        let mut variants = document
-            .fields
-            .keys()
-            .filter(|key| key.eq_ignore_ascii_case("include"));
-        let Some(key) = variants.next() else {
-            return Ok(document);
-        };
-        // PresetBundle.cpp:8434 enables Config.cpp:977–978 for vendor subfiles.
-        // Preserve collisions, including an explicitly empty lowercase include.
-        if variants.next().is_some() || has_exact_include(bytes)? {
+        // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
+        let include_key = sole_variant(&document.fields, "include");
+        let inherits_key = sole_variant(&document.fields, "inherits");
+        if include_key.is_none() && inherits_key.is_none() {
             return Ok(document);
         }
-        let key = key.clone();
-        let value = document.fields.remove(&key).unwrap();
-        document.includes = deserialize_includes(serde_json::to_value(value)?)?;
+        let exact: VendorExactKeys = serde_json::from_slice(bytes)?;
+        if let Some(key) = include_key.filter(|_| !exact.include) {
+            let value = document.fields.remove(&key).unwrap();
+            document.includes = deserialize_includes(serde_json::to_value(value)?)?;
+        }
+        if let Some(key) = inherits_key.filter(|_| !exact.inherits) {
+            let value = document.fields.remove(&key).unwrap();
+            document.inherits = serde_json::from_value(serde_json::to_value(value)?)?;
+        }
         Ok(document)
     }
 
@@ -237,10 +237,24 @@ impl ProfileDocument {
     }
 }
 
-fn has_exact_include(bytes: &[u8]) -> serde_json::Result<bool> {
-    #[derive(Deserialize)]
-    struct Header {
-        include: Option<serde::de::IgnoredAny>,
-    }
-    Ok(serde_json::from_slice::<Header>(bytes)?.include.is_some())
+fn sole_variant(fields: &BTreeMap<String, RawConfigValue>, canonical: &str) -> Option<String> {
+    let mut variants = fields
+        .keys()
+        .filter(|key| key.eq_ignore_ascii_case(canonical));
+    let key = variants.next()?;
+    variants.next().is_none().then(|| key.clone())
+}
+
+#[derive(Deserialize)]
+struct VendorExactKeys {
+    #[serde(default, deserialize_with = "key_present")]
+    include: bool,
+    #[serde(default, deserialize_with = "key_present")]
+    inherits: bool,
+}
+
+// An explicit lowercase key takes precedence even if its value is null or empty.
+fn key_present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(deserializer)?;
+    Ok(true)
 }

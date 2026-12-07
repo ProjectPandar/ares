@@ -1,19 +1,10 @@
 //! Vendor subfiles enable the guarded `include` arm (PresetBundle.cpp:8434).
 
-use std::{fs, path::Path};
+use serde_json::json;
 
-use serde_json::{Value, json};
-
-use super::banner_normalized;
-use crate::{
-    native_wall_clock::result_comparison_bytes,
-    runner::{OrcaRunner, placed_cube, repo_root, stages},
-};
+use super::vendor_preset_fixture::{compare_process, stage_height_template};
 
 const TEMPLATE: &str = "ares_guarded_include_height";
-const MACHINE: &str = "machine/Creality Ender-3 0.4 nozzle.json";
-const PROCESS: &str = "process/0.20mm Standard @Creality Ender3 0.4.json";
-const FILAMENT: &str = "filament/Generic PLA @Creality.json";
 
 #[test]
 fn mixed_case_vendor_include_matches_native() {
@@ -31,181 +22,14 @@ fn absent_vendor_include_control_matches_native() {
 }
 
 fn compare_case(label: &str, include_key: Option<&str>, expected_height: &str) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = tempfile::Builder::new()
-        .prefix(&format!("vendor-include-{label}-"))
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    let datadir = root.join("datadir");
-    stage_presets(&datadir, include_key);
-    let vendor = datadir.join("system/Creality");
-    let selection = [
-        "--datadir".to_owned(),
-        datadir.display().to_string(),
-        "--load-settings".to_owned(),
-        format!(
-            "{};{}",
-            vendor.join(MACHINE).display(),
-            vendor.join(PROCESS).display()
-        ),
-        "--load-filaments".to_owned(),
-        vendor.join(FILAMENT).display().to_string(),
-    ];
-    fs::write(
-        root.join("cube10.stl"),
-        placed_cube(&fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap()),
-    )
-    .unwrap();
-    for name in ["native-output", "ares-output", "home", "tmp"] {
-        fs::create_dir(root.join(name)).unwrap();
-    }
-    let home = root.join("home");
-    let tmp = root.join("tmp");
-    let appdir = root.join("native-appdir");
-    let envs = [
-        ("HOME", home.to_str().unwrap()),
-        ("XDG_CONFIG_HOME", home.to_str().unwrap()),
-        ("XDG_CACHE_HOME", home.to_str().unwrap()),
-        ("TMPDIR", tmp.to_str().unwrap()),
-        ("ORCA_JOB_APPDIR", appdir.to_str().unwrap()),
-        ("ORCA_250_JOB_APPDIR", appdir.to_str().unwrap()),
-    ];
-    stages::run_exact_with_env(
-        runner.bin(),
-        [
-            "--slice",
-            "0",
-            "--arrange",
-            "0",
-            "--outputdir",
-            "native-output",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .chain(selection.iter().cloned())
-        .chain(["cube10.stl".to_owned()]),
-        &envs,
-        stages::Stage::Slice,
-        &root,
-    )
-    .unwrap_or_else(|error| panic!("Native failed {label}; artifacts {root:?}: {error}"));
-    let native = fs::read_to_string(root.join("native-output/plate_1.gcode")).unwrap();
-    let native_result = fs::read(root.join("native-output/result.json")).unwrap();
-    let report: Value = serde_json::from_slice(&native_result).unwrap();
-    assert_eq!(report["return_code"], 0, "artifacts {root:?}");
-    assert_eq!(
-        layer_height(&native),
-        Some(expected_height),
-        "artifacts {root:?}"
-    );
-
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
-        .current_dir(&root)
-        .envs(envs)
-        .arg("slice")
-        .args(selection)
-        .args(["-o", "ares-output/plate_1.gcode", "cube10.stl"])
-        .output()
-        .unwrap();
-    fs::write(root.join("ares.stdout"), &output.stdout).unwrap();
-    fs::write(root.join("ares.stderr"), &output.stderr).unwrap();
-    assert!(
-        output.status.success(),
-        "Ares exited {}; artifacts {root:?}",
-        output.status
-    );
-    let ares = fs::read_to_string(root.join("ares-output/plate_1.gcode")).unwrap();
-    let ares_result = fs::read(root.join("ares-output/result.json")).unwrap();
-    let gcode_matches = banner_normalized(ares.as_bytes()) == banner_normalized(native.as_bytes());
-    let report_matches =
-        result_comparison_bytes(&ares_result) == result_comparison_bytes(&native_result);
-    assert!(
-        gcode_matches && report_matches,
-        "vendor include {label}: G-code match={gcode_matches}, result.json match={report_matches}; layer_height Native {:?}, Ares {:?}; artifacts {root:?}",
-        layer_height(&native),
-        layer_height(&ares),
-    );
-}
-
-fn stage_presets(datadir: &Path, include_key: Option<&str>) {
-    let profiles = repo_root().join("OrcaSlicer/resources/profiles");
-    let system = datadir.join("system");
-    fs::create_dir_all(&system).unwrap();
-    for vendor in ["Creality", "OrcaFilamentLibrary"] {
-        let manifest = format!("{vendor}.json");
-        fs::copy(profiles.join(&manifest), system.join(&manifest)).unwrap();
-        copy_tree(&profiles.join(vendor), &system.join(vendor));
-    }
-    let vendor = system.join("Creality");
-    for entry in [MACHINE, PROCESS, FILAMENT] {
-        let path = vendor.join(entry);
-        let mut preset = read_json(&path);
-        assert_eq!(preset["from"], "system");
-        preset["version"] = json!("2.5.0");
-        let fields = preset.as_object_mut().unwrap();
-        fields.entry("instantiation").or_insert(json!("true"));
-        if entry == PROCESS {
-            assert!(
-                fields["inherits"]
-                    .as_str()
-                    .is_some_and(|parent| !parent.is_empty())
-            );
-            assert!(!fields.contains_key("include") && !fields.contains_key("InClUdE"));
-            fields.remove("layer_height");
+    compare_process(
+        &format!("vendor-include-{label}"),
+        expected_height,
+        |vendor, leaf| {
             if let Some(key) = include_key {
-                fields.insert(key.to_owned(), json!([TEMPLATE]));
+                leaf.insert(key.to_owned(), json!([TEMPLATE]));
             }
-        }
-        write_json(&path, &preset);
-    }
-    let template_path = format!("process/{TEMPLATE}.json");
-    write_json(
-        &vendor.join(&template_path),
-        &json!({
-            "type": "process", "name": TEMPLATE, "from": "system", "version": "2.5.0",
-            "instantiation": "false", "layer_height": "0.21",
-        }),
+            vec![stage_height_template(vendor, TEMPLATE)]
+        },
     );
-    let path = system.join("Creality.json");
-    let mut manifest = read_json(&path);
-    let rows = manifest["process_list"].as_array_mut().unwrap();
-    let position = rows
-        .iter()
-        .position(|row| row["sub_path"] == PROCESS)
-        .unwrap();
-    rows.insert(
-        position,
-        json!({"name": TEMPLATE, "sub_path": template_path}),
-    );
-    write_json(&path, &manifest);
-}
-
-fn layer_height(gcode: &str) -> Option<&str> {
-    gcode
-        .lines()
-        .find_map(|line| line.strip_prefix("; layer_height = "))
-}
-
-fn read_json(path: &Path) -> Value {
-    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
-}
-
-fn write_json(path: &Path, value: &Value) {
-    fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
-}
-
-fn copy_tree(source: &Path, target: &Path) {
-    fs::create_dir(target).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let target = target.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
 }
