@@ -315,7 +315,8 @@ pub(in crate::project_slice) fn emit_to_sink(
         },
     )?;
     machine::append_completion_controls(&mut output, traversal, &state);
-    output.extend_from_slice(b"M73 P100 R0\n; EXECUTABLE_BLOCK_END\n\n");
+    output.extend_from_slice(super::processor::LAST_M73_TAG.as_bytes());
+    output.extend_from_slice(b"\n; EXECUTABLE_BLOCK_END\n\n");
     if !tags.is_bbl()
         && let Some(config) = export_config.as_deref()
     {

@@ -10,6 +10,9 @@ use crate::{
     runner::stages::{self, Stage},
 };
 
+#[path = "timelapse_object_exclusions/authored_m73.rs"]
+mod authored_m73;
+
 const SNAPSHOT: &[u8] =
     include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf");
 const NO_SNAPSHOT: &[u8] =
@@ -47,6 +50,15 @@ fn smooth(project: &[u8]) -> Vec<u8> {
 }
 
 fn compare(project: &[u8], label: &str, snapshot: bool) {
+    compare_with_native_check(project, label, snapshot, |_| {});
+}
+
+fn compare_with_native_check(
+    project: &[u8],
+    label: &str,
+    snapshot: bool,
+    check: impl FnOnce(&str),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -78,6 +90,7 @@ fn compare(project: &[u8], label: &str, snapshot: bool) {
     } else {
         assert_eq!(commands.next(), None, "{root:?}");
     }
+    check(&native);
 
     let ares = stage_installed_cli(&root);
     fs::create_dir(root.join("ares")).unwrap();
