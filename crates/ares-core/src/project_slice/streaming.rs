@@ -153,6 +153,19 @@ pub(super) fn slice_cli_project_to_sink(
             force_arrange: context.cli_force_arrange,
             transforms: context.cli_saved_transforms,
         },
+        // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
+        Some(_)
+            if context.cli_force_arrange
+                && loaded
+                    .as_deref()
+                    .is_some_and(crate::project::LoadedProfileProject::is_bbl_family_3mf) =>
+        {
+            ProjectInput::SavedCliBytes {
+                bytes: input,
+                force_arrange: true,
+                transforms: &[],
+            }
+        }
         Some(_) => ProjectInput::Bytes(input),
     };
     slice_source_to_sink(

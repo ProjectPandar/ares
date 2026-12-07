@@ -38,19 +38,34 @@ pub(super) fn edit_project(root: &Path, edit: impl FnOnce(&mut Map<String, Value
 }
 
 pub(super) fn repack_file(source: &[u8], dest: &Path, edit: impl FnOnce(&mut Map<String, Value>)) {
+    repack_file_with_entry(source, dest, None, edit);
+}
+
+pub(super) fn repack_file_with_entry(
+    source: &[u8],
+    dest: &Path,
+    replacement: Option<(&str, &[u8])>,
+    edit: impl FnOnce(&mut Map<String, Value>),
+) {
     let mut saved = settings(source).unwrap();
     edit(&mut saved);
     let mut archive = ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = ZipWriter::new(fs::File::create(dest).unwrap());
+    let settings_bytes = serde_json::to_vec(&saved).unwrap();
     for index in 0..archive.len() {
         let entry = archive.by_index(index).unwrap();
-        if entry.name() == "Metadata/project_settings.config" {
+        let bytes = if entry.name() == "Metadata/project_settings.config" {
+            Some(settings_bytes.as_slice())
+        } else {
+            replacement
+                .filter(|(name, _)| *name == entry.name())
+                .map(|(_, bytes)| bytes)
+        };
+        if let Some(bytes) = bytes {
             output
                 .start_file(entry.name(), SimpleFileOptions::default())
                 .unwrap();
-            output
-                .write_all(&serde_json::to_vec(&saved).unwrap())
-                .unwrap();
+            output.write_all(bytes).unwrap();
         } else {
             output.raw_copy_file(entry).unwrap();
         }
