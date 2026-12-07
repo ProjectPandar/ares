@@ -30,6 +30,7 @@ pub(super) async fn run_direct(
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
+    let basename = output.file_name() == Some(output.as_os_str());
     let output = destination(output, args.outputdir.as_deref());
     let stl = args.inputs.iter().all(|path| {
         path.extension()
@@ -42,6 +43,8 @@ pub(super) async fn run_direct(
         && args.selection == Some(0)
         && args.load_settings.is_some()
         && args.load_filaments.is_some();
+    let supports_min_save =
+        sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
     let placement = if args.arrange.disabled() {
         ares_core::Placement::None
     } else {
@@ -73,7 +76,7 @@ pub(super) async fn run_direct(
         (!stl && args.arrange.forced(), "--arrange"),
         (!stl && args.convert_unit, "--convert-unit"),
         (args.orient.is_some_and(|value| value != 0), "--orient"),
-        (args.min_save && (stl || !sliced), "--min-save"),
+        (args.min_save && !supports_min_save, "--min-save"),
         (args.load_defaultfila, "--load-defaultfila"),
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
@@ -140,7 +143,7 @@ pub(super) async fn run_direct(
             presets,
             (args.selection, placement, args.convert_unit),
             (&mut sliced_plate, loose_gcode.as_deref()),
-            catalog.as_ref(),
+            (args.min_save, catalog.as_ref()),
         )
         .await
     } else if let Some(project) = unsliced_project {
@@ -264,7 +267,7 @@ async fn export_stl(
     presets: LoadSettingsRequest<'_>,
     (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
-    catalog: Option<&ares_core::PresetCatalogHandle>,
+    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
     let filename = inputs[0].1;
     let models = inputs
@@ -327,7 +330,7 @@ async fn export_stl(
         filename,
         processed,
         ares_core::print_object_id(1, 1, false),
-        (false, catalog),
+        (min_save, catalog),
     )
 }
 

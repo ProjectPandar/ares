@@ -5,6 +5,19 @@ use super::{GCODE, OrcaRunner, SETTINGS, STL, compare_sliced_archives, invoke, r
 
 const ARCHIVE: &str = "export.3mf";
 const LOOSE_GCODE: &str = "plate_1.gcode";
+const MIN_SAVE_MEMBERS: &[&str] = &[
+    "[Content_Types].xml",
+    "Metadata/plate_1.json",
+    "3D/3dmodel.model",
+    "Metadata/project_settings.config",
+    "Metadata/plate_1.gcode.md5",
+    GCODE,
+    "Metadata/_rels/model_settings.config.rels",
+    "Metadata/model_settings.config",
+    "Metadata/slice_info.config",
+    "Metadata/filament_sequence.json",
+    "_rels/.rels",
+];
 
 #[test]
 fn export_before_slice_publishes_archive_and_loose_gcode() {
@@ -14,6 +27,24 @@ fn export_before_slice_publishes_archive_and_loose_gcode() {
 #[test]
 fn export_after_slice_publishes_archive_and_loose_gcode() {
     compare(&["--slice", "0", "--export-3mf", ARCHIVE], true, true);
+}
+
+#[test]
+fn min_save_export_before_slice_publishes_minimum_archive_and_loose_gcode() {
+    compare(
+        &["--min-save", "--export-3mf", ARCHIVE, "--slice", "0"],
+        true,
+        true,
+    );
+}
+
+#[test]
+fn min_save_export_after_slice_publishes_minimum_archive_and_loose_gcode() {
+    compare(
+        &["--slice", "0", "--export-3mf", ARCHIVE, "--min-save"],
+        true,
+        true,
+    );
 }
 
 #[test]
@@ -47,6 +78,11 @@ fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     argv.push(STL);
     let native_exit = invoke(runner.bin(), &native, &argv);
     assert_eq!(native_exit, Some(0), "Native at {}", root.display());
+    if actions.contains(&"--min-save") {
+        let members = read_members(&native.join("out").join(ARCHIVE));
+        let names: Vec<_> = members.iter().map(|member| member.name.as_str()).collect();
+        assert_eq!(names, MIN_SAVE_MEMBERS, "{}", root.display());
+    }
     let ares_exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
     assert_eq!(ares_exit, native_exit, "Ares at {}", root.display());
 
