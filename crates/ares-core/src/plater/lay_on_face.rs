@@ -3,13 +3,13 @@
 use std::collections::HashMap;
 
 use crate::geometry::{ConvexHull3d, convex_hull_3d, mesh_normals::face_normal};
-use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
+use crate::{Point3d, ProjectObject, ProjectVolumeType, Transform3d};
 
-use super::{eigen, selection};
+use super::eigen;
 
 mod ground;
-pub(crate) use ground::apply_ground_face;
 pub use ground::{GroundFace, GroundFaceOutcome};
+pub(crate) use ground::{apply_ground_face, lay_on_face_instance};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayOnFacePlane {
@@ -121,35 +121,6 @@ pub fn lay_on_face_rotation(
         ]);
     }
     eigen::two_vector_transform(transformed, down)
-}
-
-pub(crate) fn lay_on_face_instance(
-    project: &mut Project,
-    object: usize,
-    instance: usize,
-    normal: [f64; 3],
-) {
-    let key = (object, instance);
-    let old = project.objects()[object].instances()[instance].transform();
-    let rotation = lay_on_face_rotation(normal, old.without_translation());
-    let matrix = old.as_matrix();
-    let offset = Transform3d::from_rows([
-        [1., 0., 0., matrix[0][3]],
-        [0., 1., 0., matrix[1][3]],
-        [0., 0., 1., matrix[2][3]],
-        [0., 0., 0., 1.],
-    ]);
-    project.set_instance_transform(
-        object,
-        instance,
-        offset.then(rotation).then(old.without_translation()),
-    );
-    let bbox = selection::instance_bounding_box(project, key);
-    let mut placed = *project.objects()[object].instances()[instance]
-        .transform()
-        .as_matrix();
-    placed[2][3] -= bbox.0[2];
-    project.set_instance_transform(object, instance, Transform3d::from_rows(placed));
 }
 
 fn coplanar_outline(

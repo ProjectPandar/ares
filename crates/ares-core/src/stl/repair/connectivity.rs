@@ -1,6 +1,6 @@
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::{Facet, Neighbors, OPEN_EDGE};
+use super::{Facet, Neighbors, OPEN_EDGE, repeated_corner};
 use crate::{Point3, Triangle};
 
 struct Edge {
@@ -158,9 +158,8 @@ pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
     ];
     for (index, facet) in facets.iter().enumerate() {
         let points = facet.vertices();
-        let [a, b, c] = points.map(coordinates);
-        // Native exact matching excludes these facets. Ares keeps the facets themselves.
-        if a == b || b == c || c == a {
+        // Repeated corners outside closed repair do not participate in fan links.
+        if repeated_corner(points) {
             continue;
         }
         for slot in 0..3 {

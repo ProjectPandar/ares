@@ -19,6 +19,9 @@ use super::{
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
 
 #[cfg(target_os = "linux")]
+#[path = "export_3mf_stl/repeated_corners.rs"]
+mod stl_repeated_corners;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_stl/shared_vertices.rs"]
 mod stl_shared_vertices;
 
