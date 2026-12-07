@@ -78,7 +78,7 @@ fn plate_with_three_filaments(text: &str) -> String {
     )
 }
 
-fn project(map: [&str; 4], ooze: &str) -> Vec<u8> {
+pub(super) fn project(map: [&str; 4], ooze: &str, configure: impl Fn(&mut Value)) -> Vec<u8> {
     rewrite_archive(PROJECT, |name, text| match name {
         "3D/3dmodel.model" => Some(model_with_three_cubes(text)),
         "Metadata/model_settings.config" => Some(plate_with_three_filaments(text)),
@@ -99,10 +99,34 @@ fn project(map: [&str; 4], ooze: &str) -> Vec<u8> {
                 "idle_temperature",
                 "physical_extruder_map;wait_for_temp_on_wipe_tower"
             ]);
+            configure(&mut settings);
             Some(settings.to_string())
         }
         _ => None,
     })
+}
+
+pub(super) fn assert_effective_settings(gcode: &str, map: [&str; 4], ooze: &str, idle: &str) {
+    for (key, value) in [
+        ("printer_model", "Xplorer IQEX"),
+        ("print_sequence", "by layer"),
+        ("filament_map", "1,2,3,4"),
+        ("physical_extruder_map", &map.join(",")),
+        ("ooze_prevention", ooze),
+        ("idle_temperature", idle),
+        ("standby_temperature_delta", "0"),
+        ("enable_prime_tower", "0"),
+        ("enable_pre_heating", "0"),
+        ("wait_for_temp_on_wipe_tower", "0"),
+    ] {
+        let setting = format!("; {key} = {value}");
+        assert!(gcode.lines().any(|line| line == setting), "{setting}");
+    }
+    assert!(
+        gcode
+            .lines()
+            .any(|line| line == "SET_PRINT_MODE MODE=PRIMARY")
+    );
 }
 
 fn assert_cooldown(map: [&str; 4], ooze: &str, heater_off: bool) {
@@ -111,29 +135,10 @@ fn assert_cooldown(map: [&str; 4], ooze: &str, heater_off: bool) {
     };
     let case = NativeCase::slice_live(
         &runner,
-        &project(map, ooze),
+        &project(map, ooze, |_| {}),
         &format!("iqex-cooldown-{}-{ooze}-", map.join("")),
     );
-    for (key, value) in [
-        ("printer_model", "Xplorer IQEX"),
-        ("print_sequence", "by layer"),
-        ("filament_map", "1,2,3,4"),
-        ("physical_extruder_map", &map.join(",")),
-        ("ooze_prevention", ooze),
-        ("idle_temperature", "0,0,0,0"),
-        ("standby_temperature_delta", "0"),
-        ("enable_prime_tower", "0"),
-        ("enable_pre_heating", "0"),
-        ("wait_for_temp_on_wipe_tower", "0"),
-    ] {
-        let setting = format!("; {key} = {value}");
-        assert!(case.native.lines().any(|line| line == setting), "{setting}");
-    }
-    assert!(
-        case.native
-            .lines()
-            .any(|line| line == "SET_PRINT_MODE MODE=PRIMARY")
-    );
+    assert_effective_settings(&case.native, map, ooze, "0,0,0,0");
 
     let (_, last_layer) = case.native.split_once("\n;Z:1.1\n").unwrap();
     let last_layer = last_layer.split_once("\n;Z:1.3\n").unwrap().0;
