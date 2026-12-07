@@ -17,6 +17,7 @@ import {
   volumePositions,
 } from "./planarCutOracle";
 import { expectPlugArchive } from "./planarCutPlugArchive";
+import { expectTiltedCutFamily } from "./planarCutTiltedFamily";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -193,6 +194,13 @@ async function reopenResaveAndSlice(page: Page, path: string, id: string, native
     });
   }
 }
+
+test("Tilted square Plug matches Native through reopen and slicing", async ({ page }, info) => {
+  await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+    mode: "tilted-square-plug",
+    order: [{ kind: "plug", value: { ...plug, shape: "square" } }],
+  });
+});
 
 for (const lane of lanes) {
   for (const tilted of [true, false]) {

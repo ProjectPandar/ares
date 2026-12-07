@@ -104,7 +104,7 @@ impl PlaterSession {
         }
         for connector in connectors {
             match *connector {
-                CutOrientedConnector::Plug(plug) => validate_oriented_plug(plug)?,
+                CutOrientedConnector::Plug(plug) => validate_oriented_plug(plug, horizontal)?,
                 CutOrientedConnector::Dowel(dowel) => dowel.validate()?,
                 CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
@@ -193,8 +193,8 @@ impl<Center> CutSnap<Center> {
     }
 }
 
-fn validate_oriented_plug(plug: CutPlug<[f64; 3]>) -> Result<(), SliceError> {
-    if plug.style != CutPlugStyle::Prism || plug.shape != CutPlugShape::Circle {
+fn validate_oriented_plug(plug: CutPlug<[f64; 3]>, horizontal: bool) -> Result<(), SliceError> {
+    if plug.style != CutPlugStyle::Prism || (horizontal && plug.shape != CutPlugShape::Circle) {
         return Err(SliceError::InvalidInput(
             "an oriented cut needs round prismatic plugs".into(),
         ));
