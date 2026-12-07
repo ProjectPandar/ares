@@ -72,6 +72,28 @@ impl Catalog {
             .collect()
     }
 
+    pub(in crate::profiles) fn system_preset_renames(
+        &self,
+        kind: ProfileKind,
+    ) -> impl Iterator<Item = Result<(usize, Vec<String>), SliceError>> + '_ {
+        self.selectable_positions(kind)
+            .into_iter()
+            .filter_map(move |position| {
+                if !matches!(self.records[position].scope, Scope::Vendor(_)) {
+                    return None;
+                }
+                let value = self.document(position).fields.get("renamed_from")?;
+                if self.missing_parent(position).is_some() {
+                    return None;
+                }
+                Some(
+                    crate::options::unescape_strings_cstyle(&value.token().unwrap_or_default())
+                        .map(|names| (position, names))
+                        .map_err(SliceError::InvalidInput),
+                )
+            })
+    }
+
     pub(in crate::profiles) fn is_user_scope(&self, position: usize) -> bool {
         self.records[position].scope == Scope::User
     }
