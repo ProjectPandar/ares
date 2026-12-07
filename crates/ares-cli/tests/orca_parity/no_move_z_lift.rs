@@ -217,6 +217,71 @@ fn j1_wrapping_template_indexed_filament_matches_native() {
     );
 }
 
+fn check_start_filament(
+    (upstream, object_restart): (&str, bool),
+    label: &str,
+    project: &[u8],
+    sha: &str,
+) {
+    native_stream_case::check(
+        ("start-template-filament", &[upstream]),
+        label,
+        project,
+        sha,
+        (object_restart, |reference, _| {
+            if object_restart {
+                assert!(
+                    reference
+                        .native
+                        .contains("\n; object filament #307CC0\nM106 S0\n;LAYER_CHANGE\n;Z:0.2\n")
+                );
+            } else {
+                assert!(reference.native.starts_with("; file filament #307CC0\n"));
+            }
+        }),
+    );
+}
+
+#[test]
+fn j1_file_start_legacy_filament_matches_native() {
+    check_start_filament(
+        ("GCode.cpp:4226–4231", false),
+        "file-legacy",
+        include_bytes!("../../../../tests/parity/start-template-filament/file-legacy.3mf"),
+        "40840e5f7fc756ea314d286780a094d5dc5b2003c1441676e7c32fa5d3a5f405",
+    );
+}
+
+#[test]
+fn j1_file_start_indexed_filament_matches_native() {
+    check_start_filament(
+        ("GCode.cpp:4226–4231", false),
+        "file-indexed",
+        include_bytes!("../../../../tests/parity/start-template-filament/file-indexed.3mf"),
+        "6ba67b5af8a849b559aafab09d13907d8aaecb30f95e05abd58568366dc5a94b",
+    );
+}
+
+#[test]
+fn j1_object_restart_legacy_filament_matches_native() {
+    check_start_filament(
+        ("GCode.cpp:4656–4660,4697–4701", true),
+        "object-legacy",
+        include_bytes!("../../../../tests/parity/start-template-filament/object-legacy.3mf"),
+        "60466e5c09f7852af66a867d6f81b9a3f1f9edfdcfb58d1dcde3ea19c5490305",
+    );
+}
+
+#[test]
+fn j1_object_restart_indexed_filament_matches_native() {
+    check_start_filament(
+        ("GCode.cpp:4656–4660,4697–4701", true),
+        "object-indexed",
+        include_bytes!("../../../../tests/parity/start-template-filament/object-indexed.3mf"),
+        "6c0f9e475cb4b25659a645c40d891222faaf32246ba9042783cfb72219eb14de",
+    );
+}
+
 #[test]
 fn j1_by_layer_two_tool_travel_matches_native() {
     native_stream_case::check(
