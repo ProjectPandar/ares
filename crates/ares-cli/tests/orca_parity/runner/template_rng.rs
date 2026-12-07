@@ -279,3 +279,69 @@ fn append_probes(settings: &mut serde_json::Value) {
         settings[key] = serde_json::Value::String(format!("{template}{suffix}"));
     }
 }
+
+/// Upstream's printable-size admission belongs to the supplied-configs refresh: the check at
+/// `OrcaSlicer.cpp:2563-2600` sits inside `uptodate_configs.size() > 0` (`:2540`) and compares the
+/// embedded size against the machine file just loaded at `:2545`. A bare `--uptodate` refresh runs
+/// no such check, so it slices a project whose embedded bed is larger than its system preset's.
+/// This fixture carries 340 x 300 x 300 against the preset's 255 x 300 x 300.
+#[test]
+fn bare_uptodate_admits_a_bed_wider_than_the_system_preset() {
+    if !crate::runner::seeded_reference_enabled() {
+        return;
+    }
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let artifacts = tempfile::Builder::new()
+        .prefix("template-rng-bare-uptodate-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let project = artifacts.join("input.3mf");
+    std::fs::copy(
+        super::repo_root().join("tests/parity/template-rng/raise3d-dual.3mf"),
+        &project,
+    )
+    .unwrap();
+    let native = artifacts.join("native");
+    let ares = artifacts.join("ares");
+    std::fs::create_dir(&native).unwrap();
+    std::fs::create_dir(&ares).unwrap();
+    super::stages::run(
+        runner.bin(),
+        [
+            "--uptodate".to_owned(),
+            "--slice".to_owned(),
+            "1".to_owned(),
+            "--outputdir".to_owned(),
+            native.to_str().unwrap().to_owned(),
+            project.to_str().unwrap().to_owned(),
+        ],
+        super::stages::Stage::Slice,
+        &artifacts,
+    )
+    .unwrap();
+    let output = super::application::cli_command()
+        .args(["slice", "--uptodate", "--plate", "1", "-o"])
+        .arg(ares.join("plate_1.gcode"))
+        .arg(&project)
+        .output()
+        .unwrap();
+    std::fs::write(artifacts.join("ares.stderr"), &output.stderr).unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "bare --uptodate refused a project the reference slices: {}; {artifacts:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        crate::native_wall_clock::result_comparison_bytes(
+            &std::fs::read(ares.join("result.json")).unwrap()
+        ),
+        crate::native_wall_clock::result_comparison_bytes(
+            &std::fs::read(native.join("result.json")).unwrap()
+        ),
+        "complete result.json bytes: {artifacts:?}"
+    );
+}

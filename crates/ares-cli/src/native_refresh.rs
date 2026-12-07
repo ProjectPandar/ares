@@ -80,7 +80,8 @@ pub(super) fn load(
     } else {
         for path in settings {
             let file = explicit(inputs, path)?;
-            let (kind, name, target) = match file.kind() {
+            let supplied = file.kind();
+            let (kind, name, target) = match supplied {
                 ProfileKind::Machine => ("machine", source.system_printer(), &mut presets.machine),
                 ProfileKind::Process => ("process", source.system_process(), &mut presets.process),
                 ProfileKind::Filament => {
@@ -100,6 +101,9 @@ pub(super) fn load(
                 ));
             }
             *target = Some(file);
+            if supplied == ProfileKind::Machine {
+                presets.supplied_machine = true;
+            }
         }
     }
 

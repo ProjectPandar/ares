@@ -342,7 +342,10 @@ impl<'a> ProjectPresetRefresh<'a> {
                 )?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {
-                if uptodate {
+                // Upstream runs this admission only for a machine config named by
+                // --uptodate-settings, against that file (OrcaSlicer.cpp:2540,2545,2563-2600);
+                // a bare --uptodate refresh applies the stored presets and checks no size.
+                if uptodate && self.lookup().supplied_machine() {
                     self.reject_oversized_machine(&project)?;
                 }
                 let (mut raw, retained_thumbnails) = preset::refresh(

@@ -15,6 +15,13 @@ pub(super) enum PresetLookup<'a> {
 }
 
 impl<'a> PresetLookup<'a> {
+    /// Whether `--uptodate-settings` named the machine config this refresh applies:
+    /// upstream runs its printable-size admission once per supplied config, against that
+    /// file (OrcaSlicer.cpp:2540,2545,2563-2600), and a bare `--uptodate` supplies none.
+    pub(super) fn supplied_machine(self) -> bool {
+        matches!(self, Self::Native { presets, .. } if presets.supplied_machine)
+    }
+
     pub(super) fn skip_modified_gcodes(self) -> bool {
         match self {
             Self::Catalog {
