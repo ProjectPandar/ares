@@ -101,6 +101,23 @@ pub(crate) fn with_rotation(transform: Transform3d, angles: [f64; 3]) -> Transfo
     )
 }
 
+/// `ModelVolume::rotate` (`Model.cpp:3098–3101`) extracts Euler angles from
+/// the axis-angle quaternion's rotation matrix before adding them to the volume.
+pub(crate) fn volume_rotation_delta(axis: usize, radians: f64) -> [f64; 3] {
+    let (sin, cos) = (0.5 * radians).sin_cos();
+    let diagonal = 1.0 - (2.0 * sin) * sin;
+    let cross = (2.0 * sin) * cos;
+    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    let mut matrix = [[0.0; 3]; 3];
+    matrix[axis][axis] = 1.0;
+    matrix[a][a] = diagonal;
+    matrix[b][b] = diagonal;
+    matrix[a][b] = -cross;
+    matrix[b][a] = cross;
+    let [z, y, x] = euler_angles_210(matrix);
+    [x, y, z]
+}
+
 /// `ModelInstance::rotate(Matrix3d)` (`Model.hpp:1483-1487`): compose with
 /// the current rotation, preserving the original instance offset and scale.
 pub(super) fn rotated_instance(transform: Transform3d, matrix: Matrix3) -> Transform3d {

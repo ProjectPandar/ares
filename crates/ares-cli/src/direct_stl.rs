@@ -20,27 +20,6 @@ mod plates;
 
 pub(crate) use ground::DirectGroundArgs;
 
-pub(crate) fn validate_scale_route(args: &DirectSliceArgs) {
-    if args.scale.is_none() {
-        return;
-    }
-    let saved_project_slice = args.selection.is_some_and(|plate| plate > 0)
-        && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
-        && args.outputdir.is_some()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && args.load_settings.is_none()
-        && args.load_filaments.is_none()
-        && !args.uptodate;
-    if !saved_project_slice {
-        clap::Error::raw(
-            clap::error::ErrorKind::ArgumentConflict,
-            "--scale requires a saved 3MF with --slice <positive plate> and --outputdir, without preset replacement, refresh, or export",
-        )
-        .exit();
-    }
-}
-
 pub(super) async fn run(
     mut args: DirectSliceArgs,
     export_before_slice: bool,

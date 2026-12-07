@@ -1,4 +1,4 @@
-use crate::{ConfigOverrides, project::raw_settings::ProjectSettingsRaw};
+use crate::{CliSavedProjectTransform, ConfigOverrides, project::raw_settings::ProjectSettingsRaw};
 
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
 /// existing project-state seam; no intermediate archive is serialized.
@@ -104,7 +104,7 @@ pub(crate) enum ProjectInput<'a> {
     SavedCliBytes {
         bytes: &'a [u8],
         force_arrange: bool,
-        scale: Option<f64>,
+        transform: Option<CliSavedProjectTransform>,
     },
     Model(&'a crate::Project),
     ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),
