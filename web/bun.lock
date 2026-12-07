@@ -18,7 +18,7 @@
     },
     "app": {
       "name": "ares-app",
-      "version": "0.1.81",
+      "version": "0.1.82",
       "dependencies": {
         "@ares-slicer/profiles": "0.1.0",
         "@ares-slicer/wasm": "0.1.0",
