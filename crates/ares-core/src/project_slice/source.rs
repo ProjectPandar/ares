@@ -104,6 +104,7 @@ pub(crate) enum ProjectInput<'a> {
     SavedCliBytes {
         bytes: &'a [u8],
         force_arrange: bool,
+        scale: Option<f64>,
     },
     Model(&'a crate::Project),
     ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),

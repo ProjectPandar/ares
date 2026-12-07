@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "cli_project_plate_action_flags/saved_force_arrange.rs"]
 mod saved_force_arrange;
+#[path = "cli_project_plate_action_flags/saved_scale.rs"]
+mod saved_scale;
 
 use crate::{
     golden::compare_ordered_bytes_generator_only,

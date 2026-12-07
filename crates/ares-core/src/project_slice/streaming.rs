@@ -151,6 +151,7 @@ pub(super) fn slice_cli_project_to_sink(
         None => ProjectInput::SavedCliBytes {
             bytes: input,
             force_arrange: context.cli_force_arrange,
+            scale: context.cli_scale,
         },
         Some(_) => ProjectInput::Bytes(input),
     };

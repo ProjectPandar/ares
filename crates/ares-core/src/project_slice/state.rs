@@ -126,6 +126,15 @@ pub(super) fn load_project_source(
         project.remove_custom_plate_gcodes();
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
+    if let ProjectInput::SavedCliBytes {
+        scale: Some(ratio), ..
+    } = source.input
+    {
+        let plate = source.plate.filter(|&plate| plate > 0).ok_or_else(|| {
+            SliceError::InvalidInput("--scale requires a positive saved plate selection".into())
+        })?;
+        project.scale_cli_saved_plate(plate, ratio)?;
+    }
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
