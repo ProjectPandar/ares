@@ -3,7 +3,12 @@ use crate::{
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
-use super::{footprint::FirstLayerBounds, machine, motion::EmitState, placeholders, template};
+use super::{
+    footprint::FirstLayerBounds,
+    machine,
+    motion::{self, EmitState},
+    placeholders, template,
+};
 
 pub(super) struct FileStart<'a> {
     pub(super) traversal: &'a PreparedPostClassicTraversal,
@@ -44,8 +49,13 @@ pub(super) fn append(
         Some(&state.template_rng),
         (start.layer_count, state.writer_temperatures),
     )?;
-    let rendered =
-        template::render(source, &mut config, &mut state.template_context).map_err(|error| {
+    motion::refresh_writer_state(&mut config, state);
+    let rendered = template::render(source, &mut config, &mut state.template_context)
+        .and_then(|rendered| {
+            motion::apply_writer_state("file_start_gcode", &config, &rendered, state)
+                .map(|()| rendered)
+        })
+        .map_err(|error| {
             SliceError::InvalidInput(format!(
                 "invalid project file-start G-code template: {error}"
             ))

@@ -97,6 +97,37 @@ fn kobra3_object_template_raw_move_matches_native() {
     );
 }
 
+const FILE_START_SOURCE: (&str, &[&str]) = (
+    "file-start-writer-position",
+    &["GCode.cpp:4221–4231,5385–5414", "GCodeWriter.hpp:203"],
+);
+
+#[test]
+fn kobra3_file_start_position_assignment_matches_native() {
+    native_stream_case::check(
+        FILE_START_SOURCE,
+        "file-start-writeback",
+        include_bytes!("../../../../tests/parity/no-move-z-lift/kobra3-file-start-writeback.3mf"),
+        "b154b0acf509ef1e8bcdc82b379f4ccd8f0f4d4ae51634fee884be95a058e414",
+        (false, |reference, _| {
+            assert!(reference.native.contains("\nG1 E1 F3600\n"));
+        }),
+    );
+}
+
+#[test]
+fn kobra3_file_start_raw_move_matches_native() {
+    native_stream_case::check(
+        FILE_START_SOURCE,
+        "file-start-move",
+        include_bytes!("../../../../tests/parity/no-move-z-lift/kobra3-file-start-move.3mf"),
+        "c9a8008b246d1842e94fe58cf1b4c3d730334a8bb8260d45e8b9d487b94835d6",
+        (false, |reference, _| {
+            assert!(reference.native.contains("\nG1 E1 F3600\n"));
+        }),
+    );
+}
+
 #[test]
 fn j1_by_object_changed_tool_origin_lift_matches_native() {
     native_stream_case::check(
