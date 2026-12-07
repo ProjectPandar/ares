@@ -65,7 +65,10 @@ pub(super) fn emit(
             .then(|| progress_cursor.step(raw_line, &pass.estimate.cache))
             .flatten();
         let material = pass.materials.process(raw_line);
-        let line = material.as_deref().unwrap_or(raw_line);
+        // GCodeProcessor.cpp:1348–1359 rebuilds matched material lines with LF.
+        let (line, ending) = material
+            .as_deref()
+            .map_or((raw_line, ending), |line| (line, "\n"));
         let expanded = stats::expand(line, pass.deferred);
         let line = expanded.as_ref();
         result.begin(line, export_elapsed)?;
