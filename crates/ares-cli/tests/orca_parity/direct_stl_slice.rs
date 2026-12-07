@@ -8,6 +8,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 #[path = "direct_stl_slice/preset_overlay.rs"]
 mod preset_overlay;
+#[path = "direct_stl_slice/repeated_load_settings.rs"]
+mod repeated_load_settings;
 #[path = "direct_stl_slice/repetitions.rs"]
 mod repetitions;
 

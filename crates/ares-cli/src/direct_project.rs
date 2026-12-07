@@ -11,7 +11,7 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_list},
+    preset_sources::{as_load_settings_files, read_preset_files, read_preset_list},
     slice_plates::{self, PlateOptions},
 };
 
@@ -92,7 +92,7 @@ pub(super) async fn run(
                 actions: &args.project_actions,
                 datadir,
                 time_limit: args.mstpp.last().copied().unwrap_or_default(),
-                load_settings: files.0,
+                load_settings: files.0.map(crate::preset_sources::borrow_preset_labels),
                 load_filaments: files.1,
                 project_preset_catalog: None,
                 resources_dir: None,
@@ -134,7 +134,7 @@ pub(super) async fn run(
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
     enum ProjectPresets<'a> {
-        Replace(Option<&'a str>, Option<&'a str>),
+        Replace(&'a [String], Option<&'a str>),
         Saved {
             source: Option<UpwardMachineSource>,
             machine: Option<Vec<u8>>,
@@ -188,7 +188,7 @@ pub(super) async fn run(
                 }
             }
         }
-        (settings, filaments) => ProjectPresets::Replace(settings, filaments),
+        (settings, filaments) => ProjectPresets::Replace(settings.unwrap_or_default(), filaments),
     };
     let mut downward_machines = Vec::new();
     let targets = crate::downward::load(&args.project_actions, &output)?;
@@ -347,7 +347,7 @@ pub(super) async fn run(
 fn slice_with_replacement(
     (input, admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
     (settings, filaments, datadir, overrides): (
-        Option<&str>,
+        &[String],
         Option<&str>,
         Option<&Path>,
         &ConfigOverrides,
@@ -356,7 +356,7 @@ fn slice_with_replacement(
     sliced_plate: &mut SlicedPlate,
     record_moves: bool,
 ) -> Result<Result<ProcessedGCode, SliceError>, CliFailure> {
-    let settings_files = read_preset_list(settings)?;
+    let settings_files = read_preset_files(settings)?;
     let filament_files = read_preset_list(filaments)?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);

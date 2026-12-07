@@ -41,6 +41,10 @@ pub(crate) fn read_preset_list(value: Option<&str>) -> Result<Vec<ReadPresetFile
     }
 }
 
+pub(super) fn borrow_preset_labels(labels: &[String]) -> Vec<&str> {
+    labels.iter().map(String::as_str).collect()
+}
+
 fn source_identity(file: &fs::File) -> io::Result<SourceIdentity> {
     let mut bytes = Vec::new();
     #[cfg(unix)]
@@ -119,10 +123,13 @@ pub(crate) fn read_vendor_files(
 /// Reads the referenced preset files, keeping the path for upstream error
 /// text (`Loading setting file "x" failed: ...`, `OrcaSlicer.cpp:2021-2023`).
 /// Empty labels stay empty (dropped list slots).
-pub(super) fn read_preset_files(labels: &[&str]) -> Result<Vec<ReadPresetFile>, CliFailure> {
+pub(super) fn read_preset_files(
+    labels: &[impl AsRef<str>],
+) -> Result<Vec<ReadPresetFile>, CliFailure> {
     labels
         .iter()
         .map(|label| {
+            let label = label.as_ref();
             let (json, source_identity) = if label.is_empty() {
                 (String::new(), None)
             } else {
@@ -135,7 +142,7 @@ pub(super) fn read_preset_files(labels: &[&str]) -> Result<Vec<ReadPresetFile>, 
                 (json, Some(identity))
             };
             Ok(ReadPresetFile {
-                label: (*label).to_owned(),
+                label: label.to_owned(),
                 json,
                 source_identity,
             })
