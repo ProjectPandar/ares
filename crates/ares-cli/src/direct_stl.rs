@@ -109,7 +109,7 @@ pub(super) async fn run(
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
     let ground_requested = ground_face.is_some();
-    let scale = args.saved_transform.stl_scale();
+    let transforms = args.saved_transform.ordered();
     let orient = args.orient == Some(1);
     let mut models = Vec::new();
     let mut imported = None;
@@ -158,9 +158,11 @@ pub(super) async fn run(
                 &output,
             )?;
         }
-        if !is_cad && (plate_batch || args.convert_unit || ground_requested || scale.is_some()) {
+        if !is_cad
+            && (plate_batch || args.convert_unit || ground_requested || !transforms.is_empty())
+        {
             let mut model =
-                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, scale)?;
+                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?;
             if let Some(selection) = ground_face {
                 let outcome = model.apply_ground_face(selection);
                 laid |= outcome == GroundFaceOutcome::Laid;

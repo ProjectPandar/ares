@@ -8,13 +8,13 @@ pub(crate) struct SavedTransformArgs {
     /// Uniformly scale the volumes of a selected saved 3MF plate or a direct STL.
     #[arg(long, allow_negative_numbers = true)]
     scale: Vec<f64>,
-    /// Rotate the volumes of the selected saved 3MF plate around Z in degrees.
+    /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Z in degrees.
     #[arg(long, allow_negative_numbers = true)]
     rotate: Vec<f64>,
-    /// Rotate the volumes of the selected saved 3MF plate around X in degrees.
+    /// Rotate the volumes of a selected saved 3MF plate or a direct STL around X in degrees.
     #[arg(long, allow_negative_numbers = true)]
     rotate_x: Vec<f64>,
-    /// Rotate the volumes of the selected saved 3MF plate around Y in degrees.
+    /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Y in degrees.
     #[arg(long, allow_negative_numbers = true)]
     rotate_y: Vec<f64>,
     #[arg(skip)]
@@ -24,13 +24,6 @@ pub(crate) struct SavedTransformArgs {
 impl SavedTransformArgs {
     pub(crate) fn ordered(&self) -> &[CliSavedProjectTransform] {
         &self.ordered
-    }
-
-    pub(crate) fn stl_scale(&self) -> Option<f64> {
-        match self.ordered() {
-            [CliSavedProjectTransform::Scale(ratio)] => Some(*ratio),
-            _ => None,
-        }
     }
 
     fn resolve_order(&mut self, matches: &ArgMatches) {
@@ -102,9 +95,6 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             .get_matches();
     }
     args.saved_transform.resolve_order(matches);
-    if args.saved_transform.stl_scale().is_some() && supports_stl_scale(args) {
-        return;
-    }
     let transforms = args.saved_transform.ordered();
     let option = match transforms {
         [] => return,
@@ -115,26 +105,22 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         [Scale(_), RotateZ(_)] | [RotateZ(_), Scale(_)] => "--scale and --rotate",
         _ => clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--rotate-x and --rotate-y cannot be combined with another saved volume transform",
+            "--rotate-x and --rotate-y cannot be combined with another volume transform",
         )
         .exit(),
     };
-    if !saved_project_slice {
+    if !saved_project_slice && !supports_stl_transforms(args) {
         let saved = "a saved 3MF with --slice <positive plate> and --outputdir, without preset replacement, refresh, or export";
-        let direct = if matches!(transforms, [Scale(_)]) {
-            ", or one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection"
-        } else {
-            ""
-        };
+        let direct = "one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection";
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            format!("{option} requires {saved}{direct}"),
+            format!("{option} requires {saved}, or {direct}"),
         )
         .exit();
     }
 }
 
-fn supports_stl_scale(args: &DirectSliceArgs) -> bool {
+fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
     args.selection == Some(0)
         && matches!(args.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
         && args.outputdir.is_some()

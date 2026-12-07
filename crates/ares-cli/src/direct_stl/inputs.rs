@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::ImportedStl;
+use ares_core::{CliSavedProjectTransform, ImportedStl};
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
@@ -50,7 +50,7 @@ pub(super) fn import_stl(
     name: &str,
     (path, output): (&Path, &Path),
     convert_unit: bool,
-    scale: Option<f64>,
+    transforms: &[CliSavedProjectTransform],
 ) -> Result<ImportedStl, CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
@@ -64,8 +64,8 @@ pub(super) fn import_stl(
     if convert_unit && let Some(unit) = model.infer_unit() {
         model.convert_to_millimeters(unit);
     }
-    if let Some(ratio) = scale {
-        model.scale_cli_volume(ratio).map_err(|error| {
+    for &transform in transforms {
+        model.apply_cli_transform(transform).map_err(|error| {
             CliFailure::invalid_parameters(
                 #[cfg(target_os = "linux")]
                 output,
