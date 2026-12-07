@@ -15,6 +15,14 @@ pub(super) fn insert(
     let metadata = result.type1.as_ref().unwrap();
     let tool = result.new_tool;
     tool_transition::type1_config(config, state, tool, context, result.print_z);
+    config.insert(
+        "new_extruder_retracted_length",
+        Value::number(state.extruders.retracted_length(
+            tool,
+            &state.extruder,
+            state.options.single_extruder_multi_material,
+        )),
+    );
     let settings = &context.traversal.resolved.views.full;
     let filament = &settings.filament;
     let diameter = at(&filament.gcode.filament_diameter.0, tool).0;

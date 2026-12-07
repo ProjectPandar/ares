@@ -136,6 +136,27 @@ impl ExtruderRegistry {
         }
     }
 
+    /// `GCodeWriter::get_extruder_retracted_length`: read the incoming axis before activation.
+    pub(in crate::project_slice::gcode_emit) fn retracted_length(
+        &self,
+        id: usize,
+        active: &ExtruderState,
+        sharing: bool,
+    ) -> f64 {
+        if self.ids.binary_search(&id).is_err() {
+            return 0.0;
+        }
+        if !sharing {
+            return self.read(id, active, false).retracted;
+        }
+        let physical = self.physical[id];
+        if physical == self.active_physical() {
+            active.retracted_amount
+        } else {
+            self.shared[physical].retracted
+        }
+    }
+
     pub(in crate::project_slice::gcode_emit) fn write_position(
         &mut self,
         id: usize,
