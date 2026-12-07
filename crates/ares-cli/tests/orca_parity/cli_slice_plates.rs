@@ -18,6 +18,8 @@ mod direct;
 mod filament_slots;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
+#[path = "cli_slice_plates/saved_transforms.rs"]
+mod saved_transforms;
 #[cfg(target_os = "linux")]
 #[path = "cli_slice_plates/without_destination.rs"]
 mod without_destination;

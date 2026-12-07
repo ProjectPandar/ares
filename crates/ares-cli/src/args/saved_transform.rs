@@ -110,7 +110,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         .exit(),
     };
     if !saved_project_slice && !supports_stl_transforms(args) {
-        let saved = "a saved 3MF with --slice <positive plate> and --outputdir, without preset replacement, refresh, or export";
+        let saved = "a saved 3MF with --slice and --outputdir, without preset replacement, refresh, or export";
         let direct = "one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection";
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
@@ -133,7 +133,7 @@ fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
 }
 
 fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
-    args.selection.is_some_and(|plate| plate > 0)
+    args.selection.is_some_and(|plate| plate >= 0)
         && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
         && args.outputdir.is_some()
         && args.export_3mf.is_none()
