@@ -27,8 +27,21 @@ pub(super) fn normalize_embedded(
 ) {
     // Config.cpp:905-990 ignores non-string/non-array values. Legacy rewriting
     // precedes `set_deserialize_raw` substitutions (Config.cpp:596-617,654-676).
-    let record_infill_first = matches!(raw.get("wall_infill_order"), Some(RawConfigValue::Text(order))
-        if crate::options::legacy::handle_legacy_derived("wall_infill_order", order).is_some())
+    let hybrid_support = matches!(raw.get("support_type"), Some(RawConfigValue::Text(kind))
+        if kind == "hybrid(auto)");
+    let (infill_first, keep_wall_sequence) = match raw.get("wall_infill_order") {
+        Some(RawConfigValue::Text(order)) => (
+            crate::options::legacy::handle_legacy_derived("wall_infill_order", order).is_some(),
+            matches!(
+                order.as_str(),
+                "outer wall/inner wall/infill"
+                    | "infill/outer wall/inner wall"
+                    | "inner-outer-inner wall/infill"
+            ),
+        ),
+        _ => (false, false),
+    };
+    let record_changes = (hybrid_support || infill_first)
         && raw.entries().any(|(key, value)| {
             key.eq_ignore_ascii_case("name")
                 && matches!(value, RawConfigValue::Text(name) if name == "project_settings")
@@ -37,16 +50,38 @@ pub(super) fn normalize_embedded(
     raw.handle_legacy();
     substitutions.extend(raw.normalize_embedded_wire_substitutions());
     substitutions.sort_by(|left, right| left.key.cmp(&right.key));
-    if record_infill_first {
-        record_legacy_infill_order(raw);
+
+    // Config.cpp:989–995,1066–1070: the derived style overrides the loaded
+    // value even when the document is not named project_settings.
+    if hybrid_support {
+        raw.insert(
+            "support_style".to_owned(),
+            RawConfigValue::Text("tree_hybrid".to_owned()),
+        );
+    }
+    if record_changes {
+        let keys = [
+            (hybrid_support, "support_type"),
+            (hybrid_support, "support_style"),
+            (infill_first, "is_infill_first"),
+        ];
+        record_legacy_changes(
+            raw,
+            keys.into_iter()
+                .filter_map(|(append, key)| append.then_some(key)),
+            keep_wall_sequence,
+        );
     }
 }
 
-// ConfigBase::load_from_json (Config.cpp:1077–1147) appends to the bound
-// process column before the CLI decides whether to refresh unlisted settings.
-fn record_legacy_infill_order(raw: &mut ProjectSettingsRaw) {
+// Config.cpp:1077–1147 updates the bound columns before preset refresh.
+fn record_legacy_changes(
+    raw: &mut ProjectSettingsRaw,
+    keys: impl IntoIterator<Item = &'static str>,
+    keep_wall_sequence: bool,
+) {
     const CHANGES: &str = "different_settings_to_system";
-    const INFILL_FIRST: &str = "is_infill_first";
+    const WALL_SEQUENCE: &str = "wall_sequence";
     let Some(mut columns) = embedded_strings(raw.get(CHANGES)) else {
         return;
     };
@@ -55,16 +90,26 @@ fn record_legacy_infill_order(raw: &mut ProjectSettingsRaw) {
             embedded_strings(raw.get("filament_settings_id")).map_or(0, |ids| ids.len());
         columns.resize(filament_count + 2, String::new());
     }
+    if !keep_wall_sequence {
+        for column in &mut columns {
+            if let Some(start) = column.find(WALL_SEQUENCE) {
+                let end = start + WALL_SEQUENCE.len();
+                let separator = usize::from(column.as_bytes().get(end) == Some(&b';'));
+                column.replace_range(start..end + separator, "");
+            }
+        }
+    }
     let process = &mut columns[0];
-    if crate::options::unescape_strings_cstyle(process)
-        .is_ok_and(|keys| keys.iter().any(|key| key == INFILL_FIRST))
-    {
-        return;
+    let original = crate::options::unescape_strings_cstyle(process).unwrap_or_default();
+    for key in keys {
+        if original.iter().any(|existing| existing == key) {
+            continue;
+        }
+        if !process.is_empty() {
+            process.push(';');
+        }
+        process.push_str(key);
     }
-    if !process.is_empty() {
-        process.push(';');
-    }
-    process.push_str(INFILL_FIRST);
     raw.insert_strings(CHANGES, &columns);
 }
 
