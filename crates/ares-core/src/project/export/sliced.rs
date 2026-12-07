@@ -11,7 +11,8 @@ use super::{
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
     GenerationMetadata, PresetCatalogHandle, ProcessedGCode, Project, SliceError, SlicedPlate,
-    SlicerContext, UpwardMachineSource,
+    SlicerContext, UpwardMachineSource, profiles::RetainedConnectionFields,
+    project_slice::SavedArchiveConfig,
 };
 
 pub fn export_sliced_3mf(
@@ -145,7 +146,7 @@ pub async fn export_saved_sliced_3mf(
     min_save: bool,
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    CliSavedSlicedProject::open(input, false)?.export_inner(
+    CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
         min_save,
         (None, None),
@@ -159,23 +160,37 @@ pub struct CliSavedSlicedProject<'a> {
     input: &'a [u8],
     archive: ProjectArchive<'a>,
     loaded: LoadedProfileProject,
+    archive_config: SavedArchiveConfig,
 }
 
 impl<'a> CliSavedSlicedProject<'a> {
     pub fn admit(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        Self::open(input, !allow_newer_file)
+        Self::open(input, !allow_newer_file, SavedArchiveConfig::Cli)
     }
 
-    fn open(input: &'a [u8], check_version: bool) -> Result<Self, SliceError> {
+    fn open(
+        input: &'a [u8],
+        check_version: bool,
+        archive_config: SavedArchiveConfig,
+    ) -> Result<Self, SliceError> {
         if input.is_empty() {
             return Err(SliceError::EmptyInput);
         }
         let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-        let loaded = LoadedProfileProject::open_from_archive(&mut archive, check_version)?;
+        let connection_fields = match archive_config {
+            SavedArchiveConfig::Cli => RetainedConnectionFields::Preserve,
+            SavedArchiveConfig::Secure => RetainedConnectionFields::Reset,
+        };
+        let loaded = LoadedProfileProject::open_from_archive(
+            &mut archive,
+            check_version,
+            connection_fields,
+        )?;
         Ok(Self {
             input,
             archive,
             loaded,
+            archive_config,
         })
     }
 
@@ -232,6 +247,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             input,
             archive,
             loaded,
+            archive_config,
         } = self;
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
@@ -252,7 +268,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             false,
         );
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
-            (input, Box::new(loaded)),
+            (input, Box::new(loaded), archive_config),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
                 plate: Some(1),

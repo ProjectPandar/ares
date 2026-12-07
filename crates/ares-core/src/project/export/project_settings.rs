@@ -26,6 +26,11 @@ pub(super) fn write_secure(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
     let mut raw = raw.clone();
+    erase_private_print_host_fields(&mut raw);
+    write_raw(&raw, false)
+}
+
+pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
     // PresetBundle::full_config_secure (PresetBundle.cpp:5470–5482).
     for key in [
         "print_host",
@@ -38,7 +43,6 @@ pub(super) fn write_secure(
     ] {
         raw.remove(key);
     }
-    write_raw(&raw, false)
 }
 
 pub(crate) fn direct_stl_settings(
@@ -111,9 +115,6 @@ pub(super) fn write_raw(
 ) -> Result<Vec<u8>, SliceError> {
     let mut output = BTreeMap::new();
     for def in option_definitions() {
-        if sliced && def.full_config_default && device_connection_field(def.key) {
-            continue;
-        }
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
             None if sliced && saved_unset_retraction(def.key) => {

@@ -3,7 +3,7 @@ use super::{
     ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, SliceError, XmlRole,
     deserialize_xml, load_project_from_archive, load_project_raw, settings,
 };
-use crate::project::UpwardMachineSource;
+use crate::{profiles::RetainedConnectionFields, project::UpwardMachineSource};
 
 pub(super) struct LoadedProjectData {
     pub project: Project,
@@ -51,9 +51,14 @@ pub(crate) struct LoadedProfileProject {
     embedded_raw: Option<ProjectSettingsRaw>,
     upward_source: Result<Option<UpwardMachineSource>, String>,
     preparation: crate::options::flush_matrix::PreparationContext,
+    connection_fields: RetainedConnectionFields,
 }
 
 impl LoadedProfileProject {
+    pub(crate) fn retained_connection_fields(&self) -> RetainedConnectionFields {
+        self.connection_fields
+    }
+
     pub(crate) fn is_bbl_family_3mf(&self) -> bool {
         self.project.documents().bbl_family_3mf
     }
@@ -96,42 +101,44 @@ impl LoadedProfileProject {
         let data = load_project_raw(
             input,
             &crate::ConfigOverrides::empty(),
-            true,
+            Some(RetainedConnectionFields::Reset),
             (true, check_version),
         )?;
-        Ok(Self::from_data(data))
+        Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }
 
     pub(crate) fn open_from_archive(
         archive: &mut ProjectArchive<'_>,
         check_version: bool,
+        connection_fields: RetainedConnectionFields,
     ) -> Result<Self, SliceError> {
         let data = load_project_from_archive(
             archive,
             &crate::ConfigOverrides::empty(),
-            true,
+            Some(connection_fields),
             (true, check_version),
         )?;
-        Ok(Self::from_data(data))
+        Ok(Self::from_data(data, connection_fields))
     }
 
     pub(crate) fn open_for_export(archive: &mut ProjectArchive<'_>) -> Result<Self, SliceError> {
         let data = load_project_from_archive(
             archive,
             &crate::ConfigOverrides::default(),
-            false,
+            None,
             (true, false),
         )?;
-        Ok(Self::from_data(data))
+        Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }
 
-    fn from_data(data: LoadedProjectData) -> Self {
+    fn from_data(data: LoadedProjectData, connection_fields: RetainedConnectionFields) -> Self {
         Self {
             project: data.project,
             sparse_settings: data.sparse_settings,
             embedded_raw: data.embedded_raw,
             upward_source: data.upward_source,
             preparation: data.preparation,
+            connection_fields,
         }
     }
 
@@ -143,10 +150,12 @@ impl LoadedProfileProject {
             mut project,
             sparse_settings,
             preparation,
+            connection_fields,
             ..
         } = self;
         if !overrides.is_empty() {
-            let (raw, settings) = settings::resolve(sparse_settings, overrides, true)?;
+            let (raw, settings) =
+                settings::resolve(sparse_settings, overrides, Some(connection_fields))?;
             project.set_embedded_settings(raw, settings);
         }
         Ok((project, preparation))
@@ -162,7 +171,7 @@ impl LoadedProfileProject {
             ..
         } = self;
         let (raw, settings) =
-            settings::resolve(sparse_settings, &crate::ConfigOverrides::empty(), false)?;
+            settings::resolve(sparse_settings, &crate::ConfigOverrides::empty(), None)?;
         project.set_embedded_settings(raw, settings);
         Ok((project, preparation))
     }

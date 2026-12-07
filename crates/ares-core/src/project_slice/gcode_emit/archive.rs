@@ -1,6 +1,7 @@
 use super::{brim, footprint, layers};
 use crate::gcode_processor::SavedSlotProjection;
-use crate::project_slice::{ArchivePlate, ArchiveSource};
+use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
+use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
 
 pub(super) fn facts(
@@ -61,7 +62,7 @@ pub(super) fn facts(
             .unwrap_or_default()
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
-    let saved_single_nozzle = matches!(source, ArchiveSource::Saved)
+    let saved_single_nozzle = matches!(source, ArchiveSource::Saved(_))
         && traversal.project.documents().bbl_family_3mf
         && settings.project.print.nozzle_diameter.0.len() == 1;
     // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
@@ -81,7 +82,7 @@ pub(super) fn facts(
         None
     };
     let (project_settings, stl_model) = match source {
-        ArchiveSource::Saved => (saved_settings(raw), None),
+        ArchiveSource::Saved(_) => (saved_settings(raw), None),
         ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -91,6 +92,7 @@ pub(super) fn facts(
         }
     };
     Ok(ArchivePlate {
+        source,
         objects,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
@@ -146,10 +148,16 @@ fn slot_projection(
 }
 
 pub(super) fn sliced_archive(
-    facts: ArchivePlate,
+    mut facts: ArchivePlate,
     statistics: &PrintEstimatedStatistics,
     settings: &ProjectSettings,
 ) -> Result<crate::SlicedArchive, SliceError> {
+    if matches!(
+        facts.source,
+        ArchiveSource::Saved(SavedArchiveConfig::Secure)
+    ) {
+        erase_private_print_host_fields(&mut facts.project_settings);
+    }
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         layer_count: facts.layer_count,
@@ -163,9 +171,9 @@ pub(super) fn sliced_archive(
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),
-        project_settings: crate::project::export::write_project_settings_raw(
+        project_settings: write_project_settings_raw(
             &facts.project_settings,
-            facts.stl_model.is_none(),
+            matches!(facts.source, ArchiveSource::Saved(_)),
         )?,
         stl_model: facts.stl_model,
     })

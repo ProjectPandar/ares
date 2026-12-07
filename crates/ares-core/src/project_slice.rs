@@ -15,8 +15,8 @@ mod closing;
 pub(crate) mod compatibility;
 mod compensation;
 pub(crate) use archive_plate::{
-    ArchivePlate, ArchiveSource, slice_source, slice_source_to_sink, slice_source_with_archive,
-    slice_source_with_custom_gcodes,
+    ArchivePlate, ArchiveSource, SavedArchiveConfig, slice_source, slice_source_to_sink,
+    slice_source_with_archive, slice_source_with_custom_gcodes,
 };
 mod conical_overhang;
 mod contour_z;

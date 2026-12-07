@@ -1,6 +1,6 @@
 mod defaults;
 pub(super) use defaults::default_preset_fields;
-pub(crate) use defaults::{apply_retained_preset_defaults, preset_owns_option};
+pub(crate) use defaults::preset_owns_option;
 mod filament;
 pub(crate) use filament::loaded_filament_ordinary_values;
 pub(in crate::profiles) mod keys;
@@ -13,6 +13,8 @@ pub(crate) use preset::connection as is_connection_option;
 pub(crate) use filament::{dev_key as is_filament_dev_key, set_filament_dev_options};
 mod native;
 pub use native::{NativeRefreshFile, NativeRefreshPresets};
+mod retained_defaults;
+pub(crate) use retained_defaults::{RetainedConnectionFields, apply_retained_preset_defaults};
 
 use super::{Placement, ProfileKind, catalog::Catalog, project_selection::LoadedCatalog};
 use crate::{

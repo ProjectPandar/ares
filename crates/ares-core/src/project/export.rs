@@ -27,7 +27,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
-pub(crate) use project_settings::direct_stl_settings;
+pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
 use saved_assets::{PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW};
 
 const MODEL: &str = "3D/3dmodel.model";

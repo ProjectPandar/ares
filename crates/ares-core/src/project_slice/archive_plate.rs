@@ -9,11 +9,18 @@ use super::{ProjectSource, perimeters, slice_plate, slice_plate_to_sink};
 
 #[derive(Clone, Copy)]
 pub(crate) enum ArchiveSource {
-    Saved,
+    Saved(SavedArchiveConfig),
     DirectStl,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum SavedArchiveConfig {
+    Cli,
+    Secure,
+}
+
 pub(crate) struct ArchivePlate {
+    pub(crate) source: ArchiveSource,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
     pub(crate) layer_count: usize,
     pub(crate) filament_color: String,

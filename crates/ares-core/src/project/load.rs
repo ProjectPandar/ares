@@ -13,7 +13,7 @@ pub(crate) use profile_project::LoadedProfileProject;
 
 use std::collections::BTreeSet;
 
-use crate::SliceError;
+use crate::{SliceError, profiles::RetainedConnectionFields};
 
 use super::{
     ArchiveLimits, PackagePath, ProjectArchive,
@@ -98,7 +98,12 @@ pub(crate) fn load_project_with_preparation(
             overrides,
         );
     }
-    let loaded = load_project_raw(bytes, overrides, true, (false, false))?;
+    let loaded = load_project_raw(
+        bytes,
+        overrides,
+        Some(RetainedConnectionFields::Reset),
+        (false, false),
+    )?;
     Ok((loaded.project, loaded.preparation))
 }
 
@@ -108,7 +113,7 @@ pub(crate) fn load_project_for_profiles(
     let loaded = load_project_raw(
         input,
         &crate::ConfigOverrides::default(),
-        false,
+        None,
         (false, false),
     )?;
     Ok((loaded.project, loaded.preparation))
@@ -117,25 +122,20 @@ pub(crate) fn load_project_for_profiles(
 fn load_project_raw(
     input: &[u8],
     overrides: &crate::ConfigOverrides,
-    materialize_retained_defaults: bool,
+    retained_defaults: Option<RetainedConnectionFields>,
     cli_flags: (bool, bool),
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     if input.is_empty() {
         return Err(SliceError::EmptyInput);
     }
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    load_project_from_archive(
-        &mut archive,
-        overrides,
-        materialize_retained_defaults,
-        cli_flags,
-    )
+    load_project_from_archive(&mut archive, overrides, retained_defaults, cli_flags)
 }
 
 fn load_project_from_archive(
     archive: &mut ProjectArchive<'_>,
     overrides: &crate::ConfigOverrides,
-    materialize_retained_defaults: bool,
+    retained_defaults: Option<RetainedConnectionFields>,
     (capture_cli_metadata, check_version): (bool, bool),
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
@@ -237,11 +237,8 @@ fn load_project_from_archive(
             .any(|model| model.document.metadata.iter().any(is_bbl_application));
     let saved_filament_limit =
         bbl_family_3mf.then(|| settings::saved_filament_limit(&project_settings_raw));
-    let (project_settings_raw, settings) = settings::resolve(
-        project_settings_raw,
-        overrides,
-        materialize_retained_defaults,
-    )?;
+    let (project_settings_raw, settings) =
+        settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
     let (models, mut objects) =
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
