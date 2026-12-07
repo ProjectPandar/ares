@@ -5,7 +5,17 @@ use std::{fs, path::Path, process::Command};
 
 use crate::native_wall_clock::result_comparison_bytes;
 
-fn run(case: &str, expected_code: i32) {
+enum Expected {
+    Collision(Option<&'static [u8]>),
+    Slice,
+    WholeGcode,
+}
+
+fn run(case: &str, expected: Expected) {
+    let expected_code = match expected {
+        Expected::Collision(_) => 193,
+        Expected::Slice | Expected::WholeGcode => 0,
+    };
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/parity/validation/sequential-clearance");
     let artifacts = tempfile::Builder::new()
@@ -39,6 +49,9 @@ fn run(case: &str, expected_code: i32) {
     if let Some(gcode) = &native.gcode {
         fs::write(artifacts.join("native.gcode"), gcode).unwrap();
     }
+    if let Expected::Collision(Some(diagnostic)) = expected {
+        assert_eq!(native.stderr, diagnostic);
+    }
     let gcode = artifacts.join("plate_1.gcode");
     let output = crate::runner::application::cli_command()
         .args(["slice", "-o"])
@@ -59,23 +72,33 @@ fn run(case: &str, expected_code: i32) {
         "{case}: {artifacts:?}"
     );
     assert_eq!(output.stderr, native.stderr);
-    if expected_code == 193 {
-        assert_eq!(output.stdout, native.stdout);
-        assert_eq!(
-            result_comparison_bytes(&fs::read(artifacts.join("result.json")).unwrap()),
-            result_comparison_bytes(&native.result_json)
-        );
-        assert!(!gcode.exists(), "rejected before emission");
-        assert!(native.gcode.is_none());
-    } else {
-        assert!(
-            !fs::read(gcode).unwrap().is_empty(),
-            "last object within printable_height must slice"
-        );
-        assert!(
-            !native.gcode.unwrap().is_empty(),
-            "Native last-object control must slice"
-        );
+    match expected {
+        Expected::Collision(_) => {
+            assert_eq!(output.stdout, native.stdout);
+            assert_eq!(
+                result_comparison_bytes(&fs::read(artifacts.join("result.json")).unwrap()),
+                result_comparison_bytes(&native.result_json)
+            );
+            assert!(!gcode.exists(), "rejected before emission");
+            assert!(native.gcode.is_none());
+        }
+        Expected::Slice => {
+            assert!(
+                !fs::read(gcode).unwrap().is_empty(),
+                "last object within printable_height must slice"
+            );
+            assert!(
+                !native.gcode.unwrap().is_empty(),
+                "Native last-object control must slice"
+            );
+        }
+        Expected::WholeGcode => {
+            crate::golden::compare_ordered_bytes_generator_only(
+                &native.gcode.unwrap(),
+                &fs::read(gcode).unwrap(),
+            )
+            .unwrap_or_else(|difference| panic!("{case}: {difference}\n{artifacts:?}"));
+        }
     }
 }
 
@@ -108,17 +131,32 @@ fn sequential_clearance_reference_requires_native_not_frozen_channels() {
 
 #[test]
 fn cli_s4_rejects_horizontal_clearance_collision() {
-    run("close", 193);
+    run("close", Expected::Collision(None));
 }
 #[test]
 fn cli_s4_rejects_tall_object_before_later_y_overlap() {
-    run("rod-tall", 193);
+    run("rod-tall", Expected::Collision(None));
 }
 #[test]
 fn cli_s4_rejects_tall_object_before_later_disjoint_y() {
-    run("lid-tall", 193);
+    run("lid-tall", Expected::Collision(None));
 }
 #[test]
 fn cli_s4_last_tall_object_uses_printable_height() {
-    run("last-tall", 0);
+    run("last-tall", Expected::Slice);
+}
+
+#[test]
+fn cli_rejects_sequential_object_intersecting_shared_collision_volume() {
+    run(
+        "shared-volume-intersection",
+        Expected::Collision(Some(
+            b"cube10.stl intersects a collision volume for extruder 1.\n",
+        )),
+    );
+}
+
+#[test]
+fn cli_slices_sequential_objects_below_shared_collision_volume() {
+    run("shared-volume-above", Expected::WholeGcode);
 }
