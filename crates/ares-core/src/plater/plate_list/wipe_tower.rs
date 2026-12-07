@@ -83,6 +83,17 @@ impl Towers<'_> {
             }
             id += 1;
         }
+        self.footprint_for_extruders(index, extruders, use_global_objects)
+    }
+
+    pub(in crate::plater) fn footprint_for_extruders(
+        &self,
+        index: usize,
+        mut extruders: Vec<i32>,
+        use_global_objects: bool,
+    ) -> Result<Footprint, SliceError> {
+        let (plates, project, config) = (self.plates, self.project, self.config);
+        let inputs = (project, config, self.zones);
         let tower_filament = config.option("wipe_tower_filament").int() as i32;
         if config.option("enable_prime_tower").bool()
             && extruders.len() > 1

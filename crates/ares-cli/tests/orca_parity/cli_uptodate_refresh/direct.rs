@@ -8,6 +8,9 @@ use crate::runner::OrcaRunner;
 
 use super::{artifact_dir, banner_normalized, project};
 
+#[path = "direct/bed_recenter.rs"]
+mod bed_recenter;
+
 const REFRESH_ARGS: &[&str] = &[
     "--uptodate",
     "--uptodate-settings",

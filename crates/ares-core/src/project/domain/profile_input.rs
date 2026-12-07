@@ -2,6 +2,7 @@
 
 mod cli_machine_limits;
 mod mapped_prime_tower;
+mod recenter;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
@@ -146,12 +147,7 @@ fn shrink_to_new_bed_offset(
     let new_width = (area[2].x - area[0].x) as i32;
     let new_depth = (area[2].y - area[0].y) as i32;
     let new_height = settings.printer.remaining.printable_height.0 as i32;
-    let old_area = old
-        .get("printable_area")
-        .cloned()
-        .unwrap_or(RawConfigValue::List(Vec::new()));
-    let (mut old_width, mut old_depth) = printable_bed_size(&old_area);
-    let mut old_height = printable_height(old).unwrap_or(0.0);
+    let [mut old_width, mut old_depth, mut old_height] = saved_bed_size(old);
     if old_width == 0.0 {
         old_width = new_width as f64;
     }
@@ -175,15 +171,26 @@ fn shrink_to_new_bed_offset(
     }
     if shrink == 2 {
         // `OrcaSlicer.cpp:4654-4673`: center the object bbox on the new bed center.
-        return Some([
-            new_width as f64 / 2.0 - (bbox_min[0] + bbox_max[0]) * 0.5,
-            new_depth as f64 / 2.0 - (bbox_min[1] + bbox_max[1]) * 0.5,
-        ]);
+        return Some(bed_center_offset(
+            [new_width as f64 / 2.0, new_depth as f64 / 2.0],
+            (bbox_min, bbox_max),
+        ));
     }
     Some([
         new_width as f64 / 2.0 - old_width as f64 / 2.0,
         new_depth as f64 / 2.0 - old_depth as f64 / 2.0,
     ])
+}
+
+fn bed_center_offset(center: [f64; 2], (min, max): ([f64; 3], [f64; 3])) -> [f64; 2] {
+    std::array::from_fn(|axis| center[axis] - (min[axis] + max[axis]) * 0.5)
+}
+
+fn saved_bed_size(raw: &ProjectSettingsRaw) -> [f64; 3] {
+    let (width, depth) = raw
+        .get("printable_area")
+        .map_or((0.0, 0.0), printable_bed_size);
+    [width, depth, printable_height(raw).unwrap_or(0.0)]
 }
 
 /// Old bed-size loading (`OrcaSlicer.cpp:1899-1904`): the diagonal-corner

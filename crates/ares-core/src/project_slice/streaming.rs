@@ -162,7 +162,7 @@ pub(super) fn slice_cli_project_to_sink(
             plate,
             profile: None,
             refresh: refresh.map(|presets| {
-                crate::profiles::ProjectPresetRefresh::native(
+                crate::profiles::ProjectPresetRefresh::native_cli_slice(
                     presets,
                     context.skip_modified_gcodes(),
                 )
