@@ -37,6 +37,11 @@ pub(super) async fn run_direct(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
     });
     let sliced = args.selection.is_some();
+    let publish_stl_gcode = stl
+        && args.inputs.len() == 1
+        && args.selection == Some(0)
+        && args.load_settings.is_some()
+        && args.load_filaments.is_some();
     let placement = if args.arrange.disabled() {
         ares_core::Placement::None
     } else {
@@ -53,7 +58,10 @@ pub(super) async fn run_direct(
                 .is_some_and(|plate| plate != 1 && !(stl && plate == 0)),
             "--slice",
         ),
-        (sliced && args.outputdir.is_some(), "--outputdir"),
+        (
+            sliced && args.outputdir.is_some() && !publish_stl_gcode,
+            "--outputdir",
+        ),
         (
             sliced && !stl && args.load_settings.is_some(),
             "--load-settings",
@@ -122,11 +130,16 @@ pub(super) async fn run_direct(
         } else {
             None
         };
+        let loose_gcode = args
+            .outputdir
+            .as_deref()
+            .filter(|_| publish_stl_gcode)
+            .map(|dir| dir.join("plate_1.gcode"));
         export_stl(
             models,
             presets,
             (args.selection, placement, args.convert_unit),
-            &mut sliced_plate,
+            (&mut sliced_plate, loose_gcode.as_deref()),
             catalog.as_ref(),
         )
         .await
@@ -201,12 +214,12 @@ pub(super) async fn run_direct(
     fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
     #[cfg(target_os = "linux")]
     if stl {
-        if sliced {
+        if let Some(selection) = args.selection {
             crate::result_json::Success {
                 strict_mode: args.strict,
                 output: &version_report,
                 plate: 1,
-                plate_index: 1,
+                plate_index: selection as u32,
                 sliced_plate,
                 upward_machines: &upward_report,
                 downward_machines: &[],
@@ -250,7 +263,7 @@ async fn export_stl(
     inputs: Vec<(Vec<u8>, &str)>,
     presets: LoadSettingsRequest<'_>,
     (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
-    sliced_plate: &mut SlicedPlate,
+    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
     catalog: Option<&ares_core::PresetCatalogHandle>,
 ) -> Result<Vec<u8>, ares_core::SliceError> {
     let filename = inputs[0].1;
@@ -300,6 +313,15 @@ async fn export_stl(
         SlicerContext::new(0),
     )
     .await?;
+    if let Some(path) = loose_gcode {
+        fs::write(path, &processed.gcode).map_err(|error| ares_core::SliceError::Slicing {
+            message: format!("{}: {error}", path.display()),
+            plate_index: 1,
+            layer_height: sliced_plate.layer_height,
+            wall_loops: sliced_plate.wall_loops,
+            sparse_infill_density: sliced_plate.sparse_infill_density,
+        })?;
+    }
     ares_core::export_sliced_3mf(
         &[],
         filename,
