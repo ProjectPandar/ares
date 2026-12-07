@@ -8,7 +8,9 @@ use super::export_lines::ExportLines;
 use super::material_statistics::MaterialStatistics;
 use super::stats::{self, DEFERRED_PLACEHOLDERS};
 use super::time::{duration, minutes};
-use super::{FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig, is_progress_motion};
+use super::{
+    ESTIMATED_PRINTING_TIME_TAG, FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig, is_progress_motion,
+};
 use crate::{GCodeSink, SliceError};
 
 pub(super) struct StreamPass<'a> {
@@ -87,9 +89,7 @@ pub(super) fn emit(
             }
             continue;
         }
-        if line.starts_with("; model printing time:")
-            || line == "; estimated printing time (normal mode) = 0s"
-        {
+        if raw_line == ESTIMATED_PRINTING_TIME_TAG {
             if limits.bbl_printer {
                 result.append(format!(
                     "; model printing time: {}; total estimated time: {}\n",
@@ -102,9 +102,6 @@ pub(super) fn emit(
                     duration(pass.estimate.total),
                 ))?;
             }
-            continue;
-        }
-        if line.starts_with("; estimated first layer printing time") {
             result.append(format!(
                 "; estimated first layer printing time (normal mode) = {}\n",
                 duration(pass.prepare_time),
