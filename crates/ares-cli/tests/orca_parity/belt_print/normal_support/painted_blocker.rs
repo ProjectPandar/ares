@@ -4,6 +4,8 @@ use super::{
 
 #[path = "painted_blocker/tree_slim.rs"]
 mod tree_slim;
+#[path = "painted_blocker/tree_styles.rs"]
+mod tree_styles;
 
 #[test]
 fn painted_blocker_reduces_grid_support_on_one_belt_placement() {
