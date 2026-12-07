@@ -113,9 +113,10 @@ fn restart_object(
         super::super::value::Value::Integer(finished_objects as i64),
     );
     let name = "printing_by_object_gcode";
-    let rendered = match super::super::template::render(
+    let rendered = match super::super::template::render_for_filament(
         raw,
         &mut config,
+        initial_extruder,
         &mut state.template_context,
     )
     .and_then(|rendered| {

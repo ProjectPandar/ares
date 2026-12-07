@@ -50,16 +50,20 @@ pub(super) fn append(
         (start.layer_count, state.writer_temperatures),
     )?;
     motion::refresh_writer_state(&mut config, state);
-    let rendered = template::render(source, &mut config, &mut state.template_context)
-        .and_then(|rendered| {
-            motion::apply_writer_state("file_start_gcode", &config, &rendered, state)
-                .map(|()| rendered)
-        })
-        .map_err(|error| {
-            SliceError::InvalidInput(format!(
-                "invalid project file-start G-code template: {error}"
-            ))
-        })?;
+    let rendered = template::render_for_filament(
+        source,
+        &mut config,
+        state.initial_filaments.initial(),
+        &mut state.template_context,
+    )
+    .and_then(|rendered| {
+        motion::apply_writer_state("file_start_gcode", &config, &rendered, state).map(|()| rendered)
+    })
+    .map_err(|error| {
+        SliceError::InvalidInput(format!(
+            "invalid project file-start G-code template: {error}"
+        ))
+    })?;
     if !rendered.is_empty() {
         output.extend_from_slice(rendered.as_bytes());
         if !rendered.ends_with('\n') {
