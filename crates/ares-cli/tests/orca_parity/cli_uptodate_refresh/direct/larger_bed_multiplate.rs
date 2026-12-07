@@ -5,8 +5,13 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{super::gcodes_support::repack_file, REFRESH_ARGS, assert_pair_succeeded, run_pair};
+use super::{
+    super::gcodes_support::repack_file_with_entry, REFRESH_ARGS, assert_pair_succeeded, run_pair,
+};
 use crate::runner::OrcaRunner;
+
+#[path = "larger_bed_multiplate/forced_arrange.rs"]
+mod forced_arrange;
 
 const SOURCE: &[u8] =
     include_bytes!("../../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
@@ -59,7 +64,7 @@ fn compare(case: &str, route: Route) {
     let root = runner.work_dir();
     fs::write(root.join("case.txt"), case).unwrap();
     let (area, expected) = expected_layout(&route);
-    let (native, ares) = slice_fixture(&runner, root, route, area, "0");
+    let (native, ares) = slice_fixture(&runner, root, route, area, (&["0"], None));
     let area = area.join(",");
     let native_pose = read_pose(&native, &area);
     let ares_pose = read_pose(&ares, &area);
@@ -74,24 +79,27 @@ fn compare_selected(case: &str, route: Route) {
     let root = runner.work_dir();
     fs::write(root.join("case.txt"), case).unwrap();
     let (area, expected) = expected_layout(&route);
-    let (native, ares) = slice_fixture(&runner, root, route, area, "2");
-    let area = area.join(",");
+    let (native, ares) = slice_fixture(&runner, root, route, area, (&["2"], None));
+    assert_selected_pose(&native, &ares, &area.join(","), expected);
+}
+
+fn assert_selected_pose(native: &Path, ares: &Path, area: &str, expected: Pose) {
     let plate = PLATES[1];
-    let native_file = check_outputs(&native, &[plate]).join(plate);
-    let ares_file = check_outputs(&ares, &[plate]).join(plate);
-    let (native_pose, native_anchors) = plate_pose(&native_file, &area, 1);
-    let (ares_pose, ares_anchors) = plate_pose(&ares_file, &area, 1);
-    assert_pose([native_pose], [expected[1]], &native);
+    let native_file = check_outputs(native, &[plate]).join(plate);
+    let ares_file = check_outputs(ares, &[plate]).join(plate);
+    let (native_pose, native_anchors) = plate_pose(&native_file, area, 1);
+    let (ares_pose, ares_anchors) = plate_pose(&ares_file, area, 1);
+    assert_pose([native_pose], [expected[1]], native);
     assert_eq!(
         native_anchors,
         [expected.map(|pose| pose[2]), expected.map(|pose| pose[3])],
         "{native_file:?}: full stored anchor vectors"
     );
-    assert_pose([ares_pose], [native_pose], &ares);
     assert_eq!(
         ares_anchors, native_anchors,
         "{ares_file:?}: full stored anchor vectors"
     );
+    assert_pose([ares_pose], [native_pose], ares);
 }
 
 fn expected_layout(route: &Route) -> ([&'static str; 4], Pose) {
@@ -112,7 +120,7 @@ fn slice_fixture(
     root: &Path,
     route: Route,
     area: [&str; 4],
-    selection: &str,
+    (slice_args, model): (&[&str], Option<&[u8]>),
 ) -> (PathBuf, PathBuf) {
     let native = root.join("native");
     let ares = root.join("ares");
@@ -120,7 +128,8 @@ fn slice_fixture(
         fs::create_dir(directory).unwrap();
     }
     let name = "retained.3mf";
-    repack_file(SOURCE, &native.join(name), |settings| {
+    let model = model.map(|bytes| ("3D/3dmodel.model", bytes));
+    repack_file_with_entry(SOURCE, &native.join(name), model, |settings| {
         settings["wipe_tower_x"] = json!(["15", "65"]);
         settings["wipe_tower_y"] = json!(["220", "80"]);
         if !matches!(route, Route::Saved) {
@@ -137,7 +146,13 @@ fn slice_fixture(
             REFRESH_ARGS
         }
     };
-    let argv = [refresh, &["--slice", selection, "--outputdir", "out", name]].concat();
+    let argv = [
+        refresh,
+        &["--slice"],
+        slice_args,
+        &["--outputdir", "out", name],
+    ]
+    .concat();
     fs::write(root.join("argv.txt"), argv.join("\n")).unwrap();
     let (native_output, ares_output) = run_pair(runner, &native, &ares, &argv);
     for (directory, output) in [(&native, &native_output), (&ares, &ares_output)] {
