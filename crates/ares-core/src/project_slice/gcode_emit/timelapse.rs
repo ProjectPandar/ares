@@ -157,7 +157,7 @@ fn append(
         .filter(|_| !skip_pos_pick && uses_position)
         .and_then(|picture_extruder| {
             super::timelapse_pos::position(
-                traversal,
+                (traversal, &mut state.timelapse_exclusions, state.xy_offset),
                 state.wipe_tower.as_ref(),
                 (picture_extruder, state.extruders.active_physical()),
                 layer.z,

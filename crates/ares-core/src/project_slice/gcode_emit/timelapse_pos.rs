@@ -16,6 +16,9 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 
 use super::{footprint, wipe_tower};
 
+mod object_exclusions;
+pub(super) use object_exclusions::ObjectExclusions;
+
 const FILTER_THRESHOLD_MM: f64 = 5.0;
 const CANDIDATE_SEGMENT_MM: f64 = 5.0;
 
@@ -181,7 +184,11 @@ fn tower_keepout(
 /// The picture-extruder safe-area position for a by-layer print; `None`
 /// leaves the default (0, 0) placeholders.
 pub(super) fn position(
-    traversal: &PreparedPostClassicTraversal,
+    (traversal, exclusions, xy_offset): (
+        &PreparedPostClassicTraversal,
+        &mut Option<ObjectExclusions>,
+        (f64, f64),
+    ),
     tower: Option<&wipe_tower::Integration>,
     (picture_extruder, current_extruder): (usize, usize),
     layer_z: f64,
@@ -196,7 +203,7 @@ pub(super) fn position(
         return None;
     }
     let printer = &traversal.resolved.views.full.printer;
-    if print.timelapse_type != crate::ProcessTimelapseType::Smooth {
+    let z_range = if print.timelapse_type == crate::ProcessTimelapseType::Traditional {
         // init (:38–39), current-layer range (:515–518), and z_low (:155–159).
         let height_range = if current_extruder != picture_extruder
             && traversal
@@ -226,8 +233,10 @@ pub(super) fn position(
         if z_low <= 0.0 {
             return None;
         }
-    }
-    let model_bounds = footprint::model_bounds(traversal)?;
+        Some((z_low as i32, (layer_z as f32) as i32))
+    } else {
+        None
+    };
     let clearance_radius = printer.remaining.extruder_clearance_radius.0;
     let bed = scaled_polygon(
         &printer
@@ -279,21 +288,23 @@ pub(super) fn position(
         printable = geometry::intersection_polygons_ex(&[extruder_area], &printable).ok()?;
     }
 
-    // Unplaceable = union(object projections offset by clearance / 2,
-    // camera limit polygons); the projection offset takes the first
-    // offset polygon like upstream.
-    let radius = scale(clearance_radius * 0.5) as f32;
-    let projection = geometry::offset_expolygon(
-        &polygon_to_expolygon(bounding_box_polygon(model_bounds)),
-        radius,
-        geometry::JoinType::Miter,
-        3.0,
-    )
-    .ok()?;
-    let camera = camera_limit_polygon(model_bounds, clearance_radius);
-    let unplaceable =
-        geometry::union_expolygons(&projection, &[polygon_to_expolygon(camera)]).ok()?;
-
+    let (center, unplaceable) = if let Some(z_range) = z_range
+        && print.print_sequence == crate::ProcessPrintSequence::ByLayer
+        && traversal
+            .resolved
+            .objects
+            .iter()
+            .all(|obj| obj.object.raft_layers.0 == 0)
+    {
+        let exclusions = match exclusions {
+            Some(exclusions) => exclusions,
+            None => exclusions
+                .insert(ObjectExclusions::new(traversal, xy_offset, clearance_radius).ok()?),
+        };
+        (exclusions.center(), exclusions.on_layer(z_range).ok()?)
+    } else {
+        single_box_exclusions(footprint::model_bounds(traversal)?, clearance_radius).ok()?
+    };
     let safe = geometry::difference_ex(&printable, &unplaceable).ok()?;
     let safe = geometry::opening_ex(
         &safe,
@@ -306,9 +317,24 @@ pub(super) fn position(
         return None;
     }
 
-    let center = Point::new(
-        scale_round((model_bounds.0 + model_bounds.2) * 0.5),
-        scale_round((model_bounds.1 + model_bounds.3) * 0.5),
-    );
     pick_pos_internal(center, &safe, target).map(|(x, y)| (x as i32, y as i32))
+}
+
+fn single_box_exclusions(
+    bounds: (f64, f64, f64, f64),
+    clearance: f64,
+) -> Result<(Point, Vec<ExPolygon>), ClipperError> {
+    let projection = geometry::offset_expolygon(
+        &polygon_to_expolygon(bounding_box_polygon(bounds)),
+        scale(clearance * 0.5) as f32,
+        geometry::JoinType::Miter,
+        3.0,
+    )?;
+    let camera = camera_limit_polygon(bounds, clearance);
+    let unplaceable = geometry::union_expolygons(&projection, &[polygon_to_expolygon(camera)])?;
+    let center = Point::new(
+        scale_round((bounds.0 + bounds.2) * 0.5),
+        scale_round((bounds.1 + bounds.3) * 0.5),
+    );
+    Ok((center, unplaceable))
 }
