@@ -22,6 +22,8 @@ mod bed_exclusion;
 mod calibration_region;
 #[path = "plater_arrange/current_plate.rs"]
 mod current_plate;
+#[path = "plater_arrange/hull_projection.rs"]
+mod hull_projection;
 #[path = "plater_arrange/imex.rs"]
 mod imex;
 #[path = "plater_arrange/object_skirt.rs"]
