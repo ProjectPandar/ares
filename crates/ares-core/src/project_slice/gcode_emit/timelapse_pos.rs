@@ -17,7 +17,13 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 use super::{footprint, wipe_tower};
 
 mod object_exclusions;
-pub(super) use object_exclusions::ObjectExclusions;
+use object_exclusions::ObjectExclusions;
+
+#[derive(Default)]
+pub(in crate::project_slice::gcode_emit) struct PickerCache {
+    exclusions: Option<ObjectExclusions>,
+    all_layer_pos: Option<(i32, i32)>,
+}
 
 const FILTER_THRESHOLD_MM: f64 = 5.0;
 const CANDIDATE_SEGMENT_MM: f64 = 5.0;
@@ -181,62 +187,79 @@ fn tower_keepout(
     )
 }
 
-/// The picture-extruder safe-area position for a by-layer print; `None`
-/// leaves the default (0, 0) placeholders.
+/// The picture-extruder safe-area position; `None` leaves the default (0, 0) placeholders.
 pub(super) fn position(
-    (traversal, exclusions, xy_offset): (
-        &PreparedPostClassicTraversal,
-        &mut Option<ObjectExclusions>,
-        (f64, f64),
-    ),
+    (traversal, cache, xy_offset): (&PreparedPostClassicTraversal, &mut PickerCache, (f64, f64)),
     tower: Option<&wipe_tower::Integration>,
     (picture_extruder, current_extruder): (usize, usize),
     layer_z: f64,
     target: Option<Point>,
 ) -> Option<(i32, i32)> {
-    // `pick_pos_for_all_layer` (`TimelapsePosPicker.cpp:585-589`), taken for a smooth timelapse
-    // (`:42`), returns the default position when printing by object.
-    let print = &traversal.resolved.views.full.process.print;
-    if print.timelapse_type == crate::ProcessTimelapseType::Smooth
-        && print.print_sequence == crate::ProcessPrintSequence::ByObject
+    let full = &traversal.resolved.views.full;
+    // `TimelapsePosPicker.cpp:37–39,515–518,591–595`: height gap for the non-liftable photo head.
+    let height_gap = if current_extruder != picture_extruder
+        && full.project.print.nozzle_diameter.0.len() > 1
+        && let [Nullable::Value(left), Nullable::Value(right), ..] = full
+            .printer
+            .remaining
+            .extruder_printable_height
+            .0
+            .as_slice()
+        && picture_extruder != usize::from(left.0 >= right.0)
     {
-        return None;
-    }
-    let printer = &traversal.resolved.views.full.printer;
-    let z_range = if print.timelapse_type == crate::ProcessTimelapseType::Traditional {
-        // init (:38–39), current-layer range (:515–518), and z_low (:155–159).
-        let height_range = if current_extruder != picture_extruder
-            && traversal
-                .resolved
-                .views
-                .full
-                .project
-                .print
-                .nozzle_diameter
-                .0
-                .len()
-                > 1
-            && let [Nullable::Value(left), Nullable::Value(right), ..] =
-                printer.remaining.extruder_printable_height.0.as_slice()
-            && picture_extruder != usize::from(left.0 >= right.0)
+        (left.0 - right.0).abs() as i32 as f32
+    } else {
+        0.0
+    };
+    let print = &full.process.print;
+    if print.timelapse_type == crate::ProcessTimelapseType::Smooth {
+        // `pick_pos_for_all_layer` checks clearance before using the cached position (:585–599).
+        if print.print_sequence == crate::ProcessPrintSequence::ByObject
+            || layer_z < f64::from(height_gap)
         {
-            -((left.0 - right.0).abs() as i32) as f32
-        } else {
-            0.0
-        };
-        // Layer::print_z stays double until the float z_low assignment.
-        let z_low = if height_range < 0.0 {
-            (layer_z + f64::from(height_range)) as f32
-        } else {
-            layer_z as f32
-        };
-        if z_low <= 0.0 {
             return None;
         }
-        Some((z_low as i32, (layer_z as f32) as i32))
-    } else {
-        None
-    };
+        return Some(*cache.all_layer_pos.get_or_insert_with(|| {
+            pick_by_layer(
+                traversal,
+                (&mut cache.exclusions, xy_offset, None),
+                None,
+                picture_extruder,
+                None,
+            )
+            .unwrap_or_default()
+        }));
+    }
+    // Layer::print_z stays double until the float z_low assignment (:155–159).
+    let z_low = (layer_z - f64::from(height_gap)) as f32;
+    if z_low <= 0.0 {
+        return None;
+    }
+    let z_range = (z_low as i32, (layer_z as f32) as i32);
+    pick_by_layer(
+        traversal,
+        (&mut cache.exclusions, xy_offset, Some(z_range)),
+        tower,
+        picture_extruder,
+        target,
+    )
+}
+
+type LayerExclusionContext<'a> = (
+    &'a mut Option<ObjectExclusions>,
+    (f64, f64),
+    Option<(i32, i32)>,
+);
+
+fn pick_by_layer(
+    traversal: &PreparedPostClassicTraversal,
+    (exclusions, xy_offset, z_range): LayerExclusionContext<'_>,
+    tower: Option<&wipe_tower::Integration>,
+    picture_extruder: usize,
+    target: Option<Point>,
+) -> Option<(i32, i32)> {
+    let print = &traversal.resolved.views.full.process.print;
+    let printer = &traversal.resolved.views.full.printer;
     let clearance_radius = printer.remaining.extruder_clearance_radius.0;
     let bed = scaled_polygon(
         &printer
