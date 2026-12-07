@@ -33,7 +33,10 @@ pub(super) fn admits(
         // Support/TreeSupport.cpp:1174–1178,1254–1260 projects and subtracts blockers.
         (
             ProcessSupportType::TreeAuto,
-            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
+            ProcessSupportStyle::Default
+            | ProcessSupportStyle::TreeSlim
+            | ProcessSupportStyle::TreeStrong
+            | ProcessSupportStyle::TreeHybrid,
         ) => options.support_on_build_plate_only.0,
         _ => false,
     };
