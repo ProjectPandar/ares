@@ -14,6 +14,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::repetitions::resolve_route(&cli.direct);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
+    crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -181,6 +182,10 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) load_settings: Option<String>,
     #[arg(long)]
     pub(crate) load_filaments: Option<String>,
+    /// One signed filament slot per STL input. Positive slots are one-based.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
+        conflicts_with_all = ["export_3mf", "export_settings"])]
+    pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) filament_map: Option<Vec<i32>>,

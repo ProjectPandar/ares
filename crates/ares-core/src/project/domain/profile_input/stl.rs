@@ -66,7 +66,10 @@ impl Project {
                 filename.to_owned(),
                 String::new(),
                 Default::default(),
-                Default::default(),
+                crate::RegionOptionOverrides {
+                    extruder: imported.cli_filament_slot,
+                    ..Default::default()
+                },
             ),
             vec![volume],
             vec![instance],

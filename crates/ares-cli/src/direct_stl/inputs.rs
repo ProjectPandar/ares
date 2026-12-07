@@ -4,6 +4,12 @@ use ares_core::{CliSavedProjectTransform, ImportedStl};
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
+pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
+    args.selection.is_some()
+        && matches!(args.inputs.as_slice(), [input]
+            if crate::input_extension(input).as_deref() == Some("stl"))
+}
+
 pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
     if args.datadir.is_some() {
         return Err(io::Error::new(
