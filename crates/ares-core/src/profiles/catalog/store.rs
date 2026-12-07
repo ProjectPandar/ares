@@ -7,7 +7,10 @@ use super::{Catalog, Record, Scope, invalid, invalid_json};
 use crate::profiles::ProfileKind;
 use std::collections::BTreeMap;
 
-use crate::{PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity};
+use crate::{
+    PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity,
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 fn kind_name(kind: ProfileKind) -> &'static str {
     match kind {
@@ -24,9 +27,9 @@ impl Catalog {
         document: ProfileDocument,
         source: &str,
         source_identity: Option<&SourceIdentity>,
-    ) -> Result<ProfileDocument, SliceError> {
+    ) -> Result<(ProfileDocument, Option<&ProjectSettingsRaw>), SliceError> {
         if document.inherits.as_deref().is_none_or(str::is_empty) {
-            return Ok(document);
+            return Ok((document, None));
         }
         let Some(source_identity) = source_identity else {
             return Err(SliceError::PresetAdmission(PresetAdmissionError {
@@ -35,7 +38,8 @@ impl Catalog {
                 reason: PresetAdmissionReason::NotFound,
             }));
         };
-        let matches = self.source_records.iter().filter(|record| {
+        let mut matches = self.source_records.iter().filter(|source| {
+            let record = &source.record;
             record.kind == kind
                 && record.source_identity.as_ref() == Some(source_identity)
                 && (matches!(record.scope, Scope::Vendor(_))
@@ -46,8 +50,7 @@ impl Catalog {
                         .as_deref()
                         == Some("system")))
         });
-        let mut matches = matches.map(|record| record.document.clone());
-        let Some(document) = matches.next() else {
+        let Some(admitted) = matches.next() else {
             return Err(SliceError::PresetAdmission(PresetAdmissionError {
                 kind: kind_name(kind).to_owned(),
                 source: source.to_owned(),
@@ -61,7 +64,10 @@ impl Catalog {
                 reason: PresetAdmissionReason::Ambiguous,
             }));
         }
-        Ok(document)
+        Ok((
+            admitted.record.document.clone(),
+            admitted.process_parent.as_ref(),
+        ))
     }
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {

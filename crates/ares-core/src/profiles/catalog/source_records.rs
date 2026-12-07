@@ -8,7 +8,14 @@ use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::Proj
 pub struct LoadedPresetSources {
     catalog: Catalog,
     bindings: Vec<(usize, SourceIdentity)>,
-    loaded: Vec<Record>,
+    loaded: Vec<SourceRecord>,
+}
+
+#[derive(Clone)]
+pub(super) struct SourceRecord {
+    pub(super) record: Record,
+    // OrcaSlicer.cpp:2187,3374–3376: only a non-system process uses this diff.
+    pub(super) process_parent: Option<ProjectSettingsRaw>,
 }
 
 impl LoadedPresetSources {
@@ -24,12 +31,15 @@ impl LoadedPresetSources {
     pub fn add_loaded(&mut self, json: &str, identity: &SourceIdentity) -> Result<(), SliceError> {
         let document: ProfileDocument =
             serde_json::from_str(json).map_err(|error| invalid(error.to_string()))?;
-        self.loaded.push(Record {
-            kind: ProfileKind::parse(&document.kind)?,
-            scope: Scope::User,
-            document,
-            source_identity: Some(identity.clone()),
-            direct: true,
+        self.loaded.push(SourceRecord {
+            record: Record {
+                kind: ProfileKind::parse(&document.kind)?,
+                scope: Scope::User,
+                document,
+                source_identity: Some(identity.clone()),
+                direct: true,
+            },
+            process_parent: None,
         });
         Ok(())
     }
@@ -132,45 +142,37 @@ impl LoadedPresetSources {
                 source_identity: Some(identity.clone()),
                 direct: false,
             };
-            if let Some(parent) = record
+            let inherits = record
                 .document
                 .inherits
                 .as_deref()
-                .filter(|name| !name.is_empty())
-                && self.catalog.parent_position(&record, parent).is_none()
-            {
+                .filter(|name| !name.is_empty());
+            let parent = inherits.and_then(|name| self.catalog.parent_position(&record, name));
+            if inherits.is_some() && parent.is_none() {
                 continue;
             }
-            documents.push((record, authored_name));
+            documents.push((
+                record,
+                authored_name,
+                parent.filter(|_| kind == ProfileKind::Process),
+            ));
         }
-        for (record, _) in &documents {
+        for (record, _, _) in &documents {
             self.catalog.push_import(record.document.clone())?;
         }
-        for (mut record, authored_name) in documents {
+        for (mut record, authored_name, inherited_parent) in documents {
             let position =
                 self.catalog.index[&(Scope::User, record.kind, record.document.name.clone())];
-            let mut raw = crate::project::raw_settings::ProjectSettingsRaw::default();
-            raw.extend(super::super::project_refresh::default_preset_fields(
-                record.kind,
-            )?);
-            for layer in self.catalog.resolved_layers(position)? {
-                let mut authored = crate::project::raw_settings::ProjectSettingsRaw::default();
-                authored.extend(layer.fields.clone());
-                authored.handle_legacy();
-                super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
-                raw.extend_raw(&authored);
-                super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-            }
-            if record.kind == ProfileKind::Machine {
-                super::super::preset_normalization::normalize_machine(&mut raw)?;
-            }
-            record.document.fields = raw
-                .entries()
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect();
+            let raw = resolved_fields(&self.catalog, position, record.kind)?;
+            record.document.fields = raw.into_entries();
             record.document.name = authored_name;
             record.direct = true;
-            self.loaded.push(record);
+            self.loaded.push(SourceRecord {
+                record,
+                process_parent: inherited_parent
+                    .map(|position| resolved_fields(&self.catalog, position, ProfileKind::Process))
+                    .transpose()?,
+            });
         }
         Ok(())
     }
@@ -284,16 +286,40 @@ impl LoadedPresetSources {
                 super::super::preset_normalization::normalize_machine(&mut raw)?;
             }
             document.fields = raw.into_entries();
-            target.source_records.push(Record {
-                scope: record.scope,
-                kind: record.kind,
-                document,
-                source_identity: Some(identity.clone()),
-                direct: true,
+            target.source_records.push(SourceRecord {
+                record: Record {
+                    scope: record.scope,
+                    kind: record.kind,
+                    document,
+                    source_identity: Some(identity.clone()),
+                    direct: true,
+                },
+                process_parent: None,
             });
         }
         Ok(())
     }
+}
+
+fn resolved_fields(
+    catalog: &Catalog,
+    position: usize,
+    kind: ProfileKind,
+) -> Result<ProjectSettingsRaw, SliceError> {
+    let mut raw = ProjectSettingsRaw::default();
+    raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
+    for layer in catalog.resolved_layers(position)? {
+        let mut authored = ProjectSettingsRaw::default();
+        authored.extend(layer.fields.clone());
+        authored.handle_legacy();
+        super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
+        raw.extend_raw(&authored);
+        super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+    }
+    if kind == ProfileKind::Machine {
+        super::super::preset_normalization::normalize_machine(&mut raw)?;
+    }
+    Ok(raw)
 }
 
 impl Default for LoadedPresetSources {

@@ -64,7 +64,7 @@ pub(super) enum Scope {
 
 pub(super) struct Catalog {
     records: Vec<Record>,
-    source_records: Vec<Record>,
+    source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).

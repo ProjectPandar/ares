@@ -20,7 +20,8 @@ pub use config::PresetConfig;
 pub(in crate::profiles) use explicit::compose as explicit;
 pub(crate) use groups::FullFffGroups;
 pub(in crate::profiles) use groups::{
-    Selected, dirty_options, filament_diff, filament_parent, selected_parent,
+    Selected, cli_different_settings, dirty_options, filament_diff, filament_parent,
+    selected_parent,
 };
 pub use loaded::load_preset_bundle;
 pub(crate) use loaded::{LoadedCatalog, loaded_catalog};

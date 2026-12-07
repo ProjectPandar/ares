@@ -1,0 +1,262 @@
+//! Native `OrcaSlicer.cpp:2161–2203,3368–3380` compares the loaded process with its parent.
+
+use std::{
+    fs::{self, File},
+    path::Path,
+    process::Command,
+};
+
+use serde_json::Value;
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+use super::banner_normalized;
+use crate::{
+    load_settings_3mf::load_settings_3mf_fixture,
+    native_wall_clock::result_comparison_bytes,
+    runner::{OrcaRunner, stages},
+};
+
+const LAYER_HEIGHT: &str = "0.21";
+const HEADER: &str = "; different_settings_to_system = ";
+
+#[test]
+fn inherited_process_matches_native_with_project_default() {
+    compare_case(Case::Inherited);
+}
+
+#[test]
+fn inherited_process_matches_native_with_project_value() {
+    compare_case(Case::ProjectEqual);
+}
+
+#[test]
+fn system_process_control_matches_native() {
+    compare_case(Case::System);
+}
+
+#[test]
+fn plain_project_control_matches_native() {
+    compare_case(Case::Plain);
+}
+
+#[derive(Clone, Copy)]
+enum Case {
+    Inherited,
+    ProjectEqual,
+    System,
+    Plain,
+}
+
+impl Case {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Inherited => "inherited",
+            Self::ProjectEqual => "inherited-project-equal",
+            Self::System => "system",
+            Self::Plain => "plain",
+        }
+    }
+
+    fn native_header(self) -> &'static str {
+        match self {
+            Self::Inherited | Self::ProjectEqual => r#""layer_height;enable_prime_tower";;"#,
+            Self::System => "enable_prime_tower;;",
+            Self::Plain => ";;",
+        }
+    }
+}
+
+fn compare_case(case: Case) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("load-settings-{}-", case.label()))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let project = root.join("compatible-input.3mf");
+    let input = load_settings_3mf_fixture("compatible-input.3mf");
+    if matches!(case, Case::ProjectEqual) {
+        set_project_height(&input, &project);
+    } else {
+        fs::copy(input, &project).unwrap();
+    }
+    let load_args = match case {
+        Case::Plain => vec![],
+        _ => load_args(&root, case),
+    };
+    let home = root.join("home");
+    let tmp = root.join("tmp");
+    for directory in [&home, &tmp] {
+        fs::create_dir(directory).unwrap();
+    }
+    let appdir = root.join("native-appdir");
+    let envs = [
+        ("HOME", home.to_str().unwrap()),
+        ("XDG_CONFIG_HOME", home.to_str().unwrap()),
+        ("XDG_CACHE_HOME", home.to_str().unwrap()),
+        ("TMPDIR", tmp.to_str().unwrap()),
+        ("ORCA_JOB_APPDIR", appdir.to_str().unwrap()),
+        ("ORCA_250_JOB_APPDIR", appdir.to_str().unwrap()),
+    ];
+
+    let native_dir = root.join("native-output");
+    fs::create_dir(&native_dir).unwrap();
+    let native_args = [
+        "--slice",
+        "0",
+        "--arrange",
+        "0",
+        "--outputdir",
+        "native-output",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain(load_args.iter().cloned())
+    .chain([project.display().to_string()]);
+    stages::run_exact_with_env(
+        runner.bin(),
+        native_args,
+        &envs,
+        stages::Stage::Slice,
+        &root,
+    )
+    .unwrap_or_else(|error| panic!("Native failed; artifacts {root:?}: {error}"));
+    let native_gcode = fs::read_to_string(native_dir.join("plate_1.gcode")).unwrap();
+    assert_eq!(
+        header(&native_gcode),
+        Some(case.native_header()),
+        "artifacts {root:?}"
+    );
+    let native_result = fs::read(native_dir.join("result.json")).unwrap();
+    let report: Value = serde_json::from_slice(&native_result).unwrap();
+    assert_eq!(report["return_code"], 0, "artifacts {root:?}");
+    let layer_height = if matches!(case, Case::Plain) {
+        "0.2"
+    } else {
+        LAYER_HEIGHT
+    };
+    assert_eq!(
+        report["layer_height"].as_f64().unwrap() as f32,
+        layer_height.parse::<f32>().unwrap(),
+        "artifacts {root:?}"
+    );
+
+    let ares_dir = root.join("ares-output");
+    fs::create_dir(&ares_dir).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&root)
+        .envs(envs)
+        .arg("slice")
+        .args(load_args)
+        .args(["-o", "ares-output/plate_1.gcode"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    fs::write(root.join("ares.stdout"), &output.stdout).unwrap();
+    fs::write(root.join("ares.stderr"), &output.stderr).unwrap();
+    assert!(
+        output.status.success(),
+        "Ares exited {}; artifacts {root:?}",
+        output.status
+    );
+    let ares_result = fs::read(ares_dir.join("result.json")).unwrap();
+    assert!(
+        result_comparison_bytes(&ares_result) == result_comparison_bytes(&native_result),
+        "result.json differs; artifacts {root:?}"
+    );
+    let ares_gcode = fs::read_to_string(ares_dir.join("plate_1.gcode")).unwrap();
+    assert!(
+        banner_normalized(ares_gcode.as_bytes()) == banner_normalized(native_gcode.as_bytes()),
+        "whole G-code differs; different_settings_to_system: Native {:?}, Ares {:?}; artifacts {root:?}",
+        header(&native_gcode),
+        header(&ares_gcode)
+    );
+}
+
+fn header(gcode: &str) -> Option<&str> {
+    gcode.lines().find_map(|line| line.strip_prefix(HEADER))
+}
+
+fn load_args(root: &Path, case: Case) -> Vec<String> {
+    fs::create_dir(root.join("system")).unwrap();
+    let user = root.join("user/default");
+    let machine_parent = user_parent("machine.json");
+    let machine_name = machine_parent["name"].as_str().unwrap();
+    write_json(
+        &user.join(format!("machine/base/{machine_name}.json")),
+        &machine_parent,
+    );
+    let mut machine = preset("user-machine.json");
+    machine["version"] = "2.5.0".into();
+    let machine_path = user.join("machine/user-machine.json");
+    write_json(&machine_path, &machine);
+
+    let mut process = user_parent("process.json");
+    write_json(&user.join("process/base/root.json"), &process);
+    process["layer_height"] = LAYER_HEIGHT.into();
+    if matches!(case, Case::System) {
+        process["from"] = "system".into();
+    } else {
+        process["inherits"] = "root".into();
+    }
+    let process_path = user.join("process/child.json");
+    write_json(&process_path, &process);
+
+    let mut filament = user_parent("compatible-filament-0.json");
+    write_json(&user.join("filament/base/root.json"), &filament);
+    filament["inherits"] = "root".into();
+    let filament_path = user.join("filament/child.json");
+    write_json(&filament_path, &filament);
+
+    vec![
+        "--load-settings".to_owned(),
+        format!("{};{}", machine_path.display(), process_path.display()),
+        "--load-filaments".to_owned(),
+        filament_path.display().to_string(),
+        "--datadir".to_owned(),
+        root.display().to_string(),
+    ]
+}
+
+fn preset(name: &str) -> Value {
+    serde_json::from_slice(&fs::read(load_settings_3mf_fixture(name)).unwrap()).unwrap()
+}
+
+fn user_parent(name: &str) -> Value {
+    let mut parent = preset(name);
+    parent["version"] = "2.5.0".into();
+    parent["from"] = "user".into();
+    parent.as_object_mut().unwrap().remove("inherits");
+    parent
+}
+
+fn write_json(path: &Path, value: &Value) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+fn set_project_height(source: &Path, target: &Path) {
+    const SETTINGS: &str = "Metadata/project_settings.config";
+    let mut archive = ZipArchive::new(File::open(source).unwrap()).unwrap();
+    let mut writer = ZipWriter::new(File::create(target).unwrap());
+    let mut changed = false;
+    for index in 0..archive.len() {
+        let member = archive.by_index(index).unwrap();
+        if member.name() == SETTINGS {
+            let mut config: Value = serde_json::from_reader(member).unwrap();
+            assert_eq!(config["layer_height"], "0.2");
+            config["layer_height"] = LAYER_HEIGHT.into();
+            writer
+                .start_file(SETTINGS, SimpleFileOptions::default())
+                .unwrap();
+            serde_json::to_writer(&mut writer, &config).unwrap();
+            changed = true;
+        } else {
+            writer.raw_copy_file(member).unwrap();
+        }
+    }
+    assert!(changed, "missing {SETTINGS} in {source:?}");
+    writer.finish().unwrap();
+}

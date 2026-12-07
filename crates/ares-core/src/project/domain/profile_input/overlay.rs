@@ -318,21 +318,21 @@ pub(super) fn merged_profile_raw(
     ) {
         inserts.push(("inherits_group".to_owned(), group));
     }
-    let len = embedded_count + 2;
-    let context = DifferentSettingsContext {
-        embedded: merged.get("different_settings_to_system"),
-        len,
-        slots,
-        loaded_kinds,
-        switch_compatible_printers: machine_switch.is_some(),
-    };
-    inserts.push((
-        "different_settings_to_system".to_owned(),
-        RawConfigValue::List((0..len).map(|index| context.slot(index)).collect()),
-    ));
-    // `:3259-3271`: expression groups are embedded_count-indexed with
-    // reserved process/machine slots; loaded filament conditions fill the
-    // middle slots.
+    inserts.push(
+        DifferentSettingsContext {
+            embedded: merged.get("different_settings_to_system"),
+            len: embedded_count + 2,
+            slots,
+            loaded_kinds,
+            switch_compatible_printers: machine_switch.is_some(),
+            loaded_process: profile
+                .load_names
+                .and_then(|names| names.process_different.as_deref()),
+        }
+        .entry(),
+    );
+    // `:3259-3271`: expression groups reserve process/machine slots;
+    // loaded filament conditions fill the embedded-count-indexed middle.
     for (key, len, offset) in [
         ("compatible_machine_expression_group", embedded_count + 2, 1),
         ("compatible_process_expression_group", embedded_count, 0),

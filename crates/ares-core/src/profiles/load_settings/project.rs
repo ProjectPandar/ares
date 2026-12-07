@@ -26,6 +26,7 @@ pub(crate) fn project_for_3mf_export(
                 machine: None,
                 printer_model: String::new(),
                 process: None,
+                process_different: None,
                 embedded: Some(match &embedded_raw {
                     Some(raw) => raw.clone(),
                     None => read_embedded_config(input)?,
