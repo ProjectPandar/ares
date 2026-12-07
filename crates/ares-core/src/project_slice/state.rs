@@ -129,12 +129,7 @@ pub(super) fn load_project_source(
     if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
         && !transforms.is_empty()
     {
-        let plate = source.plate.filter(|&plate| plate > 0).ok_or_else(|| {
-            SliceError::InvalidInput(
-                "saved volume transforms require a positive plate selection".into(),
-            )
-        })?;
-        project.apply_cli_saved_transforms(plate, transforms)?;
+        project.apply_cli_saved_transforms(source.plate, transforms)?;
     }
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;

@@ -87,6 +87,11 @@ pub(super) fn run(
     };
     let mut admitted =
         ares_core::CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
+    if args.orient && !admitted.is_bbl_family_3mf() {
+        return Err(map_err(SliceError::InvalidInput(
+            "--orient requires a saved Orca/BBL 3MF".into(),
+        )));
+    }
     admitted.check_post_process(&context).map_err(map_err)?;
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());

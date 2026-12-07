@@ -89,6 +89,7 @@ pub(super) async fn run(
         }
         Err(error) => return Err(error.into()),
     };
+    let context = args.project_actions.context(SlicerContext::new(0));
     if plate == 0 {
         return slice_plates::run(
             PlateOptions {
@@ -105,7 +106,7 @@ pub(super) async fn run(
                     && args.load_filaments.is_none(),
                 uptodate_settings: args.uptodate_settings.as_deref(),
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
-                orient: false,
+                orient: args.orient == Some(1),
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
                 strict: args.strict,
@@ -117,8 +118,8 @@ pub(super) async fn run(
             &bytes,
             &overrides,
             (
-                args.project_actions
-                    .context(SlicerContext::new(0))
+                context
+                    .with_cli_saved_transforms(args.saved_transform.ordered())
                     .with_no_check(args.no_check)
                     .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
@@ -136,7 +137,6 @@ pub(super) async fn run(
     };
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
     let orient = args.saved_orientation(&project).map_err(map_err)?;
-    let context = args.project_actions.context(SlicerContext::new(0));
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
     enum ProjectPresets<'a> {

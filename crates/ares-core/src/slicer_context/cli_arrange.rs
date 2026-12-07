@@ -28,4 +28,8 @@ impl<'a> SlicerContext<'a> {
         self.cli_saved_transforms = transforms;
         self
     }
+
+    pub(crate) fn cli_saved_transforms(&self) -> &'a [CliSavedProjectTransform] {
+        self.cli_saved_transforms
+    }
 }

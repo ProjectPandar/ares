@@ -6,7 +6,7 @@ use crate::{
 impl Project {
     pub(crate) fn apply_cli_saved_transforms(
         &mut self,
-        plate: u32,
+        plate: Option<u32>,
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
@@ -20,7 +20,7 @@ impl Project {
                 "{option} requires a saved OrcaSlicer or Bambu Studio project"
             )));
         }
-        self.prepare_import_scope(Some(plate));
+        self.prepare_import_scope(plate);
         for &transform in transforms {
             match transform {
                 Scale(ratio) => self.scale_cli_volumes(ratio)?,
