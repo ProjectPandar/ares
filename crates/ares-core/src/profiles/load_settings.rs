@@ -10,6 +10,7 @@
 //! preset files as user-scope documents and selects them by name — no
 //! second composition exists.
 
+mod metadata;
 mod project;
 pub(crate) use project::project_for_3mf_export;
 
@@ -104,7 +105,7 @@ pub(crate) fn export_settings(
 /// lambda (`OrcaSlicer.cpp:2205-2260`): `from` must be `system|User|user`
 /// and `type` must be a known kind.
 fn parse_file(file: &LoadSettingsFile<'_>) -> Result<(String, ProfileDocument), SliceError> {
-    let document: ProfileDocument = serde_json::from_str(file.json).map_err(|error| {
+    let document = metadata::parse(file.json).map_err(|error| {
         SliceError::InvalidPresetFile(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
