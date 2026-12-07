@@ -53,7 +53,7 @@ fn compare(case: &str, route: Route, arrange: &str, center: [f64; 2]) {
     assert_selected_pose(&native, &ares, &area.join(","), expected);
 }
 
-fn off_center_model() -> String {
+pub(super) fn off_center_model() -> String {
     let mut archive = ZipArchive::new(std::io::Cursor::new(SOURCE)).unwrap();
     let mut model = String::new();
     archive

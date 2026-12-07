@@ -106,7 +106,7 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
                     None,
                 ),
             )
-            .map(|(project, _)| project);
+            .map(|(project, _, _)| project);
     }
     let Some(profile) = source.profile else {
         return Err(SliceError::InvalidInput(

@@ -15,7 +15,7 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    /// Requests arrangement for a selected CLI plate sliced with its saved presets.
+    /// Requests explicit arrangement for saved-project CLI slicing.
     #[must_use]
     pub fn with_cli_force_arrange(mut self, enabled: bool) -> Self {
         self.cli_force_arrange = enabled;

@@ -29,7 +29,7 @@ impl PlaterSession {
         overrides: &ConfigOverrides,
     ) -> Result<&[f64], SliceError> {
         self.edit_profile(object, edit, |session| {
-            let (mut project, _) =
+            let (mut project, _, _) =
                 session
                     .source()
                     .load(overrides, None, None, (false, false, None))?;
