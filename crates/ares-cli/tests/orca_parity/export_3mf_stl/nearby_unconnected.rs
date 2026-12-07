@@ -2,6 +2,9 @@ use std::path::Path;
 
 use super::{ARCHIVE, archive_members, prepare_pair, run_export, square_stl, text_member};
 
+#[path = "open_normal_directions.rs"]
+mod open_normal_directions;
+
 #[test]
 fn imports_exact_cube() {
     compare(false, FacetOrder::Original);
@@ -33,7 +36,11 @@ fn moves_last_facet_into_first_isolated_slot_after_nearby_matching() {
 }
 
 fn compare(shifted: bool, order: FacetOrder) {
-    let Some((runner, native, ares)) = prepare_pair(&cube(shifted, order)) else {
+    compare_mesh(&cube(shifted, order), 12);
+}
+
+fn compare_mesh(stl: &[u8], facets: usize) {
+    let Some((runner, native, ares)) = prepare_pair(stl) else {
         return;
     };
     let argv = [
@@ -50,7 +57,7 @@ fn compare(shifted: bool, order: FacetOrder) {
     let member = "3D/Objects/model.stl_1.model";
     let expected = text_member(&expected, member);
     assert_eq!(expected.matches("<vertex ").count(), 8);
-    assert_eq!(expected.matches("<triangle ").count(), 12);
+    assert_eq!(expected.matches("<triangle ").count(), facets);
 
     run_export(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
     let actual = archive_members(&ares.join(ARCHIVE));

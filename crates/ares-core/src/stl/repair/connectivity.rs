@@ -18,34 +18,48 @@ pub(super) fn exact_neighbors(facets: &[Facet]) -> Option<Vec<Neighbors>> {
 }
 
 pub(super) fn closed_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
-    repaired_links(facets, IsolatedFacets::Reject)
+    match repaired_links(facets, RepairMode::ClosedExport)? {
+        ImportTopology::Closed(links) => Some(links),
+        ImportTopology::Open { .. } => None,
+    }
 }
 
-pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
-    repaired_links(facets, IsolatedFacets::Remove)
+pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<ImportTopology> {
+    repaired_links(facets, RepairMode::Import)
 }
 
-enum IsolatedFacets {
-    Reject,
-    Remove,
+pub(super) enum ImportTopology {
+    Closed(Vec<Neighbors>),
+    Open {
+        candidate: Vec<Facet>,
+        links: Vec<Neighbors>,
+    },
 }
 
-fn repaired_links(facets: &mut Vec<Facet>, isolated: IsolatedFacets) -> Option<Vec<Neighbors>> {
+enum RepairMode {
+    ClosedExport,
+    Import,
+}
+
+fn repaired_links(facets: &mut Vec<Facet>, mode: RepairMode) -> Option<ImportTopology> {
     let mut links = classify_exact(facets)?;
     if links.iter().all(is_closed) {
-        return Some(links);
+        return Some(ImportTopology::Closed(links));
     }
     let mut candidate = facets.clone();
     if !nearby::connect(&mut candidate, &mut links)? {
-        return match isolated {
-            IsolatedFacets::Reject => None,
-            IsolatedFacets::Remove => {
+        return match mode {
+            RepairMode::ClosedExport => None,
+            RepairMode::Import if links.iter().all(|n| n.facet != ISOLATED) => {
+                Some(ImportTopology::Open { candidate, links })
+            }
+            RepairMode::Import => {
                 remove_isolated(facets, &mut links)?;
-                Some(links)
+                Some(ImportTopology::Closed(links))
             }
         };
     }
-    if let IsolatedFacets::Remove = isolated {
+    if let RepairMode::Import = mode {
         remove_isolated(&mut candidate, &mut links)?;
     }
     // Keep the authored mesh unless the surviving weld links form a closed two-use mesh.
@@ -53,7 +67,7 @@ fn repaired_links(facets: &mut Vec<Facet>, isolated: IsolatedFacets) -> Option<V
         return None;
     }
     *facets = candidate;
-    Some(links)
+    Some(ImportTopology::Closed(links))
 }
 
 fn remove_isolated(facets: &mut Vec<Facet>, neighbors: &mut Vec<Neighbors>) -> Option<()> {

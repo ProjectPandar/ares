@@ -1,12 +1,14 @@
-use super::{Facet, Neighbors};
+use super::{Facet, Neighbors, OPEN_EDGE};
 
 // admesh/normals.cpp::reverse_facet: local swap and reciprocal encoded slots.
 pub(super) fn reverse_facet(facets: &mut [Facet], neighbors: &mut [Neighbors], index: usize) {
     let Neighbors { facet, vnot } = neighbors[index];
     facets[index].vertices.swap(0, 1);
     for (slot, increment) in [3, 4, 2].into_iter().enumerate() {
-        let opposite = &mut neighbors[facet[slot]].vnot[(vnot[slot] + 1) % 3];
-        *opposite = (*opposite + increment) % 6;
+        if facet[slot] != OPEN_EDGE {
+            let opposite = &mut neighbors[facet[slot]].vnot[(vnot[slot] + 1) % 3];
+            *opposite = (*opposite + increment) % 6;
+        }
     }
     neighbors[index].facet.swap(1, 2);
     neighbors[index].vnot.swap(1, 2);
@@ -56,6 +58,9 @@ pub(super) fn fix_directions(facets: &mut [Facet], neighbors: &mut [Neighbors]) 
     'propagation: loop {
         for slot in 0..3 {
             let next = neighbors[index].facet[slot];
+            if next == OPEN_EDGE {
+                continue;
+            }
             let backwards = neighbors[index].vnot[slot] > 2;
             if backwards && visited[next] {
                 break 'propagation;
