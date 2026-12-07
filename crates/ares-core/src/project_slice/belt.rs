@@ -165,7 +165,7 @@ pub(super) fn admit(
             && (source.volumes().len() != 1
                 || (options.support_type != ProcessSupportType::NormalManual
                     && !admits_support_style(settings, options, None))
-                || !painted_support::admits(resolved, options, source, placements)
+                || !painted_support::admits(resolved, options, source, placements, support_brim)
                 || (!support_brim && brim::enabled(settings, options)))
         {
             return Err(unsupported("support"));

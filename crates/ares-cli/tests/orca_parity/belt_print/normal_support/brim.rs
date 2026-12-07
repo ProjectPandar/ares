@@ -4,7 +4,7 @@ use crate::object_emission_cases::belt_print;
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 const TREE_SHELF: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
-const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width", "4")];
+pub(super) const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width", "4")];
 
 #[test]
 fn grid_support_clips_outer_brim_on_belt_copies() {
@@ -203,7 +203,7 @@ fn assert_tree_brim_without_support(gcode: &str) {
     assert!(positive_extrusions_for_role(gcode, "Brim") > 0);
 }
 
-fn positive_extrusions_for_role(gcode: &str, expected: &str) -> usize {
+pub(super) fn positive_extrusions_for_role(gcode: &str, expected: &str) -> usize {
     let mut role = "";
     let mut relative = false;
     let mut extruder = 0.0;
