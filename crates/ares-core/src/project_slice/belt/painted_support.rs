@@ -66,7 +66,7 @@ pub(super) fn admits(
                 mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug);
             return enforce_layers >= 0
                 && placements == 1
-                && (automatic_grid || (automatic_snug && enforce_layers == 0))
+                && (automatic_grid || automatic_snug)
                 && blocker_only
                 && !with_brim;
         }
