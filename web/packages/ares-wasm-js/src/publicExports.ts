@@ -48,7 +48,7 @@ export type CutOrientedEntry =
       kind: "plug";
       value: Omit<OneSidedConnectorDimensions, "center"> & {
         center: [number, number, number];
-        shape: "circle";
+        shape: "circle" | "hexagon";
         style: "prism";
       };
     }
