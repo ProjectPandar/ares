@@ -35,7 +35,12 @@ type OneSidedConnectorDimensions = {
 };
 
 export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
-export type CutSnap = OneSidedConnectorDimensions;
+export type CutSnap = OneSidedConnectorDimensions & {
+  /** Fraction in [0.10, 0.50]. Defaults to 0.30. */
+  spaceProportion?: number;
+  /** Fraction in [0.05, spaceProportion]. Defaults to 0.15. */
+  bulgeProportion?: number;
+};
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
 export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
 type OrientedDowelDimensions = Omit<CutDowel, "center"> & { center: [number, number, number] };

@@ -1,33 +1,31 @@
-//! The default round profile of `TriangleMesh.cpp::its_make_snap`.
+//! The round profile of `TriangleMesh.cpp::its_make_snap`.
 
 use super::CutMesh;
 use std::f32::consts::FRAC_PI_2;
 
-const SPACE: f32 = 0.3;
-const BULGE: f32 = 0.15;
 const SECTORS: u32 = 10;
 const TIP_RADIUS: f32 = 0.5;
 
-pub(super) fn snap_mesh() -> CutMesh {
+pub(super) fn snap_mesh([space, bulge]: [f32; 2]) -> CutMesh {
     let mut mesh = CutMesh::default();
-    append_jaw(&mut mesh, -SPACE, FRAC_PI_2);
-    append_jaw(&mut mesh, SPACE, 3.0 * FRAC_PI_2);
+    append_jaw(&mut mesh, -space, FRAC_PI_2, space, bulge);
+    append_jaw(&mut mesh, space, 3.0 * FRAC_PI_2, space, bulge);
     mesh
 }
 
-fn append_jaw(mesh: &mut CutMesh, center_x: f32, rotation: f32) {
+fn append_jaw(mesh: &mut CutMesh, center_x: f32, rotation: f32, space: f32, bulge: f32) {
     let base = mesh.vertices.len() as u32;
     let tip = base + 1;
     mesh.vertices
         .extend([[center_x, 0.0, 0.0], [center_x, 0.0, 1.0]]);
 
-    let base_arc = SPACE.acos();
-    let tip_arc = (SPACE / TIP_RADIUS).acos();
+    let base_arc = space.acos();
+    let tip_arc = (space / TIP_RADIUS).acos();
     let base_step = base_arc / SECTORS as f32;
     let tip_step = tip_arc / SECTORS as f32;
     let mut base_angle = rotation - base_arc;
     let mut tip_angle = rotation - tip_arc;
-    let bulge_radius = 1.0 + BULGE;
+    let bulge_radius = 1.0 + bulge;
     let flattening = (1.0 - bulge_radius) / bulge_radius;
     let bulge_factor = 1.0 - flattening;
     let squared_bulge_factor = bulge_factor * bulge_factor;

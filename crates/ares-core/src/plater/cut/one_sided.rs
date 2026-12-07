@@ -32,7 +32,7 @@ pub struct CutPlug<Center = [f64; 2]> {
     pub height_tolerance: f32,
 }
 
-/// One round Snap at the default space and bulge proportions, in bed millimetres.
+/// One round Snap with dimensions in bed millimetres and fractional jaw proportions.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CutSnap<Center = [f64; 2]> {
@@ -41,6 +41,18 @@ pub struct CutSnap<Center = [f64; 2]> {
     pub depth: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    #[serde(default = "default_space_proportion")]
+    pub space_proportion: f32,
+    #[serde(default = "default_bulge_proportion")]
+    pub bulge_proportion: f32,
+}
+
+fn default_space_proportion() -> f32 {
+    0.3
+}
+
+fn default_bulge_proportion() -> f32 {
+    0.15
 }
 
 impl PlaterSession {
@@ -70,7 +82,7 @@ impl PlaterSession {
             match *connector {
                 CutConnectorEntry::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
                 CutConnectorEntry::Dowel(dowel) => dowel.validate()?,
-                CutConnectorEntry::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
+                CutConnectorEntry::Snap(snap) => snap.validate()?,
             }
         }
         self.cut_plane(
@@ -99,7 +111,7 @@ impl PlaterSession {
                 | CutOrientedConnector::RoundDowel(dowel)
                 | CutOrientedConnector::HexagonalDowel(dowel)
                 | CutOrientedConnector::TriangularDowel(dowel) => dowel.validate()?,
-                CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
+                CutOrientedConnector::Snap(snap) => snap.validate()?,
             }
         }
         let plane = CutPlane::with_connector_centers(
@@ -172,8 +184,23 @@ impl<Center> CutPlug<Center> {
     }
 }
 
-impl<Center> CutSnap<Center> {
-    pub(crate) fn dimensions(self) -> (Center, [f32; 4]) {
+impl<const N: usize> CutSnap<[f64; N]> {
+    fn validate(self) -> Result<(), SliceError> {
+        validate_one_sided("snap", self.dimensions())?;
+        if !(0.10..=0.50).contains(&self.space_proportion) {
+            return Err(SliceError::InvalidInput(
+                "snap space proportion must be in [0.10, 0.50]".into(),
+            ));
+        }
+        if !(0.05..=self.space_proportion).contains(&self.bulge_proportion) {
+            return Err(SliceError::InvalidInput(
+                "snap bulge proportion must be in [0.05, space]".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn dimensions(self) -> ([f64; N], [f32; 4]) {
         (
             self.center,
             [

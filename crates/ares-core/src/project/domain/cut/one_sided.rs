@@ -54,6 +54,7 @@ impl ProjectObject {
         let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
         self.snap_at(
             sizes,
+            [snap.space_proportion, snap.bulge_proportion],
             (center, Some(from_cut.without_translation())),
             (name, ids),
         )
@@ -69,6 +70,7 @@ impl ProjectObject {
         let ([x, y], sizes) = snap.dimensions();
         self.snap_at(
             sizes,
+            [snap.space_proportion, snap.bulge_proportion],
             (Point3d::new(x - offset.x, y - offset.y, z), None),
             (name, ids),
         )
@@ -77,6 +79,7 @@ impl ProjectObject {
     fn snap_at(
         &self,
         sizes: [f32; 4],
+        proportions: [f32; 2],
         placement: (Point3d, Option<Transform3d>),
         identity: (&str, [u32; 2]),
     ) -> [ProjectVolume; 2] {
@@ -84,7 +87,10 @@ impl ProjectObject {
             sizes,
             (
                 CutConnectorKind::Snap,
-                [profile(radial_mesh(1.0, 360)), centered_mesh(snap_mesh()).0],
+                [
+                    profile(radial_mesh(1.0, 360)),
+                    centered_mesh(snap_mesh(proportions)).0,
+                ],
             ),
             placement,
             identity,
