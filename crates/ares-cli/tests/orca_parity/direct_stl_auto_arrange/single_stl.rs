@@ -8,11 +8,10 @@ use super::super::{
 };
 use crate::{artifacts, runner::OrcaRunner};
 
+use super::presets::{CONSTRUCT, KOBRA_02, KOBRA_04, KOBRA_06, KOBRA_08, Presets, SNAPMAKER};
+
 #[path = "single_stl/allow_rotations.rs"]
 mod allow_rotations;
-#[path = "single_stl/presets.rs"]
-mod presets;
-use presets::{CONSTRUCT, KOBRA_02, KOBRA_04, KOBRA_06, KOBRA_08, Presets, SNAPMAKER};
 
 const UNARRANGED: &str = "No object is fully inside the print volume. Arrange ran without rotations. If an object only fits the bed when rotated, pass --allow-rotations. Otherwise the plate is empty or an object is larger than the printable area or height.";
 const NO_OBJECTS: &str = "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.";

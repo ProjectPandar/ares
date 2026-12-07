@@ -17,6 +17,17 @@ pub(crate) struct DirectArrangeArgs {
         value_parser = crate::args::action_bool,
     )]
     pub(crate) allow_rotations: bool,
+    /// Override Y-axis alignment when arranging separate STL inputs with loaded presets.
+    #[arg(
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        overrides_with = "align_to_y_axis",
+        value_parser = crate::args::action_bool,
+    )]
+    pub(crate) align_to_y_axis: Option<bool>,
 }
 
 impl DirectArrangeArgs {
