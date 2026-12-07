@@ -11,14 +11,22 @@ pub(super) struct DifferentSettingsContext<'a> {
     pub(super) slots: FilamentSlots<'a>,
     pub(super) loaded_kinds: (bool, bool),
     pub(super) switch_compatible_printers: bool,
+    pub(super) loaded_process: Option<&'a str>,
 }
 
 impl DifferentSettingsContext<'_> {
-    pub(super) fn slot(&self, index: usize) -> RawConfigValue {
+    pub(super) fn entry(&self) -> (String, RawConfigValue) {
+        (
+            "different_settings_to_system".to_owned(),
+            RawConfigValue::List((0..self.len).map(|index| self.slot(index)).collect()),
+        )
+    }
+
+    fn slot(&self, index: usize) -> RawConfigValue {
         let (has_process, has_machine) = self.loaded_kinds;
         if index == 0 {
             if has_process {
-                return RawConfigValue::Text(String::new());
+                return RawConfigValue::Text(self.loaded_process.unwrap_or_default().to_owned());
             }
             let existing = self
                 .embedded

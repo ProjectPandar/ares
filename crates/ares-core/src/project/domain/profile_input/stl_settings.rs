@@ -39,6 +39,14 @@ pub(in crate::project::domain) fn compose(
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();
     raw.extend_raw(&ordinary);
+    if let Some(different) = profile
+        .load_names
+        .and_then(|names| names.process_different.as_ref())
+    {
+        let mut columns = vec![String::new(); project.preset.filament_settings_id.0.len() + 2];
+        columns[0] = different.clone();
+        raw.insert_strings("different_settings_to_system", &columns);
+    }
     let capped = super::cli_machine_limits::apply(&mut raw, profile.load_names, "");
     preparation.sparse_filament_slots = sparse;
     for (key, value) in [

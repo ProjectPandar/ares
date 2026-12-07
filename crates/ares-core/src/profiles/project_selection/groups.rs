@@ -236,6 +236,35 @@ pub(in crate::profiles) fn dirty_options(
     Ok(entry(parent.dirty(edited)?.1))
 }
 
+/// OrcaSlicer.cpp:2192–2202: common typed keys before the project overlay.
+pub(in crate::profiles) fn cli_different_settings(
+    resolved: &std::collections::BTreeMap<String, RawConfigValue>,
+    parent: &ProjectSettingsRaw,
+) -> Result<String, SliceError> {
+    let mut keys = Vec::new();
+    for (key, value) in resolved {
+        if IGNORED.contains(&key.as_str())
+            || matches!(
+                key.as_str(),
+                "compatible_printers"
+                    | "compatible_prints"
+                    | "compatible_printers_condition"
+                    | "compatible_prints_condition"
+            )
+            || crate::option_definition(key).is_none()
+        {
+            continue;
+        }
+        if let Some(base) = parent.get(key)
+            && value != base
+            && !super::config::typed(key, value)?.same(&super::config::typed(key, base)?)
+        {
+            keys.push(key.clone());
+        }
+    }
+    Ok(entry(keys))
+}
+
 /// A filament slot's entry when several are selected: `cfg.diff(parent)` without the
 /// compatible-key presence check (PresetBundle.cpp:5692-5708).
 pub(in crate::profiles) fn filament_diff(

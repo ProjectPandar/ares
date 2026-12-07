@@ -63,6 +63,7 @@ pub(crate) struct LoadedPresetNames {
     pub machine: Option<PresetDescriptor>,
     pub printer_model: String,
     pub process: Option<PresetDescriptor>,
+    pub process_different: Option<String>,
     pub embedded: Option<ProjectSettingsRaw>,
     pub direct_stl_machine: Option<ProjectSettingsRaw>,
     /// Zero-based saved-project slots in file order when the selection has holes.

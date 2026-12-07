@@ -11,9 +11,11 @@
 //! second composition exists.
 
 mod metadata;
+mod preset_names;
 mod project;
 pub(crate) use project::project_for_3mf_export;
 
+use self::preset_names::load_settings_preset_names;
 use super::catalog::{Catalog, ComposedSelection, ProfileDocument};
 use super::{ProfileKind, ProfileSelection};
 use crate::{
@@ -203,7 +205,7 @@ fn compose_with_project(
         if profile_kind != ProfileKind::Filament {
             flattened &= document.inherits.as_deref().is_none_or(str::is_empty);
         }
-        let document =
+        let (document, _) =
             catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
         match kind.as_str() {
             "machine" => {
@@ -248,7 +250,7 @@ fn compose_with_project(
         }
         // OrcaSlicer.cpp:2238–2255,3616–3622 takes the ID from the explicit file.
         authored_ids.push(super::catalog::document_text(&document, "filament_id"));
-        let document = catalog.admit_document(
+        let (document, _) = catalog.admit_document(
             ProfileKind::Filament,
             document,
             file.label,
@@ -282,119 +284,4 @@ fn compose_with_project(
         ids[if sparse { *slot } else { index }] = authored;
     }
     Ok((composed, loaded_indices))
-}
-
-/// Extracts the adjudication inputs of the `--load-settings` file loop
-/// (`OrcaSlicer.cpp:2034-2098`): the first machine and process
-/// descriptors, and the supplied machine's own options for direct STL.
-/// Reuses `parse_file` so per-file validation errors are identical to
-/// `compose_load_settings`; duplicate-kind lists surface the same
-/// duplicate error (`:2035-2038,:2074-2078`).
-fn load_settings_preset_names(
-    request: &LoadSettingsRequest<'_>,
-    catalog: &Catalog,
-    direct_stl: bool,
-) -> Result<crate::project_slice::compatibility::LoadedPresetNames, SliceError> {
-    use crate::project_slice::compatibility::LoadedPresetNames;
-    let mut machine = None;
-    let mut printer_model = String::new();
-    let mut process = None;
-    let mut direct_stl_machine = None;
-    let mut machine_seen = false;
-    let mut process_seen = false;
-    for file in request.settings {
-        let (kind, document) = parse_file(file)?;
-        let document = catalog.admit_document(
-            ProfileKind::parse(&kind)?,
-            document,
-            file.label,
-            file.source_identity,
-        )?;
-        match kind.as_str() {
-            "machine" => {
-                if machine_seen {
-                    return Err(invalid(format!(
-                        "duplicate machine config file: {}",
-                        file.label
-                    )));
-                }
-                machine_seen = true;
-                machine = Some(descriptor(&document));
-                if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model")
-                    && let Ok(RawConfigValue::Text(model)) =
-                        crate::options::json_deserialize::decode(
-                            crate::OptionValueKind::String,
-                            model,
-                        )
-                {
-                    printer_model = model;
-                }
-                if direct_stl {
-                    let mut raw = ProjectSettingsRaw::default();
-                    raw.extend(document.fields);
-                    raw.insert(
-                        "printer_settings_id".to_owned(),
-                        RawConfigValue::Text(document.name),
-                    );
-                    direct_stl_machine = Some(raw);
-                }
-            }
-            "process" => {
-                if process_seen {
-                    return Err(invalid(format!(
-                        "duplicate process config file: {}",
-                        file.label
-                    )));
-                }
-                process_seen = true;
-                let mut preset = descriptor(&document);
-                if direct_stl
-                    && matches!(document.fields.get("compatible_printers"), Some(RawConfigValue::Text(s)) if s.is_empty())
-                {
-                    preset.compatible_printers.clear();
-                }
-                process = Some(preset);
-            }
-            _ => {}
-        }
-    }
-    Ok(LoadedPresetNames {
-        machine,
-        printer_model,
-        process,
-        embedded: None,
-        direct_stl_machine,
-        filament_indices: Vec::new(),
-    })
-}
-
-fn descriptor(document: &ProfileDocument) -> crate::project_slice::compatibility::PresetDescriptor {
-    crate::project_slice::compatibility::PresetDescriptor {
-        name: document.name.clone(),
-        from: document
-            .fields
-            .get("from")
-            .and_then(|value| value.token())
-            .unwrap_or_default(),
-        inherits: document.inherits.clone(),
-        compatible_printers: document
-            .fields
-            .get("compatible_printers")
-            .map(|value| match value {
-                RawConfigValue::List(values) => values
-                    .iter()
-                    .map(|item| match item {
-                        RawConfigValue::Text(text) => text.clone(),
-                        _ => String::new(),
-                    })
-                    .collect(),
-                RawConfigValue::Text(text) => vec![text.clone()],
-                _ => Vec::new(),
-            })
-            .unwrap_or_default(),
-        compatible_printers_condition: match document.fields.get("compatible_printers_condition") {
-            Some(RawConfigValue::Text(condition)) => condition.clone(),
-            _ => String::new(),
-        },
-    }
 }
