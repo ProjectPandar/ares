@@ -246,6 +246,9 @@ pub(super) async fn run(
             #[cfg(target_os = "linux")]
             0,
         )?;
+        if single_loaded_stl_slice {
+            crate::downward::load(&args.project_actions, &output)?;
+        }
         if let Some(destination) = args.export_settings.as_deref() {
             let json = ares_core::export_stl_settings(
                 &single_input,

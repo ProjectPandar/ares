@@ -13,6 +13,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 #[path = "direct_stl_clone_objects.rs"]
 mod direct_stl_clone_objects;
+#[path = "direct_stl_downward_settings.rs"]
+mod direct_stl_downward_settings;
 #[path = "direct_stl_load_filament_ids.rs"]
 mod direct_stl_load_filament_ids;
 #[path = "direct_stl_placement_flags.rs"]
