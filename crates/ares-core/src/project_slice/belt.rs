@@ -164,7 +164,12 @@ pub(super) fn admit(
             && !annotated
             && (source.volumes().len() != 1
                 || (options.support_type != ProcessSupportType::NormalManual
-                    && !admits_support_style(settings, options, None))
+                    && !admits_support_style(
+                        settings,
+                        options,
+                        None,
+                        placements == 1 && slots == 1,
+                    ))
                 || !painted_support::admits(resolved, object, source, placements, support_brim)
                 || (!support_brim && brim::enabled(settings, options)))
         {

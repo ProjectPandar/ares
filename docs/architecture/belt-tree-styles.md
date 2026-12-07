@@ -22,11 +22,13 @@ Implement in this order:
 2. Admit automatic Slim with `support_on_build_plate_only = false` using the
    separately witnessed model-contact behavior. Keep the belt floor active
    simultaneously; model landing is permission, not a different build plane.
-3. Keep Organic/Default and Strong/Hybrid model landing deferred until each
-   generator/style has a paired Native witness that isolates actual model
-   landing. The Organic and non-Organic contact policies are not interchangeable.
+3. Admit automatic Hybrid with `support_on_build_plate_only = false` for one
+   unpainted placement and one configured filament slot at +30° about X. Reuse
+   the non-Organic model-contact stages already exercised by Slim. Keep
+   Organic/Default and Strong model landing deferred.
 
-The admission boundary is `belt.rs::automatic_support`, called by `admit`.
+The admission boundary is `belt/support_admission.rs::admits_support_style`,
+called by `belt.rs::admit`.
 Keep the existing restrictions on rotation, nondegenerate floor,
 raft, brim, painted or forced support, number of objects, volumes and
 filaments, and layer scheduling. Do not admit manual support, add a fallback
@@ -131,6 +133,15 @@ not a typed model surface; do not use its height or the flat first-layer gap
 as a bottom-interface anchor. Keep final model clearance and fill-role
 selection (`TreeSupport.cpp:2551–2561,1766–1776`).
 
+**Hybrid.** `TreeSupport.cpp:1901–1955` dispatches Hybrid to the same non-Organic
+stages as Slim. `non_organic/drop_nodes.rs` passes the resolved build-plate-only
+setting to grouping and descent for both styles (`TreeSupport.cpp:2980–3029`).
+After clipping to the tilted floor, `non_organic/drawing.rs` applies the shared
+`drawing/bottom_interfaces.rs` contact-band calculation to surviving base areas
+using typed model surfaces (`TreeSupport.cpp:2408–2524`). This path is already
+ported. The Hybrid admission can use it directly while retaining Hybrid's
+existing contact-shape, movement, and fill rules.
+
 **Organic/Default (deferred).** `TreeSupport3D` selects a model-reaching branch
 through model avoidance and placeable areas, then searches its influence
 area for a suitable model root (`Support/TreeSupport3D.cpp:403–419,1687–1768,
@@ -173,6 +184,12 @@ would not implement model landings.
   wing to retain positive-E base support in both cases. An ordinary and a
   slice-aligned Organic shelf probe changed support motion but added only
   near-belt interfaces, so neither qualifies as an Organic landing witness.
+- **Hybrid model landing.** Use the same X30 shelf fixture with explicit
+  `tree_hybrid`. Require a positive-E shelf interface only when model landing
+  is enabled, and base support beneath the right wing with either value of
+  build-plate-only. With support disabled, require zero support or interface
+  sections. Compare each case with Native and retain the Slim model-landing
+  control.
 
 Run paired Official and Seeded comparisons against both the CLI and public
 Rust slice API. Compare complete ordered G-code bytes, removing only the
