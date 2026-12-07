@@ -229,6 +229,8 @@ const PRINTER_EXTRUDER_OPTION_KEYS: &[&str] = &[
 
 const PRINTER_OPTIONS_WITH_VARIANT_1_KEYS: &[&str] = &[
     "deretraction_speed",
+    "hotend_cooling_rate",
+    "hotend_heating_rate",
     "long_retractions_when_cut",
     "nozzle_flush_dataset",
     "nozzle_type",
