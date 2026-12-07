@@ -1,8 +1,12 @@
 mod connectivity;
 mod normals;
+mod shared_vertices;
 mod volume;
 
 use crate::{Point3, Triangle};
+pub(crate) use shared_vertices::index_vertices;
+
+const OPEN_EDGE: usize = usize::MAX;
 
 pub(super) struct Facet {
     pub(super) normal: [f32; 3],

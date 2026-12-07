@@ -1,7 +1,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::{Facet, Neighbors};
-use crate::Point3;
+use super::{Facet, Neighbors, OPEN_EDGE};
+use crate::{Point3, Triangle};
 
 struct Edge {
     facet: usize,
@@ -69,29 +69,18 @@ fn classify_exact(facets: &[Facet]) -> Option<Vec<Neighbors>> {
             return None;
         }
         for slot in 0..3 {
-            let a = coordinates(facet.vertices[slot]);
-            let b = coordinates(facet.vertices[(slot + 1) % 3]);
-            let lower = if a[0] != b[0] {
-                a[0] < b[0]
-            } else if a[1] != b[1] {
-                a[1] < b[1]
-            } else {
-                a[2] < b[2]
-            };
-            let (first, second) = if lower { (a, b) } else { (b, a) };
-            let key = [first, second].map(coordinate_key);
-            let edge = Edge {
-                facet: index,
-                slot,
-                backwards: !lower,
-                paired: false,
-            };
+            let (key, edge) = exact_edge(&facet.vertices, index, slot);
             match edges.entry(key) {
                 Entry::Vacant(entry) => {
                     entry.insert(edge);
                 }
+                Entry::Occupied(entry) if entry.get().paired || entry.get().facet == index => {
+                    return None;
+                }
                 Entry::Occupied(mut entry) => {
-                    record_neighbors(entry.get_mut(), edge, &mut neighbors)?;
+                    let previous = entry.get_mut();
+                    record_neighbors(previous, &edge, &mut neighbors);
+                    previous.paired = true;
                 }
             }
         }
@@ -157,10 +146,61 @@ fn nearby_cells(facet: &Facet, min: [f32; 3], tolerance: f32) -> Option<[[i32; 3
     Some(cells)
 }
 
-fn record_neighbors(previous: &mut Edge, edge: Edge, neighbors: &mut [Neighbors]) -> Option<()> {
-    if previous.paired || previous.facet == edge.facet {
-        return None;
+// ADMesh removes each matched edge from the table, leaving later uses to pair separately.
+pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
+    let mut edges = HashMap::with_capacity(facets.len() * 3 / 2);
+    let mut neighbors = vec![
+        Neighbors {
+            facet: [OPEN_EDGE; 3],
+            vnot: [0; 3]
+        };
+        facets.len()
+    ];
+    for (index, facet) in facets.iter().enumerate() {
+        let points = facet.vertices();
+        let [a, b, c] = points.map(coordinates);
+        // Native exact matching excludes these facets. Ares keeps the facets themselves.
+        if a == b || b == c || c == a {
+            continue;
+        }
+        for slot in 0..3 {
+            let (key, edge) = exact_edge(points, index, slot);
+            match edges.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(edge);
+                }
+                Entry::Occupied(entry) => {
+                    record_neighbors(&entry.remove(), &edge, &mut neighbors);
+                }
+            }
+        }
     }
+    neighbors
+}
+
+fn exact_edge(points: &[Point3; 3], facet: usize, slot: usize) -> ([[u32; 3]; 2], Edge) {
+    let a = coordinates(points[slot]);
+    let b = coordinates(points[(slot + 1) % 3]);
+    let lower = if a[0] != b[0] {
+        a[0] < b[0]
+    } else if a[1] != b[1] {
+        a[1] < b[1]
+    } else {
+        a[2] < b[2]
+    };
+    let key = if lower { [a, b] } else { [b, a] }.map(coordinate_key);
+    (
+        key,
+        Edge {
+            facet,
+            slot,
+            backwards: !lower,
+            paired: false,
+        },
+    )
+}
+
+fn record_neighbors(previous: &Edge, edge: &Edge, neighbors: &mut [Neighbors]) {
     let direction = if previous.backwards == edge.backwards {
         3
     } else {
@@ -170,8 +210,6 @@ fn record_neighbors(previous: &mut Edge, edge: Edge, neighbors: &mut [Neighbors]
     neighbors[edge.facet].vnot[edge.slot] = (previous.slot + 2) % 3 + direction;
     neighbors[previous.facet].facet[previous.slot] = edge.facet;
     neighbors[previous.facet].vnot[previous.slot] = (edge.slot + 2) % 3 + direction;
-    previous.paired = true;
-    Some(())
 }
 
 fn coordinate_key(point: [f32; 3]) -> [u32; 3] {

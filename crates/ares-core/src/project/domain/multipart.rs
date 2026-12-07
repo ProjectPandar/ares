@@ -20,7 +20,7 @@ pub(super) fn stl_volume(
 }
 
 fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
-    let (vertices, triangles) = super::profile_input::index_stl_vertices(model);
+    let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     for vertex in &vertices {
