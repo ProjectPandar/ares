@@ -1,4 +1,7 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::{Value, json};
 
@@ -34,13 +37,65 @@ fn equal_bed_two_plate_pose_preserved() {
     compare("equal_bed_two_plate_pose_preserved", Route::Equal);
 }
 
+#[test]
+fn larger_bed_moves_selected_saved_plate() {
+    compare_selected("larger_bed_moves_selected_saved_plate", Route::Larger);
+}
+
+#[test]
+fn selected_saved_pose_preserved() {
+    compare_selected("selected_saved_pose_preserved", Route::Saved);
+}
+
+#[test]
+fn selected_equal_bed_pose_preserved() {
+    compare_selected("selected_equal_bed_pose_preserved", Route::Equal);
+}
+
 fn compare(case: &str, route: Route) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     fs::write(root.join("case.txt"), case).unwrap();
-    let (area, expected) = match route {
+    let (area, expected) = expected_layout(&route);
+    let (native, ares) = slice_fixture(&runner, root, route, area, "0");
+    let area = area.join(",");
+    let native_pose = read_pose(&native, &area);
+    let ares_pose = read_pose(&ares, &area);
+    assert_pose(native_pose, expected, &native);
+    assert_pose(ares_pose, native_pose, &ares);
+}
+
+fn compare_selected(case: &str, route: Route) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    fs::write(root.join("case.txt"), case).unwrap();
+    let (area, expected) = expected_layout(&route);
+    let (native, ares) = slice_fixture(&runner, root, route, area, "2");
+    let area = area.join(",");
+    let plate = PLATES[1];
+    let native_file = check_outputs(&native, &[plate]).join(plate);
+    let ares_file = check_outputs(&ares, &[plate]).join(plate);
+    let (native_pose, native_anchors) = plate_pose(&native_file, &area, 1);
+    let (ares_pose, ares_anchors) = plate_pose(&ares_file, &area, 1);
+    assert_pose([native_pose], [expected[1]], &native);
+    assert_eq!(
+        native_anchors,
+        [expected.map(|pose| pose[2]), expected.map(|pose| pose[3])],
+        "{native_file:?}: full stored anchor vectors"
+    );
+    assert_pose([ares_pose], [native_pose], &ares);
+    assert_eq!(
+        ares_anchors, native_anchors,
+        "{ares_file:?}: full stored anchor vectors"
+    );
+}
+
+fn expected_layout(route: &Route) -> ([&'static str; 4], Pose) {
+    match route {
         Route::Larger => (
             LARGER_AREA,
             [[125.0, 120.0, 30.0, 230.0], [125.0, 120.0, 80.0, 90.0]],
@@ -49,7 +104,16 @@ fn compare(case: &str, route: Route) {
             SAVED_AREA,
             [[110.0, 110.0, 15.0, 220.0], [110.0, 110.0, 65.0, 80.0]],
         ),
-    };
+    }
+}
+
+fn slice_fixture(
+    runner: &OrcaRunner,
+    root: &Path,
+    route: Route,
+    area: [&str; 4],
+    selection: &str,
+) -> (PathBuf, PathBuf) {
     let native = root.join("native");
     let ares = root.join("ares");
     for directory in [&native, &ares] {
@@ -73,9 +137,9 @@ fn compare(case: &str, route: Route) {
             REFRESH_ARGS
         }
     };
-    let argv = [refresh, &["--slice", "0", "--outputdir", "out", name]].concat();
+    let argv = [refresh, &["--slice", selection, "--outputdir", "out", name]].concat();
     fs::write(root.join("argv.txt"), argv.join("\n")).unwrap();
-    let (native_output, ares_output) = run_pair(&runner, &native, &ares, &argv);
+    let (native_output, ares_output) = run_pair(runner, &native, &ares, &argv);
     for (directory, output) in [(&native, &native_output), (&ares, &ares_output)] {
         fs::write(
             directory.join("exit"),
@@ -86,11 +150,7 @@ fn compare(case: &str, route: Route) {
         fs::write(directory.join("stderr.log"), &output.stderr).unwrap();
     }
     assert_pair_succeeded(&native_output, &ares_output, root);
-    let area = area.join(",");
-    let native_pose = read_pose(&native, &area);
-    let ares_pose = read_pose(&ares, &area);
-    assert_pose(native_pose, expected, &native);
-    assert_pose(ares_pose, native_pose, &ares);
+    (native, ares)
 }
 
 fn write_presets(directory: &Path, settings: &serde_json::Map<String, Value>, area: [&str; 4]) {
@@ -148,6 +208,11 @@ fn write_presets(directory: &Path, settings: &serde_json::Map<String, Value>, ar
 }
 
 fn read_pose(directory: &Path, area: &str) -> Pose {
+    let out = check_outputs(directory, &PLATES);
+    std::array::from_fn(|plate| plate_pose(&out.join(PLATES[plate]), area, plate).0)
+}
+
+fn check_outputs(directory: &Path, plates: &[&str]) -> PathBuf {
     let out = directory.join("out");
     let report: Value =
         serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
@@ -162,11 +227,11 @@ fn read_pose(directory: &Path, area: &str) -> Pose {
         })
         .collect::<Vec<_>>();
     names.sort_unstable();
-    assert_eq!(names, PLATES, "{directory:?}");
-    std::array::from_fn(|plate| plate_pose(&out.join(PLATES[plate]), area, plate))
+    assert_eq!(names.as_slice(), plates, "{directory:?}");
+    out
 }
 
-fn plate_pose(path: &Path, area: &str, plate: usize) -> [f64; 4] {
+fn plate_pose(path: &Path, area: &str, plate: usize) -> ([f64; 4], [[f64; 2]; 2]) {
     let gcode = fs::read_to_string(path).unwrap();
     for (key, expected) in [
         ("printable_area", area),
@@ -182,27 +247,28 @@ fn plate_pose(path: &Path, area: &str, plate: usize) -> [f64; 4] {
         );
     }
     let [x, y] = inner_wall_center(&gcode);
-    let [anchor_x, anchor_y] = ["; wipe_tower_x = ", "; wipe_tower_y = "].map(|prefix| {
-        let settings: Vec<_> = gcode
-            .lines()
-            .filter_map(|line| line.strip_prefix(prefix))
-            .collect();
-        let [scalar, vector] = settings.as_slice() else {
-            panic!("{path:?}: missing plate-local or full anchor for {prefix}");
-        };
-        let entries: Vec<_> = vector
-            .split(',')
-            .map(|entry| entry.parse::<f64>().unwrap())
-            .collect();
-        assert_eq!(entries.len(), PLATES.len(), "{path:?}: {prefix}");
-        let anchor: f64 = scalar.parse().unwrap();
-        assert!(
-            (anchor - entries[plate]).abs() <= 0.001,
-            "{path:?}: {prefix}"
-        );
-        anchor
-    });
-    [x, y, anchor_x, anchor_y]
+    let [(anchor_x, x_slots), (anchor_y, y_slots)] = ["; wipe_tower_x = ", "; wipe_tower_y = "]
+        .map(|prefix| {
+            let settings: Vec<_> = gcode
+                .lines()
+                .filter_map(|line| line.strip_prefix(prefix))
+                .collect();
+            let [scalar, vector] = settings.as_slice() else {
+                panic!("{path:?}: missing plate-local or full anchor for {prefix}");
+            };
+            let entries: Vec<_> = vector
+                .split(',')
+                .map(|entry| entry.parse::<f64>().unwrap())
+                .collect();
+            assert_eq!(entries.len(), PLATES.len(), "{path:?}: {prefix}");
+            let anchor: f64 = scalar.parse().unwrap();
+            assert!(
+                (anchor - entries[plate]).abs() <= 0.001,
+                "{path:?}: {prefix}"
+            );
+            (anchor, [entries[0], entries[1]])
+        });
+    ([x, y, anchor_x, anchor_y], [x_slots, y_slots])
 }
 
 fn inner_wall_center(gcode: &str) -> [f64; 2] {
@@ -237,7 +303,7 @@ fn inner_wall_center(gcode: &str) -> [f64; 2] {
     })
 }
 
-fn assert_pose(actual: Pose, expected: Pose, directory: &Path) {
+fn assert_pose<const N: usize>(actual: [[f64; 4]; N], expected: [[f64; 4]; N], directory: &Path) {
     assert!(
         actual
             .into_iter()

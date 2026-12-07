@@ -287,11 +287,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 refresh: Some(crate::profiles::ProjectPresetRefresh::native_cli_slice(
                     refresh,
                     skip_modified_gcodes,
-                    if selection == 0 {
-                        crate::profiles::CliBedScope::AllPlates
-                    } else {
-                        crate::profiles::CliBedScope::SinglePlate
-                    },
                 )),
                 ..ProjectSource::from(input)
             }),

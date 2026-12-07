@@ -7,7 +7,7 @@ use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
 use crate::project::raw_settings::RawConfigValue;
-use crate::{Point2d, Point3d, SliceError, plater::cli_recenter_bounds, profiles::CliBedScope};
+use crate::{Point2d, Point3d, SliceError, plater::cli_recenter_bounds};
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
@@ -16,10 +16,8 @@ pub(crate) struct SavedCliBed {
 }
 
 impl Project {
-    pub(crate) fn capture_cli_refresh_bed(&self, scope: CliBedScope) -> Option<SavedCliBed> {
-        if !self.documents.bbl_family_3mf
-            || (self.plates.len() != 1 && matches!(scope, CliBedScope::SinglePlate))
-        {
+    pub(crate) fn capture_cli_refresh_bed(&self) -> Option<SavedCliBed> {
+        if !self.documents.bbl_family_3mf {
             return None;
         }
         let raw = &self.documents.project_settings_raw;
