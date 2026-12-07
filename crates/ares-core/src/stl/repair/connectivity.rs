@@ -17,15 +17,48 @@ pub(super) fn exact_neighbors(facets: &[Facet]) -> Option<Vec<Neighbors>> {
     neighbors.iter().all(is_closed).then_some(neighbors)
 }
 
-pub(super) fn closed_neighbors(facets: &mut [Facet]) -> Option<Vec<Neighbors>> {
-    let neighbors = repaired_links(facets)?;
-    neighbors.iter().all(is_closed).then_some(neighbors)
+pub(super) fn closed_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
+    repaired_links(facets, IsolatedFacets::Reject)
 }
 
 pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
-    let mut neighbors = repaired_links(facets)?;
+    repaired_links(facets, IsolatedFacets::Remove)
+}
+
+enum IsolatedFacets {
+    Reject,
+    Remove,
+}
+
+fn repaired_links(facets: &mut Vec<Facet>, isolated: IsolatedFacets) -> Option<Vec<Neighbors>> {
+    let mut links = classify_exact(facets)?;
+    if links.iter().all(is_closed) {
+        return Some(links);
+    }
+    let mut candidate = facets.clone();
+    if !nearby::connect(&mut candidate, &mut links)? {
+        return match isolated {
+            IsolatedFacets::Reject => None,
+            IsolatedFacets::Remove => {
+                remove_isolated(facets, &mut links)?;
+                Some(links)
+            }
+        };
+    }
+    if let IsolatedFacets::Remove = isolated {
+        remove_isolated(&mut candidate, &mut links)?;
+    }
+    // Keep the authored mesh unless the surviving weld links form a closed two-use mesh.
+    if !links.iter().all(is_closed) || classify_exact(&candidate)? != links {
+        return None;
+    }
+    *facets = candidate;
+    Some(links)
+}
+
+fn remove_isolated(facets: &mut Vec<Facet>, neighbors: &mut Vec<Neighbors>) -> Option<()> {
     let Some(mut index) = neighbors.iter().position(|n| !is_closed(n)) else {
-        return Some(neighbors);
+        return Some(());
     };
     if neighbors[index..]
         .iter()
@@ -50,25 +83,7 @@ pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>
             }
         }
     }
-    Some(neighbors)
-}
-
-fn repaired_links(facets: &mut [Facet]) -> Option<Vec<Neighbors>> {
-    let exact = classify_exact(facets)?;
-    if exact.iter().all(is_closed) {
-        return Some(exact);
-    }
-    let mut candidate = facets.to_vec();
-    let mut links = exact.clone();
-    if !nearby::connect(&mut candidate, &mut links)? {
-        return Some(exact);
-    }
-    // Admit only a closed two-use mesh with the same links the weld recorded.
-    if !links.iter().all(is_closed) || classify_exact(&candidate)? != links {
-        return None;
-    }
-    facets.copy_from_slice(&candidate);
-    Some(links)
+    Some(())
 }
 
 pub(super) fn is_closed(neighbors: &Neighbors) -> bool {

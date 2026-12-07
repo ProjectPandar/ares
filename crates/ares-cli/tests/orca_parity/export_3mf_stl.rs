@@ -1,9 +1,3 @@
-#[path = "export_3mf_stl/ascii_terminators.rs"]
-mod ascii_terminators;
-#[cfg(target_os = "linux")]
-#[path = "export_3mf_stl/model_load_status.rs"]
-mod model_load_status;
-
 use std::{
     fs,
     path::Path,
@@ -18,6 +12,13 @@ use super::{
 };
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
 
+#[path = "export_3mf_stl/ascii_terminators.rs"]
+mod ascii_terminators;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_stl/model_load_status.rs"]
+mod model_load_status;
+#[path = "export_3mf_stl/nearby_unconnected.rs"]
+mod nearby_unconnected;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_stl/repeated_corners.rs"]
 mod stl_repeated_corners;
