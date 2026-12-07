@@ -220,6 +220,21 @@ for (const [title, mode, rotationDegrees, shape, style] of [
   });
 }
 
+for (const [title, firstShape] of [
+  ["Square", "square"],
+  ["Hexagon", "hexagon"],
+] as const) {
+  test(`Tilted ${title} then Triangle Prism Plugs match Native through reopen and slicing`, async ({ page }, info) => {
+    await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+      mode: `tilted-${firstShape}-then-triangle-plugs`,
+      order: [
+        { kind: "plug", value: { ...plug, center: [136.75, 133], shape: firstShape } },
+        { kind: "plug", value: { ...plug, center: [136.75, 139], shape: "triangle" } },
+      ],
+    });
+  });
+}
+
 test("Tilted square prism Dowel matches Native through reopen and slicing", async ({ page }, info) => {
   await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
     mode: "tilted-square-dowel",
