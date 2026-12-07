@@ -7,6 +7,9 @@ mod fixtures;
 #[cfg(target_os = "linux")]
 #[path = "auto_orientation/fresh.rs"]
 mod fresh;
+#[cfg(target_os = "linux")]
+#[path = "auto_orientation/saved_direct.rs"]
+mod saved_direct;
 use fixtures::asymmetric_project;
 #[test]
 fn default_keeps_saved_mesh_like_native() {

@@ -1,7 +1,7 @@
-use ares_core::CliSavedProjectTransform;
-use clap::ArgMatches;
+use ares_core::{CliPresetProject, CliSavedProjectTransform, SliceError};
+use clap::{ArgMatches, CommandFactory};
 
-use super::DirectSliceArgs;
+use super::{Cli, DirectSliceArgs};
 
 #[derive(clap::Args)]
 pub(crate) struct SavedTransformArgs {
@@ -46,8 +46,54 @@ impl SavedTransformArgs {
     }
 }
 
-pub(super) fn resolve_route(args: &mut DirectSliceArgs, matches: &ArgMatches) {
+impl DirectSliceArgs {
+    pub(super) fn needs_slice_destination(&self) -> bool {
+        let Some(plate) = self.selection else {
+            return false;
+        };
+        if self.outputdir.is_some() || self.export_3mf.is_some() {
+            return false;
+        }
+        let selected_project = plate > 0
+            && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
+        !selected_project
+            || self.export_settings.is_some()
+            || self.convert_unit
+            || self.mtcpp.is_some()
+            || self.arrange.arrange.is_some()
+    }
+}
+
+impl DirectSliceArgs {
+    pub(crate) fn saved_orientation(
+        &self,
+        project: &CliPresetProject<'_>,
+    ) -> Result<bool, SliceError> {
+        match self.orient {
+            Some(_) if !project.is_bbl_family_3mf() => Err(SliceError::InvalidInput(
+                "--orient requires a saved Orca/BBL 3MF".into(),
+            )),
+            Some(1) => Ok(true),
+            _ => Ok(false),
+        }
+    }
+}
+
+pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+    let args = &mut cli.direct;
+    let saved_project_slice = supports_saved_slice(args);
+    if cli.command.is_none()
+        && args.export_3mf.is_none()
+        && !args.export_stl
+        && args.orient.is_some()
+        && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
+        && !crate::direct_stl::orient::supports_slice_orientation(args)
+    {
+        Cli::command()
+            .mut_arg("orient", |arg| arg.requires("model_export"))
+            .get_matches();
+    }
     args.saved_transform.resolve_order(matches);
     let transforms = args.saved_transform.ordered();
     let option = match transforms {
@@ -63,14 +109,6 @@ pub(super) fn resolve_route(args: &mut DirectSliceArgs, matches: &ArgMatches) {
         )
         .exit(),
     };
-    let saved_project_slice = args.selection.is_some_and(|plate| plate > 0)
-        && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
-        && args.outputdir.is_some()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && args.load_settings.is_none()
-        && args.load_filaments.is_none()
-        && !args.uptodate;
     if !saved_project_slice {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
@@ -78,4 +116,15 @@ pub(super) fn resolve_route(args: &mut DirectSliceArgs, matches: &ArgMatches) {
         )
         .exit();
     }
+}
+
+fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
+    args.selection.is_some_and(|plate| plate > 0)
+        && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
+        && args.outputdir.is_some()
+        && args.export_3mf.is_none()
+        && args.export_settings.is_none()
+        && args.load_settings.is_none()
+        && args.load_filaments.is_none()
+        && !args.uptodate
 }
