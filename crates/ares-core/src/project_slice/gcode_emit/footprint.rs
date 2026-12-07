@@ -20,12 +20,18 @@ pub(super) use first_layer::{
 pub(super) fn model_bounds(
     traversal: &PreparedPostClassicTraversal,
 ) -> Option<(f64, f64, f64, f64)> {
-    object_bounds(traversal.project.objects().first()?)
+    let object = traversal.project.objects().first()?;
+    let (min, max) = instance_model_bounds(object, object.instances().first()?)?;
+    Some((min.x, min.y, max.x, max.y))
 }
 
-fn object_bounds(object: &ProjectObject) -> Option<(f64, f64, f64, f64)> {
-    let instance_transform = object.instances().first()?.transform();
-    let mut bounds = None::<(f64, f64, f64, f64)>;
+/// `ModelObject::instance_bounding_box` (Model.cpp:1782–1793).
+pub(super) fn instance_model_bounds(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+) -> Option<(Point3d, Point3d)> {
+    let instance_transform = instance.transform();
+    let mut bounds = None::<(Point3d, Point3d)>;
     for volume in object
         .volumes()
         .iter()
@@ -35,13 +41,11 @@ fn object_bounds(object: &ProjectObject) -> Option<(f64, f64, f64, f64)> {
         for &vertex in volume.mesh().vertices() {
             let point = transform.transform_point(vertex);
             bounds = Some(match bounds {
-                Some((min_x, min_y, max_x, max_y)) => (
-                    min_x.min(point.x),
-                    min_y.min(point.y),
-                    max_x.max(point.x),
-                    max_y.max(point.y),
+                Some((min, max)) => (
+                    Point3d::new(min.x.min(point.x), min.y.min(point.y), min.z.min(point.z)),
+                    Point3d::new(max.x.max(point.x), max.y.max(point.y), max.z.max(point.z)),
                 ),
-                None => (point.x, point.y, point.x, point.y),
+                None => (point, point),
             });
         }
     }

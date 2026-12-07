@@ -2,6 +2,9 @@ use ares_core::GenerationMetadata;
 
 use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
 
+#[path = "timelapse_object_exclusions.rs"]
+mod object_exclusions;
+
 fn compare(project: &[u8], label: &str, expected_x: u16, tower_enabled: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
