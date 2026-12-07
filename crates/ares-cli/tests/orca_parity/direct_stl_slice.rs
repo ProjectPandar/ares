@@ -160,14 +160,15 @@ fn read_report(dir: &Path) -> Value {
 }
 
 pub(super) fn normalized_report(dir: &Path) -> Value {
-    let mut result = report_without_slice_timing(dir);
-    zero_timing(&mut result, "prepare_time", dir);
-    zero_timing(&mut result, "export_time", dir);
-    result
+    report_without_slice_timing(dir)
 }
 
 fn report_without_slice_timing(dir: &Path) -> Value {
     let mut result = read_report(dir);
+    // OrcaSlicer.cpp:6293–6294 and :8127 compute the wall-clock values serialized at :555–556.
+    for field in ["prepare_time", "export_time"] {
+        zero_timing(&mut result, field, dir);
+    }
     // OrcaSlicer.cpp:7194,7260–7261 computes the elapsed times serialized at :564–565.
     if let Some(plates) = result.get_mut("sliced_plates") {
         for plate in plates.as_array_mut().unwrap() {
