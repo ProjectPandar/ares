@@ -247,11 +247,23 @@ impl<'de> Visitor<'de> for UserFromVariant {
 impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
-        let mut document: Self = serde_json::from_slice(bytes)?;
+        let mut document: Self = serde_json::from_slice(bytes).or_else(|error| {
+            // Config.cpp:948–951 reads the name case-insensitively before the
+            // vendor loader uses it as the entry's identity.
+            let Ok(serde_json::Value::Object(mut fields)) = serde_json::from_slice(bytes) else {
+                return Err(error);
+            };
+            let Some(key) = sole_variant(fields.keys(), "name").filter(|key| key != "name") else {
+                return Err(error);
+            };
+            let name = fields.remove(&key).unwrap();
+            fields.insert("name".to_owned(), name);
+            serde_json::from_value(serde_json::Value::Object(fields))
+        })?;
         // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
-        let include_key = sole_variant(&document.fields, "include");
-        let inherits_key = sole_variant(&document.fields, "inherits");
-        let instantiation_key = sole_variant(&document.fields, "instantiation");
+        let include_key = sole_variant(document.fields.keys(), "include");
+        let inherits_key = sole_variant(document.fields.keys(), "inherits");
+        let instantiation_key = sole_variant(document.fields.keys(), "instantiation");
         if include_key.is_none() && inherits_key.is_none() && instantiation_key.is_none() {
             return Ok(document);
         }
@@ -287,10 +299,8 @@ impl ProfileDocument {
     }
 }
 
-fn sole_variant(fields: &BTreeMap<String, RawConfigValue>, canonical: &str) -> Option<String> {
-    let mut variants = fields
-        .keys()
-        .filter(|key| key.eq_ignore_ascii_case(canonical));
+fn sole_variant<'a>(keys: impl Iterator<Item = &'a String>, canonical: &str) -> Option<String> {
+    let mut variants = keys.filter(|key| key.eq_ignore_ascii_case(canonical));
     let key = variants.next()?;
     variants.next().is_none().then(|| key.clone())
 }
