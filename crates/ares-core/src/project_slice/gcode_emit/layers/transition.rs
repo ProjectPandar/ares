@@ -117,11 +117,11 @@ fn restart_object(
         raw,
         &mut config,
         &mut state.template_context,
-    ) {
-        Ok(rendered) => {
-            motion::invalidate_after_custom_gcode(&rendered, state);
-            rendered
-        }
+    )
+    .and_then(|rendered| {
+        motion::apply_writer_state(name, &config, &rendered, state).map(|()| rendered)
+    }) {
+        Ok(rendered) => rendered,
         Err(error) => {
             state.record_template_failure(name, &error);
             format!(
