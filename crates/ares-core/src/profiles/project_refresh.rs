@@ -60,7 +60,7 @@ pub(super) enum RefreshSource<'a> {
     Native {
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
-        recenter_slice_bed: bool,
+        slice_plate: Option<u32>,
     },
 }
 
@@ -149,26 +149,27 @@ pub(super) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn native(presets: &'a NativeRefreshPresets, skip_modified_gcodes: bool) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, false)
+        Self::native_refresh(presets, skip_modified_gcodes, None)
     }
 
     pub(crate) fn native_cli_slice(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
+        plate: Option<u32>,
     ) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, true)
+        Self::native_refresh(presets, skip_modified_gcodes, Some(plate.unwrap_or(0)))
     }
 
     fn native_refresh(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
-        recenter_slice_bed: bool,
+        slice_plate: Option<u32>,
     ) -> Self {
         Self {
             source: RefreshSource::Native {
                 presets,
                 skip_modified_gcodes,
-                recenter_slice_bed,
+                slice_plate,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: true },
             filename: "",
@@ -264,15 +265,17 @@ impl<'a> ProjectPresetRefresh<'a> {
         };
         let saved_bed = match self.source {
             RefreshSource::Native {
-                recenter_slice_bed: true,
+                slice_plate: Some(plate),
                 ..
-            } => project.capture_cli_refresh_bed(),
+            } => project
+                .capture_cli_refresh_bed()
+                .map(|bed| (bed, (plate != 0).then_some(plate))),
             _ => None,
         };
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, validate_post_process)?;
         let (project, bed_grew) = match saved_bed {
-            Some(saved_bed) => saved_bed.recenter(project)?,
+            Some((bed, plate)) => bed.recenter(project, plate)?,
             None => (project, false),
         };
         Ok((project, preparation, bed_grew))
