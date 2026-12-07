@@ -44,7 +44,7 @@ pub(crate) fn fit_slice_wipe_tower(
 pub(crate) fn cli_recenter_bounds(
     project: Project,
 ) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    if !has_cli_tower_inputs(&project) {
+    if project.settings().printer.remaining.belt_printer.0 || !has_cli_recenter_inputs(&project) {
         return Ok((project, None));
     }
     let config = tower_config(&project)?;
@@ -85,13 +85,11 @@ pub(crate) fn cli_shrink_tower_bounds(
     Ok((session.project, bounds))
 }
 
-/// The retained refresh supports stored anchors on tower-enabled, non-belt beds.
-/// Within that scope, the plate checks decide whether to include a footprint.
-pub(crate) fn has_cli_tower_inputs(project: &Project) -> bool {
+/// Shrink placement uses stored anchors even on belts, which omit the footprint.
+pub(crate) fn has_cli_recenter_inputs(project: &Project) -> bool {
     let settings = project.settings();
     let raw = &project.documents().project_settings_raw;
-    !settings.printer.remaining.belt_printer.0
-        && settings.process.print.enable_prime_tower.0
+    (settings.printer.remaining.belt_printer.0 || settings.process.print.enable_prime_tower.0)
         && raw.contains_key("wipe_tower_x")
         && raw.contains_key("wipe_tower_y")
 }
@@ -145,11 +143,14 @@ impl PlaterSession {
         smooth_timelapse: bool,
     ) -> Result<Option<BoundingBox>, SliceError> {
         let (x, y) = towers.positions;
-        if x.is_empty() || y.is_empty() {
+        // OrcaSlicer.cpp:4544–4571: belt and anchors precede the plate eligibility checks.
+        if towers.project.settings().printer.remaining.belt_printer.0
+            || x.is_empty()
+            || y.is_empty()
+        {
             return Ok(None);
         }
         let config = towers.config;
-        // OrcaSlicer.cpp:4550–4571 checks printable instances before sequence and filaments.
         let valid_count = self.printable_instance_size(index, (config, towers.zones))?;
         if valid_count == 0 {
             return Ok(None);

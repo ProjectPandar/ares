@@ -9,13 +9,14 @@ use super::{
 use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
 use crate::{
     Point2d, Point3d, SliceError,
-    plater::{cli_recenter_bounds, cli_shrink_tower_bounds, has_cli_tower_inputs},
+    plater::{cli_recenter_bounds, cli_shrink_tower_bounds, has_cli_recenter_inputs},
 };
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
     exclusion: Vec<(f64, f64)>,
     rectangle_at_origin: bool,
+    belt_printer: bool,
 }
 
 impl Project {
@@ -33,14 +34,14 @@ impl Project {
             .map_or_else(Vec::new, point_pairs);
         let printer = &self.settings().printer.remaining;
         let area = &printer.printable_area.0;
-        let rectangle_at_origin = !printer.belt_printer.0
-            && printer.extruder_printable_area.0.is_empty()
+        let rectangle_at_origin = printer.extruder_printable_area.0.is_empty()
             && rectangle_span(area).is_some()
             && (area[0].x, area[0].y) == (0.0, 0.0);
         Some(SavedCliBed {
             size,
             exclusion,
             rectangle_at_origin,
+            belt_printer: printer.belt_printer.0,
         })
     }
 }
@@ -71,7 +72,7 @@ impl SavedCliBed {
             let [old_width, old_depth, old_height] = self.size;
             let [width, depth, height] = dimensions;
             if !self.rectangle_at_origin
-                || printer.belt_printer.0
+                || self.belt_printer != printer.belt_printer.0
                 || (area[0].x, area[0].y) != (0.0, 0.0)
                 || !same_exclusion
                 || height != old_height
@@ -90,6 +91,9 @@ impl SavedCliBed {
                     exclude,
                     enable_timelapse,
                 )?;
+                return Ok((project, false));
+            }
+            if self.belt_printer {
                 return Ok((project, false));
             }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
@@ -112,6 +116,7 @@ impl SavedCliBed {
         }
         let print = &project.settings().process.print;
         if self.rectangle_at_origin
+            && !self.belt_printer
             && !printer.belt_printer.0
             && (area[0].x, area[0].y) == (0.0, 0.0)
             && print.timelapse_type != crate::ProcessTimelapseType::Smooth
@@ -147,7 +152,7 @@ fn recenter_shrunk_bed(
     exclusion: [f64; 2],
     enable_timelapse: bool,
 ) -> Result<Project, SliceError> {
-    if !has_cli_tower_inputs(&project) {
+    if !has_cli_recenter_inputs(&project) {
         return Ok(project);
     }
     let object_bounds: Vec<_> = project
