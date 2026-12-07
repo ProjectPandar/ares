@@ -26,6 +26,7 @@ pub(super) use stats::DEFERRED_PLACEHOLDERS;
 pub(super) const FIRST_M73_TAG: &str = ";_GP_FIRST_LINE_M73_PLACEHOLDER";
 pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
 pub(super) const ESTIMATED_PRINTING_TIME_TAG: &str = ";_GP_ESTIMATED_PRINTING_TIME_PLACEHOLDER";
+pub(super) const TOTAL_LAYER_NUMBER_TAG: &str = ";_GP_TOTAL_LAYER_NUMBER_PLACEHOLDER";
 
 pub(super) fn extruder_colors(
     filament: &crate::options::FilamentGCodeSourceOptions,
@@ -242,6 +243,7 @@ pub(super) fn process_to_sink(
             emit_progress,
             first_marker,
             line_count,
+            layer_count: recorder.layer_count(),
             record_moves,
             estimate: &estimate,
             materials: &materials,

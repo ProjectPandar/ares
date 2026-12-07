@@ -52,7 +52,7 @@ pub(in crate::project_slice) fn final_gcode_replacement(
 }
 
 pub(super) fn finish_to_sink(
-    mut output: Vec<u8>,
+    output: Vec<u8>,
     state: &motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
     (nozzle_groups, (record_moves, tower_statistics)): (
@@ -70,7 +70,6 @@ pub(super) fn finish_to_sink(
             traversal,
         ));
     }
-    orchestration_header::finalize_layer_count(&mut output, traversal, state);
     let nozzle_counts = super::tool_ordering::nozzle_count(traversal);
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;

@@ -14,6 +14,8 @@ use crate::{
 mod authored_m73;
 #[path = "timelapse_object_exclusions/estimated_time.rs"]
 mod estimated_time;
+#[path = "timelapse_object_exclusions/total_layer.rs"]
+mod total_layer;
 
 const SNAPSHOT: &[u8] =
     include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf");

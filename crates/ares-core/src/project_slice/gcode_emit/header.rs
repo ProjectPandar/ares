@@ -47,17 +47,8 @@ pub(super) fn append_header(
             .filament_diameter
             .0,
     );
-    // `GCode.cpp:2612-2618`: the max print z over every object's last
-    // layer (raft layers included through the shifted object z chain).
-    // Sequential by-object printing counts each object's own layers —
-    // the per-object orderings sum (`GCode.cpp:3284-3346`).
     let by_object = traversal.resolved.views.full.process.print.print_sequence
         == crate::ProcessPrintSequence::ByObject;
-    let layers = if by_object && schedule.tower.is_none() {
-        schedule.object_layer_counts().iter().sum()
-    } else {
-        schedule.layer_count()
-    };
     output.extend_from_slice(b"; HEADER_BLOCK_START\n");
     output.extend_from_slice(GENERATOR_BANNER.as_bytes());
     let tags = super::tags::Tags::of(traversal);
@@ -66,7 +57,8 @@ pub(super) fn append_header(
         output.extend_from_slice(super::processor::ESTIMATED_PRINTING_TIME_TAG.as_bytes());
         output.push(b'\n');
     }
-    output.extend_from_slice(format!("; total layer number: {layers}\n").as_bytes());
+    output.extend_from_slice(super::processor::TOTAL_LAYER_NUMBER_TAG.as_bytes());
+    output.push(b'\n');
     if tags.is_bbl() {
         output.extend_from_slice(b"; model label id: ");
         for (index, id) in schedule.label_inventory.ids().iter().enumerate() {
@@ -95,22 +87,6 @@ pub(super) fn append_header(
     }
     output.push(b'\n');
     output.extend_from_slice(b"; HEADER_BLOCK_END\n\n");
-}
-
-pub(super) fn finalize_layer_count(output: &mut Vec<u8>, layers: usize) -> usize {
-    let prefix = b"; total layer number: ";
-    let start = output
-        .windows(prefix.len())
-        .position(|window| window == prefix)
-        .expect("generated header contains its layer-count field")
-        + prefix.len();
-    let end = output[start..]
-        .iter()
-        .position(|byte| *byte == b'\n')
-        .expect("generated layer-count field is line terminated")
-        + start;
-    output.splice(start..end, layers.to_string().bytes());
-    layers
 }
 
 fn format_values(values: &[crate::OrcaFloat]) -> String {
