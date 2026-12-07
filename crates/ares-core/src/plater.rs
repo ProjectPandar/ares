@@ -72,7 +72,7 @@ pub use scale::ScaleEdit;
 pub use session::{PlaterPlate, PlaterSession};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{
-    cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower,
+    cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower, has_cli_tower_inputs,
 };
 pub use snapshot::PlaterSnapshot;
 

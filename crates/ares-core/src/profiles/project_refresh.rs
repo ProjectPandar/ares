@@ -61,6 +61,7 @@ pub(super) enum RefreshSource<'a> {
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
         slice_plate: Option<u32>,
+        enable_timelapse: bool,
     },
 }
 
@@ -149,27 +150,35 @@ pub(super) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn native(presets: &'a NativeRefreshPresets, skip_modified_gcodes: bool) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, None)
+        Self::native_refresh(presets, skip_modified_gcodes, None, false)
     }
 
     pub(crate) fn native_cli_slice(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
         plate: Option<u32>,
+        enable_timelapse: bool,
     ) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, Some(plate.unwrap_or(0)))
+        Self::native_refresh(
+            presets,
+            skip_modified_gcodes,
+            Some(plate.unwrap_or(0)),
+            enable_timelapse,
+        )
     }
 
     fn native_refresh(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
         slice_plate: Option<u32>,
+        enable_timelapse: bool,
     ) -> Self {
         Self {
             source: RefreshSource::Native {
                 presets,
                 skip_modified_gcodes,
                 slice_plate,
+                enable_timelapse,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: true },
             filename: "",
@@ -266,16 +275,19 @@ impl<'a> ProjectPresetRefresh<'a> {
         let saved_bed = match self.source {
             RefreshSource::Native {
                 slice_plate: Some(plate),
+                enable_timelapse,
                 ..
             } => project
                 .capture_cli_refresh_bed()
-                .map(|bed| (bed, (plate != 0).then_some(plate))),
+                .map(|bed| (bed, (plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, validate_post_process)?;
         let (project, bed_grew) = match saved_bed {
-            Some((bed, plate)) => bed.recenter(project, plate)?,
+            Some((bed, plate, enable_timelapse)) => {
+                bed.recenter(project, plate, enable_timelapse)?
+            }
             None => (project, false),
         };
         Ok((project, preparation, bed_grew))

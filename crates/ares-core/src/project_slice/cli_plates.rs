@@ -152,6 +152,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let mut loaded_report = SlicedPlate::default();
     let normative_check = context.normative_check();
     let skip_modified_gcodes = context.skip_modified_gcodes();
+    let enable_timelapse = context.enable_timelapse;
     let force_arrange = selection == 0 && context.cli_force_arrange;
     let custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
@@ -289,6 +290,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     refresh,
                     skip_modified_gcodes,
                     selected,
+                    enable_timelapse,
                 )),
                 ..ProjectSource::from(input)
             }),

@@ -9,7 +9,7 @@ use super::{
 use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
 use crate::{
     Point2d, Point3d, SliceError,
-    plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
+    plater::{cli_recenter_bounds, cli_shrink_tower_bounds, has_cli_tower_inputs},
 };
 
 pub(crate) struct SavedCliBed {
@@ -50,6 +50,7 @@ impl SavedCliBed {
         self,
         mut project: Project,
         plate: Option<u32>,
+        enable_timelapse: bool,
     ) -> Result<(Project, bool), SliceError> {
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
@@ -82,7 +83,13 @@ impl SavedCliBed {
                     [first, _, diagonal, _, ..] => [diagonal.x - first.x, diagonal.y - first.y],
                     _ => [0.0; 2],
                 };
-                let project = recenter_shrunk_bed(project, self.size, [width, depth], exclude)?;
+                let project = recenter_shrunk_bed(
+                    project,
+                    self.size,
+                    [width, depth],
+                    exclude,
+                    enable_timelapse,
+                )?;
                 return Ok((project, false));
             }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
@@ -138,16 +145,18 @@ fn recenter_shrunk_bed(
     old: [i32; 3],
     bed: [i32; 2],
     exclusion: [f64; 2],
+    enable_timelapse: bool,
 ) -> Result<Project, SliceError> {
+    if !has_cli_tower_inputs(&project) {
+        return Ok(project);
+    }
     let object_bounds: Vec<_> = project
         .plates
         .iter()
         .map(|plate| project.imported_plate_bbox(plate, None))
         .collect();
-    let (mut project, tower_bounds) = cli_shrink_tower_bounds(project, old, &object_bounds)?;
-    if tower_bounds.iter().all(Option::is_none) {
-        return Ok(project);
-    }
+    let (mut project, tower_bounds) =
+        cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
     let cols = compute_colum_count(project.plates.len());
     let shifts: Vec<_> = tower_bounds
         .into_iter()
