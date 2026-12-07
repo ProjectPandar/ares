@@ -14,6 +14,8 @@ use crate::{
 mod authored_m73;
 #[path = "timelapse_object_exclusions/estimated_time.rs"]
 mod estimated_time;
+#[path = "timelapse_object_exclusions/filament_mask_endings.rs"]
+mod filament_mask_endings;
 #[path = "timelapse_object_exclusions/total_layer.rs"]
 mod total_layer;
 
