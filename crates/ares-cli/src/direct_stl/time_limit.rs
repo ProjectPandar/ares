@@ -9,10 +9,13 @@ use clap::ArgMatches;
 use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
 
 pub(crate) fn resolve_actions(args: &mut DirectSliceArgs, matches: &ArgMatches) {
-    if !args.mstpp.is_empty() && !super::inputs::selects_single_stl(args) {
+    if !args.mstpp.is_empty()
+        && !super::inputs::selects_single_stl(args)
+        && !crate::args::saved_transform::supports_saved_slice(args)
+    {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--mstpp requires single direct STL slicing",
+            "--mstpp requires single direct STL or saved project slicing",
         )
         .exit();
     }
@@ -33,20 +36,20 @@ pub(crate) fn resolve_actions(args: &mut DirectSliceArgs, matches: &ArgMatches) 
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct SliceTimer {
+pub(crate) struct SliceTimer {
     limit: i32,
     started: i64,
 }
 
 impl SliceTimer {
-    pub(super) fn start(limit: i32) -> Option<Self> {
+    pub(crate) fn start(limit: i32) -> Option<Self> {
         (limit != 0).then(|| Self {
             limit,
             started: wall_clock_seconds(),
         })
     }
 
-    pub(super) fn check(
+    pub(crate) fn check(
         self,
         output: &Path,
         diagnostics: &mut DiagnosticLog,

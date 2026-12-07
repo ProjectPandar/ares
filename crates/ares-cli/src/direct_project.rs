@@ -15,6 +15,9 @@ use crate::{
     slice_plates::{self, PlateOptions},
 };
 
+mod data_dir;
+mod time_limit;
+
 pub(super) async fn run(
     mut args: DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
@@ -23,16 +26,7 @@ pub(super) async fn run(
         .datadir
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty());
-    if let Some(datadir) = datadir
-        && !datadir.exists()
-        && fs::create_dir_all(datadir).is_err()
-    {
-        eprintln!(
-            "Could not create data directory: {}\nsetup params error",
-            datadir.display()
-        );
-        std::process::exit(-2);
-    }
+    data_dir::ensure(datadir);
     let selection = args
         .selection
         .expect("--slice is required without a subcommand");
@@ -97,6 +91,7 @@ pub(super) async fn run(
                 directory,
                 actions: &args.project_actions,
                 datadir,
+                time_limit: args.mstpp.last().copied().unwrap_or_default(),
                 load_settings: files.0,
                 load_filaments: files.1,
                 project_preset_catalog: None,
@@ -222,6 +217,7 @@ pub(super) async fn run(
     }
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
+    let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
     let outcome = match presets {
         ProjectPresets::Replace(settings, filaments) => {
             let processed = slice_with_replacement(
@@ -333,6 +329,7 @@ pub(super) async fn run(
             }
         }
     }
+    time_limit::check(timer, &output, &mut diagnostics, plate, &sliced_plate)?;
     #[cfg(target_os = "linux")]
     crate::result_json::Success {
         strict_mode: args.strict,

@@ -5,7 +5,7 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 pub(super) fn reject_stdout_conflicts(
     destination: &Path,
     args: &DirectSliceArgs,
-    output: &Path,
+    _output: &Path,
 ) -> Result<(), CliFailure> {
     // OrcaSlicer.cpp:1453–1467 checks actions before transforms, before any input is read.
     if destination == Path::new("-")
@@ -20,7 +20,7 @@ pub(super) fn reject_stdout_conflicts(
     {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            _output,
             format!("--export-settings - cannot be combined with --{flag}\n"),
         ));
     }
