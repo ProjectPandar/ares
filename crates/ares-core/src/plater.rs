@@ -15,7 +15,7 @@ mod cad;
 mod current_plate;
 mod cut;
 pub use cut::{
-    CutConnectorEntry, CutDowel, CutFrame, CutOneSidedConnector, CutOrientedConnector,
+    CutConnectorEntry, CutDowel, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector,
     CutPlacement, CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};

@@ -130,6 +130,10 @@ fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
             return false;
         }
         if tools.is_empty() {
+            if identity.connector_count == 0 && bindings.is_empty() {
+                halves.push((bindings, true, true));
+                continue;
+            }
             let &[(0, connector)] = bindings.as_slice() else {
                 return false;
             };
