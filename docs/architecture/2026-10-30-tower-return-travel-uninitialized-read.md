@@ -16,14 +16,15 @@ is found and the travel is the direct two-move route.
 
 ## Upstream boundary
 
-At upstream `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:
+At OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
 
-- `src/libslic3r/GCode.cpp:1521-1538`, the avoid-perimeter branch of
-  `WipeTowerIntegration::append_tcr`, declares `Vec3f gcode_last_pos;`
-  without initialization, reads its X/Y components after parsing, and
-  passes the position to the router. The non-avoid branch (`1514-1520`)
-  goes directly to the wipe start without parsing an axis position.
-  `prime_tower_skip_points` enables avoidance at `1226-1227`.
+- `src/libslic3r/GCode.cpp:1521-1524` declares `Vec3f gcode_last_pos;`
+  without initialization and reads its X/Y components after parsing.
+  `WipeTowerIntegration::append_tcr` passes the converted position to
+  the router at `:1538`. The non-avoid branch (`:1515-1518`) goes
+  directly to the wipe start without parsing an axis position.
+  `prime_tower_skip_points` enables avoidance at `:1226-1227`, except
+  during a nozzle change that stays on the same extruder.
 - `src/libslic3r/GCode/GCodeProcessor.cpp:4331-4393`
   (`get_last_position_from_gcode`) writes X/Y only when it parses the
   corresponding ` X` / ` Y` words in motion commands; absent axes
@@ -62,6 +63,22 @@ Y 234.904 mm; Ares emitted X 202.3, Y 238.485 mm from its defined start
 at X 0, Y 265 mm. The actual wipe entry at X 224.587, Y 234.904 mm was
 identical. The Native waypoint does not establish a value for the
 uninitialized X.
+
+A Type1 variant of `tests/parity/by-object-filament-header/mixed-parts-by-object-tower.3mf`
+with `prime_tower_skip_points=1` reaches the same read. The project
+configures three filament slots on one physical nozzle and selects
+only T0 and T1. The `M600` change script supplies neither X nor Y.
+At the first divergent return, a local Native probe observed the
+minimum signed 64-bit integer for X and zero for Y after conversion to
+scaled coordinates. Ares started at zero on both axes. The avoid box,
+2 mm clearance, bed polygon, and all four strict corner-containment
+results agreed. The observed Native start is an artifact of the
+uninitialized read covered by this decision.
+
+Appending only `G1 X110 Y110 F9000` to the change script defines both
+axes while keeping skip points enabled. Official and seeded Native
+both match all 15,955 lines of the Ares stream after generator-line
+normalization.
 
 A tower-host script taking the avoid branch must provide parseable
 values for both X and Y. Disabling `prime_tower_skip_points` takes the
