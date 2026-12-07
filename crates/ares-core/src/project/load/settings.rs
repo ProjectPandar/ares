@@ -27,10 +27,60 @@ pub(super) fn normalize_embedded(
 ) {
     // Config.cpp:905-990 ignores non-string/non-array values. Legacy rewriting
     // precedes `set_deserialize_raw` substitutions (Config.cpp:596-617,654-676).
+    let record_infill_first = matches!(raw.get("wall_infill_order"), Some(RawConfigValue::Text(order))
+        if crate::options::legacy::handle_legacy_derived("wall_infill_order", order).is_some())
+        && raw.entries().any(|(key, value)| {
+            key.eq_ignore_ascii_case("name")
+                && matches!(value, RawConfigValue::Text(name) if name == "project_settings")
+        });
     raw.drop_invalid_wire_scalars();
     raw.handle_legacy();
     substitutions.extend(raw.normalize_embedded_wire_substitutions());
     substitutions.sort_by(|left, right| left.key.cmp(&right.key));
+    if record_infill_first {
+        record_legacy_infill_order(raw);
+    }
+}
+
+// ConfigBase::load_from_json (Config.cpp:1077–1147) appends to the bound
+// process column before the CLI decides whether to refresh unlisted settings.
+fn record_legacy_infill_order(raw: &mut ProjectSettingsRaw) {
+    const CHANGES: &str = "different_settings_to_system";
+    const INFILL_FIRST: &str = "is_infill_first";
+    let Some(mut columns) = embedded_strings(raw.get(CHANGES)) else {
+        return;
+    };
+    if columns.is_empty() {
+        let filament_count =
+            embedded_strings(raw.get("filament_settings_id")).map_or(0, |ids| ids.len());
+        columns.resize(filament_count + 2, String::new());
+    }
+    let process = &mut columns[0];
+    if crate::options::unescape_strings_cstyle(process)
+        .is_ok_and(|keys| keys.iter().any(|key| key == INFILL_FIRST))
+    {
+        return;
+    }
+    if !process.is_empty() {
+        process.push(';');
+    }
+    process.push_str(INFILL_FIRST);
+    raw.insert_strings(CHANGES, &columns);
+}
+
+fn embedded_strings(value: Option<&RawConfigValue>) -> Option<Vec<String>> {
+    match value {
+        Some(RawConfigValue::Text(wire)) => crate::options::unescape_strings_cstyle(wire).ok(),
+        Some(RawConfigValue::List(values)) => values
+            .iter()
+            .map(|value| match value {
+                RawConfigValue::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect(),
+        None => Some(Vec::new()),
+        _ => None,
+    }
 }
 
 pub(super) fn resolve(

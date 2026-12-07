@@ -33,6 +33,8 @@ mod project_catalog_cli_protocol;
 mod project_catalog_supply;
 #[path = "config_block_roundtrip/project_filament_miss.rs"]
 mod project_filament_miss;
+#[path = "config_block_roundtrip/project_legacy_wall_order.rs"]
+mod project_legacy_wall_order;
 #[path = "config_block_roundtrip/project_preset_refresh.rs"]
 mod project_preset_refresh;
 #[path = "config_block_roundtrip/project_printer_miss.rs"]
