@@ -19,7 +19,7 @@ pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
 pub(crate) fn load_closed(input: &[u8]) -> Result<(Model, f32), SliceError> {
     let (triangles, volume) = repair::into_closed_triangles(parse(input)?).ok_or_else(|| {
         SliceError::UnsupportedProjectFeature(
-            "STL export requires exact two-use import edges".to_owned(),
+            "STL export requires a closed two-use import mesh".to_owned(),
         )
     })?;
     Ok((Model::new(InputFormat::Stl, triangles), volume))
