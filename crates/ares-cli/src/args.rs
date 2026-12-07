@@ -11,8 +11,7 @@ use booleans::native_bool;
 pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
-    crate::direct_stl::orient::check_scope(&cli);
-    saved_transform::resolve_route(&mut cli.direct, &matches);
+    saved_transform::resolve_route(&mut cli, &matches);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -125,7 +124,7 @@ pub(crate) struct DirectSliceArgs {
     /// Flattened refresh files in project filament slot order, `;` separated.
     #[arg(long)]
     pub(crate) uptodate_filaments: Option<String>,
-    /// Disable (0) or force (1) Auto Orient on a direct STL slice.
+    /// Disable (0) or force (1) Auto Orient on direct STL slices or a selected saved plate.
     #[arg(long)]
     pub(crate) orient: Option<u8>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
@@ -191,24 +190,6 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(required = true)]
     pub(crate) inputs: Vec<PathBuf>,
-}
-
-impl DirectSliceArgs {
-    fn needs_slice_destination(&self) -> bool {
-        let Some(plate) = self.selection else {
-            return false;
-        };
-        if self.outputdir.is_some() || self.export_3mf.is_some() {
-            return false;
-        }
-        let selected_project = plate > 0
-            && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
-        !selected_project
-            || self.export_settings.is_some()
-            || self.convert_unit
-            || self.mtcpp.is_some()
-            || self.arrange.arrange.is_some()
-    }
 }
 
 #[derive(Parser)]

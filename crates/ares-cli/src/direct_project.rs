@@ -135,6 +135,7 @@ pub(super) async fn run(
         )
     };
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
+    let orient = args.saved_orientation(&project).map_err(map_err)?;
     let context = args.project_actions.context(SlicerContext::new(0));
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
@@ -248,7 +249,7 @@ pub(super) async fn run(
                     plate: Some(plate),
                     overrides: &overrides,
                     record_moves: args.export_statistics,
-                    orient: false,
+                    orient,
                     upward: CliUpwardMachine {
                         source,
                         input: match refresh.as_deref() {
@@ -378,7 +379,7 @@ fn slice_with_replacement(
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?
         .to_string_lossy();
-    let result = admitted.slice_with_load_settings_processed(
+    Ok(admitted.slice_with_load_settings_processed(
         LoadSettingsSliceRequest {
             filename: &filename,
             catalog_json: None,
@@ -395,6 +396,5 @@ fn slice_with_replacement(
         GenerationMetadata::default(),
         context,
         record_moves,
-    );
-    Ok(result)
+    ))
 }
