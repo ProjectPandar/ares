@@ -186,7 +186,7 @@ pub(super) fn prepare_profile_slice(
         project: loaded,
         preparation,
         ..
-    } = load_profile_slice(project, profile, upward_report, false, None)?;
+    } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         loaded,
@@ -218,8 +218,7 @@ pub(super) fn load_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
     let (mut loaded, preparation) =
@@ -259,14 +258,20 @@ pub(super) fn load_profile_slice(
         super::ProjectInput::Assembly(assembly) => assembly.archive().is_none(),
         _ => false,
     };
-    let (project, arranged_without_rotations) =
+    let (mut loaded, arranged_without_rotations) =
         if profile.placement == Placement::Arrange && arrange_stl {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
         } else {
             (loaded, false)
         };
+    // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
+    if ensure_on_bed
+        || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)
+    {
+        loaded.ensure_import_objects_on_bed();
+    }
     Ok(LoadedProfileSlice {
-        project,
+        project: loaded,
         preparation,
         arranged_without_rotations,
     })

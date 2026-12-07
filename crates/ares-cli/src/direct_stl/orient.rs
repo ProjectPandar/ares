@@ -1,6 +1,9 @@
 use crate::args::DirectSliceArgs;
 
 pub(crate) fn supports_slice_orientation(args: &DirectSliceArgs) -> bool {
+    if args.orient == Some(2) {
+        return args.supports_single_loaded_stl_slice();
+    }
     matches!(args.orient, Some(0 | 1))
         && args.selection.is_some()
         && args.outputdir.is_some()

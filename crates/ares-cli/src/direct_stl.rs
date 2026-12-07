@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+mod export_settings;
 mod ground;
 mod inputs;
 pub(crate) mod orient;
@@ -45,23 +46,7 @@ pub(super) async fn run(
             args.diagnostics.startup_version();
             return settings_export::run(input, destination, &args, warnings);
         }
-        // OrcaSlicer.cpp:1453–1467 checks actions before transforms, before any input is read.
-        if destination == Path::new("-")
-            && let Some((_, flag)) = [
-                (args.selection.is_some(), "slice"),
-                (args.strict, "strict"),
-                (args.convert_unit, "convert-unit"),
-                (args.arrange.requested(), "arrange"),
-            ]
-            .into_iter()
-            .find(|(present, _)| *present)
-        {
-            return Err(CliFailure::invalid_parameters(
-                #[cfg(target_os = "linux")]
-                &output,
-                format!("--export-settings - cannot be combined with --{flag}\n"),
-            ));
-        }
+        export_settings::reject_stdout_conflicts(destination, &args, &output)?;
     }
     args.diagnostics.startup_version();
     if args.export_settings.is_some()
@@ -109,6 +94,7 @@ pub(super) async fn run(
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
     let ground_requested = ground_face.is_some();
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
     let orient = args.orient == Some(1);
     let mut models = Vec::new();
@@ -159,10 +145,15 @@ pub(super) async fn run(
             )?;
         }
         if !is_cad
-            && (plate_batch || args.convert_unit || ground_requested || !transforms.is_empty())
+            && (plate_batch
+                || args.convert_unit
+                || ground_requested
+                || ensure_on_bed
+                || !transforms.is_empty())
         {
             let mut model =
-                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?;
+                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?
+                    .with_cli_ensure_on_bed(ensure_on_bed);
             if let Some(selection) = ground_face {
                 let outcome = model.apply_ground_face(selection);
                 laid |= outcome == GroundFaceOutcome::Laid;

@@ -83,6 +83,13 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
+    if args.ensure_on_bed.is_some() && !args.supports_single_loaded_stl_slice() {
+        clap::Error::raw(
+            clap::error::ErrorKind::ArgumentConflict,
+            "--ensure-on-bed requires one STL with loaded presets, --slice 0 and --outputdir",
+        )
+        .exit();
+    }
     if cli.command.is_none()
         && args.export_3mf.is_none()
         && !args.export_stl
@@ -120,16 +127,20 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     }
 }
 
+impl DirectSliceArgs {
+    pub(crate) fn supports_single_loaded_stl_slice(&self) -> bool {
+        self.selection == Some(0)
+            && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
+            && self.outputdir.is_some()
+            && self.load_settings.is_some()
+            && self.load_filaments.is_some()
+            && self.export_3mf.is_none()
+            && self.export_settings.is_none()
+    }
+}
+
 fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
-    args.selection == Some(0)
-        && matches!(args.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
-        && args.outputdir.is_some()
-        && args.load_settings.is_some()
-        && args.load_filaments.is_some()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && !args.convert_unit
-        && !args.ground.requested()
+    args.supports_single_loaded_stl_slice() && !args.convert_unit && !args.ground.requested()
 }
 
 fn supports_saved_slice(args: &DirectSliceArgs) -> bool {

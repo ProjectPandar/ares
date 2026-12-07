@@ -124,9 +124,13 @@ pub(crate) struct DirectSliceArgs {
     /// Flattened refresh files in project filament slot order, `;` separated.
     #[arg(long)]
     pub(crate) uptodate_filaments: Option<String>,
-    /// Disable (0) or force (1) Auto Orient on direct STL slices or a selected saved plate.
+    /// Disable (0) or force (1) Auto Orient, or keep the initial decision (2) for a direct STL.
     #[arg(long)]
     pub(crate) orient: Option<u8>,
+    /// Place a direct STL on the bed after transforms and arrangement.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "1",
+        overrides_with = "ensure_on_bed", value_parser = native_bool)]
+    pub(crate) ensure_on_bed: Option<bool>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
     #[arg(long, requires = "export_3mf")]
     pub(crate) min_save: bool,

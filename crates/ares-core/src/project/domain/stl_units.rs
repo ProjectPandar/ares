@@ -41,6 +41,7 @@ pub struct ImportedStl {
     pub(super) volume: ProjectVolume,
     solid_volume: Option<f32>,
     instance_transform: Transform3d,
+    pub(crate) cli_ensure_on_bed: bool,
 }
 
 impl ImportedStl {
@@ -59,11 +60,19 @@ impl ImportedStl {
             volume,
             solid_volume,
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
+            cli_ensure_on_bed: false,
         })
     }
 
     pub fn volume(&self) -> &ProjectVolume {
         &self.volume
+    }
+
+    /// Request grounding after the CLI slice has oriented and placed the model.
+    #[must_use]
+    pub fn with_cli_ensure_on_bed(mut self, ensure_on_bed: bool) -> Self {
+        self.cli_ensure_on_bed = ensure_on_bed;
+        self
     }
 
     pub(super) fn ground_transform(&self) -> Transform3d {
