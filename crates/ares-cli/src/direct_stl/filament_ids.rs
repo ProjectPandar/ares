@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure, split_native_list};
+use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if !args.load_filament_ids.is_empty()
@@ -22,16 +22,19 @@ pub(super) struct FilamentIds<'a> {
     preset_count: usize,
 }
 
+pub(super) fn preset_count(args: &DirectSliceArgs) -> usize {
+    match args.load_filaments.as_deref().unwrap_or_default() {
+        [label] if label.trim_matches([' ', '\t']).is_empty() => 0,
+        labels => labels.len(),
+    }
+}
+
 pub(super) fn admit<'a>(
     args: &'a DirectSliceArgs,
     output: &Path,
 ) -> Result<FilamentIds<'a>, CliFailure> {
     let ids = &args.load_filament_ids;
-    let preset_count = args
-        .load_filaments
-        .as_deref()
-        .filter(|list| !list.trim_matches([' ', '\t']).is_empty())
-        .map_or(0, |list| split_native_list(list).len());
+    let preset_count = preset_count(args);
     // OrcaSlicer.cpp:1692–1706 checks prerequisites before reading model files.
     if !ids.is_empty() && (ids.len() != args.inputs.len() || preset_count == 0) {
         return Err(invalid(output));

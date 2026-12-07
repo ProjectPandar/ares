@@ -25,6 +25,8 @@ mod direct_stl_mstpp;
 mod direct_stl_orient_auto_values;
 #[path = "direct_stl_placement_flags.rs"]
 mod direct_stl_placement_flags;
+#[path = "direct_stl_repeated_load_filaments.rs"]
+mod direct_stl_repeated_load_filaments;
 #[path = "direct_stl_rotation.rs"]
 mod direct_stl_rotation;
 #[path = "direct_stl_skip_objects.rs"]
@@ -116,7 +118,7 @@ fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], NativeDiff
     );
 }
 
-fn fixture_arguments(root: &Path, arrange: &str) -> impl Fn(&[&str]) -> Vec<OsString> + use<> {
+fn fixture_inputs(root: &Path) -> (String, String, std::path::PathBuf) {
     let presets = preset_files(root, "Creality", "Creality Ender-3 0.4 nozzle");
     let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
     machine["printable_area"] = json!(["-110x-110", "110x-110", "110x110", "-110x110"]);
@@ -128,7 +130,11 @@ fn fixture_arguments(root: &Path, arrange: &str) -> impl Fn(&[&str]) -> Vec<OsSt
     let input = root.join("first.stl");
     fs::write(&input, tetrahedron_stl(FIRST)).unwrap();
 
-    let settings = presets[..2].join(";");
+    (presets[..2].join(";"), presets[2].clone(), input)
+}
+
+fn fixture_arguments(root: &Path, arrange: &str) -> impl Fn(&[&str]) -> Vec<OsString> + use<> {
+    let (settings, filament, input) = fixture_inputs(root);
     let arrange = arrange.to_owned();
     move |transforms: &[&str]| {
         [
@@ -141,7 +147,7 @@ fn fixture_arguments(root: &Path, arrange: &str) -> impl Fn(&[&str]) -> Vec<OsSt
             "--load-settings",
             &settings,
             "--load-filaments",
-            &presets[2],
+            &filament,
         ]
         .into_iter()
         .chain(transforms.iter().copied())

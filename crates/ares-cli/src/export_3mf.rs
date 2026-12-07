@@ -8,7 +8,7 @@ use ares_core::{
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    preset_sources::{as_load_settings_files, read_preset_files, read_preset_list},
+    preset_sources::{as_load_settings_files, read_preset_files},
 };
 
 fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
@@ -116,7 +116,7 @@ pub(super) async fn run_direct(
         None
     };
     let settings_files = read_preset_files(args.load_settings.as_deref().unwrap_or_default())?;
-    let filament_files = read_preset_list(args.load_filaments.as_deref())?;
+    let filament_files = read_preset_files(args.load_filaments.as_deref().unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let presets = LoadSettingsRequest {

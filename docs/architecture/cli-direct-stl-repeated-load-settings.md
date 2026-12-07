@@ -10,4 +10,4 @@ Make the top-level argument append in Clap. Split each occurrence at `;` and con
 
 ## Deferred vector options
 
-The same Native append rule applies to the other `coStrings` CLI options `--load-slicedata`, `--load-filaments`, `--uptodate-settings`, `--uptodate-filaments`, `--downward-settings`, `--metadata-name`, and `--metadata-value`. It also applies to the `coInts` CLI options `--skip-objects`, `--clone-objects`, and `--load-filament-ids` (`PrintConfig.cpp:12746,13078–13116,13191–13195,13235–13246`). Their repeat behavior, including each option's own separators, empty slots, and validation, is deferred.
+The `--load-filaments` case has a [separate specification](cli-direct-stl-repeated-load-filaments.md). The repeat behavior of `--load-slicedata`, `--uptodate-settings`, `--uptodate-filaments`, `--downward-settings`, `--metadata-name`, `--metadata-value`, `--skip-objects`, `--clone-objects`, and `--load-filament-ids` remains deferred (`PrintConfig.cpp:12746,13078–13116,13191–13195,13235–13246`).
