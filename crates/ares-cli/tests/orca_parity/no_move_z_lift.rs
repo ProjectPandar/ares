@@ -46,6 +46,57 @@ fn kobra3_same_tool_stock_hop_origin_travel_matches_native() {
     );
 }
 
+const OBJECT_TEMPLATE_SOURCE: (&str, &[&str]) = (
+    "sequential-template-position",
+    &["GCode.cpp:4697–4706,5385–5414"],
+);
+
+#[test]
+fn kobra3_object_template_position_assignment_matches_native() {
+    native_stream_case::check(
+        OBJECT_TEMPLATE_SOURCE,
+        "x-writeback",
+        include_bytes!(
+            "../../../../tests/parity/no-move-z-lift/kobra3-object-template-x-writeback.3mf"
+        ),
+        "bab3fe1ebd2f54cd255b23d6b61c4c698add7477c69b11d6b8a030e9cf87c49a",
+        (false, |reference, _| {
+            assert!(
+                reference
+                    .native
+                    .contains("\nG1 X30 F21000\n; object restart 1\n")
+            );
+            assert!(
+                reference
+                    .native
+                    .contains("\nG1 X25.046 Y25.369 Z.2 F21000\n")
+            );
+        }),
+    );
+}
+
+#[test]
+fn kobra3_object_template_raw_move_matches_native() {
+    native_stream_case::check(
+        OBJECT_TEMPLATE_SOURCE,
+        "x-move",
+        include_bytes!("../../../../tests/parity/no-move-z-lift/kobra3-object-template-x-move.3mf"),
+        "43db81cca1431638cf19694f60aadf88726e333190f7ba88a670dbd8412ba9b5",
+        (false, |reference, _| {
+            assert!(
+                reference
+                    .native
+                    .contains("\nG1 X30 F21000\n; object restart 1\n")
+            );
+            assert!(
+                reference
+                    .native
+                    .contains("\nG1 X20.005 Y25.374 Z.2 F21000\n")
+            );
+        }),
+    );
+}
+
 #[test]
 fn j1_by_object_changed_tool_origin_lift_matches_native() {
     native_stream_case::check(
