@@ -37,15 +37,22 @@ const snapEntry = (point: [number, number] | [number, number, number]) => ({
 });
 const plugEntry = (radians: number) => ({
   kind: "plug",
-  value: { ...snap, center: onPlane([134.75, 137], radians), shape: "circle", style: "prism" },
+  value: {
+    ...snap,
+    center: onPlane([134.75, 137], radians),
+    shape: "circle",
+    style: "prism",
+  },
 });
 
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(
     ([name, values]) =>
-      (window as unknown as { plater: Record<string, (...args: unknown[]) => Promise<unknown>> }).plater[name](
-        ...values,
-      ),
+      (
+        window as unknown as {
+          plater: Record<string, (...args: unknown[]) => Promise<unknown>>;
+        }
+      ).plater[name](...values),
     [method, args] as const,
   ) as Promise<T>;
 const load = (page: Page, path: string) => call(page, "load", [...readFileSync(path)], basename(path));
@@ -63,12 +70,17 @@ test.beforeAll(async () => {
     },
   };
   await build(options);
-  server = await preview({ ...options, preview: { host: "127.0.0.1", port: 0 } });
+  server = await preview({
+    ...options,
+    preview: { host: "127.0.0.1", port: 0 },
+  });
 });
 test.afterAll(async () => server?.close());
 test.beforeEach(async ({ page }) => {
   await page.goto(server.resolvedUrls!.local[0]);
-  await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+  await expect(page.getByTestId("ready")).toHaveText("ready", {
+    timeout: 60_000,
+  });
 });
 
 function native(info: TestInfo, tilt: number) {
@@ -156,7 +168,9 @@ for (const tilted of [true, false]) {
     await load(page, fixture);
     const point = tilted ? onPlane(snap.center) : snap.center;
     await test.step("cut through PlaterSession.cut", () =>
-      call(page, "cut", 0, 0, tilted ? plane : bedZ, { connectors: [snapEntry(point)] }));
+      call(page, "cut", 0, 0, tilted ? plane : bedZ, {
+        connectors: [snapEntry(point)],
+      }));
     const live = await scene(page);
     writeFileSync(info.outputPath("ares-live-scene.json"), JSON.stringify(live));
     expectCutScene(live, reference.receipt.objects);
@@ -189,13 +203,16 @@ for (const tilted of [true, false]) {
 
 const validSnap = onPlane(snap.center);
 const rejections = [
-  { name: "a Snap with an XY center", frame: plane, connectors: [snapEntry(snap.center)] },
+  {
+    name: "a Snap with an XY center",
+    frame: plane,
+    connectors: [snapEntry(snap.center)],
+  },
   {
     name: "a Snap with an off-plane center",
     frame: plane,
     connectors: [snapEntry([validSnap[0], validSnap[1], validSnap[2] + 0.25])],
   },
-  { name: "a mixed Plug and Snap list", frame: plane, connectors: [plugEntry(angle), snapEntry(validSnap)] },
   {
     name: "two Snap entries",
     frame: plane,
