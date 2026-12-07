@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "ares-core"
-version = "0.1.83"
+version = "0.1.84"
 dependencies = [
  "boostvoronoi",
  "cadmpeg-codec-step",
