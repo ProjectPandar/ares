@@ -1,16 +1,20 @@
 pub(crate) mod saved_transform;
 
-use clap::{ArgGroup, CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
 mod booleans;
+mod preset_lists;
 
 pub(crate) use booleans::action_bool;
 use booleans::native_bool;
 
 pub(crate) fn parse() -> (Cli, bool) {
-    let matches = Cli::command().get_matches();
+    let matches = preset_lists::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    if cli.command.is_none() {
+        preset_lists::resolve(&mut cli.direct, &matches);
+    }
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::repetitions::resolve_route(&cli.direct);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
@@ -18,7 +22,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
-        Cli::command()
+        preset_lists::command()
             .mut_arg("selection", |arg| arg.requires("slice_destination"))
             .get_matches();
     }

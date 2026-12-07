@@ -10,4 +10,4 @@ Make the top-level argument append in Clap. Split each occurrence at `;` and con
 
 ## Deferred vector options
 
-The `--load-filaments` case has a [separate specification](cli-direct-stl-repeated-load-filaments.md). The repeat behavior of `--load-slicedata`, `--uptodate-settings`, `--uptodate-filaments`, `--downward-settings`, `--metadata-name`, `--metadata-value`, `--skip-objects`, `--clone-objects`, and `--load-filament-ids` remains deferred (`PrintConfig.cpp:12746,13078–13116,13191–13195,13235–13246`).
+See the separate specifications for [`--load-filaments`](cli-direct-stl-repeated-load-filaments.md) and [refresh and downward target lists](cli-repeated-refresh-target-lists.md). The integer options `--skip-objects`, `--clone-objects`, and `--load-filament-ids` already append. Top-level support for `--load-slicedata`, `--metadata-name`, and `--metadata-value` is outside this specification (`PrintConfig.cpp:12746,13084–13094,13191–13195,13235–13246`).
