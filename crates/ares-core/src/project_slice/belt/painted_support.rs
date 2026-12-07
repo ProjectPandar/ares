@@ -62,9 +62,11 @@ pub(super) fn admits(
     match printer.belt_slice_rotation {
         BeltRotationAxis::X if enforce_layers == 0 => {}
         BeltRotationAxis::X | BeltRotationAxis::Y => {
+            let automatic_snug =
+                mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug);
             return enforce_layers >= 0
                 && placements == 1
-                && automatic_grid
+                && (automatic_grid || (automatic_snug && enforce_layers == 0))
                 && blocker_only
                 && !with_brim;
         }

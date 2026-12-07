@@ -10,6 +10,8 @@ mod support_volumes;
 mod tree_slot_cases;
 #[path = "normal_support/y_grid_blocker.rs"]
 mod y_grid_blocker;
+#[path = "normal_support/y_snug_blocker.rs"]
+mod y_snug_blocker;
 use serde_json::{Value, json};
 use std::{
     fs,

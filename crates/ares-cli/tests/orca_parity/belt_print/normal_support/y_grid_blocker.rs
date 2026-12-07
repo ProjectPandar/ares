@@ -105,7 +105,7 @@ fn enforced_project(axis: Axis, layers: &str) -> Vec<u8> {
     fixture(axis, "0", &settings)
 }
 
-fn paint_blocker(project: &[u8]) -> Vec<u8> {
+pub(super) fn paint_blocker(project: &[u8]) -> Vec<u8> {
     super::super::rewrite_project(project, |name, bytes| {
         if name != "3D/Objects/cube10.stl_1.model" {
             return bytes;
