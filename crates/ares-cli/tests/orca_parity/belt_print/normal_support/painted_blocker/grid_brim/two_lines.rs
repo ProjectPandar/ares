@@ -48,6 +48,95 @@ fn prints_painted_grid_blocker_on_an_offset_lateral_belt_line() {
     matches_reference(&native, &work);
 }
 
+#[test]
+fn prints_painted_grid_enforcer_on_two_lateral_belt_lines() {
+    assert_painted_grid_rows(
+        "belt-grid-2x2-enforcer-only",
+        SnugPaint::Enforcer,
+        &[("unpainted", None)],
+    );
+}
+
+#[test]
+fn prints_mixed_painted_grid_on_two_lateral_belt_lines() {
+    assert_painted_grid_rows(
+        "belt-grid-2x2-mixed",
+        SnugPaint::Mixed,
+        &[
+            ("unpainted", None),
+            ("blocker-only", Some(SnugPaint::Blocker)),
+            ("enforcer-only", Some(SnugPaint::Enforcer)),
+        ],
+    );
+}
+
+fn assert_painted_grid_rows(case: &str, paint: SnugPaint, controls: &[(&str, Option<SnugPaint>)]) {
+    let Some(runner) = reference() else { return };
+    let project = grid_rows(true);
+    let work = runner.work_dir().join(case);
+    let native = native_slice(&runner, &work, &paint_snug(&project, paint));
+    let painted = extrusion_by_copy_in_rows(&native, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    assert_unbrimmed_support(&painted, &work);
+    for &(state, control_paint) in controls {
+        let control_work = runner.work_dir().join(format!("{case}-vs-{state}"));
+        let control_project = match control_paint {
+            Some(paint) => paint_snug(&project, paint),
+            None => project.clone(),
+        };
+        let control = native_slice(&runner, &control_work, &control_project);
+        let copies = extrusion_by_copy_in_rows(&control, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+        assert_unbrimmed_support(&copies, &control_work);
+        for (copy, (painted, control)) in painted.iter().zip(copies).enumerate() {
+            assert!(
+                painted.support_moves != control.support_moves,
+                "paint must change Native support base on copy {copy} versus {state} at {work:?}"
+            );
+        }
+    }
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_painted_grid_enforcer_on_the_first_lateral_belt_line() {
+    assert_painted_grid_row(
+        "belt-grid-first-row-enforcer-only",
+        SnugPaint::Enforcer,
+        false,
+    );
+}
+
+#[test]
+fn prints_painted_grid_enforcer_on_an_offset_lateral_belt_line() {
+    assert_painted_grid_row(
+        "belt-grid-second-row-enforcer-only",
+        SnugPaint::Enforcer,
+        true,
+    );
+}
+
+#[test]
+fn prints_mixed_painted_grid_on_the_first_lateral_belt_line() {
+    assert_painted_grid_row("belt-grid-first-row-mixed", SnugPaint::Mixed, false);
+}
+
+#[test]
+fn prints_mixed_painted_grid_on_an_offset_lateral_belt_line() {
+    assert_painted_grid_row("belt-grid-second-row-mixed", SnugPaint::Mixed, true);
+}
+
+fn assert_painted_grid_row(case: &str, paint: SnugPaint, offset: bool) {
+    let Some(runner) = reference() else { return };
+    let project = if offset {
+        grid_rows(false)
+    } else {
+        fixture_on(ACROSS, Axis::X, "0", &[])
+    };
+    let work = runner.work_dir().join(case);
+    let native = native_slice(&runner, &work, &paint_snug(&project, paint));
+    unbrimmed_support_by_copy(&native, &work, PAIR_X_BOUNDARIES);
+    matches_reference(&native, &work);
+}
+
 fn grid_rows(keep_first: bool) -> Vec<u8> {
     let pair = fixture_on(ACROSS, Axis::X, "0", &[]);
     rewrite_project(&pair, |name, bytes| {
