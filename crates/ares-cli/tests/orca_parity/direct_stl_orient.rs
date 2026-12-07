@@ -18,7 +18,7 @@ type Tetrahedron = [[i32; 3]; 4];
 const FIRST: Tetrahedron = [[0, 0, 0], [11, 0, 0], [1, 7, 0], [2, 1, 17]];
 const SECOND: Tetrahedron = [[0, 0, 0], [13, 0, 0], [1, 9, 0], [3, 2, 24]];
 const SINGLE: &[(&str, Tetrahedron)] = &[("fresh.stl", FIRST)];
-const PAIR: &[(&str, Tetrahedron)] = &[("first.stl", FIRST), ("second.stl", SECOND)];
+pub(super) const PAIR: &[(&str, Tetrahedron)] = &[("first.stl", FIRST), ("second.stl", SECOND)];
 
 #[test]
 fn cli_direct_stl_omitted_orient_keeps_the_pose_like_native() {
@@ -179,7 +179,7 @@ fn arguments(
     args
 }
 
-fn tetrahedron_stl(vertices: Tetrahedron) -> String {
+pub(super) fn tetrahedron_stl(vertices: Tetrahedron) -> String {
     let mut stl = String::from("solid asymmetric\n");
     for face in [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]] {
         stl.push_str("facet normal 0 0 0\nouter loop\n");
