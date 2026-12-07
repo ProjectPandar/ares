@@ -11,7 +11,15 @@ use super::{
 };
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_rotation.rs"]
+mod direct_stl_rotation;
+
 const ORIENT: &[&str] = &["--orient", "1"];
+
+enum NativeDifference {
+    Height(Ordering),
+    Gcode,
+}
 
 #[test]
 fn omitted_scale_keeps_the_imported_pose_like_native() {
@@ -20,7 +28,11 @@ fn omitted_scale_keeps_the_imported_pose_like_native() {
 
 #[test]
 fn unit_scale_keeps_the_imported_pose_like_native() {
-    compare("unit", &["--scale", "1"], Some((&[], Ordering::Equal)));
+    compare(
+        "unit",
+        &["--scale", "1"],
+        Some((&[], NativeDifference::Height(Ordering::Equal))),
+    );
 }
 
 #[test]
@@ -28,13 +40,17 @@ fn nonunit_scale_changes_the_printed_height_like_native() {
     compare(
         "nonunit",
         &["--scale", "1.5"],
-        Some((&[], Ordering::Greater)),
+        Some((&[], NativeDifference::Height(Ordering::Greater))),
     );
 }
 
 #[test]
 fn orient_alone_changes_the_pose_like_native() {
-    compare("orient-only", ORIENT, Some((&[], Ordering::Less)));
+    compare(
+        "orient-only",
+        ORIENT,
+        Some((&[], NativeDifference::Height(Ordering::Less))),
+    );
 }
 
 #[test]
@@ -42,16 +58,16 @@ fn scales_the_volume_before_auto_orient_like_native() {
     compare(
         "scale-orient",
         &["--scale", "1.5", "--orient", "1"],
-        Some((ORIENT, Ordering::Greater)),
+        Some((ORIENT, NativeDifference::Height(Ordering::Greater))),
     );
 }
 
-fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], Ordering)>) {
+fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], NativeDifference)>) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = tempfile::Builder::new()
-        .prefix(&format!("direct-stl-scale-{case}-"))
+        .prefix(&format!("direct-stl-transform-{case}-"))
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
@@ -91,21 +107,17 @@ fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], Ordering)>
     let (native_report, native_gcode) = slice(runner.bin(), &root, "native", &argv);
     if let Some((flags, expected)) = control {
         let (report, gcode) = slice(runner.bin(), &root, "native-control", &arguments(flags));
-        assert_eq!(
-            last_layer_z(&native_gcode).total_cmp(&last_layer_z(&gcode)),
-            expected,
-            "Native final printed height compared to control at {root:?}"
-        );
-        assert_eq!(
-            native_gcode == gcode,
-            expected == Ordering::Equal,
-            "{root:?}"
-        );
-        if expected == Ordering::Equal {
+        if let NativeDifference::Height(order) = expected {
             assert_eq!(
-                native_report, report,
-                "Native unit scale report at {root:?}"
+                last_layer_z(&native_gcode).total_cmp(&last_layer_z(&gcode)),
+                order,
+                "Native final printed height compared to control at {root:?}"
             );
+        }
+        let same = matches!(expected, NativeDifference::Height(Ordering::Equal));
+        assert_eq!(native_gcode == gcode, same, "{root:?}");
+        if same {
+            assert_eq!(native_report, report, "Native control report at {root:?}");
         }
     }
 

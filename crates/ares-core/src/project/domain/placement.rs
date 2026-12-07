@@ -1,7 +1,7 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
-use super::{Point3d, Project, ProjectObject};
+use super::{Point3d, Project, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
@@ -167,35 +167,39 @@ impl Project {
 }
 
 impl ProjectObject {
-    /// `ModelObject::rotate` (`Model.cpp:1883–1894,1958–1965`): shift all
-    /// volume offsets by the negative center of the rotated raw bounds.
     pub(super) fn rotate_volumes_and_recenter(&mut self, delta: [f64; 3]) {
-        for volume in &mut self.volumes {
-            let angles = rotation(volume.transform);
-            volume.transform = with_rotation(
-                volume.transform,
-                std::array::from_fn(|i| angles[i] + delta[i]),
+        rotate_volumes_and_recenter(&mut self.volumes, delta);
+    }
+}
+
+/// `ModelObject::rotate` (`Model.cpp:1883–1894,1958–1965`): shift all
+/// volume offsets by the negative center of the rotated raw bounds.
+pub(super) fn rotate_volumes_and_recenter(volumes: &mut [ProjectVolume], delta: [f64; 3]) {
+    for volume in &mut *volumes {
+        let angles = rotation(volume.transform);
+        volume.transform = with_rotation(
+            volume.transform,
+            std::array::from_fn(|i| angles[i] + delta[i]),
+        );
+    }
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for volume in &*volumes {
+        for vertex in volume.mesh.vertices() {
+            merge_bbox_point(
+                &mut min,
+                &mut max,
+                volume.transform.transform_point(*vertex),
             );
         }
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        for volume in &self.volumes {
-            for vertex in volume.mesh.vertices() {
-                merge_bbox_point(
-                    &mut min,
-                    &mut max,
-                    volume.transform.transform_point(*vertex),
-                );
-            }
-        }
-        let shift = Point3d::new(
-            -(min[0] + max[0]) * 0.5,
-            -(min[1] + max[1]) * 0.5,
-            -(min[2] + max[2]) * 0.5,
-        );
-        for volume in &mut self.volumes {
-            volume.transform = volume.transform.pretranslated(shift);
-        }
+    }
+    let shift = Point3d::new(
+        -(min[0] + max[0]) * 0.5,
+        -(min[1] + max[1]) * 0.5,
+        -(min[2] + max[2]) * 0.5,
+    );
+    for volume in &mut *volumes {
+        volume.transform = volume.transform.pretranslated(shift);
     }
 }
 

@@ -33,14 +33,7 @@ impl Project {
     }
 
     fn rotate_cli_volumes(&mut self, axis: usize, degrees: f64) -> Result<(), SliceError> {
-        // Geometry.hpp:312–316 takes the parsed double without scale's float narrowing.
-        let radians = std::f64::consts::PI * degrees / 180.0;
-        if !radians.is_finite() {
-            return Err(SliceError::InvalidInput(
-                "rotation requires a finite angle".into(),
-            ));
-        }
-        let delta = volume_rotation_delta(axis, radians);
+        let delta = cli_rotation_delta(axis, degrees)?;
         for object in &mut self.objects {
             object.rotate_volumes_and_recenter(delta);
         }
@@ -58,6 +51,17 @@ impl Project {
         }
         Ok(())
     }
+}
+
+pub(super) fn cli_rotation_delta(axis: usize, degrees: f64) -> Result<[f64; 3], SliceError> {
+    // Geometry.hpp:312–316 converts the parsed double directly to radians.
+    let radians = std::f64::consts::PI * degrees / 180.0;
+    if !radians.is_finite() {
+        return Err(SliceError::InvalidInput(
+            "rotation requires a finite angle".into(),
+        ));
+    }
+    Ok(volume_rotation_delta(axis, radians))
 }
 
 pub(super) fn cli_scale_factor(ratio: f64) -> Result<f64, SliceError> {

@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use super::{
-    Point3d, Project, ProjectVolume, Transform3d, cli_transform::cli_scale_factor,
+    Point3d, Project, ProjectVolume, Transform3d,
+    cli_transform::{cli_rotation_delta, cli_scale_factor},
+    placement::rotate_volumes_and_recenter,
     shared_mesh::MeshPreparation,
 };
-use crate::{SliceError, plater::transformation::scale_volume};
+use crate::{CliSavedProjectTransform, SliceError, plater::transformation::scale_volume};
 
 /// Original units of a mesh that needs rescaling to millimeters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +73,23 @@ impl ImportedStl {
     pub fn scale_cli_volume(&mut self, ratio: f64) -> Result<(), SliceError> {
         let ratio = cli_scale_factor(ratio)?;
         self.volume.transform = scale_volume(self.volume.transform, ratio);
+        self.volume.mesh_preparation.component = self.volume.transform;
+        Ok(())
+    }
+
+    pub fn apply_cli_transform(
+        &mut self,
+        transform: CliSavedProjectTransform,
+    ) -> Result<(), SliceError> {
+        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+        let (axis, degrees) = match transform {
+            Scale(ratio) => return self.scale_cli_volume(ratio),
+            RotateX(degrees) => (0, degrees),
+            RotateY(degrees) => (1, degrees),
+            RotateZ(degrees) => (2, degrees),
+        };
+        let delta = cli_rotation_delta(axis, degrees)?;
+        rotate_volumes_and_recenter(std::slice::from_mut(&mut self.volume), delta);
         self.volume.mesh_preparation.component = self.volume.transform;
         Ok(())
     }
