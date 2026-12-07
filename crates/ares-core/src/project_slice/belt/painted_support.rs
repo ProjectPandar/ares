@@ -65,7 +65,7 @@ pub(super) fn admits(
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
             && automatic_grid
-            && if blocker_only && !with_brim {
+            && if !with_brim {
                 admits_distinct_xy_copies(source, placements)
             } else {
                 lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some()
