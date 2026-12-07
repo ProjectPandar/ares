@@ -23,5 +23,9 @@ fn supports_slice_orientation(args: &DirectSliceArgs) -> bool {
         && args.load_settings.is_some()
         && args.load_filaments.is_some()
         && args.export_settings.is_none()
-        && matches!(args.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
+        && !args.inputs.is_empty()
+        && args
+            .inputs
+            .iter()
+            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
