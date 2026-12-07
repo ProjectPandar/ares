@@ -1,4 +1,8 @@
-use super::super::brim::{OUTER_BRIM, positive_extrusions_for_role};
+use super::super::{
+    Axis,
+    brim::{ACROSS, OUTER_BRIM, positive_extrusions_for_role, update_position},
+    fixture_on,
+};
 use super::{
     SnugPaint, extract_extrusions, matches_reference, native_slice, paint_snug, reference,
     single_placement,
@@ -36,4 +40,92 @@ fn prints_a_painted_grid_blocker_without_brim_on_one_belt_placement() {
     assert!(!support.base.is_empty() && !support.interface.is_empty());
     assert_eq!(positive_extrusions_for_role(&native, "Brim"), 0);
     matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_outer_brim_with_a_painted_grid_blocker_on_two_lateral_belt_copies() {
+    assert_painted_grid_copies("belt-grid-painted-blocker-outer-brim-copies", true);
+}
+
+#[test]
+fn prints_a_painted_grid_blocker_without_brim_on_two_lateral_belt_copies() {
+    assert_painted_grid_copies("belt-grid-painted-blocker-no-brim-copies", false);
+}
+
+fn assert_painted_grid_copies(case: &str, with_brim: bool) {
+    let Some(runner) = reference() else { return };
+    let project = fixture_on(
+        ACROSS,
+        Axis::X,
+        "0",
+        if with_brim { OUTER_BRIM } else { &[] },
+    );
+    let work = runner.work_dir().join(case);
+    let control = native_slice(
+        &runner,
+        &runner.work_dir().join("unpainted-copies"),
+        &project,
+    );
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Blocker));
+    let painted = extrusion_by_copy(&native);
+    let unpainted = extrusion_by_copy(&control);
+    for (copy, (painted, unpainted)) in painted.into_iter().zip(unpainted).enumerate() {
+        assert!(
+            painted.support > 0 && painted.interface > 0,
+            "copy {copy} at {work:?}"
+        );
+        assert!(
+            painted.interface < unpainted.interface,
+            "blocker must reduce interface on copy {copy} at {work:?}"
+        );
+        assert_eq!(painted.brim > 0, with_brim, "copy {copy} at {work:?}");
+    }
+    matches_reference(&native, &work);
+}
+
+#[derive(Default)]
+struct CopyExtrusion {
+    support: usize,
+    interface: usize,
+    brim: usize,
+}
+
+fn extrusion_by_copy(gcode: &str) -> [CopyExtrusion; 2] {
+    let mut copies = <[CopyExtrusion; 2]>::default();
+    let (mut role, mut relative_e) = ("", false);
+    let mut xyz = [f64::NAN; 3];
+    for line in gcode
+        .lines()
+        .take_while(|line| *line != "; CONFIG_BLOCK_START")
+    {
+        if let Some(kind) = line.strip_prefix(";TYPE:") {
+            role = kind;
+        }
+        let mut words = line.split(';').next().unwrap().split_ascii_whitespace();
+        let Some(command) = words.next() else {
+            continue;
+        };
+        match command {
+            "M82" | "M83" => relative_e = command == "M83",
+            "G0" | "G1" | "G92" => {
+                let old = xyz;
+                let extrusion = update_position(words, &mut xyz);
+                if command != "G1" || extrusion <= 0.0 || old == xyz {
+                    continue;
+                }
+                // The two copies of the across fixture lie on opposite sides of remapped X105.
+                let copy = &mut copies[usize::from(xyz[0] >= 105.0)];
+                let count = match role {
+                    "Support" => &mut copy.support,
+                    "Support interface" => &mut copy.interface,
+                    "Brim" => &mut copy.brim,
+                    _ => continue,
+                };
+                assert!(relative_e && xyz[0].is_finite());
+                *count += 1;
+            }
+            _ => (),
+        }
+    }
+    copies
 }

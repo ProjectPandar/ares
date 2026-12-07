@@ -1,7 +1,8 @@
 use super::{Axis, extract_extrusions, fixture_on};
 use crate::object_emission_cases::belt_print;
 
-const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
+pub(super) const ACROSS: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 const TREE_SHELF: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
 pub(super) const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width", "4")];
@@ -361,7 +362,7 @@ impl Brim {
     }
 }
 
-fn update_position<'a>(words: impl Iterator<Item = &'a str>, xyz: &mut [f64; 3]) -> f64 {
+pub(super) fn update_position<'a>(words: impl Iterator<Item = &'a str>, xyz: &mut [f64; 3]) -> f64 {
     let mut extrusion = 0.0;
     for word in words {
         let (axis, value) = word.split_at(1);

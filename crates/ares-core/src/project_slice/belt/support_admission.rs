@@ -1,14 +1,17 @@
 use super::{EPSILON, back_transform, brim};
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject,
-    ProjectSettings, ProjectVolumeType,
+    ProjectSettings, ProjectVolumeType, Transform3d,
 };
 
-pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
+pub(super) fn lateral_pair_frame(
+    source: &ProjectObject,
+    axis: BeltRotationAxis,
+) -> Option<(Transform3d, usize)> {
     let across = match axis {
         BeltRotationAxis::X => 0,
         BeltRotationAxis::Y => 1,
-        _ => return false,
+        _ => return None,
     };
     let mut placements = source
         .instances()
@@ -17,17 +20,24 @@ pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRot
         .map(|instance| instance.transform());
     let (Some(left), Some(right), None) = (placements.next(), placements.next(), placements.next())
     else {
-        return false;
+        return None;
     };
     let local = left.without_xy_translation();
     let left = left.as_matrix();
+    let right_matrix = right.as_matrix();
     if local != right.without_xy_translation()
-        || left[1 - across][3] != right.as_matrix()[1 - across][3]
-        || left[across][3] == right.as_matrix()[across][3]
+        || left[1 - across][3] != right_matrix[1 - across][3]
+        || left[across][3] == right_matrix[across][3]
     {
-        return false;
+        return None;
     }
+    Some((local, across))
+}
 
+pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
+    let Some((local, across)) = lateral_pair_frame(source, axis) else {
+        return false;
+    };
     // Disjoint lateral intervals prove separation without changing volume slicing.
     let mut bounds = source
         .volumes()
