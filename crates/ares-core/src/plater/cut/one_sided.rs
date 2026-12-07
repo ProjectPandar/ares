@@ -15,6 +15,7 @@ pub enum CutPlugStyle {
 pub enum CutPlugShape {
     Circle,
     Square,
+    Hexagon,
 }
 
 /// A Plug centered at bed XY on a horizontal cut, or at a bed-space point on a cut frame.

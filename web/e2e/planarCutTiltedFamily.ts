@@ -14,7 +14,7 @@ const tilt = [0, 12, 0] as const;
 const planeCenter = [135.5, 136, 5] as const;
 
 export type TiltedConnector =
-  | { kind: "plug"; value: CutPlug }
+  | { kind: "plug"; value: Omit<CutPlug, "shape"> & { shape: CutPlug["shape"] | "hexagon" } }
   | { kind: "snap"; value: CutSnap }
   | {
       kind: "dowel";
@@ -35,6 +35,7 @@ const scene = (page: Page) => call<PublicScene>(page, "scene");
 const save = (page: Page) => call<number[]>(page, "saveProject");
 
 const types = { plug: ["Plug", "0"], dowel: ["Dowel", "1"], snap: ["Snap", "2"] } as const;
+const plugShapes = { circle: "Circle", square: "Square", hexagon: "Hexagon" } as const;
 const rolesFor = (order: CutCase["order"]) => [
   "upper",
   "lower",
@@ -74,7 +75,7 @@ function nativeProbe(info: TestInfo, { mode, order, rotationDegrees = tilt }: Cu
       connectors: order.map(({ kind, value }) => ({
         type: types[kind][0],
         style: kind === "plug" && value.style === "frustum" ? "Frustum" : "Prism",
-        shape: kind === "dowel" || (kind === "plug" && value.shape === "square") ? "Square" : "Circle",
+        shape: kind === "plug" ? plugShapes[value.shape] : kind === "dowel" ? "Square" : "Circle",
         center: value.center,
         radius: value.radius,
         height: kind === "dowel" ? value.depthPerSide : value.depth,
