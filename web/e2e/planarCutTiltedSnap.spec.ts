@@ -9,6 +9,7 @@ import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { familyArchive, lanes, nativeMember } from "./planarCutDowelArchive";
 import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectTiltedCutFamily } from "./planarCutTiltedFamily";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -201,6 +202,16 @@ for (const tilted of [true, false]) {
   });
 }
 
+test("Frame-scoped two-Snap entries match Native through reopen and slicing", async ({ page }, info) => {
+  await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+    mode: "two-snap-singleton-spec",
+    order: [
+      { kind: "snap", value: snap },
+      { kind: "snap", value: { ...snap, center: [133.75, 138] } },
+    ],
+  });
+});
+
 const validSnap = onPlane(snap.center);
 const rejections = [
   {
@@ -212,11 +223,6 @@ const rejections = [
     name: "a Snap with an off-plane center",
     frame: plane,
     connectors: [snapEntry([validSnap[0], validSnap[1], validSnap[2] + 0.25])],
-  },
-  {
-    name: "two Snap entries",
-    frame: plane,
-    connectors: [snapEntry(validSnap), snapEntry(onPlane([133.75, 138]))],
   },
   {
     name: "a mixed Plug and Snap list on an identity frame",
