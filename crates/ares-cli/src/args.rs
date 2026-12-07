@@ -2,9 +2,15 @@ use std::path::{Path, PathBuf};
 
 use clap::{ArgGroup, CommandFactory, FromArgMatches, Parser, Subcommand};
 
+mod booleans;
+
+pub(crate) use booleans::action_bool;
+use booleans::native_bool;
+
 pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    crate::direct_stl::orient::check_scope(&cli);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -117,8 +123,8 @@ pub(crate) struct DirectSliceArgs {
     /// Flattened refresh files in project filament slot order, `;` separated.
     #[arg(long)]
     pub(crate) uptodate_filaments: Option<String>,
-    /// Preserve orientation (0) when exporting a model.
-    #[arg(long, requires = "model_export")]
+    /// Disable (0) or force (1) Auto Orient on a direct STL slice.
+    #[arg(long)]
     pub(crate) orient: Option<u8>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
     #[arg(long, requires = "export_3mf")]
@@ -376,26 +382,5 @@ impl SliceArgs {
         self.output
             .as_deref()
             .unwrap_or_else(|| std::path::Path::new(""))
-    }
-}
-
-pub(crate) fn action_bool(value: &str) -> Result<bool, &'static str> {
-    if value.is_empty() {
-        return Ok(true);
-    }
-    native_bool(
-        value
-            .split(',')
-            .map(str::trim)
-            .find(|token| !token.is_empty())
-            .unwrap_or_default(),
-    )
-}
-
-fn native_bool(value: &str) -> Result<bool, &'static str> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" | "on" | "enabled" => Ok(true),
-        "0" | "false" | "no" | "off" | "disabled" => Ok(false),
-        _ => Err("expected a boolean value"),
     }
 }

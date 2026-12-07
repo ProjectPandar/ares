@@ -15,6 +15,7 @@ use crate::{
 pub(crate) mod arrange;
 mod ground;
 mod inputs;
+pub(crate) mod orient;
 mod plates;
 
 pub(crate) use ground::DirectGroundArgs;
@@ -108,6 +109,7 @@ pub(super) async fn run(
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
     let ground_requested = ground_face.is_some();
+    let orient = args.orient == Some(1);
     let mut models = Vec::new();
     let mut imported = None;
     let mut laid = false;
@@ -316,7 +318,7 @@ pub(super) async fn run(
             plate: None,
             overrides: &ConfigOverrides::default(),
             placement,
-            orient: false,
+            orient,
             sliced_plate: &mut sliced_plate,
         };
         if models.is_empty() {
