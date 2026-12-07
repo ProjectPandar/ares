@@ -106,6 +106,9 @@ mod type1_nozzle_depth_spacing;
 #[path = "type1_parked_retraction.rs"]
 mod type1_parked_retraction;
 
+#[path = "non_tower_retraction.rs"]
+mod non_tower_retraction;
+
 #[path = "type1_same_head_skip_points.rs"]
 mod type1_same_head_skip_points;
 

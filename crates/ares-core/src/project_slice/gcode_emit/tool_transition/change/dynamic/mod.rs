@@ -150,6 +150,35 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     );
 }
 
+/// `GCode.cpp:11240–11245`: bind the outgoing setting and incoming writer state.
+pub(super) fn insert_retractions(
+    config: &mut Config,
+    state: &motion::EmitState,
+    old: Option<usize>,
+    filament: usize,
+    context: Context<'_>,
+) {
+    let filament_config = &context.traversal.resolved.views.full.filament;
+    let lengths = &filament_config.gcode.filament_retract_length_nc;
+    let nozzle_change_retraction =
+        old.map_or(0.0, |id| match lengths.get(id).unwrap_or(&lengths[0]) {
+            crate::Nullable::Value(value) => f64::from(value.0 as f32),
+            crate::Nullable::Nil => f64::NAN,
+        });
+    config.insert(
+        "filament_retract_length_nc",
+        Value::number(nozzle_change_retraction),
+    );
+    config.insert(
+        "new_extruder_retracted_length",
+        Value::number(state.extruders.retracted_length(
+            filament,
+            &state.extruder,
+            state.options.single_extruder_multi_material,
+        )),
+    );
+}
+
 fn float(values: &crate::OrcaFloats, id: usize) -> f64 {
     f64::from(values.0.get(id).unwrap_or(&values.0[0]).0 as f32)
 }
