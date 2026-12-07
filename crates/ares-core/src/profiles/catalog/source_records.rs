@@ -135,7 +135,7 @@ impl LoadedPresetSources {
             {
                 continue;
             }
-            let record = Record {
+            let mut record = Record {
                 scope: Scope::User,
                 kind,
                 document,
@@ -147,9 +147,14 @@ impl LoadedPresetSources {
                 .inherits
                 .as_deref()
                 .filter(|name| !name.is_empty());
-            let parent = inherits.and_then(|name| self.catalog.parent_position(&record, name));
+            let parent = inherits.and_then(|name| self.user_parent_position(&record, name));
             if inherits.is_some() && parent.is_none() {
                 continue;
+            }
+            if let Some(parent_name) = parent.map(|position| &self.catalog.document(position).name)
+                && inherits != Some(parent_name.as_str())
+            {
+                record.document.inherits = Some(parent_name.clone());
             }
             documents.push((
                 record,
@@ -175,6 +180,18 @@ impl LoadedPresetSources {
             });
         }
         Ok(())
+    }
+
+    fn user_parent_position(&self, record: &Record, name: &str) -> Option<usize> {
+        let exact = self.catalog.parent_position(record, name);
+        if exact.is_some() || record.kind != ProfileKind::Process {
+            return exact;
+        }
+        // PresetBundle.cpp:8485–8487 ignores malformed rename lists.
+        self.catalog
+            .system_preset_renames(record.kind)
+            .filter_map(Result::ok)
+            .find_map(|(position, names)| names.iter().any(|old| old == name).then_some(position))
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.

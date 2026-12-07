@@ -79,7 +79,6 @@ impl Collection {
             filament_id: String::new(),
             config: PresetConfig::defaults(kind)?,
         }];
-        let mut aliases = Vec::new();
         for position in catalog.selectable_positions(kind) {
             if catalog.missing_parent(position).is_some() {
                 continue;
@@ -87,14 +86,6 @@ impl Collection {
             let system = !catalog.is_user_scope(position);
             let document = catalog.document(position);
             let (config, filament_id) = load_config(catalog, kind, position)?;
-            if system && let Some(value) = document.fields.get("renamed_from") {
-                aliases.extend(
-                    crate::options::unescape_strings_cstyle(&value.token().unwrap_or_default())
-                        .map_err(SliceError::InvalidInput)?
-                        .into_iter()
-                        .map(|old| (old, document.name.clone())),
-                );
-            }
             records.push(PresetRecord {
                 name: document.name.clone(),
                 version: version(
@@ -117,18 +108,16 @@ impl Collection {
         }
         records[1..].sort_by(|left, right| left.name.cmp(&right.name));
         records[0].visible = !records[1..].iter().any(|record| record.visible);
-        let renamed = aliases
-            .into_iter()
-            .map(|(old, name)| {
-                (
-                    old,
-                    records
-                        .iter()
-                        .position(|record| record.name == name)
-                        .expect("loaded renamed system preset"),
-                )
-            })
-            .collect();
+        let mut renamed = Vec::new();
+        for entry in catalog.system_preset_renames(kind) {
+            let (position, names) = entry?;
+            let name = &catalog.document(position).name;
+            let index = records
+                .iter()
+                .position(|record| &record.name == name)
+                .expect("loaded renamed system preset");
+            renamed.extend(names.into_iter().map(|old| (old, index)));
+        }
         Ok(Self {
             kind,
             records,

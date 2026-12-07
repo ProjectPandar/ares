@@ -6,7 +6,7 @@ use std::{
     process::Command,
 };
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::banner_normalized;
@@ -18,6 +18,8 @@ use crate::{
 
 const LAYER_HEIGHT: &str = "0.21";
 const HEADER: &str = "; different_settings_to_system = ";
+const CURRENT_PARENT: &str = "Current Process";
+const PREVIOUS_PARENT: &str = "Previous Process";
 
 #[test]
 fn mixed_case_user_from_matches_native() {
@@ -27,6 +29,16 @@ fn mixed_case_user_from_matches_native() {
 #[test]
 fn lowercase_user_from_control_matches_native() {
     compare_case(Case::UserFrom("from"));
+}
+
+#[test]
+fn user_process_inheriting_renamed_system_parent_matches_native() {
+    compare_case(Case::VendorParent(PREVIOUS_PARENT));
+}
+
+#[test]
+fn user_process_inheriting_current_system_parent_matches_native() {
+    compare_case(Case::VendorParent(CURRENT_PARENT));
 }
 
 #[test]
@@ -54,6 +66,7 @@ enum Case {
     Inherited,
     ProjectEqual,
     UserFrom(&'static str),
+    VendorParent(&'static str),
     System,
     Plain,
 }
@@ -65,6 +78,8 @@ impl Case {
             Self::ProjectEqual => "inherited-project-equal",
             Self::UserFrom("FrOm") => "user-from-mixed-case",
             Self::UserFrom(_) => "user-from-lowercase",
+            Self::VendorParent(PREVIOUS_PARENT) => "cli-renamed-vendor-parent",
+            Self::VendorParent(_) => "cli-canonical-vendor-parent",
             Self::System => "system",
             Self::Plain => "plain",
         }
@@ -72,7 +87,7 @@ impl Case {
 
     fn native_header(self) -> &'static str {
         match self {
-            Self::Inherited | Self::ProjectEqual | Self::UserFrom(_) => {
+            Self::Inherited | Self::ProjectEqual | Self::UserFrom(_) | Self::VendorParent(_) => {
                 r#""layer_height;enable_prime_tower";;"#
             }
             Self::System => "enable_prime_tower;;",
@@ -144,6 +159,13 @@ fn compare_case(case: Case) {
         Some(case.native_header()),
         "artifacts {root:?}"
     );
+    if matches!(case, Case::VendorParent(_)) {
+        let canonical_group = format!(r#"; inherits_group = "{CURRENT_PARENT}";;"#);
+        assert!(
+            native_gcode.lines().any(|line| line == canonical_group),
+            "artifacts {root:?}"
+        );
+    }
     let native_result = fs::read(native_dir.join("result.json")).unwrap();
     let report: Value = serde_json::from_slice(&native_result).unwrap();
     assert_eq!(report["return_code"], 0, "artifacts {root:?}");
@@ -198,7 +220,8 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     fs::create_dir(root.join("system")).unwrap();
     let user = root.join("user/default");
     let machine_parent = user_parent("machine.json");
-    let mut machine = if matches!(case, Case::UserFrom(_)) {
+    let flat_machine_and_filament = matches!(case, Case::UserFrom(_) | Case::VendorParent(_));
+    let mut machine = if flat_machine_and_filament {
         // Only the process child should trigger loading the user catalog.
         let mut machine = machine_parent;
         machine["from"] = "system".into();
@@ -216,12 +239,29 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     write_json(&machine_path, &machine);
 
     let mut process = user_parent("process.json");
-    write_json(&user.join("process/base/root.json"), &process);
-    process["layer_height"] = LAYER_HEIGHT.into();
-    if matches!(case, Case::System) {
-        process["from"] = "system".into();
+    if let Case::VendorParent(_) = case {
+        let mut parent = process.clone();
+        parent["from"] = "system".into();
+        parent["instantiation"] = "true".into();
+        parent["name"] = CURRENT_PARENT.into();
+        parent["renamed_from"] = PREVIOUS_PARENT.into();
+        write_json(&root.join("system/Acme/process/current.json"), &parent);
+        write_json(
+            &root.join("system/Acme.json"),
+            &json!({
+                "name": "Acme", "version": "02.05.00.00",
+                "machine_model_list": [], "machine_list": [], "filament_list": [],
+                "process_list": [{"name": CURRENT_PARENT, "sub_path": "process/current.json"}],
+            }),
+        );
     } else {
-        process["inherits"] = "root".into();
+        write_json(&user.join("process/base/root.json"), &process);
+    }
+    process["layer_height"] = LAYER_HEIGHT.into();
+    match case {
+        Case::System => process["from"] = "system".into(),
+        Case::VendorParent(parent) => process["inherits"] = parent.into(),
+        _ => process["inherits"] = "root".into(),
     }
     if let Case::UserFrom(key) = case {
         let value = process.as_object_mut().unwrap().remove("from").unwrap();
@@ -231,7 +271,7 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     write_json(&process_path, &process);
 
     let mut filament = user_parent("compatible-filament-0.json");
-    if !matches!(case, Case::UserFrom(_)) {
+    if !flat_machine_and_filament {
         write_json(&user.join("filament/base/root.json"), &filament);
         filament["inherits"] = "root".into();
     }
