@@ -25,6 +25,7 @@ pub(super) use stats::DEFERRED_PLACEHOLDERS;
 
 pub(super) const FIRST_M73_TAG: &str = ";_GP_FIRST_LINE_M73_PLACEHOLDER";
 pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
+pub(super) const ESTIMATED_PRINTING_TIME_TAG: &str = ";_GP_ESTIMATED_PRINTING_TIME_PLACEHOLDER";
 
 pub(super) fn extruder_colors(
     filament: &crate::options::FilamentGCodeSourceOptions,

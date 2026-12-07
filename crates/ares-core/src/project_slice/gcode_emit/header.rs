@@ -61,12 +61,10 @@ pub(super) fn append_header(
     output.extend_from_slice(b"; HEADER_BLOCK_START\n");
     output.extend_from_slice(GENERATOR_BANNER.as_bytes());
     let tags = super::tags::Tags::of(traversal);
-    // `GCode.cpp:2578-2608`: BBL printers carry the time placeholders in
-    // the header; the compatible flavor keeps them at the file tail next to
-    // the klipper-style statistics.
+    // `GCode.cpp:4244,4951–4957`: BBL printers put the time tag in the header.
     if tags.is_bbl() {
-        output.extend_from_slice(b"; model printing time: 0s; total estimated time: 0s\n");
-        output.extend_from_slice(b"; estimated first layer printing time (normal mode) = 0s\n");
+        output.extend_from_slice(super::processor::ESTIMATED_PRINTING_TIME_TAG.as_bytes());
+        output.push(b'\n');
     }
     output.extend_from_slice(format!("; total layer number: {layers}\n").as_bytes());
     if tags.is_bbl() {

@@ -86,25 +86,29 @@ pub(super) fn settings(reference: &str) -> ProjectSettings {
 }
 
 pub(super) fn inverse(reference: &str, stops: bool) -> String {
+    let footer_start = reference.rfind("\n; total layers count = ").unwrap() + 1;
+    let (body, footer) = reference.split_at(footer_start);
     let mut first = true;
     let mut input = String::new();
-    for line in reference.split_inclusive('\n') {
+    for line in body.split_inclusive('\n') {
         let command = line.strip_suffix('\n').unwrap_or(line);
         if command.starts_with("M73 P") && command != "M73 P100 R0" {
             if first {
                 input.push_str(";_GP_FIRST_LINE_M73_PLACEHOLDER\n");
                 first = false;
             }
-        } else if stops && command.starts_with("M73 C") {
-            continue;
-        } else if command.starts_with("; estimated printing time (normal mode) =") {
-            input.push_str("; estimated printing time (normal mode) = 0s\n");
-        } else if command.starts_with("; estimated first layer printing time (normal mode) =") {
-            input.push_str("; estimated first layer printing time (normal mode) = 0s\n");
-        } else {
+        } else if !stops || !command.starts_with("M73 C") {
             input.push_str(line);
         }
     }
+    let (layers, rest) = footer.split_once('\n').unwrap();
+    let (overall, rest) = rest.split_once('\n').unwrap();
+    let (first_layer, rest) = rest.split_once('\n').unwrap();
+    assert!(overall.starts_with("; estimated printing time (normal mode) = "));
+    assert!(first_layer.starts_with("; estimated first layer printing time (normal mode) = "));
+    input.push_str(layers);
+    input.push_str("\n;_GP_ESTIMATED_PRINTING_TIME_PLACEHOLDER\n");
+    input.push_str(rest);
     input
 }
 

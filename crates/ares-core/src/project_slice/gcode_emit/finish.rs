@@ -141,15 +141,9 @@ pub(super) fn append_compatible_stats(
             format!("; total filament change = {total_toolchanges}\n").as_bytes(),
         );
     }
-    output.extend_from_slice(
-        format!(
-            "\
-; total layers count = {layer_count}\n\
-; estimated printing time (normal mode) = 0s\n\
-; estimated first layer printing time (normal mode) = 0s\n\n"
-        )
-        .as_bytes(),
-    );
+    output.extend_from_slice(format!("; total layers count = {layer_count}\n").as_bytes());
+    output.extend_from_slice(super::processor::ESTIMATED_PRINTING_TIME_TAG.as_bytes());
+    output.extend_from_slice(b"\n\n");
 }
 
 pub(super) fn append_filament_stats(

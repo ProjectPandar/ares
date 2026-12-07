@@ -12,6 +12,8 @@ use crate::{
 
 #[path = "timelapse_object_exclusions/authored_m73.rs"]
 mod authored_m73;
+#[path = "timelapse_object_exclusions/estimated_time.rs"]
+mod estimated_time;
 
 const SNAPSHOT: &[u8] =
     include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf");
@@ -59,6 +61,25 @@ fn compare_with_native_check(
     snapshot: bool,
     check: impl FnOnce(&str),
 ) {
+    compare_project(project, label, |native| {
+        assert!(native.contains("\n; WIPE_TOWER_START\n"));
+        let mut commands = native
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| line.starts_with("M9711 "));
+        if snapshot {
+            assert!(
+                commands.any(|line| line.contains(" U") && line.contains(" V")),
+                "missing a positional snapshot"
+            );
+        } else {
+            assert_eq!(commands.next(), None);
+        }
+        check(native);
+    });
+}
+
+fn compare_project(project: &[u8], label: &str, check: impl FnOnce(&str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -77,19 +98,6 @@ fn compare_with_native_check(
     )
     .unwrap_or_else(|err| panic!("{err}; {root:?}"));
     let native = fs::read_to_string(root.join("native/plate_1.gcode")).unwrap();
-    assert!(native.contains("\n; WIPE_TOWER_START\n"), "{root:?}");
-    let mut commands = native
-        .lines()
-        .map(str::trim_start)
-        .filter(|line| line.starts_with("M9711 "));
-    if snapshot {
-        assert!(
-            commands.any(|line| line.contains(" U") && line.contains(" V")),
-            "missing a positional snapshot: {root:?}"
-        );
-    } else {
-        assert_eq!(commands.next(), None, "{root:?}");
-    }
     check(&native);
 
     let ares = stage_installed_cli(&root);
