@@ -1,15 +1,19 @@
-# Enforcer-only facet paint with Manual Snug support on belts
+# Facet paint with Manual Snug support on belts
 
 ## Upstream behavior
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) maps `normal(manual)` to `stNormal` and `snug` to `smsSnug` (`src/libslic3r/PrintConfig.cpp:462,483`). The normal generator accepts both `stNormal` and `stNormalAuto` and constructs `SupportAnnotations` (`src/libslic3r/Support/SupportMaterial.cpp:2195–2202`). The constructor appends projected painted facets to the per-layer enforcer and blocker collections (`:1404–1413`, `src/libslic3r/PrintObject.cpp:5494–5519`). Projected enforcers contribute contacts independently of automatic overhang detection (`SupportMaterial.cpp:1674–1676,1741–1762`). Snug closes and smooths the contact polygons (`:923–936`), with dense-interface reduction disabled for Snug (`:1948–1956`).
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) maps `normal(manual)` to `stNormal` and `snug` to `smsSnug` (`src/libslic3r/PrintConfig.cpp:462,483`). The normal generator accepts Manual and Automatic and collects projected facets in per-layer enforcer and blocker polygons (`src/libslic3r/Support/SupportMaterial.cpp:2195–2202,1404–1413`).
+
+The threshold-based overhang branch runs only in Automatic mode (`SupportMaterial.cpp:1465,1545–1550`). Blocker subtraction acts on existing overhang polygons (`:1589–1597`). Projected enforcers produce contacts separately (`:1674–1677,1741–1762`). In the proposed fixture, blocker-only paint produces no support, and adding the blocker to an enforcer leaves the Native output unchanged.
 
 ## Ares boundary and scope
 
-`crates/ares-core/src/project_slice/belt.rs:163–171` delegates paint admission to `belt/painted_support.rs`. Its style match admits Manual Grid but only Automatic Snug (`:23–44`). Admit enabled Normal Manual Snug with enforcer paint and no blocker or other facet state. Keep the existing bounds: one printable model volume and placement, by-layer slicing, one configured and used filament, X-axis 45° slice rotation, no brim, raft, enforced support layers, or separate annotation volumes. Reuse the existing facet projection and normal support generation, which already accepts `NormalManual` and forwards the projected enforcer polygons (`support_material/top_contacts.rs:35–44,134–172`).
+`crates/ares-core/src/project_slice/belt.rs:163–171` delegates paint admission to `belt/painted_support.rs`. Manual Snug already accepts enforcer-only paint. Extend its paint-state check (`:56–67`) to allow blocker-only and mixed paint, as Manual Grid does. Leave support generation unchanged.
 
-Leave Manual Snug without paint, blocker-only or mixed Manual Snug paint, alternate rotations and placements, tree paint, and annotation volumes out of scope. Preserve existing painted Manual Grid and Automatic Snug behavior, including Automatic Snug with mixed paint.
+Keep enabled support, by-layer slicing, one printable model volume and placement, one configured and used filament, and X-axis 45° slice rotation. Keep excluding unpainted Manual Snug, other facet states, brim, raft, enforced support layers, and separate annotation volumes. Do not change other support modes.
 
 ## Parity checks
 
-Use a synthetic stock-preset overhang with one painted enforcer facet on a belt. The witness is **Manual Snug with one painted enforcer**: it currently rejects support in Ares while Native emits both support base and interface. The two controls change one option at a time: **Manual Grid with the same enforcer** and **Automatic Snug with the same enforcer**. On the public saved-project slicing CLI, require each case to produce G-code and compare the complete ordered output against Native in both reference modes, using only the existing generator and vendor timestamp normalization. Require positive extrusion in both support roles for the witness.
+Use one synthetic stock-preset overhang. The **blocker-only Manual Snug** witness has one painted underside blocker and no positive Support or Support interface moves in Native. The **mixed Manual Snug** witness adds an enforcer to the adjacent facet. Its complete Native G-code matches **enforcer-only Manual Snug** for this fixture, including positive extrusion in both support roles. The other controls are **mixed Manual Grid** and **mixed Automatic Snug**, each changing one setting from mixed Manual Snug.
+
+Require the public saved-project CLI to produce G-code for all five cases. Compare the complete ordered output with Native in both reference modes using only the existing generator and vendor timestamp normalization. Preserve the existing enforcer-only cases.
