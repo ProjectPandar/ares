@@ -1,0 +1,12 @@
+{
+  "upstream": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "geometry": "Existing synthetic H2C cube projects; only Metadata/project_settings.config was edited.",
+  "stock_expression": "M620.11 O1 T[filament_retract_length_nc] from the stock H2C change-filament template.",
+  "fixtures": {
+    "h2c-cross-head.3mf": "type1-cross-head-ramming-rate/h2c-control.3mf with nozzle-change retractions 8 and 13 mm and the stock expression appended to the saved change template.",
+    "h2c-same-head.3mf": "bbl-type1-tower/h2c-0.8-same-head.3mf with the same retractions and template addition.",
+    "h2c-equal.3mf": "Same as h2c-cross-head.3mf with both nozzle-change retractions set to 8 mm.",
+    "h2c-no-read.3mf": "Same settings as h2c-cross-head.3mf, retaining the original saved change template.",
+    "../non-tower-retraction/h2c-outgoing.3mf": "Unmodified non-tower fixture with retractions of 8 and 13 mm."
+  }
+}

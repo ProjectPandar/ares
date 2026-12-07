@@ -103,6 +103,9 @@ mod type1_incoming_category_purge_gap;
 #[path = "type1_nozzle_depth_spacing.rs"]
 mod type1_nozzle_depth_spacing;
 
+#[path = "type1_outgoing_retraction.rs"]
+mod type1_outgoing_retraction;
+
 #[path = "type1_parked_retraction.rs"]
 mod type1_parked_retraction;
 

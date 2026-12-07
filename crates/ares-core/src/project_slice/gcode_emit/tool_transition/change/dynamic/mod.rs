@@ -159,15 +159,10 @@ pub(super) fn insert_retractions(
     context: Context<'_>,
 ) {
     let filament_config = &context.traversal.resolved.views.full.filament;
-    let lengths = &filament_config.gcode.filament_retract_length_nc;
-    let nozzle_change_retraction =
-        old.map_or(0.0, |id| match lengths.get(id).unwrap_or(&lengths[0]) {
-            crate::Nullable::Value(value) => f64::from(value.0 as f32),
-            crate::Nullable::Nil => f64::NAN,
-        });
-    config.insert(
-        "filament_retract_length_nc",
-        Value::number(nozzle_change_retraction),
+    super::super::bind_outgoing_nozzle_retraction(
+        config,
+        &filament_config.gcode.filament_retract_length_nc,
+        old,
     );
     config.insert(
         "new_extruder_retracted_length",

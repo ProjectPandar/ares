@@ -141,17 +141,30 @@ pub(super) fn tower(
     )
 }
 
+/// `GCode.cpp:1377–1379,11240–11242`: publish the outgoing setting as a scalar.
+pub(super) fn bind_outgoing_nozzle_retraction(
+    config: &mut value::Config,
+    lengths: &[crate::Nullable<crate::OrcaFloat>],
+    old: Option<usize>,
+) {
+    let length = old.map_or(0.0, |id| match lengths.get(id).unwrap_or(&lengths[0]) {
+        crate::Nullable::Value(value) => f64::from(value.0 as f32),
+        crate::Nullable::Nil => f64::NAN,
+    });
+    config.insert("filament_retract_length_nc", value::Value::number(length));
+}
+
 pub(super) fn type1_config(
     config: &mut value::Config,
     state: &motion::EmitState,
-    filament: usize,
+    (old, filament): (Option<usize>, usize),
     context: timelapse::Context<'_>,
     print_z: f32,
 ) {
     change::dynamic::insert(
         config,
         state,
-        state.extruder_selected.then(|| state.extruders.active_id()),
+        old,
         filament,
         change::Context {
             traversal: context.traversal,
