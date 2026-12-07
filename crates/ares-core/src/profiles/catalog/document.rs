@@ -206,7 +206,8 @@ impl ProfileDocument {
         // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
         let include_key = sole_variant(&document.fields, "include");
         let inherits_key = sole_variant(&document.fields, "inherits");
-        if include_key.is_none() && inherits_key.is_none() {
+        let instantiation_key = sole_variant(&document.fields, "instantiation");
+        if include_key.is_none() && inherits_key.is_none() && instantiation_key.is_none() {
             return Ok(document);
         }
         let exact: VendorExactKeys = serde_json::from_slice(bytes)?;
@@ -217,6 +218,10 @@ impl ProfileDocument {
         if let Some(key) = inherits_key.filter(|_| !exact.inherits) {
             let value = document.fields.remove(&key).unwrap();
             document.inherits = serde_json::from_value(serde_json::to_value(value)?)?;
+        }
+        if let Some(key) = instantiation_key.filter(|_| !exact.instantiation) {
+            let value = document.fields.remove(&key).unwrap();
+            document.instantiation = serde_json::from_value(serde_json::to_value(value)?)?;
         }
         Ok(document)
     }
@@ -251,6 +256,8 @@ struct VendorExactKeys {
     include: bool,
     #[serde(default, deserialize_with = "key_present")]
     inherits: bool,
+    #[serde(default, deserialize_with = "key_present")]
+    instantiation: bool,
 }
 
 // An explicit lowercase key takes precedence even if its value is null or empty.
