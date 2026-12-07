@@ -94,15 +94,39 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     max_layer_z: f64,
 ) {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
-    let (x, y) = state.offset;
     let (dx, dy) = state.last_scaled_position;
     let distance = (dx as f64).hypot(dy as f64) * state.scale_factor;
     begin_path_travel(output, state, "", distance);
     if distance >= state.options.retraction_minimum_travel {
         travel::retract_for_origin_travel(output, state);
     }
+    travel_to_origin(output, state);
+}
+
+pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    max_layer_z: f64,
+) {
+    travel::transition_retract(output, state);
+    tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
+    begin_path_travel(output, state, "", f64::INFINITY);
+    // The vase retract materializes its scheduled lift before the label flush.
+    if state.spiral_vase && state.pending_lift.take().is_some() {
+        let lift = state.options.z_hop;
+        let raised = state.writer_z.unwrap_or(state.layer_z) + lift;
+        tower::writer_z(output, state, raised, "lift Z", true);
+        state.lifted_amount = lift;
+        state.lifted = true;
+    }
+    travel_to_origin(output, state);
+}
+
+/// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
     append_object_start(output, state);
 
+    let (x, y) = state.offset;
     let comment = if state.options.gcode_comments {
         " ; move to origin position for next object"
     } else {
@@ -110,7 +134,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     };
     let nominal_z = state.layer_z;
     let live_z = state.writer_z.unwrap_or(nominal_z);
-    let feedrate = state.options.travel_feedrate;
+
     let destination_z = if !state.positioned
         && matches!(state.pending_lift, Some(LiftMode::Slope | LiftMode::Spiral))
         && state.options.z_hop > travel::EPSILON
@@ -127,16 +151,16 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     let z = destination_z.unwrap_or(nominal_z);
     let move_z = state.layer_change_travel_pending
         || destination_z.is_some()
-        || if state.lifted_amount > 0.0 {
-            z < live_z - state.lifted_amount || z > live_z
-        } else {
-            (z - live_z).abs() >= travel::EPSILON
-        };
+        || tower::will_move_z(state, z);
+    let feedrate = if state.belt.is_some() {
+        state.pointwise_travel_feedrate([x, y, if move_z { nominal_z } else { live_z }])
+    } else {
+        state.options.travel_feedrate
+    };
     let precision = state.configured_precision();
     if !move_z {
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));
-        state.lifted_amount = (live_z - z).max(0.0);
-        state.lifted = state.lifted_amount > 0.0;
+        tower::update_lift_without_z_move(state, z);
         state.current_feedrate = feedrate;
     } else if state.positioned {
         path::xyz_with_comment(

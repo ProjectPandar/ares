@@ -8,6 +8,44 @@ const SOURCE: (&str, &[&str]) = (
     ],
 );
 
+const SAME_TOOL_SOURCE: (&str, &[&str]) = (
+    "same-tool-sequential-travel",
+    &[
+        "GCode.cpp:4664–4693,10646–10651",
+        "GCodeWriter.cpp:901–931,1096–1105,1156–1173,1279–1294",
+    ],
+);
+
+#[test]
+fn kobra3_same_tool_zero_hop_origin_travel_matches_native() {
+    native_stream_case::check(
+        SAME_TOOL_SOURCE,
+        "zero-hop",
+        include_bytes!("../../../../tests/parity/no-move-z-lift/kobra3-by-object-zero-hop.3mf"),
+        "46cbb5822b76ef33ada6f6fef440e9ec5b5b041708cbbbd0755ffd70862cee82",
+        (false, |reference, _| {
+            assert!(
+                reference
+                    .native
+                    .contains("\nG1 X20 Y20 F21000\nM104 S220 ; set nozzle temperature\n"),
+                "Native handoff must use an XY move at the outgoing layer Z: {:?}",
+                reference.root
+            );
+        }),
+    );
+}
+
+#[test]
+fn kobra3_same_tool_stock_hop_origin_travel_matches_native() {
+    native_stream_case::check(
+        SAME_TOOL_SOURCE,
+        "stock-hop",
+        include_bytes!("../../../../tests/parity/no-move-z-lift/kobra3-by-object-stock-hop.3mf"),
+        "efee4cfdebf94ee46b760e4feeb8392f757d1d720df9ee5403a3f8cd6d7b19a7",
+        (false, |_, _| {}),
+    );
+}
+
 #[test]
 fn j1_by_object_changed_tool_origin_lift_matches_native() {
     native_stream_case::check(

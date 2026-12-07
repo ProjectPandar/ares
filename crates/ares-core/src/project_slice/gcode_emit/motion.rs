@@ -41,7 +41,8 @@ pub(super) use belt_writer::BeltWriter;
 pub(super) use extruder_registry::ExtruderRegistry;
 pub(super) use layer::emit_layer;
 pub(super) use origin::{
-    set_origin, set_projected_origin, travel_to_changed_tool_origin, writer_xy_offset,
+    set_origin, set_projected_origin, travel_to_changed_tool_origin, travel_to_same_tool_origin,
+    writer_xy_offset,
 };
 pub use overhang::CurledLine;
 pub(in crate::project_slice) use overhang::{CurlEstimate, ExternalEntityPoints, estimate_object};
