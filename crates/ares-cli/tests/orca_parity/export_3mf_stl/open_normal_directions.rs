@@ -1,5 +1,8 @@
 use super::{compare_mesh, square_stl};
 
+#[path = "open_negative_volume.rs"]
+mod open_negative_volume;
+
 #[test]
 fn imports_outward_closed_cube() {
     check(false, BoundaryFacet::Outward);
@@ -32,6 +35,10 @@ enum BoundaryFacet {
 }
 
 fn check(open: bool, boundary: BoundaryFacet) {
+    compare_mesh(&cube(open, boundary), if open { 11 } else { 12 });
+}
+
+fn cube(open: bool, boundary: BoundaryFacet) -> Vec<u8> {
     let mut stl = square_stl([0.0, 0.0], 10.0, 10.0);
     let normals = [
         [0.0_f32, 0.0, -1.0],
@@ -57,7 +64,7 @@ fn check(open: bool, boundary: BoundaryFacet) {
     let count = if open { 11_u32 } else { 12 };
     stl[80..84].copy_from_slice(&count.to_le_bytes());
     stl.truncate(84 + count as usize * 50);
-    compare_mesh(&stl, count as usize);
+    stl
 }
 
 fn write_normal(facet: &mut [u8; 50], normal: [f32; 3]) {
