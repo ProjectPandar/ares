@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use super::{native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive};
 use crate::OrcaRunner;
 
+#[path = "imex_ordinary_heaters/same_heater_standby.rs"]
+mod same_heater_standby;
 #[path = "imex_ordinary_heaters/shared_heater_last_use.rs"]
 mod shared_heater_last_use;
 

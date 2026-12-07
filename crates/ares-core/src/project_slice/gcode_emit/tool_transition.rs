@@ -197,14 +197,19 @@ pub(super) fn set_extruder(
         motion::append_object_start(output, state);
     }
     let close_mask = if state.extruder_selected {
-        let inserted = append_filament(
-            output,
-            state,
-            state.extruders.active_id(),
-            FilamentTemplate::End,
-            context,
-        )?;
-        temperature::pre(output, state, context);
+        let outgoing = state.extruders.active_id();
+        let inserted = append_filament(output, state, outgoing, FilamentTemplate::End, context)?;
+        let printer = &context.traversal.resolved.views.full.printer.gcode;
+        let map = &printer.physical_extruder_map.0;
+        // GCode.cpp:11107–11117: unmapped filaments cannot share a heater here.
+        let same_physical_extruder = printer.is_imex.0
+            && !map.is_empty()
+            && outgoing < map.len()
+            && filament < map.len()
+            && map[outgoing].0 == map[filament].0;
+        if !same_physical_extruder {
+            temperature::pre(output, state, context);
+        }
         inserted
     } else {
         false
