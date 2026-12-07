@@ -44,10 +44,10 @@ pub(crate) fn fit_slice_wipe_tower(
 pub(crate) fn cli_recenter_bounds(
     project: Project,
 ) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    if project.settings().printer.remaining.belt_printer.0 || !has_cli_recenter_inputs(&project) {
+    if !has_cli_recenter_inputs(&project) {
         return Ok((project, None));
     }
-    let config = tower_config(&project)?;
+    let belt_printer = project.settings().printer.remaining.belt_printer.0;
     let session = PlaterSession::with_project(Vec::new(), project);
     let instance_count: usize = session
         .project
@@ -59,9 +59,16 @@ pub(crate) fn cli_recenter_bounds(
     if session.plates.plates[0].instances.len() != instance_count {
         return Ok((session.project, None));
     }
-    let bounds = session.project.instances_world_bbox();
-    let smooth_timelapse = config.option("timelapse_type").key() == "1";
-    let bounds = session.cli_tower_bounds(&config, [Some(bounds)], smooth_timelapse)?[0];
+    let object_bounds = session.project.instances_world_bbox();
+    // OrcaSlicer.cpp:4544–4547: belt printers omit only the tower footprint;
+    // the shared exclusion translation still uses the plate's object bounds.
+    let bounds = if belt_printer {
+        Some(object_bounds)
+    } else {
+        let config = tower_config(&session.project)?;
+        let smooth_timelapse = config.option("timelapse_type").key() == "1";
+        session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
+    };
     Ok((session.project, bounds))
 }
 

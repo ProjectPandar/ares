@@ -11,35 +11,45 @@ const SOURCE: &[u8] =
 
 #[test]
 fn equal_belt_bed_preserves_placement_with_saved_tower_enabled() {
-    compare(250, "1");
+    compare(250, "1", false);
 }
 
 #[test]
 fn equal_belt_bed_preserves_placement_with_saved_tower_disabled() {
-    compare(250, "0");
+    compare(250, "0", false);
 }
 
 #[test]
 fn smaller_belt_bed_recenters_placement_with_saved_tower_enabled() {
-    compare(270, "1");
+    compare(270, "1", false);
 }
 
 #[test]
 fn smaller_belt_bed_recenters_placement_with_saved_tower_disabled() {
-    compare(270, "0");
+    compare(270, "0", false);
 }
 
 #[test]
 fn larger_belt_bed_recenters_placement_with_saved_tower_enabled() {
-    compare(230, "1");
+    compare(230, "1", false);
 }
 
 #[test]
 fn larger_belt_bed_recenters_placement_with_saved_tower_disabled() {
-    compare(230, "0");
+    compare(230, "0", false);
 }
 
-fn compare(saved_width: u32, tower: &str) {
+#[test]
+fn equal_belt_exclusion_recenters_placement_with_saved_tower_enabled() {
+    compare(250, "1", true);
+}
+
+#[test]
+fn equal_belt_exclusion_recenters_placement_with_saved_tower_disabled() {
+    compare(250, "0", true);
+}
+
+fn compare(saved_width: u32, tower: &str, changed_exclusion: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -59,6 +69,12 @@ fn compare(saved_width: u32, tower: &str) {
             ]),
         );
         settings.insert("enable_prime_tower".into(), json!(tower));
+        if changed_exclusion {
+            settings.insert(
+                "bed_exclude_area".into(),
+                json!(["0x0", "20x0", "20x20", "0x20"]),
+            );
+        }
         settings.insert(
             "different_settings_to_system".into(),
             json!(["enable_prime_tower", "", ""]),
