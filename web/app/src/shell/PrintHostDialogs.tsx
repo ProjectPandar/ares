@@ -20,6 +20,25 @@ export function CloudSignInDialog({ onClose, onSignedIn }: { onClose: () => void
   const [waiting, setWaiting] = useState<AbortController>();
   const [error, setError] = useState<string>();
   useEffect(() => () => waiting?.abort(), [waiting]);
+
+  function startSignIn() {
+    waiting?.abort();
+    const controller = new AbortController();
+    setWaiting(controller);
+    setError(undefined);
+    signIn(hubUrl, controller.signal).then(
+      () => {
+        close();
+        onSignedIn();
+      },
+      (reason: Error) => {
+        if (controller.signal.aborted) return;
+        setWaiting(undefined);
+        setError(reason.message);
+      },
+    );
+  }
+
   return (
     <dialog ref={ref} className="dialog" aria-labelledby="cloud-sign-in-title" onClose={onClose}>
       <DialogHeader id="cloud-sign-in-title" title="Sign in to Pandar Cloud" close={close} />
@@ -27,20 +46,7 @@ export function CloudSignInDialog({ onClose, onSignedIn }: { onClose: () => void
         className="dialog-form"
         onSubmit={(event) => {
           event.preventDefault();
-          const controller = new AbortController();
-          setWaiting(controller);
-          setError(undefined);
-          signIn(hubUrl, controller.signal).then(
-            () => {
-              close();
-              onSignedIn();
-            },
-            (reason: Error) => {
-              if (controller.signal.aborted) return;
-              setWaiting(undefined);
-              setError(reason.message);
-            },
-          );
+          if (!waiting) startSignIn();
         }}
       >
         <div className="dialog-body">
@@ -71,11 +77,23 @@ export function CloudSignInDialog({ onClose, onSignedIn }: { onClose: () => void
         </div>
         <footer className="dialog-footer">
           {waiting ? (
-            <button type="button" className="button" onClick={() => setWaiting(undefined)}>
-              Cancel
-            </button>
+            <>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  waiting.abort();
+                  setWaiting(undefined);
+                }}
+              >
+                Cancel
+              </button>
+              <button type="button" className="button primary" onClick={startSignIn}>
+                Retry
+              </button>
+            </>
           ) : (
-            <button type="submit" className="button primary">
+            <button key="sign-in" type="submit" className="button primary">
               Sign in
             </button>
           )}

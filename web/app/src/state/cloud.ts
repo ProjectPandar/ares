@@ -77,6 +77,7 @@ export async function signIn(hubUrl: string, signal: AbortSignal) {
     code_challenge: base64url(new Uint8Array(digest)),
     state,
   }).toString();
+  signal.throwIfAborted();
   if (!window.open(signInUrl, "ares-cloud-sign-in", "popup,width=520,height=720"))
     throw new Error("The browser blocked the sign-in window. Allow pop-ups for this site and try again.");
   // Listening starts in this task, before the popup can load its callback.
@@ -92,10 +93,12 @@ export async function signIn(hubUrl: string, signal: AbortSignal) {
     });
     const response = await fetch(`${hub}/api/v1/web/login-tickets/exchange`, {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ticket: await ticket, code_verifier: verifier }),
     });
     const { token, expires_at, profile } = (await hubJson(response)) as TicketExchange;
+    signal.throwIfAborted();
     const session = {
       token,
       expiresAt: expires_at,
