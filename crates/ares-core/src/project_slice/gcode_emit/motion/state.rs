@@ -211,8 +211,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) pending_layer_retract: bool,
     pub(in crate::project_slice::gcode_emit) layer_change_travel_pending: bool,
     pub(in crate::project_slice::gcode_emit) traditional_timelapse: bool,
-    pub(in crate::project_slice::gcode_emit) timelapse_exclusions:
-        Option<super::super::timelapse_pos::ObjectExclusions>,
+    pub(in crate::project_slice::gcode_emit) timelapse_picker:
+        super::super::timelapse_pos::PickerCache,
     pub(in crate::project_slice::gcode_emit) farthest_point:
         super::super::layers::farthest::Context,
     /// `has_insert_timelapse_gcode` is a `process_layer` local upstream

@@ -2,27 +2,48 @@ use std::{fs, process::Command};
 
 use crate::{
     OrcaRunner, artifacts,
-    case_support::cli_compatible_expression_group::stage_installed_cli,
+    case_support::{
+        cli_compatible_expression_group::stage_installed_cli,
+        export_3mf_sliced_rejection::rewrite_project,
+    },
     golden,
     runner::stages::{self, Stage},
 };
 
+const SNAPSHOT: &[u8] =
+    include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf");
+const NO_SNAPSHOT: &[u8] =
+    include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-no-snapshot.3mf");
+
 #[test]
 fn traditional_timelapse_avoids_the_rightmost_objects_camera_exclusion() {
-    compare(
-        include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf"),
-        "h2c-snapshot-",
-        true,
-    );
+    compare(SNAPSHOT, "h2c-snapshot-", true);
 }
 
 #[test]
 fn the_same_project_with_an_empty_timelapse_template_emits_no_snapshot() {
-    compare(
-        include_bytes!("../../../../tests/parity/timelapse-object-exclusions/h2c-no-snapshot.3mf"),
-        "h2c-no-snapshot-",
-        false,
-    );
+    compare(NO_SNAPSHOT, "h2c-no-snapshot-", false);
+}
+
+#[test]
+fn smooth_timelapse_respects_photo_head_height_clearance() {
+    compare(&smooth(SNAPSHOT), "h2c-smooth-clearance-", true);
+}
+
+#[test]
+fn smooth_tower_prints_without_snapshots_when_the_template_is_empty() {
+    compare(&smooth(NO_SNAPSHOT), "h2c-smooth-no-snapshot-", false);
+}
+
+fn smooth(project: &[u8]) -> Vec<u8> {
+    rewrite_project(project, |name, content| {
+        if name != "Metadata/project_settings.config" {
+            return content.to_owned();
+        }
+        let mut settings: serde_json::Value = serde_json::from_str(content).unwrap();
+        settings["timelapse_type"] = serde_json::json!("1");
+        serde_json::to_string(&settings).unwrap()
+    })
 }
 
 fn compare(project: &[u8], label: &str, snapshot: bool) {
