@@ -133,6 +133,8 @@ pub(super) fn admit(
     }
 
     let support_brim = brim::admits_support_brim(project, resolved, placements, objects.clone());
+    let hybrid_landing_layout = placements == 1
+        && (slots == 1 || (slots == 2 && resolved.usage.supported_used_filaments == [0]));
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -164,12 +166,7 @@ pub(super) fn admit(
             && !annotated
             && (source.volumes().len() != 1
                 || (options.support_type != ProcessSupportType::NormalManual
-                    && !admits_support_style(
-                        settings,
-                        options,
-                        None,
-                        placements == 1 && slots == 1,
-                    ))
+                    && !admits_support_style(settings, options, None, hybrid_landing_layout))
                 || !painted_support::admits(resolved, object, source, placements, support_brim)
                 || (!support_brim && brim::enabled(settings, options)))
         {
