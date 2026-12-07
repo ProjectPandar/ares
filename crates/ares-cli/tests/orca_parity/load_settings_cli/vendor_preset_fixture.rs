@@ -189,6 +189,20 @@ pub(super) fn stage_instantiation_template(vendor: &Path, name: &str, key: &str)
     json!({"name": name, "sub_path": path})
 }
 
+pub(super) fn stage_from_template(vendor: &Path, name: &str, key: &str) -> Value {
+    let path = format!("process/{name}.json");
+    let mut template = json!({
+        "type": "process", "name": name, "from": "system", "version": "2.5.0",
+        "instantiation": "false", "layer_height": "0.21",
+    });
+    if key != "from" {
+        let value = template.as_object_mut().unwrap().remove("from").unwrap();
+        template[key] = value;
+    }
+    write_json(&vendor.join(&path), &template);
+    json!({"name": name, "sub_path": path})
+}
+
 fn layer_height(gcode: &str) -> Option<&str> {
     gcode
         .lines()
