@@ -40,6 +40,7 @@ import {
   type ProjectSettings,
   type Scene,
   type DirectProjectSliceOptions,
+  type CutOrientedEntry,
   type SceneInstance,
   type SceneObject,
   type ScenePlate,
@@ -241,7 +242,10 @@ export const checks = [
 
 const angle = (12 * Math.PI) / 180;
 const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-const frame = { center: [135.5, 136, 5], rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
+const frame = {
+  center: [135.5, 136, 5] as const,
+  rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] as const,
+};
 const plug = { style: "prism" as const, radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
 const firstCenter: [number, number, number] = [136.75, 133, 5 - 1.25 * Math.tan(angle)];
 const triangle = {
@@ -263,4 +267,18 @@ export function cutWithHexagonAndTrianglePlugs(session: PlaterSession) {
   return session.cut(0, 0, frame, {
     connectors: [{ kind: "plug", value: { ...plug, center: firstCenter, shape: "hexagon" } }, triangle],
   });
+}
+
+const frustumPlug: Extract<CutOrientedEntry, { kind: "plug" }> = {
+  kind: "plug",
+  value: {
+    ...plug,
+    center: [136.75, 135, 5 - 1.25 * Math.tan(angle)],
+    shape: "square",
+    style: "frustum",
+  },
+};
+
+export function cutWithFrustumPlug(session: PlaterSession) {
+  return session.cut(0, 0, frame, { connectors: [frustumPlug] });
 }
