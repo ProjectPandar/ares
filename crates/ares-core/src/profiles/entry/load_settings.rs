@@ -116,7 +116,18 @@ pub(super) fn slice_load_settings_source(
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
     with_load_settings_source(
-        (ProjectInput::Bytes(input), input, embedded_raw.as_ref()),
+        (
+            if context.cli_force_arrange {
+                ProjectInput::ReplacementCliBytes {
+                    bytes: input,
+                    force_arrange: true,
+                }
+            } else {
+                ProjectInput::Bytes(input)
+            },
+            input,
+            embedded_raw.as_ref(),
+        ),
         request,
         refresh
             .map(|presets| ProjectPresetRefresh::native(presets, context.skip_modified_gcodes())),

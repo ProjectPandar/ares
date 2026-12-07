@@ -116,6 +116,7 @@ pub(super) fn load_project_source(
     } else if matches!(
         source.input,
         ProjectInput::Bytes(_)
+            | ProjectInput::ReplacementCliBytes { .. }
             | ProjectInput::SavedCliBytes { .. }
             | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project)
     ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
@@ -135,11 +136,16 @@ pub(super) fn load_project_source(
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
-    if let ProjectInput::SavedCliBytes {
-        force_arrange: true,
-        ..
-    } = source.input
-        && project.documents().bbl_family_3mf
+    if matches!(
+        source.input,
+        ProjectInput::SavedCliBytes {
+            force_arrange: true,
+            ..
+        } | ProjectInput::ReplacementCliBytes {
+            force_arrange: true,
+            ..
+        }
+    ) && project.documents().bbl_family_3mf
     {
         project = match source.plate.filter(|&plate| plate > 0) {
             Some(plate) => crate::plater::arrange_cli_project_plate(project, plate)?,

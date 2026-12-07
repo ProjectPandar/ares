@@ -14,6 +14,8 @@ use crate::runner::OrcaRunner;
 mod forced_arrange;
 #[path = "larger_bed_multiplate/global_arrange.rs"]
 mod global_arrange;
+#[path = "larger_bed_multiplate/replacement_arrange.rs"]
+mod replacement_arrange;
 
 const SOURCE: &[u8] =
     include_bytes!("../../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
@@ -25,6 +27,7 @@ enum Route {
     Larger,
     Saved,
     Equal,
+    Replacement,
 }
 
 type Pose = [[f64; 4]; 2];
@@ -110,7 +113,7 @@ fn expected_layout(route: &Route) -> ([&'static str; 4], Pose) {
             LARGER_AREA,
             [[125.0, 120.0, 30.0, 230.0], [125.0, 120.0, 80.0, 90.0]],
         ),
-        Route::Saved | Route::Equal => (
+        Route::Saved | Route::Equal | Route::Replacement => (
             SAVED_AREA,
             [[110.0, 110.0, 15.0, 220.0], [110.0, 110.0, 65.0, 80.0]],
         ),
@@ -139,17 +142,23 @@ fn slice_fixture(
         }
     });
     fs::copy(native.join(name), ares.join(name)).unwrap();
-    let refresh = match route {
-        Route::Saved => &[],
-        Route::Equal | Route::Larger => {
-            for name in ["machine.json", "process.json", "filament.json"] {
-                fs::copy(native.join(name), ares.join(name)).unwrap();
-            }
-            REFRESH_ARGS
+    if !matches!(route, Route::Saved) {
+        for name in ["machine.json", "process.json", "filament.json"] {
+            fs::copy(native.join(name), ares.join(name)).unwrap();
         }
+    }
+    let presets = match route {
+        Route::Saved => &[],
+        Route::Equal | Route::Larger => REFRESH_ARGS,
+        Route::Replacement => &[
+            "--load-settings",
+            "machine.json;process.json",
+            "--load-filaments",
+            "filament.json",
+        ],
     };
     let argv = [
-        refresh,
+        presets,
         &["--slice"],
         slice_args,
         &["--outputdir", "out", name],

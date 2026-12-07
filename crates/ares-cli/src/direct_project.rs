@@ -225,7 +225,7 @@ pub(super) async fn run(
             let processed = slice_with_replacement(
                 (input, project, plate, &output),
                 (settings, filaments, datadir, &overrides),
-                context,
+                context.with_cli_force_arrange(args.arrange.forced()),
                 &mut sliced_plate,
                 args.export_statistics,
             )?;

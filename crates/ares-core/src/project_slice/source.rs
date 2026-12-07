@@ -101,6 +101,10 @@ impl<'a> ProfileInput<'a> {
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectInput<'a> {
     Bytes(&'a [u8]),
+    ReplacementCliBytes {
+        bytes: &'a [u8],
+        force_arrange: bool,
+    },
     SavedCliBytes {
         bytes: &'a [u8],
         force_arrange: bool,
@@ -131,7 +135,9 @@ impl ProjectInput<'_> {
 
     pub(crate) fn has_embedded_3mf(self) -> bool {
         match self {
-            Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {
+            Self::Bytes(bytes)
+            | Self::ReplacementCliBytes { bytes, .. }
+            | Self::SavedCliBytes { bytes, .. } => {
                 crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
             }
             Self::Assembly(assembly) => assembly.archive().is_some(),
@@ -160,7 +166,9 @@ impl ProjectInput<'_> {
     > {
         let mut bed_grew = false;
         let (project, preparation) = match self {
-            Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {
+            Self::Bytes(bytes)
+            | Self::ReplacementCliBytes { bytes, .. }
+            | Self::SavedCliBytes { bytes, .. } => {
                 let saved_cli = matches!(self, Self::SavedCliBytes { .. });
                 let (mut project, preparation) = match refresh {
                     Some(refresh) => {
