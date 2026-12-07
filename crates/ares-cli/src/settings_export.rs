@@ -5,7 +5,7 @@ use ares_core::{CliPresetProject, LoadSettingsRequest, SliceError};
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::{self, as_load_settings_files},
+    preset_sources::{self, as_load_settings_files, borrow_preset_labels},
     split_native_list,
 };
 
@@ -33,7 +33,7 @@ pub(super) fn run(
             io::Error::other(error).into()
         }
     })?;
-    let settings = args.load_settings.as_deref().map(split_native_list);
+    let settings = args.load_settings.as_deref().map(borrow_preset_labels);
     let filaments = args.load_filaments.as_deref().map(split_native_list);
     let is_pair =
         |labels: &[&str]| labels.len() == 2 && labels.iter().all(|label| !label.is_empty());

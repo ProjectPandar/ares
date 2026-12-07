@@ -5,7 +5,10 @@ use std::{
 
 use ares_core::{LoadSettingsFile, LoadSettingsRequest, SliceError};
 
-use crate::{CliFailure, SliceArgs, args::DirectSliceArgs, failure::StlExportFailure};
+use crate::{
+    CliFailure, SliceArgs, args::DirectSliceArgs, failure::StlExportFailure,
+    preset_sources::borrow_preset_labels,
+};
 
 struct ExportRequest<'a> {
     inputs: &'a [PathBuf],
@@ -14,7 +17,7 @@ struct ExportRequest<'a> {
     repair: bool,
     convert_unit: bool,
     allow_newer_file: bool,
-    load_settings: Option<&'a str>,
+    load_settings: Vec<&'a str>,
     load_filaments: Option<&'a str>,
 }
 
@@ -55,7 +58,11 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
         allow_newer_file: args.allow_newer_file,
-        load_settings: args.load_settings.as_deref(),
+        load_settings: args
+            .load_settings
+            .as_deref()
+            .map(crate::split_native_list)
+            .unwrap_or_default(),
         load_filaments: args.load_filaments.as_deref(),
     })
 }
@@ -95,7 +102,11 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         repair: false,
         convert_unit: args.convert_unit,
         allow_newer_file: false,
-        load_settings: args.load_settings.as_deref(),
+        load_settings: args
+            .load_settings
+            .as_deref()
+            .map(borrow_preset_labels)
+            .unwrap_or_default(),
         load_filaments: args.load_filaments.as_deref(),
     })
 }
@@ -174,7 +185,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    validate_presets(args.load_settings, args.load_filaments, &report_path)?;
+    validate_presets(&args.load_settings, args.load_filaments, &report_path)?;
     let dir = args
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
@@ -209,7 +220,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
 }
 
 fn validate_presets(
-    settings: Option<&str>,
+    settings: &[&str],
     filaments: Option<&str>,
     report: &Path,
 ) -> Result<(), CliFailure> {
@@ -240,12 +251,14 @@ fn validate_presets(
             _ => invalid(String::new()),
         })
     };
-    let settings = settings.into_iter().flat_map(crate::split_native_list);
+
     let filaments = filaments
         .into_iter()
         .flat_map(crate::split_native_list)
         .filter(|label| !label.is_empty());
     let settings = settings
+        .iter()
+        .copied()
         .map(|label| read(label).map(|json| (label, json)))
         .collect::<Result<Vec<_>, _>>()?;
     let filaments = filaments

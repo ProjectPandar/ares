@@ -180,8 +180,9 @@ pub(crate) struct DirectSliceArgs {
         value_parser = action_bool
     )]
     pub(crate) enable_timelapse: bool,
-    #[arg(long)]
-    pub(crate) load_settings: Option<String>,
+    // Config.cpp:1864–1894 appends the decoded list from each occurrence.
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    pub(crate) load_settings: Option<Vec<String>>,
     #[arg(long)]
     pub(crate) load_filaments: Option<String>,
     /// One signed filament slot per STL input. Positive slots are one-based.
