@@ -1,0 +1,148 @@
+use std::{cmp::Ordering, ffi::OsString, fs, path::Path};
+
+use serde_json::{Value, json};
+
+use super::{
+    super::{
+        cli_no_check::run,
+        direct_stl_slice::{inventory, normalized_gcode, normalized_report},
+    },
+    direct_stl_orient::{FIRST, tetrahedron_stl},
+};
+use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
+
+const ORIENT: &[&str] = &["--orient", "1"];
+
+#[test]
+fn omitted_scale_keeps_the_imported_pose_like_native() {
+    compare("omitted", &[], None);
+}
+
+#[test]
+fn unit_scale_keeps_the_imported_pose_like_native() {
+    compare("unit", &["--scale", "1"], Some((&[], Ordering::Equal)));
+}
+
+#[test]
+fn nonunit_scale_changes_the_printed_height_like_native() {
+    compare(
+        "nonunit",
+        &["--scale", "1.5"],
+        Some((&[], Ordering::Greater)),
+    );
+}
+
+#[test]
+fn orient_alone_changes_the_pose_like_native() {
+    compare("orient-only", ORIENT, Some((&[], Ordering::Less)));
+}
+
+#[test]
+fn scales_the_volume_before_auto_orient_like_native() {
+    compare(
+        "scale-orient",
+        &["--scale", "1.5", "--orient", "1"],
+        Some((ORIENT, Ordering::Greater)),
+    );
+}
+
+fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], Ordering)>) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("direct-stl-scale-{case}-"))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let presets = preset_files(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
+    machine["printable_area"] = json!(["-110x-110", "110x-110", "110x110", "-110x110"]);
+    fs::write(&presets[0], serde_json::to_vec_pretty(&machine).unwrap()).unwrap();
+    let mut process: Value = serde_json::from_slice(&fs::read(&presets[1]).unwrap()).unwrap();
+    process["brim_type"] = json!("no_brim");
+    process["brim_width"] = json!("0");
+    fs::write(&presets[1], serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+    let input = root.join("first.stl");
+    fs::write(&input, tetrahedron_stl(FIRST)).unwrap();
+
+    let settings = presets[..2].join(";");
+    let arguments = |transforms: &[&str]| {
+        [
+            "--slice",
+            "0",
+            "--arrange",
+            "0",
+            "--outputdir",
+            "out",
+            "--load-settings",
+            &settings,
+            "--load-filaments",
+            &presets[2],
+        ]
+        .into_iter()
+        .chain(transforms.iter().copied())
+        .map(OsString::from)
+        .chain([input.as_os_str().to_owned()])
+        .collect::<Vec<_>>()
+    };
+    let argv = arguments(transforms);
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let (native_report, native_gcode) = slice(runner.bin(), &root, "native", &argv);
+    if let Some((flags, expected)) = control {
+        let (report, gcode) = slice(runner.bin(), &root, "native-control", &arguments(flags));
+        assert_eq!(
+            last_layer_z(&native_gcode).total_cmp(&last_layer_z(&gcode)),
+            expected,
+            "Native final printed height compared to control at {root:?}"
+        );
+        assert_eq!(
+            native_gcode == gcode,
+            expected == Ordering::Equal,
+            "{root:?}"
+        );
+        if expected == Ordering::Equal {
+            assert_eq!(
+                native_report, report,
+                "Native unit scale report at {root:?}"
+            );
+        }
+    }
+
+    let (ares_report, ares_gcode) =
+        slice(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(ares_report, native_report, "normalized report at {root:?}");
+    assert!(
+        ares_gcode == native_gcode,
+        "complete ordered G-code differs at {root:?}"
+    );
+}
+
+fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> (Value, Vec<u8>) {
+    let output = run(bin, root, engine, argv);
+    let out = root.join(engine).join("cwd/out");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{engine} slice at {out:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .next()
+            .unwrap_or_default(),
+    );
+    assert_eq!(inventory(&out), ["plate_1.gcode", "result.json"], "{out:?}");
+    let report = normalized_report(&out);
+    assert_eq!(report["return_code"], 0, "{out:?}");
+    (report, normalized_gcode(&out.join("plate_1.gcode")))
+}
+
+fn last_layer_z(gcode: &[u8]) -> f64 {
+    std::str::from_utf8(gcode)
+        .unwrap()
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix(";Z:"))
+        .unwrap()
+        .parse()
+        .unwrap()
+}
