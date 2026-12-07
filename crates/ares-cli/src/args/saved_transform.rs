@@ -60,7 +60,7 @@ impl DirectSliceArgs {
             || self.export_settings.is_some()
             || self.convert_unit
             || self.mtcpp.is_some()
-            || self.arrange.arrange.is_some()
+            || self.arrange.requested()
     }
 }
 

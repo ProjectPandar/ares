@@ -1,8 +1,8 @@
 use std::{ffi::OsString, fs, path::Path};
 
-use serde_json::{Value, json};
+use serde_json::json;
 
-use super::{OrcaRunner, artifacts, presets::SNAPMAKER, run};
+use super::{OrcaRunner, artifacts, presets::SNAPMAKER, slice_plate_one};
 use crate::golden;
 
 #[test]
@@ -72,32 +72,16 @@ fn compare(structure: &str, flag: Option<&str>, aligned: bool) {
         .collect();
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
 
-    let native = slice(runner.bin(), &root, "native", &argv);
+    let native = slice_plate_one(runner.bin(), &root, "native", &argv);
     let [dx, dy] = prism_long_edge(&native);
     assert_eq!(
         dy.abs() > dx.abs(),
         aligned,
         "edge [{dx}, {dy}] at {root:?}"
     );
-    let ares = slice(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    let ares = slice_plate_one(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     golden::compare_ordered_bytes_generator_only(&native, &ares)
         .unwrap_or_else(|difference| panic!("{root:?}: {difference}"));
-}
-
-fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Vec<u8> {
-    let output = run(bin, root, engine, argv);
-    let out = root.join(engine).join("cwd/out");
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "{engine} slice at {out:?}: {}",
-        String::from_utf8_lossy(&output.stderr),
-    );
-    let report: Value =
-        serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
-    assert_eq!(report["return_code"], 0, "{engine} result at {out:?}");
-    assert_eq!(report["plate_index"], 1, "{engine} plate at {out:?}");
-    fs::read(out.join("plate_1.gcode")).unwrap()
 }
 
 fn prism_long_edge(gcode: &[u8]) -> [f64; 2] {

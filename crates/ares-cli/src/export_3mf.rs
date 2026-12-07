@@ -37,15 +37,13 @@ pub(super) async fn run_direct(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
     });
     let sliced = args.selection.is_some();
-    let placement = if args.arrange.arrange == Some(0) {
+    let placement = if args.arrange.disabled() {
         ares_core::Placement::None
     } else {
         ares_core::Placement::Arrange
     };
-    let arranged_stl = stl
-        && args.inputs.len() > 1
-        && args.selection == Some(0)
-        && args.arrange.arrange == Some(1);
+    let arranged_stl =
+        stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     if stl {
         args.diagnostics.startup_version();
     }
@@ -64,7 +62,7 @@ pub(super) async fn run_direct(
             sliced && !stl && args.load_filaments.is_some(),
             "--load-filaments",
         ),
-        (!stl && args.arrange.arrange == Some(1), "--arrange"),
+        (!stl && args.arrange.forced(), "--arrange"),
         (!stl && args.convert_unit, "--convert-unit"),
         (args.orient.is_some_and(|value| value != 0), "--orient"),
         (args.min_save && (stl || !sliced), "--min-save"),

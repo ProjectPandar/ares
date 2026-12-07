@@ -1,10 +1,44 @@
 use ares_core::Placement;
+use clap::CommandFactory;
+
+use crate::args::{Cli, DirectSliceArgs};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ArrangeMode {
+    Disable,
+    Force,
+    Auto,
+}
+
+// Config.hpp:1040–1050 rejects failed int extraction; Config.cpp:1910–1917
+// propagates it as an invalid CLI option value.
+fn parse_cli_int(value: &str) -> Option<i32> {
+    let value = value.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    let bytes = value.as_bytes();
+    let digits_start = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let end = digits_start
+        + bytes[digits_start..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+    value[..end].parse().ok()
+}
+
+fn parse_mode(value: &str) -> Result<ArrangeMode, &'static str> {
+    // OrcaSlicer.cpp:5051–5066 leaves the arrangement decision untouched in Auto.
+    match parse_cli_int(value) {
+        Some(0) => Ok(ArrangeMode::Disable),
+        Some(1) => Ok(ArrangeMode::Force),
+        Some(_) => Ok(ArrangeMode::Auto),
+        None => Err("expected a signed 32-bit integer prefix"),
+    }
+}
 
 #[derive(clap::Args)]
 pub(crate) struct DirectArrangeArgs {
-    /// Preserve loaded STL positions (0) or arrange them (1, the default).
-    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=1))]
-    pub(crate) arrange: Option<u8>,
+    /// Arrangement for loaded STL inputs: 0 disables, 1 forces, other integers use auto.
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_mode)]
+    arrange: Option<ArrangeMode>,
     /// Allow rotation when arranging a single STL with loaded presets.
     #[arg(
         long,
@@ -31,16 +65,20 @@ pub(crate) struct DirectArrangeArgs {
 }
 
 impl DirectArrangeArgs {
-    pub(super) fn requested(&self) -> bool {
+    pub(crate) fn requested(&self) -> bool {
         self.arrange.is_some()
     }
 
+    pub(crate) fn disabled(&self) -> bool {
+        self.arrange == Some(ArrangeMode::Disable)
+    }
+
     pub(crate) fn forced(&self) -> bool {
-        self.arrange == Some(1)
+        self.arrange == Some(ArrangeMode::Force)
     }
 
     pub(super) fn placement(&self, use_cli_arranger: bool) -> Placement {
-        if self.arrange == Some(0) {
+        if self.disabled() {
             Placement::None
         } else if use_cli_arranger {
             Placement::Arrange
@@ -48,4 +86,30 @@ impl DirectArrangeArgs {
             Placement::Center
         }
     }
+}
+
+pub(crate) fn validate_route(args: &DirectSliceArgs) {
+    if !args.arrange.requested() || supports_auto_arrange(args) {
+        return;
+    }
+    // The shared top-level flag retains its narrower grammar outside direct multi-STL slicing.
+    Cli::command()
+        .mut_arg("arrange", |arg| {
+            arg.allow_hyphen_values(false)
+                .value_parser(clap::value_parser!(u8).range(0..=1))
+        })
+        .get_matches();
+}
+
+fn supports_auto_arrange(args: &DirectSliceArgs) -> bool {
+    args.selection.is_some()
+        && args.export_3mf.is_none()
+        && args.export_settings.is_none()
+        && args.load_settings.is_some()
+        && args.load_filaments.is_some()
+        && args.inputs.len() > 1
+        && args.inputs.iter().all(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+        })
 }

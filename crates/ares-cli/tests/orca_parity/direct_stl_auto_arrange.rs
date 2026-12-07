@@ -1,12 +1,16 @@
 #![cfg(target_os = "linux")]
 
-use std::{ffi::OsString, path::Path};
+use std::{ffi::OsString, fs, path::Path};
+
+use serde_json::Value;
 
 use super::{cli_no_check::run, direct_stl_slice::compare_slice};
 use crate::{artifacts, runner::OrcaRunner};
 
 #[path = "direct_stl_auto_arrange/align_to_y_axis.rs"]
 mod align_to_y_axis;
+#[path = "direct_stl_auto_arrange/arrange_modes.rs"]
+mod arrange_modes;
 #[path = "direct_stl_brim.rs"]
 mod direct_stl_brim;
 #[path = "direct_stl_ground_face.rs"]
@@ -43,15 +47,7 @@ fn cli_direct_stl_slices_a_cube_with_stock_inherited_presets() {
         .unwrap()
         .keep();
     let repo = crate::runner::repo_root();
-    let vendor = repo.join("OrcaSlicer/resources/profiles/Snapmaker");
-    let machine = vendor.join("machine/Snapmaker U1 (0.4 nozzle).json");
-    let process = vendor.join("process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
-    let filament = vendor.join("filament/Generic PETG @U1 0.4 nozzle.json");
-    let settings = format!("{};{}", machine.display(), process.display());
-    let mut argv = ["--load-settings", &settings, "--load-filaments"]
-        .map(OsString::from)
-        .to_vec();
-    argv.push(filament.into_os_string());
+    let mut argv = presets::SNAPMAKER.stock_args().to_vec();
     argv.extend(["--arrange", "1", "--slice", "0", "--outputdir", "out"].map(OsString::from));
     argv.push(repo.join("tests/parity/cube10.stl").into_os_string());
     let native = run(runner.bin(), &root, "native", &argv);
@@ -64,4 +60,20 @@ fn cli_direct_stl_slices_a_cube_with_stock_inherited_presets() {
         !native.is_empty() && ares == native,
         "G-code differs at {root:?}"
     );
+}
+
+fn slice_plate_one(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Vec<u8> {
+    let output = run(bin, root, engine, argv);
+    let out = root.join(engine).join("cwd/out");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{engine} slice at {out:?}: {}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let report: Value =
+        serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
+    assert_eq!(report["return_code"], 0, "{engine} result at {out:?}");
+    assert_eq!(report["plate_index"], 1, "{engine} plate at {out:?}");
+    fs::read(out.join("plate_1.gcode")).unwrap()
 }
