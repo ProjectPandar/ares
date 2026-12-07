@@ -1,9 +1,6 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::{
-    brim,
-    support_admission::{admits_distinct_xy_copies, lateral_copies_frame},
-};
+use super::{brim, support_admission::admits_distinct_xy_copies};
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
@@ -65,11 +62,7 @@ pub(super) fn admits(
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
             && automatic_grid
-            && if !with_brim {
-                admits_distinct_xy_copies(source, placements)
-            } else {
-                lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some()
-            });
+            && admits_distinct_xy_copies(source, placements));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
     let brim_allowed = !with_brim || (support_brim && automatic_grid && blocker_only);
     let admitted_states = match mode {

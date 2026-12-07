@@ -74,7 +74,7 @@ fn prints_automatic_grid_with_painted_enforcer_only_on_two_lateral_belt_copies()
             painted.support_moves != unpainted.support_moves,
             "enforcer must change support base on copy {copy} at {work:?}"
         );
-        assert_eq!(painted.brim, 0, "copy {copy} at {work:?}");
+        assert!(painted.brim_moves.is_empty(), "copy {copy} at {work:?}");
     }
     matches_reference(&native, &work);
 }
@@ -151,7 +151,11 @@ fn assert_painted_grid_copies(case: &str, with_brim: bool) {
             painted.interface < unpainted.interface,
             "blocker must reduce interface on copy {copy} at {work:?}"
         );
-        assert_eq!(painted.brim > 0, with_brim, "copy {copy} at {work:?}");
+        assert_eq!(
+            !painted.brim_moves.is_empty(),
+            with_brim,
+            "copy {copy} at {work:?}"
+        );
     }
     matches_reference(&native, &work);
 }
@@ -255,7 +259,7 @@ fn assert_unbrimmed_support(copies: &[CopyExtrusion], work: &std::path::Path) {
             !extrusion.support_moves.is_empty() && extrusion.interface > 0,
             "missing Native support on copy {copy} at {work:?}"
         );
-        assert_eq!(extrusion.brim, 0, "copy {copy} at {work:?}");
+        assert!(extrusion.brim_moves.is_empty(), "copy {copy} at {work:?}");
     }
 }
 
@@ -263,7 +267,7 @@ fn assert_unbrimmed_support(copies: &[CopyExtrusion], work: &std::path::Path) {
 struct CopyExtrusion {
     support_moves: Vec<[f64; 4]>,
     interface: usize,
-    brim: usize,
+    brim_moves: Vec<[f64; 4]>,
 }
 
 fn extrusion_by_copy(gcode: &str, x_boundaries: &[f64]) -> Vec<CopyExtrusion> {
@@ -322,7 +326,7 @@ fn extrusion_by_copy_in_rows(
                 match role {
                     "Support" => copy.support_moves.push([x, y, z, extrusion]),
                     "Support interface" => copy.interface += 1,
-                    "Brim" => copy.brim += 1,
+                    "Brim" => copy.brim_moves.push([x, y, z, extrusion]),
                     _ => unreachable!(),
                 }
             }

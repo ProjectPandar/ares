@@ -1,7 +1,8 @@
 use super::{
-    ACROSS, Axis, PAIR_X_BOUNDARIES, SnugPaint, assert_unbrimmed_support,
-    extrusion_by_copy_in_rows, fixture_on, matches_reference, native_slice, paint_snug, reference,
-    rewrite_project, unbrimmed_support_by_copy,
+    ACROSS, Axis, CopyExtrusion, OUTER_BRIM, PAIR_X_BOUNDARIES, SnugPaint,
+    assert_unbrimmed_support, extrusion_by_copy, extrusion_by_copy_in_rows, fixture_on,
+    matches_reference, native_slice, paint_snug, reference, rewrite_project,
+    unbrimmed_support_by_copy,
 };
 
 // The isolated rows' Native support layer-Z bands end at 78.56 and start at 103.74.
@@ -137,8 +138,76 @@ fn assert_painted_grid_row(case: &str, paint: SnugPaint, offset: bool) {
     matches_reference(&native, &work);
 }
 
+#[test]
+fn prints_outer_brim_with_unpainted_grid_on_two_lateral_belt_lines() {
+    let Some(runner) = reference() else { return };
+    let project = grid_rows_with_edits(true, OUTER_BRIM);
+    let work = runner.work_dir().join("belt-grid-2x2-unpainted-outer-brim");
+    let native = native_slice(&runner, &work, &project);
+    let copies = extrusion_by_copy_in_rows(&native, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    assert_brimmed_support(&copies, &work);
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_outer_brim_with_a_painted_grid_blocker_on_two_lateral_belt_lines() {
+    let Some(runner) = reference() else { return };
+    let project = grid_rows_with_edits(true, OUTER_BRIM);
+    let control_work = runner
+        .work_dir()
+        .join("belt-grid-2x2-unpainted-outer-brim-native");
+    let control = native_slice(&runner, &control_work, &project);
+    let work = runner.work_dir().join("belt-grid-2x2-blocker-outer-brim");
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Blocker));
+    let unpainted = extrusion_by_copy_in_rows(&control, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    let painted = extrusion_by_copy_in_rows(&native, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    assert_brimmed_support(&unpainted, &control_work);
+    assert_brimmed_support(&painted, &work);
+    for (copy, (painted, unpainted)) in painted.into_iter().zip(unpainted).enumerate() {
+        assert!(
+            painted.support_moves != unpainted.support_moves,
+            "blocker must change Native support base on copy {copy} at {work:?}"
+        );
+        assert!(
+            painted.brim_moves != unpainted.brim_moves,
+            "blocker must change Native brim on copy {copy} at {work:?}"
+        );
+    }
+    matches_reference(&native, &work);
+}
+
+#[test]
+fn prints_outer_brim_with_a_painted_grid_blocker_on_an_offset_lateral_belt_line() {
+    let Some(runner) = reference() else { return };
+    let project = paint_snug(&grid_rows_with_edits(false, OUTER_BRIM), SnugPaint::Blocker);
+    let work = runner
+        .work_dir()
+        .join("belt-grid-second-row-blocker-outer-brim");
+    let native = native_slice(&runner, &work, &project);
+    let copies = extrusion_by_copy(&native, PAIR_X_BOUNDARIES);
+    assert_brimmed_support(&copies, &work);
+    matches_reference(&native, &work);
+}
+
+fn assert_brimmed_support(copies: &[CopyExtrusion], work: &std::path::Path) {
+    for (copy, extrusion) in copies.iter().enumerate() {
+        assert!(
+            !extrusion.support_moves.is_empty() && extrusion.interface > 0,
+            "missing Native support on copy {copy} at {work:?}"
+        );
+        assert!(
+            !extrusion.brim_moves.is_empty(),
+            "missing Native brim on copy {copy} at {work:?}"
+        );
+    }
+}
+
 fn grid_rows(keep_first: bool) -> Vec<u8> {
-    let pair = fixture_on(ACROSS, Axis::X, "0", &[]);
+    grid_rows_with_edits(keep_first, &[])
+}
+
+fn grid_rows_with_edits(keep_first: bool, edits: &[(&str, &str)]) -> Vec<u8> {
+    let pair = fixture_on(ACROSS, Axis::X, "0", edits);
     rewrite_project(&pair, |name, bytes| {
         let tag = match name {
             "3D/3dmodel.model" => "<item ",
