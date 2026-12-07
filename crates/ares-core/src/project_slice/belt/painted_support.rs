@@ -1,6 +1,9 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::{brim, support_admission::lateral_copies_frame};
+use super::{
+    brim,
+    support_admission::{admits_distinct_xy_copies, lateral_copies_frame},
+};
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
@@ -58,13 +61,17 @@ pub(super) fn admits(
     let automatic_grid = mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid);
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
+    let with_brim = brim::enabled(settings, options);
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
             && automatic_grid
-            && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some());
+            && if blocker_only && !with_brim {
+                admits_distinct_xy_copies(source, placements)
+            } else {
+                lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some()
+            });
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
-    let brim_allowed =
-        !brim::enabled(settings, options) || (support_brim && automatic_grid && blocker_only);
+    let brim_allowed = !with_brim || (support_brim && automatic_grid && blocker_only);
     let admitted_states = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,

@@ -9,14 +9,41 @@ pub(super) fn lateral_copies_frame(
     axis: BeltRotationAxis,
     count: usize,
 ) -> Option<(Transform3d, usize)> {
-    if count < 2 {
-        return None;
-    }
     let across = match axis {
         BeltRotationAxis::X => 0,
         BeltRotationAxis::Y => 1,
         _ => return None,
     };
+    let (local, mut offsets) = copy_offsets(source, count)?;
+    let along = 1 - across;
+    if offsets[1..].iter().any(|xy| xy[along] != offsets[0][along]) {
+        return None;
+    }
+    offsets.sort_unstable_by(|a, b| a[across].total_cmp(&b[across]));
+    offsets
+        .windows(2)
+        .all(|pair| pair[0][across] != pair[1][across])
+        .then_some((local, across))
+}
+
+pub(super) fn admits_distinct_xy_copies(source: &ProjectObject, count: usize) -> bool {
+    let Some((_, mut offsets)) = copy_offsets(source, count) else {
+        return false;
+    };
+    // Sort signed zeros as one coordinate so equal offsets are adjacent.
+    for coordinate in offsets.iter_mut().flatten() {
+        if *coordinate == 0.0 {
+            *coordinate = 0.0;
+        }
+    }
+    offsets.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])));
+    offsets.windows(2).all(|pair| pair[0] != pair[1])
+}
+
+fn copy_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3d, Vec<[f64; 2]>)> {
+    if count < 2 {
+        return None;
+    }
     let mut placements = source
         .instances()
         .iter()
@@ -24,25 +51,17 @@ pub(super) fn lateral_copies_frame(
         .map(|instance| instance.transform());
     let first = placements.next()?;
     let local = first.without_xy_translation();
-    let first = first.as_matrix();
-    let along = 1 - across;
     let mut offsets = Vec::with_capacity(count);
-    offsets.push(first[across][3]);
+    let first = first.as_matrix();
+    offsets.push([first[0][3], first[1][3]]);
     for placement in placements {
-        let matrix = placement.as_matrix();
-        if placement.without_xy_translation() != local || matrix[along][3] != first[along][3] {
+        if placement.without_xy_translation() != local {
             return None;
         }
-        offsets.push(matrix[across][3]);
+        let matrix = placement.as_matrix();
+        offsets.push([matrix[0][3], matrix[1][3]]);
     }
-    if offsets.len() != count {
-        return None;
-    }
-    offsets.sort_unstable_by(f64::total_cmp);
-    offsets
-        .windows(2)
-        .all(|pair| pair[0] != pair[1])
-        .then_some((local, across))
+    (offsets.len() == count).then_some((local, offsets))
 }
 
 pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {

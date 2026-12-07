@@ -9,6 +9,9 @@ use super::{
 };
 use crate::object_emission_cases::belt_print::rewrite_project;
 
+#[path = "grid_brim/two_lines.rs"]
+mod two_lines;
+
 const PAIR_X_BOUNDARIES: &[f64] = &[105.0];
 const THREE_X_BOUNDARIES: &[f64] = &[87.5, 132.5];
 
@@ -242,6 +245,11 @@ fn unbrimmed_support_by_copy(
     x_boundaries: &[f64],
 ) -> Vec<CopyExtrusion> {
     let copies = extrusion_by_copy(gcode, x_boundaries);
+    assert_unbrimmed_support(&copies, work);
+    copies
+}
+
+fn assert_unbrimmed_support(copies: &[CopyExtrusion], work: &std::path::Path) {
     for (copy, extrusion) in copies.iter().enumerate() {
         assert!(
             !extrusion.support_moves.is_empty() && extrusion.interface > 0,
@@ -249,7 +257,6 @@ fn unbrimmed_support_by_copy(
         );
         assert_eq!(extrusion.brim, 0, "copy {copy} at {work:?}");
     }
-    copies
 }
 
 #[derive(Default)]
@@ -260,17 +267,33 @@ struct CopyExtrusion {
 }
 
 fn extrusion_by_copy(gcode: &str, x_boundaries: &[f64]) -> Vec<CopyExtrusion> {
-    let mut copies: Vec<_> = (0..=x_boundaries.len())
+    extrusion_by_copy_in_rows(gcode, x_boundaries, None)
+}
+
+fn extrusion_by_copy_in_rows(
+    gcode: &str,
+    x_boundaries: &[f64],
+    row_boundary: Option<f64>,
+) -> Vec<CopyExtrusion> {
+    let columns = x_boundaries.len() + 1;
+    let rows = 1 + usize::from(row_boundary.is_some());
+    let mut copies: Vec<_> = (0..rows * columns)
         .map(|_| CopyExtrusion::default())
         .collect();
     let (mut role, mut relative_e) = ("", false);
     let mut xyz = [f64::NAN; 3];
+    let mut layer_z = f64::NAN;
     for line in gcode
         .lines()
         .take_while(|line| *line != "; CONFIG_BLOCK_START")
     {
         if let Some(kind) = line.strip_prefix(";TYPE:") {
             role = kind;
+        }
+        if row_boundary.is_some()
+            && let Some(height) = line.strip_prefix(";Z:")
+        {
+            layer_z = height.parse().unwrap();
         }
         let mut words = line.split(';').next().unwrap().split_ascii_whitespace();
         let Some(command) = words.next() else {
@@ -290,7 +313,12 @@ fn extrusion_by_copy(gcode: &str, x_boundaries: &[f64]) -> Vec<CopyExtrusion> {
                 }
                 let [x, y, z] = xyz;
                 assert!(relative_e && x.is_finite());
-                let copy = &mut copies[x_boundaries.partition_point(|&boundary| x >= boundary)];
+                let row = row_boundary.map_or(0, |boundary| {
+                    assert!(layer_z.is_finite());
+                    usize::from(layer_z >= boundary)
+                });
+                let column = x_boundaries.partition_point(|&boundary| x >= boundary);
+                let copy = &mut copies[row * columns + column];
                 match role {
                     "Support" => copy.support_moves.push([x, y, z, extrusion]),
                     "Support interface" => copy.interface += 1,
