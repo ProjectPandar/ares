@@ -2,7 +2,7 @@ use std::{ffi::OsString, fs, path::Path};
 
 use serde_json::{Value, json};
 
-use super::{inventory, normalized_gcode};
+use super::{inventory, normalized_gcode, report_without_slice_timing};
 use crate::{
     artifacts, case_support::cli_no_check::run, load_settings_cli::preset_files, runner::OrcaRunner,
 };
@@ -85,7 +85,7 @@ fn compare(case: &str, source: Option<usize>, native_value: &str) {
     let ares = root.join("ares/cwd/out");
     let report = |dir: &Path| -> Value {
         assert_eq!(inventory(dir), ["plate_1.gcode", "result.json"], "{dir:?}");
-        serde_json::from_slice(&fs::read(dir.join("result.json")).unwrap()).unwrap()
+        report_without_slice_timing(dir)
     };
     let native_report = report(&native);
     assert_eq!(native_report["return_code"], 0, "Native report at {root:?}");

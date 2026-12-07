@@ -160,20 +160,27 @@ fn read_report(dir: &Path) -> Value {
 }
 
 pub(super) fn normalized_report(dir: &Path) -> Value {
+    let mut result = report_without_slice_timing(dir);
+    zero_timing(&mut result, "prepare_time", dir);
+    zero_timing(&mut result, "export_time", dir);
+    result
+}
+
+fn report_without_slice_timing(dir: &Path) -> Value {
     let mut result = read_report(dir);
-    let zero_timing = |object: &mut Value, key: &str| {
-        assert!(object[key].is_u64(), "{key} at {dir:?}");
-        object[key] = Value::from(0);
-    };
-    zero_timing(&mut result, "prepare_time");
-    zero_timing(&mut result, "export_time");
+    // OrcaSlicer.cpp:7194,7260–7261 computes the elapsed times serialized at :564–565.
     if let Some(plates) = result.get_mut("sliced_plates") {
         for plate in plates.as_array_mut().unwrap() {
-            zero_timing(plate, "sliced_time");
-            zero_timing(plate, "sliced_time_with_cache");
+            zero_timing(plate, "sliced_time", dir);
+            zero_timing(plate, "sliced_time_with_cache", dir);
         }
     }
     result
+}
+
+fn zero_timing(object: &mut Value, key: &str, dir: &Path) {
+    assert!(object[key].is_u64(), "{key} at {dir:?}");
+    object[key] = Value::from(0);
 }
 
 pub(super) fn block_stl(x: f32) -> Vec<u8> {
