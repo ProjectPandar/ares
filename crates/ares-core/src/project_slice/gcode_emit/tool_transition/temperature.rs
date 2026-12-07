@@ -46,7 +46,8 @@ pub(super) fn preheat_for_tower(
     if !context.defer_temp_wait {
         return;
     }
-    let filament = &context.traversal.resolved.views.full.filament.print;
+    let full = &context.traversal.resolved.views.full;
+    let filament = &full.filament.print;
     let ordinary = at(&filament.nozzle_temperature, incoming);
     let target = context.temperature_override.unwrap_or_else(|| {
         if context.layer_num < 0
@@ -60,9 +61,10 @@ pub(super) fn preheat_for_tower(
         }
     });
     if target > 0 {
-        super::super::temperature::append(
+        // GCodeWriter.cpp:359–372 maps the incoming logical filament to its heater.
+        super::super::temperature::append_logical(
             output,
-            context.traversal.resolved.views.runtime_gcode.gcode_flavor,
+            &full.printer.gcode,
             target as u32,
             false,
             Some(incoming),

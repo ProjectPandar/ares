@@ -6,6 +6,9 @@ use crate::{
     runner::{native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive},
 };
 
+#[path = "type2_thermal_wait/imex_preheat.rs"]
+mod imex_preheat;
+
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/type2-tower-entry-z/j1-two-tools.3mf");
 const KLIPPER_PROJECT: &[u8] =
