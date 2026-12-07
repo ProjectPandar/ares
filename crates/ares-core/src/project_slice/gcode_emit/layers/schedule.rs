@@ -363,6 +363,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .map_err(|error| {
             crate::SliceError::InvalidInput(format!("wipe tower geometry: {error:?}"))
         })?;
+    if let Some(tower) = &tower {
+        tower.validate_printable_bottom(traversal)?;
+    }
     tool_ordering.assign_custom_gcodes(traversal);
     // The prepared tower moves into emission state before the by-object layer pass.
     let scoped_orderings =

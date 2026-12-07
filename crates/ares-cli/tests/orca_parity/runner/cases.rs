@@ -8,6 +8,8 @@ use std::path::PathBuf;
 
 #[path = "estimated_tower.rs"]
 mod estimated_tower;
+#[path = "type1_generated_footprint.rs"]
+mod type1_generated_footprint;
 
 pub(crate) struct ExportedCase {
     pub(crate) label: String,
