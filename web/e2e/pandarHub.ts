@@ -7,6 +7,8 @@ export const token = "pandar_web_token";
 export const expiresAt = "2099-01-01T00:00:00Z";
 
 export interface FakeHub {
+  signIns: string[];
+  exchanges: string[];
   /** Each job upload. */
   jobs: Request[];
   /** Each printer-event socket the app opened, by ticket. */
@@ -14,14 +16,14 @@ export interface FakeHub {
 }
 
 /**
- * Routes the Hub for every page of `context`, the sign-in popup included: `/web-sign-in` redirects
- * at once to the app's callback with a ticket, and the exchange checks the PKCE verifier against
- * the challenge it was issued for.
+ * Routes the Hub for every page of `context`, including the sign-in popup. The Hub returns a
+ * ticket immediately or after the user continues. The exchange checks the corresponding challenge.
  */
 export async function fakeHub(
   context: BrowserContext,
   printers: object[],
   baseURL: string | undefined,
+  signIn: "automatic" | "interactive" = "automatic",
 ): Promise<FakeHub> {
   if (!baseURL) throw new Error("The fake Pandar Hub requires a Playwright baseURL");
   const origin = new URL(baseURL).origin;
@@ -30,9 +32,8 @@ export async function fakeHub(
     "access-control-allow-methods": "GET, POST, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
   };
-  const hubState: FakeHub = { jobs: [], sockets: [] };
+  const hubState: FakeHub = { signIns: [], exchanges: [], jobs: [], sockets: [] };
   const challenges = new Map<string, string>();
-  let tickets = 0;
   await context.route(`${hub}/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -41,14 +42,21 @@ export async function fakeHub(
       const redirect = new URL(url.searchParams.get("redirect_url")!);
       if (redirect.href !== `${origin}/cloud-callback.html`)
         return route.fulfill({ status: 400, body: "redirect_url" });
-      const ticket = `pandar_web_ticket_${++tickets}`;
+      const ticket = `pandar_web_ticket_${hubState.signIns.length + 1}`;
+      hubState.signIns.push(ticket);
       challenges.set(ticket, url.searchParams.get("code_challenge")!);
       redirect.search = new URLSearchParams({ ticket, state: url.searchParams.get("state")! }).toString();
+      if (signIn === "interactive")
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html><title>Pandar</title><a href="${redirect.href.replaceAll("&", "&amp;")}">Continue</a>`,
+        });
       return route.fulfill({ status: 302, headers: { location: redirect.href } });
     }
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     if (request.method() === "POST" && path === "/api/v1/web/login-tickets/exchange") {
       const { ticket, code_verifier } = request.postDataJSON() as { ticket: string; code_verifier: string };
+      hubState.exchanges.push(ticket);
       const challenge = createHash("sha256").update(code_verifier).digest("base64url");
       if (challenges.get(ticket) !== challenge)
         return route.fulfill({ status: 401, headers: cors, json: { error: "invalid_plugin_ticket" } });

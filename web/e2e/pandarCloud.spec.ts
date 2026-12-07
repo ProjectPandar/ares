@@ -47,6 +47,89 @@ const cloudMenu = (page: Page) => page.getByRole("button", { name: "Cloud" });
 const devicesTab = (page: Page) => page.getByRole("link", { name: "Devices" });
 const storedCloud = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).cloud);
 
+async function beginSignIn(page: Page) {
+  await page.goto("/#/prepare");
+  await cloudMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sign in…" }).click();
+  const sign = page.getByRole("dialog", { name: "Sign in to Pandar Cloud" });
+  const url = sign.getByRole("textbox", { name: "Hub URL" });
+  const submit = sign.getByRole("button", { name: "Sign in", exact: true });
+  await url.fill(hub);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), submit.click()]);
+  await expect(popup.getByRole("link", { name: "Continue" })).toBeVisible();
+  await expect(sign.getByRole("status")).toBeVisible();
+  return { sign, url, submit, popup };
+}
+
+async function finishHubSignIn(popup: Page) {
+  await Promise.all([popup.waitForEvent("close"), popup.getByRole("link", { name: "Continue" }).click()]);
+}
+
+test("cancels Pandar Cloud sign-in without opening another window", async ({ page, context, baseURL }) => {
+  const hubState = await fakeHub(context, [], baseURL, "interactive");
+  const popups: Page[] = [];
+  page.on("popup", (popup) => popups.push(popup));
+  const { sign, url, submit, popup } = await beginSignIn(page);
+
+  await sign.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.soft(url).toBeEditable();
+  expect(hubState.signIns).toHaveLength(1);
+  await expect(submit).toBeEnabled();
+  await finishHubSignIn(popup);
+  await expect(sign.getByRole("status")).toBeHidden();
+  await expect(devicesTab(page)).toHaveCount(0);
+  expect(popups).toHaveLength(1);
+  expect(hubState.exchanges).toEqual([]);
+});
+
+test("retries Pandar Cloud sign-in in the same window and ignores the earlier ticket", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const hubState = await fakeHub(context, [], baseURL, "interactive");
+  const popups: Page[] = [];
+  page.on("popup", (popup) => popups.push(popup));
+  const { sign, url, popup } = await beginSignIn(page);
+  const retry = sign.getByRole("button", { name: "Retry", exact: true });
+  const initial = new URL(popup.url()).searchParams;
+  const earlierCallback = await popup.getByRole("link", { name: "Continue" }).getAttribute("href");
+
+  await expect(retry).toBeEnabled();
+  await Promise.all([
+    popup.waitForURL(
+      (address) => address.pathname === "/web-sign-in" && address.searchParams.get("state") !== initial.get("state"),
+    ),
+    retry.click(),
+  ]);
+  await expect(url).toBeDisabled();
+  await expect(sign.getByRole("status")).toBeVisible();
+  const restarted = new URL(popup.url()).searchParams;
+  expect(restarted.get("code_challenge")).not.toBe(initial.get("code_challenge"));
+
+  // Deliver the earlier Hub redirect without navigating the retried sign-in window away.
+  const delivered = await page.evaluate(async (callback) => {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    frame.src = callback;
+    const loaded = await new Promise<string | undefined>((resolve) => {
+      frame.onload = () => resolve(frame.contentDocument?.URL);
+      document.body.append(frame);
+    });
+    frame.remove();
+    return loaded;
+  }, earlierCallback!);
+  expect(delivered).toBe(earlierCallback);
+  await expect(sign).toBeVisible();
+  await expect(devicesTab(page)).toHaveCount(0);
+  await finishHubSignIn(popup);
+  await expect(sign).toBeHidden();
+  await expect(devicesTab(page)).toBeVisible();
+  expect(popups).toHaveLength(1);
+  expect(hubState.signIns).toHaveLength(2);
+  expect(hubState.exchanges).toEqual([hubState.signIns[1]]);
+});
+
 test("signs in to Pandar Cloud and shows its printers live in the Devices tab", async ({ page, baseURL }) => {
   mkdirSync(artifacts, { recursive: true });
   const hubState = await fakeHub(page.context(), [idle, voron], baseURL);

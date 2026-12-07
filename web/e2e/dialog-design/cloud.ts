@@ -106,7 +106,10 @@ export const CLOUD_OPENINGS: Record<string, Opening> = {
     notes: ["the sign-in window is a placeholder page the Hub route holds open"],
     open: async ({ page, context, baseURL }) => {
       const sign = await signInDialog(page, context, baseURL);
-      await sign.getByRole("button", { name: "Sign in", exact: true }).click();
+      await Promise.all([
+        page.waitForEvent("popup"),
+        sign.getByRole("button", { name: "Sign in", exact: true }).click(),
+      ]);
       await expect(sign.getByRole("status")).toBeVisible();
       return sign;
     },
