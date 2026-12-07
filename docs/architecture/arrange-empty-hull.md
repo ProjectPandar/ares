@@ -1,0 +1,9 @@
+# Preserve the arrange position of an empty hull
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) returns an empty hull when `its_convex_hull` fails (`src/libslic3r/TriangleMesh.cpp:1372–1383`). `ModelVolume::calculate_convex_hull_2d` contributes no vertices for that part (`Model.cpp:2818–2823`). `ModelInstance::get_arrange_polygon` seeds translation from the scaled instance offset and `get_arrange_poly` seeds bed 0 (`Model.cpp:3920–3940`, `ModelArrange.cpp:107–127`). `process_arrangeable` skips contours with fewer than three points. A single skipped item retains its seed because the packed result list is empty (`Arrange.cpp:1242–1252,1315–1336`).
+
+In `crates/ares-core/src/plater/arrange_job/polygon.rs`, project only the vertices of successful 3D hulls. In `crates/ares-core/src/plater/arrange_job.rs`, preserve a selected item with an empty footprint through arrangement. Set it aside before the area check and packing, then pass its seeded placement to the existing finalization path. This ports the skipped-item behavior while keeping the job's area and height checks for nonempty footprints. A valid footprint from another model part still contributes to the object's polygon.
+
+## Verification
+
+Use `duplicate-minimal.3mf` with rotations, Y alignment, and the calibration exclusion disabled. Both Native lanes report a hull failure on import. `--arrange 1 --export-3mf` retains the seeded XY of `(204.865046, 204.998732)` mm, the printable flag, and the fixture's one instance on bed 0. Compare the exported Native transform at its nine significant digits and plate membership with `PlaterSession::arrange(ArrangeScope::All, …)`. The baseline at `ef0f430080` places the instance at `(213.000001, 210.000000)` mm. Verify the baseline failure and the matching `duplicate-original.3mf` control in both lanes, then run the arrange suite in both lanes after the port.
