@@ -6,6 +6,8 @@ mod brim;
 mod painted_blocker;
 #[path = "normal_support/support_volumes.rs"]
 mod support_volumes;
+#[path = "normal_support/tree_lower_layers.rs"]
+mod tree_lower_layers;
 #[path = "normal_support/tree_slot_cases.rs"]
 mod tree_slot_cases;
 #[path = "normal_support/y_grid_blocker.rs"]

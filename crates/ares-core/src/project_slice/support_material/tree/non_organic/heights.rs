@@ -66,8 +66,8 @@ fn independent_heights(
     contacts: &[Vec<NodeId>],
 ) -> Vec<LayerHeightData> {
     let first = &input.layers[0];
-    // Finite positive print-Z IEEE bits have the same order as native map<double>.
-    let mut bounds = BTreeMap::from([(first.print_z.to_bits(), first.height)]);
+    // Preserve Native map<double> ordering for negative belt print-Z values.
+    let mut bounds = BTreeMap::from([(ordered_bits(first.print_z), first.height)]);
     let mut z_heights = bounds.clone();
     let object_z = input
         .layers
@@ -76,14 +76,20 @@ fn independent_heights(
         .collect::<Vec<_>>();
     for nodes in contacts.iter().skip(1).filter(|nodes| !nodes.is_empty()) {
         let node = &arena.nodes[nodes[0]];
-        bounds.entry(node.print_z.to_bits()).or_insert(node.height);
         bounds
-            .entry((node.print_z - node.height).max(first.print_z).to_bits())
+            .entry(ordered_bits(node.print_z))
+            .or_insert(node.height);
+        bounds
+            .entry(ordered_bits(
+                (node.print_z - node.height).max(first.print_z),
+            ))
             .or_insert(0.0);
     }
-    let mut previous_z = first.print_z;
-    for (&bits, _) in bounds.iter().skip(1) {
-        let next_z = f64::from_bits(bits);
+    let mut bounds = bounds.into_iter();
+    let (previous_bits, _) = bounds.next().expect("first object layer bound");
+    let mut previous_z = from_ordered_bits(previous_bits);
+    for (next_bits, _) in bounds {
+        let next_z = from_ordered_bits(next_bits);
         let distance = next_z - previous_z;
         if distance < input.slicing.min_layer_height - EPSILON {
             continue;
@@ -92,7 +98,7 @@ fn independent_heights(
         let step = distance / count as f64;
         let mut print_z = previous_z + step;
         for _ in 0..count {
-            z_heights.insert(print_z.to_bits(), step);
+            z_heights.insert(ordered_bits(print_z), step);
             print_z += step;
         }
         previous_z = next_z;
@@ -101,7 +107,7 @@ fn independent_heights(
     z_heights
         .into_iter()
         .map(|(bits, height)| {
-            let print_z = f64::from_bits(bits);
+            let print_z = from_ordered_bits(bits);
             while object_layer < object_z.len()
                 && f64::from(object_z[object_layer]) < print_z - height / 2.0
             {
@@ -114,6 +120,16 @@ fn independent_heights(
             }
         })
         .collect()
+}
+
+fn ordered_bits(value: f64) -> i64 {
+    let bits = value.to_bits() as i64;
+    bits ^ (((bits >> 63) as u64 >> 1) as i64)
+}
+
+fn from_ordered_bits(bits: i64) -> f64 {
+    let bits = bits ^ (((bits >> 63) as u64 >> 1) as i64);
+    f64::from_bits(bits as u64)
 }
 
 fn adjust_gaps(
