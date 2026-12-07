@@ -2,6 +2,8 @@ use super::{
     brim::single_placement, extract_extrusions, matches_reference, native_slice, reference,
 };
 
+#[path = "painted_blocker/manual_snug.rs"]
+mod manual_snug;
 #[path = "painted_blocker/tree_slim.rs"]
 mod tree_slim;
 #[path = "painted_blocker/tree_styles.rs"]
@@ -96,15 +98,19 @@ fn prints_automatic_snug_with_painted_enforcer_only_on_belt() {
 #[test]
 fn prints_manual_snug_with_painted_enforcer_only_on_belt() {
     let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("belt-manual-snug-painted-enforcer");
+    let native = native_slice(&runner, &work, &manual_snug_project(SnugPaint::Enforcer));
+    let support = extract_extrusions(&native);
+    assert!(!support.base.is_empty() && !support.interface.is_empty());
+    matches_reference(&native, &work);
+}
+
+fn manual_snug_project(paint: SnugPaint) -> Vec<u8> {
     let project = single_placement(&[
         ("support_type", "normal(manual)"),
         ("support_style", "snug"),
     ]);
-    let work = runner.work_dir().join("belt-manual-snug-painted-enforcer");
-    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Enforcer));
-    let support = extract_extrusions(&native);
-    assert!(!support.base.is_empty() && !support.interface.is_empty());
-    matches_reference(&native, &work);
+    paint_snug(&project, paint)
 }
 
 #[test]
