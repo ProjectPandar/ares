@@ -195,25 +195,28 @@ async function reopenResaveAndSlice(page: Page, path: string, id: string, native
   }
 }
 
-for (const [title, mode, rotationY, style] of [
-  ["Tilted square frustum Plug", "tilted-frustum-square-plug", 12, "frustum"],
-  ["Identity-frame square prism Plug", "horizontal-oriented-square-plug", 0, "prism"],
+const tilt = [0, 12, 0] as const;
+const identity = [0, 0, 0] as const;
+const yaw = [0, 0, 12] as const;
+for (const [title, mode, rotationDegrees, shape, style] of [
+  ["Tilted circle frustum Plug", "tilted-circle-frustum-plug", tilt, "circle", "frustum"],
+  ["Yawed horizontal square prism Plug", "yawed-horizontal-square-prism-plug", yaw, "square", "prism"],
+  ["Identity horizontal square frustum Plug", "identity-horizontal-square-frustum-plug", identity, "square", "frustum"],
+  ["Yawed horizontal square frustum Plug", "yawed-horizontal-square-frustum-plug", yaw, "square", "frustum"],
+  ["Identity horizontal circle frustum Plug", "identity-horizontal-circle-frustum-plug", identity, "circle", "frustum"],
+  ["Yawed horizontal circle frustum Plug", "yawed-horizontal-circle-frustum-plug", yaw, "circle", "frustum"],
+  ["Tilted square frustum Plug", "tilted-frustum-square-plug", tilt, "square", "frustum"],
+  ["Identity-frame square prism Plug", "horizontal-oriented-square-plug", identity, "square", "prism"],
+  ["Tilted square Plug", "tilted-square-plug", tilt, "square", "prism"],
 ] as const) {
   test(`${title} matches Native through reopen and slicing`, async ({ page }, info) => {
     await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
       mode,
-      rotationY,
-      order: [{ kind: "plug", value: { ...plug, shape: "square", style } }],
+      rotationDegrees,
+      order: [{ kind: "plug", value: { ...plug, shape, style } }],
     });
   });
 }
-
-test("Tilted square Plug matches Native through reopen and slicing", async ({ page }, info) => {
-  await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
-    mode: "tilted-square-plug",
-    order: [{ kind: "plug", value: { ...plug, shape: "square" } }],
-  });
-});
 
 test("Tilted square prism Dowel matches Native through reopen and slicing", async ({ page }, info) => {
   await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
