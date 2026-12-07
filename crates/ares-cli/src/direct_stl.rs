@@ -355,6 +355,16 @@ pub(super) async fn run(
                 report: sliced_plate,
             }]
         } else {
+            let has_complete_presets = !settings.is_empty() && !filaments.is_empty();
+            let context = context
+                .with_cli_arrange_rotations(
+                    single_loaded_stl_slice && has_complete_presets && args.arrange.allow_rotations,
+                )
+                .with_cli_align_to_y_axis(
+                    args.arrange
+                        .align_to_y_axis
+                        .filter(|_| multiple && has_complete_presets),
+                );
             plates::slice_arranged(
                 (&args.inputs[0], &output),
                 (
@@ -363,17 +373,7 @@ pub(super) async fn run(
                     args.strict,
                     args.export_statistics,
                 ),
-                (
-                    models,
-                    request,
-                    selection,
-                    context.with_cli_arrange_rotations(
-                        single_loaded_stl_slice
-                            && !settings.is_empty()
-                            && !filaments.is_empty()
-                            && args.arrange.allow_rotations,
-                    ),
-                ),
+                (models, request, selection, context),
                 &mut completed,
             )?;
             Vec::new()

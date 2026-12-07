@@ -187,6 +187,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile,
                 Some(upward_report),
                 false,
+                None,
             )?;
             (loaded.project, loaded.preparation)
         } else {

@@ -97,6 +97,7 @@ pub struct SlicerContext<'a> {
     pub(crate) path_conflict_mode: PathConflictMode,
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
+    pub(crate) cli_align_to_y_axis: Option<bool>,
     pub(crate) cli_force_arrange: bool,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) enable_timelapse: bool,
@@ -124,6 +125,7 @@ impl<'a> SlicerContext<'a> {
             path_conflict_mode: PathConflictMode::TowerOnly,
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
+            cli_align_to_y_axis: None,
             cli_force_arrange: false,
             cli_saved_transforms: &[],
             enable_timelapse: false,
@@ -218,6 +220,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_cli_arrange_rotations(mut self, allow_rotations: bool) -> Self {
         self.cli_arrange_rotations = allow_rotations;
+        self
+    }
+
+    /// Overrides axis alignment for arranged direct STL batches.
+    #[must_use]
+    pub fn with_cli_align_to_y_axis(mut self, align_to_y_axis: Option<bool>) -> Self {
+        self.cli_align_to_y_axis = align_to_y_axis;
         self
     }
 

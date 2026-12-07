@@ -20,12 +20,18 @@ fn cli_settings(session: &PlaterSession) -> ArrangeSettings {
 pub(crate) fn arrange_cli_stl(
     project: Project,
     allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
 ) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    let settings = ArrangeSettings {
+    let mut settings = ArrangeSettings {
         enable_rotation: allow_rotations,
         ..cli_settings(&session)
     };
+    // OrcaSlicer.cpp:1600–1603,5978–5987: only an explicit option overrides
+    // the printer-structure default before running axis alignment.
+    if let Some(align) = align_to_y_axis {
+        settings.align_to_y_axis = align;
+    }
     session.arrange_job(ArrangeScope::All, settings, ArrangeOrigin::Cli)?;
     let mut edits = session.edits();
     // The CLI rebuilds plate membership without assigning GUI defaults to new

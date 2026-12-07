@@ -134,6 +134,7 @@ fn precheck(
         profile,
         None,
         single_input && context.cli_arrange_rotations,
+        context.cli_align_to_y_axis.filter(|_| !single_input),
     )?;
     let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project
