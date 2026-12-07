@@ -79,7 +79,12 @@ pub(super) fn emit(output: &mut Vec<u8>, role: u32, state: &mut EmitState) {
         }
         let template_source = template_source.to_owned();
         refresh_writer_state(&mut config, state);
-        match template::render(&template_source, &mut config, &mut state.template_context) {
+        match template::render_for_filament(
+            &template_source,
+            &mut config,
+            state.extruders.active_id(),
+            &mut state.template_context,
+        ) {
             Ok(rendered) => {
                 if let Err(error) = apply_writer_state(name, &config, &rendered, state) {
                     // `GCode.cpp:3929-3932` verbatim: `err.what()` is
