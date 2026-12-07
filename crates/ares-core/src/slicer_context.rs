@@ -279,7 +279,7 @@ impl<'a> SlicerContext<'a> {
         }
     }
 
-    /// Supplies the direct STL plate limit (`OrcaSlicer.cpp:6637`); zero is unlimited.
+    /// Supplies the plate triangle limit (`OrcaSlicer.cpp:6637`). Zero is unlimited.
     #[must_use]
     pub fn with_max_triangle_count(mut self, count: i32) -> Self {
         self.max_triangle_count = count;

@@ -97,13 +97,11 @@ pub(super) async fn run(
                 directory,
                 actions: &args.project_actions,
                 datadir,
-                load_settings: args.load_settings.as_deref(),
-                load_filaments: args.load_filaments.as_deref(),
+                load_settings: files.0,
+                load_filaments: files.1,
                 project_preset_catalog: None,
                 resources_dir: None,
-                uptodate: args.uptodate
-                    && args.load_settings.is_none()
-                    && args.load_filaments.is_none(),
+                uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
                 uptodate_settings: args.uptodate_settings.as_deref(),
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
                 orient: args.orient == Some(1),
@@ -119,6 +117,7 @@ pub(super) async fn run(
             &overrides,
             (
                 context
+                    .with_max_triangle_count(args.mtcpp.unwrap_or_default())
                     .with_cli_saved_transforms(args.saved_transform.ordered())
                     .with_no_check(args.no_check)
                     .with_cli_path_conflict_check()

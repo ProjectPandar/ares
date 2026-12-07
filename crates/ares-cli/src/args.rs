@@ -131,7 +131,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, requires = "export_3mf")]
     pub(crate) min_save: bool,
 
-    /// Maximum triangle count per plate for direct STL slicing (0 means unlimited).
+    /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
     #[arg(long, allow_negative_numbers = true)]
     pub(crate) mtcpp: Option<i32>,
 

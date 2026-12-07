@@ -84,7 +84,7 @@ pub(super) async fn run(
             )
             .into());
         }
-        if args.mtcpp.is_some() {
+        if args.mtcpp.is_some() && args.selection != Some(0) {
             return Err(
                 io::Error::new(io::ErrorKind::InvalidInput, "--mtcpp requires STL input").into(),
             );
