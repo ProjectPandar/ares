@@ -43,6 +43,36 @@ fn prints_a_painted_grid_blocker_without_brim_on_one_belt_placement() {
 }
 
 #[test]
+fn prints_automatic_grid_with_painted_enforcer_only_on_two_lateral_belt_copies() {
+    let Some(runner) = reference() else { return };
+    let project = fixture_on(ACROSS, Axis::X, "0", &[]);
+    let control_work = runner
+        .work_dir()
+        .join("belt-grid-two-copies-unpainted-native");
+    let control = native_slice(&runner, &control_work, &project);
+    let work = runner.work_dir().join("belt-grid-painted-enforcer-copies");
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Enforcer));
+    let painted = extrusion_by_copy(&native);
+    let unpainted = extrusion_by_copy(&control);
+    for (copy, (painted, unpainted)) in painted.into_iter().zip(unpainted).enumerate() {
+        assert!(
+            !painted.support_moves.is_empty() && painted.interface > 0,
+            "copy {copy} at {work:?}"
+        );
+        assert!(
+            !unpainted.support_moves.is_empty(),
+            "unpainted copy {copy} at {control_work:?}"
+        );
+        assert!(
+            painted.support_moves != unpainted.support_moves,
+            "enforcer must change support base on copy {copy} at {work:?}"
+        );
+        assert_eq!(painted.brim, 0, "copy {copy} at {work:?}");
+    }
+    matches_reference(&native, &work);
+}
+
+#[test]
 fn prints_outer_brim_with_a_painted_grid_blocker_on_two_lateral_belt_copies() {
     assert_painted_grid_copies("belt-grid-painted-blocker-outer-brim-copies", true);
 }
@@ -71,7 +101,7 @@ fn assert_painted_grid_copies(case: &str, with_brim: bool) {
     let unpainted = extrusion_by_copy(&control);
     for (copy, (painted, unpainted)) in painted.into_iter().zip(unpainted).enumerate() {
         assert!(
-            painted.support > 0 && painted.interface > 0,
+            !painted.support_moves.is_empty() && painted.interface > 0,
             "copy {copy} at {work:?}"
         );
         assert!(
@@ -85,7 +115,7 @@ fn assert_painted_grid_copies(case: &str, with_brim: bool) {
 
 #[derive(Default)]
 struct CopyExtrusion {
-    support: usize,
+    support_moves: Vec<[f64; 4]>,
     interface: usize,
     brim: usize,
 }
@@ -110,19 +140,23 @@ fn extrusion_by_copy(gcode: &str) -> [CopyExtrusion; 2] {
             "G0" | "G1" | "G92" => {
                 let old = xyz;
                 let extrusion = update_position(words, &mut xyz);
-                if command != "G1" || extrusion <= 0.0 || old == xyz {
+                if command != "G1"
+                    || extrusion <= 0.0
+                    || old == xyz
+                    || !matches!(role, "Support" | "Support interface" | "Brim")
+                {
                     continue;
                 }
+                let [x, y, z] = xyz;
+                assert!(relative_e && x.is_finite());
                 // The two copies of the across fixture lie on opposite sides of remapped X105.
-                let copy = &mut copies[usize::from(xyz[0] >= 105.0)];
-                let count = match role {
-                    "Support" => &mut copy.support,
-                    "Support interface" => &mut copy.interface,
-                    "Brim" => &mut copy.brim,
-                    _ => continue,
-                };
-                assert!(relative_e && xyz[0].is_finite());
-                *count += 1;
+                let copy = &mut copies[usize::from(x >= 105.0)];
+                match role {
+                    "Support" => copy.support_moves.push([x, y, z, extrusion]),
+                    "Support interface" => copy.interface += 1,
+                    "Brim" => copy.brim += 1,
+                    _ => unreachable!(),
+                }
             }
             _ => (),
         }
