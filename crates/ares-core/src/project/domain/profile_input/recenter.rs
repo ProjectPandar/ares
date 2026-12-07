@@ -93,9 +93,6 @@ impl SavedCliBed {
                 )?;
                 return Ok((project, false));
             }
-            if self.belt_printer {
-                return Ok((project, false));
-            }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
             return Ok((project, true));
         }
