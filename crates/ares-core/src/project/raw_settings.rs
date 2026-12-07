@@ -159,8 +159,8 @@ impl ProjectSettingsRaw {
         Ok(())
     }
 
-    pub(crate) fn normalize_preset_vectors(&mut self) -> Result<(), String> {
-        crate::options::json_deserialize::normalize_preset_vectors(&mut self.0)
+    pub(crate) fn normalize_authored_preset_vectors(&mut self) -> Result<(), String> {
+        crate::options::json_deserialize::normalize_authored_preset_vectors(&mut self.0)
     }
 
     /// The vector-shape normalizations without the wire substitutions,

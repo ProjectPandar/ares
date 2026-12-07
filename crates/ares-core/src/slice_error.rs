@@ -38,6 +38,8 @@ pub enum SliceError {
     NozzleManualAdmission,
     InvalidInput(String),
     InvalidPresetFile(String),
+    /// A preset scalar stream stored a bound and set failbit before assignment.
+    PresetScalarOverflow(String),
     /// The CLI flush calculation cannot index the support flags for each slot.
     FilamentSupportCount,
     /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
@@ -186,6 +188,7 @@ impl fmt::Display for SliceError {
             Self::StlModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(message) => f.write_str(message),
+            Self::PresetScalarOverflow(key) => write!(f, "invalid Orca option {key}: numeric prefix overflows"),
             Self::FileVersionNotSupported => f.write_str(
                 "Unsupported 3MF version. Please make sure the 3MF file was created with the official version of Bambu Studio, not a beta version.",
             ),

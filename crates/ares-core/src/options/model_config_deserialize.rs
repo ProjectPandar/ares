@@ -164,7 +164,7 @@ fn validate_project_value(key: &str, value: WireValue) -> Result<bool, ValueErro
 fn validate_registry_only(key: &str, kind: OptionValueKind, value: &str) -> Result<(), String> {
     match kind {
         OptionValueKind::Enum => validate_ownerless_enum(key, value),
-        _ => wire::validate_lexical(kind, value),
+        _ => wire::validate_lexical(kind, value).map_err(|error| error.to_string()),
     }
 }
 

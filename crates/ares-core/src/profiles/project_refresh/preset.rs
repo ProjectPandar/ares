@@ -213,7 +213,7 @@ pub(super) fn system_config(
         }
         if vendor {
             fragment
-                .normalize_preset_vectors()
+                .normalize_authored_preset_vectors()
                 .map_err(SliceError::InvalidInput)?;
             preset_normalization::replace_nil_from_defaults(&mut fragment, &raw)?;
         }

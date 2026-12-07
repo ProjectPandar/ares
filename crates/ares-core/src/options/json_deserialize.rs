@@ -1,4 +1,5 @@
 //! Config.cpp:927-929/952-1006 maps preset JSON strings/arrays to ConfigOption wire values.
+mod nullable_percent;
 mod scalar;
 mod substitutions;
 
@@ -6,8 +7,7 @@ pub(crate) use substitutions::{
     normalize_unknown_wire_substitutions, reset_malformed_embedded_values,
 };
 
-use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use serde::{
     Deserialize,
@@ -22,32 +22,39 @@ use super::{
     model_config_deserialize::wire::{self, WireValue},
     registry::{OptionValueKind, option_definition},
 };
-use crate::project::raw_settings::{RawConfigValue, RawValueRef};
+use crate::{
+    SliceError,
+    project::raw_settings::{RawConfigValue, RawValueRef},
+};
 
 pub(crate) fn deserialize_preset_config<T: DeserializeOwned>(
     input: RawConfigValue,
 ) -> Result<T, String> {
+    deserialize_preset_config_for_profile(input).map_err(|error| error.to_string())
+}
+
+pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
+    input: RawConfigValue,
+) -> Result<T, SliceError> {
     T::deserialize(RawConfigValue::Object(decode_preset_values(input, true)?))
-        .map_err(|error| error.to_string())
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))
 }
 
 // A refreshed project retains its loaded scalar strings but still runs the composite builder.
 pub(crate) fn deserialize_refreshed_config(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    super::ProjectSettingsBuilder::deserialize(RawConfigValue::Object(decode_preset_values(
-        input, false,
-    )?))
-    .map_err(|error| error.to_string())
+    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    super::ProjectSettingsBuilder::deserialize(RawConfigValue::Object(values))
+        .map_err(|error| error.to_string())
 }
 
 // Config application does not load another JSON file or rerun its composite conversion.
 pub(crate) fn deserialize_config_values(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    crate::options::project_deserialize::deserialize_config_values(RawConfigValue::Object(
-        decode_preset_values(input, false)?,
-    ))
+    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    crate::options::project_deserialize::deserialize_config_values(RawConfigValue::Object(values))
 }
 
 /// Borrowing variant of `deserialize_config_values` avoiding full `BTreeMap` and key/value clones.
@@ -99,7 +106,7 @@ fn decode_borrowed_value<'a>(
 fn decode_preset_values(
     input: RawConfigValue,
     decode_scalar_strings: bool,
-) -> Result<BTreeMap<String, RawConfigValue>, String> {
+) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
     let RawConfigValue::Object(mut values) = input else {
         unreachable!("preset config loader receives an option object")
     };
@@ -114,16 +121,23 @@ fn decode_preset_values(
                     || scalar::is_scalar(kind)
                     || (decode_scalar_strings && kind == OptionValueKind::String) =>
             {
-                Some(decode(kind, value))
+                Some(decode_option(kind, value))
             }
-            RawConfigValue::List(values) if is_string_array(values) => {
-                Some(decode_array(kind, values))
-            }
+            RawConfigValue::List(values) if is_string_array(values) => Some(
+                encode_array(kind, values)
+                    .map_err(|error| wire::LexicalError::Invalid(error.to_owned()))
+                    .and_then(|wire| decode_option(kind, &wire)),
+            ),
             // Numeric/boolean typed representations are not preset wire strings.
             _ => None,
         };
         if let Some(decoded) = decoded {
-            *value = decoded.map_err(|error| format!("invalid Orca option {key}: {error}"))?;
+            *value = decoded.map_err(|error| match error {
+                wire::LexicalError::ScalarOverflow => SliceError::PresetScalarOverflow(key.clone()),
+                wire::LexicalError::Invalid(message) => {
+                    SliceError::InvalidInput(format!("invalid Orca option {key}: {message}"))
+                }
+            })?;
         }
     }
     Ok(values)
@@ -165,15 +179,18 @@ pub(crate) fn normalize_empty_vector_strings(values: &mut BTreeMap<String, RawCo
     }
 }
 
-/// Decode strings and integer-vector wire values before selecting preset slots.
-/// String arrays already supply logical members and must not be split again.
-pub(crate) fn normalize_preset_vectors(
+/// Normalize authored vector wire values before slot selection and raw re-reads.
+pub(crate) fn normalize_authored_preset_vectors(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
     for (key, value) in values {
         let Some(definition) = option_definition(key) else {
             continue;
         };
+        if definition.kind == OptionValueKind::PercentsNullable {
+            nullable_percent::saturate_nullable_percent_raw(value);
+            continue;
+        }
         let kind = definition.kind;
         let decoded = match value {
             RawConfigValue::Text(text)
@@ -310,11 +327,16 @@ pub(crate) fn is_vector(kind: OptionValueKind) -> bool {
 }
 
 pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<RawConfigValue, String> {
-    let value = scalar::normalize(kind, value)?;
+    decode_option(kind, value).map_err(|error| error.to_string())
+}
+
+fn decode_option(kind: OptionValueKind, value: &str) -> Result<RawConfigValue, wire::LexicalError> {
+    let value = scalar::normalize(kind, value).map_err(wire::LexicalError::Invalid)?;
     if scalar::is_scalar(kind) {
         wire::validate_lexical(kind, &value)?;
     }
-    wire::decode(kind, &value).map(|value| match value {
+    let value = wire::decode(kind, &value).map_err(wire::LexicalError::Invalid)?;
+    Ok(match value {
         WireValue::Scalar(value) => RawConfigValue::Text(value),
         WireValue::Sequence(values) => {
             RawConfigValue::List(values.into_iter().map(RawConfigValue::Text).collect())
