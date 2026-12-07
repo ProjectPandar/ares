@@ -255,19 +255,14 @@ impl ProfileDocument {
         input.end()?;
         // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
         let include_key = sole_variant(document.fields.keys(), "include");
-        let inherits_key = sole_variant(document.fields.keys(), "inherits");
         let instantiation_key = sole_variant(document.fields.keys(), "instantiation");
-        if include_key.is_none() && inherits_key.is_none() && instantiation_key.is_none() {
+        if include_key.is_none() && instantiation_key.is_none() {
             return Ok(document);
         }
         let exact: VendorExactKeys = serde_json::from_slice(bytes)?;
         if let Some(key) = include_key.filter(|_| !exact.include) {
             let value = document.fields.remove(&key).unwrap();
             document.includes = deserialize_includes(serde_json::to_value(value)?)?;
-        }
-        if let Some(key) = inherits_key.filter(|_| !exact.inherits) {
-            let value = document.fields.remove(&key).unwrap();
-            document.inherits = serde_json::from_value(serde_json::to_value(value)?)?;
         }
         if let Some(key) = instantiation_key.filter(|_| !exact.instantiation) {
             let value = document.fields.remove(&key).unwrap();
@@ -302,23 +297,29 @@ impl<'de> Visitor<'de> for VendorProfileVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-        ProfileDocument::deserialize(MapAccessDeserializer::new(VendorNameKeys {
+        ProfileDocument::deserialize(MapAccessDeserializer::new(VendorMetadataKeys {
             map,
-            winner: None,
-            duplicate_exact_name: false,
-            emit_name: false,
+            fields: Default::default(),
+            pending_value: None,
         }))
     }
 }
 
-struct VendorNameKeys<A> {
-    map: A,
+const VENDOR_COLLISION_KEYS: [&str; 2] = ["name", "inherits"];
+
+#[derive(Default)]
+struct VendorSpelling {
     winner: Option<(String, serde_json::Value)>,
-    duplicate_exact_name: bool,
-    emit_name: bool,
+    duplicate_exact: bool,
 }
 
-impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorNameKeys<A> {
+struct VendorMetadataKeys<A> {
+    map: A,
+    fields: [VendorSpelling; VENDOR_COLLISION_KEYS.len()],
+    pending_value: Option<serde_json::Value>,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorMetadataKeys<A> {
     type Error = A::Error;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(
@@ -326,31 +327,38 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorNameKeys<A> {
         seed: K,
     ) -> Result<Option<K::Value>, A::Error> {
         while let Some(key) = self.map.next_key::<String>()? {
-            if !key.eq_ignore_ascii_case("name") {
+            let Some(index) = VENDOR_COLLISION_KEYS
+                .iter()
+                .position(|canonical| key.eq_ignore_ascii_case(canonical))
+            else {
                 return seed.deserialize(key.into_deserializer()).map(Some);
-            }
-            // Config.cpp:940–951 keeps the first spelling in parsed std::map order.
-            let winner = self.winner.as_ref().map(|(key, _)| key.as_str());
+            };
+            let canonical = VENDOR_COLLISION_KEYS[index];
+            let field = &mut self.fields[index];
+            // Config.cpp:940–951,974–975 keeps the first spelling in std::map order.
+            let winner = field.winner.as_ref().map(|(key, _)| key.as_str());
             if winner.is_some_and(|winner| key.as_str() > winner) {
                 self.map.next_value::<IgnoredAny>()?;
                 continue;
             }
-            self.duplicate_exact_name |= key == "name" && winner == Some("name");
-            self.winner = Some((key, self.map.next_value()?));
+            field.duplicate_exact |= key == canonical && winner == Some(canonical);
+            field.winner = Some((key, self.map.next_value()?));
         }
-        let Some((winner, _)) = &self.winner else {
-            return Ok(None);
-        };
-        if self.duplicate_exact_name && winner == "name" {
-            return Err(A::Error::duplicate_field("name"));
+        for (canonical, field) in VENDOR_COLLISION_KEYS.into_iter().zip(&mut self.fields) {
+            let Some((key, value)) = field.winner.take() else {
+                continue;
+            };
+            if field.duplicate_exact && key == canonical {
+                return Err(A::Error::duplicate_field(canonical));
+            }
+            self.pending_value = Some(value);
+            return seed.deserialize(canonical.into_deserializer()).map(Some);
         }
-        self.emit_name = true;
-        seed.deserialize("name".into_deserializer()).map(Some)
+        Ok(None)
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
-        if std::mem::take(&mut self.emit_name) {
-            let (_, value) = self.winner.take().unwrap();
+        if let Some(value) = self.pending_value.take() {
             return seed.deserialize(value).map_err(A::Error::custom);
         }
         self.map.next_value_seed(seed)
@@ -367,8 +375,6 @@ fn sole_variant<'a>(keys: impl Iterator<Item = &'a String>, canonical: &str) -> 
 struct VendorExactKeys {
     #[serde(default, deserialize_with = "key_present")]
     include: bool,
-    #[serde(default, deserialize_with = "key_present")]
-    inherits: bool,
     #[serde(default, deserialize_with = "key_present")]
     instantiation: bool,
 }
