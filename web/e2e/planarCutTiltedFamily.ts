@@ -14,7 +14,7 @@ const tilt = [0, 12, 0] as const;
 const planeCenter = [135.5, 136, 5] as const;
 
 export type TiltedConnector =
-  | { kind: "plug"; value: Omit<CutPlug, "shape"> & { shape: CutPlug["shape"] | "hexagon" } }
+  | { kind: "plug"; value: Omit<CutPlug, "shape"> & { shape: CutPlug["shape"] | "hexagon" | "triangle" } }
   | { kind: "snap"; value: CutSnap }
   | {
       kind: "dowel";
@@ -35,7 +35,7 @@ const scene = (page: Page) => call<PublicScene>(page, "scene");
 const save = (page: Page) => call<number[]>(page, "saveProject");
 
 const types = { plug: ["Plug", "0"], dowel: ["Dowel", "1"], snap: ["Snap", "2"] } as const;
-const plugShapes = { circle: "Circle", square: "Square", hexagon: "Hexagon" } as const;
+const plugShapes = { circle: "Circle", square: "Square", hexagon: "Hexagon", triangle: "Triangle" } as const;
 const rolesFor = (order: CutCase["order"]) => [
   "upper",
   "lower",
