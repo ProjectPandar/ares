@@ -100,7 +100,7 @@ impl LoadedPresetSources {
             let Some(name) = raw.name else {
                 return Err(invalid("missing field `name`".to_owned()));
             };
-            let document = ProfileDocument {
+            let mut document = ProfileDocument {
                 kind: kind_str.to_owned(),
                 name,
                 inherits: raw.inherits,
@@ -109,6 +109,9 @@ impl LoadedPresetSources {
                 preserve_default_thumbnails: false,
                 fields: raw.fields,
             };
+            document
+                .apply_inherited_from_collision(json)
+                .map_err(|error| invalid(error.to_string()))?;
             parsed.push((collection_name.as_str(), kind, document, identity));
         }
         self.push_user_documents(parsed)

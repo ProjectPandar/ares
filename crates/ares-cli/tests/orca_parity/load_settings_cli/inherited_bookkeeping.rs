@@ -32,6 +32,11 @@ fn lowercase_user_from_control_matches_native() {
 }
 
 #[test]
+fn colliding_user_from_matches_native() {
+    compare_case(Case::UserFromCollision);
+}
+
+#[test]
 fn user_process_inheriting_renamed_system_parent_matches_native() {
     compare_case(Case::VendorParent(PREVIOUS_PARENT));
 }
@@ -66,6 +71,7 @@ enum Case {
     Inherited,
     ProjectEqual,
     UserFrom(&'static str),
+    UserFromCollision,
     VendorParent(&'static str),
     System,
     Plain,
@@ -78,6 +84,7 @@ impl Case {
             Self::ProjectEqual => "inherited-project-equal",
             Self::UserFrom("FrOm") => "user-from-mixed-case",
             Self::UserFrom(_) => "user-from-lowercase",
+            Self::UserFromCollision => "user-from-collision",
             Self::VendorParent(PREVIOUS_PARENT) => "cli-renamed-vendor-parent",
             Self::VendorParent(_) => "cli-canonical-vendor-parent",
             Self::System => "system",
@@ -87,9 +94,11 @@ impl Case {
 
     fn native_header(self) -> &'static str {
         match self {
-            Self::Inherited | Self::ProjectEqual | Self::UserFrom(_) | Self::VendorParent(_) => {
-                r#""layer_height;enable_prime_tower";;"#
-            }
+            Self::Inherited
+            | Self::ProjectEqual
+            | Self::UserFrom(_)
+            | Self::UserFromCollision
+            | Self::VendorParent(_) => r#""layer_height;enable_prime_tower";;"#,
             Self::System => "enable_prime_tower;;",
             Self::Plain => ";;",
         }
@@ -220,7 +229,10 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     fs::create_dir(root.join("system")).unwrap();
     let user = root.join("user/default");
     let machine_parent = user_parent("machine.json");
-    let flat_machine_and_filament = matches!(case, Case::UserFrom(_) | Case::VendorParent(_));
+    let flat_machine_and_filament = matches!(
+        case,
+        Case::UserFrom(_) | Case::UserFromCollision | Case::VendorParent(_)
+    );
     let mut machine = if flat_machine_and_filament {
         // Only the process child should trigger loading the user catalog.
         let mut machine = machine_parent;
@@ -266,6 +278,10 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     if let Case::UserFrom(key) = case {
         let value = process.as_object_mut().unwrap().remove("from").unwrap();
         process[key] = value;
+    }
+    if matches!(case, Case::UserFromCollision) {
+        process["from"] = "system".into();
+        process["FrOm"] = "user".into();
     }
     let process_path = user.join("process/child.json");
     write_json(&process_path, &process);
