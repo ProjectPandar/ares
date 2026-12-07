@@ -32,6 +32,10 @@ impl StopTimes {
         }
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.stops.is_empty()
+    }
+
     pub(super) fn exporter(&self, total: f64) -> StopExport<'_> {
         StopExport {
             stops: &self.stops,
@@ -46,13 +50,18 @@ pub(super) struct StopExport<'a> {
 }
 
 impl StopExport<'_> {
-    pub(super) fn initial(&mut self) -> Option<String> {
+    pub(super) fn initial(&mut self, emit_integer: bool) -> Option<String> {
         let first = self.stops.first()?;
         self.last = minutes(f64::from(first.elapsed));
-        Some(format!("M73 C{}\n", self.last))
+        emit_integer.then(|| format!("M73 C{}\n", self.last))
     }
 
-    pub(super) fn progress(&mut self, elapsed: f32, next: Option<f32>) -> Option<String> {
+    pub(super) fn progress(
+        &mut self,
+        elapsed: f32,
+        next: Option<f32>,
+        emit_integer: bool,
+    ) -> Option<String> {
         let index = self.upper_bound(elapsed);
         let stop = self.stops.get(index)?;
         let remaining = stop.elapsed - elapsed;
@@ -60,13 +69,11 @@ impl StopExport<'_> {
         if self.last == to_export {
             return None;
         }
-        let line = if to_export > 0 {
-            format!("M73 C{to_export}\n")
-        } else {
+        if to_export == 0 {
             let is_last = match next {
                 None => true,
                 Some(next) => {
-                    // GCodeProcessor.cpp:1281-1283 compares the two-decimal strings
+                    // GCodeProcessor.cpp:1495-1497 compares the two-decimal strings
                     // after parsing; compare their signs/zero forms without parsing.
                     let remaining = fraction(remaining);
                     self.upper_bound(next) != index
@@ -79,14 +86,14 @@ impl StopExport<'_> {
             if !is_last {
                 return None;
             }
-            if index + 1 == self.stops.len() {
-                format!("M73 C{to_export}\n")
-            } else {
-                format!("M73 C{}\n", fraction(remaining))
+            if index + 1 != self.stops.len() {
+                // The fractional formatter bypasses disable_m73 (:1242-1246, :1504).
+                self.last = to_export;
+                return Some(format!("M73 C{}\n", fraction(remaining)));
             }
-        };
+        }
         self.last = to_export;
-        Some(line)
+        emit_integer.then(|| format!("M73 C{to_export}\n"))
     }
 
     // Preserve std::upper_bound's traversal: a SYNC-flushed registration may

@@ -73,7 +73,7 @@ pub(super) fn finish_to_sink(
     let nozzle_counts = super::tool_ordering::nozzle_count(traversal);
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
-    let progress = (!settings.printer.gcode.disable_m73.0, load_time);
+    let post_process = (true, load_time);
     let limits = processor::ProcessorLimits::from_traversal(traversal, state.tags.is_bbl());
     let config = limits
         .with_settings(settings)
@@ -96,8 +96,13 @@ pub(super) fn finish_to_sink(
         // `GUI/PostProcessor.cpp:266–331,502–510` edits the completed export
         // on a working file. Stage the bytes until all selected hooks succeed.
         let mut pristine = Vec::new();
-        let mut result =
-            processor::process_to_sink(output, progress, &config, Some(traversal), &mut pristine)?;
+        let mut result = processor::process_to_sink(
+            output,
+            post_process,
+            &config,
+            Some(traversal),
+            &mut pristine,
+        )?;
         let gcode = if let Some(text) = final_gcode_replacement(&pristine, context)? {
             result = analyze_replacement(&text, limits, settings, record_moves);
             text.into_bytes()
@@ -112,7 +117,7 @@ pub(super) fn finish_to_sink(
         sink.flush()?;
         result
     } else {
-        processor::process_to_sink(output, progress, &config, Some(traversal), sink)?
+        processor::process_to_sink(output, post_process, &config, Some(traversal), sink)?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
     Ok(result)

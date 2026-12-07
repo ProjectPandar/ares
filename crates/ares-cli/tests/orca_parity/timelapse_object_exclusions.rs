@@ -12,6 +12,8 @@ use crate::{
 
 #[path = "timelapse_object_exclusions/authored_m73.rs"]
 mod authored_m73;
+#[path = "timelapse_object_exclusions/body_export.rs"]
+mod body_export;
 #[path = "timelapse_object_exclusions/estimated_time.rs"]
 mod estimated_time;
 #[path = "timelapse_object_exclusions/filament_mask_endings.rs"]
