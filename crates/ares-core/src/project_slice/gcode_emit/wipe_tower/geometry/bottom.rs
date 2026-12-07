@@ -6,13 +6,13 @@ use crate::{
     ProcessWipeTowerWallType, ProjectSettings, SliceError,
     geometry::{
         ClipperError, CoordinateScale, JoinType, Point, Polygon, difference_polygons_paths,
-        offset_paths,
+        intersection_polygons_paths, offset_paths,
     },
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
 impl Data {
-    /// `Print.cpp:5488–5489,5628–5640,7234–7243`: validate the generated Type1 rib bottom.
+    /// `Print.cpp:5488–5489,5628–5644,7234–7243`: validate the generated Type1 rib bottom.
     pub(in crate::project_slice::gcode_emit) fn validate_printable_bottom(
         &self,
         traversal: &PreparedPostClassicTraversal,
@@ -45,25 +45,45 @@ impl Data {
         for point in bottom.points_mut() {
             *point = Point::new(point.x() + x, point.y() + y);
         }
-        let printable = shared_printable_polygons(settings, scale).map_err(geometry_error)?;
-        if printable.is_empty()
-            || difference_polygons_paths(&[bottom], &printable)
-                .map_err(geometry_error)?
-                .is_empty()
-        {
-            return Ok(());
-        }
-        Err(SliceError::Slicing {
-            message:
-                "Prime tower is partially outside the printable area, and it cannot be printed.\n"
-                    .to_owned(),
+        let bottom = std::slice::from_ref(&bottom);
+        let slicing_error = |message: &str| SliceError::Slicing {
+            message: message.to_owned(),
             plate_index: traversal.project.first_plate_id(),
             layer_height: f64::from(settings.process.object.layer_height.0 as f32),
             wall_loops: settings.process.region.wall_loops.0,
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
-        })
+        };
+        let printable = shared_printable_polygons(settings, scale).map_err(geometry_error)?;
+        if !printable.is_empty()
+            && !difference_polygons_paths(bottom, &printable)
+                .map_err(geometry_error)?
+                .is_empty()
+        {
+            return Err(slicing_error(
+                "Prime tower is partially outside the printable area, and it cannot be printed.\n",
+            ));
+        }
+        let excluded = &settings.printer.remaining.bed_exclude_area.0;
+        if excluded.len() < 3 {
+            return Ok(());
+        }
+        let exclusion = Polygon::new(
+            excluded
+                .iter()
+                .map(|p| Point::new((p.x / scale.factor()) as i64, (p.y / scale.factor()) as i64))
+                .collect(),
+        );
+        if !intersection_polygons_paths(&[exclusion], bottom)
+            .map_err(geometry_error)?
+            .is_empty()
+        {
+            return Err(slicing_error(
+                "Prime tower is too close to an exclusion area, and collisions will be caused.\n",
+            ));
+        }
+        Ok(())
     }
 
     pub(in crate::project_slice::gcode_emit) fn bottom_polygon(
