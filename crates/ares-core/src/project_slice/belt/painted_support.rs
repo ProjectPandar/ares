@@ -11,6 +11,7 @@ pub(super) fn admits(
     options: &ObjectOptions,
     source: &ProjectObject,
     placements: usize,
+    support_brim: bool,
 ) -> bool {
     let manual = options.support_type == ProcessSupportType::NormalManual;
     let paint = &source.volumes()[0].mesh().supported_facets;
@@ -49,11 +50,16 @@ pub(super) fn admits(
         || printer.belt_slice_rotation_angle.0 != 45.0
         || !supported_style
         || options.enforce_support_layers.0 != 0
-        || brim::enabled(settings, options)
     {
         return false;
     }
     let states = paint.used_states();
+    let blocker_only = states[2] && !states[1];
+    // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
+    let brim_allowed = !brim::enabled(settings, options)
+        || (support_brim
+            && mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid)
+            && blocker_only);
     let admitted_states = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
@@ -65,7 +71,7 @@ pub(super) fn admits(
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Snug,
         ) => states[1] || states[2],
-        _ => states[2] && !states[1],
+        _ => blocker_only,
     };
-    admitted_states && !states[3..].contains(&true)
+    brim_allowed && admitted_states && !states[3..].contains(&true)
 }
