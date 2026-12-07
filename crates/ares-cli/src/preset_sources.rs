@@ -34,6 +34,28 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
         .collect()
 }
 
+pub(super) fn apply_default_filament(
+    labels: &mut Option<Vec<String>>,
+    enabled: bool,
+    output: &Path,
+) -> Result<(), CliFailure> {
+    let Some(labels) = labels.as_deref_mut().filter(|_| enabled) else {
+        return Ok(());
+    };
+    if !labels.iter().any(String::is_empty) {
+        return Ok(());
+    }
+    let first = labels
+        .iter()
+        .find(|label| !label.is_empty())
+        .ok_or_else(|| CliFailure::invalid_preset_file(output))?
+        .clone();
+    for label in labels.iter_mut().filter(|label| label.is_empty()) {
+        label.clone_from(&first);
+    }
+    Ok(())
+}
+
 pub(crate) fn read_preset_list(value: Option<&str>) -> Result<Vec<ReadPresetFile>, CliFailure> {
     match value {
         Some(list) => read_preset_files(&crate::split_native_list(list)),
