@@ -71,7 +71,9 @@ pub(crate) use plate_list::volume_extruders;
 pub use scale::ScaleEdit;
 pub use session::{PlaterPlate, PlaterSession};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
-pub(crate) use slice_tower_fit::{cli_recenter_bounds, fit_slice_wipe_tower};
+pub(crate) use slice_tower_fit::{
+    cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower,
+};
 pub use snapshot::PlaterSnapshot;
 
 /// No edits: the loaded model as it is.

@@ -108,6 +108,17 @@ impl PlaterSession {
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
+        let size = crate::project::plate_dimensions(project.settings());
+        let height = project.settings().printer.remaining.printable_height.0 as i32;
+        Self::from_source_with_grid(input, project, size, height)
+    }
+
+    pub(super) fn from_source_with_grid(
+        input: SessionInput,
+        project: Project,
+        size: (i32, i32),
+        height: i32,
+    ) -> Self {
         let plates = project
             .plates()
             .iter()
@@ -126,8 +137,6 @@ impl PlaterSession {
             shape.0 = [shape.0[0].min(point.x), shape.0[1].min(point.y)];
             shape.1 = [shape.1[0].max(point.x), shape.1[1].max(point.y)];
         }
-        let size = crate::project::plate_dimensions(settings);
-        let height = settings.printer.remaining.printable_height.0 as i32;
         let mut plates = PlateList::new(plates, size, height, shape);
         let loaded_instances = project
             .objects()

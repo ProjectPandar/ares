@@ -4,9 +4,10 @@
 
 use super::arrange_job::{TowerPositions, plate_sequence, set_at};
 use super::plate_list::{BoundingBox, Relocation, Towers};
+use super::session::SessionInput;
 use super::{PlaterEdits, PlaterSession};
 use crate::options::ProcessPrintSequence;
-use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
+use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 use crate::{Project, SliceError};
 
 /// `EPSILON` (`libslic3r.h`).
@@ -43,19 +44,53 @@ pub(crate) fn fit_slice_wipe_tower(
 pub(crate) fn cli_recenter_bounds(
     project: Project,
 ) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    let settings = project.settings();
-    let raw = &project.documents().project_settings_raw;
-    if settings.printer.remaining.belt_printer.0
-        || !settings.process.print.enable_prime_tower.0
-        || !raw.contains_key("wipe_tower_x")
-        || !raw.contains_key("wipe_tower_y")
-    {
+    if !has_cli_tower_inputs(&project) {
         return Ok((project, None));
     }
     let config = tower_config(&project)?;
     let session = PlaterSession::with_project(Vec::new(), project);
-    let bounds = session.cli_recenter_bounds(&config)?;
+    let instance_count: usize = session
+        .project
+        .objects()
+        .iter()
+        .map(|object| object.instances().len())
+        .sum();
+    // The equal-size exclusion route translates the whole model.
+    if session.plates.plates[0].instances.len() != instance_count {
+        return Ok((session.project, None));
+    }
+    let bounds = session.project.instances_world_bbox();
+    let bounds = session.cli_tower_bounds(&config, [Some(bounds)])?[0];
     Ok((session.project, bounds))
+}
+
+/// Shrink-2 measures towers on the saved plate grid with the refreshed config and bed shape.
+pub(crate) fn cli_shrink_tower_bounds(
+    project: Project,
+    [width, depth, height]: [i32; 3],
+    bounds: &[Option<BoundingBox>],
+) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
+    if !has_cli_tower_inputs(&project) {
+        return Ok((project, vec![None; bounds.len()]));
+    }
+    let config = tower_config(&project)?;
+    let session = PlaterSession::from_source_with_grid(
+        SessionInput::Bytes(Vec::new()),
+        project,
+        (width, depth),
+        height,
+    );
+    let bounds = session.cli_tower_bounds(&config, bounds.iter().copied())?;
+    Ok((session.project, bounds))
+}
+
+fn has_cli_tower_inputs(project: &Project) -> bool {
+    let settings = project.settings();
+    let raw = &project.documents().project_settings_raw;
+    !settings.printer.remaining.belt_printer.0
+        && settings.process.print.enable_prime_tower.0
+        && raw.contains_key("wipe_tower_x")
+        && raw.contains_key("wipe_tower_y")
 }
 
 fn tower_config(project: &Project) -> Result<DynamicPrintConfig, SliceError> {
@@ -72,59 +107,69 @@ fn tower_config(project: &Project) -> Result<DynamicPrintConfig, SliceError> {
 }
 
 impl PlaterSession {
-    fn cli_recenter_bounds(
+    fn cli_tower_bounds(
         &self,
         config: &DynamicPrintConfig,
-    ) -> Result<Option<BoundingBox>, SliceError> {
-        let project = &self.project;
-        let plate = &self.plates.plates[0];
-        let instance_count: usize = project
-            .objects()
-            .iter()
-            .map(|object| object.instances().len())
-            .sum();
-        // This slice translates the single loaded plate, not unassigned instances.
-        if plate.instances.len() != instance_count {
-            return Ok(None);
-        }
+        bounds: impl IntoIterator<Item = Option<BoundingBox>>,
+    ) -> Result<Vec<Option<BoundingBox>>, SliceError> {
         let (x, y) = self.tower_positions();
-        let (Some(&anchor_x), Some(&anchor_y)) = (x.first(), y.first()) else {
-            return Ok(None);
-        };
-        let zones = self.plates.imex_zones(project, config);
-        let valid_count = self.printable_instance_size(0, (config, &zones))?;
-        if valid_count == 0 || (valid_count > 1 && self.prints_by_object(0, config)) {
-            return Ok(None);
-        }
-        let extruders = self.plates.plate_extruders(0, (project, config, &zones))?;
-        if extruders.len() <= 1 && config.option("timelapse_type").key() != "1" {
-            return Ok(None);
-        }
+        let zones = self.plates.imex_zones(&self.project, config);
         let towers = Towers {
             plates: &self.plates,
-            project,
+            project: &self.project,
             config,
             positions: (&x, &y),
             zones: &zones,
         };
-        let footprint = towers.footprint_for_extruders(0, extruders, false)?;
+        bounds
+            .into_iter()
+            .enumerate()
+            .map(|(index, bounds)| match bounds {
+                Some(bounds) => self.merge_cli_tower_bounds(index, &towers, bounds),
+                None => Ok(None),
+            })
+            .collect()
+    }
+
+    fn merge_cli_tower_bounds(
+        &self,
+        index: usize,
+        towers: &Towers<'_>,
+        (mut min, mut max): BoundingBox,
+    ) -> Result<Option<BoundingBox>, SliceError> {
+        let (x, y) = towers.positions;
+        if x.is_empty() || y.is_empty() {
+            return Ok(None);
+        }
+        let config = towers.config;
+        let valid_count = self.printable_instance_size(index, (config, towers.zones))?;
+        if valid_count == 0 || (valid_count > 1 && self.prints_by_object(index, config)) {
+            return Ok(None);
+        }
+        let extruders = self
+            .plates
+            .plate_extruders(index, (towers.project, config, towers.zones))?;
+        if extruders.len() <= 1 && config.option("timelapse_type").key() != "1" {
+            return Ok(None);
+        }
+        let footprint = towers.footprint_for_extruders(index, extruders, false)?;
         if footprint.width < EPSILON || footprint.depth < EPSILON {
             return Ok(None);
         }
-        let (mut min, mut max) = project.instances_world_bbox();
         // `plate_obj_size_info_t` stores the anchor and extent as floats, before the double bbox merge.
         let [x, y, width, depth, brim] = [
-            anchor_x,
-            anchor_y,
+            get_at(x, index),
+            get_at(y, index),
             footprint.width,
             footprint.depth,
             footprint.brim_width,
         ]
         .map(|value| f64::from(value as f32));
-        min[0] = min[0].min(x - brim);
-        min[1] = min[1].min(y);
-        max[0] = max[0].max(x + width + brim);
-        max[1] = max[1].max(y + depth);
+        let [origin_x, origin_y] = self.plates.plate_origin(index);
+        min[0] = min[0].min(origin_x + x - brim);
+        min[1] = min[1].min(origin_y + y);
+        max[0] = max[0].max(origin_x + x + width + brim);
+        max[1] = max[1].max(origin_y + y + depth);
         Ok(Some((min, max)))
     }
 
