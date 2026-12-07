@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::{
     Deserialize, Deserializer,
-    de::{IgnoredAny, MapAccess, Visitor},
+    de::{
+        DeserializeSeed, Error, IgnoredAny, IntoDeserializer, MapAccess, Visitor,
+        value::MapAccessDeserializer,
+    },
 };
 
 use crate::project::raw_settings::RawConfigValue;
@@ -247,19 +250,9 @@ impl<'de> Visitor<'de> for UserFromVariant {
 impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
-        let mut document: Self = serde_json::from_slice(bytes).or_else(|error| {
-            // Config.cpp:948–951 reads the name case-insensitively before the
-            // vendor loader uses it as the entry's identity.
-            let Ok(serde_json::Value::Object(mut fields)) = serde_json::from_slice(bytes) else {
-                return Err(error);
-            };
-            let Some(key) = sole_variant(fields.keys(), "name").filter(|key| key != "name") else {
-                return Err(error);
-            };
-            let name = fields.remove(&key).unwrap();
-            fields.insert("name".to_owned(), name);
-            serde_json::from_value(serde_json::Value::Object(fields))
-        })?;
+        let mut input = serde_json::Deserializer::from_slice(bytes);
+        let mut document = input.deserialize_map(VendorProfileVisitor)?;
+        input.end()?;
         // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
         let include_key = sole_variant(document.fields.keys(), "include");
         let inherits_key = sole_variant(document.fields.keys(), "inherits");
@@ -296,6 +289,71 @@ impl ProfileDocument {
             }
         }
         values
+    }
+}
+
+struct VendorProfileVisitor;
+
+impl<'de> Visitor<'de> for VendorProfileVisitor {
+    type Value = ProfileDocument;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a vendor profile object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        ProfileDocument::deserialize(MapAccessDeserializer::new(VendorNameKeys {
+            map,
+            winner: None,
+            duplicate_exact_name: false,
+            emit_name: false,
+        }))
+    }
+}
+
+struct VendorNameKeys<A> {
+    map: A,
+    winner: Option<(String, serde_json::Value)>,
+    duplicate_exact_name: bool,
+    emit_name: bool,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorNameKeys<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, A::Error> {
+        while let Some(key) = self.map.next_key::<String>()? {
+            if !key.eq_ignore_ascii_case("name") {
+                return seed.deserialize(key.into_deserializer()).map(Some);
+            }
+            // Config.cpp:940–951 keeps the first spelling in parsed std::map order.
+            let winner = self.winner.as_ref().map(|(key, _)| key.as_str());
+            if winner.is_some_and(|winner| key.as_str() > winner) {
+                self.map.next_value::<IgnoredAny>()?;
+                continue;
+            }
+            self.duplicate_exact_name |= key == "name" && winner == Some("name");
+            self.winner = Some((key, self.map.next_value()?));
+        }
+        let Some((winner, _)) = &self.winner else {
+            return Ok(None);
+        };
+        if self.duplicate_exact_name && winner == "name" {
+            return Err(A::Error::duplicate_field("name"));
+        }
+        self.emit_name = true;
+        seed.deserialize("name".into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
+        if std::mem::take(&mut self.emit_name) {
+            let (_, value) = self.winner.take().unwrap();
+            return seed.deserialize(value).map_err(A::Error::custom);
+        }
+        self.map.next_value_seed(seed)
     }
 }
 
