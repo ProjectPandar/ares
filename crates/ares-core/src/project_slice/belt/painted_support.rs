@@ -55,14 +55,12 @@ pub(super) fn admits(
     }
     let states = paint.used_states();
     let blocker_only = states[2] && !states[1];
-    let enforcer_only = states[1] && !states[2];
     let automatic_grid = mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid);
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
             && automatic_grid
-            && (blocker_only || enforcer_only)
             && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some());
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
     let brim_allowed =
