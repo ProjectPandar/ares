@@ -1,6 +1,6 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::{brim, support_admission::lateral_pair_frame};
+use super::{brim, support_admission::lateral_copies_frame};
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
@@ -60,11 +60,10 @@ pub(super) fn admits(
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
     let placements_allowed = placements == 1
-        || (placements == 2
-            && owner.print_objects.len() == 2
+        || (owner.print_objects.len() == placements
             && automatic_grid
             && (blocker_only || enforcer_only)
-            && lateral_pair_frame(source, printer.belt_slice_rotation).is_some());
+            && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some());
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
     let brim_allowed =
         !brim::enabled(settings, options) || (support_brim && automatic_grid && blocker_only);

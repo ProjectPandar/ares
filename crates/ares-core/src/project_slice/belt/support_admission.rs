@@ -4,10 +4,14 @@ use crate::{
     ProjectSettings, ProjectVolumeType, Transform3d,
 };
 
-pub(super) fn lateral_pair_frame(
+pub(super) fn lateral_copies_frame(
     source: &ProjectObject,
     axis: BeltRotationAxis,
+    count: usize,
 ) -> Option<(Transform3d, usize)> {
+    if count < 2 {
+        return None;
+    }
     let across = match axis {
         BeltRotationAxis::X => 0,
         BeltRotationAxis::Y => 1,
@@ -18,24 +22,31 @@ pub(super) fn lateral_pair_frame(
         .iter()
         .filter(|instance| instance.is_printable())
         .map(|instance| instance.transform());
-    let (Some(left), Some(right), None) = (placements.next(), placements.next(), placements.next())
-    else {
-        return None;
-    };
-    let local = left.without_xy_translation();
-    let left = left.as_matrix();
-    let right_matrix = right.as_matrix();
-    if local != right.without_xy_translation()
-        || left[1 - across][3] != right_matrix[1 - across][3]
-        || left[across][3] == right_matrix[across][3]
-    {
+    let first = placements.next()?;
+    let local = first.without_xy_translation();
+    let first = first.as_matrix();
+    let along = 1 - across;
+    let mut offsets = Vec::with_capacity(count);
+    offsets.push(first[across][3]);
+    for placement in placements {
+        let matrix = placement.as_matrix();
+        if placement.without_xy_translation() != local || matrix[along][3] != first[along][3] {
+            return None;
+        }
+        offsets.push(matrix[across][3]);
+    }
+    if offsets.len() != count {
         return None;
     }
-    Some((local, across))
+    offsets.sort_unstable_by(f64::total_cmp);
+    offsets
+        .windows(2)
+        .all(|pair| pair[0] != pair[1])
+        .then_some((local, across))
 }
 
 pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
-    let Some((local, across)) = lateral_pair_frame(source, axis) else {
+    let Some((local, across)) = lateral_copies_frame(source, axis, 2) else {
         return false;
     };
     // Disjoint lateral intervals prove separation without changing volume slicing.
