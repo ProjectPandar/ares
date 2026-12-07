@@ -27,11 +27,16 @@ pub(super) fn write_secure(
 ) -> Result<Vec<u8>, SliceError> {
     let mut raw = raw.clone();
     // PresetBundle::full_config_secure (PresetBundle.cpp:5470–5482).
-    for def in option_definitions()
-        .iter()
-        .filter(|def| device_connection_field(def.key))
-    {
-        raw.remove(def.key);
+    for key in [
+        "print_host",
+        "print_host_webui",
+        "printhost_apikey",
+        "printhost_cafile",
+        "printhost_user",
+        "printhost_password",
+        "printhost_port",
+    ] {
+        raw.remove(key);
     }
     write_raw(&raw, false)
 }

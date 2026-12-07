@@ -93,6 +93,13 @@ impl Case {
     }
 
     pub async fn open_project(&self) -> Result<Value, SliceError> {
+        let session = self.open_session().await?;
+        let result = serde_json::to_value(session.project().preset_selection().unwrap()).unwrap();
+        self.write("gui-open-result.json", &result);
+        Ok(result)
+    }
+
+    pub async fn open_session(&self) -> Result<ares_core::PlaterSession, SliceError> {
         let imported = ares_core::import_three_mf(
             &self.input,
             ares_core::LoadStrategy::LOAD_MODEL | ares_core::LoadStrategy::LOAD_CONFIG,
@@ -106,14 +113,11 @@ impl Case {
             },
         )
         .await?;
-        let session = ares_core::PlaterSession::from_import_with_presets(
-            imported,
-            "selection.3mf",
-            &self.catalog,
-        )?;
-        let result = serde_json::to_value(session.project().preset_selection().unwrap()).unwrap();
-        self.write("gui-open-result.json", &result);
-        Ok(result)
+        ares_core::PlaterSession::from_import_with_presets(imported, "selection.3mf", &self.catalog)
+    }
+
+    pub fn artifact(&self, filename: &str) -> PathBuf {
+        self.root.join(filename)
     }
 
     pub async fn cli(&self) -> Result<Value, SliceError> {
