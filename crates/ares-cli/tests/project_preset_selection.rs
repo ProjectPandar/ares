@@ -14,6 +14,8 @@ mod filament_conversion;
 mod filament_variant_scatter;
 #[path = "project_preset_selection/groups.rs"]
 mod groups;
+#[path = "project_preset_selection/hotend_variants.rs"]
+mod hotend_variants;
 #[path = "project_preset_selection/input.rs"]
 mod input;
 #[path = "project_preset_selection/loaded_filament_sync.rs"]

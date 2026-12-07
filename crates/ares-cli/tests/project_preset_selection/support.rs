@@ -92,6 +92,30 @@ impl Case {
         .await
     }
 
+    pub async fn open_project(&self) -> Result<Value, SliceError> {
+        let imported = ares_core::import_three_mf(
+            &self.input,
+            ares_core::LoadStrategy::LOAD_MODEL | ares_core::LoadStrategy::LOAD_CONFIG,
+            ProfileSliceRequest {
+                filename: "selection.3mf",
+                catalog_json: &self.catalog,
+                selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+                plate: None,
+                overrides: &ConfigOverrides::default(),
+                placement: Placement::None,
+            },
+        )
+        .await?;
+        let session = ares_core::PlaterSession::from_import_with_presets(
+            imported,
+            "selection.3mf",
+            &self.catalog,
+        )?;
+        let result = serde_json::to_value(session.project().preset_selection().unwrap()).unwrap();
+        self.write("gui-open-result.json", &result);
+        Ok(result)
+    }
+
     pub async fn cli(&self) -> Result<Value, SliceError> {
         self.view(
             json!({"from_project": true, "uptodate": false}),
