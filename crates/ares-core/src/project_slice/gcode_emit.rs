@@ -54,7 +54,6 @@ mod tool_transition;
 mod orchestration;
 mod orchestration_finish;
 pub(super) use orchestration_finish::{FinalAnalysis, final_gcode_replacement};
-mod orchestration_header;
 
 pub(crate) mod value;
 mod wipe_tower;

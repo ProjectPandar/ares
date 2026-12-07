@@ -99,6 +99,10 @@ impl<'a> MoveRecorder<'a> {
         self.layer_id <= 1
     }
 
+    pub(super) const fn layer_count(&self) -> u32 {
+        self.layer_id
+    }
+
     /// Tag comments and the non-motion state commands of one input line.
     /// `position` is the machine XYZE at the start of the line.
     pub(super) fn line(

@@ -9,7 +9,8 @@ use super::material_statistics::MaterialStatistics;
 use super::stats::{self, DEFERRED_PLACEHOLDERS};
 use super::time::{duration, minutes};
 use super::{
-    ESTIMATED_PRINTING_TIME_TAG, FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig, is_progress_motion,
+    ESTIMATED_PRINTING_TIME_TAG, FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig,
+    TOTAL_LAYER_NUMBER_TAG, is_progress_motion,
 };
 use crate::{GCodeSink, SliceError};
 
@@ -18,6 +19,7 @@ pub(super) struct StreamPass<'a> {
     pub(super) emit_progress: bool,
     pub(super) first_marker: usize,
     pub(super) line_count: usize,
+    pub(super) layer_count: u32,
     pub(super) record_moves: bool,
     pub(super) estimate: &'a Estimate,
     pub(super) materials: &'a MaterialStatistics,
@@ -106,6 +108,14 @@ pub(super) fn emit(
                 "; estimated first layer printing time (normal mode) = {}\n",
                 duration(pass.prepare_time),
             ))?;
+            continue;
+        }
+        if raw_line == TOTAL_LAYER_NUMBER_TAG {
+            result.append_parts(
+                &format!("; total layer number: {}", pass.layer_count),
+                "\n",
+                index + 1,
+            )?;
             continue;
         }
         result.append_parts(line, ending, index + 1)?;
