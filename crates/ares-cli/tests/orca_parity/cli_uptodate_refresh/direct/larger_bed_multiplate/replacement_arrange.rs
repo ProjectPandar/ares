@@ -1,10 +1,8 @@
-use std::{fs, path::Path};
-
-use serde_json::Value;
+use std::fs;
 
 use super::{
-    OrcaRunner, PLATES, Route, SAVED_AREA, check_outputs, forced_arrange::off_center_model,
-    inner_wall_center, slice_fixture,
+    OrcaRunner, Route, SAVED_AREA, forced_arrange::off_center_model, inner_wall_center,
+    selected_plate_gcode, slice_fixture,
 };
 use crate::golden::compare_ordered_bytes_generator_only;
 
@@ -65,13 +63,4 @@ fn compare(case: &str, slice_args: &[&str], expected_center: [f64; 2]) {
     );
     compare_ordered_bytes_generator_only(&native, &ares)
         .unwrap_or_else(|difference| panic!("{root:?}: {difference}"));
-}
-
-fn selected_plate_gcode(directory: &Path) -> Vec<u8> {
-    let plate = PLATES[1];
-    let out = check_outputs(directory, &[plate]);
-    let report: Value =
-        serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
-    assert_eq!(report["plate_index"], 2, "{out:?}");
-    fs::read(out.join(plate)).unwrap()
 }

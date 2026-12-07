@@ -6,7 +6,7 @@ use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
-use crate::project::raw_settings::RawConfigValue;
+use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
 use crate::{Point2d, Point3d, SliceError, plater::cli_recenter_bounds};
 
 pub(crate) struct SavedCliBed {
@@ -43,7 +43,11 @@ impl Project {
 }
 
 impl SavedCliBed {
-    pub(crate) fn recenter(self, mut project: Project) -> Result<(Project, bool), SliceError> {
+    pub(crate) fn recenter(
+        self,
+        mut project: Project,
+        plate: Option<u32>,
+    ) -> Result<(Project, bool), SliceError> {
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
         let Some([width, depth]) = rectangle_span(area) else {
@@ -75,27 +79,68 @@ impl SavedCliBed {
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
             return Ok((project, true));
         }
-        if same_exclusion || project.plates.len() != 1 {
+        if same_exclusion {
             return Ok((project, false));
         }
         let Some(exclude) = rectangle_span(exclusion) else {
             return Ok((project, false));
         };
-        let (mut project, bounds) = cli_recenter_bounds(project)?;
-        let Some((min, max)) = bounds else {
-            return Ok((project, false));
-        };
-        let center = std::array::from_fn(|axis| {
-            let extent = f64::from(dimensions[axis]);
-            if max[axis] - min[axis] > extent - exclude[axis] {
-                extent / 2.0
-            } else {
-                (extent + exclude[axis]) / 2.0
+        let bed = [dimensions[0], dimensions[1]];
+        if project.plates.len() == 1 {
+            let (mut project, bounds) = cli_recenter_bounds(project)?;
+            if let Some(bounds) = bounds {
+                let center = exclusion_center(bed, exclude, bounds);
+                translate_plate(&mut project, bed_center_offset(center, bounds));
             }
-        });
-        translate_plate(&mut project, bed_center_offset(center, (min, max)));
+            return Ok((project, false));
+        }
+        let print = &project.settings().process.print;
+        if self.rectangle_at_origin
+            && !printer.belt_printer.0
+            && (area[0].x, area[0].y) == (0.0, 0.0)
+            && print.timelapse_type != crate::ProcessTimelapseType::Smooth
+            && !has_wipe_tower(project.settings(), project.cli_filament_count())
+            && let Some(plate) = plate.filter(|id| project.plates.iter().any(|p| p.id() == *id))
+        {
+            project.prepare_import_scope(Some(plate));
+            recenter_selected_exclusion(&mut project, bed, exclude);
+        }
         Ok((project, false))
     }
+}
+
+fn exclusion_center(
+    bed: [i32; 2],
+    exclusion: [f64; 2],
+    (min, max): ([f64; 3], [f64; 3]),
+) -> [f64; 2] {
+    std::array::from_fn(|axis| {
+        let extent = f64::from(bed[axis]);
+        if max[axis] - min[axis] > extent - exclusion[axis] {
+            extent / 2.0
+        } else {
+            (extent + exclusion[axis]) / 2.0
+        }
+    })
+}
+
+fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: [f64; 2]) {
+    let cols = compute_colum_count(project.plates.len());
+    // Equal-size beds keep their grid, so the local anchor shift is also the world shift.
+    let offsets: Vec<_> = project
+        .plates
+        .iter()
+        .enumerate()
+        .map(|(index, plate)| {
+            // The selected import can leave original plate slots without loaded geometry.
+            let bounds = project.imported_plate_bbox(plate, None).unwrap_or_default();
+            let (x, y) = plate_origin_at(index, cols, (bed[0], bed[1]));
+            let [center_x, center_y] = exclusion_center(bed, exclusion, bounds);
+            bed_center_offset([x + center_x, y + center_y], bounds)
+        })
+        .collect();
+    translate_saved_plates(project, offsets.iter().copied());
+    shift_stored_plate_anchors(project, offsets.iter().copied());
 }
 
 fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {
@@ -107,14 +152,22 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
     }
     let cols = compute_colum_count(count);
     // `translate_models`: the world shift includes the change in grid origin.
+    let offsets = (0..count).map(|index| {
+        let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
+        let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
+        [new_x - old_x + center[0], new_y - old_y + center[1]]
+    });
+    translate_saved_plates(project, offsets);
+    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count));
+}
+
+fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f64; 2]>) {
     let offsets: BTreeMap<_, _> = project
         .plates
         .iter()
-        .enumerate()
-        .flat_map(|(index, plate)| {
-            let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
-            let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
-            let shift = Point3d::new(new_x - old_x + center[0], new_y - old_y + center[1], 0.0);
+        .zip(shifts)
+        .flat_map(|(plate, [x, y])| {
+            let shift = Point3d::new(x, y, 0.0);
             plate
                 .instances()
                 .iter()
@@ -137,22 +190,26 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
             instance.transform = instance.transform.pretranslated(shift);
         }
     }
-    shift_stored_plate_anchors(project, center);
 }
 
-fn shift_stored_plate_anchors(project: &mut Project, offset: [f64; 2]) {
+fn shift_stored_plate_anchors(
+    project: &mut Project,
+    offsets: impl Iterator<Item = [f64; 2]> + Clone,
+) {
     let raw = &mut project.documents.project_settings_raw;
     let print = &mut project.settings.project.print;
-    // Wipe tower anchors are plate-local and all use the plate-zero delta.
-    for (key, positions, delta) in [
-        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
-        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
-    ] {
+    for (axis, (key, positions)) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let Some(RawConfigValue::List(entries)) = raw.get_mut(key) else {
             continue;
         };
-        for (entry, position) in entries.iter_mut().zip(positions).take(project.plates.len()) {
-            position.0 += delta;
+        for ((entry, position), offset) in entries.iter_mut().zip(positions).zip(offsets.clone()) {
+            position.0 += offset[axis];
             *entry = RawConfigValue::Text(position.0.to_string());
         }
     }

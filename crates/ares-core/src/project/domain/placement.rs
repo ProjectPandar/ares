@@ -71,15 +71,16 @@ impl Project {
         let selected = selection.and_then(|id| self.plates.iter().find(|plate| plate.id() == id));
         self.plates
             .iter()
-            .filter_map(|plate| self.imported_plate_size(plate, selected))
+            .filter_map(|plate| self.imported_plate_bbox(plate, selected))
+            .map(|(min, max)| std::array::from_fn(|i| max[i] - min[i]))
             .collect()
     }
 
-    fn imported_plate_size(
+    pub(super) fn imported_plate_bbox(
         &self,
         plate: &super::PlateMetadata,
         selected: Option<&super::PlateMetadata>,
-    ) -> Option<[f64; 3]> {
+    ) -> Option<([f64; 3], [f64; 3])> {
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         let contains = |instance: &&super::ProjectInstance| {
@@ -104,9 +105,7 @@ impl Project {
                 merge_bbox_point(&mut min, &mut max, point);
             }
         }
-        min[0]
-            .is_finite()
-            .then(|| std::array::from_fn(|i| max[i] - min[i]))
+        min[0].is_finite().then_some((min, max))
     }
 
     /// `PartPlate::translate_all_instance` (`OrcaSlicer.cpp:4037`): shift

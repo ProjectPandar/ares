@@ -10,6 +10,8 @@ use super::{
 };
 use crate::runner::OrcaRunner;
 
+#[path = "larger_bed_multiplate/exclusion.rs"]
+mod exclusion;
 #[path = "larger_bed_multiplate/forced_arrange.rs"]
 mod forced_arrange;
 #[path = "larger_bed_multiplate/global_arrange.rs"]
@@ -27,6 +29,7 @@ enum Route {
     Larger,
     Saved,
     Equal,
+    EqualExclusion { changed: bool },
     Replacement,
 }
 
@@ -113,7 +116,7 @@ fn expected_layout(route: &Route) -> ([&'static str; 4], Pose) {
             LARGER_AREA,
             [[125.0, 120.0, 30.0, 230.0], [125.0, 120.0, 80.0, 90.0]],
         ),
-        Route::Saved | Route::Equal | Route::Replacement => (
+        Route::Saved | Route::Equal | Route::EqualExclusion { .. } | Route::Replacement => (
             SAVED_AREA,
             [[110.0, 110.0, 15.0, 220.0], [110.0, 110.0, 65.0, 80.0]],
         ),
@@ -138,7 +141,7 @@ fn slice_fixture(
         settings["wipe_tower_x"] = json!(["15", "65"]);
         settings["wipe_tower_y"] = json!(["220", "80"]);
         if !matches!(route, Route::Saved) {
-            write_presets(&native, settings, area);
+            write_presets(&native, settings, area, &route);
         }
     });
     fs::copy(native.join(name), ares.join(name)).unwrap();
@@ -149,7 +152,7 @@ fn slice_fixture(
     }
     let presets = match route {
         Route::Saved => &[],
-        Route::Equal | Route::Larger => REFRESH_ARGS,
+        Route::Equal | Route::Larger | Route::EqualExclusion { .. } => REFRESH_ARGS,
         Route::Replacement => &[
             "--load-settings",
             "machine.json;process.json",
@@ -179,7 +182,12 @@ fn slice_fixture(
     (native, ares)
 }
 
-fn write_presets(directory: &Path, settings: &serde_json::Map<String, Value>, area: [&str; 4]) {
+fn write_presets(
+    directory: &Path,
+    settings: &serde_json::Map<String, Value>,
+    area: [&str; 4],
+    route: &Route,
+) {
     let mut machine = json!({
         "type": "machine", "name": settings["printer_settings_id"],
         "from": "system", "instantiation": "true", "version": "2.5.0",
@@ -204,6 +212,13 @@ fn write_presets(directory: &Path, settings: &serde_json::Map<String, Value>, ar
     ] {
         if let Some(value) = settings.get(key) {
             machine[key] = value.clone();
+        }
+    }
+    if let Route::EqualExclusion { changed } = route {
+        machine["host_type"] = json!("octoprint");
+        machine["change_filament_gcode"] = settings["change_filament_gcode"].clone();
+        if *changed {
+            machine["bed_exclude_area"] = json!(["0x0", "20x0", "20x20", "0x20"]);
         }
     }
     let process = json!({
@@ -255,6 +270,15 @@ fn check_outputs(directory: &Path, plates: &[&str]) -> PathBuf {
     names.sort_unstable();
     assert_eq!(names.as_slice(), plates, "{directory:?}");
     out
+}
+
+fn selected_plate_gcode(directory: &Path) -> Vec<u8> {
+    let plate = PLATES[1];
+    let out = check_outputs(directory, &[plate]);
+    let report: Value =
+        serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
+    assert_eq!(report["plate_index"], 2, "{out:?}");
+    fs::read(out.join(plate)).unwrap()
 }
 
 fn plate_pose(path: &Path, area: &str, plate: usize) -> ([f64; 4], [[f64; 2]; 2]) {
