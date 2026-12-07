@@ -48,6 +48,10 @@ pub(super) const SNAPMAKER: Presets = Presets {
 };
 
 impl Presets {
+    pub(super) fn stock_args(self) -> [OsString; 4] {
+        self.args(&crate::runner::repo_root().join("OrcaSlicer/resources/profiles"))
+    }
+
     pub(super) fn stage(
         self,
         root: &Path,
@@ -90,6 +94,11 @@ impl Presets {
                 symlink(entry.path(), target).unwrap();
             }
         }
+        self.args(&profiles)
+    }
+
+    fn args(self, profiles: &Path) -> [OsString; 4] {
+        let vendor = profiles.join(self.vendor);
         let machine = vendor.join("machine").join(self.machine);
         let process = vendor.join("process").join(self.process);
         [
