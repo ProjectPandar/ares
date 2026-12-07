@@ -33,6 +33,45 @@ fn assert_native(native: &str, printer: &str, sequence: &str, total: usize, offs
     assert_eq!(actual, expected, "Native layer-template sequence");
 }
 
+const LAYER_HEIGHT_SOURCE: (&str, &[&str]) = (
+    "layer-change-max-z",
+    &["GCode.cpp::process_layer_change_gcode:6106–6112"],
+);
+
+#[test]
+fn kobra3_layer_change_max_z_matches_native() {
+    native_stream_case::check(
+        LAYER_HEIGHT_SOURCE,
+        "max-z",
+        include_bytes!("../../../../tests/parity/layer-change-max-z/kobra3-max-z.3mf"),
+        "de1e8257a75d3477f6606dcaa06a97ad451eda136928a74a330802fd8a155ef6",
+        (false, |reference, _| {
+            assert!(
+                reference
+                    .native
+                    .contains("\n; AFTER_LAYER_CHANGE 62 @ 0.2mm\n; height probe 9.96\n")
+            );
+        }),
+    );
+}
+
+#[test]
+fn kobra3_layer_change_current_z_matches_native() {
+    native_stream_case::check(
+        LAYER_HEIGHT_SOURCE,
+        "current-z",
+        include_bytes!("../../../../tests/parity/layer-change-max-z/kobra3-current-z.3mf"),
+        "043eea526ccb8c12eaa684cc4ecd7bcee18f93b4902665bfe5772119cb059090",
+        (false, |reference, _| {
+            assert!(
+                reference
+                    .native
+                    .contains("\n; AFTER_LAYER_CHANGE 62 @ 0.2mm\n; height probe 0.2\n")
+            );
+        }),
+    );
+}
+
 // GCodeWriter.cpp:1259-1270 emits live spiral-lift operands, not fixed coordinates.
 fn has_spiral_lift(native: &str) -> bool {
     native
