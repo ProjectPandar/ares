@@ -1,11 +1,14 @@
-//! The equal-size exclusion change in `OrcaSlicer.cpp:4432–4436,4539–4713`.
+//! Retained CLI bed placement (`OrcaSlicer.cpp:4426–4436,4539–4713`).
 
-use super::{Project, bed_center_offset, point_pairs, saved_bed_size, shift_wipe_tower};
+use super::{
+    Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
+};
 use crate::{Point2d, SliceError, plater::cli_recenter_bounds};
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
     exclusion: Vec<(f64, f64)>,
+    rectangle_at_origin: bool,
 }
 
 impl Project {
@@ -21,14 +24,25 @@ impl Project {
         let exclusion = raw
             .get("bed_exclude_area")
             .map_or_else(Vec::new, point_pairs);
-        Some(SavedCliBed { size, exclusion })
+        let printer = &self.settings().printer.remaining;
+        let area = &printer.printable_area.0;
+        let rectangle_at_origin = !printer.belt_printer.0
+            && printer.extruder_printable_area.0.is_empty()
+            && rectangle_span(area).is_some()
+            && (area[0].x, area[0].y) == (0.0, 0.0);
+        Some(SavedCliBed {
+            size,
+            exclusion,
+            rectangle_at_origin,
+        })
     }
 }
 
 impl SavedCliBed {
-    pub(crate) fn recenter(self, project: Project) -> Result<Project, SliceError> {
+    pub(crate) fn recenter(self, mut project: Project) -> Result<Project, SliceError> {
         let printer = &project.settings().printer.remaining;
-        let Some([width, depth]) = rectangle_span(&printer.printable_area.0) else {
+        let area = &printer.printable_area.0;
+        let Some([width, depth]) = rectangle_span(area) else {
             return Ok(project);
         };
         let dimensions = [
@@ -36,11 +50,31 @@ impl SavedCliBed {
             depth as i32,
             printer.printable_height.0 as i32,
         ];
-        if self.size != dimensions || !printer.extruder_printable_area.0.is_empty() {
+        if !printer.extruder_printable_area.0.is_empty() {
             return Ok(project);
         }
         let exclusion = &printer.bed_exclude_area.0;
-        if exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion) {
+        let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
+        if self.size != dimensions {
+            let [old_width, old_depth, old_height] = self.size;
+            let [width, depth, height] = dimensions;
+            if !self.rectangle_at_origin
+                || printer.belt_printer.0
+                || (area[0].x, area[0].y) != (0.0, 0.0)
+                || !same_exclusion
+                || height != old_height
+                || width < old_width
+                || depth < old_depth
+            {
+                return Ok(project);
+            }
+            translate_plate(
+                &mut project,
+                larger_bed_offset([old_width, old_depth], [width, depth]),
+            );
+            return Ok(project);
+        }
+        if same_exclusion {
             return Ok(project);
         }
         let Some(exclude) = rectangle_span(exclusion) else {
@@ -58,13 +92,25 @@ impl SavedCliBed {
                 (extent + exclude[axis]) / 2.0
             }
         });
-        let offset = bed_center_offset(center, (min, max));
-        project.translate_all_instances(offset);
-        shift_wipe_tower(&mut project.documents.project_settings_raw, offset);
-        let print = &mut project.settings.project.print;
-        print.wipe_tower_x.0[0].0 += offset[0];
-        print.wipe_tower_y.0[0].0 += offset[1];
+        translate_plate(&mut project, bed_center_offset(center, (min, max)));
         Ok(project)
+    }
+}
+
+fn translate_plate(project: &mut Project, offset: [f64; 2]) {
+    project.translate_all_instances(offset);
+    let raw = &mut project.documents.project_settings_raw;
+    shift_wipe_tower(raw, offset);
+    let print = &mut project.settings.project.print;
+    for (key, positions, delta) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
+    ] {
+        if raw.contains_key(key)
+            && let Some(position) = positions.first_mut()
+        {
+            position.0 += delta;
+        }
     }
 }
 

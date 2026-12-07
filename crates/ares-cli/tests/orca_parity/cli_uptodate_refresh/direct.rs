@@ -10,6 +10,8 @@ use super::{artifact_dir, banner_normalized, project};
 
 #[path = "direct/bed_recenter.rs"]
 mod bed_recenter;
+#[path = "direct/larger_bed.rs"]
+mod larger_bed;
 
 const REFRESH_ARGS: &[&str] = &[
     "--uptodate",
