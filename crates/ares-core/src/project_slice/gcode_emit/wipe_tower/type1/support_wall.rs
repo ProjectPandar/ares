@@ -28,7 +28,7 @@ impl Generator<'_> {
         let (mut paths, inserted) = gaps::split(
             &wall,
             if self.settings.process.print.prime_tower_skip_points.0 {
-                &self.wall_gaps
+                &self.wall_gaps[self.index]
             } else {
                 &[]
             },

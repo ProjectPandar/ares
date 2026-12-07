@@ -37,7 +37,7 @@ pub(super) struct Generator<'a> {
     pub(super) brim: f32,
     pub(super) finished: bool,
     pub(super) current_block: Option<usize>,
-    pub(super) wall_gaps: Vec<[f32; 2]>,
+    pub(super) wall_gaps: Vec<Vec<[f32; 2]>>,
 }
 
 impl<'a> Generator<'a> {

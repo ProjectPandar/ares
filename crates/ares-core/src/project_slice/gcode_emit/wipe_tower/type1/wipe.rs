@@ -143,7 +143,10 @@ impl Generator<'_> {
                 writer.gcode.push_str("; LAYER_HEIGHT: 0.200000\n");
             }
             let end_x = if self.left_to_right { right } else { left };
-            if index == 0 && config.prime_tower_skip_points.0 {
+            if index == 0
+                && config.prime_tower_skip_points.0
+                && (!solid || !config.enable_tower_interface_features.0)
+            {
                 entry(
                     writer,
                     filament,
