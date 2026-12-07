@@ -129,8 +129,10 @@ pub(super) fn load_external_filaments(
                 .unwrap_or_default(),
         );
         let mut parent = inherited.get(filament + 1).cloned().unwrap_or_default();
-        if !parent.is_empty() {
-            parent = convert_filament_preset_name(source, parent);
+        if !parent.is_empty()
+            && let Some(converted) = converted_filament_preset_name(source, &parent)
+        {
+            parent = converted.to_owned();
         }
         config.set_string("inherits", parent.clone());
         config.set_string(
@@ -141,8 +143,10 @@ pub(super) fn load_external_filaments(
             .get(filament)
             .cloned()
             .unwrap_or_default();
-        if parent.is_empty() {
-            name = convert_filament_preset_name(source, name);
+        if parent.is_empty()
+            && let Some(converted) = converted_filament_preset_name(source, &name)
+        {
+            name = converted.to_owned();
         }
         config.set_string("filament_settings_id", name);
         config.set_string(
@@ -194,27 +198,45 @@ fn first_variant_value(values: &[RawConfigValue]) -> Result<RawConfigValue, Slic
     })
 }
 
-fn convert_filament_preset_name(source: &ProjectSettingsRaw, mut name: String) -> String {
+// PresetBundle.cpp:6349–6353: convert either the saved name or its parent before lookup.
+pub(super) fn convert_single_filament_preset_name(
+    source: &ProjectSettingsRaw,
+    combined: &mut ProjectSettingsRaw,
+    parent: &str,
+) {
+    if parent.is_empty() {
+        let mut names = strings(source, "filament_settings_id");
+        if let Some(name) = names.first_mut()
+            && let Some(converted) = converted_filament_preset_name(source, name)
+        {
+            *name = converted.to_owned();
+            combined.insert_strings("filament_settings_id", &names);
+        }
+    } else if let Some(converted) = converted_filament_preset_name(source, parent) {
+        combined.insert(
+            "inherits".to_owned(),
+            RawConfigValue::Text(converted.to_owned()),
+        );
+    }
+}
+
+fn converted_filament_preset_name(source: &ProjectSettingsRaw, name: &str) -> Option<&'static str> {
     let machine = strings(source, "printer_settings_id")
         .into_iter()
         .next()
         .unwrap_or_default();
-    let replacement = match machine.as_str() {
-        "Bambu Lab H2D 0.6 nozzle" => match name.as_str() {
+    match machine.as_str() {
+        "Bambu Lab H2D 0.6 nozzle" => match name {
             "Bambu PLA Basic @BBL H2D" => Some("Bambu PLA Basic @BBL H2D 0.6 nozzle"),
             "Bambu PLA Matte @BBL H2D" => Some("Bambu PLA Matte @BBL H2D 0.6 nozzle"),
             "Bambu ABS @BBL H2D" => Some("Bambu ABS @BBL H2D 0.6 nozzle"),
             _ => None,
         },
-        "Bambu Lab H2D 0.8 nozzle" => match name.as_str() {
+        "Bambu Lab H2D 0.8 nozzle" => match name {
             "Bambu PETG HF @BBL H2D 0.6 nozzle" => Some("Bambu PETG HF @BBL H2D 0.8 nozzle"),
             "Bambu ASA @BBL H2D 0.6 nozzle" => Some("Bambu ASA @BBL H2D 0.8 nozzle"),
             _ => None,
         },
         _ => None,
-    };
-    if let Some(replacement) = replacement {
-        name = replacement.to_owned();
     }
-    name
 }
