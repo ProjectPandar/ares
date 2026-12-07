@@ -200,6 +200,27 @@ pub fn preset_inheritance_source(
 }
 
 impl ProfileDocument {
+    pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
+        let bytes = crate::profiles::without_utf8_bom(bytes);
+        let mut document: Self = serde_json::from_slice(bytes)?;
+        let mut variants = document
+            .fields
+            .keys()
+            .filter(|key| key.eq_ignore_ascii_case("include"));
+        let Some(key) = variants.next() else {
+            return Ok(document);
+        };
+        // PresetBundle.cpp:8434 enables Config.cpp:977–978 for vendor subfiles.
+        // Preserve collisions, including an explicitly empty lowercase include.
+        if variants.next().is_some() || has_exact_include(bytes)? {
+            return Ok(document);
+        }
+        let key = key.clone();
+        let value = document.fields.remove(&key).unwrap();
+        document.includes = deserialize_includes(serde_json::to_value(value)?)?;
+        Ok(document)
+    }
+
     pub(in crate::profiles) fn values(&self) -> BTreeMap<String, RawConfigValue> {
         let mut values = self.fields.clone();
         values.insert("type".to_owned(), RawConfigValue::Text(self.kind.clone()));
@@ -214,4 +235,12 @@ impl ProfileDocument {
         }
         values
     }
+}
+
+fn has_exact_include(bytes: &[u8]) -> serde_json::Result<bool> {
+    #[derive(Deserialize)]
+    struct Header {
+        include: Option<serde::de::IgnoredAny>,
+    }
+    Ok(serde_json::from_slice::<Header>(bytes)?.include.is_some())
 }

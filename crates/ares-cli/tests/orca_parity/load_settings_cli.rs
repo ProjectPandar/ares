@@ -36,6 +36,8 @@ mod numeric_prefix_c_locale;
 mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/vendor_include_key_case.rs"]
+mod vendor_include_key_case;
 
 pub(crate) fn preset_files(directory: &Path, vendor_name: &str, printer: &str) -> Vec<String> {
     let profiles_root = crate::runner::repo_root().join("OrcaSlicer/resources/profiles");

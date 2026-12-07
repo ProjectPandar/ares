@@ -203,9 +203,8 @@ impl LoadedPresetSources {
         let mut parsed = std::collections::BTreeMap::new();
         let mut owned_identities = Vec::new();
         for (sub_path, bytes, identity) in files {
-            let document: ProfileDocument =
-                serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
-                    .map_err(|error| invalid(error.to_string()))?;
+            let document = ProfileDocument::from_vendor_json(bytes)
+                .map_err(|error| invalid(error.to_string()))?;
             let path = sub_path.to_owned();
             parsed.insert(path.clone(), document);
             owned_identities.push((path, identity));
