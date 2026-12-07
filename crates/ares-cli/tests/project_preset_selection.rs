@@ -30,6 +30,8 @@ mod metadata;
 mod native_environment;
 #[path = "project_preset_selection/points_groups.rs"]
 mod points_groups;
+#[path = "project_preset_selection/secure_save.rs"]
+mod secure_save;
 #[path = "project_preset_selection/support.rs"]
 mod support;
 #[path = "project_preset_selection/system.rs"]
