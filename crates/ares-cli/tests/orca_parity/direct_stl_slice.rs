@@ -8,6 +8,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 #[path = "direct_stl_slice/preset_overlay.rs"]
 mod preset_overlay;
+#[path = "direct_stl_slice/repetitions.rs"]
+mod repetitions;
 
 const INVALID_PARAMS_EXIT: i32 = 254;
 
@@ -23,7 +25,7 @@ fn cli_direct_stl_selects_all_plates() {
 
 #[test]
 fn cli_direct_stl_rejects_negative_slice_selector() {
-    compare_slice_with_exit("-1", 1, None, false, INVALID_PARAMS_EXIT);
+    compare_slice_with_exit(("-1", None), 1, None, false, INVALID_PARAMS_EXIT);
 }
 
 #[test]
@@ -43,11 +45,11 @@ fn cli_direct_stl_missing_input_leaves_only_report() {
 
 pub(super) fn compare_slice(selection: &str, count: usize, arrange: Option<&str>, missing: bool) {
     let expected_exit = if missing { 253 } else { 0 };
-    compare_slice_with_exit(selection, count, arrange, missing, expected_exit);
+    compare_slice_with_exit((selection, None), count, arrange, missing, expected_exit);
 }
 
 fn compare_slice_with_exit(
-    selection: &str,
+    (selection, repetitions): (&str, Option<&str>),
     count: usize,
     arrange: Option<&str>,
     missing: bool,
@@ -87,6 +89,9 @@ fn compare_slice_with_exit(
             .args(["--load-settings", &settings, "--load-filaments", &filaments]);
         if let Some(arrange) = arrange {
             command.args(["--arrange", arrange]);
+        }
+        if let Some(repetitions) = repetitions {
+            command.args(["--repetitions", repetitions]);
         }
         let output = command.args(&inputs).output().unwrap();
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
