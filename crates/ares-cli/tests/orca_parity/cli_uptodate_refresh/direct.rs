@@ -12,6 +12,8 @@ use super::{artifact_dir, banner_normalized, project};
 mod bed_recenter;
 #[path = "direct/larger_bed.rs"]
 mod larger_bed;
+#[path = "direct/larger_bed_multiplate.rs"]
+mod larger_bed_multiplate;
 
 const REFRESH_ARGS: &[&str] = &[
     "--uptodate",

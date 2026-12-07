@@ -1,9 +1,13 @@
 //! Retained CLI bed placement (`OrcaSlicer.cpp:4426–4436,4539–4713`).
 
+use std::collections::BTreeMap;
+
+use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
-use crate::{Point2d, SliceError, plater::cli_recenter_bounds};
+use crate::project::raw_settings::RawConfigValue;
+use crate::{Point2d, Point3d, SliceError, plater::cli_recenter_bounds, profiles::CliBedScope};
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
@@ -12,8 +16,10 @@ pub(crate) struct SavedCliBed {
 }
 
 impl Project {
-    pub(crate) fn capture_cli_refresh_bed(&self) -> Option<SavedCliBed> {
-        if !self.documents.bbl_family_3mf || self.plates.len() != 1 {
+    pub(crate) fn capture_cli_refresh_bed(&self, scope: CliBedScope) -> Option<SavedCliBed> {
+        if !self.documents.bbl_family_3mf
+            || (self.plates.len() != 1 && matches!(scope, CliBedScope::SinglePlate))
+        {
             return None;
         }
         let raw = &self.documents.project_settings_raw;
@@ -68,13 +74,10 @@ impl SavedCliBed {
             {
                 return Ok(project);
             }
-            translate_plate(
-                &mut project,
-                larger_bed_offset([old_width, old_depth], [width, depth]),
-            );
+            translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
             return Ok(project);
         }
-        if same_exclusion {
+        if same_exclusion || project.plates.len() != 1 {
             return Ok(project);
         }
         let Some(exclude) = rectangle_span(exclusion) else {
@@ -94,6 +97,66 @@ impl SavedCliBed {
         });
         translate_plate(&mut project, bed_center_offset(center, (min, max)));
         Ok(project)
+    }
+}
+
+fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {
+    let center = larger_bed_offset(old, new);
+    let count = project.plates.len();
+    if count == 1 {
+        translate_plate(project, center);
+        return;
+    }
+    let cols = compute_colum_count(count);
+    // `translate_models`: the world shift includes the change in grid origin.
+    let offsets: BTreeMap<_, _> = project
+        .plates
+        .iter()
+        .enumerate()
+        .flat_map(|(index, plate)| {
+            let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
+            let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
+            let shift = Point3d::new(new_x - old_x + center[0], new_y - old_y + center[1], 0.0);
+            plate
+                .instances()
+                .iter()
+                .copied()
+                .map(move |identity| (identity, shift))
+        })
+        .collect();
+    let instances = project.objects.iter_mut().flat_map(|object| {
+        object
+            .instances
+            .iter_mut()
+            .chain(&mut object.import_instances)
+    });
+    for instance in instances {
+        let Some(label) = instance.saved_identify_id() else {
+            continue;
+        };
+        let identity = [instance.object_id(), instance.instance_id(), label];
+        if let Some(&shift) = offsets.get(&identity) {
+            instance.transform = instance.transform.pretranslated(shift);
+        }
+    }
+    shift_stored_plate_anchors(project, center);
+}
+
+fn shift_stored_plate_anchors(project: &mut Project, offset: [f64; 2]) {
+    let raw = &mut project.documents.project_settings_raw;
+    let print = &mut project.settings.project.print;
+    // Wipe tower anchors are plate-local and all use the plate-zero delta.
+    for (key, positions, delta) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
+    ] {
+        let Some(RawConfigValue::List(entries)) = raw.get_mut(key) else {
+            continue;
+        };
+        for (entry, position) in entries.iter_mut().zip(positions).take(project.plates.len()) {
+            position.0 += delta;
+            *entry = RawConfigValue::Text(position.0.to_string());
+        }
     }
 }
 

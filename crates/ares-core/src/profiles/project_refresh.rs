@@ -52,6 +52,12 @@ pub(crate) enum ProjectPresetPolicy {
 }
 
 #[derive(Clone, Copy)]
+pub(crate) enum CliBedScope {
+    SinglePlate,
+    AllPlates,
+}
+
+#[derive(Clone, Copy)]
 pub(super) enum RefreshSource<'a> {
     Catalog {
         catalog: &'a LoadedCatalog,
@@ -60,7 +66,7 @@ pub(super) enum RefreshSource<'a> {
     Native {
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
-        recenter_slice_bed: bool,
+        recenter_slice_bed: Option<CliBedScope>,
     },
 }
 
@@ -149,20 +155,21 @@ pub(super) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn native(presets: &'a NativeRefreshPresets, skip_modified_gcodes: bool) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, false)
+        Self::native_refresh(presets, skip_modified_gcodes, None)
     }
 
     pub(crate) fn native_cli_slice(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
+        scope: CliBedScope,
     ) -> Self {
-        Self::native_refresh(presets, skip_modified_gcodes, true)
+        Self::native_refresh(presets, skip_modified_gcodes, Some(scope))
     }
 
     fn native_refresh(
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
-        recenter_slice_bed: bool,
+        recenter_slice_bed: Option<CliBedScope>,
     ) -> Self {
         Self {
             source: RefreshSource::Native {
@@ -257,9 +264,9 @@ impl<'a> ProjectPresetRefresh<'a> {
         };
         let saved_bed = match self.source {
             RefreshSource::Native {
-                recenter_slice_bed: true,
+                recenter_slice_bed: Some(scope),
                 ..
-            } => project.capture_cli_refresh_bed(),
+            } => project.capture_cli_refresh_bed(scope),
             _ => None,
         };
         let (project, preparation) =
