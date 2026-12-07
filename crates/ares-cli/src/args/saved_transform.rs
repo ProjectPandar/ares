@@ -1,42 +1,67 @@
 use ares_core::CliSavedProjectTransform;
+use clap::ArgMatches;
 
 use super::DirectSliceArgs;
 
 #[derive(clap::Args)]
-#[group(multiple = false)]
 pub(crate) struct SavedTransformArgs {
     /// Uniformly scale the volumes of the selected saved 3MF plate.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "scale")]
-    scale: Option<f64>,
+    #[arg(long, allow_negative_numbers = true)]
+    scale: Vec<f64>,
     /// Rotate the volumes of the selected saved 3MF plate around Z in degrees.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "rotate")]
-    rotate: Option<f64>,
+    #[arg(long, allow_negative_numbers = true)]
+    rotate: Vec<f64>,
     /// Rotate the volumes of the selected saved 3MF plate around X in degrees.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "rotate_x")]
-    rotate_x: Option<f64>,
+    #[arg(long, allow_negative_numbers = true)]
+    rotate_x: Vec<f64>,
     /// Rotate the volumes of the selected saved 3MF plate around Y in degrees.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "rotate_y")]
-    rotate_y: Option<f64>,
+    #[arg(long, allow_negative_numbers = true)]
+    rotate_y: Vec<f64>,
+    #[arg(skip)]
+    ordered: Vec<CliSavedProjectTransform>,
 }
 
 impl SavedTransformArgs {
-    pub(crate) fn selected(&self) -> Option<CliSavedProjectTransform> {
-        self.scale
-            .map(CliSavedProjectTransform::Scale)
-            .or_else(|| self.rotate.map(CliSavedProjectTransform::RotateZ))
-            .or_else(|| self.rotate_x.map(CliSavedProjectTransform::RotateX))
-            .or_else(|| self.rotate_y.map(CliSavedProjectTransform::RotateY))
+    pub(crate) fn ordered(&self) -> &[CliSavedProjectTransform] {
+        &self.ordered
+    }
+
+    fn resolve_order(&mut self, matches: &ArgMatches) {
+        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+        // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
+        let mut indexed: Vec<_> = [
+            ("scale", self.scale.last().copied().map(Scale)),
+            ("rotate", self.rotate.last().copied().map(RotateZ)),
+            ("rotate_x", self.rotate_x.last().copied().map(RotateX)),
+            ("rotate_y", self.rotate_y.last().copied().map(RotateY)),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| value.zip(matches.index_of(key)))
+        .collect();
+        indexed.sort_unstable_by_key(|&(_, position)| position);
+        self.ordered = indexed
+            .into_iter()
+            .map(|(transform, _)| transform)
+            .collect();
     }
 }
 
-pub(super) fn validate_route(args: &DirectSliceArgs) {
+pub(super) fn resolve_route(args: &mut DirectSliceArgs, matches: &ArgMatches) {
     use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
-    let option = match args.saved_transform.selected() {
-        None => return,
-        Some(Scale(_)) => "--scale",
-        Some(RotateZ(_)) => "--rotate",
-        Some(RotateX(_)) => "--rotate-x",
-        Some(RotateY(_)) => "--rotate-y",
+    args.saved_transform.resolve_order(matches);
+    let transforms = args.saved_transform.ordered();
+    let option = match transforms {
+        [] => return,
+        [Scale(_)] => "--scale",
+        [RotateZ(_)] => "--rotate",
+        [RotateX(_)] => "--rotate-x",
+        [RotateY(_)] => "--rotate-y",
+        [Scale(_), RotateZ(_)] | [RotateZ(_), Scale(_)] => "--scale and --rotate",
+        _ => clap::Error::raw(
+            clap::error::ErrorKind::ArgumentConflict,
+            "--rotate-x and --rotate-y cannot be combined with another saved volume transform",
+        )
+        .exit(),
     };
     let saved_project_slice = args.selection.is_some_and(|plate| plate > 0)
         && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))

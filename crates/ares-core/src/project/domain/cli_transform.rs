@@ -4,29 +4,35 @@ use crate::{
 };
 
 impl Project {
-    pub(crate) fn apply_cli_saved_transform(
+    pub(crate) fn apply_cli_saved_transforms(
         &mut self,
         plate: u32,
-        transform: CliSavedProjectTransform,
+        transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
         if !self.documents().bbl_family_3mf {
-            let option = if matches!(transform, Scale(_)) {
-                "--scale"
-            } else {
-                "rotation"
+            let option = match transforms {
+                [Scale(_)] => "--scale",
+                [RotateX(_) | RotateY(_) | RotateZ(_)] => "rotation",
+                _ => "saved volume transforms",
             };
             return Err(SliceError::InvalidInput(format!(
                 "{option} requires a saved OrcaSlicer or Bambu Studio project"
             )));
         }
         self.prepare_import_scope(Some(plate));
-        let (axis, degrees) = match transform {
-            Scale(ratio) => return self.scale_cli_volumes(ratio),
-            RotateX(degrees) => (0, degrees),
-            RotateY(degrees) => (1, degrees),
-            RotateZ(degrees) => (2, degrees),
-        };
+        for &transform in transforms {
+            match transform {
+                Scale(ratio) => self.scale_cli_volumes(ratio)?,
+                RotateX(degrees) => self.rotate_cli_volumes(0, degrees)?,
+                RotateY(degrees) => self.rotate_cli_volumes(1, degrees)?,
+                RotateZ(degrees) => self.rotate_cli_volumes(2, degrees)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn rotate_cli_volumes(&mut self, axis: usize, degrees: f64) -> Result<(), SliceError> {
         // Geometry.hpp:312–316 takes the parsed double without scale's float narrowing.
         let radians = std::f64::consts::PI * degrees / 180.0;
         if !radians.is_finite() {

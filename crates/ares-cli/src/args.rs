@@ -12,7 +12,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     crate::direct_stl::orient::check_scope(&cli);
-    saved_transform::validate_route(&cli.direct);
+    saved_transform::resolve_route(&mut cli.direct, &matches);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
