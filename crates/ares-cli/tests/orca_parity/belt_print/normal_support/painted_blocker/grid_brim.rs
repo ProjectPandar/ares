@@ -77,6 +77,42 @@ fn prints_automatic_grid_with_painted_enforcer_only_on_two_lateral_belt_copies()
 }
 
 #[test]
+fn prints_automatic_grid_with_mixed_paint_on_two_lateral_belt_copies() {
+    let Some(runner) = reference() else { return };
+    let project = fixture_on(ACROSS, Axis::X, "0", &[]);
+    let work = runner.work_dir().join("belt-grid-mixed-painted-copies");
+    let native = native_slice(&runner, &work, &paint_snug(&project, SnugPaint::Mixed));
+    let mixed = unbrimmed_support_by_copy(&native, &work, PAIR_X_BOUNDARIES);
+    for (case, paint) in [
+        (
+            "belt-grid-mixed-vs-blocker-native",
+            Some(SnugPaint::Blocker),
+        ),
+        (
+            "belt-grid-mixed-vs-enforcer-native",
+            Some(SnugPaint::Enforcer),
+        ),
+        ("belt-grid-mixed-vs-unpainted-native", None),
+    ] {
+        let control_work = runner.work_dir().join(case);
+        let control_project = paint.map(|paint| paint_snug(&project, paint));
+        let control = native_slice(
+            &runner,
+            &control_work,
+            control_project.as_deref().unwrap_or(&project),
+        );
+        let control = unbrimmed_support_by_copy(&control, &control_work, PAIR_X_BOUNDARIES);
+        for (copy, (mixed, control)) in mixed.iter().zip(control).enumerate() {
+            assert!(
+                mixed.support_moves != control.support_moves,
+                "mixed Native paint must change support base on copy {copy} vs {case} at {work:?}"
+            );
+        }
+    }
+    matches_reference(&native, &work);
+}
+
+#[test]
 fn prints_outer_brim_with_a_painted_grid_blocker_on_two_lateral_belt_copies() {
     assert_painted_grid_copies("belt-grid-painted-blocker-outer-brim-copies", true);
 }
@@ -132,7 +168,7 @@ fn prints_unpainted_automatic_grid_without_brim_on_three_lateral_belt_copies() {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir().join("belt-grid-three-unpainted");
     let native = native_slice(&runner, &work, &three_grid_copies());
-    unbrimmed_trio_support(&native, &work);
+    unbrimmed_support_by_copy(&native, &work, THREE_X_BOUNDARIES);
     matches_reference(&native, &work);
 }
 
@@ -143,8 +179,8 @@ fn assert_painted_grid_trio(case: &str, paint: SnugPaint) {
     let control = native_slice(&runner, &control_work, &project);
     let work = runner.work_dir().join(case);
     let native = native_slice(&runner, &work, &paint_snug(&project, paint));
-    let unpainted = unbrimmed_trio_support(&control, &control_work);
-    let painted = unbrimmed_trio_support(&native, &work);
+    let unpainted = unbrimmed_support_by_copy(&control, &control_work, THREE_X_BOUNDARIES);
+    let painted = unbrimmed_support_by_copy(&native, &work, THREE_X_BOUNDARIES);
     for (copy, (painted, unpainted)) in painted.into_iter().zip(unpainted).enumerate() {
         assert!(
             painted.support_moves != unpainted.support_moves,
@@ -200,9 +236,12 @@ fn three_grid_copies() -> Vec<u8> {
     })
 }
 
-fn unbrimmed_trio_support(gcode: &str, work: &std::path::Path) -> Vec<CopyExtrusion> {
-    // The three remapped copies are centered at X65, X110, and X155.
-    let copies = extrusion_by_copy(gcode, THREE_X_BOUNDARIES);
+fn unbrimmed_support_by_copy(
+    gcode: &str,
+    work: &std::path::Path,
+    x_boundaries: &[f64],
+) -> Vec<CopyExtrusion> {
+    let copies = extrusion_by_copy(gcode, x_boundaries);
     for (copy, extrusion) in copies.iter().enumerate() {
         assert!(
             !extrusion.support_moves.is_empty() && extrusion.interface > 0,
