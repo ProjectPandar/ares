@@ -178,13 +178,12 @@ pub(super) async fn run(
     repetitions::admit(args.repetitions, &output)?;
     ground::admit_outcome(ground_point_missed, laid, &output)?;
     let mut sliced_plate = SlicedPlate::default();
-    let context = crate::custom_gcodes::load(
+    let context = crate::custom_gcodes::load_direct_stl(
         SlicerContext::new(0)
             .with_max_triangle_count(args.mtcpp.unwrap_or_default())
             .with_no_check(args.no_check),
-        args.project_actions.load_custom_gcodes.as_deref(),
+        &args,
         &output,
-        0,
     )?;
     let mut export_after = None;
     let mut completed = Vec::new();

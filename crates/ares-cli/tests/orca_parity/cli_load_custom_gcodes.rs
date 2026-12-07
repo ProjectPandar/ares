@@ -1,5 +1,7 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_load_custom_gcodes/direct_stl_skip.rs"]
+mod direct_stl_skip;
 #[path = "cli_load_custom_gcodes/toolchange.rs"]
 mod toolchange;
 
