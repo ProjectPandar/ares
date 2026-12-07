@@ -29,6 +29,16 @@ fn smaller_belt_bed_recenters_placement_with_saved_tower_disabled() {
     compare(270, "0");
 }
 
+#[test]
+fn larger_belt_bed_recenters_placement_with_saved_tower_enabled() {
+    compare(230, "1");
+}
+
+#[test]
+fn larger_belt_bed_recenters_placement_with_saved_tower_disabled() {
+    compare(230, "0");
+}
+
 fn compare(saved_width: u32, tower: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
