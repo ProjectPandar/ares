@@ -5,7 +5,7 @@ use crate::arrangement::{
     update_unselected_items_inflation,
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
-use crate::plater::plate_list::Towers;
+use crate::plater::{plate_list::Towers, session::Model};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError};
 
@@ -22,6 +22,19 @@ pub(crate) fn arrange_cli_stl(
     allow_rotations: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<(Project, bool), SliceError> {
+    arrange_cli_all(project, allow_rotations, align_to_y_axis, false)
+}
+
+pub(crate) fn arrange_cli_saved_project(project: Project) -> Result<Project, SliceError> {
+    arrange_cli_all(project, false, None, true).map(|(project, _)| project)
+}
+
+fn arrange_cli_all(
+    project: Project,
+    allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
+    recycle_empty: bool,
+) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     let mut settings = ArrangeSettings {
         enable_rotation: allow_rotations,
@@ -33,6 +46,16 @@ pub(crate) fn arrange_cli_stl(
         settings.align_to_y_axis = align;
     }
     session.arrange_job(ArrangeScope::All, settings, ArrangeOrigin::Cli)?;
+    // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
+    while recycle_empty
+        && session.plates.plates.len() > 1
+        && session.plates.plates.last().unwrap().instances.is_empty()
+    {
+        session.plates.delete_plate(
+            session.plates.plates.len() - 1,
+            &mut Model(&mut session.project),
+        );
+    }
     let mut edits = session.edits();
     // The CLI rebuilds plate membership without assigning GUI defaults to new
     // tower positions. Its actual tower fit happens at slice time.

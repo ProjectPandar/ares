@@ -245,7 +245,14 @@ impl<'a> ProjectPresetRefresh<'a> {
         overrides: &ConfigOverrides,
         validate_post_process: bool,
         loaded: Option<Box<crate::project::LoadedProfileProject>>,
-    ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    ) -> Result<
+        (
+            Project,
+            crate::options::flush_matrix::PreparationContext,
+            bool,
+        ),
+        SliceError,
+    > {
         if crate::InputFormat::detect(input) != crate::InputFormat::ThreeMf {
             return Err(SliceError::InvalidInput(
                 "project-derived selection requires a 3MF project".to_owned(),
@@ -264,11 +271,11 @@ impl<'a> ProjectPresetRefresh<'a> {
         };
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, validate_post_process)?;
-        let project = match saved_bed {
+        let (project, bed_grew) = match saved_bed {
             Some(saved_bed) => saved_bed.recenter(project)?,
-            None => project,
+            None => (project, false),
         };
-        Ok((project, preparation))
+        Ok((project, preparation, bed_grew))
     }
 
     pub(crate) fn apply_to_project(

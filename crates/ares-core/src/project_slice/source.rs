@@ -154,15 +154,20 @@ impl ProjectInput<'_> {
         (
             crate::Project,
             crate::options::flush_matrix::PreparationContext,
+            bool,
         ),
         crate::SliceError,
     > {
-        match self {
+        let mut bed_grew = false;
+        let (project, preparation) = match self {
             Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {
                 let saved_cli = matches!(self, Self::SavedCliBytes { .. });
                 let (mut project, preparation) = match refresh {
                     Some(refresh) => {
-                        refresh.load(bytes, overrides, validate_post_process, loaded)?
+                        let (project, preparation, grew) =
+                            refresh.load(bytes, overrides, validate_post_process, loaded)?;
+                        bed_grew = grew;
+                        (project, preparation)
                     }
                     None if saved_cli || system_catalog.is_some() => match loaded {
                         Some(project) => project.into_profile_project()?,
@@ -202,7 +207,7 @@ impl ProjectInput<'_> {
                     Ok((project, preparation.for_overrides(overrides)))
                 }
                 crate::project::assembly::AssemblySource::Model(model) => {
-                    let (mut project, preparation) = Self::Model(model).load(
+                    let (mut project, preparation, _) = Self::Model(model).load(
                         overrides,
                         refresh,
                         system_catalog,
@@ -253,7 +258,8 @@ impl ProjectInput<'_> {
                 }
                 Ok((project, preparation))
             }
-        }
+        }?;
+        Ok((project, preparation, bed_grew))
     }
 }
 

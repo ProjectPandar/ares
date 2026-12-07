@@ -43,11 +43,11 @@ impl Project {
 }
 
 impl SavedCliBed {
-    pub(crate) fn recenter(self, mut project: Project) -> Result<Project, SliceError> {
+    pub(crate) fn recenter(self, mut project: Project) -> Result<(Project, bool), SliceError> {
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
         let Some([width, depth]) = rectangle_span(area) else {
-            return Ok(project);
+            return Ok((project, false));
         };
         let dimensions = [
             width as i32,
@@ -55,7 +55,7 @@ impl SavedCliBed {
             printer.printable_height.0 as i32,
         ];
         if !printer.extruder_printable_area.0.is_empty() {
-            return Ok(project);
+            return Ok((project, false));
         }
         let exclusion = &printer.bed_exclude_area.0;
         let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
@@ -70,20 +70,20 @@ impl SavedCliBed {
                 || width < old_width
                 || depth < old_depth
             {
-                return Ok(project);
+                return Ok((project, false));
             }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
-            return Ok(project);
+            return Ok((project, true));
         }
         if same_exclusion || project.plates.len() != 1 {
-            return Ok(project);
+            return Ok((project, false));
         }
         let Some(exclude) = rectangle_span(exclusion) else {
-            return Ok(project);
+            return Ok((project, false));
         };
         let (mut project, bounds) = cli_recenter_bounds(project)?;
         let Some((min, max)) = bounds else {
-            return Ok(project);
+            return Ok((project, false));
         };
         let center = std::array::from_fn(|axis| {
             let extent = f64::from(dimensions[axis]);
@@ -94,7 +94,7 @@ impl SavedCliBed {
             }
         });
         translate_plate(&mut project, bed_center_offset(center, (min, max)));
-        Ok(project)
+        Ok((project, false))
     }
 }
 

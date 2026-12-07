@@ -62,7 +62,7 @@ type Preparation = crate::options::flush_matrix::PreparationContext;
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<(Project, Preparation), SliceError> {
-    let (mut project, preparation) = source.input.load(
+    let (mut project, preparation, bed_grew) = source.input.load(
         source.overrides,
         source.refresh,
         source.system_catalog,
@@ -139,10 +139,15 @@ pub(super) fn load_project_source(
         force_arrange: true,
         ..
     } = source.input
-        && let Some(plate) = source.plate.filter(|&plate| plate > 0)
         && project.documents().bbl_family_3mf
     {
-        project = crate::plater::arrange_cli_project_plate(project, plate)?;
+        project = match source.plate.filter(|&plate| plate > 0) {
+            Some(plate) => crate::plater::arrange_cli_project_plate(project, plate)?,
+            // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
+            // on the refreshed grid and rebuild membership before selecting plate views.
+            None if bed_grew => crate::plater::arrange_cli_saved_project(project)?,
+            None => project,
+        };
     }
     Ok((project, preparation))
 }

@@ -12,6 +12,8 @@ use crate::runner::OrcaRunner;
 
 #[path = "larger_bed_multiplate/forced_arrange.rs"]
 mod forced_arrange;
+#[path = "larger_bed_multiplate/global_arrange.rs"]
+mod global_arrange;
 
 const SOURCE: &[u8] =
     include_bytes!("../../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
@@ -248,6 +250,13 @@ fn check_outputs(directory: &Path, plates: &[&str]) -> PathBuf {
 
 fn plate_pose(path: &Path, area: &str, plate: usize) -> ([f64; 4], [[f64; 2]; 2]) {
     let gcode = fs::read_to_string(path).unwrap();
+    let ([anchor_x, anchor_y], slots) = plate_config(&gcode, path, area, plate);
+    let (_, object) = gcode.split_once("; printing object cube10.stl ").unwrap();
+    let [x, y] = inner_wall_center(object);
+    ([x, y, anchor_x, anchor_y], slots)
+}
+
+fn plate_config(gcode: &str, path: &Path, area: &str, plate: usize) -> ([f64; 2], [[f64; 2]; 2]) {
     for (key, expected) in [
         ("printable_area", area),
         ("bed_shape", area),
@@ -261,7 +270,6 @@ fn plate_pose(path: &Path, area: &str, plate: usize) -> ([f64; 4], [[f64; 2]; 2]
             "{path:?}: {key}"
         );
     }
-    let [x, y] = inner_wall_center(&gcode);
     let [(anchor_x, x_slots), (anchor_y, y_slots)] = ["; wipe_tower_x = ", "; wipe_tower_y = "]
         .map(|prefix| {
             let settings: Vec<_> = gcode
@@ -283,11 +291,10 @@ fn plate_pose(path: &Path, area: &str, plate: usize) -> ([f64; 4], [[f64; 2]; 2]
             );
             (anchor, [entries[0], entries[1]])
         });
-    ([x, y, anchor_x, anchor_y], [x_slots, y_slots])
+    ([anchor_x, anchor_y], [x_slots, y_slots])
 }
 
-fn inner_wall_center(gcode: &str) -> [f64; 2] {
-    let (_, object) = gcode.split_once("; printing object cube10.stl ").unwrap();
+fn inner_wall_center(object: &str) -> [f64; 2] {
     let (_, wall) = object.split_once(";TYPE:Inner wall").unwrap();
     let mut points = Vec::new();
     for motion in wall.lines().filter_map(|line| line.strip_prefix("G1 X")) {
