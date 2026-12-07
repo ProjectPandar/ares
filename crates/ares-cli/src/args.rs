@@ -12,6 +12,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     saved_transform::resolve_route(&mut cli, &matches);
+    crate::direct_stl::repetitions::resolve_route(&cli.direct);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -90,6 +91,10 @@ pub(crate) struct DirectSliceArgs {
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
+    /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
+    #[arg(long, allow_negative_numbers = true, overrides_with = "repetitions",
+        requires = "selection", conflicts_with_all = ["export_3mf", "export_settings"])]
+    pub(crate) repetitions: Option<i32>,
 
     /// Data directory for saved 3MF project slicing.
     #[arg(long, requires = "selection")]

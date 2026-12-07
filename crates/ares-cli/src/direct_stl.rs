@@ -18,6 +18,7 @@ mod ground;
 mod inputs;
 pub(crate) mod orient;
 mod plates;
+pub(crate) mod repetitions;
 
 pub(crate) use ground::DirectGroundArgs;
 
@@ -93,7 +94,7 @@ pub(super) async fn run(
             if crate::input_extension(input).as_deref() == Some("stl"));
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
-    let ground_requested = ground_face.is_some();
+    let needs_import = ground_face.is_some() || repetitions::active(args.repetitions);
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
     let orient = args.orient == Some(1);
@@ -147,7 +148,7 @@ pub(super) async fn run(
         if !is_cad
             && (plate_batch
                 || args.convert_unit
-                || ground_requested
+                || needs_import
                 || ensure_on_bed
                 || !transforms.is_empty())
         {
@@ -169,6 +170,7 @@ pub(super) async fn run(
             single_input = bytes;
         }
     }
+    repetitions::admit(args.repetitions, &output)?;
     if ground_point_missed && !laid {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
