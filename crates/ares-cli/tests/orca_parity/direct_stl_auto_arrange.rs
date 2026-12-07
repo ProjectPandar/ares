@@ -9,6 +9,8 @@ use crate::{artifacts, runner::OrcaRunner};
 
 #[path = "direct_stl_auto_arrange/align_to_y_axis.rs"]
 mod align_to_y_axis;
+#[path = "direct_stl_auto_arrange/all_routes.rs"]
+mod all_routes;
 #[path = "direct_stl_auto_arrange/arrange_modes.rs"]
 mod arrange_modes;
 #[path = "direct_stl_brim.rs"]

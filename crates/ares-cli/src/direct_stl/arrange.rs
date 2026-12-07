@@ -1,7 +1,4 @@
 use ares_core::Placement;
-use clap::CommandFactory;
-
-use crate::args::{Cli, DirectSliceArgs};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ArrangeMode {
@@ -36,7 +33,7 @@ fn parse_mode(value: &str) -> Result<ArrangeMode, &'static str> {
 
 #[derive(clap::Args)]
 pub(crate) struct DirectArrangeArgs {
-    /// Arrangement for loaded STL inputs: 0 disables, 1 forces, other integers use auto.
+    /// Arrangement: 0 disables, 1 forces, other integer values use the default behavior.
     #[arg(long, allow_hyphen_values = true, value_parser = parse_mode)]
     arrange: Option<ArrangeMode>,
     /// Allow rotation when arranging a single STL with loaded presets.
@@ -86,30 +83,4 @@ impl DirectArrangeArgs {
             Placement::Center
         }
     }
-}
-
-pub(crate) fn validate_route(args: &DirectSliceArgs) {
-    if !args.arrange.requested() || supports_auto_arrange(args) {
-        return;
-    }
-    // The shared top-level flag retains its narrower grammar outside direct multi-STL slicing.
-    Cli::command()
-        .mut_arg("arrange", |arg| {
-            arg.allow_hyphen_values(false)
-                .value_parser(clap::value_parser!(u8).range(0..=1))
-        })
-        .get_matches();
-}
-
-fn supports_auto_arrange(args: &DirectSliceArgs) -> bool {
-    args.selection.is_some()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && args.load_settings.is_some()
-        && args.load_filaments.is_some()
-        && args.inputs.len() > 1
-        && args.inputs.iter().all(|path| {
-            path.extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-        })
 }
