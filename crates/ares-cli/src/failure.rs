@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::{error::Error, io, path::Path};
 
 mod export;
+mod time_limit;
 pub(super) use export::StlExportFailure;
 
 /// CLI failure reporting mirrors the upstream adapter: family failures run

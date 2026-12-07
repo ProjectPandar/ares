@@ -9,6 +9,8 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure, slicing},
 };
 
+use super::time_limit::SliceTimer;
+
 pub(super) fn slice_arranged(
     (input, output): (&Path, &Path),
     (diagnostics, no_check, strict, statistics): (&mut DiagnosticLog, bool, bool, bool),
@@ -18,6 +20,7 @@ pub(super) fn slice_arranged(
         u32,
         SlicerContext<'_>,
     ),
+    time_limit: i32,
     completed: &mut Vec<(u32, SlicedPlate)>,
 ) -> Result<(), CliFailure> {
     let failure = |failure: ares_core::StlPlateFailure,
@@ -34,6 +37,7 @@ pub(super) fn slice_arranged(
             std::mem::take(completed),
         )
     };
+    let mut timer = SliceTimer::start(time_limit);
     let plates = ares_core::slice_stl_models_with_load_settings(
         models, request, selection, context, statistics,
     )
@@ -41,9 +45,15 @@ pub(super) fn slice_arranged(
     for plate in plates {
         let plate = plate.map_err(|error| failure(error, diagnostics, completed))?;
         let id = plate.id;
-        let entry = publish(output, (diagnostics, no_check, strict), plate, statistics)
-            .map_err(|error| error.with_stl_reports((id, None), std::mem::take(completed)))?;
-        completed.push(entry);
+        publish(
+            output,
+            (diagnostics, no_check, strict),
+            plate,
+            (statistics, timer),
+            completed,
+        )
+        .map_err(|error| error.with_stl_reports((id, None), std::mem::take(completed)))?;
+        timer = SliceTimer::start(time_limit);
     }
     Ok(())
 }
@@ -90,16 +100,17 @@ pub(super) fn slice_failure(
 
 pub(super) fn publish(
     output: &Path,
-    options: (&mut DiagnosticLog, bool, bool),
+    (diagnostics, no_check, strict): (&mut DiagnosticLog, bool, bool),
     SlicedStlPlate {
         id,
         processed,
         report,
     }: SlicedStlPlate,
-    statistics: bool,
-) -> Result<(u32, SlicedPlate), CliFailure> {
+    (statistics, timer): (bool, Option<SliceTimer>),
+    completed: &mut Vec<(u32, SlicedPlate)>,
+) -> Result<(), CliFailure> {
     slicing::check_direct(
-        options,
+        (diagnostics, no_check, strict),
         #[cfg(target_os = "linux")]
         output,
         (id, &report),
@@ -111,5 +122,18 @@ pub(super) fn publish(
         statistics,
         id,
     )?;
-    Ok((id, report))
+    completed.push((id, report));
+    if let Some(timer) = timer {
+        timer.check(output, diagnostics, completed)?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn write_result(
+    output: &Path,
+    selection: (u32, bool),
+    completed: &[(u32, SlicedPlate)],
+) {
+    crate::result_json::write_plate_batch(output, selection, Vec::new(), (&[], &[]), completed);
 }

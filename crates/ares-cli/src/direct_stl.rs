@@ -23,6 +23,7 @@ pub(crate) mod orient;
 mod plates;
 pub(crate) mod repetitions;
 pub(crate) mod skip_objects;
+pub(crate) mod time_limit;
 
 pub(crate) use ground::DirectGroundArgs;
 
@@ -188,10 +189,13 @@ pub(super) async fn run(
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
+    let limit = args.mstpp.last().copied().unwrap_or_default();
+    let mut timer = None;
     let plates = if !has_loaded_presets && !multiple {
         if selection > 1 {
             Vec::new()
         } else {
+            timer = time_limit::SliceTimer::start(limit);
             let processed = if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_defaults_processed(
                     imported,
@@ -308,6 +312,7 @@ pub(super) async fn run(
             sliced_plate: &mut sliced_plate,
         };
         if models.is_empty() {
+            timer = time_limit::SliceTimer::start(limit);
             let processed = if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_load_settings_processed(
                     imported,
@@ -360,30 +365,26 @@ pub(super) async fn run(
                     args.export_statistics,
                 ),
                 (models, request, selection, context),
+                limit,
                 &mut completed,
             )?;
             Vec::new()
         }
     };
     for plate in plates {
-        completed.push(plates::publish(
+        plates::publish(
             &output,
             (&mut args.diagnostics, args.no_check, args.strict),
             plate,
-            args.export_statistics,
-        )?);
+            (args.export_statistics, timer),
+            &mut completed,
+        )?;
     }
 
     if let Some((destination, json)) = export_after {
         settings_export::write(destination, &json?)?;
     }
     #[cfg(target_os = "linux")]
-    crate::result_json::write_plate_batch(
-        &output,
-        (selection, args.strict),
-        Vec::new(),
-        (&[], &[]),
-        &completed,
-    );
+    plates::write_result(&output, (selection, args.strict), &completed);
     Ok(())
 }
