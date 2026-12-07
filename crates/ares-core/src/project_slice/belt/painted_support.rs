@@ -64,7 +64,7 @@ pub(super) fn admits(
             && automatic_grid
             && admits_distinct_xy_copies(source, placements));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
-    let brim_allowed = !with_brim || (support_brim && automatic_grid && blocker_only);
+    let brim_allowed = !with_brim || (support_brim && automatic_grid);
     let admitted_states = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,

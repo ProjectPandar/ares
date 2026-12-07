@@ -189,6 +189,38 @@ fn prints_outer_brim_with_a_painted_grid_blocker_on_an_offset_lateral_belt_line(
     matches_reference(&native, &work);
 }
 
+#[test]
+fn prints_outer_brim_with_painted_grid_enforcers_on_two_lateral_belt_lines() {
+    assert_brimmed_grid_paint("belt-grid-2x2-enforcer-outer-brim", SnugPaint::Enforcer);
+}
+
+#[test]
+fn prints_outer_brim_with_mixed_grid_paint_on_two_lateral_belt_lines() {
+    assert_brimmed_grid_paint("belt-grid-2x2-mixed-outer-brim", SnugPaint::Mixed);
+}
+
+fn assert_brimmed_grid_paint(case: &str, paint: SnugPaint) {
+    let Some(runner) = reference() else { return };
+    let project = grid_rows_with_edits(true, OUTER_BRIM);
+    let control_work = runner
+        .work_dir()
+        .join("belt-grid-2x2-unpainted-outer-brim-native");
+    let control = native_slice(&runner, &control_work, &project);
+    let work = runner.work_dir().join(case);
+    let native = native_slice(&runner, &work, &paint_snug(&project, paint));
+    let unpainted = extrusion_by_copy_in_rows(&control, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    let painted = extrusion_by_copy_in_rows(&native, PAIR_X_BOUNDARIES, Some(ROW_Z_BOUNDARY));
+    assert_brimmed_support(&unpainted, &control_work);
+    assert_brimmed_support(&painted, &work);
+    for (copy, (painted, unpainted)) in painted.iter().zip(&unpainted).enumerate() {
+        assert!(
+            painted.support_moves != unpainted.support_moves,
+            "paint must change Native support base on copy {copy} at {work:?}"
+        );
+    }
+    matches_reference(&native, &work);
+}
+
 fn assert_brimmed_support(copies: &[CopyExtrusion], work: &std::path::Path) {
     for (copy, extrusion) in copies.iter().enumerate() {
         assert!(

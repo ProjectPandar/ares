@@ -33,6 +33,12 @@ Preserve the existing one- and two-placement Automatic Grid support-brim path. B
 
 Keep the existing by-layer X/45°, single configured and used filament, enabled support, positive-width `outer_only`, no purge tower, and no raft or enforced layers. This extension covers bare and blocker-only painted Automatic Grid without separate annotation volumes. Reuse the existing per-copy support fills and owner-local brim clipping (`belt/brim/mod.rs:45–54`, `belt/brim/bands.rs:116–134`). If either witness exposes a whole-stream difference after admission, record the first difference before changing scope.
 
+### Enforcer-bearing paint with outer brim
+
+OrcaSlicer intersects each copy's projected enforcer facets with its layer slices and adds the resulting overhang contacts to normal support. Mixed paint also subtracts blocker projections from automatic contacts. After support generation, the print runs belt brim on each `PrintObject`. Both the layer bands and the apron look up the owner's installed support fills by print height and clip the brim paths against their coverage. The clipping step reads the fill geometry independently of how the contact was created. (`Support/SupportMaterial.cpp:1589–1597,1741–1762`, `Print.cpp:3519–3537`, `PrintObject.cpp:1019–1028`, `BeltBrim.cpp:364–366,403–435,561–595`.)
+
+The four-copy Automatic Grid projects with enforcer-only or mixed paint meet the support-brim and distinct-XY predicates but fail the `blocker_only` condition in `painted_support.rs:56–81`. This reaches `unsupported project feature: belt_printer: support` through `belt.rs:163–171`. Admit enforcer-only and mixed facet paint under the same Automatic Grid predicates that admit blocker-only paint with brim. Beyond one placement, the single-part source must account for all printable placements, with a common linear transform and Z translation and pairwise distinct XY offsets. The supported configuration uses the existing by-layer X/45° rotation, one configured and used filament, enabled Automatic Grid support, positive-width `outer_only` brim, disabled belt purge, and zero raft or enforced layers. Reuse the per-copy facet projection, support generation, and owner-local fill clipping in `belt/brim/bands.rs:116–135`.
+
 ## Parity checks
 
 ### Single-state paint
@@ -64,3 +70,9 @@ In each lane, require both 2×2 witnesses to fail at `belt_printer: support` wit
 Use the same 2×2 overhang with positive-width outer brim in two witnesses, one bare and one blocker-painted. The controls are both 2×2 plates with brim disabled and the two isolated blocker-painted rows with brim. Use the isolated slice-Z bands and remapped X to identify each copy. Require positive Native Support and Support interface on each copy, with Brim present on each copy only when enabled. Compare ordered Support-base and Brim moves on every copy of the two brimmed witnesses and require a difference in both roles without fixing exact counts.
 
 In official and seeded modes, require only the two brimmed 2×2 witnesses to fail at `belt_printer: support` without output before admission. Afterward both witnesses must match complete ordered saved-project CLI G-code using the existing normalization. All four controls must match at both stages.
+
+### Enforcer-only and mixed paint with outer brim
+
+Use the same 2×2 overhang and painted facets with a 4 mm outer brim at zero gap. One witness has only the enforcer and the other has both paint states. The three controls are the enforcer-only and mixed projects with brim disabled and the unpainted project with outer brim. Locate the copies by the disjoint slice-Z bands of the two rows and remapped X. Require positive Native Support, Support interface, and Brim extrusion on each copy of both witnesses. Check that each copy's ordered Support base moves differ from the corresponding copy in the unpainted brim control.
+
+In official and seeded modes, require both painted brim witnesses to fail at `belt_printer: support` with empty output before admission. After admission, require both to match complete ordered saved-project CLI G-code using the existing producer and timestamp normalization. Require complete parity for all three controls at both stages.
