@@ -1,5 +1,28 @@
-use ares_core::{Placement, ProfileSliceRequest, lay_on_face_planes, profile_placed_project};
+use ares_core::{
+    Placement, ProfileSliceRequest, Transform3d, lay_on_face_planes, lay_on_face_rotation,
+    profile_placed_project,
+};
 use serde_json::{Value, json};
+
+#[test]
+fn lay_on_face_rotation_preserves_eigen_quaternion_rounding() {
+    let matrix = lay_on_face_rotation([1., 1., -4.], Transform3d::IDENTITY).to_column_major();
+    // Eigen 5.0.1 Quaterniond::FromTwoVectors(normal.normalized(), -UnitZ()),
+    // toRotationMatrix(), on x86-64 SSE2.
+    let expected = [
+        0x3fef_15be_eeff_7d33,
+        0xbf9d_4822_2010_59a1,
+        0xbfce_2b7d_ddfe_fa68,
+        0xbf9d_4822_2010_59a1,
+        0x3fef_15be_eeff_7d33,
+        0xbfce_2b7d_ddfe_fa68,
+        0x3fce_2b7d_ddfe_fa68,
+        0x3fce_2b7d_ddfe_fa68,
+        0x3fee_2b7d_ddfe_fa66,
+    ];
+    let bits = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(|index| matrix[index].to_bits());
+    assert_eq!(bits, expected);
+}
 
 fn catalog_parts() -> (Value, Value) {
     let machine = json!({

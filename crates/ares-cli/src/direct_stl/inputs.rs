@@ -1,6 +1,29 @@
 use std::{fs, io, path::Path};
 
-use crate::failure::CliFailure;
+use crate::{args::DirectSliceArgs, failure::CliFailure};
+
+pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {
+        if args
+            .inputs
+            .iter()
+            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+        {
+            CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
+                output,
+            )
+        } else {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a nonnegative --slice",
+            )
+            .into()
+        }
+    })
+}
 
 pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
     #[cfg(not(target_os = "linux"))]

@@ -1,7 +1,7 @@
 use std::{io, path::Path};
 
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
+    ConfigOverrides, GenerationMetadata, GroundFaceOutcome, ImportedStl, LoadSettingsRequest,
     LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
@@ -13,8 +13,11 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+mod ground;
 mod inputs;
 mod plates;
+
+pub(crate) use ground::DirectGroundArgs;
 
 pub(super) async fn run(
     mut args: DirectSliceArgs,
@@ -23,6 +26,7 @@ pub(super) async fn run(
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
+    let ground_face = args.ground.selection(&output)?;
     if args.no_check && args.strict {
         return Err(CliFailure::strict_no_check(
             #[cfg(target_os = "linux")]
@@ -93,35 +97,21 @@ pub(super) async fn run(
         )
         .into());
     }
-    let selection = u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {
-        if args
-            .inputs
-            .iter()
-            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-        {
-            CliFailure::invalid_slice_selection(
-                #[cfg(target_os = "linux")]
-                &output,
-            )
-        } else {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected a nonnegative --slice",
-            )
-            .into()
-        }
-    })?;
+    let selection = inputs::slice_selection(&args, &output)?;
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
-    // OrcaSlicer.cpp:2042–2045,6441–6445: STL arrangement precedes slice selection.
+    // OrcaSlicer.cpp:5084–5141,5268–5286,5343–5357: ground, orient, then arrange.
     let single_loaded_stl_slice = has_loaded_presets
         && args.selection.is_some()
         && matches!(args.inputs.as_slice(), [input]
             if crate::input_extension(input).as_deref() == Some("stl"));
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
+    let ground_requested = ground_face.is_some();
     let mut models = Vec::new();
     let mut imported = None;
+    let mut laid = false;
+    let mut ground_point_missed = false;
     let mut single_input = Vec::new();
     let mut filename = "";
     for path in &args.inputs {
@@ -165,7 +155,7 @@ pub(super) async fn run(
                 &output,
             )?;
         }
-        if !is_cad && (plate_batch || args.convert_unit) {
+        if !is_cad && (plate_batch || args.convert_unit || ground_requested) {
             let mut model = ImportedStl::read(&bytes, name).map_err(|_| {
                 CliFailure::invalid_stl_input(
                     path,
@@ -178,6 +168,11 @@ pub(super) async fn run(
             {
                 model.convert_to_millimeters(unit);
             }
+            if let Some(selection) = ground_face {
+                let outcome = model.apply_ground_face(selection);
+                laid |= outcome == GroundFaceOutcome::Laid;
+                ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
+            }
             if plate_batch {
                 models.push(model);
             } else {
@@ -187,6 +182,14 @@ pub(super) async fn run(
         if !multiple {
             single_input = bytes;
         }
+    }
+    if ground_point_missed && !laid {
+        return Err(CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            &output,
+            "Invalid params: ground_face_point: no face of any object contains the point\n"
+                .to_owned(),
+        ));
     }
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load(
