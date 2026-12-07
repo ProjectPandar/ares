@@ -179,6 +179,7 @@ pub(super) fn slice_cli_project_to_sink(
                     presets,
                     context.skip_modified_gcodes(),
                     plate,
+                    context.enable_timelapse,
                 )
             }),
             overrides,

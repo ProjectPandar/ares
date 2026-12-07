@@ -60,7 +60,8 @@ pub(crate) fn cli_recenter_bounds(
         return Ok((session.project, None));
     }
     let bounds = session.project.instances_world_bbox();
-    let bounds = session.cli_tower_bounds(&config, [Some(bounds)])?[0];
+    let smooth_timelapse = config.option("timelapse_type").key() == "1";
+    let bounds = session.cli_tower_bounds(&config, [Some(bounds)], smooth_timelapse)?[0];
     Ok((session.project, bounds))
 }
 
@@ -69,22 +70,24 @@ pub(crate) fn cli_shrink_tower_bounds(
     project: Project,
     [width, depth, height]: [i32; 3],
     bounds: &[Option<BoundingBox>],
+    enable_timelapse: bool,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
-    if !has_cli_tower_inputs(&project) {
-        return Ok((project, vec![None; bounds.len()]));
-    }
     let config = tower_config(&project)?;
+    // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
+    let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
     let session = PlaterSession::from_source_with_grid(
         SessionInput::Bytes(Vec::new()),
         project,
         (width, depth),
         height,
     );
-    let bounds = session.cli_tower_bounds(&config, bounds.iter().copied())?;
+    let bounds = session.cli_tower_bounds(&config, bounds.iter().copied(), smooth_timelapse)?;
     Ok((session.project, bounds))
 }
 
-fn has_cli_tower_inputs(project: &Project) -> bool {
+/// The retained refresh supports stored anchors on tower-enabled, non-belt beds.
+/// Within that scope, the plate checks decide whether to include a footprint.
+pub(crate) fn has_cli_tower_inputs(project: &Project) -> bool {
     let settings = project.settings();
     let raw = &project.documents().project_settings_raw;
     !settings.printer.remaining.belt_printer.0
@@ -111,6 +114,7 @@ impl PlaterSession {
         &self,
         config: &DynamicPrintConfig,
         bounds: impl IntoIterator<Item = Option<BoundingBox>>,
+        smooth_timelapse: bool,
     ) -> Result<Vec<Option<BoundingBox>>, SliceError> {
         let (x, y) = self.tower_positions();
         let zones = self.plates.imex_zones(&self.project, config);
@@ -125,7 +129,9 @@ impl PlaterSession {
             .into_iter()
             .enumerate()
             .map(|(index, bounds)| match bounds {
-                Some(bounds) => self.merge_cli_tower_bounds(index, &towers, bounds),
+                Some(bounds) => {
+                    self.merge_cli_tower_bounds(index, &towers, bounds, smooth_timelapse)
+                }
                 None => Ok(None),
             })
             .collect()
@@ -136,20 +142,25 @@ impl PlaterSession {
         index: usize,
         towers: &Towers<'_>,
         (mut min, mut max): BoundingBox,
+        smooth_timelapse: bool,
     ) -> Result<Option<BoundingBox>, SliceError> {
         let (x, y) = towers.positions;
         if x.is_empty() || y.is_empty() {
             return Ok(None);
         }
         let config = towers.config;
+        // OrcaSlicer.cpp:4550–4571 checks printable instances before sequence and filaments.
         let valid_count = self.printable_instance_size(index, (config, towers.zones))?;
-        if valid_count == 0 || (valid_count > 1 && self.prints_by_object(index, config)) {
+        if valid_count == 0 {
+            return Ok(None);
+        }
+        if self.prints_by_object(index, config) && valid_count > 1 {
             return Ok(None);
         }
         let extruders = self
             .plates
             .plate_extruders(index, (towers.project, config, towers.zones))?;
-        if extruders.len() <= 1 && config.option("timelapse_type").key() != "1" {
+        if extruders.len() <= 1 && !smooth_timelapse {
             return Ok(None);
         }
         let footprint = towers.footprint_for_extruders(index, extruders, false)?;

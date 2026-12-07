@@ -14,22 +14,39 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    ByLayer,
+    TwoPlates,
+    ByObject,
+}
+
 #[test]
 fn same_bed_refresh_preserves_generated_prime_tower() {
-    compare(false, false);
+    compare(false, Layout::ByLayer);
 }
 
 #[test]
 fn smaller_bed_refresh_recenters_generated_prime_tower() {
-    compare(true, false);
+    compare(true, Layout::ByLayer);
 }
 
 #[test]
 fn smaller_bed_refresh_reuses_first_tower_anchor_for_second_plate() {
-    compare(true, true);
+    compare(true, Layout::TwoPlates);
 }
 
-fn compare(shrink: bool, two_plates: bool) {
+#[test]
+fn same_bed_refresh_preserves_by_object_placement() {
+    compare(false, Layout::ByObject);
+}
+
+#[test]
+fn smaller_bed_refresh_recenters_by_object_plate_without_tower_footprint() {
+    compare(true, Layout::ByObject);
+}
+
+fn compare(shrink: bool, layout: Layout) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -38,10 +55,10 @@ fn compare(shrink: bool, two_plates: bool) {
         repo_root().join("tests/parity/validation/skirt_wipe_tower_flush/per-object-tower.3mf"),
     )
     .unwrap();
-    let input = if two_plates {
-        duplicate_plate(&source)
-    } else {
-        source
+    let input = match layout {
+        Layout::ByLayer => source,
+        Layout::TwoPlates => duplicate_plate(&source),
+        Layout::ByObject => by_object_plate(&source),
     };
     let model = root.join("model.3mf");
     if shrink {
@@ -58,6 +75,7 @@ fn compare(shrink: bool, two_plates: bool) {
         fs::write(&model, input).unwrap();
     }
 
+    let two_plates = layout == Layout::TwoPlates;
     let selector = if two_plates { "0" } else { "1" };
     let run = |bin: &Path, target: &str| {
         let dir = root.join(target);
@@ -85,6 +103,7 @@ fn compare(shrink: bool, two_plates: bool) {
         let report: Value =
             serde_json::from_slice(&fs::read(dir.join("out/result.json")).unwrap()).unwrap();
         assert_eq!(report["return_code"], 0, "{dir:?}");
+        assert_eq!(report["plate_index"], if two_plates { 0 } else { 1 });
         (1..=if two_plates { 2 } else { 1 })
             .map(|plate| fs::read(dir.join(format!("out/plate_{plate}.gcode"))).unwrap())
             .collect::<Vec<_>>()
@@ -92,7 +111,14 @@ fn compare(shrink: bool, two_plates: bool) {
     let native = run(runner.bin(), "native");
     for gcode in &native {
         let text = std::str::from_utf8(gcode).unwrap();
-        assert!(text.contains(";TYPE:Prime tower\n"), "{root:?}");
+        assert_eq!(
+            text.contains(";TYPE:Prime tower\n"),
+            layout != Layout::ByObject,
+            "{root:?}"
+        );
+        if layout == Layout::ByObject {
+            assert!(text.contains("; print_sequence = by object\n"), "{root:?}");
+        }
     }
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     for (index, (expected, actual)) in native.iter().zip(&ares).enumerate() {
@@ -101,7 +127,28 @@ fn compare(shrink: bool, two_plates: bool) {
     }
 }
 
+fn by_object_plate(source: &[u8]) -> Vec<u8> {
+    edit_layout(source, |name, text| {
+        if name == "3D/3dmodel.model" {
+            assert_eq!(text.matches(" 110 116 5\"").count(), 1);
+            assert_eq!(text.matches(" 110 104 5\"").count(), 1);
+            text.replace(" 110 116 5\"", " 90 160 5\"")
+                .replace(" 110 104 5\"", " 90 68 5\"")
+        } else {
+            assert_eq!(text.matches("  <plate>\n").count(), 1);
+            text.replace(
+                "  <plate>\n",
+                "  <plate>\n    <metadata key=\"print_sequence\" value=\"by object\"/>\n",
+            )
+        }
+    })
+}
+
 fn duplicate_plate(source: &[u8]) -> Vec<u8> {
+    edit_layout(source, duplicate_plate_xml)
+}
+
+fn edit_layout(source: &[u8], edit: impl Fn(&str, &str) -> String) -> Vec<u8> {
     let mut input = ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..input.len() {
@@ -116,46 +163,49 @@ fn duplicate_plate(source: &[u8]) -> Vec<u8> {
         }
         let mut text = String::new();
         entry.read_to_string(&mut text).unwrap();
-        let edited = if name == "3D/3dmodel.model" {
-            // A 230 mm saved bed has 276 mm plate stride; keep the local poses.
-            let items: Vec<_> = text
-                .lines()
-                .filter(|line| line.trim_start().starts_with("<item "))
-                .collect();
-            assert_eq!(items.len(), 2);
-            let duplicate = items
-                .iter()
-                .map(|item| {
-                    item.replace("p:UUID=\"0000000", "p:UUID=\"1000000")
-                        .replace(" 110 ", " 386 ")
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            text.replace("</build>", &format!("{duplicate}\n  </build>"))
-        } else {
-            let (_, rest) = text.split_once("  <plate>").unwrap();
-            let (plate, _) = rest.split_once("  </plate>").unwrap();
-            let duplicate = plate
-                .replace(
-                    "key=\"plater_id\" value=\"1\"",
-                    "key=\"plater_id\" value=\"2\"",
-                )
-                .replace(
-                    "key=\"instance_id\" value=\"0\"",
-                    "key=\"instance_id\" value=\"1\"",
-                )
-                .replace("\"45\"", "\"145\"")
-                .replace("\"56\"", "\"156\"");
-            text.replacen(
-                "  </plate>",
-                &format!("  </plate>\n  <plate>{duplicate}  </plate>"),
-                1,
-            )
-        };
         output
-            .start_file(name, SimpleFileOptions::default())
+            .start_file(&name, SimpleFileOptions::default())
             .unwrap();
-        output.write_all(edited.as_bytes()).unwrap();
+        output.write_all(edit(&name, &text).as_bytes()).unwrap();
     }
     output.finish().unwrap().into_inner()
+}
+
+fn duplicate_plate_xml(name: &str, text: &str) -> String {
+    if name == "3D/3dmodel.model" {
+        // A 230 mm saved bed has 276 mm plate stride; keep the local poses.
+        let items: Vec<_> = text
+            .lines()
+            .filter(|line| line.trim_start().starts_with("<item "))
+            .collect();
+        assert_eq!(items.len(), 2);
+        let duplicate = items
+            .iter()
+            .map(|item| {
+                item.replace("p:UUID=\"0000000", "p:UUID=\"1000000")
+                    .replace(" 110 ", " 386 ")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        text.replace("</build>", &format!("{duplicate}\n  </build>"))
+    } else {
+        let (_, rest) = text.split_once("  <plate>").unwrap();
+        let (plate, _) = rest.split_once("  </plate>").unwrap();
+        let duplicate = plate
+            .replace(
+                "key=\"plater_id\" value=\"1\"",
+                "key=\"plater_id\" value=\"2\"",
+            )
+            .replace(
+                "key=\"instance_id\" value=\"0\"",
+                "key=\"instance_id\" value=\"1\"",
+            )
+            .replace("\"45\"", "\"145\"")
+            .replace("\"56\"", "\"156\"");
+        text.replacen(
+            "  </plate>",
+            &format!("  </plate>\n  <plate>{duplicate}  </plate>"),
+            1,
+        )
+    }
 }
