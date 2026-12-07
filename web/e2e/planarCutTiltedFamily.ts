@@ -10,7 +10,7 @@ import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback }
 import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
 
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
-const tiltDegrees = 12;
+const tilt = [0, 12, 0] as const;
 const planeCenter = [135.5, 136, 5] as const;
 
 export type TiltedConnector =
@@ -20,7 +20,11 @@ export type TiltedConnector =
       kind: "dowel";
       value: CutDowel;
     };
-type CutCase = { mode: string; order: readonly TiltedConnector[]; rotationY?: 0 | 12 };
+type CutCase = {
+  mode: string;
+  order: readonly TiltedConnector[];
+  rotationDegrees?: typeof tilt | readonly [0, 0, 0] | readonly [0, 0, 12];
+};
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
@@ -52,7 +56,7 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
   return path;
 }
 
-function nativeProbe(info: TestInfo, { mode, order, rotationY = tiltDegrees }: CutCase) {
+function nativeProbe(info: TestInfo, { mode, order, rotationDegrees = tilt }: CutCase) {
   const probe = oraclePath(
     "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
     "Orca tilted connector-list cut probe",
@@ -66,7 +70,7 @@ function nativeProbe(info: TestInfo, { mode, order, rotationY = tiltDegrees }: C
     JSON.stringify({
       name: mode,
       bed_z: planeCenter[2],
-      rotation_degrees: [0, rotationY, 0],
+      rotation_degrees: rotationDegrees,
       connectors: order.map(({ kind, value }) => ({
         type: types[kind][0],
         style: kind === "plug" && value.style === "frustum" ? "Frustum" : "Prism",
@@ -136,7 +140,7 @@ async function nativeReference(page: Page, scenario: CutCase, info: TestInfo) {
     schema: 10,
     bed_z: planeCenter[2],
     plane_center: planeCenter,
-    rotation_degrees: [0, scenario.rotationY ?? tiltDegrees, 0],
+    rotation_degrees: scenario.rotationDegrees ?? tilt,
     object_count: roles.length,
     volume_count: 2 * scenario.order.length + roles.length,
   });
@@ -154,15 +158,18 @@ async function nativeReference(page: Page, scenario: CutCase, info: TestInfo) {
   return { receipt, references, roles };
 }
 
-async function cutUnchangedOnError(page: Page, info: TestInfo, { order, rotationY = tiltDegrees }: CutCase) {
-  const angle = (rotationY * Math.PI) / 180;
+async function cutUnchangedOnError(page: Page, info: TestInfo, { order, rotationDegrees = tilt }: CutCase) {
+  const [, tiltDegrees, yawDegrees] = rotationDegrees;
+  const angle = ((tiltDegrees || yawDegrees) * Math.PI) / 180;
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-  const plane = { center: planeCenter, rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
+  const rotation = yawDegrees ? [cos, sin, 0, -sin, cos, 0, 0, 0, 1] : [cos, 0, -sin, 0, 1, 0, sin, 0, cos];
+  const plane = { center: planeCenter, rotation };
   const connectors = order.map(({ kind, value }) => {
     const [x, y] = value.center;
-    const z = planeCenter[2] - (x - planeCenter[0]) * Math.tan(angle);
+    const z = tiltDegrees ? planeCenter[2] - (x - planeCenter[0]) * Math.tan(angle) : planeCenter[2];
     return { kind, value: { ...value, center: [x, y, z] } };
   });
+  writeFileSync(info.outputPath("ares-cut-request.json"), JSON.stringify({ plane, connectors }));
   const before = await scene(page);
   const bytes = await save(page);
   expect(bytes.length).toBeGreaterThan(0);

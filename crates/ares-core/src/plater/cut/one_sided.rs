@@ -102,12 +102,9 @@ impl PlaterSession {
                 "a framed Snap must be the only connector".into(),
             ));
         }
-        let identity = frame.rotation == [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         for connector in connectors {
             match *connector {
-                CutOrientedConnector::Plug(plug) => {
-                    validate_oriented_plug(plug, horizontal, identity)?
-                }
+                CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
                 CutOrientedConnector::Dowel(dowel) => dowel.validate()?,
                 CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
@@ -194,25 +191,6 @@ impl<Center> CutSnap<Center> {
             ],
         )
     }
-}
-
-fn validate_oriented_plug(
-    plug: CutPlug<[f64; 3]>,
-    horizontal: bool,
-    identity: bool,
-) -> Result<(), SliceError> {
-    let supported = match (plug.shape, plug.style) {
-        (CutPlugShape::Circle, CutPlugStyle::Prism) => true,
-        (CutPlugShape::Square, CutPlugStyle::Prism) => !horizontal || identity,
-        (CutPlugShape::Square, CutPlugStyle::Frustum) => !horizontal,
-        (CutPlugShape::Circle, CutPlugStyle::Frustum) => false,
-    };
-    if !supported {
-        return Err(SliceError::InvalidInput(
-            "an oriented cut needs round prismatic plugs".into(),
-        ));
-    }
-    validate_one_sided("plug", plug.dimensions())
 }
 
 fn validate_one_sided<const N: usize>(
