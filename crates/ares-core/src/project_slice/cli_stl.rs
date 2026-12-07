@@ -62,6 +62,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
         ));
     }
     let single_input = models.len() == 1;
+    let ensure_on_bed = single_input && models[0].cli_ensure_on_bed;
     let model = Project::from_cli_stl_models(models);
     let mut print_settings = None;
     let mut plate = 0;
@@ -73,7 +74,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
         |source| {
             precheck(
                 source,
-                (selection, single_input),
+                (selection, single_input, ensure_on_bed),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
@@ -120,7 +121,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
 
 fn precheck(
     mut source: ProjectSource<'_>,
-    (selection, single_input): (u32, bool),
+    (selection, single_input, ensure_on_bed): (u32, bool, bool),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<Vec<(u32, state::AppliedPlate)>, SliceError> {
@@ -133,8 +134,11 @@ fn precheck(
         &mut source,
         profile,
         None,
-        single_input && context.cli_arrange_rotations,
-        context.cli_align_to_y_axis.filter(|_| !single_input),
+        (
+            single_input && context.cli_arrange_rotations,
+            context.cli_align_to_y_axis.filter(|_| !single_input),
+            ensure_on_bed,
+        ),
     )?;
     let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project

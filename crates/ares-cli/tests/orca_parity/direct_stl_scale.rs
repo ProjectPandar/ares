@@ -11,6 +11,8 @@ use super::{
 };
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_placement_flags.rs"]
+mod direct_stl_placement_flags;
 #[path = "direct_stl_rotation.rs"]
 mod direct_stl_rotation;
 
