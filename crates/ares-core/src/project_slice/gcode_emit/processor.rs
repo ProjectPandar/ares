@@ -23,6 +23,9 @@ use estimate::Estimate;
 use moves::{MoveRecorder, RecordMode};
 pub(super) use stats::DEFERRED_PLACEHOLDERS;
 
+pub(super) const FIRST_M73_TAG: &str = ";_GP_FIRST_LINE_M73_PLACEHOLDER";
+pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
+
 pub(super) fn extruder_colors(
     filament: &crate::options::FilamentGCodeSourceOptions,
 ) -> Vec<String> {
@@ -197,7 +200,7 @@ pub(super) fn process_to_sink(
         let mut first_marker = None;
         let mut has_custom_tag = false;
         for line in text.lines() {
-            if first_marker.is_none() && line == "M73 P0 R0" {
+            if first_marker.is_none() && line == FIRST_M73_TAG {
                 first_marker = Some(line_count);
             }
             if !record_moves && !has_custom_tag && line.starts_with(';') {

@@ -71,9 +71,10 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_bed_temperature(
 }
 
 /// The first-line M73 placeholder consumed by the G-code processor
-/// (`GCode.cpp:2700-2701`).
+/// (`GCode.cpp:4369`).
 pub(super) fn append_first_line_m73(output: &mut Vec<u8>) {
-    output.extend_from_slice(b"M73 P0 R0\n");
+    output.extend_from_slice(super::processor::FIRST_M73_TAG.as_bytes());
+    output.push(b'\n');
 }
 
 pub(super) fn append_limits(

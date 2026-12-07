@@ -92,7 +92,7 @@ pub(super) fn inverse(reference: &str, stops: bool) -> String {
         let command = line.strip_suffix('\n').unwrap_or(line);
         if command.starts_with("M73 P") && command != "M73 P100 R0" {
             if first {
-                input.push_str("M73 P0 R0\n");
+                input.push_str(";_GP_FIRST_LINE_M73_PLACEHOLDER\n");
                 first = false;
             }
         } else if stops && command.starts_with("M73 C") {

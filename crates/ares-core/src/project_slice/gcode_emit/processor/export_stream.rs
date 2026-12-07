@@ -8,7 +8,7 @@ use super::export_lines::ExportLines;
 use super::material_statistics::MaterialStatistics;
 use super::stats::{self, DEFERRED_PLACEHOLDERS};
 use super::time::{duration, minutes};
-use super::{ProcessorConfig, is_progress_motion};
+use super::{FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig, is_progress_motion};
 use crate::{GCodeSink, SliceError};
 
 pub(super) struct StreamPass<'a> {
@@ -68,7 +68,7 @@ pub(super) fn emit(
         if line == "; EXECUTABLE_BLOCK_START" {
             result.flush_section()?;
         }
-        if line == "M73 P0 R0" {
+        if raw_line == FIRST_M73_TAG {
             if pass.emit_progress {
                 let remaining = minutes(pass.estimate.total);
                 last_progress = Some((0, remaining));
@@ -81,7 +81,10 @@ pub(super) fn emit(
             }
             continue;
         }
-        if !pass.emit_progress && line == "M73 P100 R0" {
+        if raw_line == LAST_M73_TAG {
+            if pass.emit_progress {
+                result.append_parts("M73 P100 R0", "\n", index + 1)?;
+            }
             continue;
         }
         if line.starts_with("; model printing time:")
