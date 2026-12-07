@@ -11,12 +11,29 @@ pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
 }
 
 pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
-    if args.datadir.is_some() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "--datadir requires a saved 3MF project",
-        )
-        .into());
+    if let Some(datadir) = args.datadir.as_deref() {
+        if args.selection != Some(0)
+            || !selects_single_stl(args)
+            || args.load_settings.is_none()
+            || args.load_filaments.is_none()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
+            )
+            .into());
+        }
+        // OrcaSlicer.cpp:8237–8241,1329–1333: setup returns before report handling.
+        if !datadir.as_os_str().is_empty()
+            && !datadir.exists()
+            && fs::create_dir_all(datadir).is_err()
+        {
+            eprintln!(
+                "Could not create data directory: {}\nsetup params error",
+                datadir.display()
+            );
+            std::process::exit(-2);
+        }
     }
     #[cfg(not(target_os = "linux"))]
     let _ = output;
