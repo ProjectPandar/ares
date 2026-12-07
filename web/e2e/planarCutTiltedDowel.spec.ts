@@ -35,6 +35,7 @@ const profiles = [
   ["Circle", "round"],
   ["Square", "square"],
   ["Hexagon", "hexagonal"],
+  ["Triangle", "triangular"],
 ] as const;
 type Shape = (typeof profiles)[number][0];
 const result = (center: [number, number, number], shape: Shape = "Square") => ({

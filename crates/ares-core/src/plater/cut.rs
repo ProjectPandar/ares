@@ -16,6 +16,7 @@ pub enum CutOrientedConnector {
     Dowel(CutDowel<[f64; 3]>),
     RoundDowel(CutDowel<[f64; 3]>),
     HexagonalDowel(CutDowel<[f64; 3]>),
+    TriangularDowel(CutDowel<[f64; 3]>),
     Snap(CutSnap<[f64; 3]>),
 }
 
@@ -23,9 +24,10 @@ impl CutOrientedConnector {
     fn center(self) -> [f64; 3] {
         match self {
             Self::Plug(plug) => plug.center,
-            Self::Dowel(dowel) | Self::RoundDowel(dowel) | Self::HexagonalDowel(dowel) => {
-                dowel.center
-            }
+            Self::Dowel(dowel)
+            | Self::RoundDowel(dowel)
+            | Self::HexagonalDowel(dowel)
+            | Self::TriangularDowel(dowel) => dowel.center,
             Self::Snap(snap) => snap.center,
         }
     }

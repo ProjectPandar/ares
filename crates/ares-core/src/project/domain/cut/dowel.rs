@@ -15,6 +15,7 @@ pub(super) enum DowelProfile {
     Square,
     Round,
     Hexagon,
+    Triangle,
 }
 
 impl ProjectObject {
@@ -49,6 +50,7 @@ impl ProjectObject {
             DowelProfile::Square => square_mesh(1.0),
             DowelProfile::Round => radial_mesh(1.0, 360),
             DowelProfile::Hexagon => radial_mesh(1.0, 6),
+            DowelProfile::Triangle => radial_mesh(1.0, 3),
         };
         let hole_transform = connector_transform(
             radius + f64::from(dowel.radius_tolerance),

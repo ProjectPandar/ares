@@ -94,6 +94,7 @@ impl PlaterSession {
             && let Some(shape) = connectors.iter().find_map(|entry| match entry {
                 CutOrientedConnector::RoundDowel(_) => Some("round"),
                 CutOrientedConnector::HexagonalDowel(_) => Some("hexagonal"),
+                CutOrientedConnector::TriangularDowel(_) => Some("triangular"),
                 _ => None,
             })
         {
@@ -106,7 +107,8 @@ impl PlaterSession {
                 CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
                 CutOrientedConnector::Dowel(dowel)
                 | CutOrientedConnector::RoundDowel(dowel)
-                | CutOrientedConnector::HexagonalDowel(dowel) => dowel.validate()?,
+                | CutOrientedConnector::HexagonalDowel(dowel)
+                | CutOrientedConnector::TriangularDowel(dowel) => dowel.validate()?,
                 CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
         }

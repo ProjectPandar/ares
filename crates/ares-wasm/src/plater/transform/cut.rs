@@ -53,6 +53,7 @@ struct OrientedDowelJson {
 enum DowelShape {
     Circle,
     Hexagon,
+    Triangle,
 }
 
 const CONNECTOR_OPTIONS_EXCLUSIVE: &str = "connectors and other cut options are mutually exclusive";
@@ -115,6 +116,7 @@ fn oriented_connector(entry: OrientedConnectorJson) -> Result<CutOrientedConnect
             Ok(match entry.shape {
                 Some(DowelShape::Circle) => CutOrientedConnector::RoundDowel(dowel),
                 Some(DowelShape::Hexagon) => CutOrientedConnector::HexagonalDowel(dowel),
+                Some(DowelShape::Triangle) => CutOrientedConnector::TriangularDowel(dowel),
                 None => CutOrientedConnector::Dowel(dowel),
             })
         }
