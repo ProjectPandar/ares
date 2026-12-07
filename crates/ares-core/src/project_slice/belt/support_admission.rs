@@ -114,7 +114,7 @@ pub(super) fn admits_support_style(
     settings: &ProjectSettings,
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
-    single_placement_and_slot: bool,
+    hybrid_landing_layout: bool,
 ) -> bool {
     let printer = &settings.printer.remaining;
     let supported_style = match (annotation, object.support_type, object.support_style) {
@@ -147,7 +147,7 @@ pub(super) fn admits_support_style(
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) => {
             object.support_on_build_plate_only.0
-                || (single_placement_and_slot
+                || (hybrid_landing_layout
                     && printer.belt_slice_rotation == BeltRotationAxis::X
                     && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON)
         }

@@ -1,4 +1,7 @@
 use super::organic_support::{matches_reference, native_slice, project, reference};
+use super::{rewrite_project, run_ares};
+use serde_json::{Map, Value, json};
+use std::fs;
 
 const SHELF: &[u8] = include_bytes!("../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
 
@@ -60,13 +63,134 @@ async fn disabled_hybrid_tree_leaves_the_belt_shelf_without_support() {
     let work = runner.work_dir().join("hybrid-support-off");
     let input = hybrid_shelf("0", "0");
     let native = native_slice(&runner, &work, &input);
+    assert_no_support(&native);
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn hybrid_lands_on_the_belt_shelf_with_an_unused_second_filament_slot() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let model = root.join("hybrid-model-two-slots");
+    let plate = root.join("hybrid-plate-two-slots");
+    let input = hybrid_shelf_two_slots("0", "1");
+    let native = native_slice(&runner, &model, &input);
+    let native_plate = native_slice(&runner, &plate, &hybrid_shelf_two_slots("1", "1"));
+    assert_eq!(landing_motion(&native), (true, true), "{model:?}");
+    assert_eq!(landing_motion(&native_plate), (false, true), "{plate:?}");
+    assert_first_filament_only(&native);
+    matches_reference(&native, &model, &input).await;
+}
+
+#[tokio::test]
+async fn plate_only_hybrid_prints_belt_support_with_an_unused_second_filament_slot() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("hybrid-plate-two-slots");
+    let input = hybrid_shelf_two_slots("1", "1");
+    let native = native_slice(&runner, &work, &input);
+    assert_eq!(landing_motion(&native), (false, true), "{work:?}");
+    assert_first_filament_only(&native);
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn disabled_hybrid_leaves_the_two_slot_belt_shelf_without_support() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("hybrid-off-two-slots");
+    let input = hybrid_shelf_two_slots("0", "0");
+    let native = native_slice(&runner, &work, &input);
+    assert_no_support(&native);
+    assert_first_filament_only(&native);
+    matches_reference(&native, &work, &input).await;
+}
+
+#[test]
+fn hybrid_belt_model_landing_rejects_a_second_used_filament() {
+    let root = crate::artifacts::root_from_env().unwrap();
+    let input = hybrid_shelf_two_slots("0", "1");
+    for setting in ["solid_infill_filament", "support_interface_filament"] {
+        let work = tempfile::Builder::new()
+            .prefix("hybrid-landing-two-filaments-")
+            .tempdir_in(&root)
+            .unwrap()
+            .keep();
+        fs::create_dir(work.join("out")).unwrap();
+        fs::write(
+            work.join("input.3mf"),
+            project(&input, &[(setting, "2")], false),
+        )
+        .unwrap();
+        let result = run_ares(&work);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success(), "{setting} at {work:?}");
+        assert!(
+            stderr.contains("belt_printer: support"),
+            "{setting}: {stderr}"
+        );
+        assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
+    }
+}
+
+fn assert_no_support(gcode: &str) {
     assert!(
-        !native
+        !gcode
             .lines()
             .any(|line| matches!(line, ";TYPE:Support" | ";TYPE:Support interface")),
-        "Native printed support with support disabled: {work:?}"
+        "Native printed support with support disabled"
     );
-    matches_reference(&native, &work, &input).await;
+}
+
+fn assert_first_filament_only(gcode: &str) {
+    let (motion, metadata) = gcode.split_once("; CONFIG_BLOCK_START").unwrap();
+    let tools: Vec<_> = motion
+        .lines()
+        .filter_map(|line| {
+            line.split_whitespace()
+                .next()?
+                .strip_prefix('T')?
+                .parse::<u32>()
+                .ok()
+        })
+        .collect();
+    assert!(
+        !tools.is_empty() && tools.iter().all(|&tool| tool == 0),
+        "{tools:?}"
+    );
+    let lengths: Vec<f64> = metadata
+        .lines()
+        .find_map(|line| line.strip_prefix("; filament used [mm] = "))
+        .unwrap()
+        .split(',')
+        .map(|length| length.trim().parse().unwrap())
+        .collect();
+    assert!(
+        matches!(lengths.as_slice(), [first, 0.0] if *first > 0.0),
+        "{lengths:?}"
+    );
+}
+
+fn hybrid_shelf_two_slots(plate_only: &str, enable_support: &str) -> Vec<u8> {
+    rewrite_project(&hybrid_shelf(plate_only, enable_support), |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: Map<String, Value> = serde_json::from_slice(&bytes).unwrap();
+        for (key, value) in &mut config {
+            if key.starts_with("filament_")
+                && let Some([only]) = value.as_array().map(Vec::as_slice)
+            {
+                *value = json!([only, only]);
+            }
+        }
+        config["filament_colour"][1] = json!("#0000FF");
+        config["inherits_group"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(""));
+        config["flush_volumes_matrix"] = json!(["0", "280", "280", "0"]);
+        config["flush_volumes_vector"] = json!(vec!["140"; 4]);
+        serde_json::to_vec(&config).unwrap()
+    })
 }
 
 fn hybrid_shelf(plate_only: &str, enable_support: &str) -> Vec<u8> {

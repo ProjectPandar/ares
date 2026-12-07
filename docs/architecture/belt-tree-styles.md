@@ -23,7 +23,10 @@ Implement in this order:
    separately witnessed model-contact behavior. Keep the belt floor active
    simultaneously; model landing is permission, not a different build plane.
 3. Admit automatic Hybrid with `support_on_build_plate_only = false` for one
-   unpainted placement and one configured filament slot at +30° about X. Reuse
+   unpainted placement at +30° about X. Accept one configured filament slot,
+   or two configured slots with the first slot supplying the model and all
+   support. Use the resolved plate filament usage, which accounts for object
+   and support roles and scheduled tool changes (`Print.cpp:784–793`). Reuse
    the non-Organic model-contact stages already exercised by Slim. Keep
    Organic/Default and Strong model landing deferred.
 
@@ -189,7 +192,9 @@ would not implement model landings.
   is enabled, and base support beneath the right wing with either value of
   build-plate-only. With support disabled, require zero support or interface
   sections. Compare each case with Native and retain the Slim model-landing
-  control.
+  control. Repeat the Hybrid cases with a second configured PLA slot. Require
+  Native to use only the first slot and to retain the shelf interface and
+  belt support in the model-landing case.
 
 Run paired Official and Seeded comparisons against both the CLI and public
 Rust slice API. Compare complete ordered G-code bytes, removing only the
