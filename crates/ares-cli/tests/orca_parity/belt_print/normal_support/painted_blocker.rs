@@ -6,6 +6,8 @@ use super::{
 mod grid_brim;
 #[path = "painted_blocker/manual_snug.rs"]
 mod manual_snug;
+#[path = "painted_blocker/organic_enforcer.rs"]
+mod organic_enforcer;
 #[path = "painted_blocker/tree_slim.rs"]
 mod tree_slim;
 #[path = "painted_blocker/tree_styles.rs"]
