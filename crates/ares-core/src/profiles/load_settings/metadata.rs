@@ -37,19 +37,24 @@ fn reserved_index(key: &str) -> Option<usize> {
 pub(super) fn parse(json: &str) -> serde_json::Result<ProfileDocument> {
     // Plan before rewriting so the order of keys cannot hide a collision or a parent.
     let scan = serde_json::Deserializer::from_str(json).deserialize_map(ScanKeys);
-    let Ok(rewrite) = scan else {
+    let Ok(winners) = scan else {
         return serde_json::from_str(json);
     };
-    if !rewrite.contains(&true) {
+    let rewrite = winners.iter().enumerate().any(|(index, winner)| {
+        winner
+            .as_ref()
+            .is_some_and(|key| key != RESERVED[index] || index == reserved_index(SKIP).unwrap())
+    });
+    if !rewrite {
         return serde_json::from_str(json);
     }
     let mut input = serde_json::Deserializer::from_str(json);
-    let document = input.deserialize_map(RewriteKeys(&rewrite))?;
+    let document = input.deserialize_map(RewriteKeys(&winners))?;
     input.end()?;
     Ok(document)
 }
 
-type RewritePlan = [bool; RESERVED.len()];
+type RewritePlan = [Option<String>; RESERVED.len()];
 struct ScanKeys;
 
 impl<'de> Visitor<'de> for ScanKeys {
@@ -60,15 +65,15 @@ impl<'de> Visitor<'de> for ScanKeys {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut seen = [false; RESERVED.len()];
-        let mut rewrite = [false; RESERVED.len()];
+        let mut winners: RewritePlan = std::array::from_fn(|_| None);
         let mut flat = true;
         while let Some(key) = map.next_key::<String>()? {
-            if let Some(index) = reserved_index(&key) {
-                let name = RESERVED[index];
-                // Leave both repeated keys and differing spellings on the original path.
-                rewrite[index] = !seen[index] && (key != name || name == SKIP);
-                seen[index] = true;
+            if let Some(index) = reserved_index(&key)
+                && winners[index]
+                    .as_ref()
+                    .is_none_or(|winner| key.as_bytes() < winner.as_bytes())
+            {
+                winners[index] = Some(key.clone());
             }
             flat &= match key.as_str() {
                 "inherits" => map
@@ -85,9 +90,9 @@ impl<'de> Visitor<'de> for ScanKeys {
             };
         }
         Ok(if flat {
-            rewrite
+            winners
         } else {
-            [false; RESERVED.len()]
+            std::array::from_fn(|_| None)
         })
     }
 }
@@ -122,14 +127,17 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for ReservedKeys<'_, A> {
         seed: K,
     ) -> Result<Option<K::Value>, Self::Error> {
         while let Some(key) = self.map.next_key::<String>()? {
-            let canonical = reserved_index(&key)
-                .filter(|&index| self.rewrite[index])
-                .map(|index| RESERVED[index]);
+            let canonical = reserved_index(&key).and_then(|index| {
+                (self.rewrite[index].as_deref() == Some(key.as_str())).then_some(RESERVED[index])
+            });
             match canonical {
                 Some(SKIP) => {
                     self.map.next_value::<IgnoredAny>()?;
                 }
                 Some(name) => return seed.deserialize(name.into_deserializer()).map(Some),
+                None if reserved_index(&key).is_some() => {
+                    self.map.next_value::<IgnoredAny>()?;
+                }
                 None => return seed.deserialize(key.into_deserializer()).map(Some),
             }
         }
