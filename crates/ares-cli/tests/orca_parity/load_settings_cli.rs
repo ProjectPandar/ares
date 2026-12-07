@@ -40,6 +40,8 @@ mod scalar_string;
 mod vendor_include_key_case;
 #[path = "load_settings_cli/vendor_inherits_key_case.rs"]
 mod vendor_inherits_key_case;
+#[path = "load_settings_cli/vendor_instantiation_key_case.rs"]
+mod vendor_instantiation_key_case;
 #[path = "load_settings_cli/vendor_preset_fixture.rs"]
 mod vendor_preset_fixture;
 

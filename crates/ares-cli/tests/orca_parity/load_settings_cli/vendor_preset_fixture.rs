@@ -168,14 +168,24 @@ fn stage_presets(
 }
 
 pub(super) fn stage_height_template(vendor: &Path, name: &str) -> Value {
+    stage_instantiation_template(vendor, name, "instantiation")
+}
+
+pub(super) fn stage_instantiation_template(vendor: &Path, name: &str, key: &str) -> Value {
     let path = format!("process/{name}.json");
-    write_json(
-        &vendor.join(&path),
-        &json!({
-            "type": "process", "name": name, "from": "system", "version": "2.5.0",
-            "instantiation": "false", "layer_height": "0.21",
-        }),
-    );
+    let mut template = json!({
+        "type": "process", "name": name, "from": "system", "version": "2.5.0",
+        "instantiation": "false", "layer_height": "0.21",
+    });
+    if key != "instantiation" {
+        let value = template
+            .as_object_mut()
+            .unwrap()
+            .remove("instantiation")
+            .unwrap();
+        template[key] = value;
+    }
+    write_json(&vendor.join(&path), &template);
     json!({"name": name, "sub_path": path})
 }
 
