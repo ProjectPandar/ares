@@ -27,6 +27,8 @@ mod direct_stl_orient_auto_values;
 mod direct_stl_placement_flags;
 #[path = "direct_stl_repeated_load_filaments.rs"]
 mod direct_stl_repeated_load_filaments;
+#[path = "direct_stl_repeated_refresh_target_lists.rs"]
+mod direct_stl_repeated_refresh_target_lists;
 #[path = "direct_stl_rotation.rs"]
 mod direct_stl_rotation;
 #[path = "direct_stl_skip_objects.rs"]
