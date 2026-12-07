@@ -93,11 +93,10 @@ pub(super) fn refresh(
     if filament_count == 1 {
         combined.insert_strings("filament_self_index", &[]);
     }
-    if strings(&combined, "filament_extruder_variant").is_empty() {
-        combined.insert_strings(
-            "filament_extruder_variant",
-            &["Direct Drive Standard".to_owned()],
-        );
+    let mut variant_values = strings(raw, "filament_extruder_variant");
+    if variant_values.len() < filament_count {
+        variant_values.resize(filament_count, "Direct Drive Standard".to_owned());
+        combined.insert_strings("filament_extruder_variant", &variant_values);
     }
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())

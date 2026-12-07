@@ -10,6 +10,8 @@ mod existing;
 mod filament_composition;
 #[path = "project_preset_selection/filament_conversion.rs"]
 mod filament_conversion;
+#[path = "project_preset_selection/filament_variant_scatter.rs"]
+mod filament_variant_scatter;
 #[path = "project_preset_selection/groups.rs"]
 mod groups;
 #[path = "project_preset_selection/input.rs"]
