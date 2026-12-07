@@ -2,7 +2,9 @@
 
 use serde_json::json;
 
-use super::vendor_preset_fixture::{compare_process, stage_instantiation_template};
+use super::vendor_preset_fixture::{
+    compare_process, read_json, stage_instantiation_template, write_json,
+};
 
 const TEMPLATE: &str = "ares_guarded_instantiation_height";
 
@@ -21,6 +23,19 @@ fn absent_vendor_instantiation_control_matches_native() {
     compare_process("vendor-instantiation-absent", "0.2", |_vendor, leaf| {
         leaf.remove("include");
         Vec::new()
+    });
+}
+
+#[test]
+fn colliding_vendor_instantiation_matches_native() {
+    compare_process("vendor-instantiation-collision", "0.21", |vendor, leaf| {
+        leaf.insert("include".to_owned(), json!([TEMPLATE]));
+        let row = stage_instantiation_template(vendor, TEMPLATE, "InStAnTiAtIoN");
+        let file = vendor.join(row["sub_path"].as_str().unwrap());
+        let mut template = read_json(&file);
+        template["instantiation"] = json!("true");
+        write_json(&file, &template);
+        vec![row]
     });
 }
 
