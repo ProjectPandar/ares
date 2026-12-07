@@ -8,6 +8,9 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
+#[path = "export_stl/nearby_edges.rs"]
+mod nearby_edges;
+
 const FACE: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
 const POINT: [[f32; 3]; 4] = [[1., 2., 3.], [11., 2., 3.], [1., 12., 3.], [1., 2., 13.]];
 
