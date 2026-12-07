@@ -1,4 +1,11 @@
-use std::{fs, path::Path, process::Command};
+#[path = "export_3mf_stl/ascii_terminators.rs"]
+mod ascii_terminators;
+
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
 
 use serde_json::Value;
 
@@ -315,6 +322,16 @@ fn prepare_pair(stl: &[u8]) -> Option<(OrcaRunner, std::path::PathBuf, std::path
 }
 
 fn run_export(bin: &Path, dir: &Path, argv: &[&str]) {
+    let output = invoke_export(bin, dir, argv);
+    assert!(
+        output.status.success(),
+        "{} {argv:?}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn invoke_export(bin: &Path, dir: &Path, argv: &[&str]) -> Output {
     let output = Command::new(bin)
         .current_dir(dir)
         .env_remove("DISPLAY")
@@ -324,12 +341,7 @@ fn run_export(bin: &Path, dir: &Path, argv: &[&str]) {
         .unwrap();
     fs::write(dir.join("stderr.log"), &output.stderr).unwrap();
     fs::write(dir.join("stdout.log"), &output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{} {argv:?}: {}",
-        dir.display(),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    output
 }
 
 fn cube_stl(edge: f32) -> Vec<u8> {
