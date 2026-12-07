@@ -6,7 +6,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-pub(super) fn apply(
+pub(in crate::profiles) fn apply(
     result: &mut ProjectSettingsRaw,
     project: &ProjectSettingsRaw,
     filaments: &mut [Option<ProjectSettingsRaw>],

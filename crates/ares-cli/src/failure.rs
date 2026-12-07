@@ -109,7 +109,7 @@ impl CliFailure {
         )
     }
 
-    fn admission_error(
+    pub(super) fn admission_error(
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,
         return_code: i32,

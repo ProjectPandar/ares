@@ -62,7 +62,7 @@ type Preparation = crate::options::flush_matrix::PreparationContext;
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<(Project, Preparation), SliceError> {
-    let (mut project, preparation, bed_grew) = source.input.load(
+    let (mut project, mut preparation, bed_grew) = source.input.load(
         source.overrides,
         source.refresh,
         source.system_catalog,
@@ -101,6 +101,9 @@ pub(super) fn load_project_source(
             Some(original) => original.select(upward.input)?,
             None => Vec::new(),
         };
+    }
+    if let Some(sync) = source.hub_ams {
+        sync.apply(&mut project, &mut preparation)?;
     }
     if source.validate_config {
         project.settings().validate_loaded_config(

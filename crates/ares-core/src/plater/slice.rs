@@ -51,6 +51,7 @@ pub async fn slice_plater_plate(
             max_triangle_count: 0,
             custom_gcodes: None,
             downward: None,
+            hub_ams: None,
             edits: &edits,
         },
         metadata,

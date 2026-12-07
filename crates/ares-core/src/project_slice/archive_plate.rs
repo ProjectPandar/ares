@@ -99,6 +99,7 @@ pub(crate) fn slice_source_to_sink(
                     max_triangle_count: context.max_triangle_count,
                     custom_gcodes: context.custom_gcodes.take(),
                     downward: context.downward.take(),
+                    hub_ams: context.hub_ams.take(),
                     ..project
                 },
                 context,
@@ -134,6 +135,7 @@ fn slice_source_inner(
                     max_triangle_count: context.max_triangle_count,
                     custom_gcodes: context.custom_gcodes.take(),
                     downward: context.downward.take(),
+                    hub_ams: context.hub_ams.take(),
                     ..project
                 },
                 context,

@@ -42,6 +42,10 @@ impl PreparationContext {
         Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
     }
 
+    pub(crate) fn palette_changed(&mut self) {
+        self.colour_override = true;
+    }
+
     pub(crate) fn for_overrides(mut self, overrides: &ConfigOverrides) -> Self {
         self.colour_override = overrides.contains_key("filament_colour");
         self

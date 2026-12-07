@@ -31,6 +31,7 @@ compute_tag() {
           tools/chain-probe/preset-select.nix \
           tools/chain-probe/preset-select.patch \
           tools/chain-probe/preset-select-ams.hpp \
+          tools/chain-probe/preset-select-colour.hpp \
           tools/chain-probe/preset-select-flush.hpp \
           tools/chain-probe/three-mf-import.nix \
           tools/chain-probe/three-mf-import.cpp \

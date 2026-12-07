@@ -1,7 +1,7 @@
 mod defaults;
 pub(super) use defaults::default_preset_fields;
 pub(crate) use defaults::preset_owns_option;
-mod filament;
+pub(super) mod filament;
 pub(crate) use filament::loaded_filament_ordinary_values;
 pub(in crate::profiles) mod keys;
 mod lookup;

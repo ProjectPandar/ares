@@ -105,6 +105,9 @@ mod flush_matrix_cli_reconstruction;
 #[path = "generated_printer_ids.rs"]
 mod generated_printer_ids;
 #[cfg(test)]
+#[path = "hub_ams_sync.rs"]
+mod hub_ams_sync;
+#[cfg(test)]
 #[path = "infill_first_ironing.rs"]
 mod infill_first_ironing;
 #[cfg(test)]

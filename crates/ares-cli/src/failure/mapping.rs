@@ -376,6 +376,7 @@ pub(crate) fn slice_error_to_failure(
                 String::new(),
             )
         }
+        SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
         | SliceError::GcodePathConflict(_)

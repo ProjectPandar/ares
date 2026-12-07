@@ -10,6 +10,7 @@ mod export_3mf;
 mod export_stl;
 mod failure;
 mod gcode_file_sink;
+mod hub_ams;
 mod installed_resources;
 mod load_settings;
 mod mesh_inspect;
@@ -42,7 +43,12 @@ async fn main() {
             Err(plugin::unsupported_route().into())
         }
         Some(Commands::Slice(args)) => {
-            if args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some() {
+            if let Err(error) = hub_ams::validate(&args) {
+                Err(error)
+            } else if args.export_stl.is_some()
+                || args.export_stls.is_some()
+                || args.repair.is_some()
+            {
                 export_stl::run(&args)
             } else {
                 run_slice(*args, &mut warnings).await
@@ -77,7 +83,6 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     }
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
-
     let extension = input_extension(args.input());
     if args.selection.is_some() && extension.as_deref() != Some("3mf") {
         return Err(io::Error::new(
@@ -129,8 +134,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     }
     let input = match fs::read(args.input()) {
         Ok(input) => input,
-        // `CLI_FILE_NOTFOUND` (-3, Utils.hpp:27): the `No such file:` detail
-        // goes to stderr, the generic string to result.json.
+        // `CLI_FILE_NOTFOUND` (Utils.hpp:27).
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Err(CliFailure::missing_input(
                 args.input(),
@@ -141,7 +145,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         }
         Err(error) => return Err(error.into()),
     };
-    // `PrintBase::set_status` without a GUI callback logs `Percent %1%: %2%` (`PrintBase.cpp:127`).
+    let hub = hub_ams::load(&args, &input)?;
     let mut print_status = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text);
     };
@@ -153,6 +157,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     if let Some(session) = &mut plugin_session {
         context = context.with_plugin_session(session);
     }
+    context = hub_ams::configure(context, hub.as_ref());
     if args.progress {
         context.set_status_callback(&mut print_status);
     }
@@ -312,7 +317,6 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         _ => unreachable!("input extension was validated above"),
     };
     fs::write(args.output(), output)?;
-
     Ok(())
 }
 
@@ -329,8 +333,6 @@ fn report_success(
     result.write(result_json::substitution_records(file, substitutions).collect());
 }
 
-/// The 3MF load's substitutions (`OrcaSlicer.cpp:1737-1758`). A project whose settings cannot be
-/// read fails its load before the report (`:1992`), so it has none to report.
 fn substitutions(input: &[u8]) -> Vec<ares_core::ConfigSubstitution> {
     ares_core::project_config_substitutions(input).unwrap_or_default()
 }
