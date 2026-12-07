@@ -49,7 +49,7 @@ export type CutOrientedEntry =
       value: Omit<OneSidedConnectorDimensions, "center"> & {
         center: [number, number, number];
         shape: "circle" | "square" | "hexagon" | "triangle";
-        style: "prism";
+        style: "prism" | "frustum";
       };
     }
   | { kind: "dowel"; value: OrientedDowelDimensions & { shape?: never } }
