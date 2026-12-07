@@ -1,6 +1,6 @@
 //! `OozePrevention` (`GCode.cpp:267–309,2280–2283`).
 
-use super::{change::Context, motion::EmitState};
+use super::{super::temperature::physical_heater_for, change::Context, motion::EmitState};
 
 pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
     let full = &context.traversal.resolved.views.full;
@@ -8,9 +8,20 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
         return;
     }
     let id = state.extruders.active_id();
-    let is_last_use = context
-        .tool_ordering
-        .is_some_and(|ordering| ordering.is_last_extrusion_layer(context.print_z, id));
+    // GCode.cpp:481–495: another filament can still need the outgoing heater.
+    let mut is_last_use = false;
+    if let Some(ordering) = context.tool_ordering
+        && !ordering.layers.is_empty()
+    {
+        let printer = &full.printer.gcode;
+        let heater = physical_heater_for(printer, id);
+        is_last_use = ordering.is_last_extrusion_layer(context.print_z, id);
+        for &filament in ordering.all_extruders() {
+            if is_last_use && physical_heater_for(printer, filament) == heater {
+                is_last_use = ordering.is_last_extrusion_layer(context.print_z, filament);
+            }
+        }
+    }
     if is_last_use {
         super::super::temperature::append_logical(output, &full.printer.gcode, 0, false, Some(id));
         output.pop();
