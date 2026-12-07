@@ -279,6 +279,11 @@ pub(super) async fn run(
                         0,
                     )
                 }
+                SliceError::StlModelRead(_) => CliFailure::invalid_stl_input(
+                    &args.inputs[0],
+                    #[cfg(target_os = "linux")]
+                    &output,
+                ),
                 error => io::Error::other(error).into(),
             });
             if args.selection.is_none() {

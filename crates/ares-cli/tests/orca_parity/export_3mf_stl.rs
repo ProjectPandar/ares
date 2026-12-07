@@ -1,5 +1,8 @@
 #[path = "export_3mf_stl/ascii_terminators.rs"]
 mod ascii_terminators;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_stl/model_load_status.rs"]
+mod model_load_status;
 
 use std::{
     fs,

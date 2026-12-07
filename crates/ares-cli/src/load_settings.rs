@@ -67,6 +67,13 @@ pub(super) async fn slice(
         context,
     ) {
         Ok(gcode) => gcode,
+        Err(ares_core::SliceError::StlModelRead(_)) => {
+            return Err(CliFailure::invalid_stl_input(
+                args.input(),
+                #[cfg(target_os = "linux")]
+                args.output(),
+            ));
+        }
         Err(error) => {
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
             let failure = slice_error_to_failure(

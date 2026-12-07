@@ -37,7 +37,7 @@ fn rejects_ascii_stl_with_undelimited_facet_terminator() {
     }
 }
 
-fn ascii_cube() -> String {
+pub(super) fn ascii_cube() -> String {
     let vertices = [
         [0, 0, 0],
         [10, 0, 0],
