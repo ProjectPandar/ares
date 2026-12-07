@@ -74,7 +74,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-function native(info: TestInfo, tilt: number) {
+type SnapProportions = { spaceProportion?: number; bulgeProportion?: number };
+
+function native(info: TestInfo, tilt: number, variant?: { name: string; proportions: SnapProportions }) {
   const probe = oraclePath(
     "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
     "Orca frame-scoped connector cut probe",
@@ -82,7 +84,8 @@ function native(info: TestInfo, tilt: number) {
   );
   test.skip(probe === null, "The frame-scoped connector cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
-  const name = tilt ? "tilted-snap" : "horizontal-snap-control";
+  const name = variant?.name ?? (tilt ? "tilted-snap" : "horizontal-snap-control");
+  const value = variant ? horizontalSnap.value : snap;
   const input = info.outputPath("native-request.json");
   writeFileSync(
     input,
@@ -90,18 +93,18 @@ function native(info: TestInfo, tilt: number) {
       name,
       bed_z: bedZ,
       rotation_degrees: [0, tilt, 0],
-      snap_space_proportion: 0.3,
-      snap_bulge_proportion: 0.15,
+      snap_space_proportion: variant?.proportions.spaceProportion ?? 0.3,
+      snap_bulge_proportion: variant?.proportions.bulgeProportion ?? 0.15,
       connectors: [
         {
           type: "Snap",
           style: "Prism",
           shape: "Circle",
-          center: snap.center,
-          radius: snap.radius,
-          height: snap.depth,
-          radius_tolerance: snap.radiusTolerance,
-          height_tolerance: snap.heightTolerance,
+          center: value.center,
+          radius: value.radius,
+          height: value.depth,
+          radius_tolerance: value.radiusTolerance,
+          height_tolerance: value.heightTolerance,
         },
       ],
     }),
@@ -231,6 +234,72 @@ test("Yawed horizontal frame with one Snap matches Native through reopen and sli
     rotationDegrees: [0, 0, 12],
   });
 });
+
+const horizontalFrame = { center, rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+const cutRoundSnap = (page: Page, proportions: SnapProportions) =>
+  call(page, "cut", 0, 0, horizontalFrame, {
+    connectors: [{ kind: "snap", value: { ...horizontalSnap.value, center: [137.25, 134.25, bedZ], ...proportions } }],
+  });
+
+const snapProportionCases: readonly (readonly [string, SnapProportions])[] = [
+  ["default", {}],
+  ["bulge at 25 percent", { bulgeProportion: 0.25 }],
+  ["space at 40 percent", { spaceProportion: 0.4 }],
+  ["bulge equal to default space", { bulgeProportion: 0.3 }],
+  ["space at 50 percent", { spaceProportion: 0.5 }],
+];
+
+for (const [label, proportions] of snapProportionCases) {
+  test(`Round Snap proportions: ${label} matches both Native halves`, async ({ page }, info) => {
+    const reference = native(info, 0, { name: label, proportions });
+    const identifyIds = await archive(page, reference.project);
+    const memberNames = ["upper", "lower"];
+    const expected = memberNames.map((name, side) =>
+      lanes.map((lane) =>
+        nativeMember(reference.project, lane, info.outputPath("slice-reference", lane, name), [identifyIds[1 - side]]),
+      ),
+    );
+
+    await load(page, fixture);
+    await cutRoundSnap(page, proportions);
+    const saved = info.outputPath("ares-cut.3mf");
+    writeFileSync(saved, Uint8Array.from(await call<number[]>(page, "saveProject")));
+    await archive(page, saved);
+    for (const [side, name] of memberNames.entries()) {
+      await load(page, saved);
+      await call(page, "deleteObject", 1 - side);
+      const gcode = await call<string>(page, "slice", 1);
+      writeFileSync(info.outputPath(`${name}.gcode`), gcode);
+      const normalized = normalize(gcode, "Ares");
+      expect(lanes.map((lane, index) => [lane, firstDifferentLine(expected[side][index], normalized)])).toEqual(
+        lanes.map((lane) => [lane, null]),
+      );
+    }
+  });
+}
+
+const snapProportionRejections: readonly (readonly [string, SnapProportions, RegExp])[] = [
+  ["space below 10 percent", { spaceProportion: 0.09, bulgeProportion: 0.05 }, /space proportion.*0\.10.*0\.50/i],
+  ["space above 50 percent", { spaceProportion: 0.51 }, /space proportion.*0\.10.*0\.50/i],
+  ["bulge below 5 percent", { bulgeProportion: 0.04 }, /bulge proportion.*0\.05.*space/i],
+  ["bulge above default space", { bulgeProportion: 0.31 }, /bulge proportion.*0\.05.*space/i],
+  ["bulge above supplied space", { spaceProportion: 0.2, bulgeProportion: 0.21 }, /bulge proportion.*0\.05.*space/i],
+];
+
+for (const [label, proportions, diagnostic] of snapProportionRejections) {
+  test(`Round Snap proportions: rejects ${label} without clamping`, async ({ page }) => {
+    await load(page, fixture);
+    const before = await scene(page);
+    const archiveBefore = await call<number[]>(page, "saveProject");
+    const failure = await cutRoundSnap(page, proportions).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    expect(await scene(page)).toEqual(before);
+    expect(Buffer.from(await call<number[]>(page, "saveProject"))).toEqual(Buffer.from(archiveBefore));
+    expect(failure).toMatch(diagnostic);
+  });
+}
 
 const validSnap = onPlane(snap.center);
 const rejections = [

@@ -23,13 +23,14 @@ fn host_cut_matches_the_same_native_meshes_as_wasm() {
             .cut_with_snap(
                 (0, 0),
                 5.0,
-                CutSnap {
-                    center: [136.75, 135.0],
-                    radius: 1.5,
-                    depth: 1.5,
-                    radius_tolerance: 0.25,
-                    height_tolerance: 0.5,
-                },
+                serde_json::from_value::<CutSnap>(serde_json::json!({
+                    "center": [136.75, 135.0],
+                    "radius": 1.5,
+                    "depth": 1.5,
+                    "radiusTolerance": 0.25,
+                    "heightTolerance": 0.5,
+                }))
+                .unwrap(),
             )
             .unwrap(),
         count => panic!("unexpected reference volume count: {count}"),
