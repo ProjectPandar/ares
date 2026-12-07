@@ -19,10 +19,7 @@ impl ProjectObject {
     ) -> [ProjectVolume; 2] {
         let ([x, y, z], sizes) = plug.dimensions();
         let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
-        let mesh = profile(match plug.shape {
-            CutPlugShape::Circle => radial_mesh(1.0, 360),
-            CutPlugShape::Square => square_mesh(1.0),
-        });
+        let mesh = plug_profile(plug.shape, plug.style);
         self.one_sided_volumes(
             sizes,
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),
@@ -38,14 +35,7 @@ impl ProjectObject {
         name: &str,
         ids: [u32; 2],
     ) -> [ProjectVolume; 2] {
-        let top_radius = match plug.style {
-            CutPlugStyle::Prism => 1.0,
-            CutPlugStyle::Frustum => 0.5,
-        };
-        let mesh = profile(match plug.shape {
-            CutPlugShape::Circle => radial_mesh(top_radius, 360),
-            CutPlugShape::Square => square_mesh(top_radius),
-        });
+        let mesh = plug_profile(plug.shape, plug.style);
         let ([x, y], sizes) = plug.dimensions();
         self.one_sided_volumes(
             sizes,
@@ -170,6 +160,17 @@ impl ProjectObject {
             volume
         })
     }
+}
+
+fn plug_profile(shape: CutPlugShape, style: CutPlugStyle) -> ProjectMesh {
+    let top_radius = match style {
+        CutPlugStyle::Prism => 1.0,
+        CutPlugStyle::Frustum => 0.5,
+    };
+    profile(match shape {
+        CutPlugShape::Circle => radial_mesh(top_radius, 360),
+        CutPlugShape::Square => square_mesh(top_radius),
+    })
 }
 
 fn profile(mesh: CutMesh) -> ProjectMesh {

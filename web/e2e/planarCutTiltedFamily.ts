@@ -10,15 +10,8 @@ import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback }
 import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
 
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
-const degrees = 12;
-const angle = (degrees * Math.PI) / 180;
-const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-const plane = { center: [135.5, 136, 5], rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
-const onPlane = ([x, y]: readonly [number, number]) => [
-  x,
-  y,
-  plane.center[2] - (x - plane.center[0]) * Math.tan(angle),
-];
+const tiltDegrees = 12;
+const planeCenter = [135.5, 136, 5] as const;
 
 export type TiltedConnector =
   | { kind: "plug"; value: CutPlug }
@@ -27,7 +20,7 @@ export type TiltedConnector =
       kind: "dowel";
       value: CutDowel;
     };
-type CutCase = { mode: string; order: readonly TiltedConnector[] };
+type CutCase = { mode: string; order: readonly TiltedConnector[]; rotationY?: 0 | 12 };
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
@@ -59,7 +52,7 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
   return path;
 }
 
-function nativeProbe(info: TestInfo, { mode, order }: CutCase) {
+function nativeProbe(info: TestInfo, { mode, order, rotationY = tiltDegrees }: CutCase) {
   const probe = oraclePath(
     "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
     "Orca tilted connector-list cut probe",
@@ -72,11 +65,11 @@ function nativeProbe(info: TestInfo, { mode, order }: CutCase) {
     input,
     JSON.stringify({
       name: mode,
-      bed_z: plane.center[2],
-      rotation_degrees: [0, degrees, 0],
+      bed_z: planeCenter[2],
+      rotation_degrees: [0, rotationY, 0],
       connectors: order.map(({ kind, value }) => ({
         type: types[kind][0],
-        style: "Prism",
+        style: kind === "plug" && value.style === "frustum" ? "Frustum" : "Prism",
         shape: kind === "dowel" || (kind === "plug" && value.shape === "square") ? "Square" : "Circle",
         center: value.center,
         radius: value.radius,
@@ -141,9 +134,9 @@ async function nativeReference(page: Page, scenario: CutCase, info: TestInfo) {
   const roles = rolesFor(scenario.order);
   expect(receipt).toMatchObject({
     schema: 10,
-    bed_z: plane.center[2],
-    plane_center: plane.center,
-    rotation_degrees: [0, degrees, 0],
+    bed_z: planeCenter[2],
+    plane_center: planeCenter,
+    rotation_degrees: [0, scenario.rotationY ?? tiltDegrees, 0],
     object_count: roles.length,
     volume_count: 2 * scenario.order.length + roles.length,
   });
@@ -161,14 +154,20 @@ async function nativeReference(page: Page, scenario: CutCase, info: TestInfo) {
   return { receipt, references, roles };
 }
 
-async function cutUnchangedOnError(page: Page, info: TestInfo, { order }: CutCase) {
+async function cutUnchangedOnError(page: Page, info: TestInfo, { order, rotationY = tiltDegrees }: CutCase) {
+  const angle = (rotationY * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const plane = { center: planeCenter, rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
+  const connectors = order.map(({ kind, value }) => {
+    const [x, y] = value.center;
+    const z = planeCenter[2] - (x - planeCenter[0]) * Math.tan(angle);
+    return { kind, value: { ...value, center: [x, y, z] } };
+  });
   const before = await scene(page);
   const bytes = await save(page);
   expect(bytes.length).toBeGreaterThan(0);
   try {
-    await call(page, "cut", 0, 0, plane, {
-      connectors: order.map(({ kind, value }) => ({ kind, value: { ...value, center: onPlane(value.center) } })),
-    });
+    await call(page, "cut", 0, 0, plane, { connectors });
   } catch (error) {
     await test.step("verify that the rejected cut left the project unchanged", async () => {
       expect(await scene(page)).toEqual(before);

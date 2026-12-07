@@ -195,10 +195,35 @@ async function reopenResaveAndSlice(page: Page, path: string, id: string, native
   }
 }
 
+for (const [title, mode, rotationY, style] of [
+  ["Tilted square frustum Plug", "tilted-frustum-square-plug", 12, "frustum"],
+  ["Identity-frame square prism Plug", "horizontal-oriented-square-plug", 0, "prism"],
+] as const) {
+  test(`${title} matches Native through reopen and slicing`, async ({ page }, info) => {
+    await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+      mode,
+      rotationY,
+      order: [{ kind: "plug", value: { ...plug, shape: "square", style } }],
+    });
+  });
+}
+
 test("Tilted square Plug matches Native through reopen and slicing", async ({ page }, info) => {
   await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
     mode: "tilted-square-plug",
     order: [{ kind: "plug", value: { ...plug, shape: "square" } }],
+  });
+});
+
+test("Tilted square prism Dowel matches Native through reopen and slicing", async ({ page }, info) => {
+  await expectTiltedCutFamily(page, server.resolvedUrls!.local[0], info, {
+    mode: "tilted-square-dowel",
+    order: [
+      {
+        kind: "dowel",
+        value: { center: [138, 138], radius: 0.8, depthPerSide: 1, radiusTolerance: 0.15, heightTolerance: 0.3 },
+      },
+    ],
   });
 });
 
