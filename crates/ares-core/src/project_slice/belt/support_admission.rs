@@ -102,7 +102,7 @@ pub(super) fn admits_support(
     if annotation.is_some() && (object.enforce_support_layers.0 != 0 || object.raft_layers.0 != 0) {
         return false;
     }
-    admits_support_style(settings, object, annotation)
+    admits_support_style(settings, object, annotation, false)
         && source
             .volumes()
             .iter()
@@ -114,7 +114,9 @@ pub(super) fn admits_support_style(
     settings: &ProjectSettings,
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
+    single_placement_and_slot: bool,
 ) -> bool {
+    let printer = &settings.printer.remaining;
     let supported_style = match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
         (
@@ -138,15 +140,19 @@ pub(super) fn admits_support_style(
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::Organic
             | ProcessSupportStyle::Default
-            | ProcessSupportStyle::TreeStrong
-            | ProcessSupportStyle::TreeHybrid,
+            | ProcessSupportStyle::TreeStrong,
         ) => object.support_on_build_plate_only.0,
-        // Support/TreeSupport.cpp:2980–3029,2408–2524 retains model groups and
-        // derives their contact bands when build-plate-only is disabled.
+        // Support/TreeSupport.cpp:2980–3029,2408–2524 shares model groups and
+        // contact bands between Slim and Hybrid when build-plate-only is disabled.
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
+        (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) => {
+            object.support_on_build_plate_only.0
+                || (single_placement_and_slot
+                    && printer.belt_slice_rotation == BeltRotationAxis::X
+                    && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON)
+        }
         _ => false,
     };
-    let printer = &settings.printer.remaining;
     let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
     supported_style
         && (!object.enable_support.0 || (cos.abs() > EPSILON && (sin / cos).abs() >= EPSILON))
