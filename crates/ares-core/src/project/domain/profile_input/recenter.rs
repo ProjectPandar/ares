@@ -99,9 +99,7 @@ impl SavedCliBed {
         if same_exclusion {
             return Ok((project, false));
         }
-        let Some(exclude) = rectangle_span(exclusion) else {
-            return Ok((project, false));
-        };
+        let exclude = exclusion_span_or_zero(exclusion);
         let bed = [dimensions[0], dimensions[1]];
         if project.plates.len() == 1 {
             let (mut project, bounds) = cli_recenter_bounds(project)?;
@@ -300,6 +298,14 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
         {
             position.0 += delta;
         }
+    }
+}
+
+/// `translate_models` defaults exclusion width/depth to zero until four points exist.
+fn exclusion_span_or_zero(points: &[Point2d]) -> [f64; 2] {
+    match points {
+        [first, _, diagonal, _, ..] => [diagonal.x - first.x, diagonal.y - first.y],
+        _ => [0.0; 2],
     }
 }
 
