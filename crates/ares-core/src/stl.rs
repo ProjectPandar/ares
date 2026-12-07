@@ -104,8 +104,8 @@ fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
     let mut normal = [0.0; 3];
     let mut vertices = Vec::new();
 
-    for line in text.lines() {
-        let line = line.trim();
+    for raw_line in text.split_inclusive('\n') {
+        let line = raw_line.trim();
         if line.is_empty() {
             continue;
         }
@@ -143,14 +143,14 @@ fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
                 }
                 vertices.push(vertex);
             }
-            Some("endloop") if in_loop => {
-                if parts.next().is_some() || vertices.len() != 3 {
+            Some(marker @ "endloop") if in_loop => {
+                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
                     return Err(malformed_stl());
                 }
                 in_loop = false;
             }
-            Some("endfacet") if in_facet && !in_loop => {
-                if parts.next().is_some() || vertices.len() != 3 {
+            Some(marker @ "endfacet") if in_facet && !in_loop => {
+                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
                     return Err(malformed_stl());
                 }
                 triangles.push(Facet {
@@ -172,6 +172,12 @@ fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
     }
 
     Ok(triangles)
+}
+
+// admesh/stlinit.cpp:257–266 checks the marker and one byte, then discards the tail.
+fn has_terminator_separator(line: &str, marker: &str) -> bool {
+    let next = line.trim_start().as_bytes().get(marker.len());
+    matches!(next, Some(b' ' | b'\t' | b'\r' | b'\n'))
 }
 
 fn parse_ascii_f32(value: &str) -> Result<f32, SliceError> {
