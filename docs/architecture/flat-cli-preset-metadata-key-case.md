@@ -61,34 +61,60 @@ metadata elsewhere (such as `compatible_printers`) does not join this list.
 
 ## Collisions
 
-Only one authored spelling per included key is covered. Both multiple
-case spellings of one reserved field and repeated identical JSON members are
-outside this change. Leave colliding spellings to the existing parsing path;
-do not collapse them into a canonical key or replace existing duplicate-field
-handling. Native `std::map::emplace` preserves the value first inserted for
-the canonical key in **parsed JSON iteration order**, not necessarily the
-first textual member; the `name` side effect in `Config.cpp:948–951` is also
-independent of whether insertion succeeded. Do not infer a last-wins rule
-from object reserialization or change the parser's duplicate-member policy.
+This section supersedes the previous collision decision and replaces the
+current `crates/ares-core/src/profiles/load_settings/metadata.rs:38–45,69–71`
+plan to leave collisions on the original deserializer path. The old behavior
+must not be retained: flat CLI metadata admission follows the upstream
+iteration and insertion rule below.
+
+For each top-level JSON object, sort the parsed member keys by their raw
+UTF-8 bytes using ascending bytewise order. Walk that sorted sequence once.
+For a reserved metadata key, compare the spelling with the existing ASCII
+case-insensitive matcher. Keep the first member in each case-equivalent
+reserved-key group and present its value under the canonical lowercase field.
+Once a group has been kept, every later spelling in that group is consumed and
+dropped. A losing spelling is **not** passed to `set_deserialize`, is not
+reported as an ordinary unknown option, and cannot overwrite the retained
+metadata value. The `is_custom_defined` group remains skipped entirely,
+including its first member.
+
+This is the direct Ares form of Orca's `nlohmann::json` default `std::map`
+object order (`deps_src/nlohmann/json.hpp:490–510`) and
+`Config.cpp:939–980` `key_values.emplace` behavior. `emplace` preserves the
+first canonical insertion. Thus `NaMe` precedes `name`, `TyPe` precedes
+`type`, and `FrOm` precedes `from`; those mixed-case values win when both
+spellings are present. The rule is based on parsed object order after the
+bytewise sort, not textual member order or a last-wins reserialization.
+Repeated identical JSON members retain the JSON parser's existing handling;
+this slice specifies differing spellings of one reserved key.
+
+The reserved set is still only the flat CLI metadata set in the table above.
+`inherits` and `include` remain outside this folding rule because the CLI
+calls `load_from_json` with `load_inherits_to_config=true`; their guarded
+upstream metadata arms are not entered on this route. Do not sort or fold
+ordinary option names, nested keys, metadata values, filenames, preset
+identities, inheritance targets, or vendor/project records. An ordinary key
+such as `LaYeR_HeIgHt` remains authored and is not allowed to override
+lowercase `layer_height`.
 
 ## Verification
 
 Use a placed STL and one flattened Creality Ender-3 0.4 machine/process/filament
 trio via the public CLIs. Load the same authored files into live Orca and Ares
-in the official and seeded lanes. Set process `layer_height` to `"0.21"`.
-Use lowercase `name` and `type` controls, then replace exactly one process
-key with `NaMe` or `TyPe`, keeping its value and all other inputs identical.
-Live Orca admits all three inputs and produces the same `layer_height` footer
-and identical G-code after removing only the existing generator banner. Ares
-must match Native acceptance, report code and normalized G-code for each
-input. Before the change, `NaMe` fails the required-name parse and `TyPe`
-fails kind admission; the lowercase slice already matches.
+in the official and seeded lanes, with Native run first in every case. Set
+process `layer_height` to `"0.21"`.
 
-A separate filament witness can replace only `filament_id` with
-`FiLaMeNt_Id` in the explicit filament file and compare the emitted
-`filament_ids` footer to live Native, with a nonempty lowercase ID control
-(`OrcaSlicer.cpp:2250–2255,2449–2452,3616–3622`). Keep a case-sensitivity
-control: a `LaYeR_HeIgHt` key with a different value must not override the
-ordinary lowercase `layer_height`. Check the live Native footer rather than
-comparing unknown-key diagnostics. Compare real outputs, not stored goldens;
-register cases below the existing CLI parity module.
+The primary witness contains all three pairs in one process file:
+`name` + `NaMe`, `type` + `TyPe`, and `from` + `FrOm`, with different values.
+Set the mixed-case values to the valid process name, `process`, and `system`,
+and the lowercase values to deliberately different values. Native must accept
+the file using the mixed-case values selected by sorted first-wins admission.
+Ares must accept the same file, report code 0, and produce identical whole
+G-code after removing only the existing generator banner.
+
+Controls are (1) the ordinary lowercase metadata file with no collisions and
+(2) the same process file with a mixed-case ordinary `LaYeR_HeIgHt` value that
+differs from lowercase `layer_height`; both must match Native acceptance,
+report code, and normalized G-code. Do not accept a comparator that hides the
+collision or checks only an error string. Compare real outputs, not stored
+Native goldens; retain per-lane inputs and reports as repeatable artifacts.
