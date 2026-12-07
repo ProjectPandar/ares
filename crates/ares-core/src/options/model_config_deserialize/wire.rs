@@ -1,4 +1,4 @@
-use std::{iter::Peekable, str::Chars};
+use std::{fmt, iter::Peekable, str::Chars};
 
 use serde::de::{
     DeserializeOwned,
@@ -8,6 +8,7 @@ use serde::de::{
 use super::super::{
     FloatOrPercent, Nullable, OrcaBool, OrcaBools, OrcaFloat, OrcaFloats, OrcaInt, OrcaInts,
     OrcaPercents, OrcaString, OrcaStrings, Percent, Point2d, Point2dGroups, Point2dList,
+    decode::{FloatPrefixError, cxx_float_prefix_c_locale, trim_c_locale_whitespace},
 };
 use super::OptionValueKind;
 
@@ -56,18 +57,18 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
             })
             .collect::<Result<_, _>>()
             .map(WireValue::Sequence),
-        OptionValueKind::Percents
-        | OptionValueKind::PercentsNullable
-        | OptionValueKind::Bools
-        | OptionValueKind::BoolsNullable
-        | OptionValueKind::Enums
-        | OptionValueKind::EnumsNullable
-        | OptionValueKind::Floats => Ok(WireValue::Sequence(split_flat(value))),
+        OptionValueKind::Percents | OptionValueKind::PercentsNullable | OptionValueKind::Floats => {
+            Ok(WireValue::Sequence(split_numeric_flat(value)))
+        }
         OptionValueKind::FloatsOrPercents => value
             .split_terminator(',')
             .map(float_or_percent_vector_element)
             .collect::<Result<_, _>>()
             .map(WireValue::Sequence),
+        OptionValueKind::Bools
+        | OptionValueKind::BoolsNullable
+        | OptionValueKind::Enums
+        | OptionValueKind::EnumsNullable => Ok(WireValue::Sequence(split_existing_flat(value))),
         OptionValueKind::Float
         | OptionValueKind::FloatOrPercent
         | OptionValueKind::Percent
@@ -78,24 +79,39 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
 }
 
 fn float_or_percent_vector_element(value: &str) -> Result<String, String> {
-    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    let value = trim_c_locale_whitespace(value);
     match value {
         "" => return Err("empty Orca float-or-percent vector element".to_owned()),
         "nil" => return Ok(value.to_owned()),
         _ => {}
     }
     // Config.hpp:1457–1478 retains the extracted value even on failbit.
-    let mut element = super::super::decode::cxx_float_prefix_untrimmed(value)
-        .0
-        .clamp(-f64::MAX, f64::MAX)
-        .to_string();
+    let mut element = cxx_float_prefix_c_locale(value).0.to_string();
     if value.contains('%') {
         element.push('%');
     }
     Ok(element)
 }
 
-fn split_flat(value: &str) -> Vec<String> {
+fn split_numeric_flat(value: &str) -> Vec<String> {
+    value
+        .split_terminator(',')
+        .map(trim_c_locale_whitespace)
+        .map(|element| saturate_vector_element(element).unwrap_or_else(|| element.to_owned()))
+        .collect()
+}
+
+pub(crate) fn saturate_vector_element(element: &str) -> Option<String> {
+    let (number, status) = cxx_float_prefix_c_locale(element);
+    if !matches!(status, Err(FloatPrefixError::Overflow)) {
+        return None;
+    }
+    // Config.hpp:941–953 retains the bound on failbit, including for nullable percents.
+    let suffix = if element.contains('%') { "%" } else { "" };
+    Some(format!("{number}{suffix}"))
+}
+
+fn split_existing_flat(value: &str) -> Vec<String> {
     value
         .split_terminator(',')
         .map(str::trim)
@@ -220,11 +236,38 @@ where
         .map_err(|error| error.to_string())
 }
 
-pub(crate) fn validate_lexical(kind: OptionValueKind, value: &str) -> Result<(), String> {
+pub(crate) enum LexicalError {
+    ScalarOverflow,
+    Invalid(String),
+}
+
+impl fmt::Display for LexicalError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::ScalarOverflow => "Orca scalar numeric prefix overflows",
+            Self::Invalid(message) => message,
+        })
+    }
+}
+
+fn validate_float_prefix(value: &str, message: &str) -> Result<(), LexicalError> {
+    cxx_float_prefix_c_locale(value)
+        .1
+        .map_err(|error| match error {
+            FloatPrefixError::Overflow => LexicalError::ScalarOverflow,
+            FloatPrefixError::Malformed => LexicalError::Invalid(message.to_owned()),
+        })
+}
+
+pub(crate) fn validate_lexical(kind: OptionValueKind, value: &str) -> Result<(), LexicalError> {
     match kind {
-        OptionValueKind::Float => deserialize_scalar::<OrcaFloat>(value),
-        OptionValueKind::FloatOrPercent => deserialize_scalar::<FloatOrPercent>(value),
-        OptionValueKind::Percent => deserialize_scalar::<Percent>(value),
+        OptionValueKind::Float => return validate_float_prefix(value, "invalid Orca float"),
+        OptionValueKind::FloatOrPercent => {
+            return validate_float_prefix(value, "invalid Orca float or percentage");
+        }
+        OptionValueKind::Percent => {
+            return validate_float_prefix(value, "invalid Orca percentage");
+        }
         OptionValueKind::Percents => deserialize_sequence::<OrcaPercents>(kind, value),
         OptionValueKind::PercentsNullable => {
             deserialize_sequence::<Vec<Nullable<Percent>>>(kind, value)
@@ -250,9 +293,11 @@ pub(crate) fn validate_lexical(kind: OptionValueKind, value: &str) -> Result<(),
         }
         OptionValueKind::Ints => deserialize_sequence::<OrcaInts>(kind, value),
         OptionValueKind::Strings => deserialize_sequence::<OrcaStrings>(kind, value),
-        OptionValueKind::String => deserialize_scalar::<OrcaString>(&decode_scalar_string(value)?),
+        OptionValueKind::String => decode_scalar_string(value)
+            .and_then(|decoded| deserialize_scalar::<OrcaString>(&decoded)),
         OptionValueKind::Point => deserialize_scalar::<Point2d>(value),
         OptionValueKind::Points => deserialize_sequence::<Point2dList>(kind, value),
         OptionValueKind::PointsGroups => deserialize_sequence::<Point2dGroups>(kind, value),
     }
+    .map_err(LexicalError::Invalid)
 }

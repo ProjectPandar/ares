@@ -126,11 +126,12 @@ impl ProfileFragment {
         let input = crate::project::raw_settings::RawConfigValue::Object(input);
         // Config.cpp's preset loader uses the same typed legacy normalization as
         // project loading, before parent/child overlay; keep absence as absence.
-        let builder = crate::options::json_deserialize::deserialize_preset_config::<
+        let builder = crate::options::json_deserialize::deserialize_preset_config_for_profile::<
             ProjectSettingsBuilder,
         >(input)
-        .map_err(|error| {
-            SliceError::InvalidInput(format!("profile option JSON is invalid: {error}"))
+        .map_err(|error| match error {
+            SliceError::PresetScalarOverflow(_) => error,
+            _ => SliceError::InvalidInput(format!("profile option JSON is invalid: {error}")),
         })?;
         let (authored_printer, authored_process, authored_filament, authored_runtime) =
             builder.into_profile_parts();

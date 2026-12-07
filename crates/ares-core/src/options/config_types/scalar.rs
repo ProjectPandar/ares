@@ -2,8 +2,10 @@ use std::fmt;
 
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
-    de::{Error, IntoDeserializer, SeqAccess, Visitor},
+    de::{Error, SeqAccess, Visitor},
 };
+
+use crate::options::decode::cxx_float_prefix_c_locale;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrcaFloat(pub f64);
@@ -61,11 +63,9 @@ impl<'de> Deserialize<'de> for OrcaFloat {
             where
                 E: Error,
             {
-                value
-                    .trim()
-                    .parse::<f64>()
-                    .map_err(E::custom)
-                    .and_then(|value| self.visit_f64(value))
+                let (value, result) = cxx_float_prefix_c_locale(value);
+                result.map_err(|_| E::custom("invalid Orca float"))?;
+                self.visit_f64(value)
             }
 
             // Orca's scalar `ConfigOptionFloat::deserialize` tolerates a
@@ -172,12 +172,9 @@ impl<'de> Deserialize<'de> for Percent {
             where
                 E: Error,
             {
-                let value = value.trim();
-                let value = value.strip_suffix('%').unwrap_or(value).trim();
-                value
-                    .parse::<f64>()
-                    .map_err(E::custom)
-                    .and_then(|value| self.visit_f64(value))
+                let (value, result) = cxx_float_prefix_c_locale(value);
+                result.map_err(|_| E::custom("invalid Orca percentage"))?;
+                self.visit_f64(value)
             }
 
             fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
@@ -299,12 +296,13 @@ fn parse_float_or_percent<E>(value: &str) -> Result<FloatOrPercent, E>
 where
     E: Error,
 {
-    let value = value.trim();
-    if value.ends_with('%') {
-        Percent::deserialize(value.into_deserializer()).map(FloatOrPercent::Percent)
+    let is_percent = value.contains('%');
+    let (value, result) = cxx_float_prefix_c_locale(value);
+    result.map_err(|_| E::custom("invalid Orca float or percentage"))?;
+    if is_percent {
+        Ok(FloatOrPercent::Percent(Percent(value)))
     } else {
-        OrcaFloat::deserialize(value.into_deserializer())
-            .map(|value| FloatOrPercent::Float(value.0))
+        Ok(FloatOrPercent::Float(value))
     }
 }
 

@@ -31,6 +31,23 @@ fn cxx_float_prefix(value: &str) -> (f64, bool) {
     cxx_float_prefix_untrimmed(value.trim())
 }
 
+pub(super) enum FloatPrefixError {
+    Malformed,
+    Overflow,
+}
+
+pub(super) fn cxx_float_prefix_c_locale(value: &str) -> (f64, Result<(), FloatPrefixError>) {
+    let (number, extracted) = cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value));
+    if number.is_infinite() {
+        // num_get sets failbit but still writes the finite bound.
+        (f64::MAX.copysign(number), Err(FloatPrefixError::Overflow))
+    } else if !extracted {
+        (number, Err(FloatPrefixError::Malformed))
+    } else {
+        (number, Ok(()))
+    }
+}
+
 pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
     let bytes = value.as_bytes();
     let mut end = 0;
@@ -69,9 +86,12 @@ pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
     (value[..end].parse::<f64>().unwrap_or(0.0), true)
 }
 
+pub(super) fn trim_c_locale_whitespace(value: &str) -> &str {
+    value.trim_matches(|character| matches!(character, ' ' | '\t'..='\r'))
+}
+
 pub(super) fn point_vector_coordinate(value: &str) -> f64 {
-    let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
-    cxx_float_prefix_untrimmed(value).0
+    cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value)).0
 }
 
 fn decimal_int_prefix(value: &str) -> Option<&str> {
@@ -114,17 +134,25 @@ fn float_element(value: &str) -> f64 {
     cxx_float_prefix(value).0
 }
 
+fn float_element_c_locale(value: &str) -> f64 {
+    cxx_float_prefix_c_locale(value).0
+}
+
 fn percent_vector_element(value: &str) -> f64 {
-    cxx_float_prefix(value.trim_end_matches('%').trim_end()).0
+    cxx_float_prefix(value.trim_end_matches('%')).0
+}
+
+fn percent_vector_element_c_locale(value: &str) -> f64 {
+    cxx_float_prefix_c_locale(value.trim_end_matches('%')).0
 }
 
 /// Scalar `ConfigOptionSingle` types return `!iss.fail()` — a failed
 /// extraction reports `false` instead of silently storing `0`.
 fn scalar_float(value: &str) -> Result<f64, String> {
-    let (number, extracted) = cxx_float_prefix(value);
-    extracted
-        .then_some(number)
-        .ok_or_else(|| format!("expected Orca float, got {value:?}"))
+    let (number, result) = cxx_float_prefix_c_locale(value);
+    result
+        .map(|()| number)
+        .map_err(|_| format!("expected Orca float, got {value:?}"))
 }
 
 fn scalar_int(value: &str) -> Result<i32, String> {
@@ -135,7 +163,7 @@ fn scalar_int(value: &str) -> Result<i32, String> {
 
 /// `ConfigOptionPercent::deserialize` accepts a trailing '%'.
 fn scalar_percent(value: &str) -> Result<f64, String> {
-    scalar_float(value.trim_end_matches('%').trim_end())
+    scalar_float(value.trim_end_matches('%'))
 }
 
 fn sequence<T>(elements: &[String]) -> Result<T, String>
@@ -279,7 +307,7 @@ pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<St
                     return Err(format!("expected Orca float, got {element:?}"));
                 }
                 // Config.hpp:1457-1479 stores the extraction result even on failure.
-                let value = float_element(element);
+                let value = float_element_c_locale(element);
                 Ok(float_or_percent_json(if element.contains('%') {
                     FloatOrPercent::Percent(Percent(value))
                 } else {
@@ -288,11 +316,13 @@ pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<St
             })
         }
         (OptionValueKind::Floats, WireValue::Sequence(elements)) => {
-            join_elements(&elements, |element| Ok(number(float_element(element))))
+            join_elements(&elements, |element| {
+                Ok(number(float_element_c_locale(element)))
+            })
         }
         (OptionValueKind::Percents, WireValue::Sequence(elements)) => {
             join_elements(&elements, |element| {
-                Ok(number(percent_vector_element(element)))
+                Ok(number(percent_vector_element_c_locale(element)))
             })
         }
         (OptionValueKind::FloatsNullable, WireValue::Sequence(elements)) => {
