@@ -1,13 +1,71 @@
 //! `Print.cpp:5225–5254::WipeTowerData::construct_mesh` bottom only;
 //! rendering meshes are outside the byte-output boundary.
-use super::super::data::Data;
+use super::super::{data::Data, plate_position, route::shared_printable_polygons};
 use super::{rounding, scaled};
 use crate::{
-    ProcessWipeTowerWallType, ProjectSettings,
-    geometry::{ClipperError, CoordinateScale, JoinType, Polygon, offset_paths},
+    ProcessWipeTowerWallType, ProjectSettings, SliceError,
+    geometry::{
+        ClipperError, CoordinateScale, JoinType, Point, Polygon, difference_polygons_paths,
+        offset_paths,
+    },
+    project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
 impl Data {
+    /// `Print.cpp:5488–5489,5628–5640,7234–7243`: validate the generated Type1 rib bottom.
+    pub(in crate::project_slice::gcode_emit) fn validate_printable_bottom(
+        &self,
+        traversal: &PreparedPostClassicTraversal,
+    ) -> Result<(), SliceError> {
+        let settings = &traversal.resolved.views.full;
+        let print = &settings.process.print;
+        if !self.type1
+            || print.wipe_tower_wall_type != ProcessWipeTowerWallType::Rib
+            || self.rib_length < 1e-4
+        {
+            return Ok(());
+        }
+        let scale = traversal.scale;
+        let geometry_error =
+            |error| SliceError::InvalidInput(format!("wipe tower mesh bottom: {error:?}"));
+        let mut bottom = self
+            .bottom_polygon(settings, scale)
+            .map_err(geometry_error)?;
+        if bottom.points().is_empty() {
+            return Ok(());
+        }
+        let rib_offset = scaled(self.rib_offset, scale);
+        for point in bottom.points_mut() {
+            *point = Point::new(point.x() + rib_offset.x(), point.y() + rib_offset.y());
+        }
+        let angle = std::f64::consts::PI * print.wipe_tower_rotation_angle.0 / 180.0;
+        let (sin, cos) = angle.sin_cos();
+        bottom.rotate(cos, sin);
+        let [x, y] = plate_position(traversal).map(|axis| (axis / scale.factor()).round() as i64);
+        for point in bottom.points_mut() {
+            *point = Point::new(point.x() + x, point.y() + y);
+        }
+        let printable = shared_printable_polygons(settings, scale).map_err(geometry_error)?;
+        if printable.is_empty()
+            || difference_polygons_paths(&[bottom], &printable)
+                .map_err(geometry_error)?
+                .is_empty()
+        {
+            return Ok(());
+        }
+        Err(SliceError::Slicing {
+            message:
+                "Prime tower is partially outside the printable area, and it cannot be printed.\n"
+                    .to_owned(),
+            plate_index: traversal.project.first_plate_id(),
+            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+            wall_loops: settings.process.region.wall_loops.0,
+            sparse_infill_density: f64::from(
+                settings.process.region.sparse_infill_density.0 as f32,
+            ),
+        })
+    }
+
     pub(in crate::project_slice::gcode_emit) fn bottom_polygon(
         &self,
         settings: &ProjectSettings,
@@ -43,7 +101,7 @@ impl Data {
         if let Some(first) = brim.into_iter().next() {
             bottom = first;
         }
-        // The rib-offset translation of the bottom (`Print.cpp:7236`) is not ported.
+        // Callers place this polygon in their own coordinate frame.
         Ok(bottom)
     }
 
