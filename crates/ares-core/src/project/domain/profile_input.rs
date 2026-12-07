@@ -176,10 +176,15 @@ fn shrink_to_new_bed_offset(
             (bbox_min, bbox_max),
         ));
     }
-    Some([
-        new_width as f64 / 2.0 - old_width as f64 / 2.0,
-        new_depth as f64 / 2.0 - old_depth as f64 / 2.0,
-    ])
+    Some(larger_bed_offset(
+        [old_width, old_depth],
+        [new_width, new_depth],
+    ))
+}
+
+/// `OrcaSlicer.cpp:4641–4652`: center delta with the same plate origin.
+fn larger_bed_offset(old: [i32; 2], new: [i32; 2]) -> [f64; 2] {
+    std::array::from_fn(|axis| (f64::from(new[axis]) - f64::from(old[axis])) / 2.0)
 }
 
 fn bed_center_offset(center: [f64; 2], (min, max): ([f64; 3], [f64; 3])) -> [f64; 2] {
