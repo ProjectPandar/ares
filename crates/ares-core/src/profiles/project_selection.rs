@@ -117,6 +117,13 @@ pub(super) fn refresh(
                 RawConfigValue::Text(values.get(index).cloned().unwrap_or_default()),
             );
         }
+        if kind == ProfileKind::Filament {
+            external::convert_single_filament_preset_name(
+                raw,
+                &mut combined,
+                inherited.get(slot).map_or("", String::as_str),
+            );
+        }
         combined.insert_strings(
             "compatible_printers",
             if kind == ProfileKind::Process {
