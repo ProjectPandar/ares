@@ -17,11 +17,11 @@ pub(super) enum CliWarning {
     SlicingWarningNonCritical { plate_id: u32, text: String },
 }
 
-/// One `sliced_plates` entry (`sliced_plate_info_t`, `OrcaSlicer.cpp:245-251`). The slice times
-/// are wall-clock seconds (`:7259-7260`), written as 0.
+/// One `sliced_plates` entry (`sliced_plate_info_t`, `OrcaSlicer.cpp:245-251`).
 #[derive(Clone)]
 pub(super) struct SlicedPlateEntry {
     pub(super) id: u32,
+    pub(super) sliced_time: i64,
     pub(super) triangle_count: usize,
     pub(super) warning_message: String,
 }
@@ -93,10 +93,11 @@ impl ResultJson<'_> {
             .iter()
             .map(|plate| {
                 Ok(format!(
-                    "\t\t{{\n\t\t\t\"id\": {},\n\t\t\t\"sliced_time\": 0,\n\t\t\t\
+                    "\t\t{{\n\t\t\t\"id\": {},\n\t\t\t\"sliced_time\": {},\n\t\t\t\
                      \"sliced_time_with_cache\": 0,\n\t\t\t\"triangle_count\": {},\n\t\t\t\
                      \"warning_message\": {}\n\t\t}}",
                     plate.id,
+                    plate.sliced_time,
                     plate.triangle_count,
                     serde_json::to_string(&plate.warning_message)?
                 ))
@@ -140,6 +141,7 @@ impl SlicedPlateEntry {
     pub(super) fn from_plate(id: u32, plate: &ares_core::SlicedPlate) -> Self {
         Self {
             id,
+            sliced_time: 0,
             triangle_count: plate.triangle_count,
             warning_message: plate
                 .warnings
@@ -223,6 +225,7 @@ impl Success<'_> {
             downward_machines: self.downward_machines,
             sliced_plates: &[SlicedPlateEntry {
                 id: self.plate,
+                sliced_time: 0,
                 triangle_count: self.sliced_plate.triangle_count,
                 warning_message,
             }],

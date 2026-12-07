@@ -343,6 +343,7 @@ impl FamilyFailure {
                 .as_ref()
                 .map(|message| crate::result_json::SlicedPlateEntry {
                     id: self.plate_index,
+                    sliced_time: 0,
                     triangle_count: 0,
                     warning_message: message.clone(),
                 });

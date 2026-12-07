@@ -22,14 +22,7 @@ pub(crate) fn parse() -> (Cli, bool) {
             .mut_arg("selection", |arg| arg.requires("slice_destination"))
             .get_matches();
     }
-    // OrcaSlicer.cpp:6297,6394–6395: actions take effect in argument order.
-    if matches
-        .index_of("mtcpp")
-        .zip(matches.index_of("selection"))
-        .is_some_and(|(limit, slice)| limit > slice)
-    {
-        cli.direct.mtcpp = None;
-    }
+    crate::direct_stl::time_limit::resolve_actions(&mut cli.direct, &matches);
     // OrcaSlicer.cpp:1393,6426–6427: the strict pair is global; slicing is ordered.
     if !cli.direct.strict
         && matches
@@ -154,6 +147,10 @@ pub(crate) struct DirectSliceArgs {
     /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
     #[arg(long, allow_negative_numbers = true)]
     pub(crate) mtcpp: Option<i32>,
+    /// Maximum slicing time in seconds per direct STL plate (0 means unlimited).
+    #[arg(long, allow_negative_numbers = true, requires = "selection",
+        conflicts_with_all = ["export_3mf", "export_stl"])]
+    pub(crate) mstpp: Vec<i32>,
 
     /// Directory for plate_<n>.gcode and the slice result.
     #[arg(long)]
