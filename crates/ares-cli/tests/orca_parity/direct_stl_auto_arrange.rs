@@ -19,6 +19,8 @@ mod direct_stl_brim;
 mod direct_stl_ground_face;
 #[path = "direct_stl_orient.rs"]
 mod direct_stl_orient;
+#[path = "direct_stl_scale.rs"]
+mod direct_stl_scale;
 #[path = "direct_stl_auto_arrange/presets.rs"]
 mod presets;
 #[path = "direct_stl_auto_arrange/rectilinear_cube.rs"]

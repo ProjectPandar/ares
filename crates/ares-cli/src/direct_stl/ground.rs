@@ -18,6 +18,12 @@ pub(crate) struct DirectGroundArgs {
 }
 
 impl DirectGroundArgs {
+    pub(crate) fn requested(&self) -> bool {
+        self.ground_largest_face
+            || self.ground_face_normal.is_some()
+            || self.ground_face_point.is_some()
+    }
+
     pub(super) fn selection(&self, output: &Path) -> Result<Option<GroundFace>, CliFailure> {
         let count = usize::from(self.ground_largest_face)
             + usize::from(self.ground_face_normal.is_some())

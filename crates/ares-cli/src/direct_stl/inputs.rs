@@ -1,5 +1,7 @@
 use std::{fs, io, path::Path};
 
+use ares_core::ImportedStl;
+
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
@@ -41,4 +43,35 @@ pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
             output,
         )),
     }
+}
+
+pub(super) fn import_stl(
+    bytes: &[u8],
+    name: &str,
+    (path, output): (&Path, &Path),
+    convert_unit: bool,
+    scale: Option<f64>,
+) -> Result<ImportedStl, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    let mut model = ImportedStl::read(bytes, name).map_err(|_| {
+        CliFailure::invalid_stl_input(
+            path,
+            #[cfg(target_os = "linux")]
+            output,
+        )
+    })?;
+    if convert_unit && let Some(unit) = model.infer_unit() {
+        model.convert_to_millimeters(unit);
+    }
+    if let Some(ratio) = scale {
+        model.scale_cli_volume(ratio).map_err(|error| {
+            CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                output,
+                format!("{error}\n"),
+            )
+        })?;
+    }
+    Ok(model)
 }

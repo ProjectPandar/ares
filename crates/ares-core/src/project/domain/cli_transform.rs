@@ -48,20 +48,25 @@ impl Project {
     }
 
     fn scale_cli_volumes(&mut self, ratio: f64) -> Result<(), SliceError> {
-        // OrcaSlicer.cpp:5143 narrows the parsed scalar before the check and the transform.
-        let ratio = ratio as f32;
-        if !ratio.is_finite() || ratio <= 0.0 {
-            return Err(SliceError::InvalidInput(
-                "--scale requires a finite positive factor".to_owned(),
-            ));
-        }
+        let ratio = cli_scale_factor(ratio)?;
         for volume in self
             .objects
             .iter_mut()
             .flat_map(|object| &mut object.volumes)
         {
-            volume.transform = scale_volume(volume.transform, f64::from(ratio));
+            volume.transform = scale_volume(volume.transform, ratio);
         }
         Ok(())
     }
+}
+
+pub(super) fn cli_scale_factor(ratio: f64) -> Result<f64, SliceError> {
+    // OrcaSlicer.cpp:5143 narrows the parsed scalar before the check and the transform.
+    let ratio = ratio as f32;
+    if !ratio.is_finite() || ratio <= 0.0 {
+        return Err(SliceError::InvalidInput(
+            "--scale requires a finite positive factor".to_owned(),
+        ));
+    }
+    Ok(f64::from(ratio))
 }

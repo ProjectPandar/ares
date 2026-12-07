@@ -1,7 +1,7 @@
 use std::{io, path::Path};
 
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, GroundFaceOutcome, ImportedStl, LoadSettingsRequest,
+    ConfigOverrides, GenerationMetadata, GroundFaceOutcome, LoadSettingsRequest,
     LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
@@ -101,7 +101,7 @@ pub(super) async fn run(
     let selection = inputs::slice_selection(&args, &output)?;
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
-    // OrcaSlicer.cpp:5084–5141,5268–5286,5343–5357: ground, orient, then arrange.
+    // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
     let single_loaded_stl_slice = has_loaded_presets
         && args.selection.is_some()
         && matches!(args.inputs.as_slice(), [input]
@@ -109,6 +109,7 @@ pub(super) async fn run(
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
     let ground_requested = ground_face.is_some();
+    let scale = args.saved_transform.stl_scale();
     let orient = args.orient == Some(1);
     let mut models = Vec::new();
     let mut imported = None;
@@ -157,19 +158,9 @@ pub(super) async fn run(
                 &output,
             )?;
         }
-        if !is_cad && (plate_batch || args.convert_unit || ground_requested) {
-            let mut model = ImportedStl::read(&bytes, name).map_err(|_| {
-                CliFailure::invalid_stl_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    &output,
-                )
-            })?;
-            if args.convert_unit
-                && let Some(unit) = model.infer_unit()
-            {
-                model.convert_to_millimeters(unit);
-            }
+        if !is_cad && (plate_batch || args.convert_unit || ground_requested || scale.is_some()) {
+            let mut model =
+                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, scale)?;
             if let Some(selection) = ground_face {
                 let outcome = model.apply_ground_face(selection);
                 laid |= outcome == GroundFaceOutcome::Laid;

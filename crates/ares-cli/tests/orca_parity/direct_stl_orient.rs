@@ -15,7 +15,7 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 type Tetrahedron = [[i32; 3]; 4];
 
-const FIRST: Tetrahedron = [[0, 0, 0], [11, 0, 0], [1, 7, 0], [2, 1, 17]];
+pub(super) const FIRST: Tetrahedron = [[0, 0, 0], [11, 0, 0], [1, 7, 0], [2, 1, 17]];
 const SECOND: Tetrahedron = [[0, 0, 0], [13, 0, 0], [1, 9, 0], [3, 2, 24]];
 const SINGLE: &[(&str, Tetrahedron)] = &[("fresh.stl", FIRST)];
 pub(super) const PAIR: &[(&str, Tetrahedron)] = &[("first.stl", FIRST), ("second.stl", SECOND)];

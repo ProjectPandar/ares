@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
-use super::{Point3d, Project, ProjectVolume, Transform3d, shared_mesh::MeshPreparation};
-use crate::SliceError;
+use super::{
+    Point3d, Project, ProjectVolume, Transform3d, cli_transform::cli_scale_factor,
+    shared_mesh::MeshPreparation,
+};
+use crate::{SliceError, plater::transformation::scale_volume};
 
 /// Original units of a mesh that needs rescaling to millimeters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +66,13 @@ impl ImportedStl {
 
     pub(super) fn ground_transform(&self) -> Transform3d {
         self.instance_transform
+    }
+
+    pub fn scale_cli_volume(&mut self, ratio: f64) -> Result<(), SliceError> {
+        let ratio = cli_scale_factor(ratio)?;
+        self.volume.transform = scale_volume(self.volume.transform, ratio);
+        self.volume.mesh_preparation.component = self.volume.transform;
+        Ok(())
     }
 
     pub fn apply_ground_face(&mut self, selection: crate::GroundFace) -> crate::GroundFaceOutcome {
