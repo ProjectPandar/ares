@@ -142,6 +142,8 @@ impl BrimPlan {
         let resolution = scaled_f64(traversal.scale, 0.0125)?;
         let islands =
             outline::object_islands(efc_bottom.as_deref().unwrap_or(raw), gap, resolution)?;
+        // Brim.cpp:618–628 adds islands to both masks even without a brim entry.
+        owner::append_mask(plate_masks.no_brim_area, traversal, object_index, &islands);
         owner::append_mask(
             plate_masks.object_islands,
             traversal,
@@ -199,13 +201,12 @@ impl BrimPlan {
         let spacing_units = geometry::scaled_coord(scale, f64::from(flow.spacing))?;
         let spacing = spacing_units as f32;
         if !emits_brim {
-            let mut mask = groups::non_emitting_mask(
+            let mask = groups::non_emitting_mask(
                 &volume_groups,
                 efc_bottom.as_deref(),
                 options.brim_type,
                 spacing,
             )?;
-            mask.extend(islands);
             owner::append_mask(plate_masks.no_brim_area, traversal, object_index, &mask);
             return Ok(None);
         }
