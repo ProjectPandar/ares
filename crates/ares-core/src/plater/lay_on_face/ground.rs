@@ -1,7 +1,8 @@
 use crate::{Point3d, Project, Transform3d};
 
+use super::super::selection;
 use super::{
-    LayOnFacePlane, Matrix3Ext, dot, lay_on_face_instance, lay_on_face_planes, normal_matrix,
+    LayOnFacePlane, Matrix3Ext, dot, lay_on_face_planes, lay_on_face_rotation, normal_matrix,
     normalize,
 };
 
@@ -31,6 +32,35 @@ pub(crate) fn apply_ground_face(project: &mut Project, selection: GroundFace) ->
     };
     lay_on_face_instance(project, 0, 0, planes[index].normal);
     GroundFaceOutcome::Laid
+}
+
+pub(crate) fn lay_on_face_instance(
+    project: &mut Project,
+    object: usize,
+    instance: usize,
+    normal: [f64; 3],
+) {
+    let key = (object, instance);
+    let old = project.objects()[object].instances()[instance].transform();
+    let rotation = lay_on_face_rotation(normal, old.without_translation());
+    let matrix = old.as_matrix();
+    let offset = Transform3d::from_rows([
+        [1., 0., 0., matrix[0][3]],
+        [0., 1., 0., matrix[1][3]],
+        [0., 0., 1., matrix[2][3]],
+        [0., 0., 0., 1.],
+    ]);
+    project.set_instance_transform(
+        object,
+        instance,
+        offset.then(rotation).then(old.without_translation()),
+    );
+    let bbox = selection::instance_bounding_box(project, key);
+    let mut placed = *project.objects()[object].instances()[instance]
+        .transform()
+        .as_matrix();
+    placed[2][3] -= bbox.0[2];
+    project.set_instance_transform(object, instance, Transform3d::from_rows(placed));
 }
 
 fn select_plane(
