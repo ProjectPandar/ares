@@ -13,7 +13,7 @@ use crate::{
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files, read_preset_list},
+    preset_sources::{as_load_settings_files, read_preset_files},
 };
 
 pub(super) struct PlateOptions<'a> {
@@ -22,7 +22,7 @@ pub(super) struct PlateOptions<'a> {
     pub actions: &'a ProjectActionArgs,
     pub datadir: Option<&'a Path>,
     pub load_settings: Option<Vec<&'a str>>,
-    pub load_filaments: Option<&'a str>,
+    pub load_filaments: Option<Vec<&'a str>>,
     pub project_preset_catalog: Option<&'a Path>,
     pub resources_dir: Option<&'a Path>,
     pub uptodate: bool,
@@ -46,7 +46,7 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             actions: &args.project_actions,
             datadir: args.datadir.as_deref(),
             load_settings: args.load_settings.as_deref().map(crate::split_native_list),
-            load_filaments: args.load_filaments.as_deref(),
+            load_filaments: args.load_filaments.as_deref().map(crate::split_native_list),
             project_preset_catalog: args.project_preset_catalog.as_deref(),
             resources_dir: args.resources_dir.as_deref(),
             uptodate: args.uptodate,
@@ -104,7 +104,7 @@ pub(super) fn run(
         .map(fs::read_to_string)
         .transpose()?;
     let settings_files = read_preset_files(args.load_settings.as_deref().unwrap_or_default())?;
-    let filament_files = read_preset_list(args.load_filaments)?;
+    let filament_files = read_preset_files(args.load_filaments.as_deref().unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources;

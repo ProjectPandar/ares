@@ -183,8 +183,8 @@ pub(crate) struct DirectSliceArgs {
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
     pub(crate) load_settings: Option<Vec<String>>,
-    #[arg(long)]
-    pub(crate) load_filaments: Option<String>,
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_settings"])]

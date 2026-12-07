@@ -21,10 +21,7 @@ pub(super) fn admit(args: &DirectSliceArgs, output: &Path) -> Result<(), CliFail
     // OrcaSlicer.cpp:1677–1690 checks prerequisites before reading the input files.
     if !args.clone_objects.is_empty()
         && (args.clone_objects.len() != args.inputs.len()
-            || args
-                .load_filaments
-                .as_deref()
-                .is_none_or(|list| list.trim_matches([' ', '\t']).is_empty()))
+            || super::filament_ids::preset_count(args) == 0)
     {
         return Err(invalid(output));
     }

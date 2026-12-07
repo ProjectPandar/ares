@@ -18,7 +18,7 @@ struct ExportRequest<'a> {
     convert_unit: bool,
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
-    load_filaments: Option<&'a str>,
+    load_filaments: Vec<&'a str>,
 }
 
 pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
@@ -63,7 +63,11 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
             .as_deref()
             .map(crate::split_native_list)
             .unwrap_or_default(),
-        load_filaments: args.load_filaments.as_deref(),
+        load_filaments: args
+            .load_filaments
+            .as_deref()
+            .map(crate::split_native_list)
+            .unwrap_or_default(),
     })
 }
 
@@ -107,7 +111,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             .as_deref()
             .map(borrow_preset_labels)
             .unwrap_or_default(),
-        load_filaments: args.load_filaments.as_deref(),
+        load_filaments: borrow_preset_labels(args.load_filaments.as_deref().unwrap_or_default()),
     })
 }
 
@@ -185,7 +189,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    validate_presets(&args.load_settings, args.load_filaments, &report_path)?;
+    validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
     let dir = args
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
@@ -221,7 +225,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
 
 fn validate_presets(
     settings: &[&str],
-    filaments: Option<&str>,
+    filaments: &[&str],
     report: &Path,
 ) -> Result<(), CliFailure> {
     let preset_error = |code, message, stderr| {
@@ -252,10 +256,7 @@ fn validate_presets(
         })
     };
 
-    let filaments = filaments
-        .into_iter()
-        .flat_map(crate::split_native_list)
-        .filter(|label| !label.is_empty());
+    let filaments = filaments.iter().copied().filter(|label| !label.is_empty());
     let settings = settings
         .iter()
         .copied()

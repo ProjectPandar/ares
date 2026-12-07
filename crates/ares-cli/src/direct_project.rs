@@ -11,7 +11,7 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files, read_preset_list},
+    preset_sources::{as_load_settings_files, read_preset_files},
     slice_plates::{self, PlateOptions},
 };
 
@@ -93,7 +93,7 @@ pub(super) async fn run(
                 datadir,
                 time_limit: args.mstpp.last().copied().unwrap_or_default(),
                 load_settings: files.0.map(crate::preset_sources::borrow_preset_labels),
-                load_filaments: files.1,
+                load_filaments: files.1.map(crate::preset_sources::borrow_preset_labels),
                 project_preset_catalog: None,
                 resources_dir: None,
                 uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
@@ -134,7 +134,7 @@ pub(super) async fn run(
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
     enum ProjectPresets<'a> {
-        Replace(&'a [String], Option<&'a str>),
+        Replace(&'a [String], Option<&'a [String]>),
         Saved {
             source: Option<UpwardMachineSource>,
             machine: Option<Vec<u8>>,
@@ -348,7 +348,7 @@ fn slice_with_replacement(
     (input, admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
     (settings, filaments, datadir, overrides): (
         &[String],
-        Option<&str>,
+        Option<&[String]>,
         Option<&Path>,
         &ConfigOverrides,
     ),
@@ -357,7 +357,7 @@ fn slice_with_replacement(
     record_moves: bool,
 ) -> Result<Result<ProcessedGCode, SliceError>, CliFailure> {
     let settings_files = read_preset_files(settings)?;
-    let filament_files = read_preset_list(filaments)?;
+    let filament_files = read_preset_files(filaments.unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources = datadir
