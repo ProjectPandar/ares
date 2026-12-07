@@ -1,5 +1,6 @@
 use ares_core::{
-    CutConnectorEntry, CutDowel, CutFrame, CutOrientedConnector, CutPlacement, CutPlug, CutSnap,
+    CutConnectorEntry, CutDowel, CutFrame, CutGroove, CutOrientedConnector, CutPlacement, CutPlug,
+    CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -13,6 +14,7 @@ struct CutOptionsJson {
     connectors: Option<Box<RawValue>>,
     dowel: Option<CutDowel>,
     dowels: Option<Vec<CutDowel>>,
+    groove: Option<CutGroove>,
     keep_upper: Option<bool>,
     keep_lower: Option<bool>,
     keep_as_parts: Option<bool>,
@@ -176,6 +178,31 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         let target = (object, instance);
+        if let Some(groove) = options.groove {
+            if options.connectors.is_some()
+                || options.dowel.is_some()
+                || options.dowels.is_some()
+                || options.plug.is_some()
+                || options.plugs.is_some()
+                || options.snap.is_some()
+                || options.snaps.is_some()
+                || options.keep_as_parts.is_some()
+                || options.keep_upper.is_some()
+                || options.keep_lower.is_some()
+                || options.placement.is_some()
+            {
+                return Err(js_error(
+                    "groove and other cut options are mutually exclusive",
+                ));
+            }
+            let frame = options
+                .plane
+                .ok_or_else(|| js_error("a Dovetail cut requires a frame"))?;
+            return self
+                .session
+                .cut_with_groove(target, frame, groove)
+                .map_err(js_error);
+        }
         if let Some(connectors) = options.connectors {
             if options.dowel.is_some()
                 || options.dowels.is_some()

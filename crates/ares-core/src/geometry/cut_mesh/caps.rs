@@ -44,10 +44,17 @@ pub(super) fn finish(
             i += 1;
         }
     }
-    for facet in &mut triangles {
-        *facet = facet.map(|index| remap[index as usize] as u32);
+    // `triangulate_slice` moves the last unprocessed facet into a degenerate slot.
+    let mut i = 0;
+    while let Some(facet) = triangles.get_mut(i) {
+        let [a, b, c] = facet.map(|index| remap[index as usize] as u32);
+        if a == b || a == c || b == c {
+            triangles.swap_remove(i);
+        } else {
+            *facet = [a, b, c];
+            i += 1;
+        }
     }
-    triangles.retain(|&[a, b, c]| a != b && a != c && b != c);
 
     let loops = make_loops(chain_lines_by_triangle_connectivity(lines, &[]), 2_000_000);
     let (contours, holes): (Vec<_>, Vec<_>) = loops

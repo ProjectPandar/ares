@@ -1,4 +1,4 @@
-//! `CutUtils.cpp::perform_with_plane`, limited to a single solid volume and instance.
+//! `CutUtils.cpp` plane and groove cuts for a single solid volume and instance.
 
 use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
@@ -8,45 +8,15 @@ use crate::{
     CutConnectorEntry, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
     plater::{CutConnectors, CutOutput, CutPlane},
-    project::cut_information::CutIdentity,
 };
 
 mod connector;
 mod dowel;
+mod groove;
+mod install;
 mod one_sided;
 mod oriented;
 mod snap;
-
-impl Project {
-    pub(crate) fn install_cut(&mut self, object: usize, mut replacements: Vec<ProjectObject>) {
-        if let [upper, lower, pins @ ..] = replacements.as_slice()
-            && let ([_, upper_tools @ ..], [_, lower_tools @ ..]) =
-                (upper.volumes.as_slice(), lower.volumes.as_slice())
-            && !upper_tools.is_empty()
-            && upper_tools.len() == lower_tools.len()
-            && upper_tools.iter().zip(lower_tools).all(|(upper, lower)| {
-                upper.cut_connector.is_some() && upper.cut_connector == lower.cut_connector
-            })
-        {
-            let count = upper_tools.len();
-            let pin_count = pins.len();
-            let mut id = u64::from(upper.id());
-            while self
-                .objects
-                .iter()
-                .any(|object| object.cut_identity.is_some_and(|cut| cut.id == id))
-            {
-                id += 1;
-            }
-            let identity = CutIdentity::new(id, count, pin_count);
-            for member in &mut replacements {
-                member.cut_identity = Some(identity);
-            }
-        }
-        self.delete_object(object);
-        self.objects.extend(replacements);
-    }
-}
 
 impl ProjectObject {
     pub(crate) fn cut(
@@ -83,6 +53,14 @@ impl ProjectObject {
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let instance_linear = instance_matrix.without_translation();
+        if let CutOutput::Groove(groove) = output {
+            return self.cut_groove(
+                selected,
+                volume,
+                (from_cut, groove),
+                (object_id, volume_id, label),
+            );
+        }
         let has_frame = plane.has_frame();
         let to_cut = if has_frame {
             instance_to_cut.then(instance_linear).then(volume.transform)
@@ -105,6 +83,7 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
+            CutOutput::Groove(_) => unreachable!(),
             CutOutput::Connectors(connectors) => {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),

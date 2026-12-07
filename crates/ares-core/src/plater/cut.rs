@@ -5,8 +5,10 @@ use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
 
 mod dowel;
+mod groove;
 mod one_sided;
 pub use dowel::CutDowel;
+pub use groove::CutGroove;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 
@@ -173,6 +175,7 @@ impl Default for CutPlacement {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
+    Groove(CutGroove),
     Connectors(CutConnectors<'a>),
 }
 
@@ -320,6 +323,7 @@ impl PlaterSession {
             .max()
             .unwrap_or_default()
             + 1;
+        let is_groove = matches!(output, CutOutput::Groove(_));
         let replacements = source.cut(
             instance,
             plane,
@@ -345,7 +349,7 @@ impl PlaterSession {
             }
         }
         self.plates.notify_object_removed(object);
-        self.project.install_cut(object, replacements);
+        self.project.install_cut(object, replacements, is_groove);
         self.arrange_orders.retain(|&(id, _), _| id != removed);
         Ok(())
     }

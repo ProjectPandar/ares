@@ -29,7 +29,7 @@ struct Facet {
     points: [[f32; 3]; 3],
 }
 
-/// Upper then lower, with the original facet order followed by cap facets.
+/// Upper then lower, with each half's cap facets appended last.
 pub(crate) fn cut_mesh(
     mut vertices: Vec<[f32; 3]>,
     triangles: &[[u32; 3]],

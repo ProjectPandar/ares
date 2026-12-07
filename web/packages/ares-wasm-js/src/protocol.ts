@@ -1,7 +1,5 @@
-import type { CutConnectorEntry, CutDowel, CutOrientedConnectorList, CutPlug, CutSnap } from "./publicExports.js";
+import type { CutEdit } from "./cutProtocol.js";
 import type {
-  CutPlacement,
-  CutPlane,
   FilamentSlotEdit,
   FilamentTarget,
   FlushingVolumesRoute,
@@ -20,88 +18,7 @@ import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
 
 type Vec3 = [number, number, number];
 
-type CutToParts = {
-  keepAsParts: true;
-  connectors?: never;
-  dowel?: never;
-  dowels?: never;
-  plug?: never;
-  plugs?: never;
-  snap?: never;
-  snaps?: never;
-};
-type CutWithConnector = (
-  | { dowel: CutDowel; dowels?: never; plug?: never; plugs?: never; snap?: never; snaps?: never }
-  | {
-      dowels: readonly [CutDowel, CutDowel];
-      dowel?: never;
-      plug?: never;
-      plugs?: never;
-      snap?: never;
-      snaps?: never;
-      keepUpper?: never;
-      keepLower?: never;
-      placement?: never;
-    }
-  | { plug: CutPlug; dowel?: never; dowels?: never; plugs?: never; snap?: never; snaps?: never }
-  | { plugs: readonly CutPlug[]; dowel?: never; dowels?: never; plug?: never; snap?: never; snaps?: never }
-  | { snap: CutSnap; dowel?: never; dowels?: never; plug?: never; plugs?: never; snaps?: never }
-  | {
-      snaps: readonly [CutSnap, CutSnap];
-      snap?: never;
-      dowel?: never;
-      dowels?: never;
-      plug?: never;
-      plugs?: never;
-      keepUpper?: never;
-      keepLower?: never;
-      placement?: never;
-    }
-) & { keepAsParts?: never; connectors?: never };
-type CutWithConnectorList<List = readonly CutConnectorEntry[]> = {
-  connectors: List;
-  dowel?: never;
-  dowels?: never;
-  plug?: never;
-  plugs?: never;
-  snap?: never;
-  snaps?: never;
-  keepAsParts?: never;
-  keepUpper?: never;
-  keepLower?: never;
-  placement?: never;
-};
-type CutResult =
-  | CutToParts
-  | CutWithConnector
-  | {
-      keepUpper: boolean;
-      keepLower: boolean;
-      placement?: CutPlacement;
-      dowels?: never;
-      snaps?: never;
-      connectors?: never;
-    };
-
-type CutWithOrientedConnector = CutWithConnectorList<CutOrientedConnectorList>;
-export type CutEdit = { op: "cut"; object: number; instance: number } & (
-  | { plane: CutPlane; result: CutResult }
-  | { plane: number; result: CutWithConnectorList }
-  | { plane: Exclude<CutPlane, number>; result: CutWithOrientedConnector }
-);
-
-export type CutArgs =
-  | [
-      object: number,
-      instance: number,
-      plane: CutPlane,
-      keepUpper: boolean,
-      keepLower: boolean,
-      placement?: CutPlacement,
-    ]
-  | [object: number, instance: number, plane: CutPlane, result: CutToParts]
-  | [object: number, instance: number, plane: Exclude<CutPlane, number>, result: CutWithOrientedConnector]
-  | [object: number, instance: number, z: number, result: CutWithConnector | CutWithConnectorList];
+export type { CutArgs, CutEdit } from "./cutProtocol.js";
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
