@@ -98,7 +98,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
     pub(crate) cli_force_arrange: bool,
-    pub(crate) cli_saved_transform: Option<CliSavedProjectTransform>,
+    pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -125,7 +125,7 @@ impl<'a> SlicerContext<'a> {
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
             cli_force_arrange: false,
-            cli_saved_transform: None,
+            cli_saved_transforms: &[],
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -304,10 +304,10 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    /// Transforms imported volumes before optional packing and final plate selection.
+    /// Transforms imported volumes in argv order before packing and final plate selection.
     #[must_use]
-    pub fn with_cli_saved_transform(mut self, transform: Option<CliSavedProjectTransform>) -> Self {
-        self.cli_saved_transform = transform;
+    pub fn with_cli_saved_transforms(mut self, transforms: &'a [CliSavedProjectTransform]) -> Self {
+        self.cli_saved_transforms = transforms;
         self
     }
 

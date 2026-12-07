@@ -15,6 +15,8 @@ mod saved_force_arrange;
 mod saved_rotation;
 #[path = "cli_project_plate_action_flags/saved_scale.rs"]
 mod saved_scale;
+#[path = "cli_project_plate_action_flags/saved_transform_order.rs"]
+mod saved_transform_order;
 
 use crate::{
     golden::compare_ordered_bytes_generator_only,

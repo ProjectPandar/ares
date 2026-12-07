@@ -200,7 +200,7 @@ pub(super) async fn run(
     let context = crate::custom_gcodes::load(
         context
             .with_cli_manual_filament_check()
-            .with_cli_saved_transform(args.saved_transform.selected())
+            .with_cli_saved_transforms(args.saved_transform.ordered())
             .with_no_check(args.no_check)
             .with_cli_path_conflict_check()
             .with_enable_timelapse(args.enable_timelapse)

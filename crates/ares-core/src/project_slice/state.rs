@@ -126,17 +126,15 @@ pub(super) fn load_project_source(
         project.remove_custom_plate_gcodes();
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
-    if let ProjectInput::SavedCliBytes {
-        transform: Some(transform),
-        ..
-    } = source.input
+    if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
+        && !transforms.is_empty()
     {
         let plate = source.plate.filter(|&plate| plate > 0).ok_or_else(|| {
             SliceError::InvalidInput(
                 "saved volume transforms require a positive plate selection".into(),
             )
         })?;
-        project.apply_cli_saved_transform(plate, transform)?;
+        project.apply_cli_saved_transforms(plate, transforms)?;
     }
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
