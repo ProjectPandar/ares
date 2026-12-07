@@ -8,6 +8,8 @@ mod painted_blocker;
 mod support_volumes;
 #[path = "normal_support/tree_slot_cases.rs"]
 mod tree_slot_cases;
+#[path = "normal_support/y_grid_blocker.rs"]
+mod y_grid_blocker;
 use serde_json::{Value, json};
 use std::{
     fs,

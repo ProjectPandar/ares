@@ -46,7 +46,6 @@ pub(super) fn admits(
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || printer.belt_slice_rotation != BeltRotationAxis::X
         || printer.belt_slice_rotation_angle.0 != 45.0
         || !supported_style
         || options.enforce_support_layers.0 != 0
@@ -54,11 +53,21 @@ pub(super) fn admits(
         return false;
     }
     let states = paint.used_states();
+    if states[3..].contains(&true) {
+        return false;
+    }
     let blocker_only = states[2] && !states[1];
     let automatic_grid = mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid);
+    let with_brim = brim::enabled(settings, options);
+    match printer.belt_slice_rotation {
+        BeltRotationAxis::Y => {
+            return placements == 1 && automatic_grid && blocker_only && !with_brim;
+        }
+        BeltRotationAxis::X => {}
+        BeltRotationAxis::None | BeltRotationAxis::Z => return false,
+    }
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
-    let with_brim = brim::enabled(settings, options);
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
             && automatic_grid
@@ -80,5 +89,5 @@ pub(super) fn admits(
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => states[1] || states[2],
         _ => blocker_only,
     };
-    placements_allowed && brim_allowed && admitted_states && !states[3..].contains(&true)
+    placements_allowed && brim_allowed && admitted_states
 }
