@@ -70,7 +70,12 @@ fn compare(tag: &str, scale: Option<&str>, (extent, layers): ([f64; 2], usize)) 
         .unwrap_or_else(|difference| panic!("Native vs Ares at {root:?}: {difference}"));
 }
 
-fn assert_native_geometry(gcode: &[u8], expected_extent: [f64; 2], layers: usize, root: &Path) {
+pub(super) fn assert_native_geometry(
+    gcode: &[u8],
+    expected_extent: [f64; 2],
+    layers: usize,
+    root: &Path,
+) {
     let gcode = std::str::from_utf8(gcode).unwrap();
     let outline = gcode
         .lines()

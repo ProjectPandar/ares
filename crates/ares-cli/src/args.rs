@@ -1,6 +1,7 @@
-use std::path::{Path, PathBuf};
+mod saved_transform;
 
 use clap::{ArgGroup, CommandFactory, FromArgMatches, Parser, Subcommand};
+use std::path::{Path, PathBuf};
 
 mod booleans;
 
@@ -11,7 +12,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     crate::direct_stl::orient::check_scope(&cli);
-    crate::direct_stl::validate_scale_route(&cli.direct);
+    saved_transform::validate_route(&cli.direct);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -186,9 +187,8 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) load_defaultfila: bool,
     #[command(flatten)]
     pub(crate) arrange: crate::direct_stl::arrange::DirectArrangeArgs,
-    /// Uniformly scale the volumes of the selected saved 3MF plate.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "scale")]
-    pub(crate) scale: Option<f64>,
+    #[command(flatten)]
+    pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(required = true)]
     pub(crate) inputs: Vec<PathBuf>,
 }

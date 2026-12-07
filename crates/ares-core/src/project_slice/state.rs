@@ -127,13 +127,16 @@ pub(super) fn load_project_source(
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if let ProjectInput::SavedCliBytes {
-        scale: Some(ratio), ..
+        transform: Some(transform),
+        ..
     } = source.input
     {
         let plate = source.plate.filter(|&plate| plate > 0).ok_or_else(|| {
-            SliceError::InvalidInput("--scale requires a positive saved plate selection".into())
+            SliceError::InvalidInput(
+                "saved volume transforms require a positive plate selection".into(),
+            )
         })?;
-        project.scale_cli_saved_plate(plate, ratio)?;
+        project.apply_cli_saved_transform(plate, transform)?;
     }
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;

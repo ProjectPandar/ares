@@ -72,6 +72,15 @@ pub(crate) enum PathConflictMode {
     Gui,
 }
 
+/// One explicit transform of the volumes admitted for a saved CLI plate.
+#[derive(Clone, Copy, Debug)]
+pub enum CliSavedProjectTransform {
+    Scale(f64),
+    RotateX(f64),
+    RotateY(f64),
+    RotateZ(f64),
+}
+
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
     seed: u32,
@@ -89,7 +98,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
     pub(crate) cli_force_arrange: bool,
-    pub(crate) cli_scale: Option<f64>,
+    pub(crate) cli_saved_transform: Option<CliSavedProjectTransform>,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -116,7 +125,7 @@ impl<'a> SlicerContext<'a> {
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
             cli_force_arrange: false,
-            cli_scale: None,
+            cli_saved_transform: None,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -295,10 +304,10 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    /// Supplies an explicit uniform scale for the imported volumes of a selected saved CLI plate.
+    /// Transforms imported volumes before optional packing and final plate selection.
     #[must_use]
-    pub fn with_cli_scale(mut self, scale: Option<f64>) -> Self {
-        self.cli_scale = scale;
+    pub fn with_cli_saved_transform(mut self, transform: Option<CliSavedProjectTransform>) -> Self {
+        self.cli_saved_transform = transform;
         self
     }
 
