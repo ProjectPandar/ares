@@ -13,30 +13,6 @@ pub(in crate::project_slice::gcode_emit) fn retract(output: &mut Vec<u8>, state:
     state.extruder.retracted = true;
 }
 
-pub(in crate::project_slice::gcode_emit) fn transition_feedrate(state: &EmitState, z: f64) -> f64 {
-    if state.belt.is_some() {
-        // GCodeWriter.cpp:993–1000 selects travel speed at the nominal XYZ target.
-        state.pointwise_travel_feedrate([state.offset.0, state.offset.1, z])
-    } else {
-        travel::lift_z_feedrate(state)
-    }
-}
-
-/// The feedrate formatting used by the writer's axis moves
-/// (`format::axis`, `motion.rs:1`).
-pub(in crate::project_slice::gcode_emit) fn format_feedrate(value: f64) -> String {
-    super::format::axis(value)
-}
-
-/// The transition-boundary retract with the cooling markers off
-/// (`GCode.cpp:3308`, `:3325` `retract()`).
-pub(in crate::project_slice::gcode_emit) fn transition_retract(
-    output: &mut Vec<u8>,
-    state: &mut EmitState,
-) {
-    super::travel::transition_retract(output, state)
-}
-
 /// `append_tcr2`'s approach retract (`GCode.cpp:1717-1728`), lifting with the configured hop type.
 pub(in crate::project_slice::gcode_emit) fn approach_retract(
     output: &mut Vec<u8>,
@@ -143,7 +119,7 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
 ) {
     if !force && !will_move_z(state, z) {
         if state.belt.is_some() {
-            update_belt_lift(state, z);
+            update_lift_without_z_move(state, z);
         } else {
             let lift = state.writer_z.unwrap_or(0.0) - z;
             state.lifted_amount = if lift.abs() < travel::EPSILON {
@@ -174,10 +150,7 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
     state.template_lifted = false;
 }
 
-pub(in crate::project_slice::gcode_emit) fn update_belt_lift(
-    state: &mut EmitState,
-    nominal_z: f64,
-) {
+pub(super) fn update_lift_without_z_move(state: &mut EmitState, nominal_z: f64) {
     // GCodeWriter.cpp:1096–1105,1161–1166 adjusts the nominal Z without moving.
     let lift = state.writer_z.unwrap_or(0.0) - nominal_z;
     state.lifted_amount = if lift.abs() < 1e-4 { 0.0 } else { lift };
