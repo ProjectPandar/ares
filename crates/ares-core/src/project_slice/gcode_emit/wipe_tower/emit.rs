@@ -178,7 +178,7 @@ pub(super) fn append(
             &code,
             tool,
             (at(temperatures, tool).0, temperature),
-            settings.printer.gcode.gcode_flavor,
+            &settings.printer.gcode,
         );
     }
     let mut config = placeholders::base_config(

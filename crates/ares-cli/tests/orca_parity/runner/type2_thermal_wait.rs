@@ -6,6 +6,8 @@ use crate::{
     runner::{native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive},
 };
 
+#[path = "type2_thermal_wait/imex_contact_wait.rs"]
+mod imex_contact_wait;
 #[path = "type2_thermal_wait/imex_preheat.rs"]
 mod imex_preheat;
 
