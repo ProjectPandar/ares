@@ -152,7 +152,7 @@ pub(super) fn append_layer_change(
         traversal,
         layer_index,
         layer_z,
-        max_layer_z: _,
+        max_layer_z,
         context,
     } = template_context;
     let template = &traversal.resolved.views.runtime_gcode.layer_change_gcode.0;
@@ -175,6 +175,7 @@ pub(super) fn append_layer_change(
         );
         config.insert("layer_num", value::Value::Integer(layer_index as i64));
         config.insert("layer_z", value::Value::number(layer_z));
+        config.insert("max_layer_z", value::Value::number(max_layer_z));
         config.insert(
             "max_additional_fan",
             value::Value::number(context.max_additional_fan),
