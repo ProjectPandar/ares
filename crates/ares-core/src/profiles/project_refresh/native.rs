@@ -65,6 +65,9 @@ impl NativeRefreshFile {
 #[derive(Default)]
 pub struct NativeRefreshPresets {
     pub machine: Option<NativeRefreshFile>,
+    /// Set when `--uptodate-settings` named the machine config above: upstream keys its
+    /// printable-size admission on a supplied config (OrcaSlicer.cpp:2540,2545,2563-2600).
+    pub supplied_machine: bool,
     pub process: Option<NativeRefreshFile>,
     pub filaments: Vec<Option<NativeRefreshFile>>,
     pub system_catalog: Option<PresetCatalogHandle>,
