@@ -67,7 +67,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
   nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python312 ];
   buildInputs = builtins.filter
     (dep: !(pkgs.lib.isDerivation dep && builtins.elem (pkgs.lib.getName dep) [ "cgal" "opencascade-occt" ]))
-    old.buildInputs ++ [ pkgs.cgal occt pkgs.assimp pkgs.libjpeg_turbo pkgs.libdatachannel pkgs.python312 slvs wxInspector ];
+    old.buildInputs ++ [ pkgs.cgal occt pkgs.assimp pkgs.libjpeg_turbo pkgs.libdatachannel pkgs.python312 pkgs.qhull slvs wxInspector ];
   patches = [ (builtins.elemAt old.patches 0) (builtins.elemAt old.patches 3)
     ./opencv-components.patch ./fhs-runtime.patch ] ++ patches;
   prePatch = old.prePatch + ''
