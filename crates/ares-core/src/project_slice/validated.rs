@@ -1,7 +1,8 @@
 //! Adapter orchestration of `Print.hpp:911,935`: apply once, validate, process.
 use super::source::CliUpwardMachine;
 use super::{
-    ProjectSource, slice_source, slice_source_with_archive, slice_source_with_custom_gcodes,
+    ArchiveSource, ProjectSource, SavedArchiveConfig, slice_source, slice_source_with_archive,
+    slice_source_with_custom_gcodes,
 };
 use crate::{
     ConfigOverrides, GenerationMetadata, Project, SliceError, SlicerContext,
@@ -263,7 +264,11 @@ pub async fn slice_project_plate_with_archive(
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     slice_project_plate_with_archive_loaded(
-        (super::ProjectInput::Bytes(input.as_ref()), None),
+        (
+            super::ProjectInput::Bytes(input.as_ref()),
+            None,
+            SavedArchiveConfig::Secure,
+        ),
         metadata,
         DirectProjectSliceRequest {
             plate,
@@ -276,7 +281,11 @@ pub async fn slice_project_plate_with_archive(
 }
 
 pub(crate) fn slice_loaded_project_plate_with_archive(
-    (input, loaded): (&[u8], Box<crate::project::LoadedProfileProject>),
+    (input, loaded, archive_config): (
+        &[u8],
+        Box<crate::project::LoadedProfileProject>,
+        SavedArchiveConfig,
+    ),
     metadata: GenerationMetadata,
     mut request: DirectProjectSliceRequest<'_>,
     upward: Option<CliUpwardMachine<'_>>,
@@ -295,7 +304,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
         super::ProjectInput::Bytes(input)
     };
     slice_project_plate_with_archive_loaded(
-        (input, Some(loaded)),
+        (input, Some(loaded), archive_config),
         metadata,
         request,
         upward,
@@ -304,9 +313,10 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
 }
 
 fn slice_project_plate_with_archive_loaded(
-    (input, loaded): (
+    (input, loaded, archive_config): (
         super::ProjectInput<'_>,
         Option<Box<crate::project::LoadedProfileProject>>,
+        SavedArchiveConfig,
     ),
     metadata: GenerationMetadata,
     request: DirectProjectSliceRequest<'_>,
@@ -340,6 +350,6 @@ fn slice_project_plate_with_archive_loaded(
         metadata,
         false,
         context,
-        Some(super::ArchiveSource::Saved),
+        Some(ArchiveSource::Saved(archive_config)),
     )
 }

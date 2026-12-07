@@ -1,4 +1,7 @@
-use crate::{CliSavedProjectTransform, ConfigOverrides, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields,
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
 /// existing project-state seam; no intermediate archive is serialized.
@@ -170,6 +173,10 @@ impl ProjectInput<'_> {
             | Self::ReplacementCliBytes { bytes, .. }
             | Self::SavedCliBytes { bytes, .. } => {
                 let saved_cli = matches!(self, Self::SavedCliBytes { .. });
+                let connection_fields = loaded.as_deref().map_or(
+                    RetainedConnectionFields::Reset,
+                    crate::project::LoadedProfileProject::retained_connection_fields,
+                );
                 let (mut project, preparation) = match refresh {
                     Some(refresh) => {
                         let (project, preparation, grew) =
@@ -203,6 +210,7 @@ impl ProjectInput<'_> {
                         system_catalog,
                         overrides,
                         skip_modified_gcodes,
+                        connection_fields,
                     )?;
                 }
                 Ok((project, preparation.for_overrides(overrides)))
@@ -276,13 +284,14 @@ fn apply_direct_catalog(
     catalog: Option<&crate::PresetCatalogHandle>,
     overrides: &ConfigOverrides,
     skip_modified_gcodes: bool,
+    connection_fields: RetainedConnectionFields,
 ) -> Result<(), crate::SliceError> {
     let embedded = &project.documents().project_settings_raw;
     let (mut raw, retained_thumbnails) = match catalog {
         Some(catalog) => catalog.refresh_direct(embedded, skip_modified_gcodes)?,
         None => (embedded.clone(), false),
     };
-    crate::profiles::apply_retained_preset_defaults(&mut raw, None)?;
+    connection_fields.apply_defaults(&mut raw)?;
     project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)
 }
 

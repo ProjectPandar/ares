@@ -131,12 +131,10 @@ fn embedded_strings(value: Option<&RawConfigValue>) -> Option<Vec<String>> {
 pub(super) fn resolve(
     mut project_settings_raw: ProjectSettingsRaw,
     overrides: &ConfigOverrides,
-    materialize_retained_defaults: bool,
+    retained_defaults: Option<crate::profiles::RetainedConnectionFields>,
 ) -> Result<(ProjectSettingsRaw, ProjectSettings), SliceError> {
-    // Preset.cpp:1059-1089 constructs retained presets over their full defaults,
-    // excluding embedded connection credentials from the project overlay.
-    if materialize_retained_defaults {
-        crate::profiles::apply_retained_preset_defaults(&mut project_settings_raw, None)?;
+    if let Some(connection_fields) = retained_defaults {
+        connection_fields.apply_defaults(&mut project_settings_raw)?;
     }
     // Overrides win over document values (`apply_only`, `Config.cpp:461`).
     overrides.apply(&mut project_settings_raw)?;
