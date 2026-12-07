@@ -90,18 +90,6 @@ impl PlaterSession {
                 "the cut needs at least one connector".into(),
             ));
         }
-        if connectors.len() > 1
-            && let Some(shape) = connectors.iter().find_map(|entry| match entry {
-                CutOrientedConnector::RoundDowel(_) => Some("round"),
-                CutOrientedConnector::HexagonalDowel(_) => Some("hexagonal"),
-                CutOrientedConnector::TriangularDowel(_) => Some("triangular"),
-                _ => None,
-            })
-        {
-            return Err(SliceError::InvalidInput(format!(
-                "a {shape} dowel must be the only connector"
-            )));
-        }
         for connector in connectors {
             match *connector {
                 CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
