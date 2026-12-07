@@ -33,15 +33,18 @@ lowercase `inherits` but `FrOm=user` is consequently not classified as a
 user source. `sources_for_slice` converts that loading failure through
 `slice_plates.rs:355–375` to the mapped `-5`/251 error above.
 
-The production seam is user-source metadata classification, not vendor
-subfile decoding. Fold one ASCII-case variant of `from` into the existing
-source-classification header before matching `user`/`system`; keep exact
-lowercase collision precedence, values, and the vendor route unchanged. The
-vendor `FrOm=system` probe is a recorded NO GAP control. Mixed-case `from`
-collisions, other dispatch-loop keys (`version`, `name`, `type`,
-`setting_id`, `filament_id`, `description`, and `renamed_from`), direct CLI
-metadata parsing beyond this source-classification header, and user-preset
-`include` are deferred.
+Source classification uses the shared preset key selection for distinct
+ASCII-case spellings of `from` when the explicit file has a nonempty
+lowercase `inherits`. `Config.cpp:940–941,965–966` traverses parsed JSON
+members in `std::map` order and `emplace` keeps the first canonical
+insertion. The smallest spelling by raw UTF-8 bytes supplies the marker.
+For example, `FrOm=user` wins over `from=system`.
+
+The existing `user`, `User`, and `system` marker values apply to collisions
+and to the canonical spelling. For a lone noncanonical spelling, this slice
+retains the accepted user marker handling. The scope is the CLI source
+classification header. Other dispatch-loop keys and repeated identical JSON
+members are deferred.
 
 ## Verification
 
@@ -57,3 +60,10 @@ the same output. On base
 `64ff0907524a2ec79952939ae60f65c0583fd082`, Ares returns mapped exit 251
 (internal `CLI_CONFIG_FILE_ERROR=-5`) before output. After the fix, the
 witness must match Native and the lowercase control in both lanes.
+
+On `df5b741f31`, add `from=system` to the `FrOm=user` witness and keep
+`inherits=root`. Only the explicit process should require the user bundle.
+Native resolves the file and produces G-code. Base Ares exits 251 with
+`return_code=-5` and produces no G-code. After the change, compare the
+collision and both single-key controls with Native on exit status, the
+complete normalized report, and the entire normalized G-code in each lane.

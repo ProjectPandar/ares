@@ -46,7 +46,9 @@ pub(super) fn parse(json: &str) -> serde_json::Result<ProfileDocument> {
             .is_some_and(|key| key != RESERVED[index] || index == reserved_index(SKIP).unwrap())
     });
     if !rewrite {
-        return serde_json::from_str(json);
+        let mut document: ProfileDocument = serde_json::from_str(json)?;
+        document.apply_inherited_from_collision(json)?;
+        return Ok(document);
     }
     let mut input = serde_json::Deserializer::from_str(json);
     let document = input.deserialize_map(RewriteKeys(&winners))?;

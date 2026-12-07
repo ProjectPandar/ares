@@ -1,3 +1,7 @@
+mod source;
+
+pub use source::{PresetInheritanceSource, preset_inheritance_source};
+
 use std::collections::BTreeMap;
 
 use serde::{
@@ -165,88 +169,6 @@ impl VendorManifest {
     }
 }
 
-/// Ownership scope referenced by a preset's `inherits` link
-/// (`PresetBundle.cpp:614-688`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PresetInheritanceSource {
-    User,
-    System,
-}
-
-/// Inspects a preset JSON file's `inherits` and `from` metadata without
-/// materializing the full option map.
-pub fn preset_inheritance_source(
-    json: &str,
-) -> Result<Option<PresetInheritanceSource>, crate::SliceError> {
-    #[derive(Deserialize)]
-    struct Header {
-        #[serde(default)]
-        inherits: Option<serde_json::Value>,
-        #[serde(default, deserialize_with = "present_from")]
-        from: Option<serde_json::Value>,
-    }
-    fn present_from<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<serde_json::Value>, D::Error> {
-        // An explicit lowercase key takes precedence even when null.
-        serde_json::Value::deserialize(deserializer).map(Some)
-    }
-    let invalid_json =
-        |error| crate::SliceError::InvalidInput(format!("invalid preset JSON: {error}"));
-    let header: Header = serde_json::from_str(json).map_err(invalid_json)?;
-    if header
-        .inherits
-        .as_ref()
-        .and_then(serde_json::Value::as_str)
-        .is_none_or(str::is_empty)
-    {
-        return Ok(None);
-    }
-    if let Some(from) = header.from {
-        return Ok(match from.as_str() {
-            Some("user" | "User") => Some(PresetInheritanceSource::User),
-            Some("system") => Some(PresetInheritanceSource::System),
-            _ => None,
-        });
-    }
-    if !json.trim_start().starts_with('{') {
-        return Ok(None);
-    }
-    serde_json::Deserializer::from_str(json)
-        .deserialize_map(UserFromVariant)
-        .map_err(invalid_json)
-}
-
-struct UserFromVariant;
-
-impl<'de> Visitor<'de> for UserFromVariant {
-    type Value = Option<PresetInheritanceSource>;
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("a preset object")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        // Config.cpp:965–966 matches `from` without ASCII case. This fallback
-        // selects the user bundle for a lone spelling of the user marker.
-        let mut variant = None;
-        while let Some(key) = map.next_key::<String>()? {
-            if !key.eq_ignore_ascii_case("from") {
-                map.next_value::<IgnoredAny>()?;
-            } else if variant.is_some() {
-                map.next_value::<IgnoredAny>()?;
-                variant = Some(false);
-            } else {
-                let from: serde_json::Value = map.next_value()?;
-                variant = Some(matches!(from.as_str(), Some("user" | "User")));
-            }
-        }
-        Ok(variant
-            .unwrap_or_default()
-            .then_some(PresetInheritanceSource::User))
-    }
-}
-
 impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
@@ -294,14 +216,33 @@ impl<'de> Visitor<'de> for VendorProfileVisitor {
 const VENDOR_COLLISION_KEYS: [&str; 4] = ["name", "inherits", "include", "instantiation"];
 
 #[derive(Default)]
-struct VendorSpelling {
+struct PresetSpelling {
     winner: Option<(String, serde_json::Value)>,
     duplicate_exact: bool,
 }
 
+impl PresetSpelling {
+    fn read<'de, A: MapAccess<'de>>(
+        &mut self,
+        map: &mut A,
+        canonical: &str,
+        key: String,
+    ) -> Result<(), A::Error> {
+        // Config.cpp:940–951,965–978 keeps the first spelling in std::map order.
+        let winner = self.winner.as_ref().map(|(key, _)| key.as_str());
+        if winner.is_some_and(|winner| key.as_str() > winner) {
+            map.next_value::<IgnoredAny>()?;
+            return Ok(());
+        }
+        self.duplicate_exact |= key == canonical && winner == Some(canonical);
+        self.winner = Some((key, map.next_value()?));
+        Ok(())
+    }
+}
+
 struct VendorMetadataKeys<A> {
     map: A,
-    fields: [VendorSpelling; VENDOR_COLLISION_KEYS.len()],
+    fields: [PresetSpelling; VENDOR_COLLISION_KEYS.len()],
     pending_value: Option<serde_json::Value>,
 }
 
@@ -319,16 +260,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorMetadataKeys<A> {
             else {
                 return seed.deserialize(key.into_deserializer()).map(Some);
             };
-            let canonical = VENDOR_COLLISION_KEYS[index];
-            let field = &mut self.fields[index];
-            // Config.cpp:940–951,971–978 keeps the first spelling in std::map order.
-            let winner = field.winner.as_ref().map(|(key, _)| key.as_str());
-            if winner.is_some_and(|winner| key.as_str() > winner) {
-                self.map.next_value::<IgnoredAny>()?;
-                continue;
-            }
-            field.duplicate_exact |= key == canonical && winner == Some(canonical);
-            field.winner = Some((key, self.map.next_value()?));
+            self.fields[index].read(&mut self.map, VENDOR_COLLISION_KEYS[index], key)?;
         }
         for (canonical, field) in VENDOR_COLLISION_KEYS.into_iter().zip(&mut self.fields) {
             let Some((key, value)) = field.winner.take() else {
