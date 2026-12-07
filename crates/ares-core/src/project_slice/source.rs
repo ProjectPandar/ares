@@ -118,6 +118,17 @@ pub(crate) enum ProjectInput<'a> {
 }
 
 impl ProjectInput<'_> {
+    pub(super) fn skip_fresh_stl(self) -> bool {
+        match self {
+            Self::ImportedStl(stl)
+            | Self::OptionStl {
+                input: super::option_stl::Input::Imported(stl),
+                ..
+            } => stl.cli_skip_fresh_stl,
+            _ => false,
+        }
+    }
+
     pub(crate) fn has_embedded_3mf(self) -> bool {
         match self {
             Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {

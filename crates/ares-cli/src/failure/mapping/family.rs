@@ -26,6 +26,26 @@ pub(super) fn for_output(_: &Path) -> impl Fn(i32, String) -> CliFailure {
     make
 }
 
+pub(super) fn no_printable_objects_after_skip(
+    output: &Path,
+    #[cfg(target_os = "linux")] plate_index: u32,
+) -> CliFailure {
+    for_output(output)(
+        -60,
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        0.0,
+        #[cfg(target_os = "linux")]
+        0,
+        #[cfg(target_os = "linux")]
+        0.0,
+        #[cfg(target_os = "linux")]
+        "No printable objects to slice after skipping.",
+        String::new(),
+    )
+}
+
 fn make(
     return_code: i32,
     #[cfg(target_os = "linux")]

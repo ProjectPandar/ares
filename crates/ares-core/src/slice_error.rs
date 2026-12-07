@@ -75,6 +75,8 @@ pub enum SliceError {
     /// empty or has no object fully inside it. The payload keeps the
     /// model-read detail for the stderr channel.
     NoSuitableObjects(String),
+    /// `CLI_NO_SUITABLE_OBJECTS_AFTER_SKIP` (`Utils.hpp:81`).
+    NoPrintableObjectsAfterSkip,
     /// The pre-apply build-volume count was zero after arranging without rotations.
     EmptyVolumeAfterUnrotatedArrange {
         plate_index: u32,
@@ -215,6 +217,9 @@ impl fmt::Display for SliceError {
                 "Printer Settings: the printable size {{{width}, {depth}, {height}}} exceeds the default size."
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
+            Self::NoPrintableObjectsAfterSkip => {
+                f.write_str("No printable objects to slice after skipping.")
+            }
             Self::EmptyVolumeAfterUnrotatedArrange { .. } => f.write_str(
                 "No object is fully inside the print volume after arranging without rotations.",
             ),

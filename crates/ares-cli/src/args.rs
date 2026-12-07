@@ -15,6 +15,7 @@ pub(crate) fn parse() -> (Cli, bool) {
     crate::direct_stl::repetitions::resolve_route(&cli.direct);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
+    crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     if cli.command.is_none() && cli.direct.needs_slice_destination() {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         Cli::command()
@@ -97,6 +98,10 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_negative_numbers = true, overrides_with = "repetitions",
         requires = "selection", conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) repetitions: Option<i32>,
+    /// Skip direct STL instances matching these loaded object IDs.
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
+        conflicts_with_all = ["export_3mf", "export_settings"])]
+    pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_settings"])]
