@@ -13,6 +13,8 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+
+pub(crate) mod clone_objects;
 mod export_settings;
 mod ground;
 mod inputs;
@@ -50,6 +52,7 @@ pub(super) async fn run(
         export_settings::reject_stdout_conflicts(destination, &args, &output)?;
     }
     args.diagnostics.startup_version();
+    clone_objects::admit(&args, &output)?;
     if args.export_settings.is_some()
         && (args.inputs.len() != 1
             || args.inputs[0].extension().is_none_or(|ext| ext != "stl")
@@ -77,13 +80,6 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, warnings).await;
     }
-    if args.datadir.is_some() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "--datadir requires a saved 3MF project",
-        )
-        .into());
-    }
     let selection = inputs::slice_selection(&args, &output)?;
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
@@ -93,7 +89,10 @@ pub(super) async fn run(
         && matches!(args.inputs.as_slice(), [input]
             if crate::input_extension(input).as_deref() == Some("stl"));
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
-    let plate_batch = multiple || selection > 1 || placement == Placement::Arrange;
+    let plate_batch = multiple
+        || selection > 1
+        || placement == Placement::Arrange
+        || clone_objects::active(&args);
     let needs_import = ground_face.is_some() || repetitions::active(args.repetitions);
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
@@ -104,7 +103,7 @@ pub(super) async fn run(
     let mut ground_point_missed = false;
     let mut single_input = Vec::new();
     let mut filename = "";
-    for path in &args.inputs {
+    for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
         if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
@@ -161,7 +160,8 @@ pub(super) async fn run(
                 ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
             }
             if plate_batch {
-                models.push(model);
+                models
+                    .push(model.with_cli_clone_count(clone_objects::count(&args, index, &output)?));
             } else {
                 imported = Some(model);
             }

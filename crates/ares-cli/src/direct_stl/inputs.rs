@@ -5,6 +5,13 @@ use ares_core::{CliSavedProjectTransform, ImportedStl};
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
+    if args.datadir.is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--datadir requires a saved 3MF project",
+        )
+        .into());
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {

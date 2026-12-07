@@ -39,6 +39,7 @@ impl StlUnit {
 #[derive(Clone, Debug)]
 pub struct ImportedStl {
     pub(super) volume: ProjectVolume,
+    pub(super) cli_clone_count: u16,
     solid_volume: Option<f32>,
     instance_transform: Transform3d,
     pub(crate) cli_ensure_on_bed: bool,
@@ -58,6 +59,7 @@ impl ImportedStl {
         let ground_z = -(min_z + volume.transform.to_column_major()[14]);
         Ok(Self {
             volume,
+            cli_clone_count: 1,
             solid_volume,
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
             cli_ensure_on_bed: false,
@@ -66,6 +68,13 @@ impl ImportedStl {
 
     pub fn volume(&self) -> &ProjectVolume {
         &self.volume
+    }
+
+    /// Set the number of objects from this input in a CLI STL model batch.
+    #[must_use]
+    pub fn with_cli_clone_count(mut self, count: u16) -> Self {
+        self.cli_clone_count = count.max(1);
+        self
     }
 
     /// Request grounding after the CLI slice has oriented and placed the model.

@@ -11,6 +11,8 @@ use super::{
 };
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_clone_objects.rs"]
+mod direct_stl_clone_objects;
 #[path = "direct_stl_placement_flags.rs"]
 mod direct_stl_placement_flags;
 #[path = "direct_stl_rotation.rs"]
@@ -73,37 +75,7 @@ fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], NativeDiff
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let presets = preset_files(&root, "Creality", "Creality Ender-3 0.4 nozzle");
-    let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
-    machine["printable_area"] = json!(["-110x-110", "110x-110", "110x110", "-110x110"]);
-    fs::write(&presets[0], serde_json::to_vec_pretty(&machine).unwrap()).unwrap();
-    let mut process: Value = serde_json::from_slice(&fs::read(&presets[1]).unwrap()).unwrap();
-    process["brim_type"] = json!("no_brim");
-    process["brim_width"] = json!("0");
-    fs::write(&presets[1], serde_json::to_vec_pretty(&process).unwrap()).unwrap();
-    let input = root.join("first.stl");
-    fs::write(&input, tetrahedron_stl(FIRST)).unwrap();
-
-    let settings = presets[..2].join(";");
-    let arguments = |transforms: &[&str]| {
-        [
-            "--slice",
-            "0",
-            "--arrange",
-            "0",
-            "--outputdir",
-            "out",
-            "--load-settings",
-            &settings,
-            "--load-filaments",
-            &presets[2],
-        ]
-        .into_iter()
-        .chain(transforms.iter().copied())
-        .map(OsString::from)
-        .chain([input.as_os_str().to_owned()])
-        .collect::<Vec<_>>()
-    };
+    let arguments = fixture_arguments(&root, "0");
     let argv = arguments(transforms);
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
     let (native_report, native_gcode) = slice(runner.bin(), &root, "native", &argv);
@@ -130,6 +102,41 @@ fn compare(case: &str, transforms: &[&str], control: Option<(&[&str], NativeDiff
         ares_gcode == native_gcode,
         "complete ordered G-code differs at {root:?}"
     );
+}
+
+fn fixture_arguments(root: &Path, arrange: &str) -> impl Fn(&[&str]) -> Vec<OsString> + use<> {
+    let presets = preset_files(root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
+    machine["printable_area"] = json!(["-110x-110", "110x-110", "110x110", "-110x110"]);
+    fs::write(&presets[0], serde_json::to_vec_pretty(&machine).unwrap()).unwrap();
+    let mut process: Value = serde_json::from_slice(&fs::read(&presets[1]).unwrap()).unwrap();
+    process["brim_type"] = json!("no_brim");
+    process["brim_width"] = json!("0");
+    fs::write(&presets[1], serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+    let input = root.join("first.stl");
+    fs::write(&input, tetrahedron_stl(FIRST)).unwrap();
+
+    let settings = presets[..2].join(";");
+    let arrange = arrange.to_owned();
+    move |transforms: &[&str]| {
+        [
+            "--slice",
+            "0",
+            "--arrange",
+            &arrange,
+            "--outputdir",
+            "out",
+            "--load-settings",
+            &settings,
+            "--load-filaments",
+            &presets[2],
+        ]
+        .into_iter()
+        .chain(transforms.iter().copied())
+        .map(OsString::from)
+        .chain([input.as_os_str().to_owned()])
+        .collect::<Vec<_>>()
+    }
 }
 
 fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> (Value, Vec<u8>) {

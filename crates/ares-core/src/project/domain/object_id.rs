@@ -23,15 +23,21 @@ impl ObjectIdCounter {
         self.0
     }
 
-    pub(crate) fn cli_stl_merge(count: u32) -> Self {
-        // CLI::run reads each file into a model, then moves it to the vector.
-        // Model move construction allocates the wipe tower before assignment.
+    pub(super) fn cli_stl_read() -> (Self, u32) {
         let mut read = Self::model_read();
         read.add_object();
         read.add_volume();
-        read.add_instance();
-        // Read return and vector insertion each move the model. Reallocation
-        // copies previously loaded models; each copy also constructs a wipe tower.
+        let first_instance = read.add_instance();
+        read.0 += 1; // Read return constructs a wipe tower.
+        (read, first_instance)
+    }
+
+    pub(super) fn cli_stl_merge(count: u32, extra_objects: u32) -> Self {
+        let (read, _) = Self::cli_stl_read();
+        let mut clone = Self(0);
+        clone.clone_stl_instance();
+        // Vector insertion moves each model. Reallocation copies previously
+        // loaded models. Each move and copy constructs a wipe tower.
         let mut copied = 0;
         let mut capacity = 1;
         while capacity < count {
@@ -39,7 +45,7 @@ impl ObjectIdCounter {
             capacity *= 2;
         }
         // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
-        Self((read.0 + 2) * count + copied + 2)
+        Self((read.0 + 1) * count + clone.0 * extra_objects + copied + 2)
     }
 
     pub(crate) fn clone_stl_instance(&mut self) -> u32 {
