@@ -2,6 +2,9 @@ use super::{
     brim::single_placement, extract_extrusions, matches_reference, native_slice, reference,
 };
 
+#[path = "painted_blocker/tree_slim.rs"]
+mod tree_slim;
+
 #[test]
 fn painted_blocker_reduces_grid_support_on_one_belt_placement() {
     let Some(runner) = reference() else { return };
@@ -189,7 +192,7 @@ fn prints_unpainted_default_tree_support_on_one_belt_placement() {
     let work = runner
         .work_dir()
         .join("belt-default-tree-unpainted-control");
-    let native = native_slice(&runner, &work, &default_tree_project());
+    let native = native_slice(&runner, &work, &tree_project("default"));
     assert!(!extract_extrusions(&native).base.is_empty());
     matches_reference(&native, &work);
 }
@@ -197,7 +200,7 @@ fn prints_unpainted_default_tree_support_on_one_belt_placement() {
 #[test]
 fn painted_blocker_reduces_default_tree_support_on_one_belt_placement() {
     let Some(runner) = reference() else { return };
-    let project = default_tree_project();
+    let project = tree_project("default");
     let control_work = runner.work_dir().join("belt-default-tree-native-control");
     let control = native_slice(&runner, &control_work, &project);
     let control_support = extract_extrusions(&control).base.len();
@@ -212,10 +215,10 @@ fn painted_blocker_reduces_default_tree_support_on_one_belt_placement() {
     matches_reference(&painted, &work);
 }
 
-fn default_tree_project() -> Vec<u8> {
+fn tree_project(style: &str) -> Vec<u8> {
     single_placement(&[
         ("support_type", "tree(auto)"),
-        ("support_style", "default"),
+        ("support_style", style),
         ("support_on_build_plate_only", "1"),
     ])
 }

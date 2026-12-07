@@ -30,9 +30,11 @@ pub(super) fn admits(
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Snug,
         ) => true,
-        (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default) => {
-            options.support_on_build_plate_only.0
-        }
+        // Support/TreeSupport.cpp:1174–1178,1254–1260 projects and subtracts blockers.
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
+        ) => options.support_on_build_plate_only.0,
         _ => false,
     };
     if placements != 1
