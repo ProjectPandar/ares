@@ -7,7 +7,10 @@ use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
 use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
-use crate::{Point2d, Point3d, SliceError, plater::cli_recenter_bounds};
+use crate::{
+    Point2d, Point3d, SliceError,
+    plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
+};
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
@@ -71,9 +74,15 @@ impl SavedCliBed {
                 || (area[0].x, area[0].y) != (0.0, 0.0)
                 || !same_exclusion
                 || height != old_height
-                || width < old_width
-                || depth < old_depth
             {
+                return Ok((project, false));
+            }
+            if width < old_width || depth < old_depth {
+                let exclude = match exclusion.as_slice() {
+                    [first, _, diagonal, _, ..] => [diagonal.x - first.x, diagonal.y - first.y],
+                    _ => [0.0; 2],
+                };
+                let project = recenter_shrunk_bed(project, self.size, [width, depth], exclude)?;
                 return Ok((project, false));
             }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
@@ -124,6 +133,46 @@ fn exclusion_center(
     })
 }
 
+fn recenter_shrunk_bed(
+    project: Project,
+    old: [i32; 3],
+    bed: [i32; 2],
+    exclusion: [f64; 2],
+) -> Result<Project, SliceError> {
+    let object_bounds: Vec<_> = project
+        .plates
+        .iter()
+        .map(|plate| project.imported_plate_bbox(plate, None))
+        .collect();
+    let (mut project, tower_bounds) = cli_shrink_tower_bounds(project, old, &object_bounds)?;
+    if tower_bounds.iter().all(Option::is_none) {
+        return Ok(project);
+    }
+    let cols = compute_colum_count(project.plates.len());
+    let shifts: Vec<_> = tower_bounds
+        .into_iter()
+        .zip(object_bounds)
+        .enumerate()
+        .map(|(index, (tower, objects))| {
+            let bounds = tower.or(objects).unwrap_or_default();
+            let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
+            let (new_x, new_y) = plate_origin_at(index, cols, (bed[0], bed[1]));
+            let [x, y] = exclusion_center(bed, exclusion, bounds);
+            let offset = bed_center_offset([new_x + x, new_y + y], bounds);
+            // The tower anchor is plate-local; the instances are in the world grid.
+            let anchor = [offset[0] + old_x - new_x, offset[1] + old_y - new_y];
+            (offset, anchor)
+        })
+        .collect();
+    translate_saved_plates(&mut project, shifts.iter().map(|(world, _)| *world));
+    shift_stored_plate_anchors(
+        &mut project,
+        shifts.into_iter().map(|(_, anchor)| anchor),
+        true,
+    );
+    Ok(project)
+}
+
 fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: [f64; 2]) {
     let cols = compute_colum_count(project.plates.len());
     // Equal-size beds keep their grid, so the local anchor shift is also the world shift.
@@ -140,7 +189,7 @@ fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: 
         })
         .collect();
     translate_saved_plates(project, offsets.iter().copied());
-    shift_stored_plate_anchors(project, offsets.iter().copied());
+    shift_stored_plate_anchors(project, offsets.iter().copied(), false);
 }
 
 fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {
@@ -158,7 +207,7 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
         [new_x - old_x + center[0], new_y - old_y + center[1]]
     });
     translate_saved_plates(project, offsets);
-    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count));
+    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count), false);
 }
 
 fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f64; 2]>) {
@@ -195,6 +244,7 @@ fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f
 fn shift_stored_plate_anchors(
     project: &mut Project,
     offsets: impl Iterator<Item = [f64; 2]> + Clone,
+    extend: bool,
 ) {
     let raw = &mut project.documents.project_settings_raw;
     let print = &mut project.settings.project.print;
@@ -208,9 +258,19 @@ fn shift_stored_plate_anchors(
         let Some(RawConfigValue::List(entries)) = raw.get_mut(key) else {
             continue;
         };
-        for ((entry, position), offset) in entries.iter_mut().zip(positions).zip(offsets.clone()) {
-            position.0 += offset[axis];
-            *entry = RawConfigValue::Text(position.0.to_string());
+        for (index, offset) in offsets.clone().enumerate() {
+            let needs_slot = index >= entries.len().min(positions.len());
+            if needs_slot && (!extend || entries.is_empty() || positions.is_empty()) {
+                break;
+            }
+            if needs_slot {
+                // Native's set_at appends copies of the current entry 0, already moved
+                // by the first plate. The bounds pass read the original entry 0.
+                entries.resize(index + 1, entries[0].clone());
+                positions.resize(index + 1, positions[0]);
+            }
+            positions[index].0 += offset[axis];
+            entries[index] = RawConfigValue::Text(positions[index].0.to_string());
         }
     }
 }

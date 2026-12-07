@@ -14,6 +14,8 @@ mod bed_recenter;
 mod larger_bed;
 #[path = "direct/larger_bed_multiplate.rs"]
 mod larger_bed_multiplate;
+#[path = "direct/prime_tower_shrink.rs"]
+mod prime_tower_shrink;
 
 const REFRESH_ARGS: &[&str] = &[
     "--uptodate",
