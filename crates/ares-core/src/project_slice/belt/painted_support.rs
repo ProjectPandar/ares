@@ -31,12 +31,14 @@ pub(super) fn admits(
             ProcessSupportStyle::Snug,
         ) => true,
         // Support/TreeSupport.cpp:1174–1178,1254–1260 projects and subtracts blockers.
+        // Support/TreeSupport3D.cpp:3527–3541 uses the same detector for Organic.
         (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::Default
             | ProcessSupportStyle::TreeSlim
             | ProcessSupportStyle::TreeStrong
-            | ProcessSupportStyle::TreeHybrid,
+            | ProcessSupportStyle::TreeHybrid
+            | ProcessSupportStyle::Organic,
         ) => options.support_on_build_plate_only.0,
         _ => false,
     };
