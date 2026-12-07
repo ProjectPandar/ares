@@ -12,7 +12,17 @@ pub(super) fn append(
     output.extend_from_slice(command(flavor, temperature, wait, tool, "").as_bytes());
 }
 
-// GCodeWriter.cpp:359–372 and IMEXHelpers.cpp:88–95 distinguish logical and physical addresses.
+// IMEXHelpers.cpp:88–95: an out-of-range or non-IMEX logical ID passes through.
+pub(super) fn physical_heater_for(printer: &PrinterGCodeSourceOptions, logical: usize) -> i64 {
+    if printer.is_imex.0
+        && let Some(head) = printer.physical_extruder_map.0.get(logical)
+    {
+        return i64::from(head.0);
+    }
+    logical as i64
+}
+
+// GCodeWriter.cpp:359–372 maps the address before formatting the command.
 pub(super) fn append_logical(
     output: &mut Vec<u8>,
     printer: &PrinterGCodeSourceOptions,
@@ -21,14 +31,7 @@ pub(super) fn append_logical(
     tool: Option<usize>,
 ) {
     let address = tool
-        .map(|logical| {
-            if printer.is_imex.0
-                && let Some(head) = printer.physical_extruder_map.0.get(logical)
-            {
-                return i64::from(head.0);
-            }
-            logical as i64
-        })
+        .map(|logical| physical_heater_for(printer, logical))
         .filter(|&head| head != -1);
     output.extend_from_slice(
         command(printer.gcode_flavor, temperature, wait, address, "").as_bytes(),

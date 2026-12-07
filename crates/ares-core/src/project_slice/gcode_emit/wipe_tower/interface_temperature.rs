@@ -1,25 +1,30 @@
 //! Contact-temperature command rewriting in `GCode.cpp::append_tcr2`.
 use super::{tool_change::WAIT_TAG, writer::Writer};
-use crate::GCodeFlavor;
+use crate::PrinterGCodeSourceOptions;
 
 pub(super) fn rewrite(
     custom: &str,
     tower: &str,
     tool: usize,
     (base, interface): (i32, i32),
-    flavor: GCodeFlavor,
+    printer: &PrinterGCodeSourceOptions,
 ) -> (String, String) {
-    let token = format!(" T{tool}");
+    // GCode.cpp:1837–1877 matches the heater address in the assembled toolchange text.
+    let heater = super::super::temperature::physical_heater_for(printer, tool);
+    let heater_token = format!(" T{heater}");
     let custom = custom
         .split_inclusive('\n')
         .filter(|line| {
             let line = line.trim_start_matches([' ', '\t']);
-            let matches = line.contains(&token) || number(line, 'T') == i32::try_from(tool).ok();
-            !(line.starts_with("M109") && matches && number(line, 'S') == Some(base))
+            !(line.starts_with("M109")
+                && (line.contains(&heater_token)
+                    || number(line, 'T').map(i64::from) == Some(heater))
+                && number(line, 'S') == Some(base))
         })
         .collect();
+    let token = format!(" T{tool}");
     let preheat = format!("preheat T{tool}");
-    let flush = Writer::flush_planner_queue_command(flavor);
+    let flush = Writer::flush_planner_queue_command(printer.gcode_flavor);
     let mut rewritten = String::with_capacity(tower.len());
     for line in tower.split_inclusive('\n') {
         let mut line = line.to_owned();
