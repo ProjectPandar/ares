@@ -3,7 +3,13 @@
 use std::collections::HashMap;
 
 use crate::geometry::{ConvexHull3d, convex_hull_3d};
-use crate::{Point3d, ProjectObject, ProjectVolumeType, Transform3d};
+use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
+
+use super::{eigen, selection};
+
+mod ground;
+pub(crate) use ground::apply_ground_face;
+pub use ground::{GroundFace, GroundFaceOutcome};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayOnFacePlane {
@@ -54,7 +60,7 @@ pub fn lay_on_face_planes(
             continue;
         }
         let normal_transformed = normal_matrix(instance_matrix).map_vector(normal);
-        let to_plane_frame = rotation_between(normal_transformed, [0., 0., 1.]);
+        let to_plane_frame = eigen::two_vector_transform(normal_transformed, [0., 0., 1.]);
         let mut polygon: Vec<_> = outline
             .iter()
             .map(|point| to_plane_frame.transform_point(*point))
@@ -93,12 +99,51 @@ pub fn lay_on_face_rotation(
     normal: [f64; 3],
     instance_matrix_no_offset: Transform3d,
 ) -> Transform3d {
-    let transformed = normal_matrix(instance_matrix_no_offset).map_vector(normal);
+    // LayOnFace.cpp:216-230 normalizes tnormal before Quaterniond
+    // normalizes both operands again. The mesh normal was widened from f32.
+    let transformed =
+        eigen::normalized3(normal_matrix(instance_matrix_no_offset).map_vector(normal));
     let down = [0., 0., -1.];
-    if dot(normalize(transformed), down) < -1. + 1e-9 {
-        return rotation_axis([1., 0., 0.], std::f64::consts::PI);
+    if dot(transformed, down) < -1. + 1e-9 {
+        // AngleAxisd(PI, UnitX). Eigen/src/Geometry/AngleAxis.h:218-243.
+        let (sin, cos) = std::f64::consts::PI.sin_cos();
+        return Transform3d::from_rows([
+            [1., 0., 0., 0.],
+            [0., cos, -sin, 0.],
+            [0., sin, cos, 0.],
+            [0., 0., 0., 1.],
+        ]);
     }
-    rotation_between(transformed, down)
+    eigen::two_vector_transform(transformed, down)
+}
+
+pub(crate) fn lay_on_face_instance(
+    project: &mut Project,
+    object: usize,
+    instance: usize,
+    normal: [f64; 3],
+) {
+    let key = (object, instance);
+    let old = project.objects()[object].instances()[instance].transform();
+    let rotation = lay_on_face_rotation(normal, old.without_translation());
+    let matrix = old.as_matrix();
+    let offset = Transform3d::from_rows([
+        [1., 0., 0., matrix[0][3]],
+        [0., 1., 0., matrix[1][3]],
+        [0., 0., 1., matrix[2][3]],
+        [0., 0., 0., 1.],
+    ]);
+    project.set_instance_transform(
+        object,
+        instance,
+        offset.then(rotation).then(old.without_translation()),
+    );
+    let bbox = selection::instance_bounding_box(project, key);
+    let mut placed = *project.objects()[object].instances()[instance]
+        .transform()
+        .as_matrix();
+    placed[2][3] -= bbox.0[2];
+    project.set_instance_transform(object, instance, Transform3d::from_rows(placed));
 }
 
 fn coplanar_outline(
@@ -243,73 +288,9 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn normalize(value: [f64; 3]) -> [f64; 3] {
     let length = dot(value, value).sqrt();
     value.map(|component| component / length)
-}
-
-fn rotation_between(from: [f64; 3], to: [f64; 3]) -> Transform3d {
-    let from = normalize(from);
-    let to = normalize(to);
-    let dot_product = dot(from, to);
-    if dot_product > 1. - 1e-12 {
-        return Transform3d::IDENTITY;
-    }
-    if dot_product < -1. + 1e-12 {
-        let axis = if from[0].abs() < from[1].abs() {
-            [1., 0., 0.]
-        } else {
-            [0., 1., 0.]
-        };
-        return rotation_axis(normalize(cross(from, axis)), std::f64::consts::PI);
-    }
-    let vector = cross(from, to);
-    let scale = (2. * (1. + dot_product)).sqrt();
-    let quaternion = [
-        scale * 0.5,
-        vector[0] / scale,
-        vector[1] / scale,
-        vector[2] / scale,
-    ];
-    quaternion_transform(quaternion)
-}
-
-fn rotation_axis(axis: [f64; 3], angle: f64) -> Transform3d {
-    let axis = normalize(axis);
-    let (sin, cos) = (0.5 * angle).sin_cos();
-    quaternion_transform([cos, axis[0] * sin, axis[1] * sin, axis[2] * sin])
-}
-
-fn quaternion_transform([w, x, y, z]: [f64; 4]) -> Transform3d {
-    Transform3d::from_rows([
-        [
-            1. - 2. * (y * y + z * z),
-            2. * (x * y - z * w),
-            2. * (x * z + y * w),
-            0.,
-        ],
-        [
-            2. * (x * y + z * w),
-            1. - 2. * (x * x + z * z),
-            2. * (y * z - x * w),
-            0.,
-        ],
-        [
-            2. * (x * z - y * w),
-            2. * (y * z + x * w),
-            1. - 2. * (x * x + y * y),
-            0.,
-        ],
-        [0., 0., 0., 1.],
-    ])
 }
 
 fn normal_matrix(transform: Transform3d) -> Matrix3 {

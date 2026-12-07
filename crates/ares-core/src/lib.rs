@@ -128,6 +128,7 @@ pub use project_slice::{
     smooth_layer_height_profile,
 };
 
+pub use plater::{GroundFace, GroundFaceOutcome};
 pub use profiles::LoadedPresetSources;
 pub use profiles::Placement;
 pub use profiles::{

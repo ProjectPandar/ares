@@ -252,27 +252,7 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
         let key = (object, instance);
-        let old = self.project.objects()[object].instances()[instance].transform();
-        let rotation = super::lay_on_face_rotation(normal, old.without_translation());
-        let matrix = old.as_matrix();
-        let offset = Transform3d::from_rows([
-            [1., 0., 0., matrix[0][3]],
-            [0., 1., 0., matrix[1][3]],
-            [0., 0., 1., matrix[2][3]],
-            [0., 0., 0., 1.],
-        ]);
-        self.project.set_instance_transform(
-            object,
-            instance,
-            offset.then(rotation).then(old.without_translation()),
-        );
-        let bbox = selection::instance_bounding_box(&self.project, key);
-        let mut placed = *self.project.objects()[object].instances()[instance]
-            .transform()
-            .as_matrix();
-        placed[2][3] -= bbox.0[2];
-        self.project
-            .set_instance_transform(object, instance, Transform3d::from_rows(placed));
+        super::lay_on_face_instance(&mut self.project, object, instance, normal);
         self.plates
             .notify_instance_update(&Model(&mut self.project), key);
         Ok(())

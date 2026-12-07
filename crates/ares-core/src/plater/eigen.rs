@@ -135,19 +135,26 @@ pub(super) fn rotation_transform(rotation: [f64; 3]) -> Transform3d {
     rotation_matrix_transform(q.to_rotation_matrix())
 }
 
-/// `Geometry::rotation_from_two_vectors` (`Geometry.cpp:416-424`) and
-/// Eigen `Quaternion::setFromTwoVectors` / `AngleAxis::operator=`.
-pub(super) fn rotation_from_two_vectors(
-    from: [f64; 3],
-    to: [f64; 3],
-) -> ([f64; 3], f64, [[f64; 3]; 3]) {
-    let norm = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-    let from_norm = norm(from);
-    let to_norm = norm(to);
-    let a = from.map(|v| v / from_norm);
-    let b = to.map(|v| v / to_norm);
-    let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let q = if c < -1. + 1e-12 {
+fn norm3([x, y, z]: [f64; 3]) -> f64 {
+    (x * x + y * y + z * z).sqrt()
+}
+
+/// Eigen `MatrixBase::normalized` (`Core/Dot.h`).
+pub(super) fn normalized3(value: [f64; 3]) -> [f64; 3] {
+    let norm = norm3(value);
+    if norm > 0. {
+        value.map(|component| component / norm)
+    } else {
+        value
+    }
+}
+
+/// Eigen 5.0.1 `QuaternionBase::setFromTwoVectors` (`Quaternion.h:692-725`).
+fn quaternion_from_two_vectors(from: [f64; 3], to: [f64; 3]) -> Quaternion {
+    let a = normalized3(from);
+    let b = normalized3(to);
+    let c = b[0] * a[0] + b[1] * a[1] + b[2] * a[2];
+    if c < -1. + 1e-12 {
         let (_, _, v) = crate::geometry::jacobi_svd([a, b, [0.; 3]]);
         let w2 = (1. + c.max(-1.)) * 0.5;
         let scale = (1. - w2).sqrt();
@@ -171,10 +178,28 @@ pub(super) fn rotation_from_two_vectors(
             z: axis[2] * inverse,
             w: s * 0.5,
         }
-    };
-    let matrix = q.to_rotation_matrix();
+    }
+}
+
+pub(super) fn two_vector_transform(from: [f64; 3], to: [f64; 3]) -> Transform3d {
+    let [x, y, z] = quaternion_from_two_vectors(from, to).to_rotation_matrix();
+    Transform3d::from_rows([
+        [x[0], x[1], x[2], 0.],
+        [y[0], y[1], y[2], 0.],
+        [z[0], z[1], z[2], 0.],
+        [0., 0., 0., 1.],
+    ])
+}
+
+/// `Geometry::rotation_from_two_vectors` (`Geometry.cpp:416-424`) and
+/// Eigen `Quaternion::setFromTwoVectors` / `AngleAxis::operator=`.
+pub(super) fn rotation_from_two_vectors(
+    from: [f64; 3],
+    to: [f64; 3],
+) -> ([f64; 3], f64, [[f64; 3]; 3]) {
+    let matrix = quaternion_from_two_vectors(from, to).to_rotation_matrix();
     let q = Quaternion::from_rotation_matrix(matrix);
-    let n = norm([q.x, q.y, q.z]);
+    let n = norm3([q.x, q.y, q.z]);
     let (axis, angle) = if n == 0. {
         ([1., 0., 0.], 0.)
     } else {

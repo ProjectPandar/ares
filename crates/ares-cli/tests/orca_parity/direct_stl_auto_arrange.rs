@@ -5,6 +5,8 @@ use std::{ffi::OsString, path::Path};
 use super::{cli_no_check::run, direct_stl_slice::compare_slice};
 use crate::{artifacts, runner::OrcaRunner};
 
+#[path = "direct_stl_ground_face.rs"]
+mod direct_stl_ground_face;
 #[path = "direct_stl_auto_arrange/rectilinear_cube.rs"]
 mod rectilinear_cube;
 #[path = "direct_stl_auto_arrange/single_stl.rs"]

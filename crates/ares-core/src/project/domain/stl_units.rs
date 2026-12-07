@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{Point3d, ProjectVolume, Transform3d, shared_mesh::MeshPreparation};
+use super::{Point3d, Project, ProjectVolume, Transform3d, shared_mesh::MeshPreparation};
 use crate::SliceError;
 
 /// Original units of a mesh that needs rescaling to millimeters.
@@ -35,7 +35,7 @@ impl StlUnit {
 pub struct ImportedStl {
     pub(super) volume: ProjectVolume,
     solid_volume: Option<f32>,
-    ground_z: f64,
+    instance_transform: Transform3d,
 }
 
 impl ImportedStl {
@@ -53,7 +53,7 @@ impl ImportedStl {
         Ok(Self {
             volume,
             solid_volume,
-            ground_z,
+            instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
         })
     }
 
@@ -62,7 +62,14 @@ impl ImportedStl {
     }
 
     pub(super) fn ground_transform(&self) -> Transform3d {
-        Transform3d::IDENTITY.pretranslated(Point3d::new(0.0, 0.0, self.ground_z))
+        self.instance_transform
+    }
+
+    pub fn apply_ground_face(&mut self, selection: crate::GroundFace) -> crate::GroundFaceOutcome {
+        let mut project = Project::from_cli_stl_models(vec![self.clone()]);
+        let outcome = crate::plater::apply_ground_face(&mut project, selection);
+        self.instance_transform = project.objects()[0].instances()[0].transform();
+        outcome
     }
 
     /// Infer from solid volume, testing meters first (`Model.cpp:975–1041`).
