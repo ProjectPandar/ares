@@ -5,6 +5,8 @@ use ares_core::{
     GenerationMetadata, LoadSettingsFile, SliceError, SlicerContext, UpwardMachineInput,
 };
 
+mod time_limit;
+
 use crate::{
     SliceArgs,
     args::ProjectActionArgs,
@@ -30,6 +32,7 @@ pub(super) struct PlateOptions<'a> {
     pub allow_newer_file: bool,
     pub no_check: bool,
     pub strict: bool,
+    pub time_limit: i32,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -53,6 +56,7 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             allow_newer_file: args.allow_newer_file,
             no_check: false,
             strict: false,
+            time_limit: 0,
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
@@ -190,7 +194,9 @@ pub(super) fn run(
     )?;
     let targets = crate::downward::load(args.actions, &result_path)?;
     let mut completed = Vec::new();
+    let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
     let mut publish_failure = None;
+    let mut time_limit_failure = false;
     let mut warning_prefix_len = 0;
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
@@ -271,6 +277,15 @@ pub(super) fn run(
                 return Err(SliceError::InvalidInput("cannot export G-code".to_owned()));
             }
             completed.push((plate, report.clone()));
+            time_limit::publish(time_limit::PublishState {
+                timer: &mut timer,
+                limit: args.time_limit,
+                output: &result_path,
+                diagnostics: &diagnostics,
+                completed: &mut completed,
+                time_limit_failure: &mut time_limit_failure,
+                publish_failure: &mut publish_failure,
+            })?;
             Ok(())
         };
     let result =
@@ -337,7 +352,11 @@ pub(super) fn run(
             error.report.warnings.truncate(warning_prefix_len);
         }
         #[cfg(target_os = "linux")]
-        let failure = failure.with_plate_batch(error.plate, *error.report, completed);
+        let failure = if time_limit_failure {
+            failure
+        } else {
+            failure.with_plate_batch(error.plate, *error.report, completed)
+        };
         return Err(failure);
     }
     #[cfg(target_os = "linux")]

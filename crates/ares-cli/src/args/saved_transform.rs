@@ -143,7 +143,7 @@ fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
     args.supports_single_loaded_stl_slice() && !args.convert_unit && !args.ground.requested()
 }
 
-fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
+pub(crate) fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
     args.selection.is_some_and(|plate| plate >= 0)
         && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
         && args.outputdir.is_some()

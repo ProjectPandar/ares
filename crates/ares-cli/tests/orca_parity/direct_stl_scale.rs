@@ -21,6 +21,8 @@ mod direct_stl_downward_settings;
 mod direct_stl_load_filament_ids;
 #[path = "direct_stl_mstpp.rs"]
 mod direct_stl_mstpp;
+#[path = "direct_stl_orient_auto_values.rs"]
+mod direct_stl_orient_auto_values;
 #[path = "direct_stl_placement_flags.rs"]
 mod direct_stl_placement_flags;
 #[path = "direct_stl_rotation.rs"]

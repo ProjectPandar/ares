@@ -1,4 +1,4 @@
-mod saved_transform;
+pub(crate) mod saved_transform;
 
 use clap::{ArgGroup, CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::{Path, PathBuf};
@@ -133,8 +133,8 @@ pub(crate) struct DirectSliceArgs {
     /// Flattened refresh files in project filament slot order, `;` separated.
     #[arg(long)]
     pub(crate) uptodate_filaments: Option<String>,
-    /// Disable (0) or force (1) Auto Orient, or keep the initial decision (2) for a direct STL.
-    #[arg(long)]
+    /// Disable (0) or force (1) Auto Orient; other integers keep the initial decision for a direct STL.
+    #[arg(long, allow_negative_numbers = true, value_parser = crate::direct_stl::orient::parse_mode)]
     pub(crate) orient: Option<u8>,
     /// Place a direct STL on the bed after transforms and arrangement.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "1",
