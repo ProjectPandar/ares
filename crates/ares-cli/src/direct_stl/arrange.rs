@@ -24,6 +24,10 @@ impl DirectArrangeArgs {
         self.arrange.is_some()
     }
 
+    pub(crate) fn forced(&self) -> bool {
+        self.arrange == Some(1)
+    }
+
     pub(super) fn placement(&self, use_cli_arranger: bool) -> Placement {
         if self.arrange == Some(0) {
             Placement::None

@@ -148,7 +148,10 @@ pub(super) fn slice_cli_project_to_sink(
     upward.report.clear();
     overrides.validate_cli_config()?;
     let input = match refresh {
-        None => ProjectInput::SavedCliBytes(input),
+        None => ProjectInput::SavedCliBytes {
+            bytes: input,
+            force_arrange: context.cli_force_arrange,
+        },
         Some(_) => ProjectInput::Bytes(input),
     };
     slice_source_to_sink(

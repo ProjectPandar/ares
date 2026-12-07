@@ -101,7 +101,10 @@ impl<'a> ProfileInput<'a> {
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectInput<'a> {
     Bytes(&'a [u8]),
-    SavedCliBytes(&'a [u8]),
+    SavedCliBytes {
+        bytes: &'a [u8],
+        force_arrange: bool,
+    },
     Model(&'a crate::Project),
     ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),
     Assembly(&'a crate::Assembly<'a>),
@@ -116,7 +119,7 @@ pub(crate) enum ProjectInput<'a> {
 impl ProjectInput<'_> {
     pub(crate) fn has_embedded_3mf(self) -> bool {
         match self {
-            Self::Bytes(bytes) | Self::SavedCliBytes(bytes) => {
+            Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {
                 crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
             }
             Self::Assembly(assembly) => assembly.archive().is_some(),
@@ -143,8 +146,8 @@ impl ProjectInput<'_> {
         crate::SliceError,
     > {
         match self {
-            Self::Bytes(bytes) | Self::SavedCliBytes(bytes) => {
-                let saved_cli = matches!(self, Self::SavedCliBytes(_));
+            Self::Bytes(bytes) | Self::SavedCliBytes { bytes, .. } => {
+                let saved_cli = matches!(self, Self::SavedCliBytes { .. });
                 let (mut project, preparation) = match refresh {
                     Some(refresh) => {
                         refresh.load(bytes, overrides, validate_post_process, loaded)?

@@ -286,7 +286,10 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
         .system_catalog
         .filter(|_| loaded.is_bbl_family_3mf());
     let input = if request.system_catalog.is_some() {
-        super::ProjectInput::SavedCliBytes(input)
+        super::ProjectInput::SavedCliBytes {
+            bytes: input,
+            force_arrange: false,
+        }
     } else {
         super::ProjectInput::Bytes(input)
     };

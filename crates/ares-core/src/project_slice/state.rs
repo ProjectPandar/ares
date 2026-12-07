@@ -108,13 +108,14 @@ pub(super) fn load_project_source(
         )?;
     }
     use super::ProjectInput;
-    if matches!(source.input, ProjectInput::SavedCliBytes(_)) && !project.documents().bbl_family_3mf
+    if matches!(source.input, ProjectInput::SavedCliBytes { .. })
+        && !project.documents().bbl_family_3mf
     {
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(
         source.input,
         ProjectInput::Bytes(_)
-            | ProjectInput::SavedCliBytes(_)
+            | ProjectInput::SavedCliBytes { .. }
             | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project)
     ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
     {
@@ -127,6 +128,15 @@ pub(super) fn load_project_source(
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
+    }
+    if let ProjectInput::SavedCliBytes {
+        force_arrange: true,
+        ..
+    } = source.input
+        && let Some(plate) = source.plate.filter(|&plate| plate > 0)
+        && project.documents().bbl_family_3mf
+    {
+        project = crate::plater::arrange_cli_project_plate(project, plate)?;
     }
     Ok((project, preparation))
 }
