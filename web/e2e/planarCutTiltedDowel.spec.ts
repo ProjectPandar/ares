@@ -31,9 +31,16 @@ const dowel = {
 const [x, y] = dowel.center;
 const z = bedZ - (x - plane.center[0]) * Math.tan(angle);
 const roles = ["upper", "lower", "pin"] as const;
-type Shape = "Circle" | "Square";
+const profiles = [
+  ["Circle", "round"],
+  ["Square", "square"],
+  ["Hexagon", "hexagonal"],
+] as const;
+type Shape = (typeof profiles)[number][0];
 const result = (center: [number, number, number], shape: Shape = "Square") => ({
-  connectors: [{ kind: "dowel", value: { ...dowel, center, ...(shape === "Circle" && { shape: "circle" }) } }],
+  connectors: [
+    { kind: "dowel", value: { ...dowel, center, ...(shape !== "Square" && { shape: shape.toLowerCase() }) } },
+  ],
 });
 type Lane = (typeof lanes)[number];
 type CutObjects = ReturnType<typeof nativeCut>["receipt"]["objects"];
@@ -222,8 +229,7 @@ async function reopenResaveAndSlice(page: Page, path: string, id: string, native
 }
 
 for (const lane of lanes) {
-  for (const shape of ["Circle", "Square"] as const) {
-    const profile = shape === "Circle" ? "round" : "square";
+  for (const [shape, profile] of profiles) {
     test(`Tilted ${profile} Dowel authors a family whose isolated members slice like ${lane} Orca`, async ({
       page,
     }, info) => {

@@ -91,20 +91,22 @@ impl PlaterSession {
             ));
         }
         if connectors.len() > 1
-            && connectors
-                .iter()
-                .any(|entry| matches!(entry, CutOrientedConnector::RoundDowel(_)))
+            && let Some(shape) = connectors.iter().find_map(|entry| match entry {
+                CutOrientedConnector::RoundDowel(_) => Some("round"),
+                CutOrientedConnector::HexagonalDowel(_) => Some("hexagonal"),
+                _ => None,
+            })
         {
-            return Err(SliceError::InvalidInput(
-                "a round dowel must be the only connector".into(),
-            ));
+            return Err(SliceError::InvalidInput(format!(
+                "a {shape} dowel must be the only connector"
+            )));
         }
         for connector in connectors {
             match *connector {
                 CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
-                CutOrientedConnector::Dowel(dowel) | CutOrientedConnector::RoundDowel(dowel) => {
-                    dowel.validate()?
-                }
+                CutOrientedConnector::Dowel(dowel)
+                | CutOrientedConnector::RoundDowel(dowel)
+                | CutOrientedConnector::HexagonalDowel(dowel) => dowel.validate()?,
                 CutOrientedConnector::Snap(snap) => validate_one_sided("snap", snap.dimensions())?,
             }
         }

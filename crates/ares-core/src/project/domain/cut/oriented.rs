@@ -42,6 +42,7 @@ impl ProjectObject {
             let ids = solid_ids.map(|id| id + ordinal);
             let dowel_profile = match connector {
                 CutOrientedConnector::RoundDowel(_) => DowelProfile::Round,
+                CutOrientedConnector::HexagonalDowel(_) => DowelProfile::Hexagon,
                 _ => DowelProfile::Square,
             };
             let tools = match connector {
@@ -51,7 +52,9 @@ impl ProjectObject {
                 CutOrientedConnector::Snap(snap) => {
                     self.oriented_snap_volumes(snap, (offset, from_cut, &name, ids))
                 }
-                CutOrientedConnector::Dowel(dowel) | CutOrientedConnector::RoundDowel(dowel) => {
+                CutOrientedConnector::Dowel(dowel)
+                | CutOrientedConnector::RoundDowel(dowel)
+                | CutOrientedConnector::HexagonalDowel(dowel) => {
                     let pin_index = pins.len() as u32;
                     let [upper, lower] = ids;
                     let center = Point3d::new(
