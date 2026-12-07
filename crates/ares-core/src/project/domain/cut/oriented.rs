@@ -43,6 +43,7 @@ impl ProjectObject {
             let dowel_profile = match connector {
                 CutOrientedConnector::RoundDowel(_) => DowelProfile::Round,
                 CutOrientedConnector::HexagonalDowel(_) => DowelProfile::Hexagon,
+                CutOrientedConnector::TriangularDowel(_) => DowelProfile::Triangle,
                 _ => DowelProfile::Square,
             };
             let tools = match connector {
@@ -54,7 +55,8 @@ impl ProjectObject {
                 }
                 CutOrientedConnector::Dowel(dowel)
                 | CutOrientedConnector::RoundDowel(dowel)
-                | CutOrientedConnector::HexagonalDowel(dowel) => {
+                | CutOrientedConnector::HexagonalDowel(dowel)
+                | CutOrientedConnector::TriangularDowel(dowel) => {
                     let pin_index = pins.len() as u32;
                     let [upper, lower] = ids;
                     let center = Point3d::new(

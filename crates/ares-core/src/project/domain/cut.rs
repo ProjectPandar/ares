@@ -343,13 +343,23 @@ fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
 
 fn centered_mesh(
     CutMesh {
-        vertices,
+        mut vertices,
         triangles,
     }: CutMesh,
 ) -> (ProjectMesh, Point3d, f64) {
+    let (center, min_z) = center_vertices(&mut vertices);
+    let vertices = vertices.into_iter().map(connector::point).collect();
+    (
+        ProjectMesh::new(vertices, triangles, Vec::new()),
+        center,
+        min_z,
+    )
+}
+
+fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
-    for point in &vertices {
+    for point in vertices.iter() {
         for axis in 0..3 {
             min[axis] = min[axis].min(point[axis]);
             max[axis] = max[axis].max(point[axis]);
@@ -357,12 +367,12 @@ fn centered_mesh(
     }
     let center = std::array::from_fn(|axis| (f64::from(min[axis]) + f64::from(max[axis])) * 0.5);
     let [cx, cy, cz] = center.map(|coordinate| coordinate as f32);
-    let vertices = vertices
-        .into_iter()
-        .map(|[x, y, z]| Point3d::new(f64::from(x - cx), f64::from(y - cy), f64::from(z - cz)))
-        .collect();
+    for [x, y, z] in vertices {
+        *x -= cx;
+        *y -= cy;
+        *z -= cz;
+    }
     (
-        ProjectMesh::new(vertices, triangles, Vec::new()),
         Point3d::new(center[0], center[1], center[2]),
         f64::from(min[2]),
     )

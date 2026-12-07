@@ -1,4 +1,4 @@
-use super::{CutMesh, Point3d, Transform3d};
+use super::{CutMesh, Point3d, Transform3d, center_vertices};
 
 pub(super) const HOLE_OVERLAP: f64 = 0.05;
 
@@ -23,20 +23,17 @@ pub(super) fn square_mesh(top_radius: f32) -> CutMesh {
 pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
     let mut vertices = Vec::with_capacity((2 * sectors + 2) as usize);
     vertices.extend([
-        [0.0, 0.0, -0.5],
-        [0.0, 0.0, 0.5],
-        [0.0, 1.0, -0.5],
-        [0.0, top_radius, 0.5],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0],
+        [0.0, top_radius, 1.0],
     ]);
     let mut triangles = Vec::with_capacity((4 * sectors) as usize);
     let angle_step = std::f64::consts::TAU / f64::from(sectors);
     for sector in 1..sectors {
         let angle = (f64::from(sector) * angle_step) as f32;
         let (sin, cos) = crate::scalar_math::sincosf::sin_cos(angle);
-        vertices.extend([
-            [-sin, cos, -0.5],
-            [-sin * top_radius, cos * top_radius, 0.5],
-        ]);
+        vertices.extend([[-sin, cos, 0.0], [-sin * top_radius, cos * top_radius, 1.0]]);
         let i = 3 + 2 * sector;
         triangles.extend([
             [0, i - 1, i - 3],
@@ -52,6 +49,8 @@ pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
         [last, 2, 3],
         [last, last - 1, 2],
     ]);
+    // Model.cpp centers the mesh before the gizmo sets the connector transform.
+    center_vertices(&mut vertices);
     CutMesh {
         vertices,
         triangles,
