@@ -216,6 +216,72 @@ fn plate_custom_gcode_emission_template_matches_native() {
     );
 }
 
+fn check_position(label: &str, project: &[u8], sha: &str, lift: &str) {
+    crate::runner::native_stream_case::check(
+        (
+            "plate-template-position",
+            &["GCode.cpp:5756–5769,5385–5414"],
+        ),
+        label,
+        project,
+        sha,
+        (false, |reference, _| {
+            let (_, after_event) = reference
+                .native
+                .split_once("\nG1 Z8 F9000\n; plate event\n")
+                .expect("Native must emit the plate event move");
+            let mut moves = after_event.lines().filter(|line| line.starts_with("G1 "));
+            assert_eq!(moves.next(), Some(lift));
+        }),
+    );
+}
+
+#[test]
+fn plate_template_position_assignment_matches_native() {
+    check_position(
+        "template-z-writeback",
+        include_bytes!(
+            "../../../../../tests/parity/plate-custom-gcode-emission/template-z-writeback.3mf"
+        ),
+        "d102979febfa5e48372cebc3486f3e4e4335a35ef805bd8721d58862f674c0ba",
+        "G1 Z8.4",
+    );
+}
+
+#[test]
+fn plate_template_raw_move_matches_native() {
+    check_position(
+        "template-z-move",
+        include_bytes!(
+            "../../../../../tests/parity/plate-custom-gcode-emission/template-z-move.3mf"
+        ),
+        "f5b0db35b0c395748dff40257b3208893fbdff818dd13b5dc3eb43b8e22bd7e9",
+        "G1 Z1.8",
+    );
+}
+
+#[test]
+fn plate_pause_position_assignment_matches_native() {
+    check_position(
+        "pause-z-writeback",
+        include_bytes!(
+            "../../../../../tests/parity/plate-custom-gcode-emission/pause-z-writeback.3mf"
+        ),
+        "ab54f3307f10471bfc80bcaac79c1f29d5c7affe7ed00be02266119bec3a64c9",
+        "G1 Z8.4",
+    );
+}
+
+#[test]
+fn plate_pause_raw_move_matches_native() {
+    check_position(
+        "pause-z-move",
+        include_bytes!("../../../../../tests/parity/plate-custom-gcode-emission/pause-z-move.3mf"),
+        "d59624dc0d28d3ec81c632e027790f38227fccef11b9c5fa96dc89b73548c202",
+        "G1 Z1",
+    );
+}
+
 #[test]
 fn plate_custom_gcode_emission_color_change_matches_native() {
     frozen("color-change", &customs(&[], &["M600"]));

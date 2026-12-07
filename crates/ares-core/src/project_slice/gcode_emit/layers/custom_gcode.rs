@@ -75,11 +75,11 @@ fn render(
         &mut config,
         state.extruders.active_id(),
         &mut state.template_context,
-    ) {
-        Ok(rendered) => {
-            motion::invalidate_after_custom_gcode(&rendered, state);
-            output.extend_from_slice(rendered.as_bytes());
-        }
+    )
+    .and_then(|rendered| {
+        motion::apply_writer_state(name, &config, &rendered, state).map(|()| rendered)
+    }) {
+        Ok(rendered) => output.extend_from_slice(rendered.as_bytes()),
         Err(error) => {
             state.record_template_failure(name, &error);
             output.extend_from_slice(
