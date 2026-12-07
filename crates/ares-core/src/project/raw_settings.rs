@@ -88,6 +88,10 @@ impl ProjectSettingsRaw {
         self.0.get(key)
     }
 
+    pub(crate) fn get_mut(&mut self, key: &str) -> Option<&mut RawConfigValue> {
+        self.0.get_mut(key)
+    }
+
     pub(crate) fn insert(&mut self, key: String, value: RawConfigValue) {
         self.0.insert(key, value);
     }
