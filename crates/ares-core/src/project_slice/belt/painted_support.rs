@@ -1,18 +1,19 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::brim;
+use super::{brim, support_admission::lateral_pair_frame};
 use crate::{
-    BeltRotationAxis, ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject,
-    project::effective_config::types::BoundedResolvedProjectConfig,
+    BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
 pub(super) fn admits(
     resolved: &BoundedResolvedProjectConfig,
-    options: &ObjectOptions,
+    owner: &ResolvedProjectObject,
     source: &ProjectObject,
     placements: usize,
     support_brim: bool,
 ) -> bool {
+    let options = &owner.object;
     let manual = options.support_type == ProcessSupportType::NormalManual;
     let paint = &source.volumes()[0].mesh().supported_facets;
     if paint.mapping.is_empty() {
@@ -43,8 +44,7 @@ pub(super) fn admits(
         ) => options.support_on_build_plate_only.0,
         _ => false,
     };
-    if placements != 1
-        || resolved.logical_filament_count != 1
+    if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
         || printer.belt_slice_rotation != BeltRotationAxis::X
         || printer.belt_slice_rotation_angle.0 != 45.0
@@ -55,11 +55,16 @@ pub(super) fn admits(
     }
     let states = paint.used_states();
     let blocker_only = states[2] && !states[1];
+    let grid_blocker_only =
+        mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) && blocker_only;
+    // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
+    let placements_allowed = placements == 1
+        || (placements == 2
+            && owner.print_objects.len() == 2
+            && grid_blocker_only
+            && lateral_pair_frame(source, printer.belt_slice_rotation).is_some());
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
-    let brim_allowed = !brim::enabled(settings, options)
-        || (support_brim
-            && mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid)
-            && blocker_only);
+    let brim_allowed = !brim::enabled(settings, options) || (support_brim && grid_blocker_only);
     let admitted_states = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
@@ -73,5 +78,5 @@ pub(super) fn admits(
         ) => states[1] || states[2],
         _ => blocker_only,
     };
-    brim_allowed && admitted_states && !states[3..].contains(&true)
+    placements_allowed && brim_allowed && admitted_states && !states[3..].contains(&true)
 }
