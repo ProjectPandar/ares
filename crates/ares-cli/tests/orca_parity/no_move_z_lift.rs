@@ -158,6 +158,65 @@ fn j1_by_object_same_tool_origin_travel_matches_native() {
     );
 }
 
+fn check_filament_template(upstream: &str, label: &str, project: &[u8], sha: &str) {
+    native_stream_case::check(
+        ("role-wrapping-template-filament", &[upstream]),
+        label,
+        project,
+        sha,
+        (true, |reference, _| {
+            for color in ["#DDAAAA", "#AACCDD"] {
+                assert!(
+                    reference
+                        .native
+                        .contains(&format!("\n; active filament {color}\n")),
+                    "Native did not render the marker for {color}"
+                );
+            }
+        }),
+    );
+}
+
+#[test]
+fn j1_role_template_legacy_filament_matches_native() {
+    check_filament_template(
+        "GCode.cpp:9813–9835",
+        "role-legacy",
+        include_bytes!("../../../../tests/parity/role-wrapping-template-filament/role-legacy.3mf"),
+        "01bc78eb45c1526e2fc721587021b8e6118c44aef451d453297c6da62881c87e",
+    );
+}
+
+#[test]
+fn j1_role_template_indexed_filament_matches_native() {
+    check_filament_template(
+        "GCode.cpp:9813–9835",
+        "role-indexed",
+        include_bytes!("../../../../tests/parity/role-wrapping-template-filament/role-indexed.3mf"),
+        "a4075eabe88ccd065c7518999401087ebd15dd49841ba7c149f0d8d3e8cfdac8",
+    );
+}
+
+#[test]
+fn j1_wrapping_template_legacy_filament_matches_native() {
+    check_filament_template(
+        "GCode.cpp:7425–7434",
+        "wrap-legacy",
+        include_bytes!("../../../../tests/parity/role-wrapping-template-filament/wrap-legacy.3mf"),
+        "154c16e8f04103f6983a04c0e38801c6949837d5044a89305eb5eb7f0b8bc7aa",
+    );
+}
+
+#[test]
+fn j1_wrapping_template_indexed_filament_matches_native() {
+    check_filament_template(
+        "GCode.cpp:7425–7434",
+        "wrap-indexed",
+        include_bytes!("../../../../tests/parity/role-wrapping-template-filament/wrap-indexed.3mf"),
+        "f185c4f2929b0a993cfc1893c23656079b96a6c6e06b8fdc105176e7f40bff66",
+    );
+}
+
 #[test]
 fn j1_by_layer_two_tool_travel_matches_native() {
     native_stream_case::check(
