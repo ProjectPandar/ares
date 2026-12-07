@@ -40,6 +40,7 @@ impl StlUnit {
 pub struct ImportedStl {
     pub(super) volume: ProjectVolume,
     pub(super) cli_clone_count: u16,
+    pub(super) cli_filament_slot: Option<crate::OrcaInt>,
     solid_volume: Option<f32>,
     instance_transform: Transform3d,
     pub(crate) cli_ensure_on_bed: bool,
@@ -60,6 +61,7 @@ impl ImportedStl {
         Ok(Self {
             volume,
             cli_clone_count: 1,
+            cli_filament_slot: None,
             solid_volume,
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
             cli_ensure_on_bed: false,
@@ -74,6 +76,13 @@ impl ImportedStl {
     #[must_use]
     pub fn with_cli_clone_count(mut self, count: u16) -> Self {
         self.cli_clone_count = count.max(1);
+        self
+    }
+
+    /// Apply the CLI's one-based filament slot to each object from this input.
+    #[must_use]
+    pub fn with_cli_filament_slot(mut self, slot: Option<i32>) -> Self {
+        self.cli_filament_slot = slot.map(crate::OrcaInt);
         self
     }
 

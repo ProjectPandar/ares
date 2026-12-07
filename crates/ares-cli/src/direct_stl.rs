@@ -16,6 +16,7 @@ pub(crate) mod arrange;
 
 pub(crate) mod clone_objects;
 mod export_settings;
+pub(crate) mod filament_ids;
 mod ground;
 mod inputs;
 pub(crate) mod orient;
@@ -53,6 +54,7 @@ pub(super) async fn run(
     }
     args.diagnostics.startup_version();
     clone_objects::admit(&args, &output)?;
+    let filament_ids = filament_ids::admit(&args, &output)?;
     if args.export_settings.is_some()
         && (args.inputs.len() != 1
             || args.inputs[0].extension().is_none_or(|ext| ext != "stl")
@@ -84,16 +86,14 @@ pub(super) async fn run(
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
-    let single_loaded_stl_slice = has_loaded_presets
-        && args.selection.is_some()
-        && matches!(args.inputs.as_slice(), [input]
-            if crate::input_extension(input).as_deref() == Some("stl"));
+    let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(&args);
     let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple
         || selection > 1
         || placement == Placement::Arrange
         || clone_objects::active(&args);
-    let needs_import = ground_face.is_some() || repetitions::active(args.repetitions);
+    let needs_import =
+        ground_face.is_some() || repetitions::active(args.repetitions) || filament_ids.requested();
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
     let orient = args.orient == Some(1);
@@ -153,7 +153,8 @@ pub(super) async fn run(
         {
             let mut model =
                 inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?
-                    .with_cli_ensure_on_bed(ensure_on_bed);
+                    .with_cli_ensure_on_bed(ensure_on_bed)
+                    .with_cli_filament_slot(filament_ids.slot(index, &output)?);
             if let Some(selection) = ground_face {
                 let outcome = model.apply_ground_face(selection);
                 laid |= outcome == GroundFaceOutcome::Laid;

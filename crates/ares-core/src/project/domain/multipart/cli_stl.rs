@@ -32,16 +32,20 @@ impl Project {
         let expanded = models.into_iter().flat_map(|imported| {
             let transform = imported.ground_transform();
             let count = usize::from(imported.cli_clone_count);
+            let slot = imported.cli_filament_slot;
             std::iter::repeat_n(imported.volume, count)
                 .enumerate()
-                .map(move |(copy, volume)| (volume, (count > 1).then_some(copy + 1), transform))
+                .map(move |(copy, volume)| {
+                    (volume, (count > 1).then_some(copy + 1), transform, slot)
+                })
         });
-        for (index, (mut volume, suffix, transform)) in expanded.enumerate() {
+        for (index, (mut volume, suffix, transform, slot)) in expanded.enumerate() {
             let index = index as u32;
             let name = volume.name.clone();
             volume.id = index;
             volume.mesh_preparation.key = index as i32;
             let mut object = stl_object(&name, index, volume);
+            object.region_overrides.extruder = slot;
             if let Some(suffix) = suffix {
                 object.name = format!("{name}_{suffix}");
             }
