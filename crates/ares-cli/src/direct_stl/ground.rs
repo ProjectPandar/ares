@@ -50,6 +50,24 @@ impl DirectGroundArgs {
     }
 }
 
+pub(super) fn admit_outcome(
+    point_missed: bool,
+    laid: bool,
+    output: &Path,
+) -> Result<(), CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    if point_missed && !laid {
+        return Err(CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            "Invalid params: ground_face_point: no face of any object contains the point\n"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn parse_ground_vector(name: &str, value: &str, output: &Path) -> Result<[f64; 3], CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;

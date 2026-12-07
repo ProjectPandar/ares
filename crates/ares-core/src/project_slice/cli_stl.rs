@@ -63,6 +63,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
     }
     let single_input = models.len() == 1;
     let ensure_on_bed = single_input && models[0].cli_ensure_on_bed;
+    let skip_fresh_stl = models.iter().any(|model| model.cli_skip_fresh_stl);
     let model = Project::from_cli_stl_models(models);
     let mut print_settings = None;
     let mut plate = 0;
@@ -74,7 +75,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
         |source| {
             precheck(
                 source,
-                (selection, single_input, ensure_on_bed),
+                (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
@@ -121,7 +122,7 @@ pub fn slice_stl_models_with_load_settings<'a>(
 
 fn precheck(
     mut source: ProjectSource<'_>,
-    (selection, single_input, ensure_on_bed): (u32, bool, bool),
+    (selection, single_input, ensure_on_bed, skip_fresh_stl): (u32, bool, bool, bool),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<Vec<(u32, state::AppliedPlate)>, SliceError> {
@@ -170,6 +171,7 @@ fn precheck(
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
                     arranged_without_rotations: single_input && arranged_without_rotations,
+                    skip_fresh_stl,
                     ..Default::default()
                 },
                 Some((&preparation, source.overrides)),

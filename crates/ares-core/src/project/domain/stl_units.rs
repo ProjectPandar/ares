@@ -44,6 +44,7 @@ pub struct ImportedStl {
     solid_volume: Option<f32>,
     instance_transform: Transform3d,
     pub(crate) cli_ensure_on_bed: bool,
+    pub(crate) cli_skip_fresh_stl: bool,
 }
 
 impl ImportedStl {
@@ -65,6 +66,7 @@ impl ImportedStl {
             solid_volume,
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
             cli_ensure_on_bed: false,
+            cli_skip_fresh_stl: false,
         })
     }
 
@@ -90,6 +92,13 @@ impl ImportedStl {
     #[must_use]
     pub fn with_cli_ensure_on_bed(mut self, ensure_on_bed: bool) -> Self {
         self.cli_ensure_on_bed = ensure_on_bed;
+        self
+    }
+
+    /// Skip fresh STL instances during the CLI plate precheck.
+    #[must_use]
+    pub fn with_cli_skip_fresh_stl(mut self, skip: bool) -> Self {
+        self.cli_skip_fresh_stl = skip;
         self
     }
 

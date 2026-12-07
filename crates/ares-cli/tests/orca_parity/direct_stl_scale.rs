@@ -19,6 +19,8 @@ mod direct_stl_load_filament_ids;
 mod direct_stl_placement_flags;
 #[path = "direct_stl_rotation.rs"]
 mod direct_stl_rotation;
+#[path = "direct_stl_skip_objects.rs"]
+mod direct_stl_skip_objects;
 
 const ORIENT: &[&str] = &["--orient", "1"];
 

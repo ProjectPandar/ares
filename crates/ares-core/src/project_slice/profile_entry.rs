@@ -196,6 +196,7 @@ pub(super) fn prepare_profile_slice(
             max_triangle_count: project.max_triangle_count,
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,
+            skip_fresh_stl: project.input.skip_fresh_stl(),
             ..Default::default()
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the

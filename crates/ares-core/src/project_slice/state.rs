@@ -42,6 +42,7 @@ pub(super) fn prepare_project_source(
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
         cli_manual_filament_check,
+        skip_fresh_stl: source.input.skip_fresh_stl(),
         ..Default::default()
     };
     let overrides = source.overrides;
@@ -153,6 +154,7 @@ pub(super) struct PlateValidation {
     pub(super) allow_mix_temp: bool,
     pub(super) cli_manual_filament_check: bool,
     pub(super) arranged_without_rotations: bool,
+    pub(super) skip_fresh_stl: bool,
 }
 
 pub(super) fn prepare_loaded_project_slice_with_validation(
@@ -200,6 +202,10 @@ pub(super) fn apply_plate(
         } else {
             no_printable_objects()
         });
+    }
+    // OrcaSlicer.cpp:6580–6589,6670–6673: fresh IDs match together after the volume gate.
+    if validation.skip_fresh_stl {
+        return Err(SliceError::NoPrintableObjectsAfterSkip);
     }
     if validation.max_triangle_count != 0 {
         inside_triangle_count(&project, validation.max_triangle_count)?;

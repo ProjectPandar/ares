@@ -22,6 +22,7 @@ mod inputs;
 pub(crate) mod orient;
 mod plates;
 pub(crate) mod repetitions;
+pub(crate) mod skip_objects;
 
 pub(crate) use ground::DirectGroundArgs;
 
@@ -92,10 +93,17 @@ pub(super) async fn run(
         || selection > 1
         || placement == Placement::Arrange
         || clone_objects::active(&args);
-    let needs_import =
-        ground_face.is_some() || repetitions::active(args.repetitions) || filament_ids.requested();
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
+    let skip_fresh_stl = skip_objects::matches_fresh_stl(&args.skip_objects);
+    let needs_import = plate_batch
+        || args.convert_unit
+        || ensure_on_bed
+        || !transforms.is_empty()
+        || ground_face.is_some()
+        || repetitions::active(args.repetitions)
+        || filament_ids.requested()
+        || skip_fresh_stl;
     let orient = args.orient == Some(1);
     let mut models = Vec::new();
     let mut imported = None;
@@ -144,16 +152,11 @@ pub(super) async fn run(
                 &output,
             )?;
         }
-        if !is_cad
-            && (plate_batch
-                || args.convert_unit
-                || needs_import
-                || ensure_on_bed
-                || !transforms.is_empty())
-        {
+        if !is_cad && needs_import {
             let mut model =
                 inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?
                     .with_cli_ensure_on_bed(ensure_on_bed)
+                    .with_cli_skip_fresh_stl(skip_fresh_stl)
                     .with_cli_filament_slot(filament_ids.slot(index, &output)?);
             if let Some(selection) = ground_face {
                 let outcome = model.apply_ground_face(selection);
@@ -172,14 +175,7 @@ pub(super) async fn run(
         }
     }
     repetitions::admit(args.repetitions, &output)?;
-    if ground_point_missed && !laid {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            &output,
-            "Invalid params: ground_face_point: no face of any object contains the point\n"
-                .to_owned(),
-        ));
-    }
+    ground::admit_outcome(ground_point_missed, laid, &output)?;
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load(
         SlicerContext::new(0)
