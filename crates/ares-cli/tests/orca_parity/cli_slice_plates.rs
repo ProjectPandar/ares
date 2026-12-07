@@ -20,6 +20,8 @@ mod filament_slots;
 mod partial_presets;
 #[path = "cli_slice_plates/saved_transforms.rs"]
 mod saved_transforms;
+#[path = "cli_slice_plates/triangle_limit.rs"]
+mod triangle_limit;
 #[cfg(target_os = "linux")]
 #[path = "cli_slice_plates/without_destination.rs"]
 mod without_destination;

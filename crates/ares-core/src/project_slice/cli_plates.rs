@@ -229,6 +229,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 selected_printer,
                 state::PlateValidation {
                     print: true,
+                    max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
                     ..Default::default()
                 },
