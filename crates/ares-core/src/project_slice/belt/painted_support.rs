@@ -48,7 +48,6 @@ pub(super) fn admits(
         || resolved.usage.supported_used_filaments != [0]
         || printer.belt_slice_rotation_angle.0 != 45.0
         || !supported_style
-        || options.enforce_support_layers.0 != 0
     {
         return false;
     }
@@ -59,11 +58,16 @@ pub(super) fn admits(
     let blocker_only = states[2] && !states[1];
     let automatic_grid = mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid);
     let with_brim = brim::enabled(settings, options);
+    let enforce_layers = options.enforce_support_layers.0;
     match printer.belt_slice_rotation {
-        BeltRotationAxis::Y => {
-            return placements == 1 && automatic_grid && blocker_only && !with_brim;
+        BeltRotationAxis::X if enforce_layers == 0 => {}
+        BeltRotationAxis::X | BeltRotationAxis::Y => {
+            return enforce_layers >= 0
+                && placements == 1
+                && automatic_grid
+                && blocker_only
+                && !with_brim;
         }
-        BeltRotationAxis::X => {}
         BeltRotationAxis::None | BeltRotationAxis::Z => return false,
     }
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.

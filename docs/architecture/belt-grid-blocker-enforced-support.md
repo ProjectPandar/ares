@@ -1,0 +1,9 @@
+# Painted Grid blockers with enforced support on belts
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) sets the lower-layer offset to zero for enforced support layers in `src/libslic3r/Support/SupportMaterial.cpp:1525–1535`. The detector subtracts painted blocker polygons from the resulting overhangs and sharp tails at `SupportMaterial.cpp:1592–1597`. It obtains those polygons by projecting painted facets through the sliced object and volume transforms in `src/libslic3r/PrintObject.cpp:5494–5519`.
+
+The corresponding Ares detector lives in `crates/ares-core/src/project_slice/support_material/overhangs.rs`. Extend `crates/ares-core/src/project_slice/belt/painted_support.rs::admits` so the detector can process positive `enforce_support_layers` values together with blocker-only paint on a single X- or Y-axis +45° belt placement. This slice covers enabled Normal Auto Grid support, one printable model volume, one configured and used filament, no brim, and no raft. Multiple placements, other support styles, manual support, enforcer or mixed paint, and combinations with brim or annotation volumes are deferred.
+
+## Verification
+
+Slice a cantilever with one underside blocker triangle and one enforced support layer on each belt axis. Also slice the X-axis cantilever with two enforced support layers. Compare the complete ordered saved-project CLI G-code against Native in both reference lanes. For each positive count, slice an unpainted control and check that Native produces less base and interface extrusion with the blocker while retaining both roles. Compare the unpainted positive-count controls and the existing zero-count painted cases against Native. On the witness cantilever the blocker changes support motion, and the Native command stream is identical across the tested painted counts on the X axis.
