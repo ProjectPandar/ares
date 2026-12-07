@@ -3,13 +3,18 @@
 use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d,
-    connector::{HOLE_OVERLAP, connector_transform, point, square_mesh},
+    connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
     cut_mesh,
 };
 use crate::{
     CutDowel, SliceError,
     project::cut_information::{CutConnector, CutConnectorKind},
 };
+
+pub(super) enum DowelProfile {
+    Square,
+    Round,
+}
 
 impl ProjectObject {
     pub(super) fn cut_dowel_pin(
@@ -32,14 +37,17 @@ impl ProjectObject {
 
     pub(super) fn dowel_volumes<Center>(
         &self,
-        dowel: CutDowel<Center>,
+        (dowel, profile): (CutDowel<Center>, DowelProfile),
         (center, from_cut, to_cut): (Point3d, Transform3d, Option<Transform3d>),
         name: &str,
         [upper_id, lower_id, pin_id]: [u32; 3],
     ) -> Result<([ProjectVolume; 2], ProjectVolume), SliceError> {
         let radius = f64::from(dowel.radius);
         let height = f64::from(2.0 * dowel.depth_per_side);
-        let prism = square_mesh(1.0);
+        let prism = match profile {
+            DowelProfile::Square => square_mesh(1.0),
+            DowelProfile::Round => radial_mesh(1.0, 360),
+        };
         let hole_transform = connector_transform(
             radius + f64::from(dowel.radius_tolerance),
             height + f64::from(dowel.height_tolerance),

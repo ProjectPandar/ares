@@ -12,7 +12,7 @@ ares-core = { path = "../ares-core" }
 ares-vgcode = { path = "../ares-vgcode", features = ["ares-core-convert"] }
 js-sys = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 

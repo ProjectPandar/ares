@@ -2,6 +2,7 @@ use ares_core::{
     CutConnectorEntry, CutDowel, CutFrame, CutOrientedConnector, CutPlacement, CutPlug, CutSnap,
 };
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
@@ -9,7 +10,7 @@ use super::{PlaterSession, js_error};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CutOptionsJson {
-    connectors: Option<Vec<CutConnectorEntry<Vec<f64>>>>,
+    connectors: Option<Box<RawValue>>,
     dowel: Option<CutDowel>,
     dowels: Option<Vec<CutDowel>>,
     keep_upper: Option<bool>,
@@ -21,6 +22,36 @@ struct CutOptionsJson {
     plugs: Option<Vec<CutPlug>>,
     snap: Option<CutSnap>,
     snaps: Option<Vec<CutSnap>>,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    tag = "kind",
+    content = "value",
+    deny_unknown_fields
+)]
+enum OrientedConnectorJson {
+    Plug(CutPlug<Vec<f64>>),
+    Dowel(OrientedDowelJson),
+    Snap(CutSnap<Vec<f64>>),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OrientedDowelJson {
+    center: Vec<f64>,
+    radius: f32,
+    depth_per_side: f32,
+    radius_tolerance: f32,
+    height_tolerance: f32,
+    shape: Option<DowelShape>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum DowelShape {
+    Circle,
 }
 
 const CONNECTOR_OPTIONS_EXCLUSIVE: &str = "connectors and other cut options are mutually exclusive";
@@ -66,14 +97,26 @@ fn snap_center<const N: usize>(snap: CutSnap<Vec<f64>>) -> Result<CutSnap<[f64; 
     })
 }
 
-fn oriented_connector(entry: CutConnectorEntry<Vec<f64>>) -> Result<CutOrientedConnector, JsValue> {
+fn oriented_connector(entry: OrientedConnectorJson) -> Result<CutOrientedConnector, JsValue> {
     match entry {
-        CutConnectorEntry::Plug(plug) => Ok(CutOrientedConnector::Plug(plug_center(plug)?)),
-        CutConnectorEntry::Dowel(dowel) => Ok(CutOrientedConnector::Dowel(dowel_center(
-            dowel,
-            "expected a dowel center with 3 coordinates",
-        )?)),
-        CutConnectorEntry::Snap(snap) => Ok(CutOrientedConnector::Snap(snap_center(snap)?)),
+        OrientedConnectorJson::Plug(plug) => Ok(CutOrientedConnector::Plug(plug_center(plug)?)),
+        OrientedConnectorJson::Dowel(entry) => {
+            let dowel = CutDowel {
+                center: entry
+                    .center
+                    .try_into()
+                    .map_err(|_| js_error("expected a dowel center with 3 coordinates"))?,
+                radius: entry.radius,
+                depth_per_side: entry.depth_per_side,
+                radius_tolerance: entry.radius_tolerance,
+                height_tolerance: entry.height_tolerance,
+            };
+            Ok(match entry.shape {
+                Some(DowelShape::Circle) => CutOrientedConnector::RoundDowel(dowel),
+                None => CutOrientedConnector::Dowel(dowel),
+            })
+        }
+        OrientedConnectorJson::Snap(snap) => Ok(CutOrientedConnector::Snap(snap_center(snap)?)),
     }
 }
 
@@ -83,10 +126,11 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         plane: Option<CutFrame>,
-        connectors: Vec<CutConnectorEntry<Vec<f64>>>,
+        connectors: &RawValue,
     ) -> Result<(), JsValue> {
         if let Some(frame) = plane {
-            let connectors = connectors
+            let connectors = serde_json::from_str::<Vec<OrientedConnectorJson>>(connectors.get())
+                .map_err(js_error)?
                 .into_iter()
                 .map(oriented_connector)
                 .collect::<Result<Vec<_>, JsValue>>()?;
@@ -95,7 +139,8 @@ impl PlaterSession {
                 .cut_with_oriented_connectors(target, frame, &connectors)
                 .map_err(js_error);
         }
-        let entries = connectors
+        let entries = serde_json::from_str::<Vec<CutConnectorEntry<Vec<f64>>>>(connectors.get())
+            .map_err(js_error)?
             .into_iter()
             .map(|entry| {
                 Ok(match entry {
@@ -139,7 +184,7 @@ impl PlaterSession {
             {
                 return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
             }
-            return self.cut_connectors(target, z, options.plane, connectors);
+            return self.cut_connectors(target, z, options.plane, &connectors);
         }
         if options.snap.is_some() && options.snaps.is_some() {
             return Err(js_error("snap and snaps are mutually exclusive"));

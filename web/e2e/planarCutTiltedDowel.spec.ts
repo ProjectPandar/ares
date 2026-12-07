@@ -31,8 +31,9 @@ const dowel = {
 const [x, y] = dowel.center;
 const z = bedZ - (x - plane.center[0]) * Math.tan(angle);
 const roles = ["upper", "lower", "pin"] as const;
-const result = (center: [number, number, number]) => ({
-  connectors: [{ kind: "dowel", value: { ...dowel, center } }],
+type Shape = "Circle" | "Square";
+const result = (center: [number, number, number], shape: Shape = "Square") => ({
+  connectors: [{ kind: "dowel", value: { ...dowel, center, ...(shape === "Circle" && { shape: "circle" }) } }],
 });
 type Lane = (typeof lanes)[number];
 type CutObjects = ReturnType<typeof nativeCut>["receipt"]["objects"];
@@ -129,7 +130,7 @@ function expectLiveFamily(actual: PublicScene, objects: CutObjects) {
   }
 }
 
-async function oracle(page: Page, lane: Lane, info: TestInfo) {
+async function oracle(page: Page, lane: Lane, info: TestInfo, shape: Shape = "Square") {
   const probe = oraclePath(
     "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
     "Orca tilted Dowel cut probe",
@@ -139,7 +140,7 @@ async function oracle(page: Page, lane: Lane, info: TestInfo) {
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
   const input = info.outputPath("dowel-request.json");
   mkdirSync(dirname(input), { recursive: true });
-  const name = "tilted-single-square-prismatic-dowel";
+  const name = `tilted-single-${shape.toLowerCase()}-prismatic-dowel`;
   const rotation = [0, degrees, 0];
   writeFileSync(
     input,
@@ -151,7 +152,7 @@ async function oracle(page: Page, lane: Lane, info: TestInfo) {
         {
           type: "Dowel",
           style: "Prism",
-          shape: "Square",
+          shape,
           center: dowel.center,
           radius: dowel.radius,
           height: dowel.depthPerSide,
@@ -221,27 +222,44 @@ async function reopenResaveAndSlice(page: Page, path: string, id: string, native
 }
 
 for (const lane of lanes) {
-  test(`Tilted square Dowel authors a family whose isolated members slice like ${lane} Orca`, async ({
-    page,
-  }, info) => {
-    const native = await oracle(page, lane, info);
-    await load(page, fixture);
-    expect((await scene(page)).objects.map(({ instances, volumes }) => [instances.length, volumes.length])).toEqual([
-      [1, 1],
-    ]);
-    await test.step("cut through PlaterSession.cut", () => call(page, "cut", 0, 0, plane, result([x, y, z])));
-    const live = await scene(page);
-    writeFileSync(info.outputPath("ares-live-scene.json"), JSON.stringify(live));
-    expectLiveFamily(live, native.receipt.objects);
-    const saved = info.outputPath("cut-saved.3mf");
-    await saveUnchanged(page, saved, live);
-    const { id } = await expectFamilyArchive(page, saved, undefined, [dowel]);
-    expectGeometry(await exportedGeometry(page, saved), native.savedGeometry);
-    const archive = nativeReadback(saved, lane, info.outputPath("saved-readback", lane));
-    await expectFamilyArchive(page, archive, id, [dowel]);
-    expectGeometry(await exportedGeometry(page, archive), native.reopenedGeometry);
-    await reopenResaveAndSlice(page, saved, id, native, info);
-  });
+  for (const shape of ["Circle", "Square"] as const) {
+    const profile = shape === "Circle" ? "round" : "square";
+    test(`Tilted ${profile} Dowel authors a family whose isolated members slice like ${lane} Orca`, async ({
+      page,
+    }, info) => {
+      const native = await oracle(page, lane, info, shape);
+      await load(page, fixture);
+      const before = await scene(page);
+      expect(before.objects.map(({ instances, volumes }) => [instances.length, volumes.length])).toEqual([[1, 1]]);
+      const beforeBytes = Uint8Array.from(await call<number[]>(page, "saveProject"));
+      expect(beforeBytes.length).toBeGreaterThan(0);
+      await test.step("cut through PlaterSession.cut", async () => {
+        try {
+          await call(page, "cut", 0, 0, plane, result([x, y, z], shape));
+        } catch (error) {
+          await test.step("verify that the rejected cut left the project unchanged", async () => {
+            expect(await scene(page)).toEqual(before);
+            const afterBytes = Uint8Array.from(await call<number[]>(page, "saveProject"));
+            writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
+            writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
+            expect(afterBytes).toEqual(beforeBytes);
+          });
+          throw error;
+        }
+      });
+      const live = await scene(page);
+      writeFileSync(info.outputPath("ares-live-scene.json"), JSON.stringify(live));
+      expectLiveFamily(live, native.receipt.objects);
+      const saved = info.outputPath("cut-saved.3mf");
+      await saveUnchanged(page, saved, live);
+      const { id } = await expectFamilyArchive(page, saved, undefined, [dowel]);
+      expectGeometry(await exportedGeometry(page, saved), native.savedGeometry);
+      const archive = nativeReadback(saved, lane, info.outputPath("saved-readback", lane));
+      await expectFamilyArchive(page, archive, id, [dowel]);
+      expectGeometry(await exportedGeometry(page, archive), native.reopenedGeometry);
+      await reopenResaveAndSlice(page, saved, id, native, info);
+    });
+  }
 
   test(`Tilted square Dowel reopens the family authored by ${lane} Orca`, async ({ page }, info) => {
     const native = await oracle(page, lane, info);

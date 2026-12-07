@@ -220,7 +220,7 @@ impl ProjectObject {
                     let [x, y] = dowel.center;
                     let center = Point3d::new(x - offset.x, y - offset.y, 0.0);
                     let (tools, pin) = self.dowel_volumes(
-                        dowel,
+                        (dowel, dowel::DowelProfile::Square),
                         (center, from_cut, None),
                         &name,
                         [upper, lower, pin_start + pin_index],

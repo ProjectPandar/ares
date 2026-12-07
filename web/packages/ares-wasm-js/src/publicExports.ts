@@ -38,6 +38,8 @@ export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"
 export type CutSnap = OneSidedConnectorDimensions;
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
 export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
+type OrientedDowelDimensions = Omit<CutDowel, "center"> & { center: [number, number, number] };
+type OrientedRoundDowel = { kind: "dowel"; value: OrientedDowelDimensions & { shape: "circle" } };
 export type CutOrientedEntry =
   | {
       kind: "plug";
@@ -47,9 +49,12 @@ export type CutOrientedEntry =
         style: "prism";
       };
     }
-  | { kind: "dowel"; value: Omit<CutDowel, "center"> & { center: [number, number, number] } }
+  | { kind: "dowel"; value: OrientedDowelDimensions & { shape?: never } }
+  | OrientedRoundDowel
   | { kind: "snap"; value: Omit<CutSnap, "center"> & { center: [number, number, number] } };
 
-type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
+type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" } | OrientedRoundDowel>;
 export type CutOrientedConnectorList =
-  readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
+  | readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]]
+  | readonly [OrientedRoundDowel]
+  | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
