@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{
+    Deserialize, Deserializer,
+    de::{IgnoredAny, MapAccess, Visitor},
+};
 
 use crate::project::raw_settings::RawConfigValue;
 
@@ -176,12 +179,18 @@ pub fn preset_inheritance_source(
     struct Header {
         #[serde(default)]
         inherits: Option<serde_json::Value>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "present_from")]
         from: Option<serde_json::Value>,
     }
-    let header: Header = serde_json::from_str(json).map_err(|error| {
-        crate::SliceError::InvalidInput(format!("invalid preset JSON: {error}"))
-    })?;
+    fn present_from<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<serde_json::Value>, D::Error> {
+        // An explicit lowercase key takes precedence even when null.
+        serde_json::Value::deserialize(deserializer).map(Some)
+    }
+    let invalid_json =
+        |error| crate::SliceError::InvalidInput(format!("invalid preset JSON: {error}"));
+    let header: Header = serde_json::from_str(json).map_err(invalid_json)?;
     if header
         .inherits
         .as_ref()
@@ -190,13 +199,49 @@ pub fn preset_inheritance_source(
     {
         return Ok(None);
     }
-    Ok(
-        match header.from.as_ref().and_then(serde_json::Value::as_str) {
+    if let Some(from) = header.from {
+        return Ok(match from.as_str() {
             Some("user" | "User") => Some(PresetInheritanceSource::User),
             Some("system") => Some(PresetInheritanceSource::System),
             _ => None,
-        },
-    )
+        });
+    }
+    if !json.trim_start().starts_with('{') {
+        return Ok(None);
+    }
+    serde_json::Deserializer::from_str(json)
+        .deserialize_map(UserFromVariant)
+        .map_err(invalid_json)
+}
+
+struct UserFromVariant;
+
+impl<'de> Visitor<'de> for UserFromVariant {
+    type Value = Option<PresetInheritanceSource>;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a preset object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        // Config.cpp:965–966 matches `from` without ASCII case. This fallback
+        // selects the user bundle for a lone spelling of the user marker.
+        let mut variant = None;
+        while let Some(key) = map.next_key::<String>()? {
+            if !key.eq_ignore_ascii_case("from") {
+                map.next_value::<IgnoredAny>()?;
+            } else if variant.is_some() {
+                map.next_value::<IgnoredAny>()?;
+                variant = Some(false);
+            } else {
+                let from: serde_json::Value = map.next_value()?;
+                variant = Some(matches!(from.as_str(), Some("user" | "User")));
+            }
+        }
+        Ok(variant
+            .unwrap_or_default()
+            .then_some(PresetInheritanceSource::User))
+    }
 }
 
 impl ProfileDocument {

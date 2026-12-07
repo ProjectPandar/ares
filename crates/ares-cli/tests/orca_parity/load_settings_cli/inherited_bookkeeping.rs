@@ -20,6 +20,16 @@ const LAYER_HEIGHT: &str = "0.21";
 const HEADER: &str = "; different_settings_to_system = ";
 
 #[test]
+fn mixed_case_user_from_matches_native() {
+    compare_case(Case::UserFrom("FrOm"));
+}
+
+#[test]
+fn lowercase_user_from_control_matches_native() {
+    compare_case(Case::UserFrom("from"));
+}
+
+#[test]
 fn inherited_process_matches_native_with_project_default() {
     compare_case(Case::Inherited);
 }
@@ -43,6 +53,7 @@ fn plain_project_control_matches_native() {
 enum Case {
     Inherited,
     ProjectEqual,
+    UserFrom(&'static str),
     System,
     Plain,
 }
@@ -52,6 +63,8 @@ impl Case {
         match self {
             Self::Inherited => "inherited",
             Self::ProjectEqual => "inherited-project-equal",
+            Self::UserFrom("FrOm") => "user-from-mixed-case",
+            Self::UserFrom(_) => "user-from-lowercase",
             Self::System => "system",
             Self::Plain => "plain",
         }
@@ -59,7 +72,9 @@ impl Case {
 
     fn native_header(self) -> &'static str {
         match self {
-            Self::Inherited | Self::ProjectEqual => r#""layer_height;enable_prime_tower";;"#,
+            Self::Inherited | Self::ProjectEqual | Self::UserFrom(_) => {
+                r#""layer_height;enable_prime_tower";;"#
+            }
             Self::System => "enable_prime_tower;;",
             Self::Plain => ";;",
         }
@@ -183,14 +198,21 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     fs::create_dir(root.join("system")).unwrap();
     let user = root.join("user/default");
     let machine_parent = user_parent("machine.json");
-    let machine_name = machine_parent["name"].as_str().unwrap();
-    write_json(
-        &user.join(format!("machine/base/{machine_name}.json")),
-        &machine_parent,
-    );
-    let mut machine = preset("user-machine.json");
-    machine["version"] = "2.5.0".into();
+    let mut machine = if matches!(case, Case::UserFrom(_)) {
+        // Only the process child should trigger loading the user catalog.
+        let mut machine = machine_parent;
+        machine["from"] = "system".into();
+        machine
+    } else {
+        let machine_name = machine_parent["name"].as_str().unwrap();
+        write_json(
+            &user.join(format!("machine/base/{machine_name}.json")),
+            &machine_parent,
+        );
+        preset("user-machine.json")
+    };
     let machine_path = user.join("machine/user-machine.json");
+    machine["version"] = "2.5.0".into();
     write_json(&machine_path, &machine);
 
     let mut process = user_parent("process.json");
@@ -201,12 +223,18 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     } else {
         process["inherits"] = "root".into();
     }
+    if let Case::UserFrom(key) = case {
+        let value = process.as_object_mut().unwrap().remove("from").unwrap();
+        process[key] = value;
+    }
     let process_path = user.join("process/child.json");
     write_json(&process_path, &process);
 
     let mut filament = user_parent("compatible-filament-0.json");
-    write_json(&user.join("filament/base/root.json"), &filament);
-    filament["inherits"] = "root".into();
+    if !matches!(case, Case::UserFrom(_)) {
+        write_json(&user.join("filament/base/root.json"), &filament);
+        filament["inherits"] = "root".into();
+    }
     let filament_path = user.join("filament/child.json");
     write_json(&filament_path, &filament);
 
