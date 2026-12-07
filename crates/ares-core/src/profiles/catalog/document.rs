@@ -251,23 +251,8 @@ impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
         let mut input = serde_json::Deserializer::from_slice(bytes);
-        let mut document = input.deserialize_map(VendorProfileVisitor)?;
+        let document = input.deserialize_map(VendorProfileVisitor)?;
         input.end()?;
-        // PresetBundle.cpp:8434 enables the guarded arms in Config.cpp:974–978.
-        let include_key = sole_variant(document.fields.keys(), "include");
-        let instantiation_key = sole_variant(document.fields.keys(), "instantiation");
-        if include_key.is_none() && instantiation_key.is_none() {
-            return Ok(document);
-        }
-        let exact: VendorExactKeys = serde_json::from_slice(bytes)?;
-        if let Some(key) = include_key.filter(|_| !exact.include) {
-            let value = document.fields.remove(&key).unwrap();
-            document.includes = deserialize_includes(serde_json::to_value(value)?)?;
-        }
-        if let Some(key) = instantiation_key.filter(|_| !exact.instantiation) {
-            let value = document.fields.remove(&key).unwrap();
-            document.instantiation = serde_json::from_value(serde_json::to_value(value)?)?;
-        }
         Ok(document)
     }
 
@@ -305,7 +290,8 @@ impl<'de> Visitor<'de> for VendorProfileVisitor {
     }
 }
 
-const VENDOR_COLLISION_KEYS: [&str; 2] = ["name", "inherits"];
+// PresetBundle.cpp:8434 enables the guarded arms for inherits and include.
+const VENDOR_COLLISION_KEYS: [&str; 4] = ["name", "inherits", "include", "instantiation"];
 
 #[derive(Default)]
 struct VendorSpelling {
@@ -335,7 +321,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorMetadataKeys<A> {
             };
             let canonical = VENDOR_COLLISION_KEYS[index];
             let field = &mut self.fields[index];
-            // Config.cpp:940–951,974–975 keeps the first spelling in std::map order.
+            // Config.cpp:940–951,971–978 keeps the first spelling in std::map order.
             let winner = field.winner.as_ref().map(|(key, _)| key.as_str());
             if winner.is_some_and(|winner| key.as_str() > winner) {
                 self.map.next_value::<IgnoredAny>()?;
@@ -363,24 +349,4 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorMetadataKeys<A> {
         }
         self.map.next_value_seed(seed)
     }
-}
-
-fn sole_variant<'a>(keys: impl Iterator<Item = &'a String>, canonical: &str) -> Option<String> {
-    let mut variants = keys.filter(|key| key.eq_ignore_ascii_case(canonical));
-    let key = variants.next()?;
-    variants.next().is_none().then(|| key.clone())
-}
-
-#[derive(Deserialize)]
-struct VendorExactKeys {
-    #[serde(default, deserialize_with = "key_present")]
-    include: bool,
-    #[serde(default, deserialize_with = "key_present")]
-    instantiation: bool,
-}
-
-// An explicit lowercase key takes precedence even if its value is null or empty.
-fn key_present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    serde::de::IgnoredAny::deserialize(deserializer)?;
-    Ok(true)
 }

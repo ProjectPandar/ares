@@ -15,16 +15,16 @@ template before applying it to the leaf.
 
 The Ares boundary is the manifest subfile decoder before catalog resolution.
 `crates/ares-core/src/profiles/catalog/source_records.rs:198–210` decodes
-those files into `ProfileDocument`; its `instantiation` field is the exact
-metadata binding at `crates/ares-core/src/profiles/catalog/document.rs:66`.
-Fold one ASCII-case variant into that existing field before vendor catalog
-admission. Keep the existing value parser and the `false` availability
-semantics. An absent key remains absent.
+those files with `ProfileDocument::from_vendor_json` in
+`crates/ares-core/src/profiles/catalog/document.rs`. The selected spelling
+feeds the typed `instantiation` field before template availability is resolved.
 
-When `instantiation` has a spelling collision, retain the exact lowercase
-key when present. If multiple non-exact spellings exist without the exact
-key, leave them unpromoted. This specification does not change the value,
-ordering, or validation rules.
+Resolve collisions between distinct spellings of `instantiation` with the
+same manifest key selection used by `name` and `inherits`. The first
+spelling in parsed `std::map` order supplies the value because `emplace`
+keeps the first canonical insertion (`Config.cpp:940–941,971–972`,
+`deps_src/nlohmann/json.hpp:490–510`). Consume the other spellings and decode
+the winning value through the existing field.
 
 The `from` key and the other ordinary metadata cases in the same
 case-insensitive `Config.cpp` dispatch loop (`Config.cpp:957–971`) are
@@ -57,3 +57,10 @@ an unavailable-template error. The lowercase control produces 0.21 mm in
 both engines and the absent control produces 0.20 mm in both. After the fix,
 the witness must match Native and the lowercase control; the absent control
 must remain unchanged.
+
+On `1d122d45c9`, give the included template `InStAnTiAtIoN="false"` and
+`instantiation="true"`. Native accepts the template and produces 0.21 mm.
+Base Ares rejects the include and exits 1 without producing either artifact.
+After the fix, match Native and the `false` single-key controls on exit
+status, the full normalized report, and the whole normalized G-code in both
+lanes.
