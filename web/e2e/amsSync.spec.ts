@@ -1,43 +1,23 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { build, preview } from "vite";
-import type { syncAms } from "./ams-sync-page/main";
+import type { syncAms, syncHubAms } from "./ams-sync-page/main";
 import { test } from "./failureDiagnostics";
+import { observeAms, save } from "./hubAmsOracle";
 import { presetSelectProbe } from "./presetSelectOracle";
 
 const root = fileURLToPath(new URL("./ams-sync-page/", import.meta.url));
 const fixture = JSON.parse(readFileSync(join(root, "fixture.json"), "utf8"));
 
-function save(path: string, value: unknown) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(value, null, 2));
-}
-
-function observe(binary: string, cwd: string, ams_sync: Record<string, unknown>) {
-  const data_directory = join(cwd, "data");
+function observe(binary: string, cwd: string, request: Record<string, unknown>) {
   for (const vendor of fixture.catalog.vendors) {
-    save(join(data_directory, "system", vendor.id + ".json"), vendor.index);
-    for (const [file, preset] of Object.entries(vendor.files)) {
-      save(join(data_directory, "system", vendor.id, file), preset);
-    }
+    const system = join(cwd, "data", "system");
+    save(join(system, vendor.id + ".json"), vendor.index);
+    for (const [file, preset] of Object.entries(vendor.files)) save(join(system, vendor.id, file), preset);
   }
-  const request = join(cwd, "request.json");
-  const output = join(cwd, "native.json");
-  save(request, { data_directory, output, ams_sync });
-  const env = { LC_ALL: "C", ARES_PRESET_SELECT_REQUEST: request };
-  save(join(cwd, "command.json"), {
-    binary,
-    resolvedBinary: realpathSync(binary),
-    cwd,
-    env,
-  });
-  execFileSync(binary, { cwd, env: { ...process.env, ...env }, stdio: "pipe" });
-  const observed = JSON.parse(readFileSync(output, "utf8"));
-  expect(observed.upstream).toBe("40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19");
-  return observed.ams_sync;
+  return observeAms(binary, cwd, request);
 }
 
 test("catalog worker synchronizes mapped materials and colour-only trays like OrcaSlicer", async ({ page }, info) => {
@@ -61,16 +41,69 @@ test("catalog worker synchronizes mapped materials and colour-only trays like Or
         catalog: fixture.catalog,
         request,
       });
+    const runHub = (project: Parameters<typeof syncHubAms>[0]["project"]) =>
+      page.evaluate((input) => (window as Window & { syncHubAms?: typeof syncHubAms }).syncHubAms!(input), {
+        catalog: fixture.catalog,
+        printer: {
+          materials: {
+            ams_units: [
+              {
+                unit_id: "0",
+                toolhead: "R",
+                trays: [
+                  {
+                    tray_id: "0",
+                    type: "PLA",
+                    color: "ABFECD",
+                    multi_color: ["ABFECD"],
+                    filament_id: "PLA",
+                    exists: true,
+                  },
+                ],
+              },
+            ],
+            external_spools: [],
+          },
+        },
+        project,
+      });
+    const { trays, ...initial } = fixture.request;
+    const project = { ...initial, mode: { kind: "overwrite" } };
+    const native =
+      binary &&
+      observe(binary, info.outputPath("hub"), {
+        ...project,
+        trays: {
+          "65536": {
+            ...trays[2],
+            ams_id: "0",
+            tray_name: "A1",
+            filament_colour_type: "0",
+            filament_multi_colour: ["#ABFECD"],
+          },
+        },
+      });
+    const hub = await runHub(project);
+    save(info.outputPath("hub", "browser.json"), hub);
+    if (native) {
+      expect(hub.state.filaments).toEqual(native.state.filaments);
+      expect(hub.state.filament_colour).toEqual(native.state.filament_colour);
+      expect(hub.state.filament_multi_colour).toEqual(native.state.filament_multi_colour);
+      expect(hub.state.filament_colour_type).toEqual(native.state.filament_colour_type);
+      expect(hub.extruder_tray_keys).toEqual(native.extruder_tray_keys);
+    }
     for (const mode of fixture.modes) {
       const request = { ...fixture.request, mode };
       const browser = await run(request);
       save(info.outputPath(mode.kind, "browser.json"), browser);
       if (binary) {
-        const { before_install, after_install, notices, ...result } = observe(
+        const { before_install, after_install, notices, loaded_state, colour_witness, ...result } = observe(
           binary,
           info.outputPath(mode.kind),
           request,
         );
+        expect(loaded_state).toBeDefined();
+        expect(colour_witness).toEqual([]);
         const system = before_install.system_visibility;
         expect(browser).toEqual({
           ...result,

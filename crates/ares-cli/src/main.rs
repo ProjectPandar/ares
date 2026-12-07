@@ -45,10 +45,7 @@ async fn main() {
         Some(Commands::Slice(args)) => {
             if let Err(error) = hub_ams::validate(&args) {
                 Err(error)
-            } else if args.export_stl.is_some()
-                || args.export_stls.is_some()
-                || args.repair.is_some()
-            {
+            } else if export_stl::requested(&args) {
                 export_stl::run(&args)
             } else {
                 run_slice(*args, &mut warnings).await

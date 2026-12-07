@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { amsMaterials, observeP1s, p1s, save } from "./hubAmsOracle";
 import { expiresAt, fakeHub, hub, signInDialog, token } from "./pandarHub";
+import { presetSelectProbe } from "./presetSelectOracle";
 
 // The Cloud menu's Pandar sign-in and the Devices tab (docs/architecture/web-pandar-print-host.md).
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/pandar-cloud/", import.meta.url));
@@ -128,6 +130,57 @@ test("retries Pandar Cloud sign-in in the same window and ignores the earlier ti
   expect(popups).toHaveLength(1);
   expect(hubState.signIns).toHaveLength(2);
   expect(hubState.exchanges).toEqual([hubState.signIns[1]]);
+});
+
+test("syncs a signed-in Hub printer's loaded AMS trays like OrcaSlicer", async ({ page, baseURL }, info) => {
+  const binary = presetSelectProbe();
+  if (!binary) return test.skip();
+  const native = observeP1s(binary, info.outputPath("oracle"));
+  expect(native.filaments).not.toEqual(p1s.filaments);
+  const printer = { ...idle, materials: amsMaterials };
+  await fakeHub(page.context(), [printer], baseURL);
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    installedPrinters: { BBL: { "Bambu Lab P1S": ["0.4"] } },
+    installedFilaments: p1s.installed,
+    printer: p1s.printer,
+    printers: { [p1s.printer]: { filaments: p1s.filaments, process: p1s.process } },
+  });
+  await page.goto("/#/prepare");
+  const slots = page.getByRole("button", { name: /^Filament \d+ preset$/ });
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute(
+    "title",
+    p1s.printer,
+    {
+      timeout: 60_000,
+    },
+  );
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveAttribute("title", p1s.process);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(slots).toHaveText(p1s.filaments);
+  await cloudMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sign in…" }).click();
+  await signInDialog(page);
+  await devicesTab(page).click();
+  const card = page.getByRole("article", { name: printer.name });
+  const sync = card.getByRole("button", { name: "Sync AMS" });
+  await expect(sync).toBeVisible();
+  const detailStatuses: number[] = [];
+  page.on("response", (response) => {
+    if (response.url() === `${hub}/api/v1/tenants/t1/printers/${printer.id}` && response.request().method() === "GET") {
+      detailStatuses.push(response.status());
+    }
+  });
+  await sync.click();
+  await expect(card.getByRole("status")).toHaveText(`${native.filaments.length} filaments synced.`);
+  expect(detailStatuses).toEqual([200]);
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await expect(slots).toHaveText(native.filaments);
+  for (const [index, hex] of native.filament_colour.entries()) {
+    const rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ");
+    await expect(page.getByTestId(`filament-swatch-${index + 1}`)).toHaveCSS("background-color", `rgb(${rgb})`);
+  }
+  save(info.outputPath("applied.json"), { filaments: await slots.allTextContents() });
 });
 
 test("signs in to Pandar Cloud and shows its printers live in the Devices tab", async ({ page, baseURL }) => {
