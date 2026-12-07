@@ -19,7 +19,7 @@ mod preset_normalization;
 mod project_refresh;
 mod project_selection;
 pub(crate) use project_refresh::{
-    CliBedScope, ProjectPresetPolicy, ProjectPresetRefresh, apply_retained_preset_defaults,
+    ProjectPresetPolicy, ProjectPresetRefresh, apply_retained_preset_defaults,
     is_connection_option, is_filament_dev_key, loaded_filament_ordinary_values, preset_owns_option,
     select_imported_project_presets, set_filament_dev_options,
 };

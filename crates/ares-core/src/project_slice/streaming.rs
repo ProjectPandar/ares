@@ -165,7 +165,6 @@ pub(super) fn slice_cli_project_to_sink(
                 crate::profiles::ProjectPresetRefresh::native_cli_slice(
                     presets,
                     context.skip_modified_gcodes(),
-                    crate::profiles::CliBedScope::SinglePlate,
                 )
             }),
             overrides,
