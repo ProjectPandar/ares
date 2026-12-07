@@ -35,6 +35,7 @@ export type CatalogRequest = Extract<
       | "catalogSelectCompatibleFilaments"
       | "catalogNormalizeFilamentSlots"
       | "catalogSyncAmsList"
+      | "catalogSyncHubAmsList"
       | "catalogSetInstalledPrinters"
       | "catalogSystemPrinter"
       | "catalogCompatiblePrint"
@@ -116,6 +117,13 @@ export function handleCatalog(
       ];
     case "catalogSyncAmsList":
       return [JSON.parse(catalogs.get(request.catalogId)!.syncAmsList(JSON.stringify(request.request))), []];
+    case "catalogSyncHubAmsList":
+      return [
+        JSON.parse(
+          catalogs.get(request.catalogId)!.syncHubAmsList(request.printerJson, JSON.stringify(request.project)),
+        ),
+        [],
+      ];
     case "catalogSetInstalledPrinters":
       catalogs.get(request.catalogId)!.setInstalledPrinters(JSON.stringify(request.installed));
       return [undefined, []];

@@ -14,7 +14,7 @@ import type {
   SlicingStatus,
 } from "./types.js";
 
-import type { AmsSyncRequest, FilamentSlotState } from "./presetCatalog.js";
+import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 
 type Vec3 = [number, number, number];
 
@@ -165,7 +165,7 @@ export type WorkerRequest =
       printer: string;
       state: Partial<FilamentSlotState> & { filaments: string[] };
     }
-  | { id: number; kind: "catalogSyncAmsList"; catalogId: number; request: AmsSyncRequest }
+  | CatalogAmsRequest
   | { id: number; kind: "catalogSetInstalledPrinters"; catalogId: number; installed: InstalledPrinters }
   | { id: number; kind: "catalogSystemPrinter"; catalogId: number; model: string; variant: string }
   | { id: number; kind: "catalogCompatiblePrint"; catalogId: number; printer: string; current: string | undefined }

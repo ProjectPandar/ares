@@ -1,5 +1,7 @@
+import { useState } from "react";
 import type { HubPrinter } from "../state/cloud";
 import { useDevices } from "../state/devices";
+import { syncPrinterAms } from "../state/hubAms";
 
 const temperature = (current?: string | null, target?: string | null) =>
   current == null ? "—" : target && Number(target) > 0 ? `${current} / ${target} °C` : `${current} °C`;
@@ -10,6 +12,21 @@ const remaining = (minutes: number) =>
 /** StatusPanel's temperatures and print progress (StatusPanel.cpp) for one Hub printer. */
 function DeviceCard({ printer }: { printer: HubPrinter }) {
   const { print } = printer;
+  const [syncing, setSyncing] = useState(false);
+  const [synced, setSynced] = useState<number>();
+  const [syncError, setSyncError] = useState<string>();
+  const sync = async () => {
+    setSyncing(true);
+    setSynced(undefined);
+    setSyncError(undefined);
+    try {
+      setSynced(await syncPrinterAms(printer.id));
+    } catch (error) {
+      setSyncError((error as Error).message);
+    } finally {
+      setSyncing(false);
+    }
+  };
   const active = print?.gcode_state && !["IDLE", "FINISH", "FAILED"].includes(print.gcode_state);
   const rows: [string, string][] = [
     ...(printer.nozzle_temperatures ?? []).map(
@@ -42,6 +59,19 @@ function DeviceCard({ printer }: { printer: HubPrinter }) {
           </div>
         ))}
       </dl>
+      {printer.printer_family === "bambu_lab" && (
+        <div>
+          <button type="button" className="button" onClick={() => void sync()} disabled={syncing}>
+            {syncing ? "Syncing AMS…" : "Sync AMS"}
+          </button>
+          {synced !== undefined && (
+            <p role="status">
+              {synced === 0 ? "No AMS filaments synced." : `${synced} filament${synced === 1 ? "" : "s"} synced.`}
+            </p>
+          )}
+          {syncError && <p role="alert">{syncError}</p>}
+        </div>
+      )}
       {active && (
         <div className="device-print">
           <p>

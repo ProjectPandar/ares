@@ -74,6 +74,13 @@ export async function fakeHub(
       return route.fulfill({ status: 401, headers: cors, json: { error: "unauthorized" } });
     if (request.method() === "GET" && path === "/api/v1/tenants/t1/printers")
       return route.fulfill({ headers: cors, json: { printers } });
+    const printer = /^\/api\/v1\/tenants\/t1\/printers\/([^/]+)$/.exec(path);
+    if (request.method() === "GET" && printer) {
+      const found = printers.find((item) => (item as { id?: string }).id === decodeURIComponent(printer[1]));
+      return found
+        ? route.fulfill({ headers: cors, json: found })
+        : route.fulfill({ status: 404, headers: cors, json: { error: "printer_not_found" } });
+    }
     if (request.method() === "POST" && path === "/api/v1/tenants/t1/printer-events/tickets")
       return route.fulfill({
         status: 201,

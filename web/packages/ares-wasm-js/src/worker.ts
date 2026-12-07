@@ -179,6 +179,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogSelectCompatibleFilaments":
     case "catalogNormalizeFilamentSlots":
     case "catalogSyncAmsList":
+    case "catalogSyncHubAmsList":
     case "catalogSetInstalledPrinters":
     case "catalogSystemPrinter":
     case "catalogCompatiblePrint":

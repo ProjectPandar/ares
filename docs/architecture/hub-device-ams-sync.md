@@ -233,6 +233,27 @@ binary. The reference slice leg uses the parity reference the other cases use. A
 a silent pass: with `ARES_REQUIRE_ORCA=1` the lookup panics, and otherwise it prints a SKIPPED line
 naming what was not executed (`tests/support/native_environment.rs:4-31`).
 
+## Web entry
+
+On the signed-in Devices tab, the Bambu printer card offers **Sync AMS**. The action reads
+that printer's current details from the tenant endpoint, not the list or live status snapshot.
+It sends the response JSON and the active printer, process, installed presets and slot state
+through `PresetCatalog.syncHubAmsList` on the catalog worker. Rust owns decoding, tray guards,
+and overwrite sync; TypeScript does not interpret materials or match presets.
+
+As with Native's direct sync (`Plater.cpp:6407-6443`), the returned slot list replaces the
+active list. The web app uses its regular preset state and persistence, and invalidates old
+slice results. If the session or active project changes while a sync is in flight, its result
+is discarded. The action requires a printer and process to be selected and slicing to be idle.
+Sync into a plater session with its own edited filament slots is deferred: applying only the
+preset selection would leave those edits in control. Printer identity matching, map and
+colour-only dialogs, nozzle changes and GUI-only follow-up actions remain deferred.
+
+Playwright uses the pinned `preset-select` observer to run overwrite on the same trays. The
+worker case compares the returned slot list, palette and tray order. The signed-in case starts
+from a P1S selection with one filament, syncs a detail response with two trays, and checks the
+ordered preset names and swatches in Prepare against the observer's result, not a status count.
+
 ## Witness
 
 Before the code lands, the command-line case fails with our current binary because the flag does

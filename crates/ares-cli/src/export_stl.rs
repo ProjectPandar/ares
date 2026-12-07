@@ -21,6 +21,10 @@ struct ExportRequest<'a> {
     load_filaments: Vec<&'a str>,
 }
 
+pub(crate) fn requested(args: &SliceArgs) -> bool {
+    args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
+}
+
 pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let unsupported = [

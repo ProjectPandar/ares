@@ -2,9 +2,10 @@ export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
+export { PresetCatalog } from "./presetCatalog.js";
 export {
-  PresetCatalog,
   type AmsNoticeCode,
+  type AmsSyncProject,
   type AmsSyncMode,
   type AmsSyncRequest,
   type AmsSyncResult,
@@ -14,7 +15,7 @@ export {
   type AmsTrayNotice,
   type AmsTrayRef,
   type FilamentSlotState,
-} from "./presetCatalog.js";
+} from "./amsSync.js";
 export type * from "./configDef.js";
 export type * from "./types.js";
 
