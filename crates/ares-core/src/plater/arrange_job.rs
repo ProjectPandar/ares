@@ -177,7 +177,12 @@ impl PlaterSession {
             }
             Some(plate) => (self.prepare_partplate(plate, &full), Vec::new()),
         };
-        let aps: Vec<ArrangePolygon> = prepared.selected.iter().map(|(_, ap)| ap.clone()).collect();
+        // Arrange.cpp skips empty contours. Keep their seeded placements for writeback.
+        let (selected, empty): (Vec<_>, Vec<_>) = prepared
+            .selected
+            .into_iter()
+            .partition(|(_, ap)| !ap.poly.contour().points().is_empty());
+        let aps: Vec<ArrangePolygon> = selected.iter().map(|(_, ap)| ap.clone()).collect();
         let mut positions = self.tower_positions();
         let shown = self.shown_towers((&full, &zones), &mut positions)?;
         let mut unselected = match current {
@@ -198,8 +203,7 @@ impl PlaterSession {
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
         // check_unprintable (`ArrangeJob.cpp:697-720`)
         let printable_height = f64::from(params.printable_height);
-        let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = prepared
-            .selected
+        let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
             .into_iter()
             .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
         prepared.unprintable.extend(too_small_or_tall);
@@ -234,7 +238,7 @@ impl PlaterSession {
         };
         arrange(&mut items, &unselected, &bed, &params);
         imex.finish(&mut items, &before, &unselected, &params);
-        prepared.selected = keys.into_iter().zip(items).collect();
+        prepared.selected = keys.into_iter().zip(items).chain(empty).collect();
         fixed_gcc_sort_by(&mut prepared.selected, |a, b| a.1.itemid < b.1.itemid);
         // `finalize` would create a plate on an emptied position list: refused before it changes
         // anything, with the print-sequence locks released.

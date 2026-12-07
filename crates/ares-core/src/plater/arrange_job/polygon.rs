@@ -152,15 +152,14 @@ pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transf
             .iter()
             .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect();
-        let projected: Vec<_> = match convex_hull_3d(&input) {
-            Some(hull) => hull
-                .vertices
-                .into_iter()
-                .map(|[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
-                .collect(),
-            // Preserve the mesh projection until empty-footprint placement is ported.
-            None => vertices.iter().copied().map(project).collect(),
+        let Some(hull) = convex_hull_3d(&input) else {
+            continue;
         };
+        let projected: Vec<_> = hull
+            .vertices
+            .into_iter()
+            .map(|[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
+            .collect();
         let offset = matrix.as_matrix();
         let shift = Point::new(scaled(offset[0][3]), scaled(offset[1][3]));
         points.extend(
