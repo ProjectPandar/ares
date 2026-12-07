@@ -238,3 +238,29 @@ export const checks = [
   assert<Equal<ExtrusionRole, (typeof EXTRUSION_ROLES)[number]>>(),
   assert<Equal<MoveTypeId | ExtrusionRoleId, number>>(),
 ];
+
+const angle = (12 * Math.PI) / 180;
+const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+const frame = { center: [135.5, 136, 5], rotation: [cos, 0, -sin, 0, 1, 0, sin, 0, cos] };
+const plug = { style: "prism" as const, radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
+const firstCenter: [number, number, number] = [136.75, 133, 5 - 1.25 * Math.tan(angle)];
+const triangle = {
+  kind: "plug" as const,
+  value: {
+    ...plug,
+    shape: "triangle" as const,
+    center: [136.75, 139, firstCenter[2]] satisfies [number, number, number],
+  },
+};
+
+export function cutWithSquareAndTrianglePlugs(session: PlaterSession) {
+  return session.cut(0, 0, frame, {
+    connectors: [{ kind: "plug", value: { ...plug, center: firstCenter, shape: "square" } }, triangle],
+  });
+}
+
+export function cutWithHexagonAndTrianglePlugs(session: PlaterSession) {
+  return session.cut(0, 0, frame, {
+    connectors: [{ kind: "plug", value: { ...plug, center: firstCenter, shape: "hexagon" } }, triangle],
+  });
+}
