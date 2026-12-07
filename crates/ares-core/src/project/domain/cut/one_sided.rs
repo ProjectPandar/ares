@@ -19,7 +19,10 @@ impl ProjectObject {
     ) -> [ProjectVolume; 2] {
         let ([x, y, z], sizes) = plug.dimensions();
         let center = Point3d::new(x - offset.x, y - offset.y, z - offset.z);
-        let mesh = profile(radial_mesh(1.0, 360));
+        let mesh = profile(match plug.shape {
+            CutPlugShape::Circle => radial_mesh(1.0, 360),
+            CutPlugShape::Square => square_mesh(1.0),
+        });
         self.one_sided_volumes(
             sizes,
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),

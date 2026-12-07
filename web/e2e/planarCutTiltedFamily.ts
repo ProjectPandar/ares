@@ -77,7 +77,7 @@ function nativeProbe(info: TestInfo, { mode, order }: CutCase) {
       connectors: order.map(({ kind, value }) => ({
         type: types[kind][0],
         style: "Prism",
-        shape: kind === "dowel" ? "Square" : "Circle",
+        shape: kind === "dowel" || (kind === "plug" && value.shape === "square") ? "Square" : "Circle",
         center: value.center,
         radius: value.radius,
         height: kind === "dowel" ? value.depthPerSide : value.depth,
