@@ -287,12 +287,12 @@ pub(crate) struct SliceArgs {
     /// `PrintConfig.cpp:10890-10895`)
     #[arg(long)]
     pub(crate) load_settings: Option<String>,
-    /// OrcaSlicer-native filament preset files, `;` separated
-    /// (`PrintConfig.cpp:10896-10901`); empty slots are dropped like
-    /// `OrcaSlicer.cpp:2202-2215` with the CLI-default
-    /// `use_first_fila_as_default=false`
+    /// OrcaSlicer-native filament preset files, `;` separated, with empty slots dropped.
     #[arg(long)]
     pub(crate) load_filaments: Option<String>,
+    /// Load a Pandar Hub printer JSON and sync its AMS trays before slicing.
+    #[arg(long, value_name = "FILE")]
+    pub(crate) load_hub_ams: Option<PathBuf>,
     /// Print each slicing status to stderr as `Percent N: text` (`PrintBase.cpp:123-128`)
     #[arg(long)]
     pub(crate) progress: bool,

@@ -238,7 +238,26 @@ fn sort_key(name: &str) -> (bool, &str) {
     (!name.starts_with(GENERIC), name)
 }
 
-fn effective_id(catalog: &Catalog, position: usize) -> Result<String, SliceError> {
+// PresetBundle.cpp:1137–1155 reads the first matching filament's support flag.
+pub(super) fn is_support(catalog: &Catalog, id: &str) -> Result<bool, SliceError> {
+    if id.is_empty() {
+        return Ok(false);
+    }
+    let mut positions = catalog.selectable_positions(ProfileKind::Filament);
+    positions.sort_unstable_by_key(|&position| sort_key(&catalog.document(position).name));
+    for position in positions {
+        if catalog.missing_parent(position).is_none() && effective_id(catalog, position)? == id {
+            let values = catalog.resolved_values(position, &["filament_is_support"])?;
+            return Ok(values["filament_is_support"]
+                .element(0)
+                .and_then(RawConfigValue::token)
+                .is_some_and(|value| matches!(value.as_str(), "1" | "true")));
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn effective_id(catalog: &Catalog, position: usize) -> Result<String, SliceError> {
     let chain = catalog.chain_positions(position)?;
     // Preset.cpp:1916-1928 copies the parent's ID into every inheriting user preset.
     let base = chain

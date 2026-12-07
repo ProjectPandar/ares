@@ -181,6 +181,7 @@ pub async fn slice_assembly(
                 max_triangle_count: 0,
                 custom_gcodes: None,
                 downward: None,
+                hub_ams: None,
                 edits: &crate::plater::NO_EDITS,
             },
             metadata,
@@ -337,6 +338,7 @@ pub(crate) fn with_load_settings_source<T>(
         max_triangle_count: 0,
         custom_gcodes: None,
         downward: None,
+        hub_ams: None,
         edits: &crate::plater::NO_EDITS,
     })
 }

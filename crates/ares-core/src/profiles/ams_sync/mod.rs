@@ -1,16 +1,22 @@
 //! Data-only port of PresetBundle::sync_ams_list.
 
+mod device;
 mod flush;
+mod hub;
 mod mapped;
 mod mixed;
 mod modes;
 mod prepare;
 mod presets;
+mod project;
 mod types;
 
+pub(crate) use project::HubAmsSync;
+
+pub use hub::HubAmsDevice;
 pub use types::{
-    AmsNoticeCode, AmsSyncMode, AmsSyncRequest, AmsSyncResult, AmsSyncState, AmsTray,
-    AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+    AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
 };
 
 use crate::{SliceError, profiles::PresetCatalogHandle};
@@ -19,6 +25,32 @@ use prepare::Prepared;
 use presets::Presets;
 
 impl PresetCatalogHandle {
+    /// Decode a Hub printer response and sync its loaded trays against the caller's project.
+    pub fn sync_hub_ams_list(
+        &self,
+        json: &[u8],
+        project: AmsSyncProject,
+    ) -> Result<AmsSyncResult, SliceError> {
+        let device = HubAmsDevice::from_json(json)
+            .map_err(|error| invalid(format!("invalid Hub printer JSON: {error}")))?;
+        self.sync_device_ams_list(&device, project)
+    }
+
+    fn sync_device_ams_list(
+        &self,
+        device: &HubAmsDevice,
+        project: AmsSyncProject,
+    ) -> Result<AmsSyncResult, SliceError> {
+        self.sync_ams_list(&AmsSyncRequest {
+            printer: project.printer,
+            process: project.process,
+            installed_filaments: project.installed_filaments,
+            state: project.state,
+            trays: device.0.build_filament_ams_list(self.catalog())?,
+            mode: project.mode,
+        })
+    }
+
     /// Synchronize the project palette with AMS trays without changing the catalog or request.
     /// The active printer and process must be loaded FFF presets. Invalid layouts return an error.
     pub fn sync_ams_list(&self, request: &AmsSyncRequest) -> Result<AmsSyncResult, SliceError> {

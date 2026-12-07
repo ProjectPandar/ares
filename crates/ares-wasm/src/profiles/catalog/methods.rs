@@ -84,6 +84,21 @@ impl PresetCatalog {
             .map_err(|error| format!("AMS sync result cannot serialize: {error}"))
     }
 
+    pub fn sync_hub_ams_list_json(
+        &self,
+        printer_json: &str,
+        project_json: &str,
+    ) -> Result<String, String> {
+        let project: ares_core::AmsSyncProject = serde_json::from_str(project_json)
+            .map_err(|error| format!("invalid Hub AMS project JSON: {error}"))?;
+        let result = self
+            .handle
+            .sync_hub_ams_list(printer_json.as_bytes(), project)
+            .map_err(|error| error.to_string())?;
+        serde_json::to_string(&result)
+            .map_err(|error| format!("Hub AMS sync result cannot serialize: {error}"))
+    }
+
     pub fn normalize_filament_slots_json(
         &self,
         printer: &str,

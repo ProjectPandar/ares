@@ -37,6 +37,7 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    HubAms(String),
     InvalidPresetFile(String),
     /// A preset scalar stream stored a bound and set failbit before assignment.
     PresetScalarOverflow(String),
@@ -183,6 +184,7 @@ impl fmt::Display for SliceError {
             Self::MissingProjectPlate(plate) => write!(f, "project has no plate {plate}"),
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
             Self::FilamentSupportCount => f.write_str("filament support and colour counts differ"),
             Self::TriangleCountExceedsLimit { .. } => {
                 f.write_str("plate triangle count exceeds the limit")

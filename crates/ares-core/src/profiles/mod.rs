@@ -1,8 +1,9 @@
 mod ams_sync;
 mod catalog;
+pub(crate) use ams_sync::HubAmsSync;
 pub use ams_sync::{
-    AmsNoticeCode, AmsSyncMode, AmsSyncRequest, AmsSyncResult, AmsSyncState, AmsTray,
-    AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+    AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub(crate) mod compatible;
 mod composition;

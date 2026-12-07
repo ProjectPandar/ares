@@ -175,6 +175,17 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
+    /// Decode a Hub printer response, build its tray map, and run the AMS sync.
+    #[wasm_bindgen(js_name = syncHubAmsList)]
+    pub fn sync_hub_ams_list(
+        &self,
+        printer_json: String,
+        project_json: String,
+    ) -> Result<String, JsValue> {
+        self.sync_hub_ams_list_json(&printer_json, &project_json)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
     /// The installed filament names (JSON string array) seeded like
     /// `PresetBundle::load_installed_filaments`, as a sorted JSON array.
     #[wasm_bindgen(js_name = installedFilaments)]

@@ -7,6 +7,7 @@ let
   copyProbeHeaders = ''
     cp ${./preset-select-ams.hpp} src/PresetSelectAmsProbe.hpp
     cp ${./preset-select-flush.hpp} src/PresetSelectFlushProbe.hpp
+    cp ${./preset-select-colour.hpp} src/PresetSelectColourWitness.hpp
   '';
 in
 if recipe == "" then

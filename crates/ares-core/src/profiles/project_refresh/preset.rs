@@ -195,6 +195,14 @@ pub(super) fn system_config(
     else {
         return Ok(None);
     };
+    resolved_preset_config(catalog, kind, position).map(Some)
+}
+
+pub(in crate::profiles) fn resolved_preset_config(
+    catalog: &Catalog,
+    kind: ProfileKind,
+    position: usize,
+) -> Result<ProjectSettingsRaw, SliceError> {
     let membership = keys::names(kind).collect::<BTreeSet<_>>();
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::default_preset_fields(kind)?);
@@ -234,7 +242,7 @@ pub(super) fn system_config(
     if kind == ProfileKind::Machine {
         preset_normalization::normalize_machine(&mut raw)?;
     }
-    Ok(Some(raw))
+    Ok(raw)
 }
 
 // Config.cpp:1149 converts authored JSON before preset defaults and inheritance.

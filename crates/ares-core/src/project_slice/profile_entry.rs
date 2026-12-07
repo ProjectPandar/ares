@@ -226,8 +226,11 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
-    let (mut loaded, preparation) =
+    let (mut loaded, mut preparation) =
         load_and_place_with_preparation(project, profile, upward_report, imported)?;
+    if let Some(sync) = project.hub_ams {
+        sync.apply(&mut loaded, &mut preparation)?;
+    }
     if let Some(custom_gcodes) = project.custom_gcodes.clone() {
         loaded.replace_plate_custom_gcodes(custom_gcodes);
     }

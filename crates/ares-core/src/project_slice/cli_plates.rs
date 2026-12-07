@@ -156,6 +156,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let force_arrange = selection == 0 && context.cli_force_arrange;
     let custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
+    let hub_ams = context.hub_ams.take();
     let embedded_raw = loaded
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
@@ -179,6 +180,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             skip_modified_gcodes,
             custom_gcodes,
             downward: None,
+            hub_ams,
             ..source_input
         };
         let selected_printer = source_input

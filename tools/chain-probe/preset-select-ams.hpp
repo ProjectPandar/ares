@@ -14,6 +14,12 @@
 #include <vector>
 
 namespace Slic3r::PresetSelectProbe {
+// This header is also compiled into libslic3r, which the patch has include it from
+// src/libslic3r/Preset.cpp, and wx's generated setup.h is not on that target's include path.
+// The spelling therefore arrives from the application translation unit, which already compiles
+// against wx (OrcaSlicer.cpp:127-128), through PresetSelectColourWitness.hpp.
+inline std::string (*colour_spelling)(const std::string &) = nullptr;
+
 using Json = nlohmann::json;
 
 inline int ams_numeric_key(const std::string &key)
@@ -156,6 +162,9 @@ inline Json observe_ams_sync(const Json &fixture)
     for (Preset &preset : presets.filaments)
         preset.set_visible_from_appconfig(app);
     presets.update_compatible(PresetSelectCompatibleType::Never, PresetSelectCompatibleType::Never);
+    // The project's own values as the pinned build loads them, captured before the fixture's
+    // state is seeded so a caller never has to hardcode a project-side default.
+    Json loaded_state = capture_ams_state(presets);
     seed_ams_state(presets, fixture.at("state"));
 
     const auto &trays = fixture.at("trays");
@@ -185,6 +194,19 @@ inline Json observe_ams_sync(const Json &fixture)
             mapping.emplace(ams_numeric_key(key), AMSMapInfo{ref.at("ams_id").get<std::string>(), ref.at("slot_id").get<std::string>()});
     }
 
+    // Plater.cpp:6120 spells the tray colour with wx, as into_u8(wxColour("#" + tray.color)
+    // .GetAsString(wxC2S_HTML_SYNTAX)), and :6122 takes the type straight from tray.ctype. The GUI
+    // builder runs before the sync, and this action receives an already-built tray map, so a
+    // request may ask the pinned build for that spelling instead of asserting it from outside.
+    // ToUTF8 into std::string is into_u8's conversion without the GUI header.
+    Json colour_witness = Json::array();
+    if (fixture.contains("colour_witness")) {
+        if (!colour_spelling)
+            throw std::runtime_error("colour witness needs the application build");
+        for (const auto &colour : fixture.at("colour_witness"))
+            colour_witness.push_back(colour_spelling(colour.get<std::string>()));
+    }
+
     Json result = {{"before_install", ams_install_snapshot(presets, app)}};
     std::vector<std::pair<DynamicPrintConfig *, std::string>> unknowns;
     MergeFilamentInfo merge;
@@ -210,6 +232,8 @@ inline Json observe_ams_sync(const Json &fixture)
     if (count != 0 && !colour_only)
         presets.install_slot_filaments(app);
     result["after_install"] = ams_install_snapshot(presets, app);
+    result["colour_witness"] = std::move(colour_witness);
+    result["loaded_state"] = std::move(loaded_state);
     return result;
 }
 } // namespace Slic3r::PresetSelectProbe

@@ -133,8 +133,8 @@ pub use plater::{GroundFace, GroundFaceOutcome};
 pub use profiles::LoadedPresetSources;
 pub use profiles::Placement;
 pub use profiles::{
-    AmsNoticeCode, AmsSyncMode, AmsSyncRequest, AmsSyncResult, AmsSyncState, AmsTray,
-    AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+    AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub use profiles::{
     CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition, CurrentPrinter,

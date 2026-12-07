@@ -157,6 +157,11 @@ if mode in ("official", "seeded"):
     if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified 3MF import observer")
     env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = vpath(probe, f"bin/{probe}")
+    preset_probe = "preset-select"
+    if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
+        raise SystemExit("pinned oracle image is missing a verified preset-select observer")
+    env["ARES_REQUIRE_ORCA"] = "1"
+    env["ARES_ORCA_PRESET_SELECT_BIN"] = vpath(preset_probe, "bin/orca-slicer")
     env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
     env["ARES_PREHEAT_MOVE_DURATIONS_BIN"] = vpath("preheat-move-durations", "bin/orca-slicer")
 

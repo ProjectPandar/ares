@@ -1,8 +1,9 @@
 --- a/src/OrcaSlicer.cpp
 +++ b/src/OrcaSlicer.cpp
-@@ -82,0 +83,2 @@
+@@ -82,0 +83,3 @@
 +#include "PresetSelectProbe.hpp"
 +#include "PresetSelectFlushProbe.hpp"
++#include "PresetSelectColourWitness.hpp"
 @@ -1200,0 +1203,2 @@
 +    if (const char *request = std::getenv("ARES_PRESET_SELECT_REQUEST"))
 +        return Slic3r::PresetSelectProbe::run(request);

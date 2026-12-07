@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::FilamentSlotState;
 
+/// Preset selection and slot state to sync from a device document.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AmsSyncProject {
+    pub printer: String,
+    pub process: String,
+    pub installed_filaments: Vec<String>,
+    pub state: AmsSyncState,
+    pub mode: AmsSyncMode,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct AmsSyncRequest {
     pub printer: String,
