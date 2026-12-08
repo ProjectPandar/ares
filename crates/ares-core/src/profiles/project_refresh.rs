@@ -102,7 +102,7 @@ pub(super) fn direct_refresh_filaments(
         },
         raw,
         false,
-        preset::RefreshScope::Filaments,
+        preset::RefreshScope::Filaments(None),
     )
     .map(|(raw, _)| raw)
 }

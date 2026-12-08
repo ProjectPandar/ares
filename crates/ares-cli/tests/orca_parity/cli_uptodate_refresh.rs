@@ -20,6 +20,8 @@ mod gcodes_support;
 mod machine_gcodes;
 #[path = "cli_uptodate_refresh/mixed_filament.rs"]
 mod mixed_filament;
+#[path = "cli_uptodate_refresh/partial_filament.rs"]
+mod partial_filament;
 #[path = "cli_uptodate_refresh/preset_identity.rs"]
 mod preset_identity;
 #[path = "cli_uptodate_refresh/process_gcodes.rs"]
@@ -78,7 +80,6 @@ fn refresh_files_update_retained_values_without_replacing_preset_names() {
     let actual = fs::read(root.join("ares/plate_1.gcode")).unwrap();
     let matches = banner_normalized(&native) == banner_normalized(&actual);
     assert!(matches, "whole G-code differs; {root:?}");
-
     // Omitting the lists picks the same flat versions from the resource root.
     for (kind, name) in [
         ("machine", MACHINE),
@@ -105,7 +106,6 @@ fn refresh_files_update_retained_values_without_replacing_preset_names() {
     let actual = fs::read(root.join("resource-ares/plate_1.gcode")).unwrap();
     let matches = banner_normalized(&native) == banner_normalized(&actual);
     assert!(matches, "resource lookup whole G-code differs; {root:?}");
-
     let ignored = ares(
         (root, "without-uptodate"),
         &[

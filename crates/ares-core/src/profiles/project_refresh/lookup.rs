@@ -42,6 +42,20 @@ impl<'a> PresetLookup<'a> {
         }
     }
 
+    pub(super) fn filament_replaced(self, slot: usize) -> bool {
+        match self {
+            Self::Native { presets, .. } => presets.filament_replaced(slot),
+            Self::Catalog { .. } => false,
+        }
+    }
+
+    pub(super) fn has_partial_filament_replacement(self, count: usize) -> bool {
+        match self {
+            Self::Native { presets, .. } => presets.has_partial_filament_replacement(count),
+            Self::Catalog { .. } => false,
+        }
+    }
+
     pub(super) fn native_file(self, kind: ProfileKind, slot: usize) -> Option<ProjectSettingsRaw> {
         match self {
             Self::Native { presets, .. } => presets.file(kind, slot).map(|file| file.raw.clone()),

@@ -1,5 +1,5 @@
 use crate::{
-    PresetCatalogHandle, ProfileKind, SliceError,
+    PresetCatalogHandle, ProfileKind, ProjectSettings, SliceError,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -70,6 +70,8 @@ pub struct NativeRefreshPresets {
     pub supplied_machine: bool,
     pub process: Option<NativeRefreshFile>,
     pub filaments: Vec<Option<NativeRefreshFile>>,
+    /// Explicit `--load-filaments` slots are skipped by retained refresh.
+    pub replaced_filaments: Vec<bool>,
     pub system_catalog: Option<PresetCatalogHandle>,
 }
 
@@ -80,5 +82,79 @@ impl NativeRefreshPresets {
             ProfileKind::Process => self.process.as_ref(),
             ProfileKind::Filament => self.filaments.get(slot).and_then(Option::as_ref),
         }
+    }
+
+    pub(super) fn filament_replaced(&self, slot: usize) -> bool {
+        self.replaced_filaments.get(slot).copied().unwrap_or(false)
+    }
+
+    pub(crate) fn has_partial_filament_replacement(&self, count: usize) -> bool {
+        let replaced = self
+            .replaced_filaments
+            .iter()
+            .take(count)
+            .filter(|replaced| **replaced)
+            .count();
+        replaced != 0 && replaced < count
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct LoadedFilaments<'a> {
+    pub(super) settings: &'a ProjectSettings,
+    explicit: &'a [ProjectSettingsRaw],
+    indices: &'a [usize],
+}
+
+impl<'a> LoadedFilaments<'a> {
+    fn explicit_at(self, slot: usize) -> Option<&'a ProjectSettingsRaw> {
+        let index = if self.indices.is_empty() {
+            slot
+        } else {
+            self.indices.binary_search(&slot).ok()?
+        };
+        self.explicit.get(index)
+    }
+
+    pub(super) fn apply_devices(
+        self,
+        result: &mut ProjectSettingsRaw,
+        retained: &[Option<ProjectSettingsRaw>],
+    ) -> Result<(), SliceError> {
+        let configs = retained
+            .iter()
+            .enumerate()
+            .map(|(slot, raw)| raw.as_ref().or_else(|| self.explicit_at(slot)));
+        // OrcaSlicer.cpp:3815–3823: rebuild device vectors only when all slots resolve.
+        if configs.clone().all(|config| config.is_some()) {
+            super::set_filament_dev_options(result, configs, None)?;
+        }
+        Ok(())
+    }
+}
+
+impl super::ProjectPresetRefresh<'_> {
+    pub(crate) fn refresh_after_filament_overlay(
+        self,
+        raw: ProjectSettingsRaw,
+        settings: &ProjectSettings,
+        (count, indices, explicit): (usize, &[usize], &[ProjectSettingsRaw]),
+    ) -> Result<ProjectSettingsRaw, SliceError> {
+        let lookup = self.lookup();
+        if !lookup.has_partial_filament_replacement(count) {
+            return Ok(raw);
+        }
+        let loaded = LoadedFilaments {
+            settings,
+            explicit,
+            indices,
+        };
+        super::preset::refresh(
+            lookup,
+            &raw,
+            true,
+            super::preset::RefreshScope::Filaments(Some(loaded)),
+        )
+        .map(|(raw, _)| raw)
     }
 }

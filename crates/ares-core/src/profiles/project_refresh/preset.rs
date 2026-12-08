@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::super::{ProfileKind, catalog::Catalog, preset_normalization};
-use super::{PresetLookup, filament, keys};
+use super::{PresetLookup, filament, keys, native::LoadedFilaments};
 use crate::{
     SliceError,
     options::overrides::dirty_columns,
@@ -31,7 +31,7 @@ pub(super) fn is_gcode_key(key: &str) -> bool {
 
 pub(super) enum RefreshScope<'a> {
     Project(Option<&'a crate::ProjectSettings>),
-    Filaments,
+    Filaments(Option<LoadedFilaments<'a>>),
 }
 
 pub(super) fn refresh(
@@ -51,7 +51,7 @@ pub(super) fn refresh(
     // CLI:3167–3200: machine and process refresh, not replacement selection.
     let supplied = match scope {
         RefreshScope::Project(selected) => selected.map(|selected| &selected.project.preset),
-        RefreshScope::Filaments => None,
+        RefreshScope::Filaments(loaded) => loaded.map(|loaded| &loaded.settings.project.preset),
     };
     for (kind, identity_key, slot, replaced) in [
         (
@@ -67,7 +67,7 @@ pub(super) fn refresh(
             supplied.is_some_and(|p| !p.print_settings_id.0.is_empty()),
         ),
     ] {
-        if replaced || matches!(scope, RefreshScope::Filaments) {
+        if replaced || matches!(scope, RefreshScope::Filaments(_)) {
             continue;
         }
         let identity = strings(project, identity_key);
@@ -148,7 +148,8 @@ pub(super) fn refresh(
     // (but still allows Native --uptodate-filaments / filament_full files);
     // explicit --load-filaments replaces instead of refreshing.
     let machine_replaced = supplied.is_some_and(|p| !p.printer_settings_id.0.is_empty());
-    if supplied.is_some_and(|p| !p.filament_settings_id.0.is_empty())
+    if (matches!(scope, RefreshScope::Project(_))
+        && supplied.is_some_and(|p| !p.filament_settings_id.0.is_empty()))
         || (machine_replaced && matches!(lookup, PresetLookup::Catalog { .. }))
     {
         if dirty_changed {
@@ -162,7 +163,7 @@ pub(super) fn refresh(
         .map(|(slot, name)| {
             let name = system_name(name, &inherited, slot + 1);
             // CLI:2805–2807: a resolver miss keeps the imported filament slot.
-            if name.is_empty() {
+            if name.is_empty() || lookup.filament_replaced(slot) {
                 Ok(None)
             } else if machine_replaced {
                 Ok(lookup.native_file(ProfileKind::Filament, slot))
@@ -178,6 +179,9 @@ pub(super) fn refresh(
         (&dirty, &mut dirty_out, &mut dirty_changed),
         (refresh_unlisted, lookup.skip_modified_gcodes()),
     )?;
+    if let RefreshScope::Filaments(Some(loaded)) = scope {
+        loaded.apply_devices(&mut result, &filaments)?;
+    }
     if dirty_changed {
         result.insert_strings("different_settings_to_system", &dirty_out);
     }
