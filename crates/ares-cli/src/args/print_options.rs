@@ -23,19 +23,20 @@ pub(super) fn command() -> Command {
         .collect();
 
     for metadata in option_metadata_table() {
-        if metadata.nullable {
-            continue;
-        }
         let Some(definition) = option_definition(metadata.key) else {
             continue;
         };
         let parse: fn(&str) -> Result<String, String> = match definition.kind {
             OptionValueKind::Floats => parse_float_operand,
+            OptionValueKind::FloatsOrPercents => parse_float_or_percent_operand,
             OptionValueKind::Percents => parse_percent_operand,
             OptionValueKind::Ints => parse_int_operand,
             OptionValueKind::Bools => parse_bool_operand,
             _ => continue,
         };
+        if metadata.nullable && definition.kind != OptionValueKind::FloatsOrPercents {
+            continue;
+        }
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
         if let Some(long) = names.next() {
@@ -65,6 +66,25 @@ fn parse_float_operand(operand: &str) -> Result<String, String> {
         .all(|token| token.trim().parse::<f64>().is_ok_and(f64::is_finite))
         .then(|| operand.to_owned())
         .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+}
+
+fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1457–1478 records the unit on each element.
+    operand
+        .split(',')
+        .all(|token| {
+            let token = token.trim();
+            token
+                .strip_suffix('%')
+                .unwrap_or(token)
+                .trim_end()
+                .parse::<f64>()
+                .is_ok_and(f64::is_finite)
+        })
+        .then(|| operand.to_owned())
+        .ok_or_else(|| {
+            "expected a comma-separated list of finite numbers or percentages".to_owned()
+        })
 }
 
 fn parse_percent_operand(operand: &str) -> Result<String, String> {
