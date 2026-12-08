@@ -52,8 +52,7 @@ impl ProjectObject {
         };
         let depth = groove.depth as f32;
         let width = groove.width as f32;
-        // The gizmo initializes the float angle by dividing float PI by 3.
-        let angle = std::f32::consts::PI / 3.0;
+        let angle = groove.flap_angle_radians();
         let depth_tolerance = f64::from(groove.depth_tolerance as f32);
         let width_tolerance = f64::from(groove.width_tolerance as f32);
         let half_depth = 0.5 * f64::from(depth);

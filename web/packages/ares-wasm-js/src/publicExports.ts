@@ -19,11 +19,12 @@ export {
 export type * from "./configDef.js";
 export type * from "./types.js";
 
-/** Dimensions and clearances in millimetres. The centered groove requires the listed witness values. */
+/** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {
   depth: 1;
   width: 4;
-  flapAngleDegrees: 60;
+  /** Flap angle in degrees, from 30 through 120 inclusive. */
+  flapAngleDegrees: number;
   grooveAngleDegrees: 0;
   depthTolerance: 0.1;
   widthTolerance: 0.1;
