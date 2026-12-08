@@ -6,7 +6,7 @@ use ares_core::{
 };
 use clap::{Arg, ArgAction, ArgMatches, Command, Error, error::ErrorKind};
 
-use super::{Cli, preset_lists};
+use super::{Cli, booleans::native_bool, preset_lists};
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -26,24 +26,33 @@ pub(super) fn command() -> Command {
         if metadata.nullable {
             continue;
         }
-        let parse: fn(&str) -> Result<String, String> =
-            match option_definition(metadata.key).map(|def| def.kind) {
-                Some(OptionValueKind::Floats) => parse_float_operand,
-                Some(OptionValueKind::Ints) => parse_int_operand,
-                _ => continue,
-            };
+        let Some(definition) = option_definition(metadata.key) else {
+            continue;
+        };
+        let parse: fn(&str) -> Result<String, String> = match definition.kind {
+            OptionValueKind::Floats => parse_float_operand,
+            OptionValueKind::Ints => parse_int_operand,
+            OptionValueKind::Bools => parse_bool_operand,
+            _ => continue,
+        };
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
         if let Some(long) = names.next() {
-            command = command.arg(
-                Arg::new(format!("{ID_PREFIX}{}", metadata.key))
-                    .long(long)
-                    .aliases(names)
-                    .hide(true)
-                    .action(ArgAction::Append)
-                    .allow_hyphen_values(true)
-                    .value_parser(parse),
-            );
+            let arg = Arg::new(format!("{ID_PREFIX}{}", metadata.key))
+                .long(long)
+                .aliases(names)
+                .hide(true)
+                .action(ArgAction::Append)
+                .value_parser(parse);
+            // Config.cpp:1843–1849,1876–1879: a bare coBools appends true
+            // without consuming the next token.
+            command = command.arg(if definition.kind == OptionValueKind::Bools {
+                arg.num_args(0..=1)
+                    .require_equals(true)
+                    .default_missing_value("1")
+            } else {
+                arg.allow_hyphen_values(true)
+            });
         }
     }
     command
@@ -72,6 +81,19 @@ fn parse_int_operand(operand: &str) -> Result<String, String> {
             "expected a comma-separated list of signed 32-bit integers, excluding INT_MAX"
                 .to_owned()
         })
+}
+
+fn parse_bool_operand(operand: &str) -> Result<String, String> {
+    if operand.is_empty() {
+        return Ok("1".to_owned());
+    }
+    // Config.cpp:1754–1782 normalizes each element before deserializing.
+    operand
+        .split(',')
+        .map(|item| native_bool(item).map(|value| if value { "1" } else { "0" }))
+        .collect::<Result<Vec<_>, _>>()
+        .map(|values| values.join(","))
+        .map_err(str::to_owned)
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
