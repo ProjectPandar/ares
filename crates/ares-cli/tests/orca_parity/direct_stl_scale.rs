@@ -27,6 +27,8 @@ mod direct_stl_orient_auto_values;
 mod direct_stl_placement_flags;
 #[path = "direct_stl_print_bool_vectors.rs"]
 mod direct_stl_print_bool_vectors;
+#[path = "direct_stl_print_float_or_percent_vectors.rs"]
+mod direct_stl_print_float_or_percent_vectors;
 #[path = "direct_stl_print_float_vectors.rs"]
 mod direct_stl_print_float_vectors;
 #[path = "direct_stl_print_int_vectors.rs"]

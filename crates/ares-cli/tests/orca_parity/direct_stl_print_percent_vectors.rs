@@ -130,14 +130,6 @@ fn signed_percent_vector_reaches_the_shared_range_gate() {
     );
 }
 
-#[test]
-fn nullable_float_or_percent_vector_remains_deferred() {
-    rejects_percent(
-        "--initial-layer-travel-speed=35%,25",
-        Some("unexpected argument '--initial-layer-travel-speed'"),
-    );
-}
-
 fn compare_shrink(actions: &[&str], value: &str, motion: &[&str]) {
     let dirty = if value == "100%,100%" {
         ";;;"
