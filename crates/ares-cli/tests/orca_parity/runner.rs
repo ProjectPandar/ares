@@ -122,6 +122,8 @@ mod manual_first_approach_z;
 mod manual_toolchange_accounting;
 #[path = "runner/native_jerk_semm_migration.rs"]
 mod native_jerk_semm_migration;
+#[path = "runner/stock_exhaust_placement.rs"]
+mod stock_exhaust_placement;
 #[path = "runner/stock_exhaust_pwm_vector.rs"]
 mod stock_exhaust_pwm_vector;
 

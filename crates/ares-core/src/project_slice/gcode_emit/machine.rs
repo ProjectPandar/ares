@@ -299,9 +299,8 @@ pub(super) fn append_start(
     if traversal.resolved.views.runtime_gcode.enable_pre_heating.0 {
         output.extend_from_slice(b"; MACHINE_START_GCODE_END\n");
     }
-    exhaust_fan::append_print_start(output, traversal, state.extruders.ids());
     if !super::tags::Tags::of(traversal).is_bbl() {
-        append_flavor_preamble(output, traversal);
+        append_exhaust_and_preamble(output, traversal, state.extruders.ids());
     }
     Ok(bed_cache)
 }
@@ -328,15 +327,14 @@ pub(super) fn append_completion_controls(
     temperature::append_chamber_shutdown(output, traversal, state.extruders.ids());
     exhaust_fan::append_print_end(output, traversal, state.extruders.ids());
 }
-/// `GCodeWriter::preamble` (`GCodeWriter.cpp:82-104`): absolute XYZ
-/// coordinates, millimeters, and the extruder distance mode for the
-/// flavors that support it. Compatible printers emit it after machine start;
-/// BBL delays it until after filament start and initial pressure advance.
-pub(super) fn append_flavor_preamble(
+/// `GCode.cpp:4468–4490` emits during-print exhaust before the writer preamble.
+pub(super) fn append_exhaust_and_preamble(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
+    writer_ids: &[usize],
 ) {
     use crate::options::GCodeFlavor;
+    exhaust_fan::append_print_start(output, traversal, writer_ids);
     let gcode = &traversal.resolved.views;
     output.extend_from_slice(b"G90\nG21\n");
     let marlin_family = matches!(
