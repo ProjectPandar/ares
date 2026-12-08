@@ -23,12 +23,15 @@ pub(super) fn command() -> Command {
         .collect();
 
     for metadata in option_metadata_table() {
-        if metadata.nullable
-            || !option_definition(metadata.key)
-                .is_some_and(|def| def.kind == OptionValueKind::Floats)
-        {
+        if metadata.nullable {
             continue;
         }
+        let parse: fn(&str) -> Result<String, String> =
+            match option_definition(metadata.key).map(|def| def.kind) {
+                Some(OptionValueKind::Floats) => parse_float_operand,
+                Some(OptionValueKind::Ints) => parse_int_operand,
+                _ => continue,
+            };
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
         if let Some(long) = names.next() {
@@ -39,19 +42,36 @@ pub(super) fn command() -> Command {
                     .hide(true)
                     .action(ArgAction::Append)
                     .allow_hyphen_values(true)
-                    .value_parser(parse_operand),
+                    .value_parser(parse),
             );
         }
     }
     command
 }
 
-fn parse_operand(operand: &str) -> Result<String, String> {
+fn parse_float_operand(operand: &str) -> Result<String, String> {
     operand
         .split(',')
         .all(|token| token.trim().parse::<f64>().is_ok_and(f64::is_finite))
         .then(|| operand.to_owned())
         .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+}
+
+fn parse_int_operand(operand: &str) -> Result<String, String> {
+    operand
+        .split(',')
+        // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
+        .all(|token| {
+            token
+                .trim()
+                .parse::<i32>()
+                .is_ok_and(|value| value != i32::MAX)
+        })
+        .then(|| operand.to_owned())
+        .ok_or_else(|| {
+            "expected a comma-separated list of signed 32-bit integers, excluding INT_MAX"
+                .to_owned()
+        })
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
