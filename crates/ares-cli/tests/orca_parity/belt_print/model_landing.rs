@@ -3,6 +3,9 @@ use super::{rewrite_project, run_ares};
 use serde_json::{Map, Value, json};
 use std::fs;
 
+#[path = "model_landing/painted.rs"]
+mod painted;
+
 const SHELF: &[u8] = include_bytes!("../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
 
 #[tokio::test]
@@ -109,26 +112,29 @@ fn hybrid_belt_model_landing_rejects_a_second_used_filament() {
     let root = crate::artifacts::root_from_env().unwrap();
     let input = hybrid_shelf_two_slots("0", "1");
     for setting in ["solid_infill_filament", "support_interface_filament"] {
-        let work = tempfile::Builder::new()
-            .prefix("hybrid-landing-two-filaments-")
-            .tempdir_in(&root)
-            .unwrap()
-            .keep();
-        fs::create_dir(work.join("out")).unwrap();
-        fs::write(
-            work.join("input.3mf"),
-            project(&input, &[(setting, "2")], false),
-        )
-        .unwrap();
-        let result = run_ares(&work);
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        assert!(!result.status.success(), "{setting} at {work:?}");
-        assert!(
-            stderr.contains("belt_printer: support"),
-            "{setting}: {stderr}"
-        );
-        assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
+        assert_support_rejected(&root, setting, &project(&input, &[(setting, "2")], false));
     }
+}
+
+fn assert_support_rejected(root: &std::path::Path, scenario: &str, input: &[u8]) {
+    let work = tempfile::Builder::new()
+        .prefix(scenario)
+        .tempdir_in(root)
+        .unwrap()
+        .keep();
+    fs::create_dir(work.join("out")).unwrap();
+    fs::write(work.join("input.3mf"), input).unwrap();
+    let result = run_ares(&work);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success(), "{work:?}");
+    assert!(
+        stderr.contains("belt_printer: support"),
+        "{work:?}: {stderr}"
+    );
+    assert!(
+        fs::read_dir(work.join("out")).unwrap().next().is_none(),
+        "{work:?}"
+    );
 }
 
 fn assert_no_support(gcode: &str) {
@@ -206,12 +212,24 @@ fn hybrid_shelf(plate_only: &str, enable_support: &str) -> Vec<u8> {
 }
 
 fn landing_motion(gcode: &str) -> (bool, bool) {
+    let motion = support_motion(gcode);
+    (motion.shelf, motion.right)
+}
+
+#[derive(Default, Debug)]
+struct SupportMotion {
+    shelf: bool,
+    right: bool,
+    base_moves: usize,
+    interface_moves: usize,
+}
+
+fn support_motion(gcode: &str) -> SupportMotion {
     let mut xy = [0.0; 2];
     let mut role = "";
     let mut relative_e = false;
     let mut relative_xyz = false;
-    let mut shelf = false;
-    let mut right = false;
+    let mut motion = SupportMotion::default();
     for line in gcode
         .lines()
         .take_while(|line| *line != "; CONFIG_BLOCK_START")
@@ -238,17 +256,19 @@ fn landing_motion(gcode: &str) -> (bool, bool) {
                 // height on this 30° X belt. Reverse X puts the 3 mm shelf on
                 // the larger-X side and the wing with no shelf on the other.
                 if role == "Support interface" {
-                    shelf |= [start, xy]
+                    motion.interface_moves += 1;
+                    motion.shelf |= [start, xy]
                         .into_iter()
                         .all(|[x, y]| x > 115.0 && x < 125.0 && (6.0..8.0).contains(&y));
                 } else if role == "Support" {
-                    right |= [start, xy].into_iter().all(|[x, _]| x > 92.0 && x < 105.0);
+                    motion.base_moves += 1;
+                    motion.right |= [start, xy].into_iter().all(|[x, _]| x > 92.0 && x < 105.0);
                 }
             }
             _ => {}
         }
     }
-    (shelf, right)
+    motion
 }
 
 fn apply_move<'a>(words: impl Iterator<Item = &'a str>, xy: &mut [f64; 2], relative: bool) -> bool {

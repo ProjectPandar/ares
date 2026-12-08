@@ -1,4 +1,4 @@
-//! Active second-pass descent from `TreeSupport.cpp:2937-3113`.
+//! Second-pass descent and ordered application from `TreeSupport.cpp:3157–3400`.
 
 use std::collections::VecDeque;
 
@@ -14,8 +14,8 @@ use super::{
 };
 use crate::{
     geometry::{
-        BoundingBox, ClipperError, Point, Polygon, clip_clipper_expolygons_with_subject_bbox,
-        difference_ex_polygons,
+        BoundingBox, ClipperError, ExPolygon, Point, Polygon,
+        clip_clipper_expolygons_with_subject_bbox, difference_ex_polygons,
     },
     project_slice::belt::floor_context::BeltFloorContext,
 };
@@ -36,52 +36,83 @@ pub(super) struct DropPass<'a> {
     pub(super) floor: Option<BeltFloorContext>,
 }
 
+enum DropResult {
+    Skip,
+    Invalidate,
+    UnsupportedLeaf,
+    Landed,
+    Circle {
+        seed: NodeSeed,
+        parent_radius: f64,
+        distance_to_outline: f64,
+    },
+    Polygon {
+        children: Vec<(NodeSeed, ExPolygon)>,
+        landed: bool,
+    },
+}
+
 impl DropPass<'_> {
     pub(super) fn run(&mut self, group: &Group) -> Result<(), ClipperError> {
-        for (index, &id) in group.nodes.iter().enumerate() {
-            if !self.arena.nodes[id].valid {
-                continue;
-            }
-            if self.arena.nodes[id].node_type == NodeType::Polygon {
-                self.drop_polygon(id)?;
-                continue;
-            }
-            if self.reject_buried(id)? {
-                continue;
-            }
-            let center = NeighborMovement {
-                arena: self.arena,
-                settings: self.settings,
-                cuts: self.cuts,
-                is_slim: self.is_slim,
-                is_strong: self.is_strong,
-            }
-            .for_node(id, group, index)?;
-            let (outer, distance) = self.outward_direction(id)?;
-            let node = &self.arena.nodes[id];
-            let direction = if node.is_sharp_tail && node.distance_mm_to_top < 3.0 {
-                node.skin_direction
-            } else if distance > 0.0 {
-                outer
-            } else {
-                center
-            };
-            let maximum = self.settings.move_distance(self.arena, id);
-            let movement = movement::normal(
-                direction,
-                self.settings.scale.scaled_delta(maximum),
-                self.settings.scale,
-            );
-            let position = self.arena.nodes[id].position;
-            self.drop_circle(
-                id,
-                Point::new(position.x() + movement.x(), position.y() + movement.y()),
-            )?;
+        // Neighbour movement reads post-merge validity throughout this group.
+        let results = group
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| self.evaluate(id, group, index))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (&id, result) in group.nodes.iter().zip(results) {
+            self.apply(id, result);
         }
         Ok(())
     }
 
-    fn drop_polygon(&mut self, id: NodeId) -> Result<(), ClipperError> {
+    fn evaluate(
+        &mut self,
+        id: NodeId,
+        group: &Group,
+        index: usize,
+    ) -> Result<DropResult, ClipperError> {
+        if !self.arena.nodes[id].valid {
+            return Ok(DropResult::Skip);
+        }
+        if self.arena.nodes[id].node_type == NodeType::Polygon {
+            return self.plan_polygon(id);
+        }
+        if let Some(result) = self.reject_buried(id)? {
+            return Ok(result);
+        }
+        let center = NeighborMovement {
+            arena: self.arena,
+            settings: self.settings,
+            cuts: self.cuts,
+            is_slim: self.is_slim,
+            is_strong: self.is_strong,
+        }
+        .for_node(id, group, index)?;
+        let (outer, distance) = self.outward_direction(id)?;
+        let node = &self.arena.nodes[id];
+        let direction = if node.is_sharp_tail && node.distance_mm_to_top < 3.0 {
+            node.skin_direction
+        } else if distance > 0.0 {
+            outer
+        } else {
+            center
+        };
+        let maximum = self.settings.move_distance(self.arena, id);
+        let movement = movement::normal(
+            direction,
+            self.settings.scale.scaled_delta(maximum),
+            self.settings.scale,
+        );
+        let position = self.arena.nodes[id].position;
+        self.plan_circle(
+            id,
+            Point::new(position.x() + movement.x(), position.y() + movement.y()),
+        )
+    }
+
+    fn plan_polygon(&mut self, id: NodeId) -> Result<DropResult, ClipperError> {
         let polygon = &self.arena.nodes[id].overhang;
         let bounds = BoundingBox::from_expolygon(polygon)
             .expect("polygon support node has a contour")
@@ -89,6 +120,8 @@ impl DropPass<'_> {
         let collision = self.data.collision(0.0, self.next_height.object_layer)?;
         let clip = clip_clipper_expolygons_with_subject_bbox(collision, bounds);
         let polygons = difference_ex_polygons(std::slice::from_ref(polygon), &clip)?;
+        let mut children = Vec::with_capacity(polygons.len());
+        let mut landed = false;
         for polygon in polygons {
             // Support/TreeSupport.cpp:3191–3218 tests each surviving polygon separately.
             if self.floor.is_some_and(|floor| {
@@ -98,29 +131,27 @@ impl DropPass<'_> {
                     self.settings.scale,
                 )
             }) {
-                self.arena.nodes[id].to_buildplate = false;
+                landed = true;
                 continue;
             }
-            let next =
-                self.arena
-                    .create_node(self.next_seed(id, centroid(polygon.contour()), true));
-            self.arena.nodes[next].max_move_distance = 0.0;
-            self.arena.nodes[next].overhang = polygon;
-            self.next_nodes.push(next);
+            children.push((
+                self.next_seed(id, centroid(polygon.contour()), true),
+                polygon,
+            ));
         }
-        Ok(())
+        Ok(DropResult::Polygon { children, landed })
     }
 
-    fn reject_buried(&mut self, id: NodeId) -> Result<bool, ClipperError> {
+    fn reject_buried(&mut self, id: NodeId) -> Result<Option<DropResult>, ClipperError> {
         if self.group_index == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         let position = self.arena.nodes[id].position;
         if !movement::is_inside_any(
             self.data.collision(0.0, self.current_height.object_layer)?,
             position,
         ) {
-            return Ok(false);
+            return Ok(None);
         }
         let radius = self.settings.node_radius(self.arena, id);
         let projected = movement::projection_onto(
@@ -129,22 +160,20 @@ impl DropPass<'_> {
         );
         let direction = Point::new(position.x() - projected.x(), position.y() - projected.y());
         if movement::distance_squared(direction, self.settings.scale) >= radius * radius {
-            if self.buildplate_only {
-                self.unsupported.push_front(id);
+            return Ok(Some(if self.buildplate_only {
+                DropResult::UnsupportedLeaf
             } else {
-                self.arena.nodes[id].valid = false;
-            }
-            return Ok(true);
+                DropResult::Invalidate
+            }));
         }
         if let Some(parent) = self.arena.nodes[id].parent
             && self
                 .cuts
                 .intersects(position, self.arena.nodes[parent].position)?
         {
-            self.arena.nodes[id].valid = false;
-            return Ok(true);
+            return Ok(Some(DropResult::Invalidate));
         }
-        Ok(false)
+        Ok(None)
     }
 
     fn outward_direction(&mut self, id: NodeId) -> Result<(Point, f64), ClipperError> {
@@ -186,7 +215,7 @@ impl DropPass<'_> {
         Ok((direction, distance))
     }
 
-    fn drop_circle(&mut self, id: NodeId, position: Point) -> Result<(), ClipperError> {
+    fn plan_circle(&mut self, id: NodeId, position: Point) -> Result<DropResult, ClipperError> {
         // Support/TreeSupport.cpp:3351–3369 stops the whole circle before creating a child.
         if self.floor.is_some_and(|floor| {
             floor.circle_landed(
@@ -195,8 +224,7 @@ impl DropPass<'_> {
                 self.settings.scale,
             )
         }) {
-            self.arena.nodes[id].to_buildplate = false;
-            return Ok(());
+            return Ok(DropResult::Landed);
         }
         let collision = self.data.collision(0.0, self.next_height.object_layer)?;
         let projected = movement::projection_onto(collision, position);
@@ -209,16 +237,44 @@ impl DropPass<'_> {
         );
         let x = direction.x() as f64;
         let y = direction.y() as f64;
-        let distance = self.settings.scale.unscale(1) * (x * x + y * y).sqrt();
-        let next = self
-            .arena
-            .create_node(self.next_seed(id, position, to_buildplate));
-        self.arena.nodes[next].radius = self.arena.nodes[id]
-            .radius
-            .max(self.arena.nodes[next].radius.min(distance));
-        self.settings.move_distance(self.arena, next);
-        self.next_nodes.push(next);
-        Ok(())
+        let distance_to_outline = self.settings.scale.unscale(1) * (x * x + y * y).sqrt();
+        Ok(DropResult::Circle {
+            seed: self.next_seed(id, position, to_buildplate),
+            parent_radius: self.arena.nodes[id].radius,
+            distance_to_outline,
+        })
+    }
+
+    fn apply(&mut self, id: NodeId, result: DropResult) {
+        match result {
+            DropResult::Skip => {}
+            DropResult::Invalidate => self.arena.nodes[id].valid = false,
+            DropResult::UnsupportedLeaf => self.unsupported.push_front(id),
+            DropResult::Landed => self.arena.nodes[id].to_buildplate = false,
+            DropResult::Circle {
+                seed,
+                parent_radius,
+                distance_to_outline,
+            } => {
+                let next = self.arena.create_node(seed);
+                let node = &mut self.arena.nodes[next];
+                node.radius = parent_radius.max(node.radius.min(distance_to_outline));
+                self.settings.move_distance(self.arena, next);
+                self.next_nodes.push(next);
+            }
+            DropResult::Polygon { children, landed } => {
+                if landed {
+                    self.arena.nodes[id].to_buildplate = false;
+                }
+                for (seed, overhang) in children {
+                    let next = self.arena.create_node(seed);
+                    let node = &mut self.arena.nodes[next];
+                    node.max_move_distance = 0.0;
+                    node.overhang = overhang;
+                    self.next_nodes.push(next);
+                }
+            }
+        }
     }
 
     fn next_seed(&self, id: NodeId, position: Point, to_buildplate: bool) -> NodeSeed {
