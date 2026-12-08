@@ -62,6 +62,7 @@ impl PlaterSession {
                 .collect(),
             filament: self.filament_edits.clone(),
             slot_changes: self.slot_changes.clone(),
+            purge_mode: self.purge_mode,
         }
     }
 }

@@ -35,6 +35,7 @@ import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { handlePurgeMode } from "./workerPurgeMode.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
   activatePlateViewer,
@@ -302,6 +303,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];
     }
+    case "platerPurgeMode":
+    case "printerPurgeMode":
+      return [handlePurgeMode(request, sessions), []];
     case "platerFlushingVolumes": {
       const { sessionId, route } = request;
       const session = sessions.get(sessionId)!;

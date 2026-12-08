@@ -7,6 +7,8 @@ export interface PrinterPanel {
   printerVariant: string;
   nozzleDiameters: string[];
   supportMultiBedTypes: boolean;
+  /** The sidebar Purge mode button and its Fast dialog (Tab.cpp:6491–6510). */
+  purgeMode: { show: boolean; supportsFast: boolean };
   defaultBedType: string;
   extruderTypes: string[];
   extruderVariants: string[];
@@ -23,6 +25,8 @@ export const PANEL_KEYS = [
   "printer_variant",
   "nozzle_diameter",
   "support_multi_bed_types",
+  "support_fast_purge_mode",
+  "extruder_max_nozzle_count",
   "default_bed_type",
   "extruder_type",
   "extruder_variant_list",
@@ -34,6 +38,7 @@ export function printerPanel(
   info: PrinterModelInfo,
   bbl: boolean,
   defaultBedType: string,
+  purgeMode: PrinterPanel["purgeMode"],
 ): PrinterPanel {
   return {
     printerModel: firstString(values, "printer_model") ?? "",
@@ -41,6 +46,7 @@ export function printerPanel(
     nozzleDiameters: stringList(values, "nozzle_diameter"),
     supportMultiBedTypes: ["1", "true"].includes(firstString(values, "support_multi_bed_types") ?? ""),
     defaultBedType,
+    purgeMode,
     extruderTypes: stringList(values, "extruder_type"),
     extruderVariants: stringList(values, "extruder_variant_list"),
     defaultNozzleVolumeTypes: stringList(values, "default_nozzle_volume_type"),

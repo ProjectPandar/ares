@@ -20,6 +20,8 @@ pub use flushing_volumes::recalculate_flushing_volumes;
 mod import;
 mod layer_height;
 mod layout;
+mod purge_mode;
+pub use purge_mode::printer_purge_mode;
 mod save;
 mod snapshot;
 mod step;

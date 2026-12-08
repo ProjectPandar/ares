@@ -35,6 +35,7 @@ use import_scope::ImportScope;
 pub(crate) use plate_selection::{compute_colum_count, plate_dimensions, plate_origin_at};
 mod preset_refresh;
 mod profile_input;
+mod purge_mode;
 mod stl_units;
 mod volume_offsets;
 

@@ -76,6 +76,7 @@ pub(super) fn load_project_source(
         project.replace_plate_custom_gcodes(custom_gcodes);
     }
     project.apply_plater_edits(source.edits);
+    project.apply_purge_mode(source.edits.purge_mode);
     project.replay_slot_options(&source.edits.slot_changes)?;
     if let Some(refresh) = source.refresh {
         refresh.place(&mut project);

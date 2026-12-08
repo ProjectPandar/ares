@@ -2,7 +2,6 @@ import type { CutEdit } from "./cutProtocol.js";
 import type {
   FilamentSlotEdit,
   FilamentTarget,
-  FlushingVolumesRoute,
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
@@ -15,6 +14,7 @@ import type {
 } from "./types.js";
 
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
+import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 
 type Vec3 = [number, number, number];
 
@@ -262,7 +262,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerSaveProject"; sessionId: number; overrides: string }
-  | { id: number; kind: "platerFlushingVolumes"; sessionId: number; route: FlushingVolumesRoute }
+  | PlaterProjectOptionRequest
   | {
       id: number;
       kind: "platerSaveProjectWithProfiles";

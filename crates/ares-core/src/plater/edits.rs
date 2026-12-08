@@ -51,6 +51,7 @@ pub struct PlaterEdits {
     pub(crate) object_support: BTreeMap<u32, Option<crate::OrcaBool>>,
     pub(crate) filament: super::FilamentEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
+    pub(crate) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
 }
 
 impl PlaterEdits {
@@ -66,6 +67,7 @@ impl PlaterEdits {
         object_support: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
+        purge_mode: None,
     };
 
     pub(crate) fn transform(&self, object_id: u32, instance_id: u32) -> Option<Transform3d> {
