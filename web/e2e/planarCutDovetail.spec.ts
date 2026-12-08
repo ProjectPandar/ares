@@ -46,19 +46,29 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
 });
 
-function grooveReference(info: TestInfo) {
+function grooveReference(info: TestInfo, flapAngleDegrees: number) {
   const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
   const request = info.outputPath("groove.json");
-  writeFileSync(request, JSON.stringify({ name: "default", bed_z: center[2], inverse_zoom: 1 / 16, groove: {} }));
-  const reference = nativeCut(probe!, fixture, "default", info, request, true);
+  const initialized = flapAngleDegrees === groove.flapAngleDegrees;
+  const name = initialized ? "default" : `flap-${flapAngleDegrees}`;
+  writeFileSync(
+    request,
+    JSON.stringify({
+      name,
+      bed_z: center[2],
+      inverse_zoom: 1 / 16,
+      groove: initialized ? {} : { flaps_angle_degrees: flapAngleDegrees },
+    }),
+  );
+  const reference = nativeCut(probe!, fixture, name, info, request, true);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
     object_count: 2,
     volume_count: 2,
-    admission: { allowed: true, line_hits: [true, true, true, true] },
-    groove: { depth: groove.depth, width: groove.width, flaps_angle_degrees: 60, angle_degrees: 0 },
+    admission: { allowed: true, flaps_fit: true, line_hits: [true, true, true, true] },
+    groove: { depth: groove.depth, width: groove.width, flaps_angle_degrees: flapAngleDegrees, angle_degrees: 0 },
   });
   return reference;
 }
@@ -82,8 +92,8 @@ async function compareMembers(page: Page, path: string, streams: string[][], inf
   }
 }
 
-async function references(page: Page, info: TestInfo) {
-  const { project, receipt } = grooveReference(info);
+async function references(page: Page, info: TestInfo, flapAngleDegrees = groove.flapAngleDegrees) {
+  const { project, receipt } = grooveReference(info, flapAngleDegrees);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
@@ -103,41 +113,49 @@ test("slices both members of a Native-authored Dovetail", async ({ page }, info)
   await compareMembers(page, project, streams, info);
 });
 
-test("authors the centered Dovetail from the measured values", async ({ page }, info) => {
-  const { receipt, streams } = await references(page, info);
-  await load(page, fixture);
-  const before = await scene(page);
-  const beforeBytes = await save(page);
-  try {
-    await call(page, "cut", 0, 0, plane, { groove });
-  } catch (error) {
-    expect(await scene(page)).toEqual(before);
-    const afterBytes = await save(page);
-    expect(afterBytes.equals(beforeBytes)).toBe(true);
-    writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
-    writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
-    throw error;
-  }
-  const live = await scene(page);
-  writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(live));
-  expectCutScene(live, receipt.objects);
-  const saved = info.outputPath("ares-cut.3mf");
-  writeFileSync(saved, await save(page));
-  const { id } = await expectFamilyArchive(page, saved, undefined, []);
-  await load(page, saved);
-  expectCutScene(await scene(page), receipt.reopened_objects!);
-  const resaved = info.outputPath("ares-resaved.3mf");
-  writeFileSync(resaved, await save(page));
-  await expectFamilyArchive(page, resaved, id, []);
-  await compareMembers(page, resaved, streams, info);
-});
-
-for (const field of Object.keys(groove) as (keyof typeof groove)[]) {
-  test(`rejects a non-witness Dovetail ${field} without editing the project`, async ({ page }, info) => {
+for (const flapAngleDegrees of [60, 45, 120]) {
+  test(`authors a centered Dovetail at ${flapAngleDegrees} degrees`, async ({ page }, info) => {
+    const { receipt, streams } = await references(page, info, flapAngleDegrees);
     await load(page, fixture);
     const before = await scene(page);
     const beforeBytes = await save(page);
-    const result = await call(page, "cut", 0, 0, plane, { groove: { ...groove, [field]: groove[field] + 0.01 } }).then(
+    try {
+      await call(page, "cut", 0, 0, plane, { groove: { ...groove, flapAngleDegrees } });
+    } catch (error) {
+      expect(await scene(page)).toEqual(before);
+      const afterBytes = await save(page);
+      expect(afterBytes.equals(beforeBytes)).toBe(true);
+      writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
+      writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
+      throw error;
+    }
+    const live = await scene(page);
+    writeFileSync(info.outputPath("ares-scene.json"), JSON.stringify(live));
+    expectCutScene(live, receipt.objects);
+    const saved = info.outputPath("ares-cut.3mf");
+    writeFileSync(saved, await save(page));
+    const { id } = await expectFamilyArchive(page, saved, undefined, []);
+    await load(page, saved);
+    expectCutScene(await scene(page), receipt.reopened_objects!);
+    const resaved = info.outputPath("ares-resaved.3mf");
+    writeFileSync(resaved, await save(page));
+    await expectFamilyArchive(page, resaved, id, []);
+    await compareMembers(page, resaved, streams, info);
+  });
+}
+
+const rejected = Object.entries(groove)
+  .filter(([field]) => field !== "flapAngleDegrees")
+  .map(([field, value]) => ({ field, value: value + 0.01, diagnostic: `${field} must be ${value}` }));
+for (const value of [29.9999999, 120.0000001]) {
+  rejected.push({ field: "flapAngleDegrees", value, diagnostic: "flapAngleDegrees must be in [30, 120]" });
+}
+for (const { field, value, diagnostic } of rejected) {
+  test(`rejects Dovetail ${field} ${value} without editing the project`, async ({ page }, info) => {
+    await load(page, fixture);
+    const before = await scene(page);
+    const beforeBytes = await save(page);
+    const result = await call(page, "cut", 0, 0, plane, { groove: { ...groove, [field]: value } }).then(
       () => "accepted",
       String,
     );
@@ -146,6 +164,6 @@ for (const field of Object.keys(groove) as (keyof typeof groove)[]) {
     expect(afterBytes.equals(beforeBytes)).toBe(true);
     writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
     writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
-    expect(result).toContain(`${field} must be ${groove[field]}`);
+    expect(result).toContain(diagnostic);
   });
 }

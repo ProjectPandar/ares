@@ -72,7 +72,7 @@ export class PlaterSession extends PlaterGroupingMethods {
    * Cuts at a bed height or oriented frame. With `keepAsParts`, both halves drop as one object.
    * A horizontal `dowel` cut keeps both halves plus the pin as separate objects.
    * A horizontal `plug` or `snap` cut keeps an upper hole and a lower peg, with no separate pin.
-   * A `groove` cut takes a centered identity frame and keeps both halves of one fixed Dovetail.
+   * A `groove` cut takes a centered identity frame and keeps both halves of one Dovetail groove.
    */
   cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;

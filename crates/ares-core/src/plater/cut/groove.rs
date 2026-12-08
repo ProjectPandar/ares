@@ -18,7 +18,6 @@ impl CutGroove {
         for (field, value, required) in [
             ("depth", self.depth, 1.0),
             ("width", self.width, 4.0),
-            ("flapAngleDegrees", self.flap_angle_degrees, 60.0),
             ("grooveAngleDegrees", self.groove_angle_degrees, 0.0),
             ("depthTolerance", self.depth_tolerance, 0.1),
             ("widthTolerance", self.width_tolerance, 0.1),
@@ -29,12 +28,29 @@ impl CutGroove {
                 )));
             }
         }
+        if !(30.0..=120.0).contains(&self.flap_angle_degrees) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail flapAngleDegrees must be in [30, 120]".into(),
+            ));
+        }
+        // GLGizmoCut3D::has_valid_groove checks the flap width in float radians.
+        let flaps_width = -2.0 * self.depth as f32 / self.flap_angle_radians().tan();
+        if flaps_width > self.width as f32 {
+            return Err(SliceError::InvalidInput(
+                "the Dovetail flaps must fit within the groove width".into(),
+            ));
+        }
         Ok(())
+    }
+
+    pub(crate) fn flap_angle_radians(self) -> f32 {
+        // Geometry.hpp::deg2rad<float> rounds the product before dividing.
+        std::f32::consts::PI * self.flap_angle_degrees as f32 / 180.0
     }
 }
 
 impl PlaterSession {
-    /// Cuts one centered Dovetail groove with the fixed geometry in an identity frame.
+    /// Cuts one centered Dovetail groove in an identity frame.
     pub fn cut_with_groove(
         &mut self,
         target: (usize, usize),
