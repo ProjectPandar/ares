@@ -17,6 +17,7 @@ import type {
 
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
+import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 
 type Vec3 = [number, number, number];
@@ -286,6 +287,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerSaveProject"; sessionId: number; overrides: string }
   | PlaterProjectOptionRequest
+  | NozzleCountRequest
   | ExtruderSwitchRequest
   | {
       id: number;

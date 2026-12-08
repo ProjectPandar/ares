@@ -138,3 +138,19 @@ fn atoi(text: &str) -> i32 {
             .count();
     text[..end].parse().unwrap_or(0)
 }
+
+// PrintConfig.cpp:975–989: one "<type>#<count>" token per type, in enum order, joined by "|".
+pub(crate) fn format_nozzle_counts(counts: &BTreeMap<i32, i32>) -> String {
+    counts
+        .iter()
+        .map(|(&volume, count)| {
+            let key = match volume {
+                5 => "E3D High Flow",
+                6 => "Extra High Flow",
+                volume => NozzleVolumeType::TYPE_KEYS[volume as usize],
+            };
+            format!("{key}#{count}")
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}

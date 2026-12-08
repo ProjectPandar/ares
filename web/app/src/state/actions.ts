@@ -15,11 +15,13 @@ import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
+import { keepNozzleCount, seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
-import { DEFAULT_PREVIEW, invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { setSliceResult } from "./gcodeExport";
+import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -157,12 +159,18 @@ export async function importFile(file: File, strategy = 30) {
       loadWarning,
     });
     pending = null;
+    // Any other file keeps the edited printer's nozzle stats.
+    if (plater && selection && !projectPresets) await keepNozzleCount(plater, previous);
     void previous?.free();
     if (plater) await loadArrangeSettings(plater);
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) await selectPrinter(null);
     else if (!geometry && selection) await updateCompatible();
-    else if (!selection) await updatePrinterPanel();
+    else if (!selection) {
+      await updatePrinterPanel();
+      // Without a selection the open loads the project's own printer.
+      await seedNozzleCount();
+    }
   } catch (error) {
     void pending?.free();
     const message = (error as Error).message;
@@ -326,49 +334,7 @@ async function slicePlates(indices: number[]) {
   }
 }
 
-/** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
-export function gcodeFileName(index = useApp.getState().currentPlate): string {
-  const { file, scene } = useApp.getState();
-  const stem = file?.name.replace(/\.(3mf|stl|step|stp)$/i, "") ?? "plate";
-  return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
-}
-
-export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "text/x-gcode") {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-export function exportGcode() {
-  const { slice } = useApp.getState();
-  if (slice.status === "done") download(slice.gcode, gcodeFileName());
-}
-
-/** Saves every sliced plate's G-code, one file per plate. */
-export function exportAllGcode() {
-  for (const [index, { gcode }] of Object.entries(useApp.getState().plateSlices))
-    download(gcode, gcodeFileName(Number(index)));
-}
-
-/** Shows a slice result and resets the preview to every layer (GCodeViewer::load). */
-export function setSliceResult(result: SliceResult, elapsedMs: number) {
-  const top = Math.max(0, (result.toolpaths?.layerZs.length ?? 1) - 1);
-  useApp.setState({
-    slice: { ...result, status: "done", elapsedMs },
-    // IMSlider::SetSelectionSpan resets the saved one layer to the middle.
-    preview: {
-      ...DEFAULT_PREVIEW,
-      layers: [0, top],
-      oneLayerValue: Math.floor(top / 2),
-      visibleOptions: result.toolpaths?.visibleOptions ?? 0,
-      // The view type is a viewer setting a new G-code keeps.
-      viewType: useApp.getState().preview.viewType,
-    },
-  });
-}
+export { download, exportAllGcode, exportGcode, gcodeFileName, setSliceResult } from "./gcodeExport";
 
 export {
   moveLayerThumb,

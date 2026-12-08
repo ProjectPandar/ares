@@ -1,9 +1,12 @@
+import type { NozzleCountDialog as CountDialog } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { extruderState, isDual, setVolumeType, volumeTypeOptions } from "../state/extruders";
+import { nozzleCountDialog } from "../state/nozzleCount";
 import { selectDiameter } from "../state/printer";
 import { nozzleOptions, type PrinterPanel } from "../state/printerPanel";
 import { useApp } from "../state/store";
+import { NozzleCountDialog } from "./NozzleCountDialog";
 
 // Plater.cpp:2044-2045: config extruder 0 is the left nozzle, 1 the right one.
 const TITLES = ["Left Nozzle", "Right Nozzle"];
@@ -51,10 +54,15 @@ function SwitchDiameter({
   );
 }
 
-/** ExtruderGroup (Plater.cpp:418-460, 1023-1140): each nozzle's diameter and, when it has a choice, its flow. */
+/**
+ * ExtruderGroup (Plater.cpp:418-460, 1023-1140): each nozzle's diameter and, when it has a choice, its flow,
+ * with the nozzle count badge and its edit button (Plater.cpp:680-695).
+ */
 export function ExtruderGroups() {
   const panel = useApp((state) => state.printerPanel);
   const volumeTypeDef = useApp((state) => state.configDefs.get("nozzle_volume_type"));
+  const nozzleCount = useApp((state) => state.nozzleCount);
+  const plater = useApp((state) => state.plater);
   // Re-render on the values extruderState reads.
   useApp((state) => state.presetSelection);
   useApp((state) => state.overrides);
@@ -64,6 +72,7 @@ export function ExtruderGroups() {
     id: number;
     diameters: [string, string];
   } | null>(null);
+  const [countDialog, setCountDialog] = useState<{ id: number; dialog: CountDialog } | null>(null);
   if (!isDual(panel) || !volumeTypeDef) return null;
   const { volumeTypes } = extruderState();
   const nozzles = [nozzleOptions(panel, 0), nozzleOptions(panel, 1)];
@@ -72,13 +81,28 @@ export function ExtruderGroups() {
     if (pair[0] === pair[1]) void selectDiameter(panel, diameter);
     else setMismatch((current) => ({ id: (current?.id ?? 0) + 1, diameters: pair }));
   };
+  const editCount = async (extruder: number) => {
+    const dialog = await nozzleCountDialog(extruder);
+    if (dialog) setCountDialog((current) => ({ id: (current?.id ?? 0) + 1, dialog }));
+  };
   return (
     <div className="extruder-groups">
       {TITLES.map((title, extruder) => {
-        const flows = volumeTypeOptions(panel, extruder, volumeTypeDef.enum_values);
+        const flows = volumeTypeOptions(panel, extruder, volumeTypeDef.enum_values, !!nozzleCount?.hybrid[extruder]);
+        const badge = nozzleCount?.badges[extruder] ?? null;
         return (
           <fieldset key={title} className="extruder-group" aria-label={title}>
-            <legend>{title}</legend>
+            <legend>{badge === null ? title : `${title} (${badge})`}</legend>
+            {badge !== null && plater && (
+              <button
+                className="button"
+                type="button"
+                aria-label="Edit nozzle count"
+                onClick={() => void editCount(extruder)}
+              >
+                {"✎"}
+              </button>
+            )}
             <label className="kv-row">
               <span>Diameter</span>
               <select
@@ -118,6 +142,13 @@ export function ExtruderGroups() {
           panel={panel}
           diameters={mismatch.diameters}
           onClose={() => setMismatch((current) => (current?.id === mismatch.id ? null : current))}
+        />
+      )}
+      {countDialog && (
+        <NozzleCountDialog
+          key={countDialog.id}
+          opened={countDialog.dialog}
+          onClose={() => setCountDialog((current) => (current?.id === countDialog.id ? null : current))}
         />
       )}
     </div>

@@ -33,6 +33,8 @@ pub struct PlaterSession {
     /// (`on_filaments_delete`, `PartPlate::on_filament_deleted`): model state, unlike the slot log.
     pub(super) slot_remaps: Vec<super::SlotChange>,
     pub(super) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
+    /// The edited printer's `extruder_nozzle_stats` once the app seeded it.
+    pub(super) nozzle_stats: Option<super::nozzle_stats::NozzleStats>,
     pub(super) next_filament_colour: usize,
     pub(super) plates: PlateList,
     /// `ModelInstance::arrange_order` by `(object_id, instance_id)`; 0 until an arrange.
@@ -185,6 +187,7 @@ impl PlaterSession {
             slot_changes: Vec::new(),
             slot_remaps: Vec::new(),
             purge_mode: None,
+            nozzle_stats: None,
             next_filament_colour: 0,
             wipe_tower: None,
             vendor_type: crate::profiles::VendorType::Unknown,

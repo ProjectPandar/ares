@@ -47,6 +47,11 @@ impl PlaterSession {
             .source()
             .load(overrides, None, None, (false, false, None))?;
         project.apply_purge_mode(self.purge_mode);
+        project.apply_nozzle_stats(
+            self.nozzle_stats
+                .as_ref()
+                .map(super::nozzle_stats::NozzleStats::wire),
+        );
         project.replay_slot_options(&self.slot_changes)?;
         work(&project)
     }
@@ -71,6 +76,11 @@ impl PlaterSession {
             |source| {
                 let mut project = crate::project_slice::load_profile_project(&source)?;
                 project.apply_purge_mode(self.purge_mode);
+                project.apply_nozzle_stats(
+                    self.nozzle_stats
+                        .as_ref()
+                        .map(super::nozzle_stats::NozzleStats::wire),
+                );
                 project.replay_slot_options(&self.slot_changes)?;
                 work(&project)
             },
