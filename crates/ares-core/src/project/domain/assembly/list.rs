@@ -39,7 +39,16 @@ pub(super) struct Plate {
     #[serde(default)]
     plate_params: BTreeMap<String, String>,
     #[serde(default)]
-    assembled_params: Vec<serde_json::Value>,
+    assembled_params: Vec<AssembledParams>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AssembledParams {
+    assemble_index: i32,
+    #[serde(default)]
+    print_params: BTreeMap<String, String>,
+    #[serde(default)]
+    height_ranges: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -118,19 +127,21 @@ impl Plate {
     }
 
     fn validate_supported_settings(&self) -> Result<(), AssemblyError> {
-        if !self.plate_params.is_empty() || !self.assembled_params.is_empty() {
+        if !self.plate_params.is_empty() {
             return Err(AssemblyError::Invalid(
-                "assembly list plate and assembled parameter overrides are unsupported".into(),
+                "assembly list plate parameter overrides are unsupported".into(),
+            ));
+        }
+        if self
+            .assembled_params
+            .iter()
+            .any(|params| !params.height_ranges.is_empty())
+        {
+            return Err(AssemblyError::Invalid(
+                "assembly list grouped object height ranges are unsupported".into(),
             ));
         }
         for object in &self.objects {
-            if !object.print_params.is_empty()
-                && object.assemble_index.iter().any(|&group| group > 0)
-            {
-                return Err(AssemblyError::Invalid(
-                    "assembly list grouped object parameter overrides are unsupported".into(),
-                ));
-            }
             if !object.height_ranges.is_empty() {
                 return Err(AssemblyError::Invalid(
                     "assembly list object height ranges are unsupported".into(),
@@ -226,8 +237,13 @@ pub(super) fn append_plate_objects(
             volume.name = format!("{stem}_{}", copy + 1);
             let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
             let filament = repeat(&entry.filaments, copy).unwrap();
+            let extruder = if copy == 0 {
+                settings.1.extruder.unwrap_or(OrcaInt(filament)).0
+            } else {
+                filament
+            };
             if group > 0 {
-                set_volume_extruder(&mut volume, filament);
+                set_volume_extruder(&mut volume, extruder);
             }
             if group > 0
                 && let Some(&target) = groups.get(&group)
@@ -255,6 +271,17 @@ pub(super) fn append_plate_objects(
             ));
         }
     }
+    for params in &plate.assembled_params {
+        // Native retains the first record for each index (AssembleList.cpp:197).
+        if let Some(target) = groups.remove(&params.assemble_index) {
+            let object = &mut objects[target];
+            apply_print_params(
+                &params.print_params,
+                &mut object.object_overrides,
+                &mut object.region_overrides,
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -271,9 +298,18 @@ fn object_settings(
         extruder: Some(OrcaInt(filament)),
         ..Default::default()
     };
+    apply_print_params(params, &mut overrides, &mut region)?;
+    Ok((overrides, region))
+}
+
+fn apply_print_params(
+    params: &BTreeMap<String, String>,
+    object: &mut ObjectOptionOverrides,
+    region: &mut RegionOptionOverrides,
+) -> Result<(), AssemblyError> {
     for (key, value) in params {
-        deserialize_object_model_field(key.clone(), value.clone(), &mut overrides, &mut region)
+        deserialize_object_model_field(key.clone(), value.clone(), object, region)
             .map_err(|error| AssemblyError::Data(error.to_string()))?;
     }
-    Ok((overrides, region))
+    Ok(())
 }

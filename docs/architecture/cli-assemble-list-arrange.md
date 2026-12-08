@@ -25,7 +25,7 @@ Verify with an Ender-3 plate that packs one 125 mm square, then add a second ide
 
 ## Deferred
 
-The multi-material false cost (`Arrange.cpp:823–831`), calibration-region insertion (`OrcaSlicer.cpp:5485–5486`), and wrapping inputs and wipe-tower estimates (`:5426–5481,5484,5516–5517`) are deferred. List `plate_params`, grouped `print_params`, `height_ranges` and `assembled_params` remain deferred. See [per-object settings](cli-assemble-list-object-params.md) for ungrouped STL entries. The next CLI slice may expose Native's `--allow-multicolor-oneplate` policy override. Do not change the positional assembly or saved-project CLI arrangement behavior.
+The multi-material false cost (`Arrange.cpp:823–831`), calibration-region insertion (`OrcaSlicer.cpp:5485–5486`), and wrapping inputs and wipe-tower estimates (`:5426–5481,5484,5516–5517`) are deferred. List `plate_params` and object/group `height_ranges` remain deferred. See [per-object settings](cli-assemble-list-object-params.md) for object and group `print_params` on STL lists. The next CLI slice may expose Native's `--allow-multicolor-oneplate` policy override. Do not change the positional assembly or saved-project CLI arrangement behavior.
 
 ## Verification
 
