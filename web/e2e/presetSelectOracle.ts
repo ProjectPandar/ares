@@ -39,6 +39,7 @@ export interface SessionSteps {
   /** Process options the sidebar edits, serialized. */
   process_edit?: Record<string, string>;
   filament_slot_edits?: [{ append: string }, { remove_last: true }];
+  sync_nozzle_diameter?: string;
 }
 
 /** The preset-select probe, or null where CI does not provision it. */
