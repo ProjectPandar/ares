@@ -133,7 +133,7 @@ export function PlaterToolbar({
           <input
             ref={input}
             type="file"
-            accept=".3mf,.stl,.step,.stp"
+            accept=".3mf,.stl,.step,.stp,.scad,.zip"
             multiple
             hidden
             onChange={(event) => {

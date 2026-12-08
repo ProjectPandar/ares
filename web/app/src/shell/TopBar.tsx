@@ -44,7 +44,7 @@ export function TitleBar({
         <input
           ref={input}
           type="file"
-          accept=".3mf,.stl,.step,.stp"
+          accept=".3mf,.stl,.step,.stp,.scad,.zip"
           multiple
           hidden
           data-testid="import-input"

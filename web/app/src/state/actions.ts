@@ -67,18 +67,31 @@ async function openStepImport(file: File) {
   }
 }
 
-/** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692). */
-export function importFiles(files: File[]) {
-  if (!files.length) return;
+function dispatchModelFiles(files: File[]) {
   if (files.length === 1) {
-    if (/\.(step|stp)$/i.test(files[0].name)) void openStepImport(files[0]);
-    else if (/\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
-      useApp.setState({ pendingImportFile: files[0] });
+    if (/\.(step|stp)$/i.test(files[0].name)) {
+      useApp.setState({ loadingFile: false });
+      void openStepImport(files[0]);
+    } else if (/\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
+      useApp.setState({ loadingFile: false, pendingImportFile: files[0] });
     else void importFile(files[0]);
   } else if (files.every((file) => /\.stl$/i.test(file.name)))
-    useApp.setState({ stlImport: { id: ++stlImports, files }, loadError: undefined });
-  else useApp.setState({ loadError: "multiple inputs must all be STL files" });
+    useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
+  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be STL files" });
 }
+
+/** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692), with lazy OpenSCAD transpile. */
+export function importPathFiles(items: readonly { path: string; file: File }[]) {
+  if (!items.length) return;
+  if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
+  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  void import("./scadImport")
+    .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
+    .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
+}
+
+export const importFiles = (files: File[]) =>
+  importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
 
 export async function importFile(file: File, strategy = 30) {
   if (!/\.(3mf|stl|step|stp)$/i.test(file.name)) {

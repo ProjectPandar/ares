@@ -152,3 +152,20 @@ GNU ISO C++ Library Copyright Free Software Foundation, Inc. The reference
 sources are GPL version 3 or later with GCC Runtime Library Exception 3.1;
 see `LICENSES/GPL-3.0.txt` and `LICENSES/GCC-exception-3.1.txt`. Ares does not
 link or invoke libstdc++ for this Rust rewrite.
+
+## Browser OpenSCAD WebAssembly worker and standard library archives
+
+`web/app/src/state/scadWorker.ts` lazily loads `openscad-wasm` (`0.0.4`) in an
+isolated browser Web Worker to compile `.scad` inputs into binary STL meshes
+before handing them to the Ares STL import pipeline. `ares-core` and
+`ares-wasm` do not link or embed OpenSCAD. OpenSCAD and `openscad-wasm` are
+licensed under the GNU General Public License version 2.0 (or later for
+upstream OpenSCAD sources).
+
+`web/app/scripts/pack-scad-libs.mjs` packages demand-fetched static `.zip` archives
+for the browser OpenSCAD worker from pinned upstream snapshots:
+- **MCAD** (`openscad/MCAD` at `bd0a7ba3f042bfbced5ca1894b236cea08904e26`),
+  licensed under the GNU Lesser General Public License v2.1 (`LGPL-2.1`).
+- **BOSL2** (`BelfrySCAD/BOSL2` at `8158a70535ac09fd6d84235a168610f941e10217`),
+  Copyright (c) 2017-2026 Revar Desmera and contributors, licensed under the
+  BSD 2-Clause License (`BSD-2-Clause`).
