@@ -3,7 +3,7 @@ use serde::{
     de::{IgnoredAny, MapAccess, Visitor},
 };
 
-use super::{PresetSpelling, ProfileDocument};
+use super::ProfileDocument;
 
 /// Ownership scope referenced by a preset's `inherits` link
 /// (`PresetBundle.cpp:614-688`).
@@ -75,6 +75,24 @@ struct PresetFromMarker {
     system_marker_allowed: bool,
 }
 
+#[derive(Default)]
+struct PresetSpelling {
+    winner: Option<(String, serde_json::Value)>,
+}
+
+impl PresetSpelling {
+    fn read<'de, A: MapAccess<'de>>(&mut self, map: &mut A, key: String) -> Result<(), A::Error> {
+        // Config.cpp:940–941,965–966 keeps the first spelling in std::map order.
+        let winner = self.winner.as_ref().map(|(key, _)| key.as_str());
+        if winner.is_some_and(|winner| key.as_str() > winner) {
+            map.next_value::<IgnoredAny>()?;
+            return Ok(());
+        }
+        self.winner = Some((key, map.next_value()?));
+        Ok(())
+    }
+}
+
 struct PresetFromVisitor;
 
 impl<'de> Visitor<'de> for PresetFromVisitor {
@@ -97,7 +115,7 @@ impl<'de> Visitor<'de> for PresetFromVisitor {
                 collision |= key != *winner;
                 repeated = true;
             }
-            spelling.read(&mut map, "from", key)?;
+            spelling.read(&mut map, key)?;
         }
         let Some((key, value)) = spelling.winner else {
             return Ok(None);

@@ -36,6 +36,8 @@ mod numeric_prefix_c_locale;
 mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/vendor_duplicate_keys.rs"]
+mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_from_key_case.rs"]
 mod vendor_from_key_case;
 #[path = "load_settings_cli/vendor_include_key_case.rs"]
