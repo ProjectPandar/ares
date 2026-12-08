@@ -12,11 +12,23 @@ export function ThreeMfImportDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current!.showModal(), []);
+  const dismiss = () => {
+    dialog.current!.close();
+    onClose();
+  };
   return (
-    <dialog ref={dialog} className="shortcuts-dialog" aria-labelledby="three-mf-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="shortcuts-dialog"
+      aria-labelledby="three-mf-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
+    >
       <header className="shortcuts-header">
         <h2 id="three-mf-title">Load 3MF</h2>
-        <button className="bar-button" aria-label="Close" onClick={() => dialog.current!.close()}>
+        <button className="bar-button" aria-label="Close" onClick={dismiss}>
           ×
         </button>
       </header>
@@ -25,7 +37,7 @@ export function ThreeMfImportDialog({
         Open project settings, or import geometry with the current printer, process and filament.
       </p>
       <footer className="vendor-footer">
-        <button className="side-button" onClick={() => dialog.current!.close()}>
+        <button className="side-button" onClick={dismiss}>
           Cancel
         </button>
         <button className="side-button" onClick={() => onPick(4)}>
