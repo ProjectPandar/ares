@@ -117,10 +117,13 @@ mod native_bbl_boundary_migration;
 
 #[path = "runner/manual_first_approach_z.rs"]
 mod manual_first_approach_z;
+
 #[path = "runner/manual_toolchange_accounting.rs"]
 mod manual_toolchange_accounting;
 #[path = "runner/native_jerk_semm_migration.rs"]
 mod native_jerk_semm_migration;
+#[path = "runner/stock_exhaust_pwm_vector.rs"]
+mod stock_exhaust_pwm_vector;
 
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
