@@ -1,5 +1,5 @@
 use super::{CutFrame, CutOutput, CutPlane, PlaterSession};
-use crate::{SliceError, project::Transform3d};
+use crate::SliceError;
 
 /// Dimensions and clearances in millimetres; angles in degrees.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
@@ -74,7 +74,7 @@ fn deg2rad(degrees: f64) -> f32 {
 }
 
 impl PlaterSession {
-    /// Cuts one centered Dovetail groove in an identity frame.
+    /// Cuts one centered Dovetail groove in a horizontal frame that can rotate about Z.
     pub fn cut_with_groove(
         &mut self,
         target: (usize, usize),
@@ -83,9 +83,10 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         groove.validate_angles()?;
         let plane = CutPlane::from_frame(frame)?;
-        if plane.rotation != Transform3d::IDENTITY {
+        let [_, _, zx, _, _, zy, xz, yz, zz] = frame.rotation;
+        if [zx, zy, xz, yz, zz] != [0.0, 0.0, 0.0, 0.0, 1.0] {
             return Err(SliceError::InvalidInput(
-                "a Dovetail cut requires an identity frame".into(),
+                "a Dovetail cut requires a horizontal Z-rotation frame".into(),
             ));
         }
         self.cut_plane(target, &plane, CutOutput::Groove(groove))

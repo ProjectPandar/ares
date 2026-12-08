@@ -14,7 +14,7 @@ import {
   nativeMemberWithEmptyFirstLayer,
   nativeReadback,
 } from "./planarCutDowelArchive";
-import { expectCutScene, nativeCut, type PublicScene } from "./planarCutOracle";
+import { columnMajor, expectCutScene, nativeCut, type PublicScene } from "./planarCutOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
 });
 
-function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" | "lines") {
+function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" | "lines", yaw = 0) {
   const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance } = geometry;
   const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
@@ -74,6 +74,7 @@ function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" 
       name,
       bed_z: center[2],
       inverse_zoom: 1 / 16,
+      rotation_degrees: [0, 0, yaw],
       groove: {
         ...(initialized ? {} : { flaps_angle_degrees: flapAngleDegrees }),
         depth,
@@ -87,6 +88,8 @@ function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" 
   const reference = nativeCut(probe!, fixture, name, info, request, true, rejection !== undefined);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
+    plane_normal: [0, 0, 1],
+    rotation_degrees: [0, 0, yaw],
     ...(rejection ? {} : { object_count: 2, volume_count: 2 }),
     admission: {
       allowed: rejection === undefined,
@@ -133,8 +136,8 @@ async function compareMembers(page: Page, path: string, streams: (string | null)
   }
 }
 
-async function references(page: Page, info: TestInfo, geometry = groove) {
-  const { project, receipt } = grooveReference(info, geometry);
+async function references(page: Page, info: TestInfo, geometry = groove, yaw = 0) {
+  const { project, receipt } = grooveReference(info, geometry, undefined, yaw);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
@@ -199,23 +202,37 @@ const dimensionWitnesses = [
     geometry: { ...groove, depth: 1.25, depthTolerance: 0.35 },
   },
 ];
-for (const { label, geometry } of dimensionWitnesses) {
+const yawWitnesses = [45, 90, 135].map((yaw) => ({
+  label: `${yaw}° cut-frame yaw`,
+  geometry: groove,
+  yaw,
+}));
+for (const { label, geometry, yaw } of [
+  ...dimensionWitnesses.map((witness) => ({ ...witness, yaw: 0 })),
+  ...yawWitnesses,
+]) {
   test(`replays a Native-authored Dovetail at ${label}`, async ({ page }, info) => {
-    const { project, streams } = await references(page, info, geometry);
+    const { project, streams } = await references(page, info, geometry, yaw);
     await load(page, project);
     const resaved = info.outputPath("ares-replayed.3mf");
     writeFileSync(resaved, await save(page));
     await compareMembers(page, resaved, streams, info);
   });
 }
-for (const { label, geometry } of [...witnesses, ...dimensionWitnesses]) {
+for (const { label, geometry, yaw } of [
+  ...[...witnesses, ...dimensionWitnesses].map((witness) => ({ ...witness, yaw: 0 })),
+  ...yawWitnesses,
+]) {
   test(`authors a centered Dovetail at ${label}`, async ({ page }, info) => {
-    const { receipt, streams } = await references(page, info, geometry);
+    const { receipt, streams } = await references(page, info, geometry, yaw);
+    const frame = yaw
+      ? { center, rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))) }
+      : plane;
     await load(page, fixture);
     const before = await scene(page);
     const beforeBytes = await save(page);
     try {
-      await call(page, "cut", 0, 0, plane, { groove: geometry });
+      await call(page, "cut", 0, 0, frame, { groove: geometry });
     } catch (error) {
       expect(await scene(page)).toEqual(before);
       const afterBytes = await save(page);
@@ -293,7 +310,7 @@ for (const { field, value, diagnostic, small } of rejected) {
   test(`rejects Dovetail ${field} ${value} without editing the project`, async ({ page }, info) => {
     const geometry = { ...groove, [field]: value };
     if (field === "grooveAngleDegrees" && value === 15) grooveReference(info, geometry, "lines");
-    await expectRejection(page, info, geometry, diagnostic, small);
+    await expectRejection(page, info, geometry, diagnostic, { small });
   });
 }
 
@@ -312,11 +329,23 @@ test("rejects clearance above 30% of the submitted Dovetail width", async ({ pag
   );
 });
 
-async function expectRejection(page: Page, info: TestInfo, geometry: typeof groove, diagnostic: string, small = false) {
+test("rejects a tilted Dovetail cut frame without editing the project", async ({ page }, info) => {
+  const c = Math.SQRT1_2;
+  const tilt = { center, rotation: [1, 0, 0, 0, c, c, 0, -c, c] };
+  await expectRejection(page, info, groove, "a Dovetail cut requires", { frame: tilt });
+});
+
+async function expectRejection(
+  page: Page,
+  info: TestInfo,
+  geometry: typeof groove,
+  diagnostic: string,
+  { small = false, frame = plane } = {},
+) {
   await load(page, small ? scaledFrustum(info) : fixture);
   const before = await scene(page);
   const beforeBytes = await save(page);
-  const frame = small ? { ...plane, center: [center[0], center[1], center[2] / 4] } : plane;
+  if (small) frame = { ...frame, center: [center[0], center[1], center[2] / 4] };
   const result = await call(page, "cut", 0, 0, frame, { groove: geometry }).then(() => "accepted", String);
   expect(await scene(page)).toEqual(before);
   const afterBytes = await save(page);
