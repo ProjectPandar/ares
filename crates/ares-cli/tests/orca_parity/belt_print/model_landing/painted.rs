@@ -272,7 +272,7 @@ fn assert_lateral_shelf_contacts(landing: &str, plate: &str) {
     }
 }
 
-fn lateral_shelves(input: &[u8]) -> Vec<u8> {
+pub(super) fn lateral_shelves(input: &[u8]) -> Vec<u8> {
     rewrite_project(input, |name, bytes| match name {
         "3D/3dmodel.model" => {
             let xml = String::from_utf8(bytes).unwrap();
@@ -347,7 +347,7 @@ fn paint_shelf(input: &[u8], state: &str) -> Vec<u8> {
     paint_shelf_facets(input, Some(state), None)
 }
 
-fn paint_shelf_facets(input: &[u8], left: Option<&str>, right: Option<&str>) -> Vec<u8> {
+pub(super) fn paint_shelf_facets(input: &[u8], left: Option<&str>, right: Option<&str>) -> Vec<u8> {
     rewrite_project(input, |name, bytes| {
         if name != "3D/Objects/cube10.stl_1.model" {
             return bytes;

@@ -1,8 +1,47 @@
 use super::{EPSILON, back_transform, brim};
 use crate::{
-    BeltRotationAxis, ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject,
-    ProjectSettings, ProjectVolumeType, Transform3d,
+    BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
+    ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
+    options::PrinterRemainingOptions,
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
+    project_slice::support_material::resolve_style,
 };
+
+pub(super) fn is_x30(printer: &PrinterRemainingOptions) -> bool {
+    printer.belt_slice_rotation == BeltRotationAxis::X
+        && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON
+}
+
+pub(super) fn tree_landing_layouts(
+    resolved: &BoundedResolvedProjectConfig,
+    owner: &ResolvedProjectObject,
+    source: &ProjectObject,
+    placements: usize,
+) -> (bool, bool) {
+    let options = &owner.object;
+    let settings = &resolved.views.full;
+    let printer = &settings.printer.remaining;
+    let slots = resolved.logical_filament_count;
+    let uses_first_filament = resolved.usage.supported_used_filaments == [0];
+    let lateral_tree_landing = || {
+        options.support_type == ProcessSupportType::TreeAuto
+            && !options.support_on_build_plate_only.0
+            && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
+            && slots == 1
+            && uses_first_filament
+            && owner.print_objects.len() == placements
+            && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some()
+    };
+    let hybrid_single_landing =
+        placements == 1 && (slots == 1 || (slots == 2 && uses_first_filament));
+    let hybrid_landing = hybrid_single_landing
+        || (options.support_style == ProcessSupportStyle::TreeHybrid && lateral_tree_landing());
+    let organic_landing = is_x30(printer)
+        && resolve_style(options.support_type, options.support_style)
+            == ProcessSupportStyle::Organic
+        && lateral_tree_landing();
+    (hybrid_landing, organic_landing)
+}
 
 pub(super) fn lateral_copies_frame(
     source: &ProjectObject,
@@ -102,7 +141,7 @@ pub(super) fn admits_support(
     if annotation.is_some() && (object.enforce_support_layers.0 != 0 || object.raft_layers.0 != 0) {
         return false;
     }
-    admits_support_style(settings, object, annotation, false)
+    admits_support_style(settings, object, annotation, false, false)
         && source
             .volumes()
             .iter()
@@ -115,10 +154,12 @@ pub(super) fn admits_support_style(
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
     hybrid_landing_layout: bool,
+    organic_landing: bool,
 ) -> bool {
     let printer = &settings.printer.remaining;
     let supported_style = match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
+        (None, ProcessSupportType::TreeAuto, _) if organic_landing => true,
         (
             Some(ProjectVolumeType::SupportBlocker),
             ProcessSupportType::NormalAuto,
@@ -146,10 +187,7 @@ pub(super) fn admits_support_style(
         // contact bands between Slim and Hybrid when build-plate-only is disabled.
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) => {
-            object.support_on_build_plate_only.0
-                || (hybrid_landing_layout
-                    && printer.belt_slice_rotation == BeltRotationAxis::X
-                    && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON)
+            object.support_on_build_plate_only.0 || (hybrid_landing_layout && is_x30(printer))
         }
         _ => false,
     };

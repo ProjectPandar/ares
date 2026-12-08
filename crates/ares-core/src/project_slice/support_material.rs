@@ -7,6 +7,7 @@ pub(super) use necessity::check as check_necessity;
 pub(super) use plugin::observe;
 pub use plugin::{InstalledSupport, SupportLayerView, SupportPath};
 pub(super) use project::generate;
+pub(super) use style::resolve as resolve_style;
 
 mod adhesion;
 mod base_layers;
