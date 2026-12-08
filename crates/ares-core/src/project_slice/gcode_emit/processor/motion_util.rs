@@ -10,26 +10,50 @@ pub(super) fn word(code: &str, letter: char) -> Option<f64> {
 /// (`GCodeProcessor.cpp:6077`, `:8180`) and Klipper linear `process_G1`
 /// (`:5195-5202`), retains the parsed decimal double.
 pub(super) fn precise_word(code: &str, letter: char) -> Option<f64> {
-    let code = code.split([';', '\r', '\n', '\0']).next()?;
-    let mut result = None;
-    for token in code
+    argument_words(code)
+        .filter_map(|token| parse_numeric_word(token.strip_prefix(letter)?))
+        .last()
+}
+
+/// Unknown-axis flag from `GCodeReader.cpp:75–100`.
+pub(super) fn has_unknown_axis(code: &str) -> bool {
+    argument_words(code).any(|token| {
+        let axis = token.as_bytes()[0];
+        if !axis.is_ascii_uppercase() || b"XYZEFIJP".contains(&axis) {
+            return false;
+        }
+        let value = &token[1..];
+        parse_numeric_word(value).is_some() || has_nan_payload(value)
+    })
+}
+
+fn argument_words(code: &str) -> impl Iterator<Item = &str> {
+    code.split([';', '\r', '\n', '\0'])
+        .next()
+        .unwrap_or_default()
         .split([' ', '\t'])
         .filter(|word| !word.is_empty())
         .skip(1)
-    {
-        let Some(value) = token.strip_prefix(letter) else {
-            continue;
-        };
-        if value.starts_with('+') {
-            continue;
-        }
-        // A numeric prefix followed by another axis is not a word:
-        // discard the whole token, then continue at the next word.
-        if let Ok(value) = value.parse::<f64>() {
-            result = Some(value);
-        }
+}
+
+fn parse_numeric_word(value: &str) -> Option<f64> {
+    if value.starts_with('+') {
+        return None;
     }
-    result
+    value.parse().ok()
+}
+
+fn has_nan_payload(value: &str) -> bool {
+    let value = value.strip_prefix('-').unwrap_or(value);
+    let Some((name, payload)) = value.split_once('(') else {
+        return false;
+    };
+    name.eq_ignore_ascii_case("nan")
+        && payload.strip_suffix(')').is_some_and(|payload| {
+            payload
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
 }
 
 pub(super) fn clamped_word(code: &str, letter: char, current: f64, maximum: f64) -> f64 {
