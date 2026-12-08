@@ -135,7 +135,9 @@ through its route:
 The failing-first run after the core seed confirms this list. A spec outside it that fails is reported as a sizing
 miss, not patched.
 
-Failing first, `web/e2e/nozzleCount.spec.ts`, H2C fixture `tests/parity/h2c-startup-hotend.3mf`:
+Failing first, `web/e2e/nozzleCount.spec.ts`, H2C fixture `tests/parity/h2c-auto-flush-hybrid/control.3mf`, whose
+project settings and mesh are those of the GUI run's project. Its `nozzle_volume_type` has an entry per extruder; a
+project with one entry opens no right dialog (`manuallySetNozzleCount`, MultiNozzleSync.cpp:336-339):
 
 1. The opened project's cards read "Left Nozzle (1)" and "Right Nozzle (6)". A P1S project shows no count.
 2. The right edit opens "Set nozzle count" with one Standard choice offering 0 to 6, at 6.
