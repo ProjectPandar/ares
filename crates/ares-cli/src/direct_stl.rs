@@ -34,6 +34,8 @@ pub(super) async fn run(
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
+    #[cfg(target_os = "linux")]
+    let pipe = crate::progress_pipe::ProgressPipe::start_direct(&args)?;
     let ground_face = args.ground.selection(&output)?;
     if args.no_check && args.strict {
         return Err(CliFailure::strict_no_check(
@@ -175,6 +177,8 @@ pub(super) async fn run(
             single_input = bytes;
         }
     }
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
     repetitions::admit(args.repetitions, &output)?;
     ground::admit_outcome(ground_point_missed, laid, &output)?;
     let mut sliced_plate = SlicedPlate::default();
@@ -242,7 +246,7 @@ pub(super) async fn run(
                 *file = first;
             }
         }
-        let loaded_sources = crate::slice_plates::sources_for_slice(
+        let loaded_sources = crate::preset_sources::sources_for_slice(
             None,
             settings.iter().chain(&filaments).copied(),
             &output,
@@ -297,6 +301,10 @@ pub(super) async fn run(
                 export_after = Some((destination, json));
             }
         }
+        #[cfg(target_os = "linux")]
+        let mut progress = pipe.begin_slice();
+        #[cfg(target_os = "linux")]
+        let context = crate::progress_pipe::with_callback(context, &mut progress);
         let request = LoadSettingsSliceRequest {
             filename,
             catalog_json: None,
@@ -379,10 +387,11 @@ pub(super) async fn run(
             &mut completed,
         )?;
     }
-
     if let Some((destination, json)) = export_after {
         settings_export::write(destination, &json?)?;
     }
+    #[cfg(target_os = "linux")]
+    pipe.finish();
     #[cfg(target_os = "linux")]
     plates::write_result(&output, (selection, args.strict), &completed);
     Ok(())

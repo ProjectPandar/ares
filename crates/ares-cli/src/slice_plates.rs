@@ -2,19 +2,20 @@ use std::{cell::RefCell, fs, io, path::Path, rc::Rc};
 
 use ares_core::{
     CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings, CliUpwardMachine, ConfigOverrides,
-    GenerationMetadata, LoadSettingsFile, SliceError, SlicerContext, UpwardMachineInput,
+    GenerationMetadata, SliceError, SlicerContext, UpwardMachineInput,
 };
 
 mod options;
 mod time_limit;
-pub(super) use options::PlateOptions;
 
 use crate::{
     SliceArgs,
     failure::{CliFailure, slice_error_to_failure},
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files},
+    preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
 };
+
+pub(super) use options::PlateOptions;
 
 pub(super) fn run(
     args: PlateOptions<'_>,
@@ -43,6 +44,10 @@ pub(super) fn run(
     };
     let mut admitted =
         ares_core::CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
+    #[cfg(target_os = "linux")]
+    let pipe = args.pipe;
+    #[cfg(target_os = "linux")]
+    pipe.require_saved_project(&admitted)?;
     if args.orient && !admitted.is_bbl_family_3mf() {
         return Err(map_err(SliceError::InvalidInput(
             "--orient requires a saved Orca/BBL 3MF".into(),
@@ -166,6 +171,8 @@ pub(super) fn run(
     let mut warning_prefix_len = 0;
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
+        #[cfg(target_os = "linux")]
+        pipe.note_validation_warning();
         if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
             log.warning(format_args!("got warnings: {warning}"));
         }
@@ -188,8 +195,16 @@ pub(super) fn run(
     let context = context
         .with_downward_check(&targets, &mut downward_report)
         .with_validation_warning(&mut log_validation_warning);
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
+    #[cfg(target_os = "linux")]
+    let mut progress = pipe.prepare_slice();
+    #[cfg(target_os = "linux")]
+    let context = crate::progress_pipe::with_callback(context, &mut progress);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
-    let make_sink = |plate, _report: &ares_core::SlicedPlate| {
+    let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
+        #[cfg(target_os = "linux")]
+        pipe.plate_started(plate, _count);
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
                 crate::gcode_file_sink::AtomicFileSink::new_with_parent(
@@ -232,6 +247,13 @@ pub(super) fn run(
                     "plate failed slicing admission".to_owned(),
                 ));
             }
+            #[cfg(target_os = "linux")]
+            if let Err(failure) = pipe.check_warnings(report) {
+                publish_failure = Some(failure);
+                return Err(SliceError::InvalidInput(
+                    "plate failed slicing admission".to_owned(),
+                ));
+            }
             if let Err(error) = sink.commit() {
                 publish_failure = Some(CliFailure::slice_export_error(
                     #[cfg(target_os = "linux")]
@@ -242,6 +264,8 @@ pub(super) fn run(
                 ));
                 return Err(SliceError::InvalidInput("cannot export G-code".to_owned()));
             }
+            #[cfg(target_os = "linux")]
+            pipe.plate_finished();
             completed.push((plate, report.clone()));
             time_limit::publish(time_limit::PublishState {
                 timer: &mut timer,
@@ -254,8 +278,12 @@ pub(super) fn run(
             })?;
             Ok(())
         };
-    let result =
-        admitted.slice_plates_to_sink(request, metadata, context, (make_sink, on_complete));
+    let result = admitted.slice_plates_to_sink_with_count(
+        request,
+        metadata,
+        context,
+        (make_sink, on_complete),
+    );
     if let Err(mut error) = result {
         let diagnostics = diagnostics.into_inner();
         if publish_failure.is_none()
@@ -326,6 +354,8 @@ pub(super) fn run(
         return Err(failure);
     }
     #[cfg(target_os = "linux")]
+    pipe.finish_project();
+    #[cfg(target_os = "linux")]
     crate::result_json::write_plate_batch(
         &result_path,
         (selection as u32, false),
@@ -340,27 +370,4 @@ pub(super) fn output_directory(args: &SliceArgs) -> Option<&Path> {
     args.outputdir
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty())
-}
-
-pub(super) fn sources_for_slice<'a>(
-    datadir: Option<&Path>,
-    files: impl Iterator<Item = LoadSettingsFile<'a>>,
-    output: &Path,
-    #[cfg(target_os = "linux")] plate: u32,
-) -> Result<ares_core::LoadedPresetSources, CliFailure> {
-    crate::preset_sources::load(datadir, files).map_err(|error| {
-        match error.downcast::<SliceError>() {
-            Ok(error) => slice_error_to_failure(
-                *error,
-                output,
-                #[cfg(target_os = "linux")]
-                plate,
-            ),
-            Err(error) => CliFailure::config_file_error(
-                #[cfg(target_os = "linux")]
-                output,
-                format!("{error}\n"),
-            ),
-        }
-    })
 }

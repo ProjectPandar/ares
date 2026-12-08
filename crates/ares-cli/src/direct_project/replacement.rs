@@ -8,8 +8,7 @@ use ares_core::{
 use crate::{
     failure::CliFailure,
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files},
-    slice_plates,
+    preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
 };
 
 pub(super) struct Options<'a> {
@@ -34,7 +33,7 @@ pub(super) fn slice(
     let loaded_sources = options
         .datadir
         .map(|datadir| {
-            slice_plates::sources_for_slice(
+            sources_for_slice(
                 Some(datadir),
                 settings.iter().chain(&filaments).copied(),
                 output,

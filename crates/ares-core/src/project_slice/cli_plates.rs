@@ -66,7 +66,7 @@ pub fn slice_cli_project_plates(
         metadata,
         context,
         (
-            |_, _| Ok(Vec::new()),
+            |_, _, _| Ok(Vec::new()),
             |plate, gcode, report| publish(plate, &gcode, report),
         ),
     )
@@ -80,12 +80,18 @@ pub fn slice_cli_project_plates_to_sink<S: crate::GCodeSink>(
     request: CliPlatesRequest<'_>,
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
-    callbacks: (
+    (mut make_sink, on_complete): (
         impl FnMut(u32, &SlicedPlate) -> Result<S, SliceError>,
         impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
     ),
 ) -> Result<(), CliPlateFailure> {
-    slice_project_plates_to_sink((input, None), request, metadata, context, callbacks)
+    slice_project_plates_to_sink(
+        (input, None),
+        request,
+        metadata,
+        context,
+        (|plate, _, report| make_sink(plate, report), on_complete),
+    )
 }
 
 impl crate::CliPresetProject<'_> {
@@ -102,7 +108,7 @@ impl crate::CliPresetProject<'_> {
             metadata,
             context,
             (
-                |_, _| Ok(Vec::new()),
+                |_, _, _| Ok(Vec::new()),
                 |plate, gcode, report| publish(plate, &gcode, report),
             ),
         )
@@ -113,8 +119,27 @@ impl crate::CliPresetProject<'_> {
         request: CliPlatesRequest<'_>,
         metadata: GenerationMetadata,
         context: SlicerContext<'_>,
-        callbacks: (
+        (mut make_sink, on_complete): (
             impl FnMut(u32, &SlicedPlate) -> Result<S, SliceError>,
+            impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
+        ),
+    ) -> Result<(), CliPlateFailure> {
+        self.slice_plates_to_sink_with_count(
+            request,
+            metadata,
+            context,
+            (|plate, _, report| make_sink(plate, report), on_complete),
+        )
+    }
+
+    /// Like `slice_plates_to_sink`, with the selected plate count at each sink creation.
+    pub fn slice_plates_to_sink_with_count<S: crate::GCodeSink>(
+        self,
+        request: CliPlatesRequest<'_>,
+        metadata: GenerationMetadata,
+        context: SlicerContext<'_>,
+        callbacks: (
+            impl FnMut(u32, usize, &SlicedPlate) -> Result<S, SliceError>,
             impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
         ),
     ) -> Result<(), CliPlateFailure> {
@@ -128,7 +153,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     metadata: GenerationMetadata,
     mut context: SlicerContext<'_>,
     (mut make_sink, mut on_complete): (
-        impl FnMut(u32, &SlicedPlate) -> Result<S, SliceError>,
+        impl FnMut(u32, usize, &SlicedPlate) -> Result<S, SliceError>,
         impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
     ),
 ) -> Result<(), CliPlateFailure> {
@@ -214,6 +239,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             .map(|plate| plate.id())
             .filter(|id| selected.is_none_or(|selected| selected == *id))
             .collect::<Vec<_>>();
+        let plate_count = plates.len();
         if selection < 0 || plates.is_empty() {
             invalid_selection = true;
             return Err(SliceError::InvalidInput(
@@ -247,7 +273,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         }
         for (plate, state, mut plate_report) in applied {
             current = plate;
-            let mut sink = make_sink(plate, &plate_report)?;
+            let mut sink = make_sink(plate, plate_count, &plate_report)?;
             let result = slice_plate_to_sink(
                 (metadata, false),
                 (&mut context, &mut sink),

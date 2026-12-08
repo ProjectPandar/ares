@@ -37,6 +37,8 @@ pub(super) async fn run(
             "select a project plate with --slice <n>",
         )
     })?;
+    #[cfg(target_os = "linux")]
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args)?;
     let mut overrides = ConfigOverrides::for_cli_filament_maps(
         plate != 0,
         CliFilamentMaps {
@@ -124,6 +126,8 @@ pub(super) async fn run(
                 diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
+                #[cfg(target_os = "linux")]
+                pipe,
             },
             selection,
             &bytes,
@@ -149,6 +153,8 @@ pub(super) async fn run(
         )
     };
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
+    #[cfg(target_os = "linux")]
+    pipe.require_saved_project(&project)?;
     let orient = args.saved_orientation(&project).map_err(map_err)?;
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
@@ -225,11 +231,19 @@ pub(super) async fn run(
     )?;
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
+        #[cfg(target_os = "linux")]
+        pipe.note_validation_warning();
         diagnostics
             .borrow_mut()
             .warning(format_args!("got warnings: {warning}"));
     };
     let context = context.with_validation_warning(&mut log_validation_warning);
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
+    #[cfg(target_os = "linux")]
+    let mut progress = pipe.prepare_slice();
+    #[cfg(target_os = "linux")]
+    let context = crate::progress_pipe::with_callback(context, &mut progress);
     enum DirectOutcome {
         Buffered(ProcessedGCode),
         Streamed(ares_core::StreamedGCode, PlateSink),
@@ -237,6 +251,8 @@ pub(super) async fn run(
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
+    #[cfg(target_os = "linux")]
+    pipe.plate_started(plate, 1);
     let outcome = match presets {
         ProjectPresets::Replace(settings, filaments) => {
             let processed = replacement::slice(
@@ -338,6 +354,8 @@ pub(super) async fn run(
         &upward_machines,
     )
     .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
+    #[cfg(target_os = "linux")]
+    pipe.check_warnings(&sliced_plate)?;
     match outcome {
         DirectOutcome::Buffered(processed) => {
             if let Some(directory) = directory {
@@ -354,6 +372,8 @@ pub(super) async fn run(
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    pipe.plate_finished();
     time_limit::check(timer, &output, &mut diagnostics, plate, &sliced_plate)?;
     #[cfg(target_os = "linux")]
     crate::result_json::Success {
@@ -366,5 +386,7 @@ pub(super) async fn run(
         downward_machines: &downward_machines,
     }
     .write(warnings.take());
+    #[cfg(target_os = "linux")]
+    pipe.finish_project();
     Ok(())
 }
