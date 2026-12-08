@@ -6,6 +6,8 @@ mod fixture;
 mod list_arrange;
 #[path = "cli_assemble/list_multiplate.rs"]
 mod list_multiplate;
+#[path = "cli_assemble/list_object_params.rs"]
+mod list_object_params;
 #[path = "cli_assemble/list_overflow.rs"]
 mod list_overflow;
 

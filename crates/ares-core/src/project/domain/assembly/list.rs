@@ -1,8 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Deserialize;
 
-use super::AssemblyError;
+use super::{
+    AssemblyError, AssemblyFile, ProjectObject, basename, has_suffix, object, read_stl,
+    set_volume_extruder,
+};
+use crate::{
+    OrcaInt,
+    options::{ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field},
+    project::domain::Point3d,
+};
 
 /// The byte representation of `assemble_plate_info_t` from `Format/AssembleList.hpp`.
 #[derive(Debug)]
@@ -116,10 +124,16 @@ impl Plate {
             ));
         }
         for object in &self.objects {
-            if !object.print_params.is_empty() || !object.height_ranges.is_empty() {
+            if !object.print_params.is_empty()
+                && object.assemble_index.iter().any(|&group| group > 0)
+            {
                 return Err(AssemblyError::Invalid(
-                    "assembly list object parameter overrides and height ranges are unsupported"
-                        .into(),
+                    "assembly list grouped object parameter overrides are unsupported".into(),
+                ));
+            }
+            if !object.height_ranges.is_empty() {
+                return Err(AssemblyError::Invalid(
+                    "assembly list object height ranges are unsupported".into(),
                 ));
             }
         }
@@ -169,4 +183,97 @@ impl Object {
             std::array::from_fn(|axis| first[axis] + next[axis])
         }
     }
+}
+
+pub(super) fn append_plate_objects(
+    objects: &mut Vec<ProjectObject>,
+    volume_id: &mut u32,
+    files: &HashMap<&str, AssemblyFile<'_>>,
+    plate: &Plate,
+    plate_index: usize,
+) -> Result<(), AssemblyError> {
+    let mut groups = BTreeMap::new();
+    for (index, entry) in plate.objects.iter().enumerate() {
+        let file = *files.get(entry.path.as_str()).ok_or_else(|| {
+            AssemblyError::Missing(format!(
+                "construct_assemble_list: directory {} not exist in plate {}",
+                entry.path,
+                plate_index + 1
+            ))
+        })?;
+        if !has_suffix(file.path, "stl") {
+            return Err(AssemblyError::Invalid(format!(
+                "construct_assemble_list: unsupported file {}, plate index {}, object index {}",
+                entry.path,
+                plate_index + 1,
+                index + 1
+            )));
+        }
+        let stem = basename(file.path).rsplit_once('.').unwrap().0;
+        let source = read_stl(file, stem, *volume_id)?;
+        let settings = object_settings(&entry.print_params, entry.filaments[0])?;
+        for copy in 0..entry.count as usize {
+            let mut volume = source.clone();
+            volume.id = *volume_id;
+            let [x, y, z] = entry.translation(copy);
+            volume.transform = volume.transform.pretranslated(Point3d::new(x, y, z));
+            volume.set_mesh_preparation(
+                Point3d::new(0.0, 0.0, 0.0),
+                volume.transform,
+                *volume_id as i32,
+            );
+            *volume_id += 1;
+            volume.name = format!("{stem}_{}", copy + 1);
+            let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
+            let filament = repeat(&entry.filaments, copy).unwrap();
+            if group > 0 {
+                set_volume_extruder(&mut volume, filament);
+            }
+            if group > 0
+                && let Some(&target) = groups.get(&group)
+            {
+                let target: &mut ProjectObject = &mut objects[target];
+                target.volumes.push(volume);
+                continue;
+            }
+            let name = if group > 0 {
+                groups.insert(group, objects.len());
+                format!("assemble_{group}")
+            } else {
+                volume.name.clone()
+            };
+            let mut settings = settings.clone();
+            // OrcaSlicer.cpp:1019–1032 overwrites the inherited filament on clones.
+            if copy != 0 {
+                settings.1.extruder = Some(OrcaInt(filament));
+            }
+            objects.push(object(
+                objects.len() as u32 + 1,
+                name,
+                vec![volume],
+                settings,
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn repeat(values: &[i32], copy: usize) -> Option<i32> {
+    values.get(copy).or_else(|| values.first()).copied()
+}
+
+fn object_settings(
+    params: &BTreeMap<String, String>,
+    filament: i32,
+) -> Result<(ObjectOptionOverrides, RegionOptionOverrides), AssemblyError> {
+    let mut overrides = ObjectOptionOverrides::default();
+    let mut region = RegionOptionOverrides {
+        extruder: Some(OrcaInt(filament)),
+        ..Default::default()
+    };
+    for (key, value) in params {
+        deserialize_object_model_field(key.clone(), value.clone(), &mut overrides, &mut region)
+            .map_err(|error| AssemblyError::Data(error.to_string()))?;
+    }
+    Ok((overrides, region))
 }
