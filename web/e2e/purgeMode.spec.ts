@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
@@ -69,6 +69,7 @@ async function saveProject(page: Page, path: string) {
 
 async function openPurgeMode(page: Page) {
   await expect(purgeMode(page)).toBeVisible();
+  await expect(purgeMode(page)).toBeEnabled();
   await purgeMode(page).click();
   const dialog = page.getByRole("dialog", {
     name: "Purge Mode Settings",
@@ -171,3 +172,45 @@ for (const [model, preset, visible] of [
     else await expect(purgeMode(page)).toHaveCount(0);
   });
 }
+
+test("H2C confirms Prime Saving in the project and discards cancelled choices", async ({ page }, info) => {
+  await startProject(page, h2cPreset);
+  const standard = (dialog: Locator) => dialog.getByRole("radio", { name: "Standard", exact: true });
+  const saving = (dialog: Locator) => dialog.getByRole("radio", { name: "Prime Saving", exact: true });
+  let dialog = await openPurgeMode(page);
+  await expect(dialog.getByRole("radio")).toHaveCount(2);
+  await expect(standard(dialog)).toBeChecked();
+  await saving(dialog).check();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await saveProject(page, info.outputPath("cancelled-saving.3mf"))).prime_volume_mode).toBe("Default");
+
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(status(page)).toContainText("Slice complete", {
+    timeout: 120_000,
+  });
+  await page.getByRole("link", { name: "Prepare", exact: true }).click();
+  dialog = await openPurgeMode(page);
+  await expect(standard(dialog)).toBeChecked();
+  await saving(dialog).check();
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(status(page)).toHaveText("Ready to slice");
+  const savingPath = info.outputPath("confirmed-saving.3mf");
+  expect((await saveProject(page, savingPath)).prime_volume_mode).toBe("Saving");
+
+  dialog = await openPurgeMode(page);
+  await expect(saving(dialog)).toBeChecked();
+  await standard(dialog).check();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await saveProject(page, info.outputPath("cancelled-standard.3mf"))).prime_volume_mode).toBe("Saving");
+
+  await openProject(page, savingPath);
+  dialog = await openPurgeMode(page);
+  await expect(saving(dialog)).toBeChecked();
+  await standard(dialog).check();
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await saveProject(page, info.outputPath("confirmed-standard.3mf"))).prime_volume_mode).toBe("Default");
+});

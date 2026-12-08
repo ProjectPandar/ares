@@ -1,4 +1,4 @@
-import type { ConfigOptionDef, OptionMap, PrinterModelInfo } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, OptionMap, PrinterModelInfo, PurgeModeState } from "@ares-slicer/wasm";
 import { firstString, stringList } from "../sidebar/options";
 
 /** The printer values the plater printer panel reads (Sidebar::update_presets, Plater.cpp:2568-2715). */
@@ -8,7 +8,7 @@ export interface PrinterPanel {
   nozzleDiameters: string[];
   supportMultiBedTypes: boolean;
   /** The sidebar Purge mode button and its Fast dialog (Tab.cpp:6491–6510). */
-  purgeMode: { show: boolean; supportsFast: boolean };
+  purgeMode: Pick<PurgeModeState, "show" | "options">;
   defaultBedType: string;
   extruderTypes: string[];
   extruderVariants: string[];

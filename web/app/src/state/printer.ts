@@ -40,11 +40,11 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   if (!panelStillSelected()) return;
   // The selected printer, or the held project's own printer without a selection.
   const { plater } = useApp.getState();
-  const { show, supportsFast } = plater
+  const { show, options } = plater
     ? await plater.syncPurgeMode(selection ? values : undefined)
     : await slicer.printerPurgeMode(values);
   if (!panelStillSelected()) return;
-  useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType, { show, supportsFast }) });
+  useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType, { show, options }) });
 }
 
 /**
