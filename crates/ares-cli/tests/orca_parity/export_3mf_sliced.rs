@@ -60,6 +60,9 @@ mod uptodate;
 
 #[path = "export_3mf_sliced/replacement.rs"]
 mod replacement;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/selection.rs"]
+mod selection;
 
 use comparator::{compare_members, read_members};
 
