@@ -30,6 +30,42 @@ async fn hybrid_lands_on_the_belt_shelf_with_a_painted_blocker() {
 }
 
 #[tokio::test]
+async fn hybrid_lands_on_the_belt_shelf_with_a_painted_enforcer() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let work = root.join("hybrid-painted-enforcer-landing");
+    let unpainted = hybrid_shelf("0", "1");
+    let enforcer = paint_shelf(&unpainted, "4");
+    let unpainted_work = root.join("hybrid-enforcer-unpainted");
+    let off_work = root.join("hybrid-painted-enforcer-off");
+    let disabled = paint_shelf(&hybrid_shelf("0", "0"), "4");
+    let native = native_slice(&runner, &work, &enforcer);
+    let control = native_slice(&runner, &unpainted_work, &unpainted);
+    let off = native_slice(&runner, &off_work, &disabled);
+    let plate = native_slice(
+        &runner,
+        &root.join("hybrid-painted-enforcer-plate"),
+        &paint_shelf(&hybrid_shelf("1", "1"), "4"),
+    );
+    let before = support_motion(&control);
+    let after = support_motion(&native);
+    assert!(after.shelf && after.right, "{work:?}: {after:?}");
+    assert!(
+        after.base_moves > 0 && after.interface_moves > 0,
+        "{work:?}"
+    );
+    assert!(
+        after.base_moves != before.base_moves || after.interface_moves != before.interface_moves,
+        "Native enforcer did not change support motion: {before:?} -> {after:?} at {work:?}"
+    );
+    assert_no_support(&off);
+    assert_eq!(landing_motion(&plate), (false, true), "{work:?}");
+    matches_reference(&control, &unpainted_work, &unpainted).await;
+    matches_reference(&off, &off_work, &disabled).await;
+    matches_reference(&native, &work, &enforcer).await;
+}
+
+#[tokio::test]
 async fn disabled_hybrid_does_not_print_support_on_the_painted_belt_shelf() {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir().join("hybrid-painted-off");
@@ -67,8 +103,8 @@ fn hybrid_rejects_other_painted_x30_belt_layouts() {
     let second_used = project(&two_slots, &[("solid_infill_filament", "2")], false);
     for (case, input) in [
         (
-            "hybrid-enforcer-landing",
-            paint_shelf(&hybrid_shelf("0", "1"), "4"),
+            "hybrid-enforcer-plate",
+            paint_shelf(&hybrid_shelf("1", "1"), "4"),
         ),
         (
             "hybrid-blocker-plate",
