@@ -66,6 +66,69 @@ async fn hybrid_lands_on_the_belt_shelf_with_a_painted_enforcer() {
 }
 
 #[tokio::test]
+async fn hybrid_lands_on_the_belt_shelf_with_both_paint_states() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let unpainted = hybrid_shelf("0", "1");
+    let primary = paint_shelf_facets(&unpainted, Some("8"), Some("4"));
+    let reversed = paint_shelf_facets(&unpainted, Some("4"), Some("8"));
+    let primary_work = root.join("hybrid-mixed-landing");
+    let reversed_work = root.join("hybrid-mixed-reversed");
+    let native = native_slice(&runner, &primary_work, &primary);
+    let native_reversed = native_slice(&runner, &reversed_work, &reversed);
+    let controls = [
+        ("left-blocker", paint_shelf(&unpainted, "8")),
+        (
+            "right-enforcer",
+            paint_shelf_facets(&unpainted, None, Some("4")),
+        ),
+        ("left-enforcer", paint_shelf(&unpainted, "4")),
+        (
+            "right-blocker",
+            paint_shelf_facets(&unpainted, None, Some("8")),
+        ),
+        ("unpainted", unpainted),
+        (
+            "support-off",
+            paint_shelf_facets(&hybrid_shelf("0", "0"), Some("8"), Some("4")),
+        ),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let gcode = native_slice(&runner, &work, &input);
+        (work, input, gcode)
+    });
+    let plate = native_slice(
+        &runner,
+        &root.join("hybrid-mixed-plate"),
+        &paint_shelf_facets(&hybrid_shelf("1", "1"), Some("8"), Some("4")),
+    );
+    assert_eq!(landing_motion(&native), (true, true), "{primary_work:?}");
+    assert_eq!(
+        landing_motion(&native_reversed),
+        (true, true),
+        "{reversed_work:?}"
+    );
+    assert_eq!(landing_motion(&plate), (false, true), "{root:?}");
+    let [blocker_only, enforcer_only, .., support_off] = &controls;
+    assert_no_support(&support_off.2);
+    let mixed = support_motion(&native);
+    for (work, _, gcode) in [blocker_only, enforcer_only] {
+        let single = support_motion(gcode);
+        assert!(
+            mixed.base_moves != single.base_moves
+                || mixed.interface_moves != single.interface_moves,
+            "Native support motion did not change when removing one paint state: {work:?}"
+        );
+    }
+    for (work, input, gcode) in controls {
+        matches_reference(&gcode, &work, &input).await;
+    }
+    matches_reference(&native, &primary_work, &primary).await;
+    matches_reference(&native_reversed, &reversed_work, &reversed).await;
+}
+
+#[tokio::test]
 async fn disabled_hybrid_does_not_print_support_on_the_painted_belt_shelf() {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir().join("hybrid-painted-off");
@@ -103,6 +166,10 @@ fn hybrid_rejects_other_painted_x30_belt_layouts() {
     let second_used = project(&two_slots, &[("solid_infill_filament", "2")], false);
     for (case, input) in [
         (
+            "hybrid-mixed-plate",
+            paint_shelf_facets(&hybrid_shelf("1", "1"), Some("8"), Some("4")),
+        ),
+        (
             "hybrid-enforcer-plate",
             paint_shelf(&hybrid_shelf("1", "1"), "4"),
         ),
@@ -121,20 +188,30 @@ fn hybrid_rejects_other_painted_x30_belt_layouts() {
 }
 
 fn paint_shelf(input: &[u8], state: &str) -> Vec<u8> {
+    paint_shelf_facets(input, Some(state), None)
+}
+
+fn paint_shelf_facets(input: &[u8], left: Option<&str>, right: Option<&str>) -> Vec<u8> {
     rewrite_project(input, |name, bytes| {
         if name != "3D/Objects/cube10.stl_1.model" {
             return bytes;
         }
-        let model = String::from_utf8(bytes).unwrap();
-        let face = r#"<triangle v1="14" v2="16" v3="19"/>"#;
-        assert_eq!(model.matches(face).count(), 1);
+        let mut model = String::from_utf8(bytes).unwrap();
         assert!(!model.contains("paint_supports="));
-        model
-            .replacen(
-                face,
-                &format!(r#"<triangle v1="14" v2="16" v3="19" paint_supports="{state}"/>"#),
-                1,
-            )
-            .into_bytes()
+        for (face, state) in [
+            (r#"<triangle v1="14" v2="16" v3="19""#, left),
+            (r#"<triangle v1="24" v2="12" v3="13""#, right),
+        ] {
+            if let Some(state) = state {
+                let unpainted = format!("{face}/>");
+                assert_eq!(model.matches(&unpainted).count(), 1);
+                model = model.replacen(
+                    &unpainted,
+                    &format!(r#"{face} paint_supports="{state}"/>"#),
+                    1,
+                );
+            }
+        }
+        model.into_bytes()
     })
 }
