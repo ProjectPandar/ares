@@ -5,11 +5,8 @@ use crate::arrangement::{
     update_unselected_items_inflation,
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
-use crate::plater::{
-    plate_list::Towers,
-    session::{Model, keys},
-};
-use crate::project::assembly::AssemblyArrangeOptions;
+use crate::plater::{plate_list::Towers, session::Model};
+use crate::project::assembly::AssemblyListArrangement;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError};
 
@@ -69,11 +66,12 @@ fn arrange_cli_all(
     Ok((session.project, !settings.enable_rotation))
 }
 
-/// Packs the one supported manifest plate (`OrcaSlicer.cpp:5404–5562`).
-pub(crate) fn arrange_cli_assembly_plate(
-    project: Project,
-    options: AssemblyArrangeOptions,
+/// Places assembly-list plates before the slice action (`OrcaSlicer.cpp:5375–5575`).
+pub(crate) fn arrange_cli_assembly_plates(
+    mut project: Project,
+    arrangement: &AssemblyListArrangement,
 ) -> Result<Project, SliceError> {
+    project.place_fixed_assembly_plates(&arrangement.plates);
     let mut session = PlaterSession::with_project(Vec::new(), project);
     let settings = session.project.settings();
     if settings.process.gcode.enable_wrapping_detection.0
@@ -84,39 +82,44 @@ pub(crate) fn arrange_cli_assembly_plate(
         ));
     }
     let defaults = cli_settings(&session);
-    let mut params = super::params::arrange_params(
-        settings,
-        ArrangeSettings {
-            enable_rotation: options.allow_rotations,
-            align_to_y_axis: options.align_to_y_axis.unwrap_or(defaults.align_to_y_axis),
-            ..defaults
-        },
-        0.0,
-        Some(super::prepare::real_print_sequence(
-            &session.project,
-            &session.plates,
-            0,
-        )),
-    );
+    let arrange = ArrangeSettings {
+        enable_rotation: arrangement.allow_rotations,
+        align_to_y_axis: arrangement
+            .align_to_y_axis
+            .unwrap_or(defaults.align_to_y_axis),
+        ..defaults
+    };
     let config = super::params::arrange_config(settings)?;
     let full = DynamicPrintConfig::new(settings)?;
-    let keys = keys(&session.project);
-    let mut items: Vec<_> = keys
-        .iter()
-        .enumerate()
-        .map(|(index, &key)| {
-            let mut item = super::polygon::instance_arrange_polygon(&session.project, key);
-            item.itemid = index as i32;
-            item
-        })
-        .collect();
-    let mut fixed = super::exclusion_items(settings, &full, 1, 0);
-    params.excluded_regions =
-        super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
-    pack_cli_plate(&mut items, &mut fixed, &config, &mut params)?;
-    // Membership and input object order stay as specified by the list.
-    for (key, item) in keys.into_iter().zip(&items) {
-        super::finalize::apply(&mut session, key, item);
+    for &plate in &arrangement.plates {
+        let settings = session.project.settings();
+        let sequence =
+            super::prepare::real_print_sequence(&session.project, &session.plates, plate);
+        let mut params = super::params::arrange_params(settings, arrange, 0.0, Some(sequence));
+        let keys: Vec<_> = session.plates.plates[plate]
+            .instances
+            .iter()
+            .copied()
+            .collect();
+        let mut items: Vec<_> = keys
+            .iter()
+            .enumerate()
+            .map(|(index, &key)| {
+                let mut item = super::polygon::instance_arrange_polygon(&session.project, key);
+                item.itemid = index as i32;
+                item
+            })
+            .collect();
+        let mut fixed = super::exclusion_items(settings, &full, 1, 0);
+        params.excluded_regions =
+            super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
+        pack_cli_plate(&mut items, &mut fixed, &config, &mut params)
+            .ok_or(SliceError::AssemblyArrangeFailed)?;
+        for (key, mut item) in keys.into_iter().zip(items) {
+            session.plates.bed_index_for_current_plate(&mut item, plate);
+            session.plates.move_to_plate(&mut item, true);
+            super::finalize::apply(&mut session, key, &item);
+        }
     }
     Ok(session.project)
 }
@@ -126,19 +129,14 @@ fn pack_cli_plate(
     fixed: &mut [ArrangePolygon],
     config: &ArrangeConfig,
     params: &mut ArrangeParams,
-) -> Result<Bed, SliceError> {
+) -> Option<Bed> {
     update_arrange_params(params, config, items);
     update_selected_items_inflation(items, config, params);
     update_unselected_items_inflation(fixed, config, params);
     update_selected_items_axis_align(items, config, params);
     let bed = Bed::from_points(&get_shrink_bedpts(config, params));
     arrange(items, fixed, &bed, params);
-    if items.iter().any(|ap| ap.bed_idx != 0) {
-        return Err(SliceError::InvalidInput(
-            "The arranged objects do not fit on the selected plate.".to_owned(),
-        ));
-    }
-    Ok(bed)
+    items.iter().all(|ap| ap.bed_idx == 0).then_some(bed)
 }
 
 pub(crate) fn arrange_cli_project_plate(
@@ -186,7 +184,12 @@ impl PlaterSession {
         fixed.extend(super::exclusion_items(settings, &full, plate as i32 + 1, 0));
         params.excluded_regions =
             super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
-        let bed = pack_cli_plate(&mut items, &mut fixed, &config, &mut params)?;
+        let bed =
+            pack_cli_plate(&mut items, &mut fixed, &config, &mut params).ok_or_else(|| {
+                SliceError::InvalidInput(
+                    "The arranged objects do not fit on the selected plate.".to_owned(),
+                )
+            })?;
         prepared.selected = keys.into_iter().zip(items).collect();
         let (keys, mut unprintable): (Vec<_>, Vec<_>) = prepared.unprintable.into_iter().unzip();
         arrange(&mut unprintable, &[], &bed, &params);

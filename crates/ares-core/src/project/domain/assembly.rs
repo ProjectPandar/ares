@@ -10,6 +10,7 @@ use super::{
 use crate::{OrcaInt, SliceError};
 
 pub use list::AssemblyList;
+pub(crate) use list::AssemblyListArrangement;
 
 #[derive(Debug)]
 pub enum AssemblyError {
@@ -66,14 +67,8 @@ pub struct Assembly<'a>(pub(crate) AssemblySource<'a>);
 #[derive(Debug)]
 pub(crate) enum AssemblySource<'a> {
     Model(Box<Project>),
-    ArrangedList(Box<Project>, AssemblyArrangeOptions),
+    ArrangedList(Box<Project>, AssemblyListArrangement),
     Archive(AssemblyFile<'a>),
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct AssemblyArrangeOptions {
-    pub(crate) allow_rotations: bool,
-    pub(crate) align_to_y_axis: Option<bool>,
 }
 
 impl Assembly<'_> {
@@ -91,11 +86,9 @@ impl Assembly<'_> {
         allow_rotations: bool,
         align_to_y_axis: Option<bool>,
     ) -> Self {
-        if let AssemblySource::ArrangedList(_, options) = &mut self.0 {
-            *options = AssemblyArrangeOptions {
-                allow_rotations,
-                align_to_y_axis,
-            };
+        if let AssemblySource::ArrangedList(_, arrangement) = &mut self.0 {
+            arrangement.allow_rotations = allow_rotations;
+            arrangement.align_to_y_axis = align_to_y_axis;
         }
         self
     }
@@ -177,10 +170,17 @@ impl<'a> Assembly<'a> {
             names.push(plate.plate_name.clone());
         }
         let model = Box::new(model(objects, membership, names));
-        Ok(Self(if list.plates[0].need_arrange {
-            AssemblySource::ArrangedList(model, AssemblyArrangeOptions::default())
-        } else {
+        let plates = list.arranged_plate_indexes();
+        Ok(Self(if plates.is_empty() {
             AssemblySource::Model(model)
+        } else {
+            AssemblySource::ArrangedList(
+                model,
+                AssemblyListArrangement {
+                    plates,
+                    ..Default::default()
+                },
+            )
         }))
     }
 }
@@ -377,12 +377,15 @@ impl Project {
         Ok(())
     }
 
-    pub(crate) fn place_assembly_plates(&mut self) {
+    pub(crate) fn place_fixed_assembly_plates(&mut self, arranged: &[usize]) {
         let (cols, dimensions) = (
             plate_selection::compute_colum_count(self.plates.len()),
             plate_selection::plate_dimensions(&self.settings),
         );
         for (index, plate) in self.plates.iter().enumerate() {
+            if arranged.contains(&index) {
+                continue;
+            }
             let (x, y) = plate_selection::plate_origin_at(index, cols, dimensions);
             for &[id, _, _] in plate.instances() {
                 let object = &mut self.objects[id as usize - 1];

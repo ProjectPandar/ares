@@ -46,6 +46,19 @@ pub(super) fn no_printable_objects_after_skip(
     )
 }
 
+// OrcaSlicer.cpp:5544–5550 reports overflow before slicing, with index zero.
+pub(super) fn assembly_arrange_failed(_output: &Path, error: ares_core::SliceError) -> CliFailure {
+    CliFailure::admission_error(
+        #[cfg(target_os = "linux")]
+        _output,
+        String::new(),
+        -21,
+        #[cfg(target_os = "linux")]
+        0,
+        error.to_string(),
+    )
+}
+
 fn make(
     return_code: i32,
     #[cfg(target_os = "linux")]

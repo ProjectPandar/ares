@@ -6,7 +6,7 @@
 
 mod cli;
 pub(crate) use cli::{
-    arrange_cli_assembly_plate, arrange_cli_project_plate, arrange_cli_saved_project,
+    arrange_cli_assembly_plates, arrange_cli_project_plate, arrange_cli_saved_project,
     arrange_cli_stl,
 };
 mod finalize;

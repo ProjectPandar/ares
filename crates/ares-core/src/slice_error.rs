@@ -38,6 +38,8 @@ pub enum SliceError {
     NozzleManualAdmission,
     InvalidInput(String),
     HubAms(String),
+    /// A packed assembly-list item landed outside its manifest plate.
+    AssemblyArrangeFailed,
     InvalidPresetFile(String),
     /// A preset scalar stream stored a bound and set failbit before assignment.
     PresetScalarOverflow(String),
@@ -185,6 +187,9 @@ impl fmt::Display for SliceError {
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::InvalidInput(message) => f.write_str(message),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
+            Self::AssemblyArrangeFailed => {
+                f.write_str("An error occurred when auto-arranging object(s).")
+            }
             Self::FilamentSupportCount => f.write_str("filament support and colour counts differ"),
             Self::TriangleCountExceedsLimit { .. } => {
                 f.write_str("plate triangle count exceeds the limit")
