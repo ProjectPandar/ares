@@ -26,11 +26,10 @@ pub(super) struct MoveContext<'a> {
     pub type2_entry: bool,
 }
 
-/// Outcome folded back into `emit_needs_travel`'s triple.
 pub(super) struct MoveOutcome {
     pub travel_set_layer_z: bool,
-    pub eager_lifted_travel: bool,
-    pub unclear_position_travel: bool,
+    pub restate_if_undefined: bool,
+    pub combined_nominal_xyz: bool,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -55,8 +54,8 @@ pub(super) fn emit_approach_move(
     let z_travel_precision = state.configured_precision();
     let xy_travel_precision = state.precision();
     let mut travel_set_layer_z = false;
-    let mut eager_lifted_travel = false;
-    let mut unclear_position_travel = false;
+    let mut restate_if_undefined = false;
+    let mut combined_nominal_xyz = false;
     // The actual-Z branch cancels an existing lift when the destination
     // falls outside the lifted band. A just-consumed pending lift instead
     // travels at the raised Z and keeps the lift for a separate descent
@@ -115,7 +114,7 @@ pub(super) fn emit_approach_move(
         state.template_lifted = false;
     } else if state.lifted_amount > 0.0 && (lifted_for_travel || !travel_will_move_z(state, leg_z))
     {
-        eager_lifted_travel = true;
+        restate_if_undefined = true;
         if !lifted_for_travel {
             travel_emit::xy_with_comment(
                 output,
@@ -180,9 +179,9 @@ pub(super) fn emit_approach_move(
             feedrate,
             first_travel_comment,
         );
-        // The path still re-states Z when the toolchange invalidated last_pos.
-        unclear_position_travel = first_position;
+        restate_if_undefined = first_position;
         travel_set_layer_z = !first_position;
+        combined_nominal_xyz = !first_position && slope_start_z.is_none();
     } else if first_position
         && state.options.z_hop.abs() > travel::EPSILON
         && (first_travel_lift.is_some() || state.pending_lift.is_some())
@@ -364,7 +363,7 @@ pub(super) fn emit_approach_move(
             },
         );
         // The first extrusion still synchronizes Z in `restate` after XY-only travel.
-        unclear_position_travel = first_position;
+        restate_if_undefined = first_position;
         if split_position && state.belt.is_none() {
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -391,7 +390,7 @@ pub(super) fn emit_approach_move(
     }
     MoveOutcome {
         travel_set_layer_z,
-        eager_lifted_travel,
-        unclear_position_travel,
+        restate_if_undefined,
+        combined_nominal_xyz,
     }
 }
