@@ -139,6 +139,40 @@ async fn disabled_hybrid_does_not_print_support_on_the_painted_belt_shelf() {
 }
 
 #[tokio::test]
+async fn plate_only_hybrid_on_the_x30_belt_routes_around_a_painted_blocker() {
+    matches_painted_x30_plate("hybrid-blocker-plate", "8", None).await;
+}
+
+#[tokio::test]
+async fn plate_only_hybrid_on_the_x30_belt_supports_a_painted_enforcer() {
+    matches_painted_x30_plate("hybrid-enforcer-plate", "4", None).await;
+}
+
+#[tokio::test]
+async fn plate_only_hybrid_on_the_x30_belt_uses_both_paint_states() {
+    matches_painted_x30_plate("hybrid-mixed-plate", "8", Some("4")).await;
+}
+
+async fn matches_painted_x30_plate(case: &str, left: &str, right: Option<&str>) {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join(case);
+    let input = paint_shelf_facets(&hybrid_shelf("1", "1"), Some(left), right);
+    let native = native_slice(&runner, &work, &input);
+    assert_eq!(landing_motion(&native), (false, true), "{work:?}");
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn disabled_plate_only_hybrid_does_not_print_support_with_both_paint_states() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("hybrid-mixed-plate-off");
+    let input = paint_shelf_facets(&hybrid_shelf("1", "0"), Some("8"), Some("4"));
+    let native = native_slice(&runner, &work, &input);
+    assert_no_support(&native);
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
 async fn plate_only_hybrid_with_a_painted_blocker_still_prints_on_the_x45_belt() {
     let Some(runner) = reference() else { return };
     let work = runner.work_dir().join("hybrid-painted-x45-plate");
@@ -165,18 +199,6 @@ fn hybrid_rejects_other_painted_x30_belt_layouts() {
     let two_slots = hybrid_shelf_two_slots("0", "1");
     let second_used = project(&two_slots, &[("solid_infill_filament", "2")], false);
     for (case, input) in [
-        (
-            "hybrid-mixed-plate",
-            paint_shelf_facets(&hybrid_shelf("1", "1"), Some("8"), Some("4")),
-        ),
-        (
-            "hybrid-enforcer-plate",
-            paint_shelf(&hybrid_shelf("1", "1"), "4"),
-        ),
-        (
-            "hybrid-blocker-plate",
-            paint_shelf(&hybrid_shelf("1", "1"), "8"),
-        ),
         ("hybrid-blocker-idle-slot", paint_shelf(&two_slots, "8")),
         (
             "hybrid-blocker-two-used-filaments",
