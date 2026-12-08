@@ -183,6 +183,7 @@ pub struct GCodeProcessorResult {
     pub print_statistics: PrintEstimatedStatistics,
     /// Normal-mode estimate of blocks on layer 1 (`GCodeProcessor.cpp:654–655,4016`).
     pub initial_layer_time: f32,
+    pub bed_temperature_too_high: bool,
     /// `GCodeProcessorResult::extruder_colors` — `filament_colour`
     /// config values, padded to `filaments_count` and defaulted to
     /// `#FF8000` (`GCodeProcessor::apply_config`,

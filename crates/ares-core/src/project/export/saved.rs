@@ -3,38 +3,16 @@ use super::super::super::{
     model_settings::{Metadata, ObjectSettings, PartSettings},
     model_xml::ModelDocument,
 };
+
 use super::super::saved_assets::{self, SavedArchiveExtras};
 use super::{Instance, MODEL, cli_object_metadata, deferred, invalid, source_offsets};
 use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
 
-fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
-    use quick_xml::events::Event;
+#[path = "saved_inspection.rs"]
+mod inspection;
+use inspection::has_painted_triangles;
 
-    let mut reader = quick_xml::Reader::from_reader(model);
-    loop {
-        let element = match reader
-            .read_event()
-            .map_err(|err| invalid(err.to_string()))?
-        {
-            Event::Start(element) | Event::Empty(element) => element,
-            Event::Eof => return Ok(false),
-            _ => continue,
-        };
-        if element.local_name().as_ref() != b"triangle" {
-            continue;
-        }
-        // bbs_3mf.cpp:355–363: the writer does not preserve paint attributes.
-        for attribute in element.attributes() {
-            let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
-            if attribute.key.local_name().as_ref().starts_with(b"paint_")
-                && !attribute.value.is_empty()
-            {
-                return Ok(true);
-            }
-        }
-    }
-}
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let project = crate::load_project(input)?;
     from_saved_project(
@@ -62,15 +40,31 @@ pub(crate) fn from_saved_project(
 }
 
 pub(in crate::project::export) fn from_saved_project_with_extras(
-    mut archive: ProjectArchive<'_>,
+    archive: ProjectArchive<'_>,
     project: &crate::Project,
+    source_filename: &str,
+    full_cli_slice: bool,
+    seed_unsliced_source_offsets: bool,
+) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
+    from_saved_selection(
+        archive,
+        (project, project),
+        source_filename,
+        full_cli_slice,
+        seed_unsliced_source_offsets,
+    )
+}
+
+pub(in crate::project::export) fn from_saved_selection(
+    mut archive: ProjectArchive<'_>,
+    (full_project, project): (&crate::Project, &crate::Project),
     source_filename: &str,
     full_cli_slice: bool,
     seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
     let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
     let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
-    let paths: std::collections::BTreeSet<_> = project
+    let paths: std::collections::BTreeSet<_> = full_project
         .objects()
         .iter()
         .flat_map(|object| object.volumes().iter().map(|part| part.source_model_path()))
@@ -102,7 +96,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     let extras = if additional.is_empty() {
         SavedArchiveExtras::default()
     } else {
-        saved_assets::load(&mut archive, project, additional)?
+        saved_assets::load(&mut archive, full_project, additional)?
     };
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;

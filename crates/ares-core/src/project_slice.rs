@@ -68,6 +68,7 @@ pub use resident::{ResidentProjectOutput, ResidentProjectSlice};
 
 pub use source::{CliUpwardMachine, SlicedPlate};
 mod cli_plates;
+pub(crate) use cli_plates::slice_saved_archive_plates;
 mod cli_stl;
 mod streaming;
 pub use cli_plates::{

@@ -12,7 +12,7 @@ pub(super) fn export(
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (warnings, version_report): (&mut PositionalWarnings, &Path),
-    (upward_report, sliced_plate): (&mut Vec<String>, &mut SlicedPlate),
+    (upward_report, completed): (&mut Vec<String>, &mut Vec<(u32, SlicedPlate)>),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let admitted =
         CliSavedSlicedProject::admit(input, args.allow_newer_file).and_then(|mut project| {
@@ -85,6 +85,6 @@ pub(super) fn export(
                 report: upward_report,
             },
         ),
-        (SlicerContext::new(0), sliced_plate),
+        (args.selection.unwrap(), SlicerContext::new(0), completed),
     ))
 }

@@ -29,6 +29,7 @@ pub(super) struct Estimate {
     pub(super) total: f64,
     pub(super) prepare: f64,
     pub(super) initial_layer_time: f32,
+    highest_bed_temperature: i32,
     pub(super) custom_gcode_times: Vec<crate::gcode_processor::CustomGCodeTime>,
     pub(super) stop_times: StopTimes,
     pub(super) print_statistics: crate::PrintEstimatedStatistics,
@@ -36,6 +37,23 @@ pub(super) struct Estimate {
     pub(super) cache: Vec<export_cache::Entry>,
 }
 impl Estimate {
+    pub(super) fn bed_temperature_too_high(&self, settings: &crate::ProjectSettings) -> bool {
+        // GCodeProcessor.cpp:8256–8270 checks only the filaments with recorded use.
+        let temperatures = &settings.filament.gcode.temperature_vitrification.0;
+        self.highest_bed_temperature != 0
+            && self
+                .print_statistics
+                .total_volumes_per_extruder
+                .iter()
+                .enumerate()
+                .any(|(id, volume)| {
+                    *volume != 0.0
+                        && temperatures
+                            .get(id)
+                            .is_some_and(|t| t.0 != 0 && self.highest_bed_temperature >= t.0)
+                })
+    }
+
     /// Runs the time estimate and feeds `recorder` in the same pass.
     pub(super) fn record<'a>(
         lines: impl IntoIterator<Item = &'a str>,
@@ -63,6 +81,7 @@ impl Estimate {
         let mut motion_blocks = Vec::new();
         let mut seam_vertices = Vec::new();
         let mut cache_eligible = Vec::new();
+        let mut highest_bed_temperature = 0;
         for (index, line) in lines.into_iter().enumerate() {
             seams.role(line);
             used_filaments.tags(line, filaments.selection().1);
@@ -83,6 +102,12 @@ impl Estimate {
             }
             let code = super::virtual_motion::command(line)
                 .unwrap_or_else(|| line.split(';').next().unwrap_or_default().trim());
+            // GCodeProcessor.cpp:6719–6742: record M140/M190's greatest S value.
+            if matches!(code.split_ascii_whitespace().next(), Some("M140" | "M190"))
+                && let Some(temperature) = word(code, 'S')
+            {
+                highest_bed_temperature = highest_bed_temperature.max(temperature as i32);
+            }
             let line_start = [
                 state.position[0],
                 state.position[1],
@@ -319,6 +344,7 @@ impl Estimate {
             stop_times: timing.stop_times,
             prepare: f64::from(timing.prepare),
             initial_layer_time: timing.initial_layer_time,
+            highest_bed_temperature,
             print_statistics: crate::PrintEstimatedStatistics {
                 total_filament_changes: filaments.changes,
                 total_travel_distance: recorder.travel_distance(),
