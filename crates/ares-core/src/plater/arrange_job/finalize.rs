@@ -13,7 +13,11 @@ use crate::plater::transformation;
 
 /// `apply`: the instance takes the item's Z rotation and position and its arrange order
 /// (`ModelInstance::apply_arrange_result`, `Model.hpp:1531-1538`; `ModelArrange.hpp:87-91`).
-fn apply(session: &mut PlaterSession, (object, instance): InstanceKey, ap: &ArrangePolygon) {
+pub(super) fn apply(
+    session: &mut PlaterSession,
+    (object, instance): InstanceKey,
+    ap: &ArrangePolygon,
+) {
     if !ap.is_arranged() {
         return;
     }

@@ -5,7 +5,10 @@
 //! calibration region. Per-object skirts are not ported yet; projects needing them are rejected.
 
 mod cli;
-pub(crate) use cli::{arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl};
+pub(crate) use cli::{
+    arrange_cli_assembly_plate, arrange_cli_project_plate, arrange_cli_saved_project,
+    arrange_cli_stl,
+};
 mod finalize;
 mod imex;
 mod nozzle_ids;

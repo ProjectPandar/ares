@@ -1,6 +1,7 @@
 mod booleans;
 mod preset_lists;
 mod print_options;
+mod project_actions;
 pub(crate) mod saved_transform;
 
 use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use booleans::action_bool;
 use booleans::native_bool;
+pub(crate) use project_actions::ProjectActionArgs;
 
 pub(crate) fn parse() -> (Cli, bool) {
     let matches = print_options::command().get_matches();
@@ -264,7 +266,7 @@ pub(crate) struct SliceArgs {
     /// Collect the positional models' volumes into a single assembly
     #[arg(long)]
     pub(crate) assemble: bool,
-    /// Load fixed-placement assembly plates from a JSON manifest
+    /// Load assembly plates from a JSON manifest
     #[arg(long)]
     pub(crate) load_assemble_list: Option<PathBuf>,
     #[arg(long, hide = true, num_args = 0..=1, default_missing_value = "")]
@@ -272,6 +274,16 @@ pub(crate) struct SliceArgs {
     /// Retain assembly placement (0) or arrange positional STL parts (1, with --slice 0 and --outputdir).
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) arrange: Option<i32>,
+    /// Allow rotation when the assembly list requests arrangement.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
+        default_value_t = false, action = clap::ArgAction::Set, overrides_with = "allow_rotations",
+        requires = "load_assemble_list", value_parser = action_bool)]
+    pub(crate) allow_rotations: bool,
+    /// Override Y-axis alignment when the assembly list requests arrangement.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
+        action = clap::ArgAction::Set, overrides_with = "align_to_y_axis",
+        requires = "load_assemble_list", value_parser = action_bool)]
+    pub(crate) align_to_y_axis: Option<bool>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) clone_objects: Vec<i32>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
@@ -349,45 +361,6 @@ pub(crate) struct SliceArgs {
     pub(crate) export_slicedata: Option<PathBuf>,
     #[arg(value_name = "INPUT")]
     pub(crate) inputs: Vec<PathBuf>,
-}
-
-#[derive(clap::Args)]
-pub(crate) struct ProjectActionArgs {
-    /// Replace saved layer G-code events with those from a JSON file.
-    #[arg(long, value_name = "FILE", requires = "selection")]
-    pub(crate) load_custom_gcodes: Option<PathBuf>,
-    /// Skip custom G-code edits in a saved project.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
-    pub(crate) skip_modified_gcodes: bool,
-    /// Check whether a saved project declares post-processing.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = true, action = clap::ArgAction::Set, value_parser = action_bool)]
-    pub(crate) normative_check: bool,
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
-    pub(crate) downward_check: bool,
-    #[arg(long)]
-    pub(crate) downward_settings: Option<String>,
-}
-
-impl ProjectActionArgs {
-    pub(crate) fn has_downward_targets(&self) -> bool {
-        self.downward_check
-            && self
-                .downward_settings
-                .as_deref()
-                .is_some_and(|paths| paths.split(';').any(|path| !path.is_empty()))
-    }
-
-    pub(crate) fn context<'a>(
-        &self,
-        context: ares_core::SlicerContext<'a>,
-    ) -> ares_core::SlicerContext<'a> {
-        context
-            .with_normative_check(self.normative_check)
-            .with_skip_modified_gcodes(self.skip_modified_gcodes)
-    }
 }
 
 impl SliceArgs {
