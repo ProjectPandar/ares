@@ -147,7 +147,14 @@ pub(super) async fn run_direct(
         )
         .await
     } else if let Some(project) = unsliced_project {
-        project.export(presets)
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            args,
+            &project,
+            &presets,
+            #[cfg(target_os = "linux")]
+            &version_report,
+        )?;
+        project.export_with_refresh(presets, refresh.as_ref(), catalog.as_ref())
     } else {
         let (input, filename) = &models[0];
         let admitted = ares_core::CliSavedSlicedProject::admit(input, args.allow_newer_file)

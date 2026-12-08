@@ -3,8 +3,10 @@
 
 use super::{LoadSettingsRequest, invalid};
 use crate::{
-    ConfigOverrides, InputFormat, OptionValueKind, Project, SliceError,
+    ConfigOverrides, InputFormat, NativeRefreshPresets, OptionValueKind, PresetCatalogHandle,
+    Project, SliceError,
     options::{json_deserialize, registry::option_definition},
+    profiles::ProjectPresetRefresh,
     project::{
         ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive, SelectedProfile,
         raw_settings::{ProjectSettingsRaw, RawConfigValue},
@@ -16,6 +18,8 @@ pub(crate) fn project_for_3mf_export(
     input: &[u8],
     request: &LoadSettingsRequest<'_>,
     mut loaded: Box<LoadedProfileProject>,
+    refresh: Option<&NativeRefreshPresets>,
+    catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Project, SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
     super::validate_stl_export_presets(request)?;
@@ -56,6 +60,7 @@ pub(crate) fn project_for_3mf_export(
         .clear();
     default_settings.project.gcode.filament_ids.0.clear();
     let empty_raw = ProjectSettingsRaw::default();
+    let retained_refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
     let profile = match &composed {
         Some(composed) => SelectedProfile {
             settings: composed.profile.settings(),
@@ -64,7 +69,7 @@ pub(crate) fn project_for_3mf_export(
             validate_post_process: true,
             enable_timelapse: false,
             load_names: Some(&names),
-            retained_refresh: None,
+            retained_refresh,
             full_fff_config: None,
         },
         None => SelectedProfile {
@@ -74,17 +79,20 @@ pub(crate) fn project_for_3mf_export(
             validate_post_process: true,
             enable_timelapse: false,
             load_names: Some(&names),
-            retained_refresh: None,
+            retained_refresh,
             full_fff_config: None,
         },
     };
-    let (project, _) = Project::from_3mf_with_profiles(
+    let (mut project, _) = Project::from_3mf_with_profiles(
         (input, Some(loaded)),
         profile,
         &ConfigOverrides::default(),
         (None, &crate::plater::NO_EDITS),
         None,
     )?;
+    if let Some(catalog) = catalog {
+        project.apply_retained_filament_catalog(catalog)?;
+    }
     if names.machine.is_some() && names.process.is_none() && project.documents().bbl_family_3mf {
         let embedded = match names.embedded.or(embedded_raw) {
             Some(config) => config,
