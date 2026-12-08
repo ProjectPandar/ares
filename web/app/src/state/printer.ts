@@ -38,7 +38,13 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   // PresetBundle::is_bbl_vendor: the model's vendor is the one installed from BBL.json.
   const bbl = info.vendor === "BBL";
   if (!panelStillSelected()) return;
-  useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType) });
+  // The selected printer, or the held project's own printer without a selection.
+  const { plater } = useApp.getState();
+  const { show, supportsFast } = plater
+    ? await plater.syncPurgeMode(selection ? values : undefined)
+    : await slicer.printerPurgeMode(values);
+  if (!panelStillSelected()) return;
+  useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType, { show, supportsFast }) });
 }
 
 /**

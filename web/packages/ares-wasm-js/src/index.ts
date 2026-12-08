@@ -1,4 +1,3 @@
-import type { PrintConfigDef } from "./configDef.js";
 import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
@@ -8,7 +7,6 @@ import type {
   AresSlicerOptions,
   CadImportOptions,
   CompatiblePresets,
-  ConfigValue,
   DirectProjectSliceOptions,
   GuideModel,
   OptionMap,
@@ -22,7 +20,7 @@ import type {
   ThreeMfImportInfo,
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
-import { ViewerMethods } from "./viewerMethods.js";
+import { ConfigMethods } from "./configMethods.js";
 
 export * from "./publicExports.js";
 
@@ -32,7 +30,7 @@ export * from "./publicExports.js";
  * OrcaSlicer's `BackgroundSlicingProcess`). Input bytes are copied before
  * transfer; callers keep ownership of their buffers.
  */
-export class AresSlicer extends ViewerMethods {
+export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
   #nextCatalogId = 0;
   #nextSessionId = 0;
@@ -46,16 +44,6 @@ export class AresSlicer extends ViewerMethods {
   /** Resolves once the WebAssembly module is instantiated in the worker. */
   ready(): Promise<void> {
     return this.#client.ready();
-  }
-
-  /** `PrintConfigDef` option metadata (labels, units, enums, ranges, modes) for settings UIs. */
-  printConfigDef(): Promise<PrintConfigDef> {
-    return this.#client.call({ kind: "printConfigDef" });
-  }
-
-  /** `Preset::get_default_bed_type`, with an inherited hint and resolved catalog model ID. */
-  resolveDefaultBedType(hint: string, modelId: string): Promise<string> {
-    return this.#client.call({ kind: "resolveDefaultBedType", hint, modelId });
   }
 
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
@@ -347,25 +335,6 @@ export class AresSlicer extends ViewerMethods {
       kind: "loadPresetBundle",
       catalog: typeof catalog === "string" ? catalog : catalog.workerId,
     });
-  }
-
-  /**
-   * Decodes `[key, serialized]` entries, each a value in `ConfigOption::serialize()` form as
-   * 3MF projects and presets store it (e.g. `"1"` for a bool, `"0x0"` for a point), into typed
-   * values in one round trip. A vector key decodes its comma-joined elements to an array.
-   * Rejects on an unknown key or a malformed value, naming the entry.
-   */
-  decodeConfigValues(entries: readonly (readonly [key: string, serialized: string])[]): Promise<ConfigValue[]> {
-    return this.#client.call({ kind: "decodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
-  }
-
-  /**
-   * The inverse of {@link decodeConfigValues}: encodes `[key, value]` entries, typed values in the
-   * shape `decodeConfigValues` returns, into `ConfigOption::serialize()` strings in one round trip.
-   * Rejects on an unknown key or a value of the wrong shape, naming the entry.
-   */
-  encodeConfigValues(entries: readonly (readonly [key: string, value: ConfigValue])[]): Promise<string[]> {
-    return this.#client.call({ kind: "encodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
   }
 
   /**

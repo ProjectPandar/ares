@@ -12,10 +12,12 @@ export function saveProjectBlocker({
   presetSelection,
   plater,
   loadingFile,
+  printerSelectionPending,
   arranging,
   slice,
 }: ReturnType<typeof useApp.getState>) {
-  if (loadingFile || arranging || slice.status === "slicing") return "Wait for the current plater operation to finish.";
+  if (loadingFile || printerSelectionPending || arranging || slice.status === "slicing")
+    return "Wait for the current plater operation to finish.";
   if (!file || !scene || !scene.objects.length) return "Open or import a model to save a project.";
   if (
     scene.format !== "3mf" &&

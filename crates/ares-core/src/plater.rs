@@ -48,6 +48,8 @@ mod object_support;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
+mod purge_mode;
+pub use purge_mode::{PurgeModePrinter, PurgeModeState};
 mod save;
 mod scale;
 mod scale_to_fit;

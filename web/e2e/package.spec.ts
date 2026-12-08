@@ -23,6 +23,7 @@ const PACKED_FILES = [
   "dist/ares-gcode-js-runner.wasm",
   "dist/ares_wasm_bg.wasm",
   "dist/configDef.d.ts",
+  "dist/configMethods.d.ts",
   "dist/cutProtocol.d.ts",
   "dist/index.d.ts",
   "dist/index.js",
@@ -33,6 +34,7 @@ const PACKED_FILES = [
   "dist/projectSliceSession.d.ts",
   "dist/protocol.d.ts",
   "dist/publicExports.d.ts",
+  "dist/purgeMode.d.ts",
   "dist/slicerOptions.d.ts",
   "dist/toolpaths.d.ts",
   "dist/types.d.ts",
@@ -41,6 +43,7 @@ const PACKED_FILES = [
   "dist/worker.js",
   "dist/workerJsRunner.d.ts",
   "dist/workerProjectSession.d.ts",
+  "dist/workerPurgeMode.d.ts",
   "package.json",
 ];
 

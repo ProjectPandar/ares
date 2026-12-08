@@ -233,7 +233,14 @@ export async function sliceAllPlates() {
 
 async function slicePlates(indices: number[]) {
   const initial = useApp.getState();
-  if (!initial.file || !initial.scene || initial.slice.status === "slicing" || indices.length === 0) return;
+  if (
+    !initial.file ||
+    !initial.scene ||
+    initial.printerSelectionPending ||
+    initial.slice.status === "slicing" ||
+    indices.length === 0
+  )
+    return;
   if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
   const firstStartedAt = performance.now();
   useApp.setState({

@@ -1,7 +1,7 @@
 import type { MovesSlider, MovesView, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
 import type { RequestBody } from "./protocol.js";
 
-interface ViewerChannel {
+export interface ViewerChannel {
   call<T>(body: RequestBody): Promise<T>;
   send(body: RequestBody): Promise<unknown>;
 }

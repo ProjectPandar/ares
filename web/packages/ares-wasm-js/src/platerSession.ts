@@ -2,6 +2,7 @@ import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, CutEdit, PlaterEdit } from "./protocol.js";
+import type { FastPurgeMode, PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
@@ -82,6 +83,27 @@ export class PlaterSession extends PlaterGroupingMethods {
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
     return this.#edit({ op: "editFilamentSlots", edit });
+  }
+
+  async purgeMode(): Promise<PurgeMode> {
+    return (await this.#purgeMode({ op: "read" })) as PurgeMode;
+  }
+
+  async setPurgeMode(mode: FastPurgeMode): Promise<boolean> {
+    return (await this.#purgeMode({ op: "set", mode })) as boolean;
+  }
+
+  /** Loads `printer` options, or the project's own printer without them, into the project mode. */
+  async syncPurgeMode(printer?: OptionMap): Promise<PurgeModeState> {
+    return (await this.#purgeMode({ op: "sync", printer: printer && JSON.stringify(printer) })) as PurgeModeState;
+  }
+
+  async inheritPurgeMode(previous: PlaterSession): Promise<void> {
+    await this.#purgeMode({ op: "inherit", previous: previous.sessionId });
+  }
+
+  #purgeMode(operation: PurgeModeOperation) {
+    return this.request({ kind: "platerPurgeMode", sessionId: this.sessionId, operation });
   }
 
   /**

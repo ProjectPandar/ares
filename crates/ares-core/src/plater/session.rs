@@ -23,6 +23,7 @@ pub struct PlaterSession {
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) slot_changes: Vec<super::SlotEdit>,
+    pub(super) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
     pub(super) next_filament_colour: usize,
     pub(super) plates: PlateList,
     /// `ModelInstance::arrange_order` by `(object_id, instance_id)`; 0 until an arrange.
@@ -165,6 +166,7 @@ impl PlaterSession {
             arrange_orders: BTreeMap::new(),
             filament_edits: BTreeMap::new(),
             slot_changes: Vec::new(),
+            purge_mode: None,
             next_filament_colour: 0,
             wipe_tower: None,
             vendor_type: crate::profiles::VendorType::Unknown,

@@ -88,6 +88,8 @@ async function openSession(
           )
         : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
   await plater.setInstalledVendors(catalog);
+  const held = openedSession;
+  if (held?.file === file && useApp.getState().plater === held.plater) await plater.inheritPurgeMode(held.plater);
   const placed = await plater.scene();
   if (useApp.getState().file !== file) {
     void plater.free();

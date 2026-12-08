@@ -1,0 +1,48 @@
+import type { PrintConfigDef } from "./configDef.js";
+import type { PurgeModeState } from "./purgeMode.js";
+import type { ConfigValue, OptionMap } from "./types.js";
+import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
+
+/** Option metadata and option value calls of `AresSlicer`. */
+export class ConfigMethods extends ViewerMethods {
+  readonly #client: ViewerChannel;
+
+  protected constructor(client: ViewerChannel) {
+    super(client);
+    this.#client = client;
+  }
+
+  /** `PrintConfigDef` option metadata (labels, units, enums, ranges, modes) for settings UIs. */
+  printConfigDef(): Promise<PrintConfigDef> {
+    return this.#client.call({ kind: "printConfigDef" });
+  }
+
+  /** `Preset::get_default_bed_type`, with an inherited hint and resolved catalog model ID. */
+  resolveDefaultBedType(hint: string, modelId: string): Promise<string> {
+    return this.#client.call({ kind: "resolveDefaultBedType", hint, modelId });
+  }
+
+  /** Purge mode visibility for printer options without a plater session (Tab.cpp:6491–6510). */
+  printerPurgeMode(printer: OptionMap): Promise<PurgeModeState> {
+    return this.#client.call({ kind: "printerPurgeMode", printer: JSON.stringify(printer) });
+  }
+
+  /**
+   * Decodes `[key, serialized]` entries, each a value in `ConfigOption::serialize()` form as
+   * 3MF projects and presets store it (e.g. `"1"` for a bool, `"0x0"` for a point), into typed
+   * values in one round trip. A vector key decodes its comma-joined elements to an array.
+   * Rejects on an unknown key or a malformed value, naming the entry.
+   */
+  decodeConfigValues(entries: readonly (readonly [key: string, serialized: string])[]): Promise<ConfigValue[]> {
+    return this.#client.call({ kind: "decodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
+  }
+
+  /**
+   * The inverse of {@link decodeConfigValues}: encodes `[key, value]` entries, typed values in the
+   * shape `decodeConfigValues` returns, into `ConfigOption::serialize()` strings in one round trip.
+   * Rejects on an unknown key or a value of the wrong shape, naming the entry.
+   */
+  encodeConfigValues(entries: readonly (readonly [key: string, value: ConfigValue])[]): Promise<string[]> {
+    return this.#client.call({ kind: "encodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
+  }
+}
