@@ -7,6 +7,7 @@ pub(crate) mod occupancy;
 pub(crate) mod phases;
 pub(crate) mod scarf_joint_seam;
 mod selector_validation;
+mod shrinkage;
 pub(crate) mod types;
 pub(crate) mod usage;
 

@@ -31,6 +31,8 @@ mod direct_stl_print_bool_vectors;
 mod direct_stl_print_float_vectors;
 #[path = "direct_stl_print_int_vectors.rs"]
 mod direct_stl_print_int_vectors;
+#[path = "direct_stl_print_percent_vectors.rs"]
+mod direct_stl_print_percent_vectors;
 #[path = "direct_stl_print_vectors.rs"]
 mod direct_stl_print_vectors;
 #[path = "direct_stl_repeated_load_filaments.rs"]

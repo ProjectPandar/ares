@@ -1,10 +1,7 @@
 use crate::{
     Project, SliceError,
     geometry::CoordinateScale,
-    project::effective_config::{
-        candidates::z_shrinkage_compensation,
-        types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
-    },
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
 use super::{
@@ -25,9 +22,7 @@ pub(super) fn plan_project(
         resolved.logical_filament_count,
     );
     let rotation = BeltRotation::from_printer(&resolved.views.full.printer.remaining);
-    let planar_shrinkage_z = rotation
-        .is_none()
-        .then(|| z_shrinkage_compensation(&resolved.views.full, resolved.logical_filament_count));
+    let planar_shrinkage_z = rotation.is_none().then_some(resolved.shrinkage_z);
     let mut planned_objects = Vec::new();
     for (object_index, resolved_object) in resolved.objects.iter().enumerate() {
         if resolved_object.print_objects.is_empty() {
