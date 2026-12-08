@@ -123,3 +123,7 @@ per new input under the existing generator-line normalizer, effective
 cases in official and seeded modes. Seeded output cannot establish
 official Native stability. This is a test-input repair, not a travel
 implementation change or an emulation of upstream UB.
+
+## Addendum: Planar Cut cap lookup
+
+- `src/libslic3r/TriangleMeshSlicer.cpp:2399-2405` dereferences `end()` on a nonempty vertex map when `lower_bound` returns `end()` and the forward scan finds nothing. Ares starts its backward scan at the preceding valid entry, if one is eligible.

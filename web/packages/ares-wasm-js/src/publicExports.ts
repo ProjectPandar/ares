@@ -22,8 +22,10 @@ export type * from "./types.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {
-  depth: 1;
-  width: 4;
+  /** Depth in mm, from 1 through the sum of the transformed solid extents divided by 9. */
+  depth: number;
+  /** Width in mm, from 1 through the sum of the transformed solid extents divided by 9. */
+  width: number;
   /** Flap angle in degrees, from 30 through 120 inclusive. */
   flapAngleDegrees: number;
   /** Groove angle in degrees, from 0 through 15 inclusive; all four admission lines must hit the solid. */

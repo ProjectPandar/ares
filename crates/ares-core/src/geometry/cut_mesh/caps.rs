@@ -30,9 +30,17 @@ pub(super) fn finish(
             .then(a.1.total_cmp(&b.1))
             .then(a.2.cmp(&b.2))
     });
+    let original_section: Vec<_> = input[..original_count]
+        .iter()
+        .enumerate()
+        .filter(|(_, vertex)| equal(vertex[2], z))
+        .collect();
     let mut remap: Vec<_> = (0..input.len()).collect();
+    let mut end = 0;
     let mut i = 0;
     while let Some(&(x, y, index)) = section.get(i) {
+        section[end] = (x, y, index);
+        end += 1;
         i += 1;
         while let Some(&(next_x, next_y, next_index)) = section.get(i) {
             if !equal(x, next_x) || !equal(y, next_y) {
@@ -44,6 +52,7 @@ pub(super) fn finish(
             i += 1;
         }
     }
+    section.truncate(end);
     // `triangulate_slice` moves the last unprocessed facet into a degenerate slot.
     let mut i = 0;
     while let Some(facet) = triangles.get_mut(i) {
@@ -85,16 +94,9 @@ pub(super) fn finish(
         );
         for &[a, b, c] in cap.as_chunks::<3>().0 {
             let facet = [a, b, c].map(|p| {
-                let [x, y, z] = p.map(|v| v as f32);
-                let first = section.partition_point(|entry| entry.0 < x - 1e-3);
-                section[first..]
-                    .iter()
-                    .take_while(|entry| equal(entry.0, x))
-                    .filter(|entry| equal(entry.1, y))
-                    .map(|&(_, _, index)| remap[index])
-                    .min_by_key(|&index| (index >= original_count, index))
-                    .map(|index| index as u32)
-                    .unwrap_or_else(|| cap_vertex(&mut new_points, &mut vertices, [x, y, z]))
+                let point = p.map(|v| v as f32);
+                section_vertex(&original_section, &section, point)
+                    .unwrap_or_else(|| cap_vertex(&mut new_points, &mut vertices, point))
             });
             push_triangle(&mut triangles, facet);
         }
@@ -123,6 +125,33 @@ pub(super) fn finish(
         vertices,
         triangles,
     }
+}
+
+fn section_vertex(
+    original: &[(usize, &[f32; 3])],
+    welded: &[(f32, f32, usize)],
+    [x, y, z]: [f32; 3],
+) -> Option<u32> {
+    if let Some(&(index, _)) = original
+        .iter()
+        .find(|(_, point)| equal(point[0], x) && equal(point[1], y) && equal(point[2], z))
+    {
+        return Some(index as u32);
+    }
+    // Native tries welded vertices forward from the insertion point, then backward.
+    let first = welded.partition_point(|&(sx, sy, _)| sx < x || ((sx - x).abs() <= 1e-8 && sy < y));
+    let forward = welded[first..]
+        .iter()
+        .take_while(|&&(sx, _, _)| equal(sx, x));
+    // Native's backward scan stops before the first entry.
+    let backward = welded[1.min(first)..first]
+        .iter()
+        .rev()
+        .take_while(|&&(sx, _, _)| equal(sx, x));
+    forward
+        .chain(backward)
+        .find(|&&(_, sy, _)| equal(sy, y))
+        .map(|&(_, _, index)| index as u32)
 }
 
 fn cap_vertex(

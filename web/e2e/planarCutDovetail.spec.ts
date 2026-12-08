@@ -9,7 +9,7 @@ import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import {
   expectFamilyArchive,
-  lanes,
+  lanes as nativeLanes,
   nativeMember,
   nativeMemberWithEmptyFirstLayer,
   nativeReadback,
@@ -29,6 +29,9 @@ const groove = {
   widthTolerance: 0.1,
 };
 const roles = ["upper", "lower"] as const;
+const oracleLane = process.env.ARES_DOVETAIL_ORACLE_LANE;
+const lanes = nativeLanes.filter((lane) => oracleLane === undefined || lane === oracleLane);
+if (!lanes.length) throw new Error("ARES_DOVETAIL_ORACLE_LANE must be official or seeded");
 
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
@@ -57,8 +60,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
 });
 
-function grooveReference(info: TestInfo, geometry = groove, rejected = false) {
-  const { flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance } = geometry;
+function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" | "lines") {
+  const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance } = geometry;
   const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
@@ -73,24 +76,26 @@ function grooveReference(info: TestInfo, geometry = groove, rejected = false) {
       inverse_zoom: 1 / 16,
       groove: {
         ...(initialized ? {} : { flaps_angle_degrees: flapAngleDegrees }),
+        depth,
+        width,
         angle_degrees: grooveAngleDegrees,
         depth_tolerance: depthTolerance,
         width_tolerance: widthTolerance,
       },
     }),
   );
-  const reference = nativeCut(probe!, fixture, name, info, request, true, rejected);
+  const reference = nativeCut(probe!, fixture, name, info, request, true, rejection !== undefined);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
-    ...(rejected ? {} : { object_count: 2, volume_count: 2 }),
+    ...(rejection ? {} : { object_count: 2, volume_count: 2 }),
     admission: {
-      allowed: !rejected,
-      flaps_fit: true,
-      line_hits: [true, !rejected, true, !rejected],
+      allowed: rejection === undefined,
+      flaps_fit: rejection !== "flaps",
+      line_hits: [true, rejection !== "lines", true, rejection !== "lines"],
     },
     groove: {
-      depth: groove.depth,
-      width: groove.width,
+      depth: Math.fround(depth),
+      width: Math.fround(width),
       flaps_angle_degrees: flapAngleDegrees,
       angle_degrees: grooveAngleDegrees,
       depth_tolerance: Math.fround(depthTolerance),
@@ -179,7 +184,31 @@ const witnesses = [
     geometry: { ...groove, depthTolerance, widthTolerance },
   })),
 ];
-for (const { label, geometry } of witnesses) {
+const dimensionWitnesses = [
+  ...[
+    [1.25, 4],
+    [1, 3.5],
+    [4, 4],
+    [1, 1],
+  ].map(([depth, width]) => ({
+    label: `${depth} mm depth and ${width} mm width`,
+    geometry: { ...groove, depth, width },
+  })),
+  {
+    label: "1.25 mm depth with 0.35 mm depth tolerance",
+    geometry: { ...groove, depth: 1.25, depthTolerance: 0.35 },
+  },
+];
+for (const { label, geometry } of dimensionWitnesses) {
+  test(`replays a Native-authored Dovetail at ${label}`, async ({ page }, info) => {
+    const { project, streams } = await references(page, info, geometry);
+    await load(page, project);
+    const resaved = info.outputPath("ares-replayed.3mf");
+    writeFileSync(resaved, await save(page));
+    await compareMembers(page, resaved, streams, info);
+  });
+}
+for (const { label, geometry } of [...witnesses, ...dimensionWitnesses]) {
   test(`authors a centered Dovetail at ${label}`, async ({ page }, info) => {
     const { receipt, streams } = await references(page, info, geometry);
     await load(page, fixture);
@@ -225,13 +254,12 @@ function scaledFrustum(info: TestInfo) {
   return path;
 }
 
-const rejected: { field: string; value: number; diagnostic: string; small?: boolean }[] = Object.entries(groove)
-  .filter(([field]) => field === "depth" || field === "width")
-  .map(([field, value]) => ({
-    field,
-    value: value + 0.01,
-    diagnostic: `${field} must be ${value}`,
-  }));
+const rejected: { field: string; value: number; diagnostic: string; small?: boolean }[] = [];
+for (const field of ["depth", "width"]) {
+  for (const value of [0.99999999, 4.0000001]) {
+    rejected.push({ field, value, diagnostic: `${field} must be in [1, 4]` });
+  }
+}
 for (const value of [29.9999999, 120.0000001]) {
   rejected.push({
     field: "flapAngleDegrees",
@@ -259,30 +287,41 @@ for (const [field, maximum] of [
     rejected.push({ field, value, diagnostic: `${field} must be in [0, ${maximum}]` });
   }
 }
-// Extents 2.5 × 3.5 × 3 mm cap the width tolerance at 0.5 mm, below 30% of the requested width.
-rejected.push({
-  field: "widthTolerance",
-  value: 0.6,
-  diagnostic: "widthTolerance must be in [0, 0.5]",
-  small: true,
-});
+// Extents 2.5 × 3.5 × 3 mm produce a 1 mm upper dimension bound.
+rejected.push({ field: "width", value: 1.01, diagnostic: "width must be in [1, 1]", small: true });
 for (const { field, value, diagnostic, small } of rejected) {
   test(`rejects Dovetail ${field} ${value} without editing the project`, async ({ page }, info) => {
-    if (field === "grooveAngleDegrees" && value === 15) {
-      grooveReference(info, { ...groove, grooveAngleDegrees: value }, true);
-    }
-    await load(page, small ? scaledFrustum(info) : fixture);
-    const before = await scene(page);
-    const beforeBytes = await save(page);
-    const frame = small ? { ...plane, center: [center[0], center[1], center[2] / 4] } : plane;
-    const result = await call(page, "cut", 0, 0, frame, {
-      groove: { ...groove, [field]: value },
-    }).then(() => "accepted", String);
-    expect(await scene(page)).toEqual(before);
-    const afterBytes = await save(page);
-    expect(afterBytes.equals(beforeBytes)).toBe(true);
-    writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
-    writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
-    expect(result).toContain(diagnostic);
+    const geometry = { ...groove, [field]: value };
+    if (field === "grooveAngleDegrees" && value === 15) grooveReference(info, geometry, "lines");
+    await expectRejection(page, info, geometry, diagnostic, small);
   });
+}
+
+test("rejects in-range dimensions when the Dovetail flaps are too wide", async ({ page }, info) => {
+  const geometry = { ...groove, depth: 2, width: 1, flapAngleDegrees: 120 };
+  grooveReference(info, geometry, "flaps");
+  await expectRejection(page, info, geometry, "flaps must fit within the groove width");
+});
+
+test("rejects clearance above 30% of the submitted Dovetail width", async ({ page }, info) => {
+  await expectRejection(
+    page,
+    info,
+    { ...groove, width: 1, widthTolerance: 0.31 },
+    "widthTolerance must be in [0, 0.3]",
+  );
+});
+
+async function expectRejection(page: Page, info: TestInfo, geometry: typeof groove, diagnostic: string, small = false) {
+  await load(page, small ? scaledFrustum(info) : fixture);
+  const before = await scene(page);
+  const beforeBytes = await save(page);
+  const frame = small ? { ...plane, center: [center[0], center[1], center[2] / 4] } : plane;
+  const result = await call(page, "cut", 0, 0, frame, { groove: geometry }).then(() => "accepted", String);
+  expect(await scene(page)).toEqual(before);
+  const afterBytes = await save(page);
+  expect(afterBytes.equals(beforeBytes)).toBe(true);
+  writeFileSync(info.outputPath("before-rejected-cut.3mf"), beforeBytes);
+  writeFileSync(info.outputPath("after-rejected-cut.3mf"), afterBytes);
+  expect(result).toContain(diagnostic);
 }
