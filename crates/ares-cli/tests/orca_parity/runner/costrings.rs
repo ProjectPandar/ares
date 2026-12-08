@@ -10,7 +10,8 @@ use sha2::{Digest, Sha256};
 
 use super::{ExportedCase, OrcaRunner};
 
-const INPUT: &[u8] = include_bytes!("../../../../../tests/parity/validation/project-array.3mf");
+const INPUT: &[u8] =
+    include_bytes!("../../../../../.generated-fixtures/tests/parity/validation/project-array.3mf");
 
 #[tokio::test]
 async fn costrings_embedded_inherits_group_matches_native_complete_output() {

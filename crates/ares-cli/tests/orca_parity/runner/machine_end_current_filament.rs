@@ -12,7 +12,9 @@ const H2C_SINGLE: &[u8] = include_bytes!(
     "../../../../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_one_filament.3mf"
 );
 const H2C_DUAL: &[u8] = include_bytes!("../../../../../tests/parity/h2c-stock-nozzles/06-dual.3mf");
-const TIQ2: &[u8] = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+const TIQ2: &[u8] = include_bytes!(
+    "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+);
 const ENDER3: &[u8] = include_bytes!("../../../../../tests/parity/orca_cli_ender3.3mf");
 const BBL_CUSTOM: &str = "; FEATURE: Custom\n";
 const MARLIN_CUSTOM: &str = ";TYPE:Custom\n";

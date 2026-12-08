@@ -18,7 +18,11 @@ the WASM worker. The TypeScript code only handles UI and rendering.
 
 ## Build
 
+From a fresh worktree, install Python 3.12 and run `bash scripts/gen-fixtures`
+from the repository root before any Cargo or web build.
+
 ```sh
+bash scripts/gen-fixtures
 cd web
 npm ci
 npm run build:wasm   # cargo wasm32 release + wasm-bindgen → packages/ares-wasm-js/src/wasm/

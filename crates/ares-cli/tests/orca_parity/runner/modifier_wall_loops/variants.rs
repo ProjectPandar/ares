@@ -19,10 +19,10 @@ macro_rules! case {
             };
             let input: &[u8] = match $backend {
                 "classic" => include_bytes!(
-                    "../../../../../../tests/parity/validation/modifier-wall-loops-classic.3mf"
+                    "../../../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-classic.3mf"
                 ),
                 "arachne" => include_bytes!(
-                    "../../../../../../tests/parity/validation/modifier-wall-loops-arachne.3mf"
+                    "../../../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-arachne.3mf"
                 ),
                 _ => unreachable!(),
             };

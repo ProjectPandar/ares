@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import zipfile
 
-BASE = Path('tests/parity/validation/object-range-layer-height.3mf')
+BASE = Path('.generated-fixtures/tests/parity/validation/object-range-layer-height.3mf')
 DEST = Path(__file__).parent
 PROFILES = {
     'absent': None,

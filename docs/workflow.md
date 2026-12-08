@@ -142,6 +142,8 @@ recreate them after every restart or context reset.
 1. Create a new worktree under `$WORKTREES` from the base COORD names (`main` or an agreed
    predecessor), on the worker's own branch.
    - Link `OrcaSlicer` in the worktree root to the pinned upstream checkout; local probes read it there.
+   - With Python 3.12 available, run `bash scripts/gen-fixtures` from the new worktree root before
+     `cargo build`, `cargo clippy --all-targets`, or `cargo nextest`.
    - Give each worktree its own `CARGO_TARGET_DIR`, so concurrent builds do not lock or overwrite each other.
    - Ensure local `hk` git hooks (`hk.pkl`) are active (`hk install` in the repository); web hooks and CI use the pinned Bun canary from `.github/actions/setup-bun`, and a Bun without native lint fails the lint steps.
 2. Commit in TDD order:

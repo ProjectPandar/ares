@@ -1,0 +1,42 @@
+{
+  "layout": [
+    "\t",
+    ": ",
+    "\n"
+  ],
+  "members": {
+    "3D/3dmodel.model": [
+      "fixed-members",
+      "bae4262329843fefa10d8e6e229dc4f1eaf19b94bdd82621ccea0dd6c489f3ee.txt"
+    ],
+    "3D/Objects/cube10.stl_1.model": [
+      "legacy-meshes",
+      "fc8c0f2793adfeede8a5077a42603545016c0c02b06c8dd411e7d17573afb805.model"
+    ],
+    "3D/_rels/3dmodel.model.rels": [
+      "fixed-members",
+      "a2394cc41cda4143dbad13ac17d80d6bd007e7ff9ab7d44197bc939286bc1a4f.txt"
+    ],
+    "Metadata/filament_sequence.json": [
+      "fixed-members",
+      "b22b4b14fba3081538bb78d2304ff061b72ccaf6b742d1edd5bf13ceb3242884.txt"
+    ],
+    "Metadata/model_settings.config": [
+      "fixed-members",
+      "f947c644d934e6d03c454f9c4aef29eb207f7e7aaf6ae1c2f235813de0993d95.txt"
+    ],
+    "Metadata/slice_info.config": [
+      "fixed-members",
+      "fa4c767811be276df82bfc4a10de2208f7e775a859a350a186130b799a768e3b.txt"
+    ],
+    "[Content_Types].xml": [
+      "fixed-members",
+      "4acce1f577c7f0af6d9d5923faac96a76aeb1c06f0eef1762b2c8905cc0c846b.txt"
+    ],
+    "_rels/.rels": [
+      "fixed-members",
+      "eba9728f3f5482ecaee5c07f78ab85ac1b537747f60035da471f79678f858aa9.txt"
+    ]
+  },
+  "profile": "seam-aligned-back-single-control"
+}

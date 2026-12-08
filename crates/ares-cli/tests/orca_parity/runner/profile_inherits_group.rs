@@ -57,7 +57,9 @@ async fn profile_inherits_group_slots_match_native() {
         .keep();
     write_json(&directory.join("catalog.json"), &catalog);
     write_json(&directory.join("selection.json"), &selection);
-    let input = include_bytes!("../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+    );
     std::fs::write(directory.join("input.3mf"), input).unwrap();
     let catalog_json = catalog.to_string();
     let selection_json = selection.to_string();

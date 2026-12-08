@@ -23,50 +23,50 @@ macro_rules! stock_case {
 
 stock_case!(
     o4_cr10se_0_2,
-    "tests/parity/validation/minimum-width-cr10se-0.2.3mf",
-    "dcaf990d1563fb43f91eecdd1e97dd9212da4a37d734cef6a551219e49350c0c",
+    ".generated-fixtures/tests/parity/validation/minimum-width-cr10se-0.2.3mf",
+    "d2ee61aafbcdcc1309e4d647ceae8437b88730c2bf05bc1b1a833d8b5661c120",
     "stock/Creality/Creality CR-10 SE 0.2 nozzle"
 );
 stock_case!(
     o4_ender3_0_2,
-    "tests/parity/validation/minimum-width-ender3-0.2.3mf",
-    "741badc6fd0024dea8473f81f48beb4940c590d4c6e9d221341f9f7423ac16d6",
+    ".generated-fixtures/tests/parity/validation/minimum-width-ender3-0.2.3mf",
+    "64b1078d290227f33e133b275bf5f85d96aaeb3bf84ae7f147898c4eb01ebe8f",
     "stock/Creality/Creality Ender-3 0.2 nozzle"
 );
 stock_case!(
     o4_ender3pro_0_2,
-    "tests/parity/validation/minimum-width-ender3pro-0.2.3mf",
-    "e8d7c006d42f6ae5079e1e093836f96c263d854f4e3d9660cc603e67da025751",
+    ".generated-fixtures/tests/parity/validation/minimum-width-ender3pro-0.2.3mf",
+    "d139349e4db217bc08eaecf6a2584186fb93637ed854d52b994ccf5a1ae81a06",
     "stock/Creality/Creality Ender-3 Pro 0.2 nozzle"
 );
 stock_case!(
     o4_ender3s1plus_0_2,
-    "tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf",
-    "edb48192a609ede526e8e09e805b845ff99494c0d2d2b31a8655ca9b0ac89110",
+    ".generated-fixtures/tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf",
+    "4de8e901f28ab9512a95f553ef2c8e6e082bcf09776a2775f2a171f42906b506",
     "stock/Creality/Creality Ender-3 S1 Plus 0.2 nozzle"
 );
 stock_case!(
     o4_ender3v3ke_0_2,
-    "tests/parity/validation/minimum-width-ender3v3ke-0.2.3mf",
-    "e2d577d48b05b2238f00d7fdb3fdd707efdac05580ae71d37be70e6e9c11a3d8",
+    ".generated-fixtures/tests/parity/validation/minimum-width-ender3v3ke-0.2.3mf",
+    "12bce451a996ed62d19056a292647e99f74548c5f02fd2d503b54dfe4651c1dc",
     "stock/Creality/Creality Ender-3 V3 KE 0.2 nozzle"
 );
 stock_case!(
     o4_ender3v3se_0_2,
-    "tests/parity/validation/minimum-width-ender3v3se-0.2.3mf",
-    "4da4853ebdbfeeb2770552341dbb756ec0d1fdd95c8f0c9bf2fe80f1dbe232a2",
+    ".generated-fixtures/tests/parity/validation/minimum-width-ender3v3se-0.2.3mf",
+    "8bc16f77ea7594820f8fc78e648251465925f3ca0a8d54ac334d5b32ec243d1d",
     "stock/Creality/Creality Ender-3 V3 SE 0.2 nozzle"
 );
 stock_case!(
     o4_lk10_0_2,
-    "tests/parity/validation/minimum-width-lk10-0.2.3mf",
-    "93a1a1639f38a3e4c419472c8be00c06004d2e73e6254fbf34834f4d2acb68c7",
+    ".generated-fixtures/tests/parity/validation/minimum-width-lk10-0.2.3mf",
+    "63279a329ca1bb31f56a36aedd7fd0569ffdbc37e4ec8efdaddeed75110c41fb",
     "stock/LONGER/LONGER LK10 (0.2 nozzle)"
 );
 stock_case!(
     o4_lk10plus_0_2,
-    "tests/parity/validation/minimum-width-lk10plus-0.2.3mf",
-    "36021e556f2c003fcbf965bd8802c57bbe2e8c39e63d9370edf2023e4603d699",
+    ".generated-fixtures/tests/parity/validation/minimum-width-lk10plus-0.2.3mf",
+    "edf4f49adae5be4250d5562686ff45e3990c0a1e55f7a154ad5f8a94ecb3d3bc",
     "stock/LONGER/LONGER LK10 Plus (0.2 nozzle)"
 );
 

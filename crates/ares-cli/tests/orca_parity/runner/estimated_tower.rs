@@ -11,10 +11,12 @@ fn tiq2_unchanged_estimated_tower_printable_rejection() {
         crate::native_environment::skipped("estimated tower rejection needs Native");
         return;
     };
-    let input = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+    );
     assert_eq!(
         cache_identity::raw_digest(input),
-        "0435346ed81fff32acdae7a3a3f2c9e880f4f1efe37d99d3427833836b901942"
+        "1636d6ddb9e3c6aa89c76c506ad28abe830a2c15898eb46243401331284f7b54"
     );
     let directory = tempfile::Builder::new()
         .prefix("tiq2-unchanged-tower-rejection-")
@@ -136,10 +138,12 @@ fn tiq2_brim_corner_five_native_premises() {
         crate::native_environment::skipped("TiQ2 corner premises need Native");
         return;
     };
-    let original = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+    let original = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+    );
     assert_eq!(
         cache_identity::raw_digest(original),
-        "0435346ed81fff32acdae7a3a3f2c9e880f4f1efe37d99d3427833836b901942"
+        "1636d6ddb9e3c6aa89c76c506ad28abe830a2c15898eb46243401331284f7b54"
     );
     let root = tempfile::Builder::new()
         .prefix("tiq2-brim-corner-")

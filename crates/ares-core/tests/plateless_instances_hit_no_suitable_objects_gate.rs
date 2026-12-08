@@ -190,7 +190,7 @@ async fn normal_instance_with_plate_identity_slices_normally() {
 async fn kobra3_matrix_fixture_returns_upstream_error() {
     let fixture = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/parity/validation/print-volume-kobra3-off-bed.3mf"
+        "/../../.generated-fixtures/tests/parity/validation/print-volume-kobra3-off-bed.3mf"
     ))
     .unwrap();
     let error = slice_project_plate(
@@ -308,8 +308,9 @@ fn project_3mf_custom(model: &str, settings_config: &str, settings_json: &str) -
 /// BuildVolume.cpp:377-410. Receipt: stock-circle-print-volume spec/ARD.
 #[tokio::test]
 async fn circle_bed_cylinder_matches_native_no_suitable_rejection() {
-    let input =
-        include_bytes!("../../../tests/parity/validation/print-volume-stock-circle-cylinder.3mf");
+    let input = include_bytes!(
+        "../../../.generated-fixtures/tests/parity/validation/print-volume-stock-circle-cylinder.3mf"
+    );
     let error = slice_project_plate(
         input,
         GenerationMetadata::default(),

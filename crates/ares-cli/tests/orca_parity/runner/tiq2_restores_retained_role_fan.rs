@@ -3,10 +3,12 @@ use super::{ExportedCase, OrcaRunner, cache_identity};
 
 #[test]
 fn tiq2_restores_retained_role_fan_complete_sequence() {
-    let input = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+    );
     assert_eq!(
         cache_identity::raw_digest(input),
-        "0435346ed81fff32acdae7a3a3f2c9e880f4f1efe37d99d3427833836b901942"
+        "1636d6ddb9e3c6aa89c76c506ad28abe830a2c15898eb46243401331284f7b54"
     );
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("TiQ2 fan comparison: no optional OrcaRunner");

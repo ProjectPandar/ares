@@ -77,7 +77,9 @@ async fn profile_overlay_default_gcodes() {
         );
     }
 
-    let input = include_bytes!("../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+    );
     std::fs::write(directory.join("input.3mf"), input).unwrap();
     let settings = [
         LoadSettingsFile {

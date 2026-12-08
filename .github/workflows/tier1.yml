@@ -25,6 +25,8 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  generated-fixtures:
+    uses: ./.github/workflows/generated-fixtures.yml
   merge-scope:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
@@ -71,7 +73,7 @@ jobs:
       - name: Run merged fast checks with strict latency budgets
         run: ARES_PROFILE_TEST_ARTIFACTS="$RUNNER_TEMP/profile-tests" bash scripts/ci/run-fast-checks.sh
   rust-wasm-check:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
     runs-on: ubuntu-latest
     steps:
@@ -91,11 +93,12 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: "rust-wasm-check"
+      - uses: ./.github/actions/restore-generated-fixtures
       - name: Check wasm32 targets
         if: steps.select.outputs.run_rust_wasm == 'true'
         run: cargo check --target wasm32-unknown-unknown -p ares-core -p ares-wasm
   rust-clippy:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
     runs-on: ubuntu-latest
     steps:
@@ -115,6 +118,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: "rust-clippy"
+      - uses: ./.github/actions/restore-generated-fixtures
       - name: Run Clippy on selected crates
         if: steps.select.outputs.run_rust_clippy == 'true'
         env:
@@ -122,7 +126,7 @@ jobs:
         run: bash scripts/ci/run-clippy.sh
 
   rust-cli-nonlinux-check:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
     runs-on: ubuntu-latest
     steps:
@@ -139,11 +143,12 @@ jobs:
         with:
           components: clippy
           targets: x86_64-pc-windows-msvc
+      - uses: ./.github/actions/restore-generated-fixtures
       - if: steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ')
         run: cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc -- -D warnings
 
   rust-cli-macos-check:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && github.event_name == 'merge_group' && needs.merge-scope.result == 'success' && needs.merge-scope.outputs.run_cli_check == 'true'"
     runs-on: macos-15
     steps:
@@ -153,10 +158,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: clippy
+      - uses: ./.github/actions/restore-generated-fixtures
       - run: cargo clippy --locked -p ares-cli -- -D warnings
 
   rust-nonparity:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
     runs-on: ubuntu-latest
     env:
@@ -183,6 +189,7 @@ jobs:
         uses: ./.github/actions/checkout-orca-sparse
         with:
           ref: ${{ env.ORCA_REF }}
+      - uses: ./.github/actions/restore-generated-fixtures
       - name: Run selected non-parity tests (excluding orca_parity)
         if: steps.select.outputs.run_rust_nonparity == 'true'
         env:
@@ -190,7 +197,7 @@ jobs:
         run: bash scripts/ci/run-nonparity-tests.sh
 
   build-parity:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && ((github.event_name == 'merge_group' && needs.merge-scope.outputs.run_complete_suite == 'true') || contains(github.event.pull_request.labels.*.name, 'run-full-parity'))"
     runs-on: ubuntu-latest
     env:
@@ -206,6 +213,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: "rust-nonparity"
+      - uses: ./.github/actions/restore-generated-fixtures
       - name: Build and archive orca_parity test binary
         run: |
           mkdir -p "$RUNNER_TEMP/parity-archive"
@@ -261,7 +269,7 @@ jobs:
         run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --no-fail-fast --test-threads 4 --profile parity-seeded --partition "hash:${{ matrix.shard }}/8"
 
   web-build:
-    needs: merge-scope
+    needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && ((github.event_name == 'merge_group' && needs.merge-scope.outputs.run_complete_suite == 'true') || contains(github.event.pull_request.labels.*.name, 'run-full-parity'))"
     runs-on: ubuntu-latest
     outputs:
@@ -295,6 +303,7 @@ jobs:
         if: (github.event_name == 'merge_group' && (steps.web-artifact.outputs.wasm-hit != 'true' || steps.web-artifact.outputs.panic-probe-hit != 'true')) || (github.event_name != 'merge_group' && (steps.web-wasm.outputs.wasm-hit != 'true' || steps.web-wasm.outputs.panic-probe-hit != 'true'))
         with:
           tool: wasm-bindgen-cli@0.2.121
+      - uses: ./.github/actions/restore-generated-fixtures
       - name: Build CLI, WASM, web app, verify metadata, and pack bundle
         env:
           WASM_CACHE_HIT: ${{ github.event_name == 'merge_group' && steps.web-artifact.outputs.wasm-hit || steps.web-wasm.outputs.wasm-hit }}
@@ -371,7 +380,7 @@ jobs:
         run: bunx --cwd web playwright test --config playwright.config.ts --project packages --workers 1 --retries 0 --output "$RUNNER_TEMP/web-results/packages"
 
   web-mobile:
-    needs: [merge-scope, web-build]
+    needs: [merge-scope, web-build, generated-fixtures]
     if: "!cancelled() && needs.web-build.result == 'success' && ((github.event_name == 'merge_group' && needs.merge-scope.outputs.run_complete_suite == 'true') || contains(github.event.pull_request.labels.*.name, 'run-full-parity'))"
     runs-on: ubuntu-latest
     container:
@@ -385,6 +394,7 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+      - uses: ./.github/actions/restore-generated-fixtures
       - uses: ./.github/actions/setup-web-deps
       - uses: actions/cache/restore@v4
         with:
@@ -399,7 +409,7 @@ jobs:
   tier1-gate:
     name: tier1-gate
     if: always()
-    needs: [merge-scope, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
+    needs: [merge-scope, generated-fixtures, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate required Tier 1 checks
@@ -407,6 +417,7 @@ jobs:
           IS_MERGE_GROUP: ${{ github.event_name == 'merge_group' }}
           REUSE_PR_CHECKS: ${{ github.event_name == 'merge_group' && needs.merge-scope.outputs.reuse_pr_checks == 'true' }}
           RUN_COMPLETE_SUITE: ${{ (github.event_name == 'merge_group' && needs.merge-scope.outputs.run_complete_suite == 'true') || contains(github.event.pull_request.labels.*.name, 'run-full-parity') }}
+          RES_FIXTURES: ${{ needs.generated-fixtures.result }}
           RES_SCOPE: ${{ needs.merge-scope.result }}
           RES_FAST: ${{ needs.fast-checks.result }}
           RES_WASM: ${{ needs.rust-wasm-check.result }}
@@ -427,6 +438,7 @@ jobs:
           set -euo pipefail
           failed=0
           chk() { if [ "$2" != "success" ]; then echo "FAILED: $1 = $2" >&2; failed=1; else echo "OK: $1 = $2"; fi; }
+          chk generated-fixtures "$RES_FIXTURES"
           if [ "$IS_MERGE_GROUP" = "true" ]; then chk merge-scope "$RES_SCOPE"; fi
           if [ "$REUSE_PR_CHECKS" != "true" ]; then
             chk fast-checks "$RES_FAST"; chk rust-wasm-check "$RES_WASM"; chk rust-clippy "$RES_CLIPPY"; chk rust-nonparity "$RES_NONPARITY"

@@ -178,8 +178,9 @@ async fn compare(key: &str, parent: Value, child: Value, expected: Value) {
         .keep();
     write_json(&directory.join("catalog.json"), &catalog);
     write_json(&directory.join("selection.json"), &selection);
-    let input =
-        include_bytes!("../../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+    let input = include_bytes!(
+        "../../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+    );
     std::fs::write(directory.join("input.3mf"), input).unwrap();
     let overrides = ConfigOverrides::default();
     let catalog_json = catalog.to_string();

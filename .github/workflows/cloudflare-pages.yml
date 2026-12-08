@@ -26,7 +26,11 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  generated-fixtures:
+    uses: ./.github/workflows/generated-fixtures.yml
   pages-build:
+    needs: generated-fixtures
+    if: "!cancelled()"
     name: pages-build
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +39,8 @@ jobs:
           fetch-depth: 2
           filter: blob:none
           persist-credentials: false
+      - name: Restore generated fixtures
+        uses: ./.github/actions/restore-generated-fixtures
       - name: Select PR/merge_group scope
         id: select
         env:

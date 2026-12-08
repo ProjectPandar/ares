@@ -9,7 +9,7 @@ use crate::{
 };
 
 fn fixtures() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/parity/validation")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.generated-fixtures/tests/parity/validation")
 }
 
 type NativeChannels = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);

@@ -17,9 +17,10 @@ fn print_upper_general_percentage_is_not_in_loading_width_list() {
 }
 
 fn verify(width: &str) {
-    let input =
-        include_bytes!("../../../../../tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf");
-    let hash = "edb48192a609ede526e8e09e805b845ff99494c0d2d2b31a8655ca9b0ac89110";
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf"
+    );
+    let hash = "4de8e901f28ab9512a95f553ef2c8e6e082bcf09776a2775f2a171f42906b506";
     assert_eq!(super::sha256(input), hash);
     let directory = super::evidence_directory("print-upper-general-");
     let path = directory.join("input.3mf");

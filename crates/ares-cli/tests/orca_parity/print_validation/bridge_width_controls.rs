@@ -140,15 +140,16 @@ fn print_bridge_width_native_auto_above_and_both_thick_reach_layer_reset_check()
 
 #[test]
 fn print_bridge_width_scoped_region_wins_over_global_bridge_width() {
-    let input =
-        include_bytes!("../../../../../tests/parity/validation/print-bridge-region-upper.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/print-bridge-region-upper.3mf"
+    );
     for fields in [
         json!({"bridge_line_width":"0.1"}),
         json!({"thick_bridges":"1","thick_internal_bridges":"1"}),
     ] {
         super::bridge_width::verify(
             input,
-            "e385145d47ec818770a1b7bb142c6fd6ac5e9f577d89830269f8fcfc79275909",
+            "20abf290300713da9757b07f1ea8fc9dc9698580922df7ad0e722ff2e457f603",
             fields,
             UPPER,
         );

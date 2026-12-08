@@ -1,0 +1,290 @@
+{
+  "base": "912cdcfb1856c571",
+  "project_settings": {
+    "bbl_use_printhost": "0",
+    "bed_exclude_area": [
+      "0x0",
+      "255x0",
+      "255x255",
+      "0x255",
+      "0x0",
+      "2x2",
+      "2x253",
+      "253x253",
+      "253x2",
+      "2x2"
+    ],
+    "bed_mesh_max": "0,0",
+    "bed_mesh_min": "0,0",
+    "bed_mesh_probe_distance": "0,0",
+    "before_layer_change_gcode": "; BEFORE_LAYER_CHANGE [layer_num] @ [layer_z]mm",
+    "bottom_shell_layers": "3",
+    "bottom_shell_thickness": "0.6",
+    "bridge_acceleration": "5000",
+    "bridge_flow": "0.9",
+    "bridge_no_support": "1",
+    "bridge_speed": "30",
+    "brim_object_gap": "0.15",
+    "brim_type": "auto_brim",
+    "brim_width": "5",
+    "change_filament_gcode": "",
+    "cool_plate_temp": [
+      "35"
+    ],
+    "cool_plate_temp_initial_layer": [
+      "35"
+    ],
+    "cooling_tube_length": "0",
+    "cooling_tube_retraction": "0",
+    "default_acceleration": "10000",
+    "default_filament_profile": [
+      "Anycubic PLA @Anycubic Kobra 3 0.4 nozzle"
+    ],
+    "default_jerk": "20",
+    "default_print_profile": "0.16mm Optimal @Anycubic Kobra 3 0.4 nozzle",
+    "deretraction_speed": [
+      "60"
+    ],
+    "disable_m73": "1",
+    "enable_arc_fitting": "1",
+    "enable_filament_ramming": "0",
+    "enable_overhang_speed": "1",
+    "enable_prime_tower": "1",
+    "eng_plate_temp": [
+      "0"
+    ],
+    "eng_plate_temp_initial_layer": [
+      "0"
+    ],
+    "extra_loading_move": "0",
+    "extra_perimeters_on_overhangs": "1",
+    "extruder_clearance_height_to_lid": "200",
+    "extruder_clearance_height_to_rod": "30",
+    "extruder_clearance_radius": "130",
+    "extruder_colour": [
+      "#FF4D4F"
+    ],
+    "filament_deretraction_speed": null,
+    "filament_end_gcode": [
+      " "
+    ],
+    "filament_max_volumetric_speed": [
+      "12"
+    ],
+    "filament_retract_before_wipe": null,
+    "filament_retract_restart_extra": null,
+    "filament_retract_when_changing_layer": null,
+    "filament_retraction_length": null,
+    "filament_retraction_minimum_travel": null,
+    "filament_retraction_speed": null,
+    "filament_settings_id": [
+      "Anycubic Generic PLA"
+    ],
+    "filament_vendor": [
+      "(Undefined)"
+    ],
+    "filament_wipe": null,
+    "filament_wipe_distance": null,
+    "filament_z_hop": null,
+    "filament_z_hop_types": null,
+    "filename_format": "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "classic",
+    "fuzzy_skin_point_distance": "0.8",
+    "fuzzy_skin_thickness": "0.3",
+    "gap_fill_target": "topbottom",
+    "gap_infill_speed": "250",
+    "gcode_flavor": "klipper",
+    "host_type": "octoprint",
+    "hot_plate_temp": [
+      "45"
+    ],
+    "hot_plate_temp_initial_layer": [
+      "45"
+    ],
+    "infill_anchor": "400",
+    "infill_wall_overlap": "15%",
+    "initial_layer_acceleration": "500",
+    "initial_layer_infill_speed": "45",
+    "initial_layer_line_width": "0.5",
+    "initial_layer_speed": "45",
+    "inner_wall_acceleration": "6000",
+    "inner_wall_jerk": "15",
+    "internal_solid_infill_acceleration": "10000",
+    "internal_solid_infill_line_width": "0.42",
+    "internal_solid_infill_pattern": "rectilinear",
+    "internal_solid_infill_speed": "130",
+    "layer_change_gcode": "; AFTER_LAYER_CHANGE [layer_num] @ [layer_z]mm",
+    "line_width": "0.42",
+    "machine_end_gcode": "M400\nG92 E0 ; zero the extruder\nG1 E-2 F3600\n{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F900 ; Move print head further up{endif}\nG1 X250 Y220 F12000 ; present print\nM140 S0 ; turn off heatbed\nM104 S0 ; turn off temperature\nM107;turn off fan\nM84; disable stepper motors",
+    "machine_load_filament_time": "42",
+    "machine_max_acceleration_e": [
+      "20000",
+      "20000"
+    ],
+    "machine_max_acceleration_extruding": [
+      "20000",
+      "20000"
+    ],
+    "machine_max_acceleration_retracting": [
+      "20000",
+      "20000"
+    ],
+    "machine_max_acceleration_travel": [
+      "20000",
+      "20000"
+    ],
+    "machine_max_acceleration_x": [
+      "15000",
+      "15000"
+    ],
+    "machine_max_acceleration_y": [
+      "15000",
+      "15000"
+    ],
+    "machine_max_acceleration_z": [
+      "5000",
+      "5000"
+    ],
+    "machine_max_jerk_e": [
+      "10",
+      "10"
+    ],
+    "machine_max_jerk_x": [
+      "20",
+      "20"
+    ],
+    "machine_max_jerk_y": [
+      "20",
+      "20"
+    ],
+    "machine_max_jerk_z": [
+      "5",
+      "5"
+    ],
+    "machine_max_junction_deviation": [
+      "0.01"
+    ],
+    "machine_max_speed_e": [
+      "80",
+      "80"
+    ],
+    "machine_max_speed_x": [
+      "600",
+      "600"
+    ],
+    "machine_max_speed_y": [
+      "600",
+      "600"
+    ],
+    "machine_pause_gcode": "M601",
+    "machine_start_gcode": "G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]\nM117\nM900 K0.051",
+    "max_layer_height": [
+      "0.28"
+    ],
+    "max_volumetric_extrusion_rate_slope_segment_length": "5",
+    "minimum_sparse_infill_area": "15",
+    "nozzle_height": "4",
+    "nozzle_type": [
+      "brass"
+    ],
+    "nozzle_volume": [
+      "58.7795"
+    ],
+    "only_one_wall_top": "1",
+    "outer_wall_acceleration": "5000",
+    "outer_wall_jerk": "15",
+    "outer_wall_line_width": "0.42",
+    "outer_wall_speed": "130",
+    "overhang_2_4_speed": "50",
+    "overhang_3_4_speed": "30",
+    "overhang_4_4_speed": "20",
+    "parking_pos_retraction": "0",
+    "precise_outer_wall": "0",
+    "prime_tower_brim_width": "5",
+    "prime_tower_width": "45",
+    "print_compatible_printers": [
+      "Anycubic Kobra 3 0.4 nozzle"
+    ],
+    "print_settings_id": "0.20mm Standard @Anycubic Kobra 3 0.4 nozzle",
+    "printable_area": [
+      "0x0",
+      "255x0",
+      "255x255",
+      "0x255"
+    ],
+    "printable_height": "260",
+    "printer_model": "Anycubic Kobra 3",
+    "printer_settings_id": "Anycubic Kobra 3 0.4 nozzle",
+    "printhost_authorization_type": "key",
+    "printhost_ssl_ignore_revoke": "0",
+    "purge_in_prime_tower": "0",
+    "retract_before_wipe": [
+      "0%"
+    ],
+    "retract_length_toolchange": [
+      "0"
+    ],
+    "retract_lift_above": [
+      "0.3"
+    ],
+    "retract_lift_below": [
+      "259.6"
+    ],
+    "retraction_length": [
+      "1"
+    ],
+    "retraction_minimum_travel": [
+      "1"
+    ],
+    "seam_gap": "10%",
+    "seam_position": "aligned",
+    "skirt_speed": "50",
+    "slow_down_for_layer_cooling": [
+      "1"
+    ],
+    "slow_down_layers": "1",
+    "small_perimeter_threshold": "0",
+    "solid_infill_rotate_template": "0,90",
+    "sparse_infill_acceleration": "5000",
+    "sparse_infill_density": "15%",
+    "sparse_infill_speed": "300",
+    "support_air_filtration": "1",
+    "support_chamber_temp_control": "1",
+    "support_line_width": "0.4",
+    "support_on_build_plate_only": "1",
+    "support_speed": "100",
+    "support_style": "default",
+    "support_threshold_angle": "40",
+    "support_top_z_distance": "0.25",
+    "support_type": "tree(auto)",
+    "textured_plate_temp": [
+      "45"
+    ],
+    "textured_plate_temp_initial_layer": [
+      "45"
+    ],
+    "thumbnails": "230x110/PNG",
+    "thumbnails_format": "PNG",
+    "top_shell_layers": "5",
+    "top_shell_thickness": "1",
+    "top_solid_infill_flow_ratio": "0.97",
+    "top_surface_acceleration": "2000",
+    "top_surface_line_width": "0.42",
+    "top_surface_speed": "130",
+    "travel_acceleration": "15000",
+    "travel_speed": "350",
+    "upward_compatible_machine": [],
+    "wall_generator": "classic",
+    "wall_loops": "2",
+    "wipe_distance": [
+      "2"
+    ],
+    "wipe_tower_cone_angle": "15",
+    "wipe_tower_extra_spacing": "150%",
+    "xy_hole_compensation": "0.05",
+    "z_hop_types": [
+      "Auto Lift"
+    ]
+  }
+}

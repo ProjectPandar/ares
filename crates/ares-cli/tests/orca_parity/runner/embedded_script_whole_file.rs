@@ -100,8 +100,9 @@ async fn embedded_script_case(stripped: bool) -> Option<(String, String)> {
         .keep();
     write_json(&directory.join("catalog.json"), &catalog);
     write_json(&directory.join("selection.json"), &selection);
-    let raw_input =
-        include_bytes!("../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+    let raw_input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+    );
     let input = if stripped {
         strip_old_bed_height(raw_input)
     } else {

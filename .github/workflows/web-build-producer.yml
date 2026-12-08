@@ -23,7 +23,10 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  generated-fixtures:
+    uses: ./.github/workflows/generated-fixtures.yml
   web-build-producer:
+    needs: generated-fixtures
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +69,8 @@ jobs:
           if [ -d target/web-e2e/panic-probe ]; then
             find target/web-e2e/panic-probe -mindepth 1 -delete
           fi
+      - uses: ./.github/actions/restore-generated-fixtures
+        if: steps.select.outputs.produce == 'true'
       - name: Build tree-specific WebAssembly outputs
         if: steps.select.outputs.produce == 'true'
         env:

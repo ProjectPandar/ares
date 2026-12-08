@@ -9,8 +9,9 @@ use std::{fs, path::Path};
 
 use super::{OrcaRunner, stages};
 
-const INPUT: &[u8] =
-    include_bytes!("../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+const INPUT: &[u8] = include_bytes!(
+    "../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+);
 const KEY: &str = "filament_dev_ams_drying_ams_limitations";
 
 fn preset(value: Value) -> String {

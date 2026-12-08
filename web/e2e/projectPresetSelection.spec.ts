@@ -77,7 +77,7 @@ test("a project slices with the presets the plater selects when it opens the pro
 });
 
 test("an Ender-3 project opens with the installed Creality process settings", async ({ page }, info) => {
-  const project = `${repositoryRoot}tests/parity/validation/preset-json-ender3-0.2.3mf`;
+  const project = `${repositoryRoot}.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf`;
   const processName = "0.20mm Standard @Creality Ender3 0.2";
   const probe = presetSelectProbe();
   const native = probe ? nativeSelection(probe, `${info.outputPath("native")}/`, project, ["Creality"]) : null;

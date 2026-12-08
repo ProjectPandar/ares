@@ -84,10 +84,12 @@ fn short_curled_entity_matches_complete_output() {
 }
 
 fn project() -> Vec<u8> {
-    let template = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+    let template = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+    );
     assert_eq!(
         cache_identity::raw_digest(template),
-        "0435346ed81fff32acdae7a3a3f2c9e880f4f1efe37d99d3427833836b901942"
+        "1636d6ddb9e3c6aa89c76c506ad28abe830a2c15898eb46243401331284f7b54"
     );
     let mut source = zip::ZipArchive::new(Cursor::new(template)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
