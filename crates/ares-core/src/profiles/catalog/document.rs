@@ -99,6 +99,48 @@ pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>
     })
 }
 
+fn decode_vendor_index(mut fields: BTreeMap<String, Value>) -> serde_json::Result<VendorIndex> {
+    // PresetBundle.cpp:8262–8277 appends each distinct matching list in parsed key order.
+    for key in [
+        "machine_model_list",
+        "process_list",
+        "filament_list",
+        "machine_list",
+    ] {
+        let mut rows = Vec::new();
+        for (_, list) in fields.extract_if(.., |spelling, _| spelling.eq_ignore_ascii_case(key)) {
+            rows.extend(Vec::<Value>::deserialize(list)?);
+        }
+        if !rows.is_empty() {
+            rows.iter_mut().for_each(fold_vendor_index_entry);
+            fields.insert(key.to_owned(), Value::Array(rows));
+        }
+    }
+    VendorIndex::deserialize(MapDeserializer::new(fields.into_iter()))
+}
+
+fn fold_vendor_index_entry(value: &mut Value) {
+    let Some(fields) = value.as_object_mut() else {
+        return;
+    };
+    // PresetBundle.cpp:8197–8217 assigns each matching string in parsed key order.
+    for key in ["name", "sub_path"] {
+        let replacement = fields
+            .iter()
+            .filter(|(spelling, value)| spelling.eq_ignore_ascii_case(key) && value.is_string())
+            .max_by(|(left, _), (right, _)| left.cmp(right))
+            .filter(|(spelling, _)| spelling.as_str() != key)
+            .map(|(_, value)| value.clone());
+        if let Some(value) = replacement {
+            fields.insert(key.to_owned(), value);
+        }
+    }
+}
+
+fn invalid_vendor_index(error: serde_json::Error) -> crate::SliceError {
+    crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
+}
+
 /// Parsed vendor manifest (`PresetBundle.cpp:4712-4821`): carries the vendor
 /// identity and list of profile `sub_path`s so hosts can read profile files
 /// once from disk and feed raw bytes directly without JSON re-serialization.
@@ -114,22 +156,16 @@ impl VendorManifest {
         id: impl Into<String>,
         index_json: &[u8],
     ) -> Result<Option<Self>, crate::SliceError> {
-        let value: serde_json::Value = serde_json::from_slice(crate::profiles::without_utf8_bom(
-            index_json,
-        ))
-        .map_err(|error| {
-            crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
-        })?;
-        if value
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .is_none()
-        {
+        let value = serde_json::from_slice(crate::profiles::without_utf8_bom(index_json))
+            .map_err(invalid_vendor_index)?;
+        let Value::Object(fields) = value else {
+            return Ok(None);
+        };
+        if fields.get("name").and_then(Value::as_str).is_none() {
             return Ok(None);
         }
-        let index: VendorIndex = serde_json::from_value(value).map_err(|error| {
-            crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
-        })?;
+        let index =
+            decode_vendor_index(fields.into_iter().collect()).map_err(invalid_vendor_index)?;
         Ok(Some(Self {
             id: id.into(),
             index,
@@ -140,10 +176,8 @@ impl VendorManifest {
     /// `sub_path` is missing).
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
         let index = last_wins_object(crate::profiles::without_utf8_bom(index_json))
-            .and_then(|fields| VendorIndex::deserialize(MapDeserializer::new(fields.into_iter())))
-            .map_err(|error| {
-                crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
-            })?;
+            .and_then(decode_vendor_index)
+            .map_err(invalid_vendor_index)?;
         Ok(Self {
             id: id.into(),
             index,
