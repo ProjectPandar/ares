@@ -177,6 +177,7 @@ impl<'a> Assembly<'a> {
             AssemblySource::ArrangedList(
                 model,
                 AssemblyListArrangement {
+                    filament_counts: list.filament_counts(),
                     plates,
                     ..Default::default()
                 },

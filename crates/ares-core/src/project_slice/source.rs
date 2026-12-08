@@ -234,7 +234,11 @@ impl ProjectInput<'_> {
                     if let crate::project::assembly::AssemblySource::ArrangedList(_, arrangement) =
                         &assembly.0
                     {
-                        project = crate::plater::arrange_cli_assembly_plates(project, arrangement)?;
+                        project = crate::plater::arrange_cli_assembly_plates(
+                            project,
+                            arrangement,
+                            (&preparation, overrides),
+                        )?;
                     } else {
                         project.place_fixed_assembly_plates(&[]);
                     }

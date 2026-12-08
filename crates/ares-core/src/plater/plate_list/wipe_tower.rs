@@ -246,11 +246,12 @@ impl Towers<'_> {
         &self,
         (index, plate_index): (usize, usize),
         plate_extruder_size: usize,
+        use_global_objects: bool,
         relocation: Option<&mut Relocation>,
     ) -> Result<(ArrangePolygon, [f64; 2], Footprint), SliceError> {
         let mut x = get_at(self.positions.0, plate_index) as f32;
         let mut y = get_at(self.positions.1, plate_index) as f32;
-        let footprint = self.footprint(index, plate_extruder_size, false)?;
+        let footprint = self.footprint(index, plate_extruder_size, use_global_objects)?;
         let (plate_width, plate_depth) = self.plates.size;
         let (w, depth) = (footprint.width as f32, footprint.depth as f32);
         let mut brim = footprint.brim_width as f32;

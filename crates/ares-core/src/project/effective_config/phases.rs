@@ -43,7 +43,7 @@ pub(crate) fn resolve_bounded_project_config_with_preparation(
     )
 }
 
-fn prepared_source(
+pub(crate) fn prepared_source(
     project: &Project,
     context: &crate::options::flush_matrix::PreparationContext,
     overrides: &crate::ConfigOverrides,
