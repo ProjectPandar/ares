@@ -31,11 +31,39 @@ fn last_process_index_control_matches_native() {
     compare_case("process-index-last-only", IndexCase::LastOnly, "0.21");
 }
 
+#[test]
+fn mixed_case_process_list_matches_native() {
+    compare_case("mixed-case-list", IndexCase::MixedList, "0.21");
+}
+
+#[test]
+fn split_case_process_lists_match_native() {
+    compare_case("split-case-lists", IndexCase::SplitLists, "0.21");
+}
+
+#[test]
+fn mixed_case_process_sub_path_matches_native() {
+    compare_case("mixed-case-sub-path", IndexCase::MixedPath, "0.21");
+}
+
+#[test]
+fn colliding_case_process_sub_paths_match_native() {
+    compare_case(
+        "colliding-case-sub-paths",
+        IndexCase::CollidingPaths,
+        "0.22",
+    );
+}
+
 enum IndexCase {
     RepeatedList,
     RepeatedPath,
     FirstOnly,
     LastOnly,
+    MixedList,
+    SplitLists,
+    MixedPath,
+    CollidingPaths,
 }
 
 fn compare_case(label: &str, case: IndexCase, height: &str) {
@@ -73,26 +101,41 @@ fn rewrite_manifest(path: &Path, case: IndexCase) {
         .iter()
         .position(|row| row["sub_path"] == PARENT)
         .unwrap();
-    let list = |paths: &[&str]| {
+    let entry = |paths: &[(&str, &str)]| {
         let mut entry = format!(r#"{{"name":{}"#, json!(TARGET));
-        for path in paths {
-            entry.push_str(&format!(r#", "sub_path":{}"#, json!(path)));
+        for (key, path) in paths {
+            entry.push_str(&format!(r#", "{key}":{}"#, json!(path)));
         }
         entry.push('}');
+        entry
+    };
+    let list = |paths: &[(&str, &str)]| {
         let mut rows = rows.iter().map(Value::to_string).collect::<Vec<_>>();
-        rows.insert(position, entry);
+        rows.insert(position, entry(paths));
         format!("[{}]", rows.join(",\n"))
     };
+    let first = ("sub_path", FIRST);
+    let last = ("sub_path", LAST);
+    let mixed_path = ("SuB_PaTh", LAST);
+    let lower = "process_list";
+    let mixed = "PrOcEsS_LiSt";
     let lists = match case {
-        IndexCase::RepeatedList => vec![list(&[FIRST]), list(&[LAST])],
-        IndexCase::RepeatedPath => vec![list(&[FIRST, LAST])],
-        IndexCase::FirstOnly => vec![list(&[FIRST])],
-        IndexCase::LastOnly => vec![list(&[LAST])],
+        IndexCase::RepeatedList => vec![(lower, list(&[first])), (lower, list(&[last]))],
+        IndexCase::RepeatedPath => vec![(lower, list(&[first, last]))],
+        IndexCase::FirstOnly => vec![(lower, list(&[first]))],
+        IndexCase::LastOnly => vec![(lower, list(&[last]))],
+        IndexCase::MixedList => vec![(mixed, list(&[last]))],
+        IndexCase::SplitLists => vec![
+            (lower, Value::Array(rows.clone()).to_string()),
+            (mixed, format!("[{}]", entry(&[last]))),
+        ],
+        IndexCase::MixedPath => vec![(lower, list(&[mixed_path]))],
+        IndexCase::CollidingPaths => vec![(lower, list(&[first, mixed_path]))],
     };
     let mut text = serde_json::to_string(&root).unwrap();
     assert_eq!(text.pop(), Some('}'));
-    for list in lists {
-        text.push_str(&format!(",\n\"process_list\": {list}"));
+    for (key, list) in lists {
+        text.push_str(&format!(",\n\"{key}\": {list}"));
     }
     text.push('}');
     fs::write(path, text).unwrap();
