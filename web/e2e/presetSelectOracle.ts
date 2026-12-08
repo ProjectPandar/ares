@@ -99,6 +99,9 @@ export function nativeSelection(
   writeFileSync(`${directory}unknown-keys.json`, JSON.stringify(unknown));
   const request = {
     data_directory: `${directory}data`,
+    // The browser models the GUI app, whose printer tab seeds extruder_nozzle_stats on every printer load
+    // (TabPrinter::on_preset_loaded, Tab.cpp:6512-6520).
+    printer_tab: true,
     // The wizard installs a vendor bundle from the resources (PresetBundle.cpp:1979-1984).
     ...(steps.wizard ? { resources_directory: `${orca}resources` } : {}),
     projects: [{ filename: basename(project), version, options, ...steps }],
