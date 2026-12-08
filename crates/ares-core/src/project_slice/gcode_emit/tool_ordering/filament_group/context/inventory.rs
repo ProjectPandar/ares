@@ -8,18 +8,14 @@ pub(super) fn apply_nozzle_stats(
     volumes: &[i32; 2],
     counts: &mut [usize],
 ) {
-    for (head, (count, wire)) in counts
+    for ((count, volume), wire) in counts
         .iter_mut()
+        .zip(volumes)
         .zip(config.option("extruder_nozzle_stats").strings())
-        .enumerate()
     {
         let stats = parse_nozzle_counts(wire);
         if !stats.is_empty() {
-            *count = stats
-                .get(&volumes[head])
-                .copied()
-                .unwrap_or_default()
-                .max(0) as usize;
+            *count = stats.get(volume).copied().unwrap_or_default().max(0) as usize;
         }
     }
 }
@@ -59,8 +55,8 @@ pub(super) fn fits_small_enumeration(counts: [usize; 2], volumes: [i32; 2], used
     if nozzles <= 1 || used == 0 {
         return true;
     }
-    // Nozzle zero is its own class. With empty inventory, the other nozzles
-    // share a class whenever their volume types match, even across heads.
+    // Without loaded filaments, nozzle zero is its own class and the other
+    // nozzles share a class by volume type, even across heads.
     let equivalent = if volumes[0] == volumes[1] {
         [nozzles - 1, 0]
     } else if first == 0 {
