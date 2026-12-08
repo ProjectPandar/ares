@@ -2,6 +2,7 @@ use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, SliceError,
     UpwardMachineSource,
+    profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
@@ -61,7 +62,7 @@ impl<'a> CliUnsliced3mf<'a> {
     }
 
     pub fn export(self, presets: LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
-        self.export_with_refresh(presets, None, None)
+        self.export_with_refresh(presets, None, None, (false, false))
     }
 
     pub fn export_with_refresh(
@@ -69,12 +70,17 @@ impl<'a> CliUnsliced3mf<'a> {
         presets: LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog =
             catalog.filter(|_| refresh.is_none() && self.uses_retained_filament_catalog(&presets));
         if let Some((archive, loaded)) = self.saved {
+            let retained = refresh.map(|presets| {
+                ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                    .with_cli_uptodate(uptodate)
+            });
             let project = crate::profiles::project_for_3mf_export(
-                self.input, &presets, loaded, refresh, catalog,
+                self.input, &presets, loaded, retained, catalog,
             )?;
             return export_saved(archive, self.filename, &project);
         }

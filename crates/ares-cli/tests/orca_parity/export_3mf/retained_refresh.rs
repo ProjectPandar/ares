@@ -12,6 +12,9 @@ use crate::{
     native_wall_clock::result_comparison_bytes,
 };
 
+#[path = "retained_refresh/skip_modified_gcodes.rs"]
+mod skip_modified_gcodes;
+
 const SETTINGS: &str = "Metadata/project_settings.config";
 const DENSITY: &str = "filament_density";
 const START: &str = "filament_start_gcode";
@@ -32,35 +35,23 @@ fn compare(replace: bool, saved: [&str; 2], refreshed: [&str; 2]) {
         return;
     };
     let root = fixture();
+    let cases: [(&str, &[&str]); 2] = [("control", &[]), ("refresh", &["--uptodate"])];
     let [native_control, native_refresh] =
-        [false, true].map(|refresh| export(runner.bin(), &root, "native", replace, refresh));
-    let [ares_control, ares_refresh] = [false, true].map(|refresh| {
+        cases.map(|case| export(runner.bin(), &root, "native", replace, case));
+    let [ares_control, ares_refresh] = cases.map(|case| {
         export(
             Path::new(env!("CARGO_BIN_EXE_ares")),
             &root,
             "ares",
             replace,
-            refresh,
+            case,
         )
     });
     for (case, native, ares, density) in [
         ("control", &native_control, &ares_control, saved),
         ("refresh", &native_refresh, &ares_refresh, refreshed),
     ] {
-        assert_eq!(native.report, ares.report, "result report: {root:?} {case}");
-        assert!(
-            native
-                .members
-                .iter()
-                .map(|(name, _)| name)
-                .eq(ares.members.iter().map(|(name, _)| name)),
-            "member order: {root:?} {case}"
-        );
-        for ((name, expected), (_, actual)) in native.members.iter().zip(&ares.members) {
-            if name != SETTINGS && name != "3D/3dmodel.model" {
-                assert!(expected == actual, "member {name}: {root:?} {case}");
-            }
-        }
+        compare_output(native, ares, &root, case);
         assert_eq!(
             native.settings[DENSITY],
             json!(density),
@@ -89,13 +80,36 @@ fn compare(replace: bool, saved: [&str; 2], refreshed: [&str; 2]) {
     }
 }
 
+fn compare_output(native: &Export, ares: &Export, root: &Path, case: &str) {
+    assert_eq!(native.report, ares.report, "result report: {root:?} {case}");
+    assert!(
+        native
+            .members
+            .iter()
+            .map(|(name, _)| name)
+            .eq(ares.members.iter().map(|(name, _)| name)),
+        "member order: {root:?} {case}"
+    );
+    for ((name, expected), (_, actual)) in native.members.iter().zip(&ares.members) {
+        if name != SETTINGS && name != "3D/3dmodel.model" {
+            assert!(expected == actual, "member {name}: {root:?} {case}");
+        }
+    }
+}
+
 struct Export {
     members: Vec<(String, Vec<u8>)>,
     settings: Value,
     report: Vec<u8>,
 }
 
-fn export(bin: &Path, root: &Path, engine: &str, replace: bool, refresh: bool) -> Export {
+fn export(
+    bin: &Path,
+    root: &Path,
+    engine: &str,
+    replace: bool,
+    (label, flags): (&str, &[&str]),
+) -> Export {
     let mut args = [
         "--debug",
         "0",
@@ -114,11 +128,9 @@ fn export(bin: &Path, root: &Path, engine: &str, replace: bool, refresh: bool) -
             root.join("replacement.json").into_os_string(),
         ]);
     }
-    if refresh {
-        args.push("--uptodate".into());
-    }
+    args.extend(flags.iter().map(OsString::from));
     args.push(root.join("project.3mf").into_os_string());
-    let case = format!("{engine}-{}", if refresh { "refresh" } else { "control" });
+    let case = format!("{engine}-{label}");
     let folder = root.join(&case);
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("argv.json"), serde_json::to_vec(&args).unwrap()).unwrap();
