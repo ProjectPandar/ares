@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use super::super::super::native_api_cli::NativeCase;
 use crate::OrcaRunner;
 
+#[path = "filament_group_h2c_auto_flush/detailed_inventory.rs"]
+mod detailed_inventory;
+
 // Saved stock H2C 0.4 settings with one synthetic 10 mm cube and one PLA slot.
 const PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -28,6 +31,7 @@ const FOUR_PLA_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_four_pla.3mf"
 ));
+
 const THIRTEEN_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_thirteen_defined_xy.3mf"
@@ -245,46 +249,6 @@ fn compare_cubes(prefix: &str, project: &[u8], count: usize) {
     native.compare(ares_core::GenerationMetadata::deterministic(
         2026, 11, 10, 2, 0, 0,
     ));
-}
-
-#[test]
-fn detailed_inventory_seeded_six_matches_native() {
-    compare_detailed_inventory(PROJECT, 6, ["2", "0", "1"]);
-}
-
-#[test]
-fn detailed_inventory_right_three_matches_native() {
-    compare_detailed_inventory(PROJECT, 3, ["2", "0", "1"]);
-}
-
-#[test]
-fn detailed_inventory_four_pla_right_one_matches_native() {
-    compare_detailed_inventory(FOUR_PLA_PROJECT, 1, ["2,2,2,1", "0,0,0,0", "1,1,1,0"]);
-}
-
-fn compare_detailed_inventory(source: &[u8], right_count: u8, expected_maps: [&str; 3]) {
-    let runner = OrcaRunner::from_env()
-        .unwrap()
-        .expect("Native harness required");
-    let right = format!("Standard#{right_count}");
-    let project = super::input::settings_variant(
-        source,
-        json!({"extruder_nozzle_stats": ["Standard#1", right]})
-            .as_object()
-            .unwrap(),
-    );
-    let prefix = format!("h2c-auto-detailed-inventory-right-{right_count}-");
-    let native = NativeCase::slice_live(&runner, &project, &prefix);
-    assert!(
-        native
-            .native
-            .contains("\n; extruder_max_nozzle_count = 1,6\n")
-    );
-    assert!(native.native.contains(&format!(
-        "\n; extruder_nozzle_stats = Standard#1;Standard#{right_count}\n"
-    )));
-    assert_eq!(maps(&native.native), expected_maps);
-    native.compare(ares_core::GenerationMetadata::default());
 }
 
 fn prepare(root: &Path, name: &str, source: &[u8], update: Value) -> std::path::PathBuf {

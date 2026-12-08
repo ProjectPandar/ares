@@ -124,17 +124,6 @@ impl Context {
             .collect::<Vec<_>>();
         used.sort_unstable();
         used.dedup();
-        let detailed_auto_inventory = auto_multi_nozzle
-            && config
-                .option("extruder_nozzle_stats")
-                .strings()
-                .iter()
-                .any(|wire| !wire.is_empty());
-        if detailed_auto_inventory
-            && (nozzle_counts.contains(&0) || super::uses_tpu(settings, &used))
-        {
-            return Err(unsupported());
-        }
         let manual_extruders = if manual_multi_nozzle {
             settings
                 .project
@@ -201,6 +190,20 @@ impl Context {
             }
         }
         remove_intersection(&mut limits);
+        // With an empty head, defer TPU and filaments that cannot use a remaining nozzle.
+        if auto_multi_nozzle
+            && nozzle_counts.contains(&0)
+            && (nozzle_groups.is_empty()
+                || super::uses_tpu(settings, &used)
+                || used.iter().any(|id| {
+                    !nozzle_groups.iter().any(|nozzle| {
+                        !limits[nozzle.extruder].contains(id)
+                            && !volume_limits[*id].contains(&nozzle.volume)
+                    })
+                }))
+        {
+            return Err(unsupported());
+        }
         let mut capacity = [0; 2];
         for (head, wire) in settings
             .project
