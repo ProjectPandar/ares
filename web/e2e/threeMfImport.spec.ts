@@ -88,6 +88,33 @@ test("blank session asks for sidebar presets before geometry-only import", async
   );
 });
 
+test("canceling a 3MF drop lets the next immediate drop open its own dialog", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/arachne/default-prisms.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+
+  const fixture = `${root}tests/parity/three-mf-geometry-import/bambu-modern-nonempty.3mf`;
+  await page.getByTestId("workspace").evaluate(
+    (workspace, bytes) => {
+      const drop = (name: string) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([new Uint8Array(bytes)], name, { type: "model/3mf" }));
+        workspace.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+      };
+      drop("first.3mf");
+      // Bubble past React's Cancel handler before the browser delivers the queued close event.
+      document.addEventListener("click", () => drop("second.3mf"), { once: true });
+    },
+    Array.from(readFileSync(fixture)),
+  );
+
+  const dialog = page.getByRole("dialog", { name: "Load 3MF" });
+  await expect(dialog.getByText("first.3mf", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog.getByText("second.3mf", { exact: true })).toBeVisible();
+});
+
 test("3MF drop cancellation preserves the project and geometry keeps its current presets", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await page.goto("/");
