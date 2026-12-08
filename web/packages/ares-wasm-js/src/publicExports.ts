@@ -39,6 +39,10 @@ export type CutGroove = {
   depthTolerance: number;
   /** Width tolerance in mm, from zero to the smaller of 30% of width, 1.5 mm, and the sum of solid extents divided by 18. */
   widthTolerance: number;
+  /** Number of grooves, from 1 through 100. Defaults to 1. */
+  count?: number;
+  /** Distance between adjacent grooves in mm. Defaults to 10. */
+  gap?: number;
 };
 
 export type CutDowel = {

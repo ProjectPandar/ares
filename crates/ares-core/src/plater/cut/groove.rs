@@ -11,9 +11,22 @@ pub struct CutGroove {
     pub groove_angle_degrees: f64,
     pub depth_tolerance: f64,
     pub width_tolerance: f64,
+    #[serde(default = "default_count")]
+    pub count: u32,
+    #[serde(default = "default_gap")]
+    pub gap: f64,
 }
 
 impl CutGroove {
+    pub(crate) fn validate_count(self) -> Result<(), SliceError> {
+        if !(1..=100).contains(&self.count) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail count must be in [1, 100]".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_angles(self) -> Result<(), SliceError> {
         if !(30.0..=120.0).contains(&self.flap_angle_degrees) {
             return Err(SliceError::InvalidInput(
@@ -68,6 +81,14 @@ impl CutGroove {
     }
 }
 
+fn default_count() -> u32 {
+    1
+}
+
+fn default_gap() -> f64 {
+    10.0
+}
+
 fn deg2rad(degrees: f64) -> f32 {
     // Geometry.hpp::deg2rad<float> rounds the product before dividing.
     std::f32::consts::PI * degrees as f32 / 180.0
@@ -81,6 +102,7 @@ impl PlaterSession {
         frame: CutFrame,
         groove: CutGroove,
     ) -> Result<(), SliceError> {
+        groove.validate_count()?;
         groove.validate_angles()?;
         let plane = CutPlane::from_frame(frame)?;
         self.cut_plane(target, &plane, CutOutput::Groove(groove))

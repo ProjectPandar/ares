@@ -62,27 +62,53 @@ impl ProjectObject {
         let width_tolerance = f64::from(groove.width_tolerance as f32);
         let half_depth = 0.5 * f64::from(depth);
         let side_shift = 0.5 * f64::from(width + depth / flap_angle.tan());
+        let groove_width = f64::from(calculate_groove_width(groove, radius));
         let shifted = |x, z| frame.translated(Point3d::new(x, 0.0, z));
         let at_z = |z| Plane::new(shifted(0.0, z));
         let side = |sign: f64| flap_rotation(sign * f64::from(flap_angle), sign * groove_angle);
         let left_rotation = side(-1.0);
         let right_rotation = side(1.0);
-        let left = |shift: f64| Plane::new(shifted(-shift, 0.0).then(left_rotation));
-        let right = |shift| Plane::new(shifted(shift, 0.0).then(right_rotation));
+        let isolate_rotation = flap_rotation(std::f64::consts::FRAC_PI_2, 0.0);
 
         let [upper_shoulder, below] = source.split(at_z(half_depth))?;
         let [strip, lower_shoulder] = below.split(at_z(-half_depth))?;
-        let [left_flap, strip] = strip.split(left(side_shift))?;
-        let [right_flap, strip] = strip.split(right(side_shift))?;
-        let tongue = strip.trim(at_z(-half_depth + depth_tolerance), TrimSide::Upper)?;
-        let side_tolerance = side_shift - 0.5 * width_tolerance;
-        let tongue = tongue.trim(left(side_tolerance), TrimSide::Lower)?;
-        let tongue = tongue.trim(right(side_tolerance), TrimSide::Lower)?;
+        let mut upper_pieces = vec![upper_shoulder];
+        let mut lower_pieces = vec![lower_shoulder];
+        for index in 0..groove.count {
+            let factor = -0.5 * f64::from(groove.count - 1) + f64::from(index);
+            let offset = factor * (f64::from(groove.gap as f32) + groove_width);
+            let groove_shifted = |x, z| frame.translated(Point3d::new(offset + x, 0.0, z));
+            let groove_at_z = |z| Plane::new(groove_shifted(0.0, z));
+            let groove_left =
+                |shift: f64| Plane::new(groove_shifted(-shift, 0.0).then(left_rotation));
+            let groove_right = |shift| Plane::new(groove_shifted(shift, 0.0).then(right_rotation));
+            let mut groove_piece = strip.clone();
+            if index != 0 {
+                let position = -0.5 * f64::from(groove.gap as f32) - 0.5 * groove_width;
+                let [keep, _] = groove_piece.split(Plane::new(
+                    shifted(offset + position, 0.0).then(isolate_rotation),
+                ))?;
+                groove_piece = keep;
+            }
+            if index + 1 != groove.count {
+                let position = 0.5 * f64::from(groove.gap as f32) + 0.5 * groove_width;
+                let [_, keep] = groove_piece.split(Plane::new(
+                    shifted(offset + position, 0.0).then(isolate_rotation),
+                ))?;
+                groove_piece = keep;
+            }
+            let [left_flap, tongue] = groove_piece.split(groove_left(side_shift))?;
+            let [right_flap, tongue] = tongue.split(groove_right(side_shift))?;
+            let tongue =
+                tongue.trim(groove_at_z(-half_depth + depth_tolerance), TrimSide::Upper)?;
+            let side_tolerance = side_shift - 0.5 * width_tolerance;
+            let tongue = tongue.trim(groove_left(side_tolerance), TrimSide::Lower)?;
+            let tongue = tongue.trim(groove_right(side_tolerance), TrimSide::Lower)?;
+            upper_pieces.push(tongue);
+            lower_pieces.extend([left_flap, right_flap]);
+        }
 
-        let halves = [
-            merge([upper_shoulder, tongue]),
-            merge([lower_shoulder, left_flap, right_flap]),
-        ];
+        let halves = [merge(upper_pieces), merge(lower_pieces)];
         let upper_rotation = transformation::with_rotation(
             Transform3d::IDENTITY,
             transformation::rotation(inverse_rotation(frame)),
@@ -155,6 +181,18 @@ fn inverse_rotation(frame: Transform3d) -> Transform3d {
         .expect("a Dovetail plane rotation is invertible")
 }
 
+pub(super) fn calculate_groove_width(groove: CutGroove, radius: f32) -> f32 {
+    let flap_width = groove.depth as f32 / groove.flap_angle_radians().sin();
+    let total_flap_width = 2.0 * flap_width * groove.flap_angle_radians().cos();
+    let slot_neck_half_width = 0.5 * groove.width as f32;
+    let slot_mouth_half_width = 0.5 * (groove.width as f32 + total_flap_width);
+    let plane_half_height = 0.5 * (1.5 * (1.5 * radius));
+    let flap_taper_offset = plane_half_height * groove.groove_angle_radians().tan();
+    let slot_outer_x_max =
+        (slot_mouth_half_width + flap_taper_offset).max(slot_neck_half_width + flap_taper_offset);
+    2.0 * slot_outer_x_max
+}
+
 fn flap_rotation(y_angle: f64, z_angle: f64) -> Transform3d {
     // Geometry.cpp::rotation_transform multiplies the Z, Y and X axis quaternions.
     let (sy, cy) = (0.5 * y_angle).sin_cos();
@@ -188,6 +226,18 @@ fn flap_rotation(y_angle: f64, z_angle: f64) -> Transform3d {
 struct Piece {
     mesh: CutMesh,
     transform: Transform3d,
+}
+
+impl Clone for Piece {
+    fn clone(&self) -> Self {
+        Self {
+            mesh: CutMesh {
+                vertices: self.mesh.vertices.clone(),
+                triangles: self.mesh.triangles.clone(),
+            },
+            transform: self.transform,
+        }
+    }
 }
 
 enum TrimSide {
@@ -254,7 +304,7 @@ fn transformed(matrix: Transform3d, vertex: [f32; 3]) -> [f32; 3] {
     cut_vertex(matrix, Point3d::new(x, y, z), true)
 }
 
-fn merge<const N: usize>(pieces: [Piece; N]) -> CutMesh {
+fn merge(pieces: impl IntoIterator<Item = Piece>) -> CutMesh {
     let mut mesh = CutMesh::default();
     for Piece {
         mesh: piece,
