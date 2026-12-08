@@ -4,10 +4,7 @@ use super::CliFailure;
 use ares_core::{PrintValidationKind, SliceError};
 use std::{fs, path::Path};
 
-/// Exhaustive variant → CLI code mapping (`Utils.hpp:24-59`). The four
-/// family variants carry the result.json payload; everything else keeps
-/// the legacy `Error:` channel — those surfaces have no native family
-/// emulation in this slice (recorded in clusters.md).
+/// Maps slice errors to Native CLI exit codes and reports (`Utils.hpp`).
 pub(crate) fn slice_error_to_failure(
     error: SliceError,
     output: &Path,
@@ -15,6 +12,7 @@ pub(crate) fn slice_error_to_failure(
 ) -> CliFailure {
     let family = family::for_output(output);
     match error {
+        SliceError::AssemblyArrangeFailed => family::assembly_arrange_failed(output, error),
         SliceError::FileVersionNotSupported => family(
             -24,
             #[cfg(target_os = "linux")]

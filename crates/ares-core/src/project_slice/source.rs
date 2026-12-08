@@ -231,11 +231,12 @@ impl ProjectInput<'_> {
                         system_catalog,
                         (validate_post_process, skip_modified_gcodes, loaded),
                     )?;
-                    project.place_assembly_plates();
-                    if let crate::project::assembly::AssemblySource::ArrangedList(_, options) =
+                    if let crate::project::assembly::AssemblySource::ArrangedList(_, arrangement) =
                         &assembly.0
                     {
-                        project = crate::plater::arrange_cli_assembly_plate(project, *options)?;
+                        project = crate::plater::arrange_cli_assembly_plates(project, arrangement)?;
+                    } else {
+                        project.place_fixed_assembly_plates(&[]);
                     }
                     Ok((project, preparation))
                 }

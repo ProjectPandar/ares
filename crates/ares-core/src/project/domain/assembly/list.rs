@@ -10,6 +10,13 @@ pub struct AssemblyList {
     pub(super) plates: Vec<Plate>,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct AssemblyListArrangement {
+    pub(crate) plates: Vec<usize>,
+    pub(crate) allow_rotations: bool,
+    pub(crate) align_to_y_axis: Option<bool>,
+}
+
 #[derive(Deserialize)]
 struct PlateListWire {
     plates: Vec<Plate>,
@@ -19,7 +26,7 @@ struct PlateListWire {
 pub(super) struct Plate {
     pub(super) plate_name: String,
     pub(super) objects: Vec<Object>,
-    pub(super) need_arrange: bool,
+    need_arrange: bool,
     #[serde(default)]
     plate_params: BTreeMap<String, String>,
     #[serde(default)]
@@ -68,14 +75,17 @@ impl AssemblyList {
             }
         }
         for plate in &list.plates {
-            if plate.need_arrange && list.plates.len() != 1 {
-                return Err(AssemblyError::Invalid(
-                    "assembly list arrangement requires a single plate".into(),
-                ));
-            }
             plate.validate_supported_settings()?;
         }
         Ok(list)
+    }
+
+    pub(super) fn arranged_plate_indexes(&self) -> Vec<usize> {
+        self.plates
+            .iter()
+            .enumerate()
+            .filter_map(|(index, plate)| plate.need_arrange.then_some(index))
+            .collect()
     }
 
     pub fn paths(&self) -> impl Iterator<Item = &str> {
