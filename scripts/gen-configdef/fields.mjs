@@ -129,6 +129,15 @@ export function createFieldAssigner(KEYS_MAPS, aliases, state, fmtNum) {
                 return;
             }
             case 'cli':
+                if (rhs.trim() === 'ConfigOptionDef::nocli') {
+                    rec.cli = null;
+                    return;
+                }
+                if (str !== null) {
+                    rec.cli = str;
+                    return;
+                }
+                throw new Error(`CLI spelling unparsed: ${rhs} (${rec.key})`);
             case 'cli_params':
             case 'plugin_type':
             case 'printer_technology':

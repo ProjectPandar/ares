@@ -58,9 +58,10 @@ pub use options::bed_exclusion;
 pub use options::registry::{
     OptionDefinition, OptionGuiType, OptionMetadata, OptionMode, OptionValueKind,
     extruder_option_keys, extruder_retract_keys, filament_option_keys,
-    filament_options_with_variant, filament_retract_keys, option_definition, option_definitions,
-    option_metadata, option_metadata_table, print_config_def_json, print_options_with_variant,
-    printer_extruder_options, printer_options_with_variant_1, printer_options_with_variant_2,
+    filament_options_with_variant, filament_retract_keys, option_cli_spellings, option_definition,
+    option_definitions, option_metadata, option_metadata_table, print_config_def_json,
+    print_options_with_variant, printer_extruder_options, printer_options_with_variant_1,
+    printer_options_with_variant_2,
 };
 pub use options::{
     AmsCounts, ArcFittingMode, AuthorizationType, BedExcludeVolumeMode, BedTemperatureFormula,
