@@ -207,6 +207,7 @@ pub(super) fn prepare_profile_slice(
             max_triangle_count: project.max_triangle_count,
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,
+            fresh_plate_map_mode: project.uses_fresh_plate_map_mode(),
             skip_fresh_stl: project.input.skip_fresh_stl(),
             arranged_without_rotations: profile.placement != Placement::Arrange
                 && arranged_without_rotations,

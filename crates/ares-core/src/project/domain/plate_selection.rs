@@ -2,6 +2,11 @@ use super::{ImportScope, Project};
 use crate::{ProjectSettings, SliceError};
 
 impl Project {
+    pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
+        // PartPlate::init (PartPlate.cpp:264) initializes each new plate's mode.
+        self.settings.project.gcode.filament_map_mode = crate::ProjectFilamentMapMode::AutoForFlush;
+    }
+
     pub(crate) fn apply_cli_filament_maps(
         &mut self,
         overrides: &crate::ConfigOverrides,

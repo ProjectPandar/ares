@@ -42,6 +42,7 @@ pub(super) fn prepare_project_source(
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
         cli_manual_filament_check,
+        fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
         skip_fresh_stl: source.input.skip_fresh_stl(),
         ..Default::default()
     };
@@ -169,6 +170,7 @@ pub(super) struct PlateValidation {
     pub(super) allow_mix_temp: bool,
     pub(super) cli_manual_filament_check: bool,
     pub(super) arranged_without_rotations: bool,
+    pub(super) fresh_plate_map_mode: bool,
     pub(super) skip_fresh_stl: bool,
 }
 
@@ -229,6 +231,9 @@ pub(super) fn apply_plate(
         manual_filament::check(&project)?;
     }
     after_volume_checks(&project);
+    if validation.fresh_plate_map_mode {
+        project.apply_fresh_plate_map_mode();
+    }
     if let Some((_, overrides)) = preparation {
         project.apply_cli_filament_maps(overrides)?;
     }

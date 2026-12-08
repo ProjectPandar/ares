@@ -37,6 +37,16 @@ pub(crate) struct ProjectSource<'a> {
     pub(crate) edits: &'a crate::plater::PlaterEdits,
 }
 
+impl ProjectSource<'_> {
+    pub(super) fn uses_fresh_plate_map_mode(&self) -> bool {
+        // OrcaSlicer.cpp:6924–6926 reapplies explicit settings after the plate config.
+        let key = "filament_map_mode";
+        !self.input.has_embedded_3mf()
+            && !self.overrides.contains_key(key)
+            && !matches!(self.input, ProjectInput::OptionStl { options, .. } if options.values().contains_key(key))
+    }
+}
+
 /// CLI byte resources and the report snapshot written at CLI:2656. The
 /// source is obtained from core before the adapter reads its resource file.
 pub struct CliUpwardMachine<'a> {

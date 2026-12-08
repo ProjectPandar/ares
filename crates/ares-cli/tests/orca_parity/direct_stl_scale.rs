@@ -17,6 +17,8 @@ mod direct_stl_clone_objects;
 mod direct_stl_datadir;
 #[path = "direct_stl_downward_settings.rs"]
 mod direct_stl_downward_settings;
+#[path = "direct_stl_fresh_plate_map_mode.rs"]
+mod direct_stl_fresh_plate_map_mode;
 #[path = "direct_stl_load_filament_ids.rs"]
 mod direct_stl_load_filament_ids;
 #[path = "direct_stl_mstpp.rs"]
