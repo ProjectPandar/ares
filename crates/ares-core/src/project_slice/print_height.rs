@@ -3,10 +3,7 @@
 use crate::{
     PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project, ProjectSettings,
     SliceError,
-    project::effective_config::{
-        candidates::z_shrinkage_compensation,
-        types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
-    },
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
 use super::layers::PlannedPrintObject;
@@ -117,7 +114,7 @@ fn validate_belt_height(
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     // Print.cpp:2365–2422 compares the model's unrotated maximum Z.
-    let shrinkage = z_shrinkage_compensation(settings, resolved.logical_filament_count);
+    let shrinkage = resolved.shrinkage_z;
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let max_z = super::bounds::object_height(source)?;

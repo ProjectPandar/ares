@@ -31,6 +31,7 @@ pub(super) fn command() -> Command {
         };
         let parse: fn(&str) -> Result<String, String> = match definition.kind {
             OptionValueKind::Floats => parse_float_operand,
+            OptionValueKind::Percents => parse_percent_operand,
             OptionValueKind::Ints => parse_int_operand,
             OptionValueKind::Bools => parse_bool_operand,
             _ => continue,
@@ -64,6 +65,24 @@ fn parse_float_operand(operand: &str) -> Result<String, String> {
         .all(|token| token.trim().parse::<f64>().is_ok_and(f64::is_finite))
         .then(|| operand.to_owned())
         .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+}
+
+fn parse_percent_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1298–1329: an optional input suffix is always serialized as `%`.
+    operand
+        .split(',')
+        .map(|token| {
+            let token = token.trim();
+            let number = token.strip_suffix('%').unwrap_or(token).trim_end();
+            number
+                .parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())?;
+            Some(format!("{number}%"))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|values| values.join(","))
+        .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
 }
 
 fn parse_int_operand(operand: &str) -> Result<String, String> {

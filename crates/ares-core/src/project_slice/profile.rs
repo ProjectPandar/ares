@@ -1,8 +1,6 @@
 use crate::{
     LayerConfigRange, Project, ProjectObject, SliceError,
-    project::effective_config::{
-        candidates::z_shrinkage_compensation, resolve_bounded_project_config,
-    },
+    project::effective_config::resolve_bounded_project_config,
 };
 
 use super::{
@@ -86,7 +84,7 @@ fn profile_slicing_parameters(
     );
     // GLCanvas3D.cpp:854–859,2203–2206 passes the float object maximum and print shrinkage.
     let object_z = f64::from(bounds::object_height(source)? as f32);
-    let shrinkage_z = z_shrinkage_compensation(settings, resolved.logical_filament_count);
+    let shrinkage_z = resolved.shrinkage_z;
     slicing_parameters(
         settings,
         &object.object,

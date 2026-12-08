@@ -9,8 +9,9 @@ use crate::{
 
 use super::{
     ValidatedMaterializedProject,
-    candidates::{resolve_project_candidates, resolve_project_objects, z_shrinkage_compensation},
+    candidates::{resolve_project_candidates, resolve_project_objects},
     grouping::{GroupedPrintObjects, group_print_object_transforms},
+    shrinkage,
     types::{BoundedProjectUsage, BoundedResolvedProjectConfig, ResolvedProjectObject},
     usage::{ProjectUsageSources, collect_bounded_project_usage},
     validate_materialized_project,
@@ -101,13 +102,8 @@ fn resolve_with_observer(
     )?;
     first = materialized;
     let first_validated = validate_materialized_project(&first, project)?;
-    let belt_shrinkage = first
-        .printer
-        .remaining
-        .belt_printer
-        .0
-        .then(|| z_shrinkage_compensation(&first, first_validated.logical_filament_count));
-    let grouped = group_print_object_transforms(project.objects(), belt_shrinkage);
+    let belt = first.printer.remaining.belt_printer.0;
+    let grouped = group_print_object_transforms(project.objects(), belt.then_some(1.0));
     observer.validate_and_group(MaterializationPass::First, &grouped);
 
     let first_shells = resolve_project_objects(
@@ -143,8 +139,26 @@ fn resolve_with_observer(
         has_mixed_filament,
         observer,
     );
-    // CLI calls Print::apply once (OrcaSlicer.cpp:6040); its late
-    // normalize_fdm_2 precedes region construction (PrintApply.cpp:1620-1621).
+    // PrintApply.cpp:1947–1959 selects shrinkage before final transforms.
+    let compensation = shrinkage::compensation(
+        project,
+        &first,
+        first_validated.logical_filament_count,
+        &process_variant_indices,
+    );
+    let grouped = if belt {
+        group_print_object_transforms(project.objects(), Some(compensation.1))
+    } else {
+        let mut grouped = grouped;
+        for group in grouped
+            .by_object
+            .iter_mut()
+            .flat_map(|object| &mut object.groups)
+        {
+            group.transform = group.transform.with_shrinkage_compensation(compensation);
+        }
+        grouped
+    };
     let objects = resolve_candidates(
         CandidatePass::Final,
         &first,
@@ -256,6 +270,7 @@ fn resolve_with_observer(
         manual_nozzle_maps: None,
         process_variant_indices,
         logical_filament_count: first_validated.logical_filament_count,
+        shrinkage_z: compensation.1,
         usage,
         print_object_count,
         objects,
