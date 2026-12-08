@@ -28,6 +28,23 @@ pub(super) fn compare_process_with_manifest(
     edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
     edit_manifest: impl FnOnce(&Path),
 ) {
+    compare_manifest(label, Some(expected_height), edit_leaf, edit_manifest);
+}
+
+pub(super) fn compare_invalid_manifest(
+    label: &str,
+    edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
+    edit_manifest: impl FnOnce(&Path),
+) {
+    compare_manifest(label, None, edit_leaf, edit_manifest);
+}
+
+fn compare_manifest(
+    label: &str,
+    expected_height: Option<&str>,
+    edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
+    edit_manifest: impl FnOnce(&Path),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -71,7 +88,7 @@ pub(super) fn compare_process_with_manifest(
         ("ORCA_JOB_APPDIR", appdir.to_str().unwrap()),
         ("ORCA_250_JOB_APPDIR", appdir.to_str().unwrap()),
     ];
-    stages::run_exact_with_env(
+    let native_status = stages::run_exact_with_env(
         runner.bin(),
         [
             "--slice",
@@ -88,17 +105,42 @@ pub(super) fn compare_process_with_manifest(
         &envs,
         stages::Stage::Slice,
         &root,
-    )
-    .unwrap_or_else(|error| panic!("Native failed {label}; artifacts {root:?}: {error}"));
-    let native = fs::read_to_string(root.join("native-output/plate_1.gcode")).unwrap();
+    );
+    let expected_exit = if expected_height.is_some() { 0 } else { 251 };
+    let native_exit = match native_status {
+        Ok(()) => 0,
+        Err(error) => {
+            let captured = error
+                .captured
+                .as_ref()
+                .unwrap_or_else(|| panic!("Native failed {label}; artifacts {root:?}: {error}"));
+            fs::write(root.join("native.stderr"), &captured.stderr).unwrap();
+            captured
+                .code
+                .unwrap_or_else(|| panic!("Native failed {label}; artifacts {root:?}: {error}"))
+        }
+    };
+    fs::write(root.join("native.exit"), native_exit.to_string()).unwrap();
+    assert_eq!(
+        native_exit, expected_exit,
+        "Native {label}; artifacts {root:?}"
+    );
+    let native_gcode = root.join("native-output/plate_1.gcode");
     let native_result = fs::read(root.join("native-output/result.json")).unwrap();
     let report: Value = serde_json::from_slice(&native_result).unwrap();
-    assert_eq!(report["return_code"], 0, "artifacts {root:?}");
     assert_eq!(
-        layer_height(&native),
-        Some(expected_height),
+        report["return_code"],
+        if expected_exit == 0 { 0 } else { -5 },
         "artifacts {root:?}"
     );
+    let native = expected_height.map(|height| {
+        let gcode = fs::read_to_string(&native_gcode).unwrap();
+        assert_eq!(layer_height(&gcode), Some(height), "artifacts {root:?}");
+        gcode
+    });
+    if native.is_none() {
+        assert!(!native_gcode.exists(), "artifacts {root:?}");
+    }
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&root)
@@ -110,13 +152,21 @@ pub(super) fn compare_process_with_manifest(
         .unwrap();
     fs::write(root.join("ares.stdout"), &output.stdout).unwrap();
     fs::write(root.join("ares.stderr"), &output.stderr).unwrap();
-    assert!(
-        output.status.success(),
-        "Ares exited {}; artifacts {root:?}",
-        output.status
-    );
-    let ares = fs::read_to_string(root.join("ares-output/plate_1.gcode")).unwrap();
+    let ares_exit = output.status.code().expect("Ares process was terminated");
+    fs::write(root.join("ares.exit"), ares_exit.to_string()).unwrap();
+    assert_eq!(ares_exit, expected_exit, "Ares {label}; artifacts {root:?}");
+    let ares_gcode = root.join("ares-output/plate_1.gcode");
     let ares_result = fs::read(root.join("ares-output/result.json")).unwrap();
+    let Some(native) = native else {
+        assert!(!ares_gcode.exists(), "artifacts {root:?}");
+        assert_eq!(
+            result_comparison_bytes(&ares_result),
+            result_comparison_bytes(&native_result),
+            "artifacts {root:?}"
+        );
+        return;
+    };
+    let ares = fs::read_to_string(ares_gcode).unwrap();
     let gcode_matches = banner_normalized(ares.as_bytes()) == banner_normalized(native.as_bytes());
     let report_matches =
         result_comparison_bytes(&ares_result) == result_comparison_bytes(&native_result);

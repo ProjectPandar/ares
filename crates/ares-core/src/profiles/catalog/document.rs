@@ -99,6 +99,44 @@ pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>
     })
 }
 
+fn decode_explicit_vendor_index(
+    fields: BTreeMap<String, Value>,
+) -> Result<VendorIndex, crate::SliceError> {
+    const SCALARS: [&str; 4] = ["version", "url", "description", "name"];
+    let mut canonical = BTreeMap::new();
+    // PresetBundle.cpp:8232–8261 validates each surviving scalar spelling in key order.
+    for (spelling, value) in fields {
+        let Some(key) = SCALARS
+            .into_iter()
+            .find(|key| spelling.eq_ignore_ascii_case(key))
+        else {
+            canonical.insert(spelling, value);
+            continue;
+        };
+        if key == "description" {
+            // Native only logs this value and accepts any JSON type.
+            continue;
+        }
+        let text = value.as_str().ok_or_else(|| {
+            crate::SliceError::InvalidPresetFile(format!(
+                "vendor index {spelling} must be a string"
+            ))
+        })?;
+        if key == "version" && crate::project::preset_version::parse(text).is_none() {
+            return Err(crate::SliceError::InvalidPresetFile(format!(
+                "invalid vendor index version {text:?}"
+            )));
+        }
+        if key != "url" {
+            canonical.insert(key.to_owned(), value);
+        }
+    }
+    canonical
+        .entry("name".to_owned())
+        .or_insert_with(|| Value::String(String::new()));
+    decode_vendor_index(canonical).map_err(invalid_vendor_index)
+}
+
 fn decode_vendor_index(mut fields: BTreeMap<String, Value>) -> serde_json::Result<VendorIndex> {
     // PresetBundle.cpp:8262–8277 appends each distinct matching list in parsed key order.
     for key in [
@@ -172,12 +210,11 @@ impl VendorManifest {
         }))
     }
 
-    /// Parses a required vendor index JSON (fails if `"name"` or any entry's
-    /// `sub_path` is missing).
+    /// Parses an explicit vendor index JSON with optional root metadata.
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
-        let index = last_wins_object(crate::profiles::without_utf8_bom(index_json))
-            .and_then(decode_vendor_index)
+        let fields = last_wins_object(crate::profiles::without_utf8_bom(index_json))
             .map_err(invalid_vendor_index)?;
+        let index = decode_explicit_vendor_index(fields)?;
         Ok(Self {
             id: id.into(),
             index,
