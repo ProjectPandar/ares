@@ -4,9 +4,10 @@ use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, ConfigOverr
 
 use crate::{
     CliFailure, SliceArgs,
+    preset_sources::sources_for_slice,
     preset_sources::{as_load_settings_files, read_preset_list},
     report_success, slice_error_to_failure,
-    slice_plates::{output_directory, sources_for_slice},
+    slice_plates::output_directory,
     split_native_list,
 };
 

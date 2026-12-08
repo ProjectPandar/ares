@@ -338,3 +338,24 @@ fn add_vendor(
     )?;
     Ok(())
 }
+
+pub(super) fn sources_for_slice<'a>(
+    datadir: Option<&Path>,
+    files: impl Iterator<Item = LoadSettingsFile<'a>>,
+    output: &Path,
+    #[cfg(target_os = "linux")] plate: u32,
+) -> Result<LoadedPresetSources, crate::failure::CliFailure> {
+    load(datadir, files).map_err(|error| match error.downcast::<ares_core::SliceError>() {
+        Ok(error) => crate::failure::slice_error_to_failure(
+            *error,
+            output,
+            #[cfg(target_os = "linux")]
+            plate,
+        ),
+        Err(error) => crate::failure::CliFailure::config_file_error(
+            #[cfg(target_os = "linux")]
+            output,
+            format!("{error}\n"),
+        ),
+    })
+}

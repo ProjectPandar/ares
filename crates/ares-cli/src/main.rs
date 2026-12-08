@@ -19,6 +19,8 @@ mod native_refresh;
 mod plugin;
 mod positional_warnings;
 mod preset_sources;
+#[cfg(target_os = "linux")]
+mod progress_pipe;
 mod project_presets;
 mod resident_slice;
 #[cfg(target_os = "linux")]
@@ -26,7 +28,6 @@ mod result_json;
 mod settings_export;
 mod slice_plates;
 mod statistics;
-
 use std::{fs, io, path::Path};
 
 use args::{Commands, SliceArgs, require_single_input};

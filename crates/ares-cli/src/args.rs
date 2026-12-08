@@ -109,11 +109,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) clone_objects: Vec<i32>,
-
     /// Data directory for saved 3MF project slicing.
     #[arg(long, requires = "selection")]
     pub(crate) datadir: Option<PathBuf>,
-
     /// Export effective settings to FILE, or to stdout with '-'.
     #[arg(long, value_name = "FILE")]
     pub(crate) export_settings: Option<PathBuf>,
@@ -153,7 +151,6 @@ pub(crate) struct DirectSliceArgs {
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
     #[arg(long, requires = "export_3mf")]
     pub(crate) min_save: bool,
-
     /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
     #[arg(long, allow_negative_numbers = true)]
     pub(crate) mtcpp: Option<i32>,
@@ -161,10 +158,13 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_negative_numbers = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_stl"])]
     pub(crate) mstpp: Vec<i32>,
-
     /// Directory for plate_<n>.gcode and the slice result.
     #[arg(long)]
     pub(crate) outputdir: Option<PathBuf>,
+    /// Write slice progress as newline-delimited JSON to a Linux FIFO.
+    #[cfg(target_os = "linux")]
+    #[arg(long, requires = "selection", conflicts_with_all = ["inspect_mesh", "export_3mf", "export_settings", "export_stl"])]
+    pub(crate) pipe: Option<PathBuf>,
     /// Write a statistics JSON sidecar for each sliced plate.
     #[arg(long)]
     pub(crate) export_statistics: bool,

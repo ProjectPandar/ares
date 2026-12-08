@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::output_directory;
 use crate::{SliceArgs, args::ProjectActionArgs, diagnostics::DiagnosticLog};
 
 pub(crate) struct PlateOptions<'a> {
@@ -23,13 +24,15 @@ pub(crate) struct PlateOptions<'a> {
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
+    #[cfg(target_os = "linux")]
+    pub pipe: crate::progress_pipe::ProgressPipe,
 }
 
 impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
     fn from(args: &'a SliceArgs) -> Self {
         Self {
             input: args.input(),
-            directory: super::output_directory(args),
+            directory: output_directory(args),
             actions: &args.project_actions,
             datadir: args.datadir.as_deref(),
             load_settings: args.load_settings.as_deref().map(crate::split_native_list),
@@ -48,6 +51,8 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
+            #[cfg(target_os = "linux")]
+            pipe: Default::default(),
         }
     }
 }
