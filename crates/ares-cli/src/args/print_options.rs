@@ -69,22 +69,7 @@ fn parse_float_operand(operand: &str) -> Result<String, String> {
 }
 
 fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1457–1478 records the unit on each element.
-    operand
-        .split(',')
-        .all(|token| {
-            let token = token.trim();
-            token
-                .strip_suffix('%')
-                .unwrap_or(token)
-                .trim_end()
-                .parse::<f64>()
-                .is_ok_and(f64::is_finite)
-        })
-        .then(|| operand.to_owned())
-        .ok_or_else(|| {
-            "expected a comma-separated list of finite numbers or percentages".to_owned()
-        })
+    ares_core::decode_float_or_percent_vector(operand).map(|values| values.join(","))
 }
 
 fn parse_percent_operand(operand: &str) -> Result<String, String> {
@@ -143,12 +128,30 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .filter_map(|id| {
             let key = id.as_str().strip_prefix(ID_PREFIX)?;
             let operands = matches.get_many::<String>(id.as_str())?;
-            let values = operands.flat_map(|operand| operand.split(',').map(str::trim));
+            let values = operands.flat_map(|operand| operand.split_terminator(',').map(str::trim));
             Some((key, values.collect()))
         })
         .collect();
     if entries.is_empty() {
         return ConfigOverrides::default();
+    }
+    if let Some((key, _)) = entries.iter().find(|(_, values)| values.is_empty()) {
+        Error::raw(
+            ErrorKind::ValueValidation,
+            format!("{key}: float-or-percent vector override must contain at least one element"),
+        )
+        .exit();
+    }
+    // Config.cpp:715–735 and GCodeWriter.cpp:1683–1689 propagate and cast NaN.
+    if entries
+        .get("initial_layer_travel_speed")
+        .is_some_and(|values| values.first() == Some(&"nil"))
+    {
+        Error::raw(
+            ErrorKind::ValueValidation,
+            "initial_layer_travel_speed: first element must not be nil",
+        )
+        .exit();
     }
 
     let args = &cli.direct;

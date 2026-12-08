@@ -60,11 +60,9 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         OptionValueKind::Percents | OptionValueKind::PercentsNullable | OptionValueKind::Floats => {
             Ok(WireValue::Sequence(split_numeric_flat(value)))
         }
-        OptionValueKind::FloatsOrPercents => value
-            .split_terminator(',')
-            .map(float_or_percent_vector_element)
-            .collect::<Result<_, _>>()
-            .map(WireValue::Sequence),
+        OptionValueKind::FloatsOrPercents => {
+            decode_float_or_percent_vector(value).map(WireValue::Sequence)
+        }
         OptionValueKind::Bools
         | OptionValueKind::BoolsNullable
         | OptionValueKind::Enums
@@ -76,6 +74,17 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         | OptionValueKind::Bool
         | OptionValueKind::Enum => Ok(WireValue::Scalar(value.to_owned())),
     }
+}
+
+/// Decodes a comma-separated Orca float-or-percent vector into wire elements.
+pub fn decode_float_or_percent_vector(value: &str) -> Result<Vec<String>, String> {
+    if value.is_empty() {
+        return Ok(Vec::new());
+    }
+    value
+        .split_terminator(',')
+        .map(float_or_percent_vector_element)
+        .collect()
 }
 
 fn float_or_percent_vector_element(value: &str) -> Result<String, String> {
