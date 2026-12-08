@@ -36,6 +36,7 @@ pub(in crate::profiles) use chain::MissingParentLink;
 pub(super) use document::ProfileDocument;
 use document::VendorInput;
 pub use document::{PresetInheritanceSource, VendorManifest, preset_inheritance_source};
+pub(in crate::profiles) use document::{fold_inherited_from, last_wins_object};
 pub use guide::{GuideFilament, GuideModel, guide_models};
 pub use installed_printers::InstalledPrinters;
 pub use model_info::PrinterModelInfo;

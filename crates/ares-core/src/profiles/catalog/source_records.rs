@@ -1,6 +1,11 @@
 mod user;
 
-use super::{Catalog, ProfileDocument, Record, Scope, VendorInput, invalid};
+use serde::{Deserialize, de::value::MapDeserializer};
+
+use super::{
+    Catalog, ProfileDocument, Record, Scope, VendorInput, fold_inherited_from, invalid,
+    last_wins_object,
+};
 use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::ProjectSettingsRaw};
 
 /// Loaded collection configs and host identities, separate from external file inputs.
@@ -59,15 +64,14 @@ impl LoadedPresetSources {
         self.push_user_documents(parsed)
     }
 
-    /// `Preset.cpp:2032–2115`: resolve one typed user directory directly from
-    /// raw JSON strings without rewriting `"type"` through an intermediate JSON
-    /// value. Non-object or malformed files are ignored like upstream's loader.
+    /// `Preset.cpp:2032–2115`: load a user directory for the given preset kind.
+    /// Non-object or malformed files are ignored like upstream's loader.
     pub fn add_user_directory(
         &mut self,
         kind: ProfileKind,
         entries: &[(String, String, SourceIdentity)],
     ) -> Result<(), SliceError> {
-        #[derive(serde::Deserialize)]
+        #[derive(Deserialize)]
         struct RawUserDocument {
             #[serde(default)]
             name: Option<String>,
@@ -94,13 +98,19 @@ impl LoadedPresetSources {
         };
         let mut parsed = Vec::with_capacity(entries.len());
         for (collection_name, json, identity) in entries {
-            let Ok(raw) = serde_json::from_str::<RawUserDocument>(json) else {
+            let Ok(mut fields) = last_wins_object(json) else {
+                continue;
+            };
+            fold_inherited_from(&mut fields);
+            let Ok(raw) = RawUserDocument::deserialize(
+                MapDeserializer::<_, serde_json::Error>::new(fields.into_iter()),
+            ) else {
                 continue;
             };
             let Some(name) = raw.name else {
                 return Err(invalid("missing field `name`".to_owned()));
             };
-            let mut document = ProfileDocument {
+            let document = ProfileDocument {
                 kind: kind_str.to_owned(),
                 name,
                 inherits: raw.inherits,
@@ -109,9 +119,6 @@ impl LoadedPresetSources {
                 preserve_default_thumbnails: false,
                 fields: raw.fields,
             };
-            document
-                .apply_inherited_from_collision(json)
-                .map_err(|error| invalid(error.to_string()))?;
             parsed.push((collection_name.as_str(), kind, document, identity));
         }
         self.push_user_documents(parsed)

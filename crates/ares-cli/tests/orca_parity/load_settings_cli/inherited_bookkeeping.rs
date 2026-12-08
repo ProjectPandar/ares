@@ -37,6 +37,21 @@ fn colliding_user_from_matches_native() {
 }
 
 #[test]
+fn repeated_user_parent_name_matches_native() {
+    compare_case(Case::RepeatedParentName);
+}
+
+#[test]
+fn repeated_user_source_marker_matches_native() {
+    compare_case(Case::RepeatedChildMember("from", "system"));
+}
+
+#[test]
+fn repeated_explicit_inherited_name_matches_native() {
+    compare_case(Case::RepeatedChildMember("name", "Earlier child name"));
+}
+
+#[test]
 fn user_process_inheriting_renamed_system_parent_matches_native() {
     compare_case(Case::VendorParent(PREVIOUS_PARENT));
 }
@@ -72,6 +87,8 @@ enum Case {
     ProjectEqual,
     UserFrom(&'static str),
     UserFromCollision,
+    RepeatedParentName,
+    RepeatedChildMember(&'static str, &'static str),
     VendorParent(&'static str),
     System,
     Plain,
@@ -85,6 +102,9 @@ impl Case {
             Self::UserFrom("FrOm") => "user-from-mixed-case",
             Self::UserFrom(_) => "user-from-lowercase",
             Self::UserFromCollision => "user-from-collision",
+            Self::RepeatedParentName => "repeated-user-parent-name",
+            Self::RepeatedChildMember("from", _) => "repeated-user-source-marker",
+            Self::RepeatedChildMember(_, _) => "repeated-explicit-inherited-name",
             Self::VendorParent(PREVIOUS_PARENT) => "cli-renamed-vendor-parent",
             Self::VendorParent(_) => "cli-canonical-vendor-parent",
             Self::System => "system",
@@ -98,6 +118,8 @@ impl Case {
             | Self::ProjectEqual
             | Self::UserFrom(_)
             | Self::UserFromCollision
+            | Self::RepeatedParentName
+            | Self::RepeatedChildMember(_, _)
             | Self::VendorParent(_) => r#""layer_height;enable_prime_tower";;"#,
             Self::System => "enable_prime_tower;;",
             Self::Plain => ";;",
@@ -231,7 +253,11 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     let machine_parent = user_parent("machine.json");
     let flat_machine_and_filament = matches!(
         case,
-        Case::UserFrom(_) | Case::UserFromCollision | Case::VendorParent(_)
+        Case::UserFrom(_)
+            | Case::UserFromCollision
+            | Case::RepeatedParentName
+            | Case::RepeatedChildMember(_, _)
+            | Case::VendorParent(_)
     );
     let mut machine = if flat_machine_and_filament {
         // Only the process child should trigger loading the user catalog.
@@ -267,7 +293,11 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
             }),
         );
     } else {
-        write_json(&user.join("process/base/root.json"), &process);
+        let parent_path = user.join("process/base/root.json");
+        write_json(&parent_path, &process);
+        if matches!(case, Case::RepeatedParentName) {
+            prepend_member(&parent_path, "name", "Earlier parent name");
+        }
     }
     process["layer_height"] = LAYER_HEIGHT.into();
     match case {
@@ -285,6 +315,9 @@ fn load_args(root: &Path, case: Case) -> Vec<String> {
     }
     let process_path = user.join("process/child.json");
     write_json(&process_path, &process);
+    if let Case::RepeatedChildMember(key, earlier) = case {
+        prepend_member(&process_path, key, earlier);
+    }
 
     let mut filament = user_parent("compatible-filament-0.json");
     if !flat_machine_and_filament {
@@ -319,6 +352,16 @@ fn user_parent(name: &str) -> Value {
 fn write_json(path: &Path, value: &Value) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+fn prepend_member(path: &Path, key: &str, earlier: &str) {
+    let original = fs::read_to_string(path).unwrap();
+    let body = original.strip_prefix('{').unwrap();
+    fs::write(
+        path,
+        format!("{{\n  {}: {},{body}", json!(key), json!(earlier)),
+    )
+    .unwrap();
 }
 
 fn set_project_height(source: &Path, target: &Path) {

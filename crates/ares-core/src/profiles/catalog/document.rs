@@ -1,10 +1,12 @@
 mod source;
 
+pub(in crate::profiles) use source::fold_inherited_from;
 pub use source::{PresetInheritanceSource, preset_inheritance_source};
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, de::value::MapDeserializer};
+use serde_json::Value;
 
 use crate::project::raw_settings::RawConfigValue;
 
@@ -74,6 +76,12 @@ pub(in crate::profiles) struct ProfileDocument {
     pub preserve_default_thumbnails: bool,
     #[serde(flatten)]
     pub fields: BTreeMap<String, RawConfigValue>,
+}
+
+pub(in crate::profiles) fn last_wins_object(
+    json: &str,
+) -> serde_json::Result<BTreeMap<String, Value>> {
+    serde_json::from_str(json)
 }
 
 pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>>(
