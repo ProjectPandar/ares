@@ -71,9 +71,10 @@ pub(super) fn run(
             #[cfg(target_os = "linux")]
             args.report_plate,
         )?;
-        replacement_refresh = native_refresh::load_for_filament_replacement(
-            args.filament_replacement_refresh,
+        replacement_refresh = native_refresh::load_for_replacement(
+            args.replacement_refresh_settings,
             &admitted,
+            &filaments,
             #[cfg(target_os = "linux")]
             &result_path,
         )?;

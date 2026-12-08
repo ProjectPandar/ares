@@ -4,7 +4,8 @@ use std::{
 };
 
 use ares_core::{
-    CliPresetProject, NativeRefreshFile, NativeRefreshPresets, ProfileKind, UpwardMachineSource,
+    CliPresetProject, LoadSettingsFile, NativeRefreshFile, NativeRefreshPresets, ProfileKind,
+    UpwardMachineSource,
 };
 
 use crate::{SliceArgs, failure::CliFailure, split_native_list};
@@ -72,9 +73,10 @@ pub(super) fn load_for_project(
     load(&inputs, source, false)
 }
 
-pub(super) fn load_for_filament_replacement(
+pub(super) fn load_for_replacement(
     settings: Option<&str>,
     admitted: &CliPresetProject<'_>,
+    filaments: &[LoadSettingsFile<'_>],
     #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
     if settings.is_none() {
@@ -95,7 +97,7 @@ pub(super) fn load_for_filament_replacement(
             output,
         },
         source,
-        true,
+        filaments.iter().any(|file| !file.label.is_empty()),
     )
     .map(Some)
 }

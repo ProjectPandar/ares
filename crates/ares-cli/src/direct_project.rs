@@ -74,13 +74,14 @@ pub(super) async fn run(
         args.load_settings.as_deref(),
         args.load_filaments.as_deref(),
     );
-    let filament_replacement_refresh = args.uptodate_settings.as_deref().filter(|list| {
+    let replacement_refresh_settings = args.uptodate_settings.as_deref().filter(|list| {
         args.uptodate
             && !list.is_empty()
-            && files.0.is_none()
-            && files
-                .1
-                .is_some_and(|labels| labels.iter().any(|label| !label.is_empty()))
+            && [files.0, files.1]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|label| !label.is_empty())
     });
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
@@ -109,7 +110,7 @@ pub(super) async fn run(
                 uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
                 uptodate_settings: args.uptodate_settings.as_deref(),
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
-                filament_replacement_refresh,
+                replacement_refresh_settings,
                 orient: args.orient == Some(1),
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
@@ -239,7 +240,7 @@ pub(super) async fn run(
                     filaments,
                     datadir,
                     overrides: &overrides,
-                    refresh_settings: filament_replacement_refresh,
+                    refresh_settings: replacement_refresh_settings,
                 },
                 context.with_cli_force_arrange(args.arrange.forced()),
                 &mut sliced_plate,
