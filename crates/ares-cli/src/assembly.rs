@@ -197,7 +197,9 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
         })
         .collect::<Vec<_>>();
     let assembly = match &list {
-        Some(list) => Assembly::from_list(list, &inputs),
+        Some(list) => Assembly::from_list(list, &inputs).map(|assembly| {
+            assembly.with_arrange_options(args.allow_rotations, args.align_to_y_axis)
+        }),
         None => Assembly::from_models(&inputs, &args.load_filament_ids),
     }
     .map_err(failure)?;

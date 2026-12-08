@@ -2,6 +2,8 @@
 
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
+#[path = "cli_assemble/list_arrange.rs"]
+mod list_arrange;
 
 use std::{
     fs,

@@ -66,15 +66,38 @@ pub struct Assembly<'a>(pub(crate) AssemblySource<'a>);
 #[derive(Debug)]
 pub(crate) enum AssemblySource<'a> {
     Model(Box<Project>),
+    ArrangedList(Box<Project>, AssemblyArrangeOptions),
     Archive(AssemblyFile<'a>),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AssemblyArrangeOptions {
+    pub(crate) allow_rotations: bool,
+    pub(crate) align_to_y_axis: Option<bool>,
 }
 
 impl Assembly<'_> {
     pub fn archive(&self) -> Option<AssemblyFile<'_>> {
         match self.0 {
             AssemblySource::Archive(file) => Some(file),
-            AssemblySource::Model(_) => None,
+            AssemblySource::Model(_) | AssemblySource::ArrangedList(..) => None,
         }
+    }
+
+    /// Applies the CLI packing options when the assembly list requests arrangement.
+    #[must_use]
+    pub fn with_arrange_options(
+        mut self,
+        allow_rotations: bool,
+        align_to_y_axis: Option<bool>,
+    ) -> Self {
+        if let AssemblySource::ArrangedList(_, options) = &mut self.0 {
+            *options = AssemblyArrangeOptions {
+                allow_rotations,
+                align_to_y_axis,
+            };
+        }
+        self
     }
 }
 
@@ -153,9 +176,12 @@ impl<'a> Assembly<'a> {
             membership.push(objects[start..].iter().map(ProjectObject::id).collect());
             names.push(plate.plate_name.clone());
         }
-        Ok(Self(AssemblySource::Model(Box::new(model(
-            objects, membership, names,
-        )))))
+        let model = Box::new(model(objects, membership, names));
+        Ok(Self(if list.plates[0].need_arrange {
+            AssemblySource::ArrangedList(model, AssemblyArrangeOptions::default())
+        } else {
+            AssemblySource::Model(model)
+        }))
     }
 }
 

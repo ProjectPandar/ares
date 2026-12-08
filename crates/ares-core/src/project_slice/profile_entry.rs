@@ -69,7 +69,8 @@ fn load_with_profile_preparation(
                 loaded.assemble_loaded_archive()?;
                 Ok((loaded, preparation))
             }
-            crate::project::assembly::AssemblySource::Model(model) => {
+            crate::project::assembly::AssemblySource::Model(model)
+            | crate::project::assembly::AssemblySource::ArrangedList(model, _) => {
                 let (mut loaded, preparation) =
                     model.with_stl_profiles(selected, project.overrides)?;
                 if profile.placement != Placement::Arrange {
@@ -189,7 +190,7 @@ pub(super) fn prepare_profile_slice(
     let LoadedProfileSlice {
         project: loaded,
         preparation,
-        ..
+        arranged_without_rotations,
     } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
@@ -201,7 +202,8 @@ pub(super) fn prepare_profile_slice(
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,
             skip_fresh_stl: project.input.skip_fresh_stl(),
-            ..Default::default()
+            arranged_without_rotations: profile.placement != Placement::Arrange
+                && arranged_without_rotations,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
@@ -271,17 +273,24 @@ pub(super) fn load_profile_slice(
     {
         loaded = crate::plater::arrange_cli_project_plate(loaded, plate)?;
     }
-    let arrange_stl = match project.input {
-        super::ProjectInput::Model(_) => true,
-        super::ProjectInput::Assembly(assembly) => assembly.archive().is_none(),
-        _ => false,
-    };
-    let (mut loaded, arranged_without_rotations) =
-        if profile.placement == Placement::Arrange && arrange_stl {
+    let (mut loaded, arranged_without_rotations) = match project.input {
+        super::ProjectInput::Assembly(assembly) => match &assembly.0 {
+            crate::project::assembly::AssemblySource::ArrangedList(_, options) => (
+                crate::plater::arrange_cli_assembly_plate(loaded, *options)?,
+                !options.allow_rotations,
+            ),
+            crate::project::assembly::AssemblySource::Model(_)
+                if profile.placement == Placement::Arrange =>
+            {
+                crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
+            }
+            _ => (loaded, false),
+        },
+        super::ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
-        } else {
-            (loaded, false)
-        };
+        }
+        _ => (loaded, false),
+    };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
         || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)

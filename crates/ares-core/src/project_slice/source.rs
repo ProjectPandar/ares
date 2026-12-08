@@ -223,7 +223,8 @@ impl ProjectInput<'_> {
                     project.assemble_loaded_archive()?;
                     Ok((project, preparation.for_overrides(overrides)))
                 }
-                crate::project::assembly::AssemblySource::Model(model) => {
+                crate::project::assembly::AssemblySource::Model(model)
+                | crate::project::assembly::AssemblySource::ArrangedList(model, _) => {
                     let (mut project, preparation, _) = Self::Model(model).load(
                         overrides,
                         refresh,
@@ -231,6 +232,11 @@ impl ProjectInput<'_> {
                         (validate_post_process, skip_modified_gcodes, loaded),
                     )?;
                     project.place_assembly_plates();
+                    if let crate::project::assembly::AssemblySource::ArrangedList(_, options) =
+                        &assembly.0
+                    {
+                        project = crate::plater::arrange_cli_assembly_plate(project, *options)?;
+                    }
                     Ok((project, preparation))
                 }
             },

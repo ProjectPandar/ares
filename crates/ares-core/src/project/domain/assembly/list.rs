@@ -19,7 +19,7 @@ struct PlateListWire {
 pub(super) struct Plate {
     pub(super) plate_name: String,
     pub(super) objects: Vec<Object>,
-    need_arrange: bool,
+    pub(super) need_arrange: bool,
     #[serde(default)]
     plate_params: BTreeMap<String, String>,
     #[serde(default)]
@@ -68,7 +68,12 @@ impl AssemblyList {
             }
         }
         for plate in &list.plates {
-            plate.validate_fixed_placement()?;
+            if plate.need_arrange && list.plates.len() != 1 {
+                return Err(AssemblyError::Invalid(
+                    "assembly list arrangement requires a single plate".into(),
+                ));
+            }
+            plate.validate_supported_settings()?;
         }
         Ok(list)
     }
@@ -81,9 +86,11 @@ impl AssemblyList {
 }
 
 impl Plate {
-    fn validate_fixed_placement(&self) -> Result<(), AssemblyError> {
-        if self.need_arrange || !self.plate_params.is_empty() || !self.assembled_params.is_empty() {
-            return Err(AssemblyError::Invalid("assembly list requires fixed placement and no plate or assembled parameter overrides".into()));
+    fn validate_supported_settings(&self) -> Result<(), AssemblyError> {
+        if !self.plate_params.is_empty() || !self.assembled_params.is_empty() {
+            return Err(AssemblyError::Invalid(
+                "assembly list plate and assembled parameter overrides are unsupported".into(),
+            ));
         }
         let mut ids = BTreeSet::new();
         for object in &self.objects {
