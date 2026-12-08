@@ -41,7 +41,7 @@ impl ProjectObject {
         }
 
         let extent = std::array::from_fn(|i| max[i] - min[i]);
-        groove.validate_tolerances(extent)?;
+        groove.validate_geometry(extent)?;
         let source = Piece {
             mesh: CutMesh {
                 vertices: volume
