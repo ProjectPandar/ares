@@ -27,12 +27,12 @@ pub(super) struct Approach<'a> {
     pub(super) travel_distance: f64,
 }
 
-/// Returns `(travel_set_layer_z, eager_lifted_travel, unclear_position_travel)`.
+/// Returns `(travel_set_layer_z, restate_if_undefined)`.
 pub(super) fn emit_needs_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     approach: Approach<'_>,
-) -> Result<(bool, bool, bool), crate::SliceError> {
+) -> Result<(bool, bool), crate::SliceError> {
     let Approach {
         first_scaled,
         first_x,
@@ -48,9 +48,6 @@ pub(super) fn emit_needs_travel(
         type2_entry,
         travel_distance,
     } = approach;
-    let mut travel_set_layer_z = false;
-    let mut eager_lifted_travel = false;
-    let mut unclear_position_travel = false;
     begin_path_travel(output, state, feature, travel_distance);
     // `GCode.cpp:6378`: the path's first travel carries
     // "move to first {description} point" under `gcode_comments`.
@@ -295,24 +292,22 @@ pub(super) fn emit_needs_travel(
             type2_entry,
         },
     );
-    travel_set_layer_z |= move_outcome.travel_set_layer_z;
-    eager_lifted_travel |= move_outcome.eager_lifted_travel;
-    unclear_position_travel |= move_outcome.unclear_position_travel;
     state.x = travel_x;
     state.y = travel_y;
     let route_comment = first_travel_comment.to_string();
-    travel_set_layer_z |=
+    let detour_set_layer_z =
         waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, &route_comment);
+    let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
     state.positioned = true;
     state.current_feedrate = state.travel_feedrate;
 
-    Ok((
-        travel_set_layer_z,
-        eager_lifted_travel,
-        unclear_position_travel,
-    ))
+    // The forced writer move emits even after combined XYZ reaches nominal Z
+    // (`GCodeWriter.cpp:1156–1199`).
+    let restate_if_undefined = move_outcome.combined_nominal_xyz
+        || (move_outcome.restate_if_undefined && !travel_set_layer_z);
+    Ok((travel_set_layer_z, restate_if_undefined))
 }
 
 /// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted

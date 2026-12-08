@@ -80,14 +80,10 @@ pub(super) fn emit(
         &mut state.last_path_z_contoured,
         properties.explicit_z.is_some(),
     );
-    // `positioned` mirrors `GCodeWriter::m_is_current_pos_clear`: cleared by
-    // custom g-code (timelapse/toolchange), set by every travel. The
-    // `never_positioned` flag mirrors `!GCode::m_last_pos_defined` — true
-    // only before the first generated travel — and drives the extra
-    // `G1 Z{nominal_z}` re-statement that `_last_pos_undefined` triggers
-    // (`GCode.cpp:6381-6386`), which a merely-uncleared position does not.
     let first_position = !state.positioned;
-    let never_positioned = !state.last_position_defined;
+    // `GCode.cpp:9363–9382` snapshots the generator position before travel,
+    // independently of the writer's clarity flag.
+    let undefined_at_entry = !state.last_position_defined;
     let layer_change_travel = state.layer_change_travel_pending && !first_position;
     let slope_start_z = properties
         .slope
@@ -114,12 +110,12 @@ pub(super) fn emit(
     state.travel_feedrate = state.pointwise_travel_feedrate([first_x, first_y, target_z]);
     // `GCode.cpp:9226-9227`: the writer's clear flag is not part of the condition, and the
     // change-layer flag counts whatever the writer position.
-    let needs_travel = !state.last_position_defined
+    let needs_travel = undefined_at_entry
         || state.last_scaled_position != first_scaled
         || state.layer_change_travel_pending
         || slope_needs_z_travel;
     let travel_distance = (first_x - state.x).hypot(first_y - state.y);
-    let (travel_set_layer_z, eager_lifted_travel, unclear_position_travel) = if needs_travel {
+    let (travel_set_layer_z, restate_if_undefined) = if needs_travel {
         let comment = if state.options.gcode_comments {
             let bridge = if features::is_bridge_feature(properties.feature) {
                 " (bridge)"
@@ -157,7 +153,7 @@ pub(super) fn emit(
             },
         )?
     } else {
-        (false, false, false)
+        (false, false)
     };
     state.belt_travel_width = 0.;
     state.travel_feedrate = layer_travel_feedrate;
@@ -166,28 +162,15 @@ pub(super) fn emit(
     }
     state.layer_change_travel_pending = false;
     append_object_start(output, state);
-    // Orca `_extrude` (`GCode.cpp:6378-6385`): the print's first extrusion
-    // re-states Z to sync the writer with the planned layer height
-    // (`_last_pos_undefined`). It applies whenever the travel emitted the
-    // Z as a separate unclear-position descend — the eager-lift branch or
-    // the unknown-source first travel. The lazy-lift branch's descend above
-    // already models it.
-    // Upstream re-states `G1 Z{nominal_z}` after the approach when
-    // `_last_pos_undefined` (`GCode.cpp:6381-6386`) — even when the split
-    // already emitted `G1 Z{target_z}` (the double `G1 Z.2` first travel).
-    // A merely-uncleared position (post-timelapse/toolchange) does NOT get
-    // the re-statement. The retracted path below descends an eager-lifted
-    // nozzle itself (`state.lifted && !travel_set_layer_z`).
     restate::restate(
         output,
         state,
         restate::RestateContext {
             is_sloped: properties.slope.is_some(),
             contour_z,
-            never_positioned,
+            undefined_at_entry,
             travel_set_layer_z,
-            eager_lifted_travel,
-            unclear_position_travel,
+            restate_if_undefined,
         },
     );
     Ok(())

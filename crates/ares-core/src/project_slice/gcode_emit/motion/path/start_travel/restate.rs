@@ -23,20 +23,18 @@ fn emit_z_restate(output: &mut Vec<u8>, state: &mut EmitState, z: f64, comment: 
 pub(super) struct RestateContext {
     pub(super) is_sloped: bool,
     pub(super) contour_z: Option<f64>,
-    pub(super) never_positioned: bool,
+    pub(super) undefined_at_entry: bool,
     pub(super) travel_set_layer_z: bool,
-    pub(super) eager_lifted_travel: bool,
-    pub(super) unclear_position_travel: bool,
+    pub(super) restate_if_undefined: bool,
 }
 
 pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: RestateContext) {
     let RestateContext {
         is_sloped,
         contour_z,
-        never_positioned,
+        undefined_at_entry,
         travel_set_layer_z,
-        eager_lifted_travel,
-        unclear_position_travel,
+        restate_if_undefined,
     } = context;
     // `GCode.cpp:6396-6400`: for a non-contoured, non-sloped path, any
     // drift between the writer Z and the nominal layer Z (e.g. a
@@ -68,8 +66,7 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
         state.lifted_amount = 0.0;
         state.template_lifted = false;
     }
-    let needs_z_restate = never_positioned && (eager_lifted_travel || unclear_position_travel);
-    if needs_z_restate && !travel_set_layer_z {
+    if undefined_at_entry && restate_if_undefined {
         let z_comment = travel::gcode_comment(state, " ; ensure Z matches planned layer height");
         emit_z_restate(output, state, state.layer_z, z_comment);
         // Forced travel_to_z cancels the lift (GCodeWriter.cpp:824).
@@ -106,7 +103,7 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
             // (`_last_pos_undefined`) the comment is "ensure Z matches planned
             // layer height" (`GCode.cpp:6382`); otherwise the post-contour
             // reset uses "reset Z after contouring" (`GCode.cpp:6399`).
-            let reset_comment = if never_positioned {
+            let reset_comment = if undefined_at_entry {
                 " ; ensure Z matches planned layer height"
             } else {
                 " ; reset Z after contouring"
