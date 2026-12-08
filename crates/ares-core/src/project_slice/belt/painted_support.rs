@@ -22,12 +22,11 @@ pub(super) fn admits(
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
     let mode = (options.support_type, options.support_style);
-    let hybrid_landing =
+    let hybrid_x30 =
         mode == (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::TreeHybrid,
-        ) && !options.support_on_build_plate_only.0
-            && placements == 1
+        ) && placements == 1
             && printer.belt_slice_rotation == BeltRotationAxis::X
             && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON;
     let supported_style = match mode {
@@ -49,12 +48,12 @@ pub(super) fn admits(
             | ProcessSupportStyle::TreeStrong
             | ProcessSupportStyle::TreeHybrid
             | ProcessSupportStyle::Organic,
-        ) => options.support_on_build_plate_only.0 || hybrid_landing,
+        ) => options.support_on_build_plate_only.0 || hybrid_x30,
         _ => false,
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_landing)
+        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_x30)
         || !supported_style
     {
         return false;
@@ -101,7 +100,7 @@ pub(super) fn admits(
         ) => states[1] || states[2],
         // TreeSupport.cpp:1275–1282 appends enforcer overhangs before tree generation.
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => states[1] || states[2],
-        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) if hybrid_landing => {
+        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) if hybrid_x30 => {
             states[1] || states[2]
         }
         _ => blocker_only,
