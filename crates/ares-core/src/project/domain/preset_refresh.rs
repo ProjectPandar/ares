@@ -1,6 +1,6 @@
 use super::Project;
 use crate::{
-    ConfigOverrides, SliceError,
+    ConfigOverrides, PresetCatalogHandle, SliceError,
     options::json_deserialize::{deserialize_config_values, deserialize_refreshed_config},
     project::raw_settings::ProjectSettingsRaw,
 };
@@ -40,6 +40,19 @@ impl Project {
         Ok(())
     }
 
+    pub(crate) fn apply_retained_filament_catalog(
+        &mut self,
+        catalog: &PresetCatalogHandle,
+    ) -> Result<(), SliceError> {
+        let embedded = &self.documents.project_settings_raw;
+        let raw = catalog.refresh_direct_filaments(embedded)?;
+        if raw != *embedded {
+            // CLI:3736–3772 copies bound options without rebinding the saved dirty columns.
+            self.store_bound_project_config(raw, false)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_project_config(
         &mut self,
         mut raw: ProjectSettingsRaw,
@@ -48,12 +61,23 @@ impl Project {
     ) -> Result<(), SliceError> {
         overrides.apply(&mut raw)?;
         raw.handle_legacy();
+        self.store_bound_project_config(
+            raw,
+            retained_thumbnails && !overrides.contains_key("thumbnails"),
+        )
+    }
+
+    fn store_bound_project_config(
+        &mut self,
+        mut raw: ProjectSettingsRaw,
+        retained_thumbnails: bool,
+    ) -> Result<(), SliceError> {
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
         let mut materialized_raw = raw.clone();
         materialized_raw.complete_filament_variant_defaults()?;
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
-        let deserialize = if retained_thumbnails && !overrides.contains_key("thumbnails") {
+        let deserialize = if retained_thumbnails {
             deserialize_config_values
         } else {
             deserialize_refreshed_config

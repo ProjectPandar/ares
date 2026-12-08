@@ -38,18 +38,7 @@ fn compare(selection: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let base =
-        fs::read(repo_root().join("tests/parity/bbl-layer-object-labels/one-object.3mf")).unwrap();
-    let root = artifact_dir();
-    repack_file(&base, &root.join("project.3mf"), |saved| {
-        saved[DENSITY] = json!(["9.91", "9.92"]);
-        saved[START] = json!([SAVED_START_1, SAVED_START_2]);
-        saved[END] = json!([SAVED_END_1, SAVED_END_2]);
-        saved[COLUMNS] = json!(["", "", "", ""]);
-        saved["upward_compatible_machine"] = json!([]);
-    });
-    write_replacement(&root);
-
+    let root = fixture();
     let cases = [
         ("omitted", false, false),
         ("replacement", true, false),
@@ -120,6 +109,21 @@ fn compare(selection: &str) {
         decode_strings(&native_refresh, END)
     );
     assert_eq!(columns(&ares_refresh), columns(&native_refresh));
+}
+
+pub(in crate::case_support) fn fixture() -> std::path::PathBuf {
+    let base =
+        fs::read(repo_root().join("tests/parity/bbl-layer-object-labels/one-object.3mf")).unwrap();
+    let root = artifact_dir();
+    repack_file(&base, &root.join("project.3mf"), |saved| {
+        saved[DENSITY] = json!(["9.91", "9.92"]);
+        saved[START] = json!([SAVED_START_1, SAVED_START_2]);
+        saved[END] = json!([SAVED_END_1, SAVED_END_2]);
+        saved[COLUMNS] = json!(["", "", "", ""]);
+        saved["upward_compatible_machine"] = json!([]);
+    });
+    write_replacement(&root);
+    root
 }
 
 fn write_replacement(root: &Path) {

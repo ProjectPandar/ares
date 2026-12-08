@@ -1,6 +1,7 @@
 use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
-    ConfigSubstitution, LoadSettingsRequest, SliceError,
+    ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, SliceError,
+    UpwardMachineSource,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
@@ -43,9 +44,39 @@ impl<'a> CliUnsliced3mf<'a> {
             .map_or(&[], |(_, loaded)| loaded.substitutions())
     }
 
+    pub fn uses_retained_filament_catalog(&self, presets: &LoadSettingsRequest<'_>) -> bool {
+        presets.settings.is_empty()
+            && presets.filaments.is_empty()
+            && self
+                .saved
+                .as_ref()
+                .is_some_and(|(_, loaded)| loaded.is_bbl_family_3mf())
+    }
+
+    pub fn upward_source(&self) -> Result<Option<&UpwardMachineSource>, SliceError> {
+        match &self.saved {
+            Some((_, loaded)) => loaded.upward_source(),
+            None => Ok(None),
+        }
+    }
+
     pub fn export(self, presets: LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
+        self.export_with_refresh(presets, None, None)
+    }
+
+    pub fn export_with_refresh(
+        self,
+        presets: LoadSettingsRequest<'_>,
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let catalog =
+            catalog.filter(|_| refresh.is_none() && self.uses_retained_filament_catalog(&presets));
         if let Some((archive, loaded)) = self.saved {
-            return export_saved(archive, self.input, self.filename, loaded, presets);
+            let project = crate::profiles::project_for_3mf_export(
+                self.input, &presets, loaded, refresh, catalog,
+            )?;
+            return export_saved(archive, self.filename, &project);
         }
         let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
@@ -55,12 +86,9 @@ impl<'a> CliUnsliced3mf<'a> {
 
 fn export_saved(
     archive: ProjectArchive<'_>,
-    input: &[u8],
     filename: &str,
-    loaded: Box<LoadedProfileProject>,
-    presets: LoadSettingsRequest<'_>,
+    project: &crate::Project,
 ) -> Result<Vec<u8>, SliceError> {
-    let project = crate::profiles::project_for_3mf_export(input, &presets, loaded)?;
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
     let [object] = project.objects() else {
@@ -72,7 +100,7 @@ fn export_saved(
     if project.plates().len() != 1 || object.volumes().len() != 1 {
         return Err(deferred("expected one saved plate and ordinary part"));
     }
-    let saved = geometry::from_saved_project(archive, &project, filename, true)?;
+    let saved = geometry::from_saved_project(archive, project, filename, true)?;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID

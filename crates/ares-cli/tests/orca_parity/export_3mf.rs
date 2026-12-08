@@ -24,6 +24,11 @@ mod loaded_config;
 mod plain_build_transform;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
+#[path = "export_3mf/retained_filaments.rs"]
+mod retained_filaments;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/retained_refresh.rs"]
+mod retained_refresh;
 
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {

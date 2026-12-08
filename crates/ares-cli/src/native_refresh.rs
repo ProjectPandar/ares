@@ -4,11 +4,11 @@ use std::{
 };
 
 use ares_core::{
-    CliPresetProject, LoadSettingsFile, NativeRefreshFile, NativeRefreshPresets, ProfileKind,
-    UpwardMachineSource,
+    CliPresetProject, LoadSettingsFile, LoadSettingsRequest, NativeRefreshFile,
+    NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
 };
 
-use crate::{SliceArgs, failure::CliFailure, split_native_list};
+use crate::{SliceArgs, args::DirectSliceArgs, failure::CliFailure, split_native_list};
 
 pub(super) struct RefreshInputs<'a> {
     pub resources_dir: Option<&'a Path>,
@@ -88,10 +88,6 @@ pub(super) fn load_for_replacement(
     else {
         return Ok(None);
     };
-    let replaced_filaments = filaments
-        .iter()
-        .map(|file| !file.label.is_empty())
-        .collect::<Vec<_>>();
     load(
         &RefreshInputs {
             resources_dir,
@@ -101,9 +97,52 @@ pub(super) fn load_for_replacement(
             output,
         },
         source,
-        &replaced_filaments,
+        &replacement_mask(filaments),
     )
     .map(Some)
+}
+
+pub(super) fn load_for_saved_export(
+    args: &DirectSliceArgs,
+    project: &ares_core::CliUnsliced3mf<'_>,
+    presets: &LoadSettingsRequest<'_>,
+    #[cfg(target_os = "linux")] output: &Path,
+) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
+    if !args.uptodate {
+        let catalog = if project.uses_retained_filament_catalog(presets) {
+            let resources = crate::installed_resources::resolve(None)?;
+            Some(crate::project_presets::load_resources_catalog(&resources)?)
+        } else {
+            None
+        };
+        return Ok((None, catalog));
+    }
+    let Some(source) = project
+        .upward_source()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
+    else {
+        return Ok((None, None));
+    };
+    let filaments = presets.filaments;
+    let inputs = RefreshInputs {
+        resources_dir: None,
+        settings: args.uptodate_settings.as_deref(),
+        filaments: args
+            .uptodate_filaments
+            .as_deref()
+            .filter(|_| filaments.is_empty()),
+        #[cfg(target_os = "linux")]
+        output,
+    };
+    let refresh = load(&inputs, source, &replacement_mask(filaments))?;
+    Ok((Some(refresh), None))
+}
+
+fn replacement_mask(filaments: &[LoadSettingsFile<'_>]) -> Vec<bool> {
+    filaments
+        .iter()
+        .map(|file| !file.label.is_empty())
+        .collect()
 }
 
 fn load(
