@@ -20,6 +20,8 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[path = "export_3mf/plain_build_transform.rs"]
+mod plain_build_transform;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
 

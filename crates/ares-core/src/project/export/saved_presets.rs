@@ -47,8 +47,7 @@ impl<'a> CliUnsliced3mf<'a> {
         if let Some((archive, loaded)) = self.saved {
             return export_saved(archive, self.input, self.filename, loaded, presets);
         }
-        let object =
-            geometry::Object::unsliced(geometry::load(self.input, self.filename)?, self.filename);
+        let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
         write_package(&[object], settings, None, (None, None), None)
     }

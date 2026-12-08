@@ -384,7 +384,6 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
             use_f32_vertices: false,
-            placement: [0.0; 3],
             source_offset: [0.0; 3],
         },
         transform: volume.transform(),

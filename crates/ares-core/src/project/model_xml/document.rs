@@ -5,7 +5,7 @@ use serde::{
     de::{Error as _, IgnoredAny},
 };
 
-use super::{Build, ModelDocument, ModelMetadata, ModelUnit, Resources};
+use super::{Build, BuildTransform, ModelDocument, ModelMetadata, ModelUnit, Resources};
 
 #[derive(Deserialize)]
 #[serde(bound(deserialize = "B: Deserialize<'de>"))]
@@ -64,7 +64,7 @@ where
     })
 }
 
-impl<'de> Deserialize<'de> for ModelDocument {
+impl<'de, T: BuildTransform> Deserialize<'de> for ModelDocument<Build<T>> {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
@@ -75,7 +75,7 @@ impl<'de> Deserialize<'de> for ModelDocument {
             metadata,
             resources,
             build,
-        } = read_document::<D, Build>(deserializer)?;
+        } = read_document::<D, Build<T>>(deserializer)?;
         Ok(Self {
             unit,
             required_extensions,
