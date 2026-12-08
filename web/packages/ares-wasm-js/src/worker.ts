@@ -36,8 +36,7 @@ import { crash, trapped } from "./workerCrash.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
-import { handleNozzleCount } from "./workerNozzleCount.js";
-import { handlePurgeMode } from "./workerPurgeMode.js";
+import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
   activatePlateViewer,
@@ -296,24 +295,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "platerPurgeMode":
     case "printerPurgeMode":
-      return [handlePurgeMode(request, sessions), []];
     case "platerNozzleCount":
     case "printerNozzleCount":
     case "chooseNozzleCount":
-      return [handleNozzleCount(request, sessions), []];
-    case "platerFlushingVolumes": {
-      const { sessionId, route } = request;
-      const session = sessions.get(sessionId)!;
-      const data =
-        "overrides" in route
-          ? session.flushingVolumes(JSON.stringify(route.overrides))
-          : session.flushingVolumesWithProfiles(
-              catalogHandleFor(route.catalog, catalogs),
-              JSON.stringify(route.selection),
-              JSON.stringify(route.options),
-            );
-      return [JSON.parse(data), []];
-    }
+    case "platerFlushingVolumes":
+      return [handleProjectOption(request, sessions, catalogs), []];
     case "platerSaveProjectWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
       const project = sessions
