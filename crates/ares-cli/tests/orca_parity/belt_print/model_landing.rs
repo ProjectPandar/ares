@@ -229,11 +229,23 @@ fn support_motion(gcode: &str) -> SupportMotion {
 }
 
 fn support_motion_in(gcode: &str, includes_x: impl Fn(f64) -> bool) -> SupportMotion {
+    support_motion_at(gcode, includes_x, 0.0)
+}
+
+fn support_motion_at(
+    gcode: &str,
+    includes_x: impl Fn(f64) -> bool,
+    offset_x: f64,
+) -> SupportMotion {
     let mut xy = [0.0; 2];
     let mut role = "";
     let mut relative_e = false;
     let mut relative_xyz = false;
     let mut motion = SupportMotion::default();
+    // GCode/MachineFrameTransform.cpp:20–57: Y is twice the model height
+    // on this 30° X belt. Reversed X puts the shelf on the larger-X side.
+    let on_shelf =
+        |[x, y]: [f64; 2]| x > 115.0 + offset_x && x < 125.0 + offset_x && (6.0..8.0).contains(&y);
     for line in gcode
         .lines()
         .take_while(|line| *line != "; CONFIG_BLOCK_START")
@@ -262,17 +274,14 @@ fn support_motion_in(gcode: &str, includes_x: impl Fn(f64) -> bool) -> SupportMo
                 {
                     continue;
                 }
-                // GCode/MachineFrameTransform.cpp:20–57: Y is twice the model
-                // height on this 30° X belt. Reverse X puts the 3 mm shelf on
-                // the larger-X side and the wing with no shelf on the other.
                 if role == "Support interface" {
                     motion.interface_moves += 1;
-                    motion.shelf |= [start, xy]
-                        .into_iter()
-                        .all(|[x, y]| x > 115.0 && x < 125.0 && (6.0..8.0).contains(&y));
+                    motion.shelf |= [start, xy].into_iter().all(on_shelf);
                 } else if role == "Support" {
                     motion.base_moves += 1;
-                    motion.right |= [start, xy].into_iter().all(|[x, _]| x > 92.0 && x < 105.0);
+                    motion.right |= [start, xy]
+                        .into_iter()
+                        .all(|[x, _]| x > 92.0 + offset_x && x < 105.0 + offset_x);
                 }
             }
             _ => {}

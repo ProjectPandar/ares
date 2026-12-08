@@ -87,7 +87,6 @@ pub(super) fn admits(
         || (owner.print_objects.len() == placements
             && ((automatic_grid && admits_distinct_xy_copies(source, placements))
                 || (hybrid_x30
-                    && options.support_on_build_plate_only.0
                     && lateral_copies_frame(source, printer.belt_slice_rotation, placements)
                         .is_some())));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
