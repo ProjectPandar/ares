@@ -42,10 +42,17 @@ pub(super) fn refresh(
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
     let names = strings(project, "filament_settings_id");
     let inherited = strings(project, "inherits_group");
-    let dirty = strings(project, "different_settings_to_system");
+    let columns = "different_settings_to_system";
+    let dirty = strings(project, columns);
     let mut dirty_out = dirty.clone();
     let mut dirty_changed = false;
-    let refresh_unlisted = uptodate || dirty.iter().any(|entry| !entry.is_empty());
+    // Replacement bookkeeping must not turn a keep-project refresh into an opt-in refresh.
+    let has_dirty = |keys: &[String]| keys.iter().any(|entry| !entry.is_empty());
+    let refresh_unlisted = uptodate
+        || match scope {
+            RefreshScope::Filaments(Some(loaded)) => has_dirty(&strings(loaded.saved, columns)),
+            _ => has_dirty(&dirty),
+        };
     let mut result = project.clone();
     let mut retained_thumbnails = false;
     // CLI:3167–3200: machine and process refresh, not replacement selection.
@@ -153,7 +160,7 @@ pub(super) fn refresh(
         || (machine_replaced && matches!(lookup, PresetLookup::Catalog { .. }))
     {
         if dirty_changed {
-            result.insert_strings("different_settings_to_system", &dirty_out);
+            result.insert_strings(columns, &dirty_out);
         }
         return Ok((result, retained_thumbnails));
     }
@@ -183,7 +190,7 @@ pub(super) fn refresh(
         loaded.apply_devices(&mut result, &filaments)?;
     }
     if dirty_changed {
-        result.insert_strings("different_settings_to_system", &dirty_out);
+        result.insert_strings(columns, &dirty_out);
     }
     Ok((result, retained_thumbnails))
 }

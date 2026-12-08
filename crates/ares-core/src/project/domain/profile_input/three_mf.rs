@@ -151,6 +151,7 @@ impl Project {
         if let Some(refresh) = retained_refresh {
             merged = refresh.refresh_after_filament_overlay(
                 merged,
+                &embedded_raw,
                 settings,
                 (filament_count, filament_indices, profile.filament_raws),
             )?;

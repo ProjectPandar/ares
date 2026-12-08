@@ -3,8 +3,7 @@
 
 use super::{LoadSettingsRequest, invalid};
 use crate::{
-    ConfigOverrides, InputFormat, NativeRefreshPresets, OptionValueKind, PresetCatalogHandle,
-    Project, SliceError,
+    ConfigOverrides, InputFormat, OptionValueKind, PresetCatalogHandle, Project, SliceError,
     options::{json_deserialize, registry::option_definition},
     profiles::ProjectPresetRefresh,
     project::{
@@ -18,7 +17,7 @@ pub(crate) fn project_for_3mf_export(
     input: &[u8],
     request: &LoadSettingsRequest<'_>,
     mut loaded: Box<LoadedProfileProject>,
-    refresh: Option<&NativeRefreshPresets>,
+    retained_refresh: Option<ProjectPresetRefresh<'_>>,
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Project, SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
@@ -60,7 +59,6 @@ pub(crate) fn project_for_3mf_export(
         .clear();
     default_settings.project.gcode.filament_ids.0.clear();
     let empty_raw = ProjectSettingsRaw::default();
-    let retained_refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
     let profile = match &composed {
         Some(composed) => SelectedProfile {
             settings: composed.profile.settings(),

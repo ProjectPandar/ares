@@ -101,6 +101,7 @@ impl NativeRefreshPresets {
 
 #[derive(Clone, Copy)]
 pub(super) struct LoadedFilaments<'a> {
+    pub(super) saved: &'a ProjectSettingsRaw,
     pub(super) settings: &'a ProjectSettings,
     explicit: &'a [ProjectSettingsRaw],
     indices: &'a [usize],
@@ -134,9 +135,15 @@ impl<'a> LoadedFilaments<'a> {
 }
 
 impl super::ProjectPresetRefresh<'_> {
+    pub(crate) fn with_cli_uptodate(mut self, uptodate: bool) -> Self {
+        self.policy = super::ProjectPresetPolicy::Cli { uptodate };
+        self
+    }
+
     pub(crate) fn refresh_after_filament_overlay(
         self,
         raw: ProjectSettingsRaw,
+        saved: &ProjectSettingsRaw,
         settings: &ProjectSettings,
         (count, indices, explicit): (usize, &[usize], &[ProjectSettingsRaw]),
     ) -> Result<ProjectSettingsRaw, SliceError> {
@@ -145,14 +152,19 @@ impl super::ProjectPresetRefresh<'_> {
             return Ok(raw);
         }
         let loaded = LoadedFilaments {
+            saved,
             settings,
             explicit,
             indices,
         };
+        let uptodate = matches!(
+            self.policy,
+            super::ProjectPresetPolicy::Cli { uptodate: true }
+        );
         super::preset::refresh(
             lookup,
             &raw,
-            true,
+            uptodate,
             super::preset::RefreshScope::Filaments(Some(loaded)),
         )
         .map(|(raw, _)| raw)

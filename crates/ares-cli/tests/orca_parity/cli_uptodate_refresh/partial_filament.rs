@@ -112,6 +112,12 @@ fn compare(selection: &str) {
 }
 
 pub(in crate::case_support) fn fixture() -> std::path::PathBuf {
+    fixture_with(|_| {})
+}
+
+pub(in crate::case_support) fn fixture_with(
+    customize: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> std::path::PathBuf {
     let base =
         fs::read(repo_root().join("tests/parity/bbl-layer-object-labels/one-object.3mf")).unwrap();
     let root = artifact_dir();
@@ -121,6 +127,7 @@ pub(in crate::case_support) fn fixture() -> std::path::PathBuf {
         saved[END] = json!([SAVED_END_1, SAVED_END_2]);
         saved[COLUMNS] = json!(["", "", "", ""]);
         saved["upward_compatible_machine"] = json!([]);
+        customize(saved);
     });
     write_replacement(&root);
     root

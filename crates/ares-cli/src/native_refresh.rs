@@ -108,7 +108,7 @@ pub(super) fn load_for_saved_export(
     presets: &LoadSettingsRequest<'_>,
     #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if !args.uptodate {
+    if !args.uptodate && !args.project_actions.skip_modified_gcodes {
         let catalog = if project.uses_retained_filament_catalog(presets) {
             let resources = crate::installed_resources::resolve(None)?;
             Some(crate::project_presets::load_resources_catalog(&resources)?)
@@ -126,11 +126,11 @@ pub(super) fn load_for_saved_export(
     let filaments = presets.filaments;
     let inputs = RefreshInputs {
         resources_dir: None,
-        settings: args.uptodate_settings.as_deref(),
+        settings: args.uptodate_settings.as_deref().filter(|_| args.uptodate),
         filaments: args
             .uptodate_filaments
             .as_deref()
-            .filter(|_| filaments.is_empty()),
+            .filter(|_| args.uptodate && filaments.is_empty()),
         #[cfg(target_os = "linux")]
         output,
     };

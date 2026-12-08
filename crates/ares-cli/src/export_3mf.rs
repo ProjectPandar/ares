@@ -154,7 +154,12 @@ pub(super) async fn run_direct(
             #[cfg(target_os = "linux")]
             &version_report,
         )?;
-        project.export_with_refresh(presets, refresh.as_ref(), catalog.as_ref())
+        project.export_with_refresh(
+            presets,
+            refresh.as_ref(),
+            catalog.as_ref(),
+            (args.uptodate, args.project_actions.skip_modified_gcodes),
+        )
     } else {
         let (input, filename) = &models[0];
         let admitted = ares_core::CliSavedSlicedProject::admit(input, args.allow_newer_file)
