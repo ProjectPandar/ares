@@ -1,0 +1,111 @@
+use super::super::direct_stl_slice::{inventory, normalized_report};
+use super::{
+    Command, OrcaRunner, artifacts, fs, json, normalized_gcode, presets, square_stl, success,
+};
+
+#[test]
+fn fixed_list_without_object_settings_keeps_process_walls() {
+    compare(false, false);
+}
+
+#[test]
+fn arranged_list_without_object_settings_keeps_process_walls() {
+    compare(true, false);
+}
+
+#[test]
+fn fixed_list_applies_object_wall_override() {
+    compare(false, true);
+}
+
+#[test]
+fn arranged_list_applies_object_wall_override() {
+    compare(true, true);
+}
+
+fn compare(need_arrange: bool, override_walls: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("assembly-list-object-params-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let (settings, filament) = presets(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    fs::write(root.join("small.stl"), square_stl([-5.0, -5.0], 10.0, 1.0)).unwrap();
+    let mut object = json!({
+        "path":"small.stl", "count":1, "filaments":[1], "pos_x":[110], "pos_y":[110]
+    });
+    if override_walls {
+        object["print_params"] = json!({"wall_loops":"1"});
+    }
+    let manifest = json!({"plates":[{
+        "plate_name":"ObjectSettings", "need_arrange":need_arrange, "objects":[object]
+    }]});
+    fs::write(root.join("list.json"), manifest.to_string()).unwrap();
+    let shared = [
+        "--load-assemble-list",
+        "list.json",
+        "--load-settings",
+        &settings,
+        "--load-filaments",
+        &filament,
+    ];
+    let run = |cmd: &mut Command, dir: &str| {
+        fs::create_dir(root.join(dir)).unwrap();
+        let output = cmd.current_dir(&root).args(shared).output().unwrap();
+        fs::write(root.join(format!("{dir}.stdout")), &output.stdout).unwrap();
+        fs::write(root.join(format!("{dir}.stderr")), &output.stderr).unwrap();
+        fs::write(
+            root.join(format!("{dir}.exit")),
+            format!("{:?}\n", output.status.code()),
+        )
+        .unwrap();
+        success(output, &root);
+    };
+    run(
+        Command::new(runner.bin()).args(["--slice", "1", "--debug", "5", "--outputdir", "native"]),
+        "native",
+    );
+    let log = fs::read_to_string(root.join("00000.log")).unwrap();
+    assert_eq!(
+        log.contains("finished plate 1's arranging"),
+        need_arrange,
+        "{root:?}"
+    );
+    let gcode = fs::read_to_string(root.join("native/plate_1.gcode")).unwrap();
+    assert!(
+        gcode.lines().any(|line| line == ";TYPE:Outer wall"),
+        "{root:?}"
+    );
+    assert_eq!(
+        gcode.lines().any(|line| line == ";TYPE:Inner wall"),
+        !override_walls,
+        "{root:?}"
+    );
+    run(
+        Command::new(env!("CARGO_BIN_EXE_ares")).args([
+            "slice",
+            "--plate",
+            "1",
+            "-o",
+            "ares/plate_1.gcode",
+        ]),
+        "ares",
+    );
+    let [native, ares] = [root.join("native"), root.join("ares")];
+    for dir in [&native, &ares] {
+        assert_eq!(inventory(dir), ["plate_1.gcode", "result.json"], "{dir:?}");
+    }
+    assert_eq!(
+        normalized_report(&native),
+        normalized_report(&ares),
+        "{root:?}"
+    );
+    assert!(
+        normalized_gcode(&native.join("plate_1.gcode"))
+            == normalized_gcode(&ares.join("plate_1.gcode")),
+        "G-code differs at {root:?}"
+    );
+}
