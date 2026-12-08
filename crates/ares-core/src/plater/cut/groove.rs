@@ -74,7 +74,7 @@ fn deg2rad(degrees: f64) -> f32 {
 }
 
 impl PlaterSession {
-    /// Cuts one centered Dovetail groove in a horizontal frame that can rotate about Z.
+    /// Cuts one centered Dovetail groove in a frame rotated about Z or X.
     pub fn cut_with_groove(
         &mut self,
         target: (usize, usize),
@@ -83,10 +83,12 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         groove.validate_angles()?;
         let plane = CutPlane::from_frame(frame)?;
-        let [_, _, zx, _, _, zy, xz, yz, zz] = frame.rotation;
-        if [zx, zy, xz, yz, zz] != [0.0, 0.0, 0.0, 0.0, 1.0] {
+        let [xx, yx, zx, xy, _, zy, xz, yz, zz] = frame.rotation;
+        let about_z = [zx, zy, xz, yz, zz] == [0.0, 0.0, 0.0, 0.0, 1.0];
+        let about_x = [xx, yx, zx, xy, xz] == [1.0, 0.0, 0.0, 0.0, 0.0];
+        if !about_z && !about_x {
             return Err(SliceError::InvalidInput(
-                "a Dovetail cut requires a horizontal Z-rotation frame".into(),
+                "a Dovetail cut requires a Z- or X-rotation frame".into(),
             ));
         }
         self.cut_plane(target, &plane, CutOutput::Groove(groove))
