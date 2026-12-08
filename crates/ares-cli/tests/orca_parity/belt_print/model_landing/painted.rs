@@ -1,7 +1,7 @@
 use super::{
     assert_no_support, assert_support_rejected, hybrid_shelf, hybrid_shelf_two_slots,
     landing_motion, matches_reference, native_slice, project, reference, rewrite_project,
-    support_motion, support_motion_in,
+    support_motion, support_motion_at, support_motion_in,
 };
 
 #[tokio::test]
@@ -211,6 +211,65 @@ async fn plate_only_hybrid_uses_mixed_paint_on_each_lateral_belt_copy() {
         matches_reference(&gcode, &work, &input).await;
     }
     matches_reference(&native, &pair_work, &pair).await;
+}
+
+#[tokio::test]
+async fn hybrid_lands_on_each_unpainted_lateral_belt_copy() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let work = root.join("hybrid-bare-pair-landing");
+    let plate_work = root.join("hybrid-bare-pair-plate");
+    let landing = lateral_shelves(&hybrid_shelf("0", "1"));
+    let plate = lateral_shelves(&hybrid_shelf("1", "1"));
+    let native = native_slice(&runner, &work, &landing);
+    let native_plate = native_slice(&runner, &plate_work, &plate);
+    assert_lateral_shelf_contacts(&native, &native_plate);
+    matches_reference(&native_plate, &plate_work, &plate).await;
+    matches_reference(&native, &work, &landing).await;
+}
+
+#[tokio::test]
+async fn hybrid_lands_on_each_mixed_painted_lateral_belt_copy() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let work = root.join("hybrid-mixed-pair-landing");
+    let shelf = paint_shelf_facets(&hybrid_shelf("0", "1"), Some("8"), Some("4"));
+    let landing = lateral_shelves(&shelf);
+    let native = native_slice(&runner, &work, &landing);
+    let [plate, off, single] = [
+        (
+            "hybrid-mixed-pair-plate",
+            project(&landing, &[("support_on_build_plate_only", "1")], false),
+        ),
+        (
+            "hybrid-mixed-pair-off",
+            project(&landing, &[("enable_support", "0")], false),
+        ),
+        ("hybrid-mixed-single-landing", shelf),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let gcode = native_slice(&runner, &work, &input);
+        (work, input, gcode)
+    });
+    assert_lateral_shelf_contacts(&native, &plate.2);
+    assert_no_support(&off.2);
+    assert_eq!(landing_motion(&single.2), (true, true), "{root:?}");
+    for (work, input, gcode) in [plate, off, single] {
+        matches_reference(&gcode, &work, &input).await;
+    }
+    matches_reference(&native, &work, &landing).await;
+}
+
+fn assert_lateral_shelf_contacts(landing: &str, plate: &str) {
+    // Copy centers differ from the single shelf center by 45 mm on each side.
+    for offset_x in [-45.0, 45.0] {
+        let region = |x| (x < 110.0) == (offset_x < 0.0);
+        let landing = support_motion_at(landing, region, offset_x);
+        let plate = support_motion_at(plate, region, offset_x);
+        assert!(landing.shelf && landing.right, "{offset_x}: {landing:?}");
+        assert!(!plate.shelf && plate.right, "{offset_x}: {plate:?}");
+    }
 }
 
 fn lateral_shelves(input: &[u8]) -> Vec<u8> {

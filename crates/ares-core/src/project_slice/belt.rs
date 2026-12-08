@@ -25,7 +25,7 @@ mod painted_support;
 mod sequential_admission;
 mod support_admission;
 mod volume_admission;
-use support_admission::admits_support_style;
+use support_admission::{admits_support_style, lateral_copies_frame};
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -133,7 +133,7 @@ pub(super) fn admit(
     }
 
     let support_brim = brim::admits_support_brim(project, resolved, placements, objects.clone());
-    let hybrid_landing_layout = placements == 1
+    let hybrid_single_landing_layout = placements == 1
         && (slots == 1 || (slots == 2 && resolved.usage.supported_used_filaments == [0]));
     for object in objects.clone() {
         let options = &object.object;
@@ -162,6 +162,15 @@ pub(super) fn admit(
         if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
             return Err(unsupported("multi_placement_support"));
         }
+        let hybrid_landing_layout = hybrid_single_landing_layout
+            || (options.support_type == ProcessSupportType::TreeAuto
+                && options.support_style == ProcessSupportStyle::TreeHybrid
+                && !options.support_on_build_plate_only.0
+                && print.print_sequence == ProcessPrintSequence::ByLayer
+                && slots == 1
+                && resolved.usage.supported_used_filaments == [0]
+                && object.print_objects.len() == placements
+                && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some());
         if options.enable_support.0
             && !annotated
             && (source.volumes().len() != 1
