@@ -171,6 +171,7 @@ fn precheck(
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
                     arranged_without_rotations: single_input && arranged_without_rotations,
+                    fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
                     skip_fresh_stl,
                     ..Default::default()
                 },
