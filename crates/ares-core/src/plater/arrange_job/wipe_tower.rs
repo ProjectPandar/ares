@@ -195,7 +195,8 @@ impl PlaterSession {
                 get_at(&positions.1, plate) as f32,
             );
             let mut relocation = Relocation::default();
-            let (_, clamped, _) = towers.polygon((plate, plate), 0, Some(&mut relocation))?;
+            let (_, clamped, _) =
+                towers.polygon((plate, plate), 0, false, Some(&mut relocation))?;
             if f64::from((x - clamped[0] as f32).abs()) > EPSILON
                 || f64::from((y - clamped[1] as f32).abs()) > EPSILON
             {
@@ -282,7 +283,11 @@ impl PlaterSession {
             }
             let item = match shown.get(bed).copied().flatten() {
                 Some(tower) => Some(tower.arrange_polygon()),
-                None if need => Some(towers.polygon((valid, bed), extruder_ids.len(), None)?.0),
+                None if need => Some(
+                    towers
+                        .polygon((valid, bed), extruder_ids.len(), false, None)?
+                        .0,
+                ),
                 None => None,
             };
             if let Some(mut item) = item {

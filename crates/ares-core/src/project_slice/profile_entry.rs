@@ -282,7 +282,11 @@ pub(super) fn load_profile_slice(
     let (mut loaded, arranged_without_rotations) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.0 {
             crate::project::assembly::AssemblySource::ArrangedList(_, options) => (
-                crate::plater::arrange_cli_assembly_plates(loaded, options)?,
+                crate::plater::arrange_cli_assembly_plates(
+                    loaded,
+                    options,
+                    (&preparation, project.overrides),
+                )?,
                 !options.allow_rotations,
             ),
             crate::project::assembly::AssemblySource::Model(_)

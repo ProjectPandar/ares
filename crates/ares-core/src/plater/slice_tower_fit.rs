@@ -226,7 +226,8 @@ impl PlaterSession {
         if footprint.width < EPSILON || footprint.depth < EPSILON {
             return Ok(None);
         }
-        let (_, fitted, _) = towers.polygon((index, index), 0, Some(&mut Relocation::default()))?;
+        let (_, fitted, _) =
+            towers.polygon((index, index), 0, false, Some(&mut Relocation::default()))?;
         set_at(&mut x, index, fitted[0]);
         set_at(&mut y, index, fitted[1]);
         Ok(Some((x, y)))

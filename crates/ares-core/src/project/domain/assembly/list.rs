@@ -13,6 +13,7 @@ pub struct AssemblyList {
 #[derive(Debug, Default)]
 pub(crate) struct AssemblyListArrangement {
     pub(crate) plates: Vec<usize>,
+    pub(crate) filament_counts: Vec<usize>,
     pub(crate) allow_rotations: bool,
     pub(crate) align_to_y_axis: Option<bool>,
 }
@@ -88,6 +89,10 @@ impl AssemblyList {
             .collect()
     }
 
+    pub(super) fn filament_counts(&self) -> Vec<usize> {
+        self.plates.iter().map(Plate::filament_count).collect()
+    }
+
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.plates
             .iter()
@@ -96,26 +101,27 @@ impl AssemblyList {
 }
 
 impl Plate {
+    fn filament_count(&self) -> usize {
+        self.objects
+            .iter()
+            .flat_map(|object| object.filaments.iter().copied())
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
+
     fn validate_supported_settings(&self) -> Result<(), AssemblyError> {
         if !self.plate_params.is_empty() || !self.assembled_params.is_empty() {
             return Err(AssemblyError::Invalid(
                 "assembly list plate and assembled parameter overrides are unsupported".into(),
             ));
         }
-        let mut ids = BTreeSet::new();
         for object in &self.objects {
-            ids.extend(object.filaments.iter().copied());
             if !object.print_params.is_empty() || !object.height_ranges.is_empty() {
                 return Err(AssemblyError::Invalid(
                     "assembly list object parameter overrides and height ranges are unsupported"
                         .into(),
                 ));
             }
-        }
-        if ids.len() > 1 {
-            return Err(AssemblyError::Invalid(
-                "assembly list supports one filament ID per plate".into(),
-            ));
         }
         Ok(())
     }

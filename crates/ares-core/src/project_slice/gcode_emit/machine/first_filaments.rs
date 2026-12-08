@@ -6,7 +6,11 @@ use crate::{
     },
 };
 
-use super::super::{layers::Schedule, tool_ordering::nozzle_volume_types_by_nozzle_id, value};
+use super::super::{
+    layers::Schedule,
+    tool_ordering::{ToolOrdering, nozzle_volume_types_by_nozzle_id},
+    value,
+};
 
 mod used_mask;
 
@@ -216,12 +220,27 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .or_else(|| settings.filament.gcode.filament_is_support.0.first())
             .is_some_and(|value| value.0)
     };
-    let initial = ordering.initial_extruder(settings);
-    let has_non_support = ordering.all_extruders().iter().any(|&id| !is_support(id));
+    // GCode.cpp:3612–3641 chooses the first printing tool in model order for by-object jobs.
+    let sequential_tools = || {
+        scoped_orderings
+            .iter()
+            .flat_map(ToolOrdering::ordered_tools)
+    };
+    let initial = sequential_tools()
+        .next()
+        .unwrap_or_else(|| ordering.initial_extruder(settings));
+    let startup_tools = || {
+        sequential_tools().chain(
+            ordering
+                .ordered_tools()
+                .filter(|_| scoped_orderings.is_empty()),
+        )
+    };
+    let has_non_support = startup_tools().any(|id| !is_support(id));
     let mut non_support = None;
     let mut found_first = 0;
     let mut found_non_support = 0;
-    for filament in ordering.ordered_tools() {
+    for filament in startup_tools() {
         let slot = (!filament_map.0.is_empty()).then(|| (filament_map.0[filament].0 - 1) as usize);
         if let Some(slot) = slot
             && first[slot] == -1
