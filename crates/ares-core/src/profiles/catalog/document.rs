@@ -79,9 +79,9 @@ pub(in crate::profiles) struct ProfileDocument {
 }
 
 pub(in crate::profiles) fn last_wins_object(
-    json: &str,
+    json: impl AsRef<[u8]>,
 ) -> serde_json::Result<BTreeMap<String, Value>> {
-    serde_json::from_str(json)
+    serde_json::from_slice(json.as_ref())
 }
 
 pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>>(
@@ -139,12 +139,11 @@ impl VendorManifest {
     /// Parses a required vendor index JSON (fails if `"name"` or any entry's
     /// `sub_path` is missing).
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
-        let index: VendorIndex = serde_json::from_slice(crate::profiles::without_utf8_bom(
-            index_json,
-        ))
-        .map_err(|error| {
-            crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
-        })?;
+        let index = last_wins_object(crate::profiles::without_utf8_bom(index_json))
+            .and_then(|fields| VendorIndex::deserialize(MapDeserializer::new(fields.into_iter())))
+            .map_err(|error| {
+                crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
+            })?;
         Ok(Self {
             id: id.into(),
             index,

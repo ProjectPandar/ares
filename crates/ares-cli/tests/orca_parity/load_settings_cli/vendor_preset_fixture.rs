@@ -19,6 +19,15 @@ pub(super) fn compare_process(
     expected_height: &str,
     edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
 ) {
+    compare_process_with_manifest(label, expected_height, edit_leaf, |_| {});
+}
+
+pub(super) fn compare_process_with_manifest(
+    label: &str,
+    expected_height: &str,
+    edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
+    edit_manifest: impl FnOnce(&Path),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -29,6 +38,7 @@ pub(super) fn compare_process(
         .keep();
     let datadir = root.join("datadir");
     stage_presets(&datadir, edit_leaf);
+    edit_manifest(&datadir.join("system/Creality.json"));
     let vendor = datadir.join("system/Creality");
     let selection = [
         "--datadir".to_owned(),
