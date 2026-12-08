@@ -46,29 +46,34 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
 });
 
-function grooveReference(info: TestInfo, flapAngleDegrees: number) {
+function grooveReference(info: TestInfo, { flapAngleDegrees, grooveAngleDegrees } = groove, rejected = false) {
   const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
   const request = info.outputPath("groove.json");
   const initialized = flapAngleDegrees === groove.flapAngleDegrees;
-  const name = initialized ? "default" : `flap-${flapAngleDegrees}`;
+  const name =
+    initialized && grooveAngleDegrees === 0 ? "default" : `flap-${flapAngleDegrees}-groove-${grooveAngleDegrees}`;
   writeFileSync(
     request,
     JSON.stringify({
       name,
       bed_z: center[2],
       inverse_zoom: 1 / 16,
-      groove: initialized ? {} : { flaps_angle_degrees: flapAngleDegrees },
+      groove: { ...(initialized ? {} : { flaps_angle_degrees: flapAngleDegrees }), angle_degrees: grooveAngleDegrees },
     }),
   );
-  const reference = nativeCut(probe!, fixture, name, info, request, true);
+  const reference = nativeCut(probe!, fixture, name, info, request, true, rejected);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
-    object_count: 2,
-    volume_count: 2,
-    admission: { allowed: true, flaps_fit: true, line_hits: [true, true, true, true] },
-    groove: { depth: groove.depth, width: groove.width, flaps_angle_degrees: flapAngleDegrees, angle_degrees: 0 },
+    ...(rejected ? {} : { object_count: 2, volume_count: 2 }),
+    admission: { allowed: !rejected, flaps_fit: true, line_hits: [true, !rejected, true, !rejected] },
+    groove: {
+      depth: groove.depth,
+      width: groove.width,
+      flaps_angle_degrees: flapAngleDegrees,
+      angle_degrees: grooveAngleDegrees,
+    },
   });
   return reference;
 }
@@ -92,8 +97,8 @@ async function compareMembers(page: Page, path: string, streams: string[][], inf
   }
 }
 
-async function references(page: Page, info: TestInfo, flapAngleDegrees = groove.flapAngleDegrees) {
-  const { project, receipt } = grooveReference(info, flapAngleDegrees);
+async function references(page: Page, info: TestInfo, geometry = groove) {
+  const { project, receipt } = grooveReference(info, geometry);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
@@ -113,14 +118,23 @@ test("slices both members of a Native-authored Dovetail", async ({ page }, info)
   await compareMembers(page, project, streams, info);
 });
 
-for (const flapAngleDegrees of [60, 45, 120]) {
-  test(`authors a centered Dovetail at ${flapAngleDegrees} degrees`, async ({ page }, info) => {
-    const { receipt, streams } = await references(page, info, flapAngleDegrees);
+for (const [flapAngleDegrees, grooveAngleDegrees] of [
+  [60, 0],
+  [45, 0],
+  [120, 0],
+  [60, 6],
+  [60, 9],
+]) {
+  const geometry = { ...groove, flapAngleDegrees, grooveAngleDegrees };
+  test(`authors a centered Dovetail at ${flapAngleDegrees}° flap and ${grooveAngleDegrees}° groove`, async ({
+    page,
+  }, info) => {
+    const { receipt, streams } = await references(page, info, geometry);
     await load(page, fixture);
     const before = await scene(page);
     const beforeBytes = await save(page);
     try {
-      await call(page, "cut", 0, 0, plane, { groove: { ...groove, flapAngleDegrees } });
+      await call(page, "cut", 0, 0, plane, { groove: geometry });
     } catch (error) {
       expect(await scene(page)).toEqual(before);
       const afterBytes = await save(page);
@@ -145,13 +159,20 @@ for (const flapAngleDegrees of [60, 45, 120]) {
 }
 
 const rejected = Object.entries(groove)
-  .filter(([field]) => field !== "flapAngleDegrees")
+  .filter(([field]) => field !== "flapAngleDegrees" && field !== "grooveAngleDegrees")
   .map(([field, value]) => ({ field, value: value + 0.01, diagnostic: `${field} must be ${value}` }));
 for (const value of [29.9999999, 120.0000001]) {
   rejected.push({ field: "flapAngleDegrees", value, diagnostic: "flapAngleDegrees must be in [30, 120]" });
 }
+for (const value of [-1e-46, 15.0000001]) {
+  rejected.push({ field: "grooveAngleDegrees", value, diagnostic: "grooveAngleDegrees must be in [0, 15]" });
+}
+rejected.push({ field: "grooveAngleDegrees", value: 15, diagnostic: "groove lines must intersect the selected solid" });
 for (const { field, value, diagnostic } of rejected) {
   test(`rejects Dovetail ${field} ${value} without editing the project`, async ({ page }, info) => {
+    if (field === "grooveAngleDegrees" && value === 15) {
+      grooveReference(info, { ...groove, grooveAngleDegrees: value }, true);
+    }
     await load(page, fixture);
     const before = await scene(page);
     const beforeBytes = await save(page);

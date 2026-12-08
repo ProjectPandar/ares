@@ -135,7 +135,15 @@ export function expectSceneGeometry(scene: PublicScene, geometry: Awaited<Return
   }
 }
 
-export function nativeCut(probe: string, fixture: string, mode: string, info: TestInfo, input = mode, groove = false) {
+export function nativeCut(
+  probe: string,
+  fixture: string,
+  mode: string,
+  info: TestInfo,
+  input = mode,
+  groove = false,
+  rejected = false,
+) {
   const share = join(dirname(realpathSync(probe)), "..", "share", groove ? "cut-groove" : "cut-plane");
   const resources = join(share, "resources");
   expect(existsSync(resources), `Cut probe resources at ${resources}`).toBe(true);
@@ -173,11 +181,16 @@ export function nativeCut(probe: string, fixture: string, mode: string, info: Te
   const receipt: CutReceipt = JSON.parse(readFileSync(manifest, "utf8"));
   expect(receipt).toMatchObject({
     source_pin: sourcePin,
-    entry: groove ? "Cut::perform_with_groove" : "Cut::perform_with_plane",
     mode,
     ok: true,
   });
-  expect(sha1(readFileSync(project))).toBe(receipt.project_sha1);
+  if (rejected) {
+    expect(receipt.entry).toBeUndefined();
+    expect(existsSync(project)).toBe(false);
+  } else {
+    expect(receipt.entry).toBe(groove ? "Cut::perform_with_groove" : "Cut::perform_with_plane");
+    expect(sha1(readFileSync(project))).toBe(receipt.project_sha1);
+  }
   return { receipt, project };
 }
 

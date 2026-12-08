@@ -57,6 +57,26 @@ impl Transform3d {
             + a[2] * (b[0] * c[1] - b[1] * c[0])
     }
 
+    pub(crate) fn try_inverse_affine(self) -> Option<Self> {
+        let m = self.0;
+        let cofactor = |i: usize, j: usize| {
+            let (i1, i2) = ((i + 1) % 3, (i + 2) % 3);
+            let (j1, j2) = ((j + 1) % 3, (j + 2) % 3);
+            m[i1][j1] * m[i2][j2] - m[i1][j2] * m[i2][j1]
+        };
+        let det = cofactor(0, 0) * m[0][0] + cofactor(1, 0) * m[1][0] + cofactor(2, 0) * m[2][0];
+        let invdet = 1.0 / det;
+        if !invdet.is_finite() || !det.is_finite() {
+            return None;
+        }
+        let mut rows = Self::IDENTITY.0;
+        for (r, row) in rows[..3].iter_mut().enumerate() {
+            let [x, y, z] = [0, 1, 2].map(|c| cofactor(c, r) * invdet);
+            *row = [x, y, z, -(x * m[0][3] + y * m[1][3] + z * m[2][3])];
+        }
+        Some(Self(rows))
+    }
+
     pub(crate) fn without_xy_translation(self) -> Self {
         let z_translation = self.0[2][3];
         let mut transform = self.without_translation();

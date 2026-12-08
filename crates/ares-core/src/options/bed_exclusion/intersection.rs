@@ -4,11 +4,14 @@
 //! `append_clipped_polygon`) is GUI drawing and left out.
 
 use super::{BedExcludeRegion, counter_clockwise};
-use crate::geometry::{CoordinateScale, ExPolygon, Polygon, triangulate_expolygon_3d};
+use crate::geometry::{
+    CoordinateScale, ExPolygon, Polygon,
+    ray_triangle::{Vec3, cross3, dot3, intersect_triangle, sub3},
+    triangulate_expolygon_3d,
+};
 use crate::{Point3d, Transform3d};
 
 type Vec2 = [f64; 2];
-type Vec3 = [f64; 3];
 
 /// `EPSILON` (`libslic3r.h:52`).
 const EPSILON: f64 = 1e-4;
@@ -20,22 +23,6 @@ pub(crate) struct Footprint {
     vertices: [Vec2; 3],
     min: Vec2,
     max: Vec2,
-}
-
-fn sub3(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot3(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross3(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// `cross_2d` (`:3568-3571`).
@@ -194,36 +181,6 @@ fn polygon_3d_area2(polygon: &[Vec3]) -> f64 {
         normal = [normal[0] + c[0], normal[1] + c[1], normal[2] + c[2]];
     }
     dot3(normal, normal).sqrt()
-}
-
-/// `AABBTreeIndirect::detail::intersect_triangle` (`AABBTreeIndirect.hpp:319-367`), Möller's
-/// `intersect_triangle1`: the ray's distance to the triangle when it hits.
-fn intersect_triangle(
-    orig: Vec3,
-    dir: Vec3,
-    [vert0, vert1, vert2]: [Vec3; 3],
-    eps: f64,
-) -> Option<f64> {
-    let edge1 = sub3(vert1, vert0);
-    let edge2 = sub3(vert2, vert0);
-    let pvec = cross3(dir, edge2);
-    let det = dot3(edge1, pvec);
-    let tvec = sub3(orig, vert0);
-    let u = dot3(tvec, pvec);
-    let qvec = cross3(tvec, edge1);
-    let v = dot3(dir, qvec);
-    if det > eps {
-        if u < 0.0 || u > det || v < 0.0 || u + v > det {
-            return None;
-        }
-    } else if det < -eps {
-        if u > 0.0 || u < det || v > 0.0 || u + v < det {
-            return None;
-        }
-    } else {
-        return None;
-    }
-    Some(dot3(edge2, qvec) * (1.0 / det))
 }
 
 fn vec3(point: Point3d) -> Vec3 {
