@@ -1,0 +1,31 @@
+{
+  "base": "5faa5f39cf370c5f",
+  "project_settings": {
+    "bottom_shell_layers": "5",
+    "brim_type": "auto_brim",
+    "enable_overhang_speed": "1",
+    "enable_prime_tower": "1",
+    "filament_max_volumetric_speed": [
+      "12"
+    ],
+    "inner_wall_speed": "40",
+    "outer_wall_line_width": "0.45",
+    "outer_wall_speed": "40",
+    "seam_gap": "10%",
+    "seam_position": "aligned",
+    "skirt_height": "2",
+    "skirt_loops": "2",
+    "skirt_speed": "50",
+    "slow_down_for_layer_cooling": [
+      "1"
+    ],
+    "small_perimeter_speed": "50%",
+    "small_perimeter_threshold": "0",
+    "sparse_infill_density": "15%",
+    "support_speed": "40",
+    "timelapse_type": "1",
+    "top_shell_layers": "7",
+    "wall_generator": "classic",
+    "wall_loops": "2"
+  }
+}

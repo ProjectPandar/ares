@@ -16,8 +16,9 @@ async fn classic_modifier_wall_loops_match_complete_native_output() {
     let Some(runner) = native_runner() else {
         return;
     };
-    let input =
-        include_bytes!("../../../../../tests/parity/validation/modifier-wall-loops-classic.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-classic.3mf"
+    );
     compare(
         &runner,
         "classic-inherited-control",
@@ -32,8 +33,9 @@ async fn arachne_modifier_wall_loops_match_complete_native_output() {
     let Some(runner) = native_runner() else {
         return;
     };
-    let input =
-        include_bytes!("../../../../../tests/parity/validation/modifier-wall-loops-arachne.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-arachne.3mf"
+    );
     compare(
         &runner,
         "arachne-inherited-control",

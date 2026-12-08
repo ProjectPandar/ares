@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 
 use crate::runner::{OrcaRunner, stages};
 
-const INPUT: &[u8] =
-    include_bytes!("../../../../tests/parity/validation/timelapse-unprintable-gcode.3mf");
+const INPUT: &[u8] = include_bytes!(
+    "../../../../.generated-fixtures/tests/parity/validation/timelapse-unprintable-gcode.3mf"
+);
 const ERROR: &str = "Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer.";
 
 /// `INPUT` on a bed its skirt runs past, with the object still inside the print volume and the

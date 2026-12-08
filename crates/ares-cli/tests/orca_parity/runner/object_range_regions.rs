@@ -6,8 +6,9 @@ use sha2::{Digest, Sha256};
 
 use super::{ExportedCase, OrcaRunner};
 
-const INPUT: &[u8] =
-    include_bytes!("../../../../../tests/parity/validation/object-range-wall-loops.3mf");
+const INPUT: &[u8] = include_bytes!(
+    "../../../../../.generated-fixtures/tests/parity/validation/object-range-wall-loops.3mf"
+);
 
 #[tokio::test]
 async fn object_range_wall_loops_changes_only_the_selected_constant_height_interval() {
@@ -17,7 +18,7 @@ async fn object_range_wall_loops_changes_only_the_selected_constant_height_inter
         .collect::<String>();
     assert_eq!(
         hash,
-        "53050d3c87aa45b0eb66677237b49b7d900bcaa03b65541c4416bed5b19920ae"
+        "f5c3579a40272c5385840b22a58d8bf0685a8b50c248c46b3f8fb9c96ceac547"
     );
     let mut builder = tempfile::Builder::new();
     builder.prefix("range-wall-loops-");

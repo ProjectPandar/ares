@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use super::{ExportedCase, OrcaRunner};
 
 const CONTROL: &[u8] = include_bytes!(
-    "../../../../../tests/parity/validation/object-range-epsilon-complex-control.3mf"
+    "../../../../../.generated-fixtures/tests/parity/validation/object-range-epsilon-complex-control.3mf"
 );
 
 #[tokio::test]
@@ -22,7 +22,7 @@ async fn complex_region_range_within_epsilon_matches_complete_native_output() {
         &runner,
         "complex-within-above",
         include_bytes!(
-            "../../../../../tests/parity/validation/object-range-epsilon-complex-within.3mf"
+            "../../../../../.generated-fixtures/tests/parity/validation/object-range-epsilon-complex-within.3mf"
         ),
     )
     .await;
@@ -59,8 +59,9 @@ async fn fast_region_range_exact_and_near_boundary_preserve_complete_native_outp
     let Some(runner) = native_runner() else {
         return;
     };
-    let input =
-        include_bytes!("../../../../../tests/parity/validation/object-range-wall-loops.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/object-range-wall-loops.3mf"
+    );
     for (label, boundary) in [
         ("fast-exact", 2.0999999046325684_f64),
         ("fast-within-above", 2.10005_f64),

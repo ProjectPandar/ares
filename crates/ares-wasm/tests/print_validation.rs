@@ -1,5 +1,6 @@
-const INPUT: &[u8] =
-    include_bytes!("../../../tests/parity/validation/layer-reset-kobra-plus-relative.3mf");
+const INPUT: &[u8] = include_bytes!(
+    "../../../.generated-fixtures/tests/parity/validation/layer-reset-kobra-plus-relative.3mf"
+);
 const ERROR: &str = "Relative extruder addressing requires resetting the extruder position at each layer to prevent loss of floating point accuracy. Add \"G92 E0\" to layer_gcode.";
 
 #[tokio::test]

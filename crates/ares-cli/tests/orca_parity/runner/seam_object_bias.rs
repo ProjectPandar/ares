@@ -8,8 +8,10 @@ use std::io::{Cursor, Read};
 #[test]
 fn aligned_back_object_does_not_bias_nearest_object() {
     compare(
-        include_bytes!("../../../../../tests/parity/validation/seam-mixed-object-bias.3mf"),
-        "3ab40b2ea7cf55598aecf52b0de61404c7b890737a2b8e638a47f6e2acd2c9f8",
+        include_bytes!(
+            "../../../../../.generated-fixtures/tests/parity/validation/seam-mixed-object-bias.3mf"
+        ),
+        "325bc9d78a1369bf6383c343f01dd7080a0c1df1e082d168a3936766a8973f77",
         "mixed",
         &[(2, "aligned_back"), (3, "nearest")],
     );
@@ -18,8 +20,10 @@ fn aligned_back_object_does_not_bias_nearest_object() {
 #[test]
 fn two_nearest_objects_preserve_complete_output() {
     compare(
-        include_bytes!("../../../../../tests/parity/validation/seam-two-nearest-control.3mf"),
-        "9df9c0de9faf1ab6854c74b58d372f4f78e9a4d773987edd481b428ddf522115",
+        include_bytes!(
+            "../../../../../.generated-fixtures/tests/parity/validation/seam-two-nearest-control.3mf"
+        ),
+        "452ccadf7d1b4d956aeb08225ab610927fba5984b88d0ed71c9d768bc8768ec3",
         "two-nearest-control",
         &[(2, "nearest"), (3, "nearest")],
     );
@@ -29,9 +33,9 @@ fn two_nearest_objects_preserve_complete_output() {
 fn single_aligned_back_preserves_complete_output() {
     compare(
         include_bytes!(
-            "../../../../../tests/parity/validation/seam-aligned-back-single-control.3mf"
+            "../../../../../.generated-fixtures/tests/parity/validation/seam-aligned-back-single-control.3mf"
         ),
-        "08f309f90e688f48d1cf0a012e45dff6ff484d40bca28cbb6adeff603c3285cc",
+        "7cd4ea76d148c5a46d312bf383c245732b8a34394201a50784d56f20be3a13db",
         "single-aligned-back-control",
         &[(2, "aligned_back")],
     );

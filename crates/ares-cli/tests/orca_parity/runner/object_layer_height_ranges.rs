@@ -12,15 +12,16 @@ use sha2::{Digest, Sha256};
 
 use crate::runner::{ExportedCase, OrcaRunner};
 
-const INPUT: &[u8] =
-    include_bytes!("../../../../../tests/parity/validation/object-range-layer-height.3mf");
+const INPUT: &[u8] = include_bytes!(
+    "../../../../../.generated-fixtures/tests/parity/validation/object-range-layer-height.3mf"
+);
 
 #[tokio::test]
 async fn object_range_layer_height_changes_layer_schedule_and_overhang_seam() {
     compare_range(
         "overhang-seam",
         INPUT,
-        "fc938f743bed802de2691134f232015e715d525fc87f9f4b33ce6a51785b9b5f",
+        "3ec731e53adf384f224ce7fa8cb498288f56c6d42a225a148bad6edde6a4c7ce",
         &[
             ";Z:0.3",
             ";HEIGHT:0.3",
@@ -108,10 +109,10 @@ async fn object_range_height_boundaries_match_native_full_output() {
         (
             "overlap",
             include_bytes!(
-                "../../../../../tests/parity/validation/object-range-layer-height-overlap.3mf"
+                "../../../../../.generated-fixtures/tests/parity/validation/object-range-layer-height-overlap.3mf"
             )
             .as_slice(),
-            "7f078c18fa8eb8119f2215a5c98afbaa629e9946c430259ca962cd1c929bab11",
+            "24800e0230c63aad5bda090939c5ebe87807e140aa5349860983b655a6f48f3e",
             &[
                 ";Z:0.3",
                 ";HEIGHT:0.3",
@@ -126,10 +127,10 @@ async fn object_range_height_boundaries_match_native_full_output() {
         (
             "gap-top",
             include_bytes!(
-                "../../../../../tests/parity/validation/object-range-layer-height-gap-top.3mf"
+                "../../../../../.generated-fixtures/tests/parity/validation/object-range-layer-height-gap-top.3mf"
             )
             .as_slice(),
-            "9a03a0528b31b292a0494c76fdb985c788c91b3928f6176eadf6a85eeefc65c7",
+            "8447e4ec88a437bea683cf4283cf23feb4bcaf4a72e62292afd38de614a59b8a",
             &[
                 ";Z:0.3",
                 ";HEIGHT:0.3",
@@ -142,10 +143,10 @@ async fn object_range_height_boundaries_match_native_full_output() {
         (
             "epsilon",
             include_bytes!(
-                "../../../../../tests/parity/validation/object-range-layer-height-epsilon.3mf"
+                "../../../../../.generated-fixtures/tests/parity/validation/object-range-layer-height-epsilon.3mf"
             )
             .as_slice(),
-            "ea1ebb3e63343fb0ff3140623a15ea3553995093dbadbec670199778d4ab4099",
+            "a28749b6c4386b9e6edaeeafc4335b8f43fde072cf2e38015ac62634fff77a97",
             &[
                 ";Z:0.3",
                 ";HEIGHT:0.3",
@@ -163,7 +164,7 @@ async fn object_range_height_boundaries_match_native_full_output() {
 #[tokio::test]
 async fn mixed_height_and_region_only_ranges_keep_the_unsupported_boundary() {
     let input = include_bytes!(
-        "../../../../../tests/parity/validation/object-range-layer-height-mixed.3mf"
+        "../../../../../.generated-fixtures/tests/parity/validation/object-range-layer-height-mixed.3mf"
     );
     let result = crate::runner::application::slice_project_plate_validated(
         input,

@@ -74,7 +74,9 @@ async fn exported_project_metadata_matches_native_whole_file() {
         .keep();
     write_json(&directory.join("catalog.json"), &catalog);
     write_json(&directory.join("selection.json"), &selection);
-    let input = include_bytes!("../../../../../tests/parity/validation/project-array.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/project-array.3mf"
+    );
     std::fs::write(directory.join("input.3mf"), input).unwrap();
     let catalog_json = catalog.to_string();
     let selection_json = selection.to_string();

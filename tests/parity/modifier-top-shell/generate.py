@@ -4,7 +4,7 @@ import zipfile,json,re,hashlib,sys
 repo=Path(__file__).resolve().parents[3];out=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).parent;out.mkdir(parents=True,exist_ok=True)
 manifest={'base_main':'5a9687ac0','source':'PrintApply.cpp:1032-1088; PrintObject.cpp:3664-3710/2223-2251/3973-3995','cases':{}}
 for backend in ['classic','arachne']:
- base=repo/f'tests/parity/validation/modifier-wall-loops-{backend}.3mf'
+ base=repo/f'.generated-fixtures/tests/parity/validation/modifier-wall-loops-{backend}.3mf'
  with zipfile.ZipFile(base) as z:original={n:z.read(n) for n in z.namelist()}
  variants=[('none',None),('zero',0),('one',1),('four',4),('equal',2),('outside',4),('overlap',4)]
  if backend=='classic':variants += [('horizontal-none',None),('horizontal-one',1),('horizontal-four',4)]

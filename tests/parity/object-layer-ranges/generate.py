@@ -110,7 +110,7 @@ write('volume-baseline', volume, contract='Model-part outer_wall_line_width=0.6'
 doc = ranges([(1,3,{'layer_height':'0.2','outer_wall_line_width':'0.5'})])
 write('volume-precedence', dict(volume, **{'Metadata/layer_config_ranges.xml':doc}), 'volume-baseline', doc.decode())
 
-modifier_path = Path('tests/parity/validation/modifier-wall-loops-classic.3mf')
+modifier_path = Path('.generated-fixtures/tests/parity/validation/modifier-wall-loops-classic.3mf')
 modifier = read(modifier_path)
 modifier.pop('Metadata/layer_config_ranges.xml', None)
 write('modifier-baseline', modifier, contract='Existing tracked modifier project; no geometry/config changes')

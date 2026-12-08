@@ -26,12 +26,13 @@ fn check(processed: bool) {
         return;
     };
     let root = repo_root();
-    let input =
-        std::fs::read(root.join("tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf"))
-            .unwrap();
+    let input = std::fs::read(
+        root.join(".generated-fixtures/tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf"),
+    )
+    .unwrap();
     assert_eq!(
         cache_identity::raw_digest(&input),
-        "edb48192a609ede526e8e09e805b845ff99494c0d2d2b31a8655ca9b0ac89110"
+        "4de8e901f28ab9512a95f553ef2c8e6e082bcf09776a2775f2a171f42906b506"
     );
     let path = runner.work.join("input.3mf");
     std::fs::write(&path, &input).unwrap();

@@ -1,0 +1,28 @@
+name: Restore generated fixtures
+description: Restore and verify the generated fixtures for this workflow
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: fixture-python
+      with:
+        python-version: '3.12'
+        update-environment: false
+    - uses: actions/download-artifact@v4
+      with:
+        name: generated-fixtures
+        path: .generated-fixtures
+    - name: Verify generated fixtures
+      shell: bash
+      env:
+        ARES_FIXTURE_PYTHON: ${{ steps.fixture-python.outputs.python-path }}
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          export ARES_FIXTURE_PYTHON_LIB_DIR="${ARES_FIXTURE_PYTHON%/bin/*}/lib"
+        fi
+        bash scripts/gen-fixtures --check
+        echo "ARES_FIXTURE_PYTHON=$ARES_FIXTURE_PYTHON" >> "$GITHUB_ENV"
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          echo "ARES_FIXTURE_PYTHON_LIB_DIR=$ARES_FIXTURE_PYTHON_LIB_DIR" >> "$GITHUB_ENV"
+        fi

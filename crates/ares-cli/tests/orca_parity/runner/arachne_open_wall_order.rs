@@ -80,9 +80,9 @@ fn arachne_open_wall_nearest_control_neck0_25_r43() {
 fn arachne_open_wall_wide_neck_control() {
     compare(
         include_bytes!(
-            "../../../../../tests/parity/validation/seam-aligned-back-single-control.3mf"
+            "../../../../../.generated-fixtures/tests/parity/validation/seam-aligned-back-single-control.3mf"
         ),
-        "08f309f90e688f48d1cf0a012e45dff6ff484d40bca28cbb6adeff603c3285cc",
+        "7cd4ea76d148c5a46d312bf383c245732b8a34394201a50784d56f20be3a13db",
         "wide-neck-control",
         "aligned_back",
     );

@@ -3,14 +3,14 @@
 /// by the native CLI with exit code -19 and by Ares with the same message.
 #[test]
 fn mk3s_post_process_rejection() {
-    let Some(runner) = OrcaRunner::from_env()
-        .unwrap() else {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = super::repo_root();
-    let fixture =
-        std::fs::read(root.join("tests/parity/validation/post-process-mk3s-postprocess.3mf"))
-            .unwrap();
+    let fixture = std::fs::read(
+        root.join(".generated-fixtures/tests/parity/validation/post-process-mk3s-postprocess.3mf"),
+    )
+    .unwrap();
     std::fs::write(runner.work.join("o5-mk3s.3mf"), &fixture).unwrap();
 
     // Native: direct 3MF slice → exit -19 (CLI_POSTPROCESS_NOT_SUPPORTED).

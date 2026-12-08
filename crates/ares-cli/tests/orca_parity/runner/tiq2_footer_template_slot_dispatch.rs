@@ -36,7 +36,9 @@ fn verify(scenario: Scenario) {
         crate::native_environment::skipped("TiQ2 footer: no optional OrcaRunner");
         return;
     };
-    let input = include_bytes!("../../../../../tests/parity/validation/tiq2-type2-enabled.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf"
+    );
     let mut archive = zip::ZipArchive::new(Cursor::new(input.as_slice())).unwrap();
     let mut rewritten = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {

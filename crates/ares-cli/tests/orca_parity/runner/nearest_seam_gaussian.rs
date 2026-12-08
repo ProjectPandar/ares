@@ -8,14 +8,15 @@ fn dumbbell_nearest_seam_preserves_complete_output() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let project =
-        include_bytes!("../../../../../tests/parity/validation/tiq2-dumbbell-long-loop.3mf");
+    let project = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/tiq2-dumbbell-long-loop.3mf"
+    );
     assert_eq!(
         Sha256::digest(project)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>(),
-        "90288cb1f8904fc245a792be9cc8d30e5ea2762f6faff4b573d362fec231bc23"
+        "cff0d4b04c4861acf1aa1f6ee701d4acfc9fbe3a7c9f306ac12d03131d45fc95"
     );
     let project_path = runner.work.join("input.3mf");
     std::fs::write(&project_path, project).unwrap();

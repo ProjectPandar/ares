@@ -14,7 +14,8 @@ const MARKER: &str = "; SMOOTH_TOWER_TEMPLATE";
 
 /// The tracked smooth timelapse tower project with a template and an on-bed tower.
 fn project_with_template() -> Vec<u8> {
-    let tracked = repo_root().join("tests/parity/validation/timelapse-unprintable-gcode.3mf");
+    let tracked = repo_root()
+        .join(".generated-fixtures/tests/parity/validation/timelapse-unprintable-gcode.3mf");
     let tracked = fs::read(tracked).unwrap();
     let mut input = zip::ZipArchive::new(Cursor::new(tracked)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));

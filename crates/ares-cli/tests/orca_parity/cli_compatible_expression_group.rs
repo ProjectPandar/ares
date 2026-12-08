@@ -9,8 +9,9 @@ use std::{
     process::Command,
 };
 
-const PROJECT: &[u8] =
-    include_bytes!("../../../../tests/parity/validation/modifier-wall-loops-classic.3mf");
+const PROJECT: &[u8] = include_bytes!(
+    "../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-classic.3mf"
+);
 const NO_RESOLVABLE_FILAMENT_PROJECT: &[u8] =
     include_bytes!("../../../../tests/parity/j1-used-extruder-follows-emitted-tools/both-used.3mf");
 

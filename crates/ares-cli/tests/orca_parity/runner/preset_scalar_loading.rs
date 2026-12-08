@@ -27,7 +27,9 @@ async fn preset_scalar_original_bbl_array() {
         .keep();
     write_json(&directory.join("catalog.json"), &catalog);
     write_json(&directory.join("selection.json"), &selection);
-    let input = include_bytes!("../../../../../tests/parity/validation/preset-json-ender3-0.2.3mf");
+    let input = include_bytes!(
+        "../../../../../.generated-fixtures/tests/parity/validation/preset-json-ender3-0.2.3mf"
+    );
     fs::write(directory.join("input.3mf"), input).unwrap();
     let machine_fields = profiles.machine(machine).unwrap();
     let process_fields = profiles.process(process).unwrap();

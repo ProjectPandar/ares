@@ -13,8 +13,9 @@ use ares_core::{
 use zip::ZipArchive;
 
 const DOME: &[u8] = include_bytes!("../../../tests/parity/object-layer-profiles/dome.3mf");
-const WITH_LAYER_RANGE: &[u8] =
-    include_bytes!("../../../tests/parity/validation/object-range-layer-height.3mf");
+const WITH_LAYER_RANGE: &[u8] = include_bytes!(
+    "../../../.generated-fixtures/tests/parity/validation/object-range-layer-height.3mf"
+);
 const WITH_RAFT: &[u8] =
     include_bytes!("../../../tests/parity/support-contact-overlap/x1c-two-layer-raft.3mf");
 

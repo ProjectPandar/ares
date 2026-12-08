@@ -1,6 +1,6 @@
 {
-  "base": "tests/parity/validation/object-range-layer-height.3mf",
-  "base_sha256": "fc938f743bed802de2691134f232015e715d525fc87f9f4b33ce6a51785b9b5f",
+  "base": ".generated-fixtures/tests/parity/validation/object-range-layer-height.3mf",
+  "base_sha256": "3ec731e53adf384f224ce7fa8cb498288f56c6d42a225a148bad6edde6a4c7ce",
   "removed_member": "Metadata/layer_config_ranges.xml",
   "variants": {
     "absent": {

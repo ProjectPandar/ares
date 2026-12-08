@@ -10,14 +10,14 @@ fn second_layer_overhang_seam_uses_current_layer_height() {
         return;
     };
     let project = include_bytes!(
-        "../../../../../tests/parity/validation/seam-overhang-nonuniform-height.3mf"
+        "../../../../../.generated-fixtures/tests/parity/validation/seam-overhang-nonuniform-height.3mf"
     );
     assert_eq!(
         Sha256::digest(project)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>(),
-        "699e9effa47a72c0de5292532aed8b1966813705f55fd0b4b22fdca661b04ee6"
+        "286639043056e210b43139d4861d334604a36e6ec89ca02b39e13ec318cdb5d5"
     );
     for (key, value) in [
         ("initial_layer_print_height", "0.3"),
