@@ -1,20 +1,29 @@
 //! Bounded admission of painted support facets on belts.
 
 use super::{
-    EPSILON, brim,
-    support_admission::{admits_distinct_xy_copies, lateral_copies_frame},
+    brim,
+    support_admission::{admits_distinct_xy_copies, is_x30, lateral_copies_frame},
 };
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
+pub(super) struct Layout {
+    pub placements: usize,
+    pub support_brim: bool,
+    pub organic_landing: bool,
+}
+
 pub(super) fn admits(
     resolved: &BoundedResolvedProjectConfig,
     owner: &ResolvedProjectObject,
     source: &ProjectObject,
-    placements: usize,
-    support_brim: bool,
+    Layout {
+        placements,
+        support_brim,
+        organic_landing,
+    }: Layout,
 ) -> bool {
     let options = &owner.object;
     let manual = options.support_type == ProcessSupportType::NormalManual;
@@ -29,9 +38,10 @@ pub(super) fn admits(
         mode == (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::TreeHybrid,
-        ) && printer.belt_slice_rotation == BeltRotationAxis::X
-            && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON;
+        ) && is_x30(printer);
+    let x30_paint = hybrid_x30 || organic_landing;
     let supported_style = match mode {
+        _ if organic_landing => true,
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Grid,
@@ -55,7 +65,7 @@ pub(super) fn admits(
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_x30)
+        || (printer.belt_slice_rotation_angle.0 != 45.0 && !x30_paint)
         || !supported_style
     {
         return false;
@@ -84,6 +94,7 @@ pub(super) fn admits(
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
     let placements_allowed = placements == 1
+        || organic_landing
         || (owner.print_objects.len() == placements
             && ((automatic_grid && admits_distinct_xy_copies(source, placements))
                 || (hybrid_x30
@@ -92,6 +103,7 @@ pub(super) fn admits(
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
     let brim_allowed = !with_brim || (support_brim && automatic_grid);
     let admitted_states = match mode {
+        _ if organic_landing => states[1] || states[2],
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Grid,

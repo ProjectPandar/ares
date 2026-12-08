@@ -1,8 +1,8 @@
-//! Generator-local style resolution from `SupportParameters.hpp:190-204`.
+//! Support style resolution from `SupportParameters.hpp:208–221`.
 
 use crate::{ProcessSupportStyle, ProcessSupportType};
 
-pub(super) fn resolve(
+pub(in crate::project_slice) fn resolve(
     support_type: ProcessSupportType,
     style: ProcessSupportStyle,
 ) -> ProcessSupportStyle {
