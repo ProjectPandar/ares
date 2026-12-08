@@ -20,7 +20,7 @@ const p1sPreset = `${p1s} 0.4 nozzle`;
 const h2cPla = "Bambu PLA Basic @BBL H2C 0.4 nozzle";
 const p1sPla = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
-const h2cProject = fileURLToPath(new URL("../../tests/parity/h2c-startup-hotend.3mf", import.meta.url));
+const h2cProject = fileURLToPath(new URL("../../tests/parity/h2c-auto-flush-hybrid/control.3mf", import.meta.url));
 const printer = (page: Page) => page.getByRole("button", { name: "Printer preset", exact: true });
 const status = (page: Page) => page.getByTestId("status");
 const card = (page: Page, title: string) => page.getByRole("group", { name: title, exact: true });
