@@ -93,6 +93,11 @@ pub(crate) fn rotation(transform: Transform3d) -> [f64; 3] {
     euler_angles(rotation_scale(transform).0)
 }
 
+/// `Transformation::get_rotation_matrix` (`Geometry.cpp:476-479`).
+pub(crate) fn rotation_matrix(transform: Transform3d) -> Transform3d {
+    affine(rotation_scale(transform).0, [0.0; 3])
+}
+
 /// `Transformation::set_rotation(const Vec3d&)` (`Geometry.cpp:491-496`).
 pub(crate) fn with_rotation(transform: Transform3d, angles: [f64; 3]) -> Transform3d {
     affine(
