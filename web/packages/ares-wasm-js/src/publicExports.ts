@@ -16,7 +16,7 @@ export {
   type AmsTrayRef,
   type FilamentSlotState,
 } from "./amsSync.js";
-export type { FastPurgeMode, PurgeMode, PurgeModeState } from "./purgeMode.js";
+export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
 export type * from "./types.js";
 

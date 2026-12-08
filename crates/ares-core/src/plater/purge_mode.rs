@@ -17,7 +17,9 @@ pub struct PurgeModePrinter {
 pub struct PurgeModeState {
     pub show: bool,
     pub mode: ProjectPrimeVolumeMode,
-    pub supports_fast: bool,
+    /// Standard, then Fast (`FastMode`) or Prime Saving (`MultiNozzle`) (Plater.cpp:3313–3316,
+    /// PurgeModeDialog.cpp:57–79).
+    pub options: [ProjectPrimeVolumeMode; 2],
 }
 
 impl PurgeModePrinter {
@@ -67,7 +69,14 @@ impl PurgeModePrinter {
         PurgeModeState {
             show,
             mode,
-            supports_fast: self.support_fast_purge_mode,
+            options: [
+                Default,
+                if self.support_fast_purge_mode {
+                    Fast
+                } else {
+                    Saving
+                },
+            ],
         }
     }
 }

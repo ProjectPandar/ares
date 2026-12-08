@@ -2,7 +2,7 @@ import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, CutEdit, PlaterEdit } from "./protocol.js";
-import type { FastPurgeMode, PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
+import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
@@ -89,7 +89,7 @@ export class PlaterSession extends PlaterGroupingMethods {
     return (await this.#purgeMode({ op: "read" })) as PurgeMode;
   }
 
-  async setPurgeMode(mode: FastPurgeMode): Promise<boolean> {
+  async setPurgeMode(mode: PurgeMode): Promise<boolean> {
     return (await this.#purgeMode({ op: "set", mode })) as boolean;
   }
 

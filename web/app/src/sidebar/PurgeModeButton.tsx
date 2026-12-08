@@ -1,15 +1,18 @@
-import type { FastPurgeMode, PlaterSession } from "@ares-slicer/wasm";
+import type { PlaterSession, PurgeMode } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { invalidatedSlices, useApp } from "../state/store";
 import "./flushingVolumes.css";
+
+// PurgeModeDialog.cpp:59, :66, :72.
+const LABELS: Record<PurgeMode, string> = { Default: "Standard", Fast: "Fast", Saving: "Prime Saving" };
 
 export function PurgeModeButton({ disabled }: { disabled: boolean }) {
   const plater = useApp((state) => state.plater);
   const selection = useApp((state) => state.presetSelection);
   const pending = useApp((state) => state.printerSelectionPending || state.loadingFile || state.openingStlSession);
   const purge = useApp((state) => state.printerPanel?.purgeMode);
-  const [opened, setOpened] = useState<{ plater: PlaterSession; selection: typeof selection; mode: FastPurgeMode }>();
+  const [opened, setOpened] = useState<{ plater: PlaterSession; selection: typeof selection; mode: PurgeMode }>();
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
   if (!purge?.show) return null;
@@ -22,7 +25,7 @@ export function PurgeModeButton({ disabled }: { disabled: boolean }) {
       const mode = await plater.purgeMode();
       const state = useApp.getState();
       if (state.plater === plater && state.presetSelection === selection && !state.printerSelectionPending)
-        setOpened({ plater, selection, mode: mode === "Fast" ? "Fast" : "Default" });
+        setOpened({ plater, selection, mode });
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -34,14 +37,19 @@ export function PurgeModeButton({ disabled }: { disabled: boolean }) {
       <button
         type="button"
         className="flushing-volumes-button"
-        disabled={disabled || pending || working || !plater || !purge.supportsFast}
+        disabled={disabled || pending || working || !plater}
         onClick={() => void open()}
       >
         Purge mode
       </button>
       {error && <span role="alert">{error}</span>}
       {current && !pending && (
-        <PurgeModeDialog plater={current.plater} initial={current.mode} onClose={() => setOpened(undefined)} />
+        <PurgeModeDialog
+          plater={current.plater}
+          initial={current.mode}
+          options={purge.options}
+          onClose={() => setOpened(undefined)}
+        />
       )}
     </>
   );
@@ -50,10 +58,12 @@ export function PurgeModeButton({ disabled }: { disabled: boolean }) {
 function PurgeModeDialog({
   plater,
   initial,
+  options,
   onClose,
 }: {
   plater: PlaterSession;
-  initial: FastPurgeMode;
+  initial: PurgeMode;
+  options: readonly PurgeMode[];
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -93,12 +103,7 @@ function PurgeModeDialog({
         }}
       />
       <div className="dialog-body">
-        {(
-          [
-            ["Default", "Standard"],
-            ["Fast", "Fast"],
-          ] as const
-        ).map(([value, label]) => (
+        {options.map((value) => (
           <div key={value}>
             <label>
               <input
@@ -108,7 +113,7 @@ function PurgeModeDialog({
                 disabled={committing}
                 onChange={() => setMode(value)}
               />{" "}
-              {label}
+              {LABELS[value]}
             </label>
           </div>
         ))}
