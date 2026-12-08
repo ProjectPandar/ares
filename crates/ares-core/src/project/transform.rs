@@ -12,7 +12,11 @@ impl Transform3d {
     ]);
 
     pub fn parse_3mf(value: &str) -> Result<Self, SliceError> {
-        parse_values::<12>(value, "3MF transform").map(Self::from_3mf_values)
+        parse_values::<12>(value, "3MF transform", true).map(Self::from_3mf_values)
+    }
+
+    pub(super) fn parse_3mf_allow_nonfinite(value: &str) -> Result<Self, SliceError> {
+        parse_values::<12>(value, "3MF transform", false).map(Self::from_3mf_values)
     }
 
     pub(super) const fn from_3mf_values(values: [f64; 12]) -> Self {
@@ -34,7 +38,7 @@ impl Transform3d {
     }
 
     pub(crate) fn parse_row_major(value: &str) -> Result<Self, SliceError> {
-        let values = parse_values::<16>(value, "row-major transform")?;
+        let values = parse_values::<16>(value, "row-major transform", true)?;
         Ok(Self([
             [values[0], values[1], values[2], values[3]],
             [values[4], values[5], values[6], values[7]],
@@ -213,7 +217,11 @@ impl Default for Transform3d {
     }
 }
 
-fn parse_values<const N: usize>(value: &str, name: &str) -> Result<[f64; N], SliceError> {
+fn parse_values<const N: usize>(
+    value: &str,
+    name: &str,
+    require_finite: bool,
+) -> Result<[f64; N], SliceError> {
     let tokens = value.split_ascii_whitespace().collect::<Vec<_>>();
     if tokens.len() != N {
         return Err(SliceError::InvalidInput(format!(
@@ -226,7 +234,7 @@ fn parse_values<const N: usize>(value: &str, name: &str) -> Result<[f64; N], Sli
         *output = token.parse::<f64>().map_err(|_| {
             SliceError::InvalidInput(format!("invalid {name}: {token:?} is not a number"))
         })?;
-        if !output.is_finite() {
+        if require_finite && !output.is_finite() {
             return Err(SliceError::InvalidInput(format!(
                 "invalid {name}: values must be finite"
             )));

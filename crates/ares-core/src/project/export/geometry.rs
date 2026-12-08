@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::super::{
     ArchiveLimits, PackagePath, ProjectArchive, Transform3d, indexed_winding,
     model_settings::{MeshStatistics, Metadata, SourceProvenance},
-    model_xml::ModelDocument,
+    model_xml::{Build, ModelDocument},
 };
 use super::{MODEL, deferred, invalid};
 use crate::SliceError;
@@ -14,7 +14,6 @@ pub(super) struct Mesh {
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[usize; 3]>,
     pub use_f32_vertices: bool,
-    pub placement: [f64; 3],
     pub source_offset: [f64; 3],
 }
 
@@ -37,13 +36,17 @@ pub(super) struct Instance {
 
 impl Instance {
     fn at([x, y, z]: [f64; 3]) -> Self {
+        Self::from_transform(Transform3d::from_rows([
+            [1.0, 0.0, 0.0, x],
+            [0.0, 1.0, 0.0, y],
+            [0.0, 0.0, 1.0, z],
+            [0.0, 0.0, 0.0, 1.0],
+        ]))
+    }
+
+    fn from_transform(transform: Transform3d) -> Self {
         Self {
-            transform: Transform3d::from_rows([
-                [1.0, 0.0, 0.0, x],
-                [0.0, 1.0, 0.0, y],
-                [0.0, 0.0, 1.0, z],
-                [0.0, 0.0, 0.0, 1.0],
-            ]),
+            transform,
             printable: true,
             assemble: None,
         }
@@ -121,7 +124,6 @@ impl Object {
         // Model.cpp:1990–1998 scales vertices in float, but the
         // scaled volume offset remains in the double-precision transform.
         let volume_transform = volume.transform();
-        let volume_placement = volume_transform.to_column_major();
         let mesh = Mesh {
             name: name.to_owned(),
             vertices: volume
@@ -137,11 +139,6 @@ impl Object {
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
             use_f32_vertices: true,
-            placement: [
-                volume_placement[12],
-                volume_placement[13],
-                volume_placement[14],
-            ],
             source_offset: volume.stl_source_offset().map(f64::from),
         };
         let metadata = volume.converted_from().map(|unit| Metadata {
@@ -177,11 +174,11 @@ impl Object {
         })
     }
 
-    pub(super) fn unsliced(mesh: Mesh, filename: &str) -> Self {
+    fn unsliced(mesh: Mesh, instance: Instance, filename: &str) -> Self {
         Self {
             name: mesh.name.clone(),
             backup_id: None,
-            instances: vec![Instance::at(mesh.placement)],
+            instances: vec![instance],
             metadata: cli_object_metadata(),
             auto_drop: true,
             parts: vec![Part {
@@ -227,7 +224,10 @@ pub(super) use saved::{
 #[path = "source_offsets.rs"]
 mod source_offsets;
 
-pub(super) fn load(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
+mod build_transform;
+use build_transform::PlainBuildTransform;
+
+pub(super) fn load(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
         return stl(input, filename);
     }
@@ -237,14 +237,13 @@ pub(super) fn load(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
     plain(input, filename)
 }
 
-fn stl(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
+fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let (model, _) = crate::stl::load(input)?;
     let mut mesh = Mesh {
         name: filename.to_owned(),
         vertices: Vec::new(),
         triangles: Vec::with_capacity(model.triangles().len()),
         use_f32_vertices: false,
-        placement: [0.0; 3],
         source_offset: [0.0; 3],
     };
     // ADMesh indexes the facets in encounter order (`stl_generate_shared_vertices`).
@@ -259,11 +258,21 @@ fn stl(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
             })
         }));
     }
-    mesh.center(false)?;
-    Ok(mesh)
+    mesh.center()?;
+    let z = 0.0
+        - mesh
+            .vertices
+            .iter()
+            .map(|p| p[2])
+            .fold(f32::INFINITY, f32::min);
+    Ok(Object::unsliced(
+        mesh,
+        Instance::at([0.0, 0.0, f64::from(z)]),
+        filename,
+    ))
 }
 
-fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
+fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     if let Some(part) = archive
         .paths()
@@ -287,8 +296,9 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
         return Err(deferred("expected one root model relationship"));
     }
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
-    let doc: ModelDocument = quick_xml::de::from_reader(model_bytes.as_slice())
-        .map_err(|err| invalid(err.to_string()))?;
+    let doc: ModelDocument<Build<PlainBuildTransform>> =
+        quick_xml::de::from_reader(model_bytes.as_slice())
+            .map_err(|err| invalid(err.to_string()))?;
     doc.validate()?;
     let [object] = doc.resources.objects.as_slice() else {
         return Err(deferred("expected one object"));
@@ -307,7 +317,6 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
         || item.object_id != object.id
         || item.path.is_some()
         || !item.printable
-        || item.transform.without_translation() != Transform3d::default()
         || geometry.triangles.triangles.iter().any(|tri| {
             tri.paint_supports != Default::default()
                 || tri.paint_color != Default::default()
@@ -315,9 +324,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
                 || !tri.face_property.is_empty()
         })
     {
-        return Err(deferred(
-            "advanced model metadata, transforms, or facet properties",
-        ));
+        return Err(deferred("advanced model metadata or facet properties"));
     }
     let factor = doc.unit.millimeter_factor();
     let name = if object.name.is_empty() {
@@ -328,7 +335,6 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
     if name.contains(['/', '\\', '\0']) {
         return Err(deferred("object name cannot be used as a package path"));
     }
-    let offset = item.transform.to_column_major();
     let mut mesh = Mesh {
         name: name.to_owned(),
         vertices: geometry
@@ -344,25 +350,28 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
             .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
             .collect(),
         use_f32_vertices: false,
-        placement: [offset[12], offset[13], offset[14]],
         source_offset: [0.0; 3],
     };
     indexed_winding::flip_if_negative(&mesh.vertices, &mut mesh.triangles, std::convert::identity);
-    mesh.center(true)?;
-    Ok(mesh)
+    mesh.source_offset = mesh.center()?;
+    let transform = item.transform.place(&mesh);
+    Ok(Object::unsliced(
+        mesh,
+        Instance::from_transform(transform),
+        filename,
+    ))
 }
 
 impl Mesh {
-    // Model::center_around_origin and ModelObject::ensure_on_bed: preserve
-    // input XY placement when loading 3MF; create an origin instance for STL.
-    fn center(&mut self, loaded_placement: bool) -> Result<(), SliceError> {
+    fn center(&mut self) -> Result<[f64; 3], SliceError> {
         let Some(&first) = self.vertices.first() else {
             return Err(invalid("empty mesh"));
         };
         if self.triangles.is_empty() {
             return Err(invalid("empty mesh"));
         }
-        for axis in 0..3 {
+        let mut offset = [0.0; 3];
+        for (axis, offset) in offset.iter_mut().enumerate() {
             let (min, max) = self
                 .vertices
                 .iter()
@@ -373,14 +382,8 @@ impl Mesh {
             for vertex in &mut self.vertices {
                 vertex[axis] -= center;
             }
-            if loaded_placement {
-                self.source_offset[axis] = f64::from(center);
-                self.placement[axis] += f64::from(center);
-            }
-            if axis == 2 {
-                self.placement[2] = f64::from(center - min);
-            }
+            *offset = f64::from(center);
         }
-        Ok(())
+        Ok(offset)
     }
 }

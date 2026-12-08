@@ -34,7 +34,7 @@ impl ModelDocument<Option<serde::de::IgnoredAny>> {
     }
 }
 
-impl ModelDocument {
+impl<B> ModelDocument<B> {
     pub(crate) fn validate(&self) -> Result<(), SliceError> {
         for object in &self.resources.objects {
             match (&object.mesh, &object.components) {
@@ -231,13 +231,15 @@ pub(crate) struct Component {
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
-pub(crate) struct Build {
+#[serde(bound(deserialize = "T: BuildTransform"))]
+pub(crate) struct Build<T = Transform3d> {
     #[serde(rename = "item", default)]
-    pub items: Vec<BuildItem>,
+    pub items: Vec<BuildItem<T>>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
-pub(crate) struct BuildItem {
+#[serde(bound(deserialize = "T: BuildTransform"))]
+pub(crate) struct BuildItem<T> {
     #[serde(rename = "@xml:path", default)]
     pub path: Option<String>,
     #[serde(rename = "@objectid")]
@@ -247,7 +249,7 @@ pub(crate) struct BuildItem {
         default,
         deserialize_with = "deserialize_optional_transform"
     )]
-    pub transform: Transform3d,
+    pub transform: T,
     #[serde(
         rename = "@printable",
         default = "default_true",
@@ -284,15 +286,26 @@ where
     Ok(value[..sign_len + digit_count].parse().unwrap_or(0))
 }
 
-fn deserialize_optional_transform<'de, D>(deserializer: D) -> Result<Transform3d, D::Error>
+pub(super) trait BuildTransform: Default {
+    fn parse(value: &str) -> Result<Self, SliceError>;
+}
+
+impl BuildTransform for Transform3d {
+    fn parse(value: &str) -> Result<Self, SliceError> {
+        Self::parse_3mf(value)
+    }
+}
+
+fn deserialize_optional_transform<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
+    T: BuildTransform,
 {
     let value = String::deserialize(deserializer)?;
     if value.is_empty() {
-        Ok(Transform3d::IDENTITY)
+        Ok(T::default())
     } else {
-        Transform3d::parse_3mf(&value).map_err(serde::de::Error::custom)
+        T::parse(&value).map_err(serde::de::Error::custom)
     }
 }
 
