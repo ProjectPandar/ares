@@ -55,6 +55,7 @@ export function parseDefinitions(upstream) {
             key,
             type: CO_TO_KIND[type],
             nullable,
+            cli: '',
                 printer_technology: 'unknown',
             label: null,
             full_label: null,

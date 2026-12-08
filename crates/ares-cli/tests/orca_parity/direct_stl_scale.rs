@@ -25,6 +25,8 @@ mod direct_stl_mstpp;
 mod direct_stl_orient_auto_values;
 #[path = "direct_stl_placement_flags.rs"]
 mod direct_stl_placement_flags;
+#[path = "direct_stl_print_float_vectors.rs"]
+mod direct_stl_print_float_vectors;
 #[path = "direct_stl_repeated_load_filaments.rs"]
 mod direct_stl_repeated_load_filaments;
 #[path = "direct_stl_repeated_refresh_target_lists.rs"]

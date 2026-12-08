@@ -1,8 +1,8 @@
 use std::{io, path::Path};
 
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, GroundFaceOutcome, LoadSettingsRequest,
-    LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
+    GenerationMetadata, GroundFaceOutcome, LoadSettingsRequest, LoadSettingsSliceRequest,
+    Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
@@ -305,7 +305,7 @@ pub(super) async fn run(
             settings: &settings,
             filaments: &filaments,
             plate: None,
-            overrides: &ConfigOverrides::default(),
+            overrides: &args.print_overrides,
             placement,
             orient,
             sliced_plate: &mut sliced_plate,

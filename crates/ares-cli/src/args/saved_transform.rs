@@ -1,7 +1,7 @@
 use ares_core::{CliPresetProject, CliSavedProjectTransform, SliceError};
 use clap::ArgMatches;
 
-use super::{Cli, DirectSliceArgs, preset_lists};
+use super::{Cli, DirectSliceArgs, print_options};
 
 #[derive(clap::Args)]
 pub(crate) struct SavedTransformArgs {
@@ -97,7 +97,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
         && !crate::direct_stl::orient::supports_slice_orientation(args)
     {
-        preset_lists::command()
+        print_options::command()
             .mut_arg("orient", |arg| arg.requires("model_export"))
             .get_matches();
     }

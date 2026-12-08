@@ -72,6 +72,18 @@ fn joined_filaments_keep_the_default_slot_like_native() {
     );
 }
 
+const MARKERS: [&str; 2] = ["; W9 active filament A", "; W9 active filament B"];
+
+pub(super) fn write_distinct_filaments(root: &Path, filament: &str) -> [std::path::PathBuf; 2] {
+    let mut preset: Value = serde_json::from_slice(&fs::read(filament).unwrap()).unwrap();
+    let files = [root.join("filament-a.json"), root.join("filament-b.json")];
+    for (path, marker) in files.iter().zip(MARKERS) {
+        preset["filament_start_gcode"] = json!([marker]);
+        fs::write(path, serde_json::to_vec_pretty(&preset).unwrap()).unwrap();
+    }
+    files
+}
+
 fn compare(
     actions: impl for<'a> FnOnce(&'a str, &'a str, &'a str) -> Vec<&'a str>,
     reverse: bool,
@@ -82,15 +94,7 @@ fn compare(
     };
     let root = runner.work_dir();
     let (settings, filament, input) = fixture_inputs(root);
-    let mut preset: Value = serde_json::from_slice(&fs::read(filament).unwrap()).unwrap();
-    let a = root.join("filament-a.json");
-    let b = root.join("filament-b.json");
-    let marker_a = "; W9 active filament A";
-    let marker_b = "; W9 active filament B";
-    for (path, marker) in [(&a, marker_a), (&b, marker_b)] {
-        preset["filament_start_gcode"] = json!([marker]);
-        fs::write(path, serde_json::to_vec_pretty(&preset).unwrap()).unwrap();
-    }
+    let [a, b] = write_distinct_filaments(root, &filament);
     let (a, b) = (a.to_str().unwrap(), b.to_str().unwrap());
     let (first, second) = if reverse { (b, a) } else { (a, b) };
     let joined = format!("{first};{second}");
@@ -123,11 +127,7 @@ fn compare(
     } else {
         "; filament: 1"
     };
-    let marker = if select_second && !reverse {
-        marker_b
-    } else {
-        marker_a
-    };
+    let marker = MARKERS[usize::from(select_second && !reverse)];
     let gcode_text = std::str::from_utf8(&native_gcode).unwrap();
     assert!(gcode_text.lines().any(|line| line == slot), "{root:?}");
     assert!(gcode_text.lines().any(|line| line == marker), "{root:?}");

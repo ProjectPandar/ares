@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { renderPrintConfigDefJson } from './gen-configdef/export.mjs';
-import { projectDefinitions, renderMetadata } from './gen-configdef/output.mjs';
+import { projectDefinitions, renderCliSpellings, renderMetadata } from './gen-configdef/output.mjs';
 import { parseDefinitions } from './gen-configdef/parser.mjs';
 import { readUpstream } from './gen-configdef/upstream.mjs';
 
@@ -40,9 +40,11 @@ if (DUMP) {
 }
 
 const formatted = renderMetadata(jsonDefs);
+const cliSpellings = renderCliSpellings(parsed.defs);
 const exportJson = renderPrintConfigDefJson(jsonDefs, REPO);
 
 const outPath = join(OUT_DIR, 'metadata.rs');
+const cliPath = join(OUT_DIR, 'cli_spellings.rs');
 const deflatePath = join(OUT_DIR, 'print_config_def.json.deflate');
 
 function existingDeflateMatches(path, expectedJson) {
@@ -58,16 +60,18 @@ function existingDeflateMatches(path, expectedJson) {
 }
 
 if (CHECK) {
-    let existing = '';
-    try {
-        existing = readFileSync(outPath, 'utf8');
-    } catch {
-        existing = '';
-    }
-    if (existing !== formatted) {
-        console.error(`configdef metadata out of date: ${outPath}`);
-        console.error('run `node scripts/gen-configdef.mjs` to regenerate');
-        process.exit(1);
+    for (const [path, expected] of [[outPath, formatted], [cliPath, cliSpellings]]) {
+        let existing = '';
+        try {
+            existing = readFileSync(path, 'utf8');
+        } catch {
+            // Treat a missing generated file as stale.
+        }
+        if (existing !== expected) {
+            console.error(`configdef metadata out of date: ${path}`);
+            console.error('run `node scripts/gen-configdef.mjs` to regenerate');
+            process.exit(1);
+        }
     }
     if (!existingDeflateMatches(deflatePath, exportJson)) {
         console.error(`configdef compressed JSON out of date: ${deflatePath}`);
@@ -79,6 +83,7 @@ if (CHECK) {
 }
 
 writeFileSync(outPath, formatted);
+writeFileSync(cliPath, cliSpellings);
 let compressed;
 if (existingDeflateMatches(deflatePath, exportJson)) {
     compressed = readFileSync(deflatePath);
@@ -87,5 +92,5 @@ if (existingDeflateMatches(deflatePath, exportJson)) {
     writeFileSync(deflatePath, compressed);
 }
 console.log(
-    `wrote ${outPath} (${jsonDefs.length} options) and ${deflatePath} (${compressed.length} bytes deflated from ${exportJson.length} bytes)`,
+    `wrote ${outPath} and ${cliPath} (${jsonDefs.length} options) and ${deflatePath} (${compressed.length} bytes deflated from ${exportJson.length} bytes)`,
 );

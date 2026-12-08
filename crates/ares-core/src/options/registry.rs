@@ -146,8 +146,7 @@ pub use key_lists::{
     printer_extruder_options, printer_options_with_variant_1, printer_options_with_variant_2,
 };
 
-use definitions::METADATA;
-use definitions::OPTION_DEFINITIONS;
+use definitions::{CLI_SPELLING_OVERRIDES, METADATA, OPTION_DEFINITIONS};
 
 pub use print_config_def::print_config_def_json;
 
@@ -173,4 +172,17 @@ pub fn option_metadata(key: &str) -> Option<&'static OptionMetadata> {
         .binary_search_by_key(&key, |m| m.key)
         .ok()
         .map(|index| &METADATA[index])
+}
+
+/// Long argv spellings (without `--`) for a common/FFF print option.
+pub fn option_cli_spellings(key: &str) -> impl Iterator<Item = String> {
+    let (explicit, default) =
+        match CLI_SPELLING_OVERRIDES.binary_search_by_key(&key, |&(key, _)| key) {
+            Ok(index) => (CLI_SPELLING_OVERRIDES[index].1, None),
+            Err(_) => (
+                &[][..],
+                option_metadata(key).map(|metadata| metadata.key.replace('_', "-")),
+            ),
+        };
+    explicit.iter().map(|&name| name.to_owned()).chain(default)
 }
