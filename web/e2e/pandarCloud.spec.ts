@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { amsMaterials, observeP1s, p1s, save } from "./hubAmsOracle";
 import { expiresAt, fakeHub, hub, signInDialog, token } from "./pandarHub";
-import { presetSelectProbe } from "./presetSelectOracle";
+import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 
 // The Cloud menu's Pandar sign-in and the Devices tab (docs/architecture/web-pandar-print-host.md).
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/pandar-cloud/", import.meta.url));
@@ -181,6 +181,81 @@ test("syncs a signed-in Hub printer's loaded AMS trays like OrcaSlicer", async (
     await expect(page.getByTestId(`filament-swatch-${index + 1}`)).toHaveCSS("background-color", `rgb(${rgb})`);
   }
   save(info.outputPath("applied.json"), { filaments: await slots.allTextContents() });
+});
+
+test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async ({ page, baseURL }, info) => {
+  const binary = presetSelectProbe();
+  if (!binary) return test.skip();
+  const project = `${fileURLToPath(new URL("../../", import.meta.url))}tests/parity/gcode-skip-config-block/h2s.3mf`;
+  const native = nativeSelection(binary, `${info.outputPath("native")}/`, project, ["BBL"], {
+    wizard: { BBL: { "Bambu Lab H2S": ["0.2", "0.4"] } },
+    sync_nozzle_diameter: "0.2",
+  });
+  const nativeConfig = JSON.parse(native.full_fff_config) as { nozzle_diameter: string[] };
+  expect(native.printer.selected.name).toBe("Bambu Lab H2S 0.2 nozzle");
+  expect(nativeConfig.nozzle_diameter).toEqual(["0.2"]);
+  const listPrinter = { ...idle, id: "p-h2s", name: "Bambu H2S" };
+  const missingPrinter = { ...idle, id: "p-h2s-missing", name: "Bambu H2S without report" };
+  const detail = {
+    ...listPrinter,
+    compatibility: { normalized_model: "Bambu Lab H2S", nozzle_layout: "single" },
+    nozzle_temperatures: [
+      { label: null, current_celsius: "25", target_celsius: "0", diameter_mm: "0.2", nozzle_type: "standard" },
+    ],
+  };
+  const missingDetail = {
+    ...missingPrinter,
+    compatibility: { normalized_model: "Bambu Lab H2S", nozzle_layout: "single" },
+    nozzle_temperatures: [{ label: null, current_celsius: "25", target_celsius: "0" }],
+  };
+  await fakeHub(page.context(), [listPrinter, missingPrinter], baseURL, "automatic", {
+    [listPrinter.id]: detail,
+    [missingPrinter.id]: missingDetail,
+  });
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    installedPrinters: { BBL: { "Bambu Lab H2S": ["0.2", "0.4"] } },
+    installedFilaments: ["Bambu PLA Basic @BBL H2S"],
+    printer: "Bambu Lab H2S 0.4 nozzle",
+    printers: {
+      "Bambu Lab H2S 0.4 nozzle": {
+        filaments: ["Bambu PLA Basic @BBL H2S"],
+        process: "0.20mm Standard @BBL H2S",
+      },
+    },
+  });
+  await page.goto("/#/prepare");
+  const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
+  const nozzle = page.getByRole("button", { name: "Nozzle diameter", exact: true });
+  await expect(printerPreset).toHaveAttribute("title", "Bambu Lab H2S 0.4 nozzle", { timeout: 60_000 });
+  await expect(nozzle).toHaveText("0.4 mm");
+  const initial = { printer: await printerPreset.getAttribute("title"), nozzle: await nozzle.textContent() };
+  await cloudMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sign in…" }).click();
+  await signInDialog(page);
+  await devicesTab(page).click();
+  const missingCard = page.getByRole("article", { name: missingPrinter.name });
+  const missingSync = missingCard.getByRole("button", { name: "Sync nozzle" });
+  await expect(missingSync).toBeVisible();
+  await missingSync.click();
+  await expect(missingCard.getByRole("alert")).toBeVisible();
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await expect(printerPreset).toHaveAttribute("title", initial.printer!);
+  await expect(nozzle).toHaveText(initial.nozzle!);
+  await devicesTab(page).click();
+  const card = page.getByRole("article", { name: listPrinter.name, exact: true });
+  const sync = card.getByRole("button", { name: "Sync nozzle" });
+  await sync.click();
+  await expect(sync).toBeEnabled();
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await expect(printerPreset).toHaveAttribute("title", native.printer.selected.name);
+  await expect(nozzle).toHaveText(`${nativeConfig.nozzle_diameter[0]} mm`);
+  await devicesTab(page).click();
+  await card.getByRole("button", { name: "Sync nozzle" }).click();
+  await expect(card.getByRole("button", { name: "Sync nozzle" })).toBeEnabled();
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await expect(printerPreset).toHaveAttribute("title", native.printer.selected.name);
+  await expect(nozzle).toHaveText(`${nativeConfig.nozzle_diameter[0]} mm`);
 });
 
 test("signs in to Pandar Cloud and shows its printers live in the Devices tab", async ({ page, baseURL }) => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { HubPrinter } from "../state/cloud";
 import { useDevices } from "../state/devices";
 import { syncPrinterAms } from "../state/hubAms";
+import { syncPrinterNozzle } from "../state/hubNozzle";
 
 const temperature = (current?: string | null, target?: string | null) =>
   current == null ? "—" : target && Number(target) > 0 ? `${current} / ${target} °C` : `${current} °C`;
@@ -15,6 +16,9 @@ function DeviceCard({ printer }: { printer: HubPrinter }) {
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState<number>();
   const [syncError, setSyncError] = useState<string>();
+  const [nozzleSyncing, setNozzleSyncing] = useState(false);
+  const [nozzleSynced, setNozzleSynced] = useState<string>();
+  const [nozzleSyncError, setNozzleSyncError] = useState<string>();
   const sync = async () => {
     setSyncing(true);
     setSynced(undefined);
@@ -25,6 +29,18 @@ function DeviceCard({ printer }: { printer: HubPrinter }) {
       setSyncError((error as Error).message);
     } finally {
       setSyncing(false);
+    }
+  };
+  const syncNozzle = async () => {
+    setNozzleSyncing(true);
+    setNozzleSynced(undefined);
+    setNozzleSyncError(undefined);
+    try {
+      setNozzleSynced(await syncPrinterNozzle(printer.id));
+    } catch (error) {
+      setNozzleSyncError((error as Error).message);
+    } finally {
+      setNozzleSyncing(false);
     }
   };
   const active = print?.gcode_state && !["IDLE", "FINISH", "FAILED"].includes(print.gcode_state);
@@ -70,6 +86,11 @@ function DeviceCard({ printer }: { printer: HubPrinter }) {
             </p>
           )}
           {syncError && <p role="alert">{syncError}</p>}
+          <button type="button" className="button" onClick={() => void syncNozzle()} disabled={nozzleSyncing}>
+            {nozzleSyncing ? "Syncing nozzle…" : "Sync nozzle"}
+          </button>
+          {nozzleSynced && <p role="status">Nozzle synchronized to {nozzleSynced}.</p>}
+          {nozzleSyncError && <p role="alert">{nozzleSyncError}</p>}
         </div>
       )}
       {active && (

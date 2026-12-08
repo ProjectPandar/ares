@@ -15,6 +15,8 @@ export interface FakeHub {
   sockets: { ticket: string; socket: WebSocketRoute }[];
 }
 
+type PrinterDetails = Record<string, object>;
+
 /**
  * Routes the Hub for every page of `context`, including the sign-in popup. The Hub returns a
  * ticket immediately or after the user continues. The exchange checks the corresponding challenge.
@@ -24,6 +26,7 @@ export async function fakeHub(
   printers: object[],
   baseURL: string | undefined,
   signIn: "automatic" | "interactive" = "automatic",
+  details: PrinterDetails = {},
 ): Promise<FakeHub> {
   if (!baseURL) throw new Error("The fake Pandar Hub requires a Playwright baseURL");
   const origin = new URL(baseURL).origin;
@@ -77,8 +80,9 @@ export async function fakeHub(
     const printer = /^\/api\/v1\/tenants\/t1\/printers\/([^/]+)$/.exec(path);
     if (request.method() === "GET" && printer) {
       const found = printers.find((item) => (item as { id?: string }).id === decodeURIComponent(printer[1]));
+      const detail = found && details[decodeURIComponent(printer[1])];
       return found
-        ? route.fulfill({ headers: cors, json: found })
+        ? route.fulfill({ headers: cors, json: detail ?? found })
         : route.fulfill({ status: 404, headers: cors, json: { error: "printer_not_found" } });
     }
     if (request.method() === "POST" && path === "/api/v1/tenants/t1/printer-events/tickets")

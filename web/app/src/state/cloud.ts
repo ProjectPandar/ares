@@ -15,6 +15,13 @@ export interface HubNozzleTemperature {
   label: string | null;
   current_celsius: string | null;
   target_celsius: string | null;
+  diameter_mm?: string | null;
+  nozzle_type?: string | null;
+}
+
+export interface HubPrinterCompatibility {
+  normalized_model: string | null;
+  nozzle_layout: "single" | "main_auxiliary" | "left_right" | "unknown";
 }
 
 export interface HubPrint {
@@ -33,6 +40,7 @@ export interface HubPrinter {
   model: string | null;
   printer_family: "bambu_lab" | "moonraker";
   status: string;
+  compatibility?: HubPrinterCompatibility;
   nozzle_temperatures?: HubNozzleTemperature[];
   bed_temperature_celsius?: string | null;
   bed_target_temperature_celsius?: string | null;

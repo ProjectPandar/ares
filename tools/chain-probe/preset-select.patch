@@ -27,7 +27,7 @@
 +void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,329 @@
 +#ifndef ARES_PRESET_SELECT_PROBE_HPP
 +#define ARES_PRESET_SELECT_PROBE_HPP
 +
@@ -231,6 +231,25 @@
 +    }
 +}
 +
++// Single-head diameter leg of Sidebar::priv::switch_diameter_to (Plater.cpp:1908-1943).
++inline Json sync_nozzle_diameter(PresetBundle &presets, AppConfig &app, const std::string &diameter)
++{
++    const auto &printer = presets.printers.get_edited_preset();
++    if (presets.get_printer_extruder_count() != 1)
++        throw std::runtime_error("nozzle diameter sync requires a single extruder");
++    const auto &variant = printer.config.opt_string("printer_variant");
++    Json result = {{"before", printer.name}, {"diameter", diameter}, {"resolved", nullptr}};
++    if (variant != diameter) {
++        auto *preset = presets.get_similar_printer_preset({}, diameter);
++        if (preset == nullptr)
++            throw std::runtime_error("no printer preset for nozzle diameter sync");
++        preset->is_visible = true;
++        result["resolved"] = preset->name;
++        select(presets, app, {{"printer", preset->name}});
++    }
++    return result;
++}
++
 +// A sidebar edit of the process after the picks: ConfigOptionsGroup::on_change_OG writes the value into the tab's
 +// config, the edited preset (OptionsGroup.cpp:694-730, Tab.cpp:775); the option group's callback then runs
 +// Tab::update_dirty (Tab.cpp:9711-9718, 1601-1613), which updates the collection's dirty state (Preset.cpp:4072).
@@ -285,7 +304,7 @@
 +        Json record = {{"filename", filename}, {"imported", imported},
 +                       {"materialized", materialized}};
 +        if (project.contains("wizard") || project.contains("select") || project.contains("process_edit") ||
-+            project.contains("filament_slot_edits")) {
++            project.contains("filament_slot_edits") || project.contains("sync_nozzle_diameter")) {
 +            record["opened"] = bundle(presets);
 +            if (project.contains("wizard"))
 +                wizard(presets, app, project.at("wizard"));
@@ -296,6 +315,8 @@
 +            if (project.contains("filament_slot_edits"))
 +                record["filament_slot_edits_applied"] = edit_filament_slots(presets, project.at("filament_slot_edits"));
 +        }
++        if (project.contains("sync_nozzle_diameter"))
++            record["nozzle_sync"] = sync_nozzle_diameter(presets, app, project.at("sync_nozzle_diameter").get<std::string>());
 +        record["result"] = bundle(presets);
 +        result["projects"].push_back(std::move(record));
 +    }
