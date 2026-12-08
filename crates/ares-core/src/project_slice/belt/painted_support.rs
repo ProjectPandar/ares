@@ -1,6 +1,9 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::{EPSILON, brim, support_admission::admits_distinct_xy_copies};
+use super::{
+    EPSILON, brim,
+    support_admission::{admits_distinct_xy_copies, lateral_copies_frame},
+};
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
@@ -26,8 +29,7 @@ pub(super) fn admits(
         mode == (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::TreeHybrid,
-        ) && placements == 1
-            && printer.belt_slice_rotation == BeltRotationAxis::X
+        ) && printer.belt_slice_rotation == BeltRotationAxis::X
             && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON;
     let supported_style = match mode {
         (
@@ -83,8 +85,11 @@ pub(super) fn admits(
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
     let placements_allowed = placements == 1
         || (owner.print_objects.len() == placements
-            && automatic_grid
-            && admits_distinct_xy_copies(source, placements));
+            && ((automatic_grid && admits_distinct_xy_copies(source, placements))
+                || (hybrid_x30
+                    && options.support_on_build_plate_only.0
+                    && lateral_copies_frame(source, printer.belt_slice_rotation, placements)
+                        .is_some())));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
     let brim_allowed = !with_brim || (support_brim && automatic_grid);
     let admitted_states = match mode {

@@ -225,6 +225,10 @@ struct SupportMotion {
 }
 
 fn support_motion(gcode: &str) -> SupportMotion {
+    support_motion_in(gcode, |_| true)
+}
+
+fn support_motion_in(gcode: &str, includes_x: impl Fn(f64) -> bool) -> SupportMotion {
     let mut xy = [0.0; 2];
     let mut role = "";
     let mut relative_e = false;
@@ -249,7 +253,13 @@ fn support_motion(gcode: &str) -> SupportMotion {
             "G0" | "G1" | "G92" => {
                 let start = xy;
                 let extrudes = apply_move(words, &mut xy, relative_xyz && command != "G92");
-                if command == "G92" || !relative_e || !extrudes || start == xy {
+                if command == "G92"
+                    || !relative_e
+                    || !extrudes
+                    || start == xy
+                    || !includes_x(start[0])
+                    || !includes_x(xy[0])
+                {
                     continue;
                 }
                 // GCode/MachineFrameTransform.cpp:20–57: Y is twice the model

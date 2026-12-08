@@ -1,7 +1,7 @@
 use super::{
     assert_no_support, assert_support_rejected, hybrid_shelf, hybrid_shelf_two_slots,
     landing_motion, matches_reference, native_slice, project, reference, rewrite_project,
-    support_motion,
+    support_motion, support_motion_in,
 };
 
 #[tokio::test]
@@ -170,6 +170,81 @@ async fn disabled_plate_only_hybrid_does_not_print_support_with_both_paint_state
     let native = native_slice(&runner, &work, &input);
     assert_no_support(&native);
     matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn plate_only_hybrid_uses_mixed_paint_on_each_lateral_belt_copy() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let shelf = hybrid_shelf("1", "1");
+    let bare = lateral_shelves(&shelf);
+    let pair = paint_shelf_facets(&bare, Some("8"), Some("4"));
+    let off = project(&pair, &[("enable_support", "0")], false);
+    let single = paint_shelf_facets(&shelf, Some("8"), Some("4"));
+    let [(pair_work, pair, native), bare, off, single] = [
+        ("hybrid-mixed-pair-plate", pair),
+        ("hybrid-bare-pair-plate", bare),
+        ("hybrid-mixed-pair-off", off),
+        ("hybrid-mixed-single-plate", single),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let gcode = native_slice(&runner, &work, &input);
+        (work, input, gcode)
+    });
+    assert_no_support(&off.2);
+    assert_eq!(landing_motion(&single.2), (false, true), "{root:?}");
+    for left in [true, false] {
+        let includes_x = |x| (x < 110.0) == left;
+        let painted = support_motion_in(&native, includes_x);
+        let bare = support_motion_in(&bare.2, includes_x);
+        assert!(
+            painted.base_moves > 0 && bare.base_moves > 0,
+            "{pair_work:?}"
+        );
+        assert!(
+            painted.interface_moves > 0 && painted.interface_moves < bare.interface_moves,
+            "Native paint must reduce interface extrusion on each copy: {bare:?} -> {painted:?} at {pair_work:?}"
+        );
+    }
+    for (work, input, gcode) in [bare, off, single] {
+        matches_reference(&gcode, &work, &input).await;
+    }
+    matches_reference(&native, &pair_work, &pair).await;
+}
+
+fn lateral_shelves(input: &[u8]) -> Vec<u8> {
+    rewrite_project(input, |name, bytes| match name {
+        "3D/3dmodel.model" => {
+            let xml = String::from_utf8(bytes).unwrap();
+            let item = xml.lines().find(|line| line.contains("<item ")).unwrap();
+            assert!(item.contains("110 146 0") && item.contains("00000002-b1ec"));
+            let first = item.replace("110 146 0", "155 146 0");
+            let second = item
+                .replace("110 146 0", "65 146 0")
+                .replace("00000002-b1ec", "00000003-b1ec");
+            xml.replacen(item, &format!("{first}\n{second}"), 1)
+                .into_bytes()
+        }
+        "Metadata/model_settings.config" => {
+            let mut xml = String::from_utf8(bytes).unwrap();
+            let start = xml.find("    <model_instance>").unwrap();
+            let end = xml.find("</model_instance>").unwrap() + "</model_instance>".len();
+            let instance = &xml[start..end];
+            let second = instance
+                .replace(
+                    r#"key="instance_id" value="0""#,
+                    r#"key="instance_id" value="1""#,
+                )
+                .replace(
+                    r#"key="identify_id" value="14""#,
+                    r#"key="identify_id" value="15""#,
+                );
+            xml.insert_str(end, &format!("\n{second}"));
+            xml.into_bytes()
+        }
+        _ => bytes,
+    })
 }
 
 #[tokio::test]
