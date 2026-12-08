@@ -1,6 +1,6 @@
 //! `GCodeProcessor` axis limits, junction deviation and logical position.
 
-use super::super::motion_util::MMMIN_TO_MMSEC;
+use super::super::motion_util::{MMMIN_TO_MMSEC, has_unknown_axis};
 use super::{GCodeFlavor, MotionState, word};
 
 impl MotionState {
@@ -113,7 +113,7 @@ impl MotionState {
     pub(super) fn set_position(&mut self, code: &str) {
         let e = word(code, 'E');
         let position = ['X', 'Y', 'Z'].map(|letter| word(code, letter));
-        if e.is_none() && position.iter().all(Option::is_none) {
+        if e.is_none() && position.iter().all(Option::is_none) && !has_unknown_axis(code) {
             self.origin = [
                 self.position[0],
                 self.position[1],

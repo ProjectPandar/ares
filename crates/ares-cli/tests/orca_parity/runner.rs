@@ -118,6 +118,8 @@ mod native_bbl_boundary_migration;
 #[path = "runner/manual_first_approach_z.rs"]
 mod manual_first_approach_z;
 
+#[path = "runner/g92_auxiliary_axis.rs"]
+mod g92_auxiliary_axis;
 #[path = "runner/manual_toolchange_accounting.rs"]
 mod manual_toolchange_accounting;
 #[path = "runner/native_jerk_semm_migration.rs"]
