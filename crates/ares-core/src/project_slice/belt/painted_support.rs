@@ -99,8 +99,11 @@ pub(super) fn admits(
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
             ProcessSupportStyle::Snug,
         ) => states[1] || states[2],
-        // TreeSupport.cpp:1275–1282 appends enforcer overhangs before Organic generation.
+        // TreeSupport.cpp:1275–1282 appends enforcer overhangs before tree generation.
         (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => states[1] || states[2],
+        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) if hybrid_landing => {
+            states[1] != states[2]
+        }
         _ => blocker_only,
     };
     placements_allowed && brim_allowed && admitted_states
