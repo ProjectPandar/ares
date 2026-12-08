@@ -99,8 +99,8 @@ pub use options::{
     ProcessSurfaceFillOrder, ProcessToolChangeOrdering, RemapAxis,
 };
 pub use options::{
-    decode_config_value, decode_config_value_by_key, encode_config_value,
-    encode_config_value_by_key,
+    decode_config_value, decode_config_value_by_key, decode_float_or_percent_vector,
+    encode_config_value, encode_config_value_by_key,
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutFrame, CutGroove,

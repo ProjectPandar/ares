@@ -2,6 +2,16 @@ use super::direct_stl_repeated_load_filaments::write_distinct_filaments;
 use super::{OrcaRunner, OsString, Path, fixture_inputs, fs, inventory, run, slice};
 
 pub(super) fn compare(actions: &[&str], key: &str, value: &str, dirty: &str, expected: &[&str]) {
+    compare_footer(actions, key, Some(value), dirty, expected);
+}
+
+pub(super) fn compare_footer(
+    actions: &[&str],
+    key: &str,
+    value: Option<&str>,
+    dirty: &str,
+    expected: &[&str],
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -31,13 +41,12 @@ pub(super) fn compare(actions: &[&str], key: &str, value: &str, dirty: &str, exp
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
     let (native_report, native_gcode) = slice(runner.bin(), root, "native", &argv);
     let text = std::str::from_utf8(&native_gcode).unwrap();
-    let footer = [
-        format!("; {key} = {value}"),
-        format!("; different_settings_to_system = {dirty}"),
-    ];
-    for line in ["; filament: 2", "; W9 active filament B"]
+    let prefix = format!("; {key} = ");
+    let actual = text.lines().find_map(|line| line.strip_prefix(&prefix));
+    assert_eq!(actual, value, "{key} footer at {root:?}");
+    let dirty = format!("; different_settings_to_system = {dirty}");
+    for line in ["; filament: 2", "; W9 active filament B", &dirty]
         .into_iter()
-        .chain(footer.iter().map(String::as_str))
         .chain(expected.iter().copied())
     {
         assert!(
