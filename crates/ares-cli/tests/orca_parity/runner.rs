@@ -115,6 +115,8 @@ mod native_exclude_outline_migration;
 #[path = "runner/native_bbl_boundary_migration.rs"]
 mod native_bbl_boundary_migration;
 
+#[path = "runner/manual_toolchange_accounting.rs"]
+mod manual_toolchange_accounting;
 #[path = "runner/native_jerk_semm_migration.rs"]
 mod native_jerk_semm_migration;
 

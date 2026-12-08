@@ -5,6 +5,7 @@ use super::ProcessorConfig;
 pub(super) struct FilamentChange<'a> {
     map: &'a [crate::options::OrcaInt],
     count: usize,
+    manual: bool,
     physical: Option<usize>,
     current: [Option<usize>; 64],
     last: [Option<usize>; 64],
@@ -20,6 +21,7 @@ impl<'a> FilamentChange<'a> {
         Self {
             map: &config.settings.project.gcode.filament_map.0,
             count: config.settings.filament.gcode.filament_diameter.0.len(),
+            manual: config.settings.printer.gcode.manual_filament_change.0,
             physical: None,
             current: [None; 64],
             last: [None; 64],
@@ -36,7 +38,14 @@ impl<'a> FilamentChange<'a> {
     }
 
     /// Returns the selected filament and the change's extra time.
-    pub(super) fn command(&mut self, code: &str) -> Option<(usize, f32)> {
+    pub(super) fn command(&mut self, code: &str, line: &str) -> Option<(usize, f32)> {
+        // GCodeProcessor.cpp:4592–4598 treats the reserved comment as a T selection.
+        if self.manual
+            && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
+            && tool.starts_with('T')
+        {
+            return self.select(selected_filament(tool, self.count)?);
+        }
         let command = code.split_whitespace().next()?;
         if unloads_filament(code) {
             // Upstream sets this before consulting its unload-time getter.
