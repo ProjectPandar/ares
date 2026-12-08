@@ -12,7 +12,7 @@ pub(super) fn is_x30(printer: &PrinterRemainingOptions) -> bool {
         && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON
 }
 
-pub(super) fn tree_landing_layouts(
+pub(super) fn tree_support_layouts(
     resolved: &BoundedResolvedProjectConfig,
     owner: &ResolvedProjectObject,
     source: &ProjectObject,
@@ -23,9 +23,8 @@ pub(super) fn tree_landing_layouts(
     let printer = &settings.printer.remaining;
     let slots = resolved.logical_filament_count;
     let uses_first_filament = resolved.usage.supported_used_filaments == [0];
-    let lateral_tree_landing = || {
+    let lateral_tree_layout = || {
         options.support_type == ProcessSupportType::TreeAuto
-            && !options.support_on_build_plate_only.0
             && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
             && slots == 1
             && uses_first_filament
@@ -35,12 +34,14 @@ pub(super) fn tree_landing_layouts(
     let hybrid_single_landing =
         placements == 1 && (slots == 1 || (slots == 2 && uses_first_filament));
     let hybrid_landing = hybrid_single_landing
-        || (options.support_style == ProcessSupportStyle::TreeHybrid && lateral_tree_landing());
-    let organic_landing = is_x30(printer)
+        || (options.support_style == ProcessSupportStyle::TreeHybrid
+            && !options.support_on_build_plate_only.0
+            && lateral_tree_layout());
+    let organic_lateral = is_x30(printer)
         && resolve_style(options.support_type, options.support_style)
             == ProcessSupportStyle::Organic
-        && lateral_tree_landing();
-    (hybrid_landing, organic_landing)
+        && lateral_tree_layout();
+    (hybrid_landing, organic_lateral)
 }
 
 pub(super) fn lateral_copies_frame(
@@ -154,12 +155,12 @@ pub(super) fn admits_support_style(
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
     hybrid_landing_layout: bool,
-    organic_landing: bool,
+    organic_lateral: bool,
 ) -> bool {
     let printer = &settings.printer.remaining;
     let supported_style = match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
-        (None, ProcessSupportType::TreeAuto, _) if organic_landing => true,
+        (None, ProcessSupportType::TreeAuto, _) if organic_lateral => true,
         (
             Some(ProjectVolumeType::SupportBlocker),
             ProcessSupportType::NormalAuto,

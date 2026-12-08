@@ -1,5 +1,5 @@
 use super::{
-    assert_no_support, assert_support_rejected, hybrid_shelf, matches_reference, native_slice,
+    assert_no_support, hybrid_shelf, matches_reference, native_slice,
     painted::{lateral_shelves, paint_shelf_facets},
     project, reference, support_motion_in,
 };
@@ -60,7 +60,69 @@ async fn organic_tree_lands_on_each_mixed_painted_lateral_belt_copy() {
         assert_ne!(landing.interface_moves, plate.interface_moves, "{work:?}");
     }
     assert_no_support(&native_off);
-    assert_support_rejected(root, "organic-mixed-pair-plate", &plate);
     matches_reference(&native_off, &off_work, &off).await;
     matches_reference(&native, &work, &landing).await;
+}
+
+#[tokio::test]
+async fn organic_plate_only_uses_mixed_paint_on_each_lateral_copy() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let bare = organic_plate_shelves();
+    let painted = paint_shelf_facets(&bare, Some("8"), Some("4"));
+    let landing = project(&painted, &[("support_on_build_plate_only", "0")], false);
+    let off = project(&painted, &[("enable_support", "0")], false);
+    let hybrid = project(&painted, &[("support_style", "tree_hybrid")], false);
+    let [(work, painted, native), bare, landing, off, hybrid] = [
+        ("organic-painted-plate", painted),
+        ("organic-bare-plate-control", bare),
+        ("organic-painted-landing-control", landing),
+        ("organic-painted-off-control", off),
+        ("hybrid-painted-plate-control", hybrid),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let native = native_slice(&runner, &work, &input);
+        (work, input, native)
+    });
+    assert_no_support(&off.2);
+    for left in [true, false] {
+        let region = |x| (x < 110.0) == left;
+        let bare_motion = support_motion_in(&bare.2, region);
+        let painted_motion = support_motion_in(&native, region);
+        assert!(
+            painted_motion.base_moves > 0 && painted_motion.base_moves < bare_motion.base_moves
+        );
+        assert!(painted_motion.interface_moves > 0);
+        assert_eq!(bare_motion.interface_moves, 0);
+    }
+    for (work, input, native) in [bare, landing, off, hybrid] {
+        matches_reference(&native, &work, &input).await;
+    }
+    matches_reference(&native, &work, &painted).await;
+}
+
+#[tokio::test]
+async fn default_plate_only_uses_mixed_paint_on_each_lateral_copy() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("default-painted-plate");
+    let painted = paint_shelf_facets(&organic_plate_shelves(), Some("8"), Some("4"));
+    let input = project(&painted, &[("support_style", "default")], false);
+    let native = native_slice(&runner, &work, &input);
+    for left in [true, false] {
+        let motion = support_motion_in(&native, |x| (x < 110.0) == left);
+        assert!(
+            motion.base_moves > 0 && motion.interface_moves > 0,
+            "{work:?}: {motion:?}"
+        );
+    }
+    matches_reference(&native, &work, &input).await;
+}
+
+fn organic_plate_shelves() -> Vec<u8> {
+    lateral_shelves(&project(
+        &hybrid_shelf("1", "1"),
+        &[("support_style", "organic")],
+        false,
+    ))
 }
