@@ -15,12 +15,7 @@ pub struct CutGroove {
 
 impl CutGroove {
     fn validate(self) -> Result<(), SliceError> {
-        for (field, value, required) in [
-            ("depth", self.depth, 1.0),
-            ("width", self.width, 4.0),
-            ("depthTolerance", self.depth_tolerance, 0.1),
-            ("widthTolerance", self.width_tolerance, 0.1),
-        ] {
+        for (field, value, required) in [("depth", self.depth, 1.0), ("width", self.width, 4.0)] {
             if value != required {
                 return Err(SliceError::InvalidInput(format!(
                     "Dovetail {field} must be {required}"
@@ -43,6 +38,22 @@ impl CutGroove {
             return Err(SliceError::InvalidInput(
                 "the Dovetail flaps must fit within the groove width".into(),
             ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_tolerances(self, extent: [f64; 3]) -> Result<(), SliceError> {
+        let mean_size = (extent.into_iter().sum::<f64>() / 9.0) as f32;
+        for (field, tolerance, dimension) in [
+            ("depthTolerance", self.depth_tolerance, self.depth),
+            ("widthTolerance", self.width_tolerance, self.width),
+        ] {
+            let maximum = (0.3 * dimension as f32).min(1.5).min(0.5 * mean_size);
+            if !(0.0..=f64::from(maximum)).contains(&tolerance) {
+                return Err(SliceError::InvalidInput(format!(
+                    "Dovetail {field} must be in [0, {maximum}]"
+                )));
+            }
         }
         Ok(())
     }

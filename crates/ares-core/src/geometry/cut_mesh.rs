@@ -88,7 +88,9 @@ impl Facet {
                 .into_iter()
                 .find(|&i| equal(heights[i], min))
                 .unwrap();
-            let (line, hits) = self.section(z, lowest, (on_plane, above));
+            let Some((line, hits)) = self.section(z, lowest, (on_plane, above)) else {
+                return;
+            };
             halves[0].lines.push(line);
             halves[1].lines.push(line);
             if keep.is_none() {
@@ -121,7 +123,7 @@ impl Facet {
         z: f32,
         lowest: usize,
         (on_plane, above): ([bool; 3], [bool; 3]),
-    ) -> (IntersectionLine, [Option<IntersectionPoint>; 3]) {
+    ) -> Option<(IntersectionLine, [Option<IntersectionPoint>; 3])> {
         let mut hits = [None; 3];
         let mut chord = [None; 2];
         let mut count = 0;
@@ -146,8 +148,11 @@ impl Facet {
                 count += 1;
             }
         }
-        let [a, b] = chord.map(Option::unwrap);
-        (IntersectionLine::new(b, a, FacetEdgeType::General), hits)
+        // A near-coplanar facet can touch the plane at just one vertex.
+        let [Some(a), Some(b)] = chord else {
+            return None;
+        };
+        Some((IntersectionLine::new(b, a, FacetEdgeType::General), hits))
     }
 
     fn split(
