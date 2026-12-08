@@ -141,7 +141,7 @@ impl Estimate {
                 );
                 filaments.elegoo_purge(purge.filament, purge.seconds)
             } else {
-                filaments.command(code)
+                filaments.command(code, line)
             };
             if change.is_some() && initialized {
                 used_filaments.tool_change(previous_selection.0, previous_selection.1);
