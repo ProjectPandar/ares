@@ -1,6 +1,6 @@
 use super::super::direct_stl_slice::{inventory, normalized_report};
 use super::{
-    Command, OrcaRunner, artifacts, fs, json, normalized_gcode, presets, square_stl, success,
+    Command, OrcaRunner, Value, artifacts, fs, json, normalized_gcode, presets, square_stl, success,
 };
 
 #[test]
@@ -24,6 +24,20 @@ fn arranged_list_applies_object_wall_override() {
 }
 
 fn compare(need_arrange: bool, override_walls: bool) {
+    let mut object = json!({
+        "path":"small.stl", "count":1, "filaments":[1], "pos_x":[110], "pos_y":[110]
+    });
+    if override_walls {
+        object["print_params"] = json!({"wall_loops":"1"});
+    }
+    compare_plate(
+        json!({"plate_name":"ObjectSettings", "objects":[object]}),
+        need_arrange,
+        if override_walls { 0 } else { 5 },
+    );
+}
+
+pub(super) fn compare_plate(mut plate: Value, need_arrange: bool, inner_walls: usize) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -34,15 +48,8 @@ fn compare(need_arrange: bool, override_walls: bool) {
         .keep();
     let (settings, filament) = presets(&root, "Creality", "Creality Ender-3 0.4 nozzle");
     fs::write(root.join("small.stl"), square_stl([-5.0, -5.0], 10.0, 1.0)).unwrap();
-    let mut object = json!({
-        "path":"small.stl", "count":1, "filaments":[1], "pos_x":[110], "pos_y":[110]
-    });
-    if override_walls {
-        object["print_params"] = json!({"wall_loops":"1"});
-    }
-    let manifest = json!({"plates":[{
-        "plate_name":"ObjectSettings", "need_arrange":need_arrange, "objects":[object]
-    }]});
+    plate["need_arrange"] = json!(need_arrange);
+    let manifest = json!({"plates":[plate]});
     fs::write(root.join("list.json"), manifest.to_string()).unwrap();
     let shared = [
         "--load-assemble-list",
@@ -80,8 +87,11 @@ fn compare(need_arrange: bool, override_walls: bool) {
         "{root:?}"
     );
     assert_eq!(
-        gcode.lines().any(|line| line == ";TYPE:Inner wall"),
-        !override_walls,
+        gcode
+            .lines()
+            .filter(|&line| line == ";TYPE:Inner wall")
+            .count(),
+        inner_walls,
         "{root:?}"
     );
     run(
