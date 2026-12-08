@@ -4,7 +4,9 @@ use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectObject, ProjectVolume, Transform3d,
     center_vertices, cut_mesh, cut_vertex, placed_min_z,
 };
-use crate::{CutGroove, SliceError};
+use crate::{CutGroove, SliceError, geometry::compute_rotation_scaling};
+
+mod admission;
 
 impl ProjectObject {
     pub(super) fn cut_groove(
@@ -19,11 +21,11 @@ impl ProjectObject {
             .without_translation()
             .then(volume.transform);
         let center = frame.transform_point(Point3d::new(0.0, 0.0, 0.0));
-        let mut min = [f64::INFINITY; 2];
-        let mut max = [f64::NEG_INFINITY; 2];
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
         for &point in volume.mesh.vertices() {
             let point = source_transform.transform_point(point);
-            for (i, coordinate) in [point.x, point.y].into_iter().enumerate() {
+            for (i, coordinate) in [point.x, point.y, point.z].into_iter().enumerate() {
                 min[i] = min[i].min(coordinate);
                 max[i] = max[i].max(coordinate);
             }
@@ -50,17 +52,31 @@ impl ProjectObject {
             },
             transform: source_transform,
         };
+        let radius = (0.5
+            * (0..3)
+                .map(|i| (max[i] - min[i]).powi(2))
+                .sum::<f64>()
+                .sqrt()) as f32;
+        if !admission::lines_hit(&source.mesh, source_transform, frame, radius, groove) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail groove lines must intersect the selected solid".into(),
+            ));
+        }
         let depth = groove.depth as f32;
         let width = groove.width as f32;
-        let angle = groove.flap_angle_radians();
+        let flap_angle = groove.flap_angle_radians();
+        let groove_angle = f64::from(groove.groove_angle_radians());
         let depth_tolerance = f64::from(groove.depth_tolerance as f32);
         let width_tolerance = f64::from(groove.width_tolerance as f32);
         let half_depth = 0.5 * f64::from(depth);
-        let side_shift = 0.5 * f64::from(width + depth / angle.tan());
+        let side_shift = 0.5 * f64::from(width + depth / flap_angle.tan());
         let shifted = |x, z| Point3d::new(center.x + x, center.y, center.z + z);
-        let at_z = |z| Plane::new(shifted(0.0, z), 0.0);
-        let left = |shift: f64| Plane::new(shifted(-shift, 0.0), -f64::from(angle));
-        let right = |shift| Plane::new(shifted(shift, 0.0), f64::from(angle));
+        let at_z = |z| Plane::horizontal(shifted(0.0, z));
+        let side = |sign: f64| flap_rotation(sign * f64::from(flap_angle), sign * groove_angle);
+        let left_rotation = side(-1.0);
+        let right_rotation = side(1.0);
+        let left = |shift: f64| Plane::new(shifted(-shift, 0.0), left_rotation);
+        let right = |shift| Plane::new(shifted(shift, 0.0), right_rotation);
 
         let [upper_shoulder, below] = source.split(at_z(half_depth))?;
         let [strip, lower_shoulder] = below.split(at_z(-half_depth))?;
@@ -126,21 +142,46 @@ struct Plane {
 }
 
 impl Plane {
-    fn new(center: Point3d, angle: f64) -> Self {
-        let (sin, cos) = angle.sin_cos();
-        let rotation = |sin| {
+    fn horizontal(center: Point3d) -> Self {
+        Self {
+            forward: Transform3d::IDENTITY.pretranslated(center),
+            inverse: Transform3d::IDENTITY
+                .pretranslated(Point3d::new(-center.x, -center.y, -center.z)),
+        }
+    }
+
+    fn new(center: Point3d, linear: [[f64; 3]; 3]) -> Self {
+        let transform = |[a, b, c]: [[f64; 3]; 3]| {
             Transform3d::from_rows([
-                [cos, 0.0, sin, 0.0],
-                [0.0, 1.0, 0.0, 0.0],
-                [-sin, 0.0, cos, 0.0],
+                [a[0], a[1], a[2], 0.0],
+                [b[0], b[1], b[2], 0.0],
+                [c[0], c[1], c[2], 0.0],
                 [0.0, 0.0, 0.0, 1.0],
             ])
         };
+        // CutUtils.cpp::process_volume_cut inverts the extracted rotation, not the raw affine.
+        let (rotation, _) = compute_rotation_scaling(linear);
         Self {
-            forward: rotation(sin).pretranslated(center),
-            inverse: rotation(-sin).translated(Point3d::new(-center.x, -center.y, -center.z)),
+            forward: transform(linear).pretranslated(center),
+            inverse: transform(rotation)
+                .try_inverse_affine()
+                .expect("a Dovetail plane rotation is invertible")
+                .translated(Point3d::new(-center.x, -center.y, -center.z)),
         }
     }
+}
+
+fn flap_rotation(y_angle: f64, z_angle: f64) -> [[f64; 3]; 3] {
+    // Geometry.cpp::rotation_transform multiplies the Z, Y and X axis quaternions.
+    let (sy, cy) = (0.5 * y_angle).sin_cos();
+    let (sz, cz) = (0.5 * z_angle).sin_cos();
+    let [x, y, z, w] = [-sz * sy, cz * sy, sz * cy, cz * cy];
+    let [tx, ty, tz] = [2.0 * x, 2.0 * y, 2.0 * z];
+    [
+        [1.0 - (ty * y + tz * z), ty * x - tz * w, tz * x + ty * w],
+        [ty * x + tz * w, 1.0 - (tx * x + tz * z), tz * y - tx * w],
+        [tz * x - ty * w, tz * y + tx * w, 1.0 - (tx * x + ty * y)],
+    ]
 }
 
 // `add_cut_volume` centers each intermediate mesh with a component offset.

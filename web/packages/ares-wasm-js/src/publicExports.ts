@@ -25,7 +25,8 @@ export type CutGroove = {
   width: 4;
   /** Flap angle in degrees, from 30 through 120 inclusive. */
   flapAngleDegrees: number;
-  grooveAngleDegrees: 0;
+  /** Groove angle in degrees, from 0 through 15 inclusive; all four admission lines must hit the solid. */
+  grooveAngleDegrees: number;
   depthTolerance: 0.1;
   widthTolerance: 0.1;
 };

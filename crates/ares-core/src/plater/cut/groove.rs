@@ -18,7 +18,6 @@ impl CutGroove {
         for (field, value, required) in [
             ("depth", self.depth, 1.0),
             ("width", self.width, 4.0),
-            ("grooveAngleDegrees", self.groove_angle_degrees, 0.0),
             ("depthTolerance", self.depth_tolerance, 0.1),
             ("widthTolerance", self.width_tolerance, 0.1),
         ] {
@@ -33,6 +32,11 @@ impl CutGroove {
                 "Dovetail flapAngleDegrees must be in [30, 120]".into(),
             ));
         }
+        if !(0.0..=15.0).contains(&self.groove_angle_degrees) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail grooveAngleDegrees must be in [0, 15]".into(),
+            ));
+        }
         // GLGizmoCut3D::has_valid_groove checks the flap width in float radians.
         let flaps_width = -2.0 * self.depth as f32 / self.flap_angle_radians().tan();
         if flaps_width > self.width as f32 {
@@ -44,9 +48,17 @@ impl CutGroove {
     }
 
     pub(crate) fn flap_angle_radians(self) -> f32 {
-        // Geometry.hpp::deg2rad<float> rounds the product before dividing.
-        std::f32::consts::PI * self.flap_angle_degrees as f32 / 180.0
+        deg2rad(self.flap_angle_degrees)
     }
+
+    pub(crate) fn groove_angle_radians(self) -> f32 {
+        deg2rad(self.groove_angle_degrees)
+    }
+}
+
+fn deg2rad(degrees: f64) -> f32 {
+    // Geometry.hpp::deg2rad<float> rounds the product before dividing.
+    std::f32::consts::PI * degrees as f32 / 180.0
 }
 
 impl PlaterSession {

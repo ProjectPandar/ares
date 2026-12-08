@@ -8,6 +8,7 @@ mod clipper;
 mod clipper2;
 mod convex_hull;
 mod quickhull;
+pub(crate) mod ray_triangle;
 pub use quickhull::{ConvexHull3d, convex_hull_3d};
 mod coord;
 pub(crate) mod cut_mesh;
