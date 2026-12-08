@@ -12,6 +12,26 @@ const REPLACE: &[&str] = &["--load-filaments", "filament.json"];
 const REFRESH: &[&str] = &["--uptodate", "--uptodate-settings", "process.json"];
 
 #[test]
+fn machine_replacement_keeps_process_refresh_on_selected_plate() {
+    verify_settings("1", true, "process.json", ["46", "8", "1.25"]);
+}
+
+#[test]
+fn machine_replacement_keeps_process_refresh_on_all_plates() {
+    verify_settings("0", true, "machine.json;process.json", ["46", "8", "1.25"]);
+}
+
+#[test]
+fn process_replacement_keeps_machine_refresh_on_selected_plate() {
+    verify_settings("1", false, "machine.json", ["45", "9", "1.25"]);
+}
+
+#[test]
+fn process_replacement_keeps_machine_refresh_on_all_plates() {
+    verify_settings("0", false, "machine.json;process.json", ["45", "9", "1.25"]);
+}
+
+#[test]
 fn filament_replacement_and_refresh_on_selected_plate() {
     verify("1", &[REPLACE, REFRESH].concat(), ["40", "8", "1.35"]);
 }
@@ -48,6 +68,39 @@ fn verify(selection: &str, flags: &[&str], expected: [&str; 3]) {
     };
     let root = artifact_dir();
     project(&root);
+    compare(&runner, &root, selection, flags, expected);
+}
+
+fn verify_settings(selection: &str, replace_machine: bool, refresh: &str, expected: [&str; 3]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = artifact_dir();
+    project(&root);
+    let (file, key, value) = if replace_machine {
+        ("machine.json", "extruder_clearance_dist_to_rod", "46")
+    } else {
+        ("process.json", "bottom_color_penetration_layers", "9")
+    };
+    let mut replacement = super::gcodes_support::read_json(&root, file);
+    replacement[key] = value.into();
+    fs::write(root.join("replacement.json"), replacement.to_string()).unwrap();
+    compare(
+        &runner,
+        &root,
+        selection,
+        &[
+            "--load-settings",
+            "replacement.json",
+            "--uptodate",
+            "--uptodate-settings",
+            refresh,
+        ],
+        expected,
+    );
+}
+
+fn compare(runner: &OrcaRunner, root: &Path, selection: &str, flags: &[&str], expected: [&str; 3]) {
     let argv = [
         "--debug",
         "0",
@@ -61,19 +114,25 @@ fn verify(selection: &str, flags: &[&str], expected: [&str; 3]) {
     .into_iter()
     .chain(flags.iter().copied())
     .chain(["retained.3mf"])
-    .map(|arg| match arg {
-        "process.json" | "filament.json" | "retained.3mf" => root.join(arg).into_os_string(),
-        _ => OsString::from(arg),
+    .map(|arg| {
+        if arg.ends_with(".json") || arg.ends_with(".3mf") {
+            arg.split(';')
+                .map(|file| root.join(file).into_os_string())
+                .collect::<Vec<_>>()
+                .join(std::ffi::OsStr::new(";"))
+        } else {
+            OsString::from(arg)
+        }
     })
     .collect::<Vec<_>>();
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
-    let native = run(runner.bin(), &root, "native", &argv);
+    let native = run(runner.bin(), root, "native", &argv);
     assert_eq!(native.status.code(), Some(0), "Native: {root:?}");
     let native_out = root.join("native/cwd/out");
     let native_gcode = fs::read(native_out.join("plate_1.gcode")).unwrap();
     values(&native_gcode, expected);
 
-    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
     assert_eq!(ares.status.code(), native.status.code(), "Ares: {root:?}");
     let ares_out = root.join("ares/cwd/out");
     for out in [&native_out, &ares_out] {

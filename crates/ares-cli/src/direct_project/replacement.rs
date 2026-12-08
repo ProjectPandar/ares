@@ -43,9 +43,10 @@ pub(super) fn slice(
             )
         })
         .transpose()?;
-    let refresh = native_refresh::load_for_filament_replacement(
+    let refresh = native_refresh::load_for_replacement(
         options.refresh_settings,
         &admitted,
+        &filaments,
         #[cfg(target_os = "linux")]
         output,
     )?;
