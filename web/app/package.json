@@ -14,6 +14,8 @@
     "@ares-slicer/wasm": "0.1.0",
     "@base-ui/react": "^1.9.0",
     "@tanstack/react-router": "^1.170.41",
+    "fflate": "^0.8.3",
+    "openscad-wasm": "0.0.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "three": "^0.186.1",

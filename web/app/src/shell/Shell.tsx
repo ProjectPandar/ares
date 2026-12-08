@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFile, importFiles, selectObject, slicePlate } from "../state/actions";
+import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -114,7 +115,7 @@ export function Shell() {
           const files = [...event.dataTransfer.files];
           if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
             setDropFile(files[0]);
-          else importFiles(files);
+          else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
