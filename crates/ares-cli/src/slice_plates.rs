@@ -5,64 +5,16 @@ use ares_core::{
     GenerationMetadata, LoadSettingsFile, SliceError, SlicerContext, UpwardMachineInput,
 };
 
+mod options;
 mod time_limit;
+pub(super) use options::PlateOptions;
 
 use crate::{
     SliceArgs,
-    args::ProjectActionArgs,
-    diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     native_refresh,
     preset_sources::{as_load_settings_files, read_preset_files},
 };
-
-pub(super) struct PlateOptions<'a> {
-    pub input: &'a Path,
-    pub directory: Option<&'a Path>,
-    pub actions: &'a ProjectActionArgs,
-    pub datadir: Option<&'a Path>,
-    pub load_settings: Option<Vec<&'a str>>,
-    pub load_filaments: Option<Vec<&'a str>>,
-    pub project_preset_catalog: Option<&'a Path>,
-    pub resources_dir: Option<&'a Path>,
-    pub uptodate: bool,
-    pub uptodate_settings: Option<&'a str>,
-    pub uptodate_filaments: Option<&'a str>,
-    pub orient: bool,
-    pub allow_newer_file: bool,
-    pub no_check: bool,
-    pub strict: bool,
-    pub time_limit: i32,
-    pub diagnostics: Option<&'a mut DiagnosticLog>,
-    #[cfg(target_os = "linux")]
-    pub report_plate: u32,
-}
-
-impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
-    fn from(args: &'a SliceArgs) -> Self {
-        Self {
-            input: args.input(),
-            directory: output_directory(args),
-            actions: &args.project_actions,
-            datadir: args.datadir.as_deref(),
-            load_settings: args.load_settings.as_deref().map(crate::split_native_list),
-            load_filaments: args.load_filaments.as_deref().map(crate::split_native_list),
-            project_preset_catalog: args.project_preset_catalog.as_deref(),
-            resources_dir: args.resources_dir.as_deref(),
-            uptodate: args.uptodate,
-            uptodate_settings: args.uptodate_settings.as_deref(),
-            uptodate_filaments: args.uptodate_filaments.as_deref(),
-            orient: args.orient == Some(1),
-            allow_newer_file: args.allow_newer_file,
-            no_check: false,
-            strict: false,
-            time_limit: 0,
-            diagnostics: None,
-            #[cfg(target_os = "linux")]
-            report_plate: args.plate.unwrap_or(1),
-        }
-    }
-}
 
 pub(super) fn run(
     args: PlateOptions<'_>,
@@ -110,6 +62,7 @@ pub(super) fn run(
     let loaded_sources;
     let system_catalog;
     let refresh;
+    let replacement_refresh;
     let (settings, source, machine_full) = if loaded_files {
         loaded_sources = sources_for_slice(
             args.datadir,
@@ -118,13 +71,20 @@ pub(super) fn run(
             #[cfg(target_os = "linux")]
             args.report_plate,
         )?;
+        replacement_refresh = native_refresh::load_for_filament_replacement(
+            args.filament_replacement_refresh,
+            &admitted,
+            #[cfg(target_os = "linux")]
+            &result_path,
+        )?;
         (
             CliPlatesSettings::Files {
                 settings: &settings,
                 filaments: &filaments,
                 catalog_json: catalog.as_deref(),
                 loaded_sources: Some(&loaded_sources),
-                uptodate: args.uptodate,
+                retained_refresh: replacement_refresh.as_ref(),
+                uptodate: args.uptodate || replacement_refresh.is_some(),
             },
             None,
             None,

@@ -2,8 +2,8 @@ use std::{cell::RefCell, fs, io, path::Path};
 
 use ares_core::{
     CliFilamentMaps, CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, ConfigOverrides,
-    GenerationMetadata, LoadSettingsSliceRequest, Placement, ProcessedGCode, SliceError,
-    SlicedPlate, SlicerContext, UpwardMachineInput, UpwardMachineSource,
+    GenerationMetadata, ProcessedGCode, SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
+    UpwardMachineSource,
 };
 
 use crate::{
@@ -11,11 +11,12 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
     native_refresh,
-    preset_sources::{apply_default_filament, as_load_settings_files, read_preset_files},
+    preset_sources::apply_default_filament,
     slice_plates::{self, PlateOptions},
 };
 
 mod data_dir;
+mod replacement;
 mod time_limit;
 
 pub(super) async fn run(
@@ -73,6 +74,14 @@ pub(super) async fn run(
         args.load_settings.as_deref(),
         args.load_filaments.as_deref(),
     );
+    let filament_replacement_refresh = args.uptodate_settings.as_deref().filter(|list| {
+        args.uptodate
+            && !list.is_empty()
+            && files.0.is_none()
+            && files
+                .1
+                .is_some_and(|labels| labels.iter().any(|label| !label.is_empty()))
+    });
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -100,6 +109,7 @@ pub(super) async fn run(
                 uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
                 uptodate_settings: args.uptodate_settings.as_deref(),
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
+                filament_replacement_refresh,
                 orient: args.orient == Some(1),
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
@@ -222,9 +232,15 @@ pub(super) async fn run(
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
     let outcome = match presets {
         ProjectPresets::Replace(settings, filaments) => {
-            let processed = slice_with_replacement(
+            let processed = replacement::slice(
                 (input, project, plate, &output),
-                (settings, filaments, datadir, &overrides),
+                replacement::Options {
+                    settings,
+                    filaments,
+                    datadir,
+                    overrides: &overrides,
+                    refresh_settings: filament_replacement_refresh,
+                },
                 context.with_cli_force_arrange(args.arrange.forced()),
                 &mut sliced_plate,
                 args.export_statistics,
@@ -344,55 +360,4 @@ pub(super) async fn run(
     }
     .write(warnings.take());
     Ok(())
-}
-
-fn slice_with_replacement(
-    (input, admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
-    (settings, filaments, datadir, overrides): (
-        &[String],
-        Option<&[String]>,
-        Option<&Path>,
-        &ConfigOverrides,
-    ),
-    context: SlicerContext<'_>,
-    sliced_plate: &mut SlicedPlate,
-    record_moves: bool,
-) -> Result<Result<ProcessedGCode, SliceError>, CliFailure> {
-    let settings_files = read_preset_files(settings)?;
-    let filament_files = read_preset_files(filaments.unwrap_or_default())?;
-    let settings = as_load_settings_files(&settings_files);
-    let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = datadir
-        .map(|datadir| {
-            slice_plates::sources_for_slice(
-                Some(datadir),
-                settings.iter().chain(&filaments).copied(),
-                output,
-                #[cfg(target_os = "linux")]
-                plate,
-            )
-        })
-        .transpose()?;
-    let filename = input
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?
-        .to_string_lossy();
-    Ok(admitted.slice_with_load_settings_processed(
-        LoadSettingsSliceRequest {
-            filename: &filename,
-            catalog_json: None,
-            loaded_sources: loaded_sources.as_ref(),
-            uptodate: false,
-            settings: &settings,
-            filaments: &filaments,
-            plate: Some(plate),
-            overrides,
-            placement: Placement::None,
-            orient: false,
-            sliced_plate,
-        },
-        GenerationMetadata::default(),
-        context,
-        record_moves,
-    ))
 }

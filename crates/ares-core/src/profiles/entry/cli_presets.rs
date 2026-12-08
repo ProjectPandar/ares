@@ -196,15 +196,15 @@ impl<'a> CliPresetProject<'a> {
     pub fn slice_with_load_settings_processed(
         self,
         request: LoadSettingsSliceRequest<'_>,
-        metadata: GenerationMetadata,
+        refresh: Option<&NativeRefreshPresets>,
+        generation: (GenerationMetadata, bool),
         context: SlicerContext<'_>,
-        record_moves: bool,
     ) -> Result<ProcessedGCode, SliceError> {
         load_settings::slice_load_settings_source(
             self.into_parts(),
             request,
-            None,
-            (metadata, record_moves),
+            refresh,
+            generation,
             context,
         )
     }

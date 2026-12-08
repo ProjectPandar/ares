@@ -3,7 +3,9 @@ use std::{
     path::{Component, Path},
 };
 
-use ares_core::{NativeRefreshFile, NativeRefreshPresets, ProfileKind, UpwardMachineSource};
+use ares_core::{
+    CliPresetProject, NativeRefreshFile, NativeRefreshPresets, ProfileKind, UpwardMachineSource,
+};
 
 use crate::{SliceArgs, failure::CliFailure, split_native_list};
 
@@ -45,7 +47,12 @@ pub(super) fn load_admitted(
         #[cfg(target_os = "linux")]
         output: args.output(),
     };
-    load(&inputs, source, load_filaments).map(Some)
+    load(
+        &inputs,
+        source,
+        load_filaments.iter().any(|label| !label.is_empty()),
+    )
+    .map(Some)
 }
 
 pub(super) fn load_for_project(
@@ -62,13 +69,41 @@ pub(super) fn load_for_project(
         #[cfg(target_os = "linux")]
         output,
     };
-    load(&inputs, source, &[])
+    load(&inputs, source, false)
 }
 
-pub(super) fn load(
+pub(super) fn load_for_filament_replacement(
+    settings: Option<&str>,
+    admitted: &CliPresetProject<'_>,
+    #[cfg(target_os = "linux")] output: &Path,
+) -> Result<Option<NativeRefreshPresets>, CliFailure> {
+    if settings.is_none() {
+        return Ok(None);
+    }
+    let Some(source) = admitted
+        .upward_source()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
+    else {
+        return Ok(None);
+    };
+    load(
+        &RefreshInputs {
+            resources_dir: None,
+            settings,
+            filaments: None,
+            #[cfg(target_os = "linux")]
+            output,
+        },
+        source,
+        true,
+    )
+    .map(Some)
+}
+
+fn load(
     inputs: &RefreshInputs<'_>,
     source: &UpwardMachineSource,
-    load_filaments: &[&str],
+    replace_filaments: bool,
 ) -> Result<NativeRefreshPresets, CliFailure> {
     let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
     let bbl = resources.join("profiles/BBL");
@@ -107,7 +142,7 @@ pub(super) fn load(
         }
     }
 
-    if !load_filaments.iter().any(|label| !label.is_empty()) {
+    if !replace_filaments {
         presets.filaments = load_retained_filaments(inputs, &bbl, source.system_filaments())?;
     }
     if (presets.machine.is_none()
