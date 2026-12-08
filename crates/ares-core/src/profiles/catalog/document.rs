@@ -4,13 +4,7 @@ pub use source::{PresetInheritanceSource, preset_inheritance_source};
 
 use std::collections::BTreeMap;
 
-use serde::{
-    Deserialize, Deserializer,
-    de::{
-        DeserializeSeed, Error, IgnoredAny, IntoDeserializer, MapAccess, Visitor,
-        value::MapAccessDeserializer,
-    },
-};
+use serde::{Deserialize, de::value::MapDeserializer};
 
 use crate::project::raw_settings::RawConfigValue;
 
@@ -171,11 +165,28 @@ impl VendorManifest {
 
 impl ProfileDocument {
     pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
-        let bytes = crate::profiles::without_utf8_bom(bytes);
-        let mut input = serde_json::Deserializer::from_slice(bytes);
-        let document = input.deserialize_map(VendorProfileVisitor)?;
-        input.end()?;
-        Ok(document)
+        // Config.cpp:932–941 parses the object before folding metadata. Identical
+        // keys take their last value, then bytewise order selects the first spelling.
+        let mut fields: BTreeMap<String, serde_json::Value> =
+            serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))?;
+        let mut metadata = [const { None }; VENDOR_COLLISION_KEYS.len()];
+        fields.retain(|key, value| {
+            let Some(index) = VENDOR_COLLISION_KEYS
+                .iter()
+                .position(|canonical| key.eq_ignore_ascii_case(canonical))
+            else {
+                return true;
+            };
+            metadata[index].get_or_insert_with(|| std::mem::take(value));
+            false
+        });
+        fields.extend(
+            VENDOR_COLLISION_KEYS
+                .into_iter()
+                .zip(metadata)
+                .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value))),
+        );
+        Self::deserialize(MapDeserializer::new(fields.into_iter()))
     }
 
     pub(in crate::profiles) fn values(&self) -> BTreeMap<String, RawConfigValue> {
@@ -194,91 +205,5 @@ impl ProfileDocument {
     }
 }
 
-struct VendorProfileVisitor;
-
-impl<'de> Visitor<'de> for VendorProfileVisitor {
-    type Value = ProfileDocument;
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("a vendor profile object")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-        ProfileDocument::deserialize(MapAccessDeserializer::new(VendorMetadataKeys {
-            map,
-            fields: Default::default(),
-            pending_value: None,
-        }))
-    }
-}
-
 // PresetBundle.cpp:8434 enables the guarded arms for inherits and include.
 const VENDOR_COLLISION_KEYS: [&str; 4] = ["name", "inherits", "include", "instantiation"];
-
-#[derive(Default)]
-struct PresetSpelling {
-    winner: Option<(String, serde_json::Value)>,
-    duplicate_exact: bool,
-}
-
-impl PresetSpelling {
-    fn read<'de, A: MapAccess<'de>>(
-        &mut self,
-        map: &mut A,
-        canonical: &str,
-        key: String,
-    ) -> Result<(), A::Error> {
-        // Config.cpp:940–951,965–978 keeps the first spelling in std::map order.
-        let winner = self.winner.as_ref().map(|(key, _)| key.as_str());
-        if winner.is_some_and(|winner| key.as_str() > winner) {
-            map.next_value::<IgnoredAny>()?;
-            return Ok(());
-        }
-        self.duplicate_exact |= key == canonical && winner == Some(canonical);
-        self.winner = Some((key, map.next_value()?));
-        Ok(())
-    }
-}
-
-struct VendorMetadataKeys<A> {
-    map: A,
-    fields: [PresetSpelling; VENDOR_COLLISION_KEYS.len()],
-    pending_value: Option<serde_json::Value>,
-}
-
-impl<'de, A: MapAccess<'de>> MapAccess<'de> for VendorMetadataKeys<A> {
-    type Error = A::Error;
-
-    fn next_key_seed<K: DeserializeSeed<'de>>(
-        &mut self,
-        seed: K,
-    ) -> Result<Option<K::Value>, A::Error> {
-        while let Some(key) = self.map.next_key::<String>()? {
-            let Some(index) = VENDOR_COLLISION_KEYS
-                .iter()
-                .position(|canonical| key.eq_ignore_ascii_case(canonical))
-            else {
-                return seed.deserialize(key.into_deserializer()).map(Some);
-            };
-            self.fields[index].read(&mut self.map, VENDOR_COLLISION_KEYS[index], key)?;
-        }
-        for (canonical, field) in VENDOR_COLLISION_KEYS.into_iter().zip(&mut self.fields) {
-            let Some((key, value)) = field.winner.take() else {
-                continue;
-            };
-            if field.duplicate_exact && key == canonical {
-                return Err(A::Error::duplicate_field(canonical));
-            }
-            self.pending_value = Some(value);
-            return seed.deserialize(canonical.into_deserializer()).map(Some);
-        }
-        Ok(None)
-    }
-
-    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
-        if let Some(value) = self.pending_value.take() {
-            return seed.deserialize(value).map_err(A::Error::custom);
-        }
-        self.map.next_value_seed(seed)
-    }
-}
