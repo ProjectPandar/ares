@@ -148,6 +148,13 @@ impl Project {
                 machine_switch: switch,
             },
         )?;
+        if let Some(refresh) = retained_refresh {
+            merged = refresh.refresh_after_filament_overlay(
+                merged,
+                settings,
+                (filament_count, filament_indices, profile.filament_raws),
+            )?;
+        }
         if let Some(groups) = full_fff_config {
             groups.apply(&mut merged);
         }

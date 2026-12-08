@@ -44,6 +44,7 @@ pub(super) fn slice(
         })
         .transpose()?;
     let refresh = native_refresh::load_for_replacement(
+        None,
         options.refresh_settings,
         &admitted,
         &filaments,

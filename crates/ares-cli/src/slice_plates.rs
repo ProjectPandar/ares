@@ -71,8 +71,13 @@ pub(super) fn run(
             #[cfg(target_os = "linux")]
             args.report_plate,
         )?;
+        let refresh_settings = args.replacement_refresh_settings.or_else(|| {
+            args.uptodate
+                .then_some(args.uptodate_settings.unwrap_or_default())
+        });
         replacement_refresh = native_refresh::load_for_replacement(
-            args.replacement_refresh_settings,
+            args.resources_dir,
+            refresh_settings,
             &admitted,
             &filaments,
             #[cfg(target_os = "linux")]

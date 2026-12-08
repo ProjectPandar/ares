@@ -48,12 +48,11 @@ pub(super) fn load_admitted(
         #[cfg(target_os = "linux")]
         output: args.output(),
     };
-    load(
-        &inputs,
-        source,
-        load_filaments.iter().any(|label| !label.is_empty()),
-    )
-    .map(Some)
+    let replaced = load_filaments
+        .iter()
+        .map(|label| !label.is_empty())
+        .collect::<Vec<_>>();
+    load(&inputs, source, &replaced).map(Some)
 }
 
 pub(super) fn load_for_project(
@@ -70,10 +69,11 @@ pub(super) fn load_for_project(
         #[cfg(target_os = "linux")]
         output,
     };
-    load(&inputs, source, false)
+    load(&inputs, source, &[])
 }
 
 pub(super) fn load_for_replacement(
+    resources_dir: Option<&Path>,
     settings: Option<&str>,
     admitted: &CliPresetProject<'_>,
     filaments: &[LoadSettingsFile<'_>],
@@ -88,16 +88,20 @@ pub(super) fn load_for_replacement(
     else {
         return Ok(None);
     };
+    let replaced_filaments = filaments
+        .iter()
+        .map(|file| !file.label.is_empty())
+        .collect::<Vec<_>>();
     load(
         &RefreshInputs {
-            resources_dir: None,
+            resources_dir,
             settings,
             filaments: None,
             #[cfg(target_os = "linux")]
             output,
         },
         source,
-        filaments.iter().any(|file| !file.label.is_empty()),
+        &replaced_filaments,
     )
     .map(Some)
 }
@@ -105,7 +109,7 @@ pub(super) fn load_for_replacement(
 fn load(
     inputs: &RefreshInputs<'_>,
     source: &UpwardMachineSource,
-    replace_filaments: bool,
+    replaced_filaments: &[bool],
 ) -> Result<NativeRefreshPresets, CliFailure> {
     let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
     let bbl = resources.join("profiles/BBL");
@@ -144,12 +148,17 @@ fn load(
         }
     }
 
-    if !replace_filaments {
-        presets.filaments = load_retained_filaments(inputs, &bbl, source.system_filaments())?;
-    }
-    if (presets.machine.is_none()
-        || presets.process.is_none()
-        || presets.filaments.iter().any(Option::is_none))
+    let names = source.system_filaments();
+    presets.replaced_filaments = (0..names.len())
+        .map(|slot| replaced_filaments.get(slot).copied().unwrap_or(false))
+        .collect();
+    presets.filaments = load_retained_filaments(inputs, &bbl, names, &presets.replaced_filaments)?;
+    let missing_unreplaced_filament = presets
+        .filaments
+        .iter()
+        .zip(&presets.replaced_filaments)
+        .any(|(file, replaced)| file.is_none() && !replaced);
+    if (presets.machine.is_none() || presets.process.is_none() || missing_unreplaced_filament)
         && resources.join("profiles").is_dir()
     {
         presets.system_catalog = Some(crate::project_presets::load_resources_catalog(&resources)?);
@@ -161,12 +170,20 @@ fn load_retained_filaments(
     inputs: &RefreshInputs<'_>,
     bbl: &Path,
     names: &[String],
+    replaced: &[bool],
 ) -> Result<Vec<Option<NativeRefreshFile>>, CliFailure> {
     let files = list(inputs.filaments);
     if files.is_empty() {
         return names
             .iter()
-            .map(|name| resource(inputs, bbl, "filament_full", name))
+            .zip(replaced)
+            .map(|(name, replaced)| {
+                if *replaced {
+                    Ok(None)
+                } else {
+                    resource(inputs, bbl, "filament_full", name)
+                }
+            })
             .collect();
     }
     if files.len() != names.len() {
@@ -181,7 +198,12 @@ fn load_retained_filaments(
         ));
     }
     let mut filaments = Vec::with_capacity(files.len());
-    for (index, (path, name)) in files.into_iter().zip(names).enumerate() {
+    for (index, ((path, name), replaced)) in files.into_iter().zip(names).zip(replaced).enumerate()
+    {
+        if *replaced {
+            filaments.push(None);
+            continue;
+        }
         let file = explicit(inputs, path)?;
         if file.kind() != ProfileKind::Filament {
             return Err(config_error(

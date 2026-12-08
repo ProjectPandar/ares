@@ -74,15 +74,21 @@ pub(super) async fn run(
         args.load_settings.as_deref(),
         args.load_filaments.as_deref(),
     );
-    let replacement_refresh_settings = args.uptodate_settings.as_deref().filter(|list| {
-        args.uptodate
-            && !list.is_empty()
-            && [files.0, files.1]
+    let replacement_refresh_settings = args
+        .uptodate
+        .then(|| {
+            args.uptodate_settings
+                .as_deref()
+                .filter(|list| !list.is_empty())
+                .unwrap_or("")
+        })
+        .filter(|_| {
+            [files.0, files.1]
                 .into_iter()
                 .flatten()
                 .flatten()
                 .any(|label| !label.is_empty())
-    });
+        });
     let bytes = match fs::read(input) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
