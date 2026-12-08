@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
+    ArchiveLimits, PackagePath, ProjectArchive, Transform3d, indexed_winding,
     model_settings::{MeshStatistics, Metadata, SourceProvenance},
     model_xml::ModelDocument,
 };
@@ -347,6 +347,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
         placement: [offset[12], offset[13], offset[14]],
         source_offset: [0.0; 3],
     };
+    indexed_winding::flip_if_negative(&mesh.vertices, &mut mesh.triangles, std::convert::identity);
     mesh.center(true)?;
     Ok(mesh)
 }

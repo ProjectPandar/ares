@@ -20,6 +20,8 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[path = "export_3mf/plain_negative_winding.rs"]
+mod plain_negative_winding;
 
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {
@@ -213,6 +215,20 @@ pub(super) fn synthetic_3mf() -> Vec<u8> {
 }
 
 fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
+    let model = r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Tetrahedron" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/></triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 100 0"/></build></model>"#;
+    if rotated {
+        // Rotate the tetrahedron mesh by a 3-4-5 basis so vertex coordinates remain exact.
+        return geometry_3mf(
+            &model
+                .replace("x=\"10\" y=\"0\"", "x=\"6\" y=\"8\"")
+                .replace("x=\"0\" y=\"10\"", "x=\"-8\" y=\"6\"")
+                .replace(" 100 100 0", " 100.123456 100.234567 0"),
+        );
+    }
+    geometry_3mf(model)
+}
+
+fn geometry_3mf(model: &str) -> Vec<u8> {
     let members = [
         (
             "[Content_Types].xml",
@@ -222,24 +238,12 @@ fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
             "_rels/.rels",
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>"#,
         ),
-        (
-            "3D/3dmodel.model",
-            r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Tetrahedron" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/></triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 100 0"/></build></model>"#,
-        ),
+        ("3D/3dmodel.model", model),
     ];
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in members {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
-        if rotated && name == "3D/3dmodel.model" {
-            // Rotate the tetrahedron mesh by a 3-4-5 basis so vertex coordinates remain exact.
-            let body = body
-                .replace("x=\"10\" y=\"0\"", "x=\"6\" y=\"8\"")
-                .replace("x=\"0\" y=\"10\"", "x=\"-8\" y=\"6\"")
-                .replace(" 100 100 0", " 100.123456 100.234567 0");
-            zip.write_all(body.as_bytes()).unwrap();
-        } else {
-            zip.write_all(body.as_bytes()).unwrap();
-        }
+        zip.write_all(body.as_bytes()).unwrap();
     }
     zip.finish().unwrap().into_inner()
 }

@@ -1,5 +1,5 @@
 use crate::project::{
-    Point3d, ProjectMesh,
+    Point3d, ProjectMesh, indexed_winding,
     model_settings::MeshStatistics,
     model_xml::{Mesh, ModelUnit},
     transform::Transform3d,
@@ -31,11 +31,7 @@ pub(super) fn prepare(
         .map(|triangle| [triangle.v1, triangle.v2, triangle.v3])
         .collect::<Vec<_>>();
 
-    if signed_volume(&vertices, &triangles) < 0.0 {
-        for triangle in &mut triangles {
-            triangle.swap(1, 2);
-        }
-    }
+    indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
 
     let shift = center_shift(&vertices);
     if shift.x != 0.0 || shift.y != 0.0 || shift.z != 0.0 {
@@ -100,30 +96,6 @@ pub(super) fn prepare(
         transform: component_transform.translated(shift),
         init_shift: shift,
     }
-}
-
-fn signed_volume(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> f32 {
-    let origin = vertices[0];
-    triangles.iter().fold(0.0, |volume, triangle| {
-        let [a, b, c] = triangle.map(|index| vertices[index as usize]);
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let cross = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let norm = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
-        let normal = if norm == 0.0 {
-            cross
-        } else {
-            cross.map(|component| component / norm)
-        };
-        let height = normal[0] * (a[0] - origin[0])
-            + normal[1] * (a[1] - origin[1])
-            + normal[2] * (a[2] - origin[2]);
-        volume + 0.5 * norm * height / 3.0
-    })
 }
 
 fn center_shift(vertices: &[[f32; 3]]) -> Point3d {
