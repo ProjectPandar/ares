@@ -24,6 +24,10 @@ const FOUR_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_four_flush_split_defined_xy.3mf"
 ));
+const FOUR_PLA_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_four_pla.3mf"
+));
 const THIRTEEN_FILAMENT_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_thirteen_defined_xy.3mf"
@@ -200,14 +204,7 @@ fn h2c_auto_flush_three_pla_cubes_match_native() {
 
 #[test]
 fn h2c_auto_flush_four_pla_cubes_match_native() {
-    compare_cubes(
-        "h2c-auto-flush-four-pla-",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_four_pla.3mf"
-        )),
-        4,
-    );
+    compare_cubes("h2c-auto-flush-four-pla-", FOUR_PLA_PROJECT, 4);
 }
 
 #[test]
@@ -251,28 +248,43 @@ fn compare_cubes(prefix: &str, project: &[u8], count: usize) {
 }
 
 #[test]
-fn h2c_auto_flush_rejects_detailed_multi_nozzle_inventory() {
+fn detailed_inventory_seeded_six_matches_native() {
+    compare_detailed_inventory(PROJECT, 6, ["2", "0", "1"]);
+}
+
+#[test]
+fn detailed_inventory_right_three_matches_native() {
+    compare_detailed_inventory(PROJECT, 3, ["2", "0", "1"]);
+}
+
+#[test]
+fn detailed_inventory_four_pla_right_one_matches_native() {
+    compare_detailed_inventory(FOUR_PLA_PROJECT, 1, ["2,2,2,1", "0,0,0,0", "1,1,1,0"]);
+}
+
+fn compare_detailed_inventory(source: &[u8], right_count: u8, expected_maps: [&str; 3]) {
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("Native harness required");
-    let case = prepare(
-        runner.work_dir(),
-        "reported-nozzles",
-        PROJECT,
-        json!({"extruder_nozzle_stats": ["Standard#1", "Standard#6"]}),
+    let right = format!("Standard#{right_count}");
+    let project = super::input::settings_variant(
+        source,
+        json!({"extruder_nozzle_stats": ["Standard#1", right]})
+            .as_object()
+            .unwrap(),
     );
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .args(ARGV)
-        .current_dir(&case)
-        .output()
-        .unwrap();
-    fs::write(case.join("ares.stderr"), &output.stderr).unwrap();
-    assert!(!output.status.success());
+    let prefix = format!("h2c-auto-detailed-inventory-right-{right_count}-");
+    let native = NativeCase::slice_live(&runner, &project, &prefix);
     assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("unsupported automatic filament grouping context")
+        native
+            .native
+            .contains("\n; extruder_max_nozzle_count = 1,6\n")
     );
-    assert!(!case.join("out/plate_1.gcode").exists());
+    assert!(native.native.contains(&format!(
+        "\n; extruder_nozzle_stats = Standard#1;Standard#{right_count}\n"
+    )));
+    assert_eq!(maps(&native.native), expected_maps);
+    native.compare(ares_core::GenerationMetadata::default());
 }
 
 fn prepare(root: &Path, name: &str, source: &[u8], update: Value) -> std::path::PathBuf {

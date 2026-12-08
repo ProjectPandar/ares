@@ -20,19 +20,9 @@ pub(super) fn check_scope(
     let nozzle_diameters = settings.project.print.nozzle_diameter.0.len();
     let mode = settings.project.gcode.filament_map_mode;
     let manual = mode == ProjectFilamentMapMode::Manual;
-    let has_tpu = used.iter().any(|&id| {
-        settings
-            .filament
-            .gcode
-            .filament_type
-            .0
-            .get(id)
-            .unwrap_or(&settings.filament.gcode.filament_type.0[0])
-            == "TPU"
-    });
     // ToolOrdering.cpp:1824–1841 sends TPU through the multi-nozzle flush solver.
-    let tpu_outside_flush_solver =
-        has_tpu && !(multiple_nozzles && mode == ProjectFilamentMapMode::AutoForFlush);
+    let tpu_outside_flush_solver = uses_tpu(settings, used)
+        && !(multiple_nozzles && mode == ProjectFilamentMapMode::AutoForFlush);
     if multiple_nozzles && !manual && (nozzle_diameters != 2 || tpu_outside_flush_solver) {
         return Err(context::unsupported());
     }
@@ -48,6 +38,12 @@ pub(super) fn check_scope(
         return Err(context::unsupported());
     }
     Ok(automatic)
+}
+
+fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
+    let filament_types = &settings.filament.gcode.filament_type.0;
+    used.iter()
+        .any(|&id| filament_types.get(id).unwrap_or(&filament_types[0]) == "TPU")
 }
 
 pub(super) fn apply(
@@ -114,7 +110,7 @@ pub(super) fn apply(
     Ok((views, context.nozzle_groups))
 }
 
-// ToolOrdering.cpp:1682–1745,1842–1856: when inventory is empty, the
+// ToolOrdering.cpp:1682–1745,1842–1856: without loaded filaments, the
 // master-preferred candidate wins the tie against the original grouping.
 fn apply_master_extruder_preference(context: &context::Context, result: &mut [usize]) {
     let mut nozzles = [Vec::new(), Vec::new()];

@@ -74,6 +74,7 @@ impl Context {
             .iter()
             .map(|count| usize::try_from(*count).expect("validated nozzle count"))
             .collect::<Vec<_>>();
+        // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
         let multiple_nozzles = nozzle_counts.iter().any(|count| *count > 1);
         let manual_multi_nozzle = multiple_nozzles
             && settings.project.gcode.filament_map_mode == crate::ProjectFilamentMapMode::Manual;
@@ -103,26 +104,19 @@ impl Context {
                 .map_or(0, |v| *v as i32)
         });
         if multiple_nozzles
-            && (settings
+            && settings
                 .project
                 .gcode
                 .nozzle_volume_type
                 .0
                 .contains(&crate::options::NozzleVolumeType::Hybrid)
-                || (auto_multi_nozzle
-                    && config
-                        .option("extruder_nozzle_stats")
-                        .strings()
-                        .iter()
-                        .any(|wire| !wire.is_empty())))
         {
             return Err(unsupported());
         }
-        if !multiple_nozzles {
-            check_nozzle_stats(&config, &volumes)?;
-        }
-        if manual_multi_nozzle {
+        if multiple_nozzles {
             inventory::apply_nozzle_stats(&config, &volumes, &mut nozzle_counts);
+        } else {
+            check_nozzle_stats(&config, &volumes)?;
         }
         let mut used = layers
             .iter()
@@ -130,6 +124,17 @@ impl Context {
             .collect::<Vec<_>>();
         used.sort_unstable();
         used.dedup();
+        let detailed_auto_inventory = auto_multi_nozzle
+            && config
+                .option("extruder_nozzle_stats")
+                .strings()
+                .iter()
+                .any(|wire| !wire.is_empty());
+        if detailed_auto_inventory
+            && (nozzle_counts.contains(&0) || super::uses_tpu(settings, &used))
+        {
+            return Err(unsupported());
+        }
         let manual_extruders = if manual_multi_nozzle {
             settings
                 .project
