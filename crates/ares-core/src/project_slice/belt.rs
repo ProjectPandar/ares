@@ -25,7 +25,7 @@ mod painted_support;
 mod sequential_admission;
 mod support_admission;
 mod volume_admission;
-use support_admission::{admits_support_style, tree_landing_layouts};
+use support_admission::{admits_support_style, tree_support_layouts};
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -160,8 +160,8 @@ pub(super) fn admit(
         if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
             return Err(unsupported("multi_placement_support"));
         }
-        let (hybrid_landing_layout, organic_landing) =
-            tree_landing_layouts(resolved, object, source, placements);
+        let (hybrid_landing_layout, organic_lateral) =
+            tree_support_layouts(resolved, object, source, placements);
         if options.enable_support.0
             && !annotated
             && (source.volumes().len() != 1
@@ -171,7 +171,7 @@ pub(super) fn admit(
                         options,
                         None,
                         hybrid_landing_layout,
-                        organic_landing,
+                        organic_lateral,
                     ))
                 || !painted_support::admits(
                     resolved,
@@ -180,7 +180,7 @@ pub(super) fn admit(
                     painted_support::Layout {
                         placements,
                         support_brim,
-                        organic_landing,
+                        organic_lateral,
                     },
                 )
                 || (!support_brim && brim::enabled(settings, options)))
