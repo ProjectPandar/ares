@@ -1,4 +1,4 @@
-import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
+import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
@@ -32,7 +32,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterObjectConfigMethods {
+export class PlaterSession extends PlaterNozzleCountMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);

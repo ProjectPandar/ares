@@ -63,6 +63,7 @@ pub struct PlaterEdits {
     /// (`Plater.cpp:8195-8215`), by plate index: the session's whole map, which
     /// replaces the loaded project's.
     pub(crate) plate_custom_gcodes: Option<BTreeMap<i32, crate::CustomGCodeInfo>>,
+    pub(crate) nozzle_stats: Option<Vec<String>>,
 }
 
 impl PlaterEdits {
@@ -82,6 +83,7 @@ impl PlaterEdits {
         slot_remaps: Vec::new(),
         purge_mode: None,
         plate_custom_gcodes: None,
+        nozzle_stats: None,
     };
 
     pub(crate) fn transform(&self, object_id: u32, instance_id: u32) -> Option<Transform3d> {

@@ -30,6 +30,7 @@ import {
   recordRecalculation,
   selectionProject,
 } from "./flushingVolumes";
+import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
 import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
@@ -262,8 +263,9 @@ async function applyPrinterSelection(
         ...selectionExtruders(selection.printer, printerPanel),
       },
     });
-    await updateCompatible(remembered?.project, stillSelected);
   }
+  await seedNozzleCount();
+  if (selection) await updateCompatible(remembered?.project, stillSelected);
   if (stillSelected()) saveSelection();
 }
 

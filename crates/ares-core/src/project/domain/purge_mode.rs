@@ -11,4 +11,13 @@ impl Project {
             RawConfigValue::Text(mode.as_str().to_owned()),
         );
     }
+
+    /// The plater's edited printer `extruder_nozzle_stats`, which full_fff_config takes from the edited
+    /// printer config.
+    pub(crate) fn apply_nozzle_stats(&mut self, stats: Option<Vec<String>>) {
+        let Some(stats) = stats else { return };
+        self.documents
+            .project_settings_raw
+            .insert_strings("extruder_nozzle_stats", &stats);
+    }
 }

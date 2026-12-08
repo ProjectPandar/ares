@@ -17,6 +17,8 @@ export interface PrinterPanel {
   info: PrinterModelInfo;
   /** `PresetBundle::is_bbl_vendor` (PresetBundle.hpp:260, PresetBundle.cpp:612-640). */
   bbl: boolean;
+  /** The selected printer's PANEL_KEYS values; undefined for the project's own printer. */
+  options?: OptionMap;
 }
 
 /** Keys of a printer preset `printerPanel` reads. */

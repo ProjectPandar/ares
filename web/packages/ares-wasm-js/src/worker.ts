@@ -36,6 +36,7 @@ import { crash, trapped } from "./workerCrash.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { handleNozzleCount } from "./workerNozzleCount.js";
 import { handlePurgeMode } from "./workerPurgeMode.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
@@ -296,6 +297,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerPurgeMode":
     case "printerPurgeMode":
       return [handlePurgeMode(request, sessions), []];
+    case "platerNozzleCount":
+    case "printerNozzleCount":
+    case "chooseNozzleCount":
+      return [handleNozzleCount(request, sessions), []];
     case "platerFlushingVolumes": {
       const { sessionId, route } = request;
       const session = sessions.get(sessionId)!;
