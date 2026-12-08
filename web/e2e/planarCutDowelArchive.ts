@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CutDowel } from "@ares-slicer/wasm";
@@ -128,7 +128,7 @@ export async function expectFamilyArchive(
   return { id, identifyIds };
 }
 
-function runNative(project: string, lane: Lane, work: string, action: string[]) {
+function runNative(project: string, lane: Lane, work: string, action: string[], expectedStatus = 0) {
   mkdirSync(work, { recursive: true });
   const script = lane === "official" ? "orca-parity.sh" : "orca-seeded-parity.sh";
   const cpu = /^Cpus_allowed_list:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))![1];
@@ -143,7 +143,7 @@ function runNative(project: string, lane: Lane, work: string, action: string[]) 
   writeFileSync(join(work, "stdout"), run.stdout ?? "");
   writeFileSync(join(work, "stderr"), run.stderr ?? "");
   expect(run.error).toBeUndefined();
-  expect(run.status, `${lane} ${action.join(" ")} ${project}`).toBe(0);
+  expect(run.status, `${lane} ${action.join(" ")} ${project}`).toBe(expectedStatus);
 }
 
 export function nativeReadback(project: string, lane: Lane, work: string) {
@@ -157,4 +157,14 @@ export function nativeMember(project: string, lane: Lane, work: string, skip: st
   const gcode = normalize(readFileSync(join(work, "plate_1.gcode"), "utf8"), "OrcaSlicer");
   expect(gcode).toContain(";TYPE:Outer wall");
   return gcode;
+}
+
+export function nativeMemberWithEmptyFirstLayer(project: string, lane: Lane, work: string, skip: string) {
+  runNative(project, lane, work, ["--skip-objects", skip, "--slice", "1"], 156);
+  expect(JSON.parse(readFileSync(join(work, "result.json"), "utf8"))).toMatchObject({
+    plate_index: 1,
+    return_code: -100,
+    error_string: expect.stringMatching(/empty first layer/i),
+  });
+  expect(readdirSync(work).filter((name) => name.endsWith(".gcode"))).toEqual([]);
 }

@@ -40,6 +40,8 @@ impl ProjectObject {
             ));
         }
 
+        let extent = std::array::from_fn(|i| max[i] - min[i]);
+        groove.validate_tolerances(extent)?;
         let source = Piece {
             mesh: CutMesh {
                 vertices: volume
@@ -53,8 +55,9 @@ impl ProjectObject {
             transform: source_transform,
         };
         let radius = (0.5
-            * (0..3)
-                .map(|i| (max[i] - min[i]).powi(2))
+            * extent
+                .into_iter()
+                .map(|size| size.powi(2))
                 .sum::<f64>()
                 .sqrt()) as f32;
         if !admission::lines_hit(&source.mesh, source_transform, frame, radius, groove) {
@@ -82,10 +85,10 @@ impl ProjectObject {
         let [strip, lower_shoulder] = below.split(at_z(-half_depth))?;
         let [left_flap, strip] = strip.split(left(side_shift))?;
         let [right_flap, strip] = strip.split(right(side_shift))?;
-        let [tongue, _] = strip.split(at_z(-half_depth + depth_tolerance))?;
+        let tongue = strip.trim(at_z(-half_depth + depth_tolerance), TrimSide::Upper)?;
         let side_tolerance = side_shift - 0.5 * width_tolerance;
-        let [_, tongue] = tongue.split(left(side_tolerance))?;
-        let [_, tongue] = tongue.split(right(side_tolerance))?;
+        let tongue = tongue.trim(left(side_tolerance), TrimSide::Lower)?;
+        let tongue = tongue.trim(right(side_tolerance), TrimSide::Lower)?;
 
         let halves = [
             merge([upper_shoulder, tongue]),
@@ -190,8 +193,37 @@ struct Piece {
     transform: Transform3d,
 }
 
+enum TrimSide {
+    Upper,
+    Lower,
+}
+
 impl Piece {
     fn split(self, plane: Plane) -> Result<[Self; 2], SliceError> {
+        let halves = self.split_mesh(&plane)?;
+        if halves.iter().any(|half| half.triangles.is_empty()) {
+            return Err(SliceError::InvalidInput(
+                "the Dovetail subcut must split the solid into nonempty parts".into(),
+            ));
+        }
+        Ok(halves.map(|mesh| Self::from_half(mesh, &plane)))
+    }
+
+    fn trim(self, plane: Plane, keep: TrimSide) -> Result<Self, SliceError> {
+        let [upper, lower] = self.split_mesh(&plane)?;
+        let retained = match keep {
+            TrimSide::Upper => upper,
+            TrimSide::Lower => lower,
+        };
+        if retained.triangles.is_empty() {
+            return Err(SliceError::InvalidInput(
+                "a Dovetail trim must retain part of the tongue".into(),
+            ));
+        }
+        Ok(Self::from_half(retained, &plane))
+    }
+
+    fn split_mesh(self, plane: &Plane) -> Result<[CutMesh; 2], SliceError> {
         let to_cut = plane.inverse.then(self.transform);
         let vertices = self
             .mesh
@@ -205,22 +237,18 @@ impl Piece {
                 triangle.swap(1, 2);
             }
         }
-        let halves = cut_mesh(vertices, &triangles, 0.0)?;
-        if halves.iter().any(|half| half.triangles.is_empty()) {
-            return Err(SliceError::InvalidInput(
-                "the Dovetail subcut must split the solid into nonempty parts".into(),
-            ));
+        cut_mesh(vertices, &triangles, 0.0)
+    }
+
+    fn from_half(mut mesh: CutMesh, plane: &Plane) -> Self {
+        for vertex in &mut mesh.vertices {
+            *vertex = transformed(plane.forward, *vertex);
         }
-        Ok(halves.map(|mut mesh| {
-            for vertex in &mut mesh.vertices {
-                *vertex = transformed(plane.forward, *vertex);
-            }
-            let (center, _) = center_vertices(&mut mesh.vertices);
-            Self {
-                mesh,
-                transform: Transform3d::IDENTITY.pretranslated(center),
-            }
-        }))
+        let (center, _) = center_vertices(&mut mesh.vertices);
+        Self {
+            mesh,
+            transform: Transform3d::IDENTITY.pretranslated(center),
+        }
     }
 }
 

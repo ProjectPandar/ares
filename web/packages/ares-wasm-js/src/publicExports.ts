@@ -27,8 +27,10 @@ export type CutGroove = {
   flapAngleDegrees: number;
   /** Groove angle in degrees, from 0 through 15 inclusive; all four admission lines must hit the solid. */
   grooveAngleDegrees: number;
-  depthTolerance: 0.1;
-  widthTolerance: 0.1;
+  /** Depth tolerance in mm, from zero to the smaller of 30% of depth, 1.5 mm, and the sum of solid extents divided by 18. */
+  depthTolerance: number;
+  /** Width tolerance in mm, from zero to the smaller of 30% of width, 1.5 mm, and the sum of solid extents divided by 18. */
+  widthTolerance: number;
 };
 
 export type CutDowel = {
