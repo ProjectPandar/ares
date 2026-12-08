@@ -27,7 +27,7 @@
 +void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,350 @@
 +#ifndef ARES_PRESET_SELECT_PROBE_HPP
 +#define ARES_PRESET_SELECT_PROBE_HPP
 +
@@ -49,6 +49,8 @@
 +namespace Slic3r::GUI {
 +// Plater.cpp:8905-8959, which the plater runs on the loaded project config (Plater.cpp:9755).
 +void sync_loaded_project_filament_config(DynamicConfig &proj_cfg);
++// Widgets/MultiNozzleSync.cpp:283-305.
++void seedExtruderNozzleStats(PresetBundle *preset_bundle);
 +} // namespace Slic3r::GUI
 +
 +namespace Slic3r::PresetSelectProbe {
@@ -97,6 +99,20 @@
 +    std::ostringstream result;
 +    cfg.save_to_json(result, "project_settings", "project", SLIC3R_VERSION);
 +    return result.str();
++}
++
++// The request models the GUI app, whose printer tab runs on every printer load, rather than PresetBundle alone.
++inline bool printer_tab = false;
++
++// TabPrinter::on_preset_loaded (Tab.cpp:6434), which Tab::load_current_preset runs on every printer load, seeds
++// extruder_nozzle_stats when the edited printer config has none (Tab.cpp:6518-6520).
++inline void on_printer_loaded(PresetBundle &presets)
++{
++    if (!printer_tab)
++        return;
++    const auto *stats = presets.printers.get_edited_preset().config.option<ConfigOptionStrings>("extruder_nozzle_stats");
++    if (stats == nullptr || stats->values.empty())
++        GUI::seedExtruderNozzleStats(&presets);
 +}
 +
 +inline Json bundle(const PresetBundle &value)
@@ -187,6 +203,7 @@
 +    if (!presets.apply_vendor_config(enabled_vendors, enabled_filaments, &app, true, preferred_model,
 +                                     preferred_variant))
 +        throw std::runtime_error("apply_vendor_config failed");
++    on_printer_loaded(presets);
 +}
 +
 +// A pick in a sidebar combo after the load: the collection selection of Tab::select_preset (Tab.cpp:7701-7714)
@@ -213,6 +230,7 @@
 +        // filament_presets to min_filament_count() in update_multi_material_filament_presets (PresetBundle.cpp:8598-8617).
 +        if (presets.get_printer_extruder_count() != extruders_count)
 +            presets.on_extruders_count_changed(presets.get_printer_extruder_count());
++        on_printer_loaded(presets);
 +        // Plater::priv::on_select_preset (Plater.cpp:13035-13036): a changed printer recalculates every slot's flushing
 +        // volumes when auto_calculate_flush is "all", its default (AppConfig.cpp:536-537).
 +        if (old_preset_name != preset_name && app.get("auto_calculate_flush") == "all")
@@ -278,6 +296,7 @@
 +
 +inline Json observe_projects(const Json &request)
 +{
++    printer_tab = request.value("printer_tab", false);
 +    AppConfig app;
 +    PresetBundle presets;
 +    std::string errors;
@@ -285,6 +304,7 @@
 +                         PresetBundle::PresetPreferences(), &errors, true);
 +    if (!errors.empty())
 +        throw std::runtime_error(errors);
++    on_printer_loaded(presets);
 +    Json result = {{"before", bundle(presets)}, {"projects", Json::array()}};
 +    if (request.contains("resources_directory"))
 +        set_resources_dir(request.at("resources_directory").get<std::string>());
@@ -301,6 +321,7 @@
 +        presets.load_config_model(filename, std::move(combined),
 +                                  Semver(project.at("version").get<std::string>()));
 +        GUI::sync_loaded_project_filament_config(presets.project_config);
++        on_printer_loaded(presets);
 +        Json record = {{"filename", filename}, {"imported", imported},
 +                       {"materialized", materialized}};
 +        if (project.contains("wizard") || project.contains("select") || project.contains("process_edit") ||

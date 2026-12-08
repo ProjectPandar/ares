@@ -18,8 +18,15 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/dual-extruder/", i
 // rejects TPU on the left nozzle; its provenance names master 2 as the legal variant.
 const FIXTURE = `${repositoryRoot}tests/parity/master-extruder-id/stock-right-only.3mf`;
 const LEGAL = { master_extruder_id: "2" };
-// The sidebar edits the test makes, as project config values.
-const EDITS = { filament_map_mode: "Manual", filament_map: ["2", "1"], nozzle_volume_type: ["Standard", "High Flow"] };
+// The sidebar edits the test makes, as project config values. The right flow switch also moves that head's seeded
+// nozzle count to High Flow (TabPrinter::set_extruder_volume_type, Tab.cpp:8678-8690; onNozzleVolumeTypeSwitch,
+// Widgets/MultiNozzleSync.cpp:307-317).
+const EDITS = {
+  filament_map_mode: "Manual",
+  filament_map: ["2", "1"],
+  nozzle_volume_type: ["Standard", "High Flow"],
+  extruder_nozzle_stats: ["Standard#1", "High Flow#1"],
+};
 // Custom Mode in the sidebar lands on the plate: FilamentGroupPopup::SetFilamentMapMode writes the plates
 // (FilamentGroupPopup.cpp:330-345) and Save stores each plate's mode and maps beside its model
 // (bbs_3mf.cpp:8507-8530). The project keys stay in EDITS, which a plate's own grouping overrides.

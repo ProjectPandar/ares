@@ -95,7 +95,13 @@ export function withGuiProjectOptions(project: string, selection: NativeSelectio
   const entries = unzipSync(readFileSync(project));
   const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
   const opened = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
-  for (const key of ["flush_multiplier", "flush_volumes_matrix", "flush_volumes_vector", "filament_colour_type"]) {
+  for (const key of [
+    "flush_multiplier",
+    "flush_volumes_matrix",
+    "flush_volumes_vector",
+    "filament_colour_type",
+    "extruder_nozzle_stats",
+  ]) {
     expect(opened[key], `Native GUI project config contains ${key}`).toBeDefined();
     config[key] = opened[key];
   }
