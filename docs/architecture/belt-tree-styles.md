@@ -29,12 +29,15 @@ Implement in this order:
    and support roles and scheduled tool changes (`Print.cpp:784–793`). Reuse
    the non-Organic model-contact stages already exercised by Slim. Keep
    Organic/Default and Strong model landing deferred.
+4. Admit blocker-only facet paint for the single-slot +30° X automatic
+   Hybrid model landing. Keep enforcer paint, annotated support volumes,
+   multiple configured slots with paint, and +30° X painted plate-only
+   Hybrid outside this slice.
 
-The admission boundary is `belt/support_admission.rs::admits_support_style`,
-called by `belt.rs::admit`.
-Keep the existing restrictions on rotation, nondegenerate floor,
-raft, brim, painted or forced support, number of objects, volumes and
-filaments, and layer scheduling. Do not admit manual support, add a fallback
+`belt.rs::admit` checks style and facet paint separately through
+`belt/support_admission.rs` and `belt/painted_support.rs`.
+Keep the existing restrictions on rotation, nondegenerate floor, raft, brim,
+forced support, number of objects, volumes and filaments, and layer scheduling. Do not admit manual support, add a fallback
 for mismatched type/style, or alter normal support admission. Native rejects
 raft on belts (`Print.cpp:2145–2149`).
 
@@ -145,6 +148,15 @@ using typed model surfaces (`TreeSupport.cpp:2408–2524`). This path is already
 ported. The Hybrid admission can use it directly while retaining Hybrid's
 existing contact-shape, movement, and fill rules.
 
+**Painted Hybrid.** `TreeSupport::detect_overhangs` collects painted blockers
+via `PrintObject::project_and_append_custom_facets`
+(`Support/TreeSupport.cpp:1174–1178`, `PrintObject.cpp:5494–5519`). It unions and
+expands each layer's blocker polygons, then subtracts them from the ordinary
+and cantilever overhangs and sharp-tail candidates
+(`Support/TreeSupport.cpp:1254–1260`). Reuse `tree/overhangs/finalize.rs` under
+`support_material/` for this subtraction before Hybrid contact selection. The
+remaining contacts take the same model-landing path described above.
+
 **Organic/Default (deferred).** `TreeSupport3D` selects a model-reaching branch
 through model avoidance and placeable areas, then searches its influence
 area for a suitable model root (`Support/TreeSupport3D.cpp:403–419,1687–1768,
@@ -195,6 +207,12 @@ would not implement model landings.
   control. Repeat the Hybrid cases with a second configured PLA slot. Require
   Native to use only the first slot and to retain the shelf interface and
   belt support in the model-landing case.
+- **Painted Hybrid model landing.** Mark one underside facet of the single-slot
+  shelf as a blocker. Require fewer Native base and interface extrusion moves
+  than with the same unpainted input, and a positive-E shelf interface only
+  with model landing enabled. The painted +30° X plate-only input is a Native
+  contact control, not an admitted case. Require whole-stream parity for the
+  landing, unpainted and support-off cases, and keep enforcer paint rejected.
 
 Run paired Official and Seeded comparisons against both the CLI and public
 Rust slice API. Compare complete ordered G-code bytes, removing only the

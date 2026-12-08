@@ -1,6 +1,6 @@
 //! Bounded admission of painted support facets on belts.
 
-use super::{brim, support_admission::admits_distinct_xy_copies};
+use super::{EPSILON, brim, support_admission::admits_distinct_xy_copies};
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
@@ -22,6 +22,14 @@ pub(super) fn admits(
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
     let mode = (options.support_type, options.support_style);
+    let hybrid_landing =
+        mode == (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::TreeHybrid,
+        ) && !options.support_on_build_plate_only.0
+            && placements == 1
+            && printer.belt_slice_rotation == BeltRotationAxis::X
+            && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON;
     let supported_style = match mode {
         (
             ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual,
@@ -41,12 +49,12 @@ pub(super) fn admits(
             | ProcessSupportStyle::TreeStrong
             | ProcessSupportStyle::TreeHybrid
             | ProcessSupportStyle::Organic,
-        ) => options.support_on_build_plate_only.0,
+        ) => options.support_on_build_plate_only.0 || hybrid_landing,
         _ => false,
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || printer.belt_slice_rotation_angle.0 != 45.0
+        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_landing)
         || !supported_style
     {
         return false;
