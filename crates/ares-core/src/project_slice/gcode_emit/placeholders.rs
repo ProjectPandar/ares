@@ -127,6 +127,22 @@ pub(super) fn base_config(
     );
     config.insert("first_layer_temperature", first_layer_temperatures.clone());
     config.insert("nozzle_temperature_initial_layer", first_layer_temperatures);
+    config.insert(
+        "during_print_exhaust_fan_speed_num",
+        Value::List(
+            traversal
+                .resolved
+                .views
+                .full
+                .filament
+                .print
+                .during_print_exhaust_fan_speed
+                .0
+                .iter()
+                .map(|percent| Value::Integer((f64::from(percent.0) / 100.0 * 255.0) as i64))
+                .collect(),
+        ),
+    );
     flush::insert(&mut config, traversal);
     retraction::insert(&mut config, &traversal.resolved.views);
     insert_bed_temperature_placeholders(&mut config);
