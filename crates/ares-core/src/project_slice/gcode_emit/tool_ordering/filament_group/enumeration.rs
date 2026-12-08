@@ -186,8 +186,11 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
         // FilamentGroupUtils.hpp:34–42), so neither extra reward can apply.
         let preference = placeable * 10000 + if size_ok { 5000 } else { 0 };
         let mut score = sequence::score_multi_nozzle(context, &map);
-        // The in-enumeration penalty indexes by nozzle ID; the later swap uses heads.
-        if (bits[context.master].count_ones() as usize) < context.used.len().div_ceil(2) {
+        // FilamentGroup.cpp:399–401 indexes by nozzle ID; the later swap uses heads.
+        if bits
+            .get(context.master)
+            .is_some_and(|bits| (bits.count_ones() as usize) < context.used.len().div_ceil(2))
+        {
             score += 10.0;
         }
         if preference > best_preference || (preference == best_preference && score < best_score) {
