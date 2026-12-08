@@ -19,6 +19,7 @@ export {
   type FilamentSlotState,
 } from "./amsSync.js";
 export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
 export type * from "./filamentSlots.js";
