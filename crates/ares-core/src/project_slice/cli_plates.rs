@@ -24,6 +24,7 @@ pub enum CliPlatesSettings<'a> {
         filaments: &'a [LoadSettingsFile<'a>],
         catalog_json: Option<&'a str>,
         loaded_sources: Option<&'a crate::LoadedPresetSources>,
+        retained_refresh: Option<&'a crate::NativeRefreshPresets>,
         uptodate: bool,
     },
 }
@@ -318,6 +319,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 filaments,
                 catalog_json,
                 loaded_sources,
+                retained_refresh,
                 uptodate,
             } => {
                 let mut report = SlicedPlate::default();
@@ -336,7 +338,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         orient,
                         sliced_plate: &mut report,
                     },
-                    None,
+                    retained_refresh.map(|refresh| {
+                        crate::profiles::ProjectPresetRefresh::native(refresh, skip_modified_gcodes)
+                    }),
                     false,
                     run,
                 )

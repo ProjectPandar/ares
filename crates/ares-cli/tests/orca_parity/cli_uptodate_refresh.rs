@@ -18,6 +18,8 @@ mod filament_gcodes;
 mod gcodes_support;
 #[path = "cli_uptodate_refresh/machine_gcodes.rs"]
 mod machine_gcodes;
+#[path = "cli_uptodate_refresh/mixed_filament.rs"]
+mod mixed_filament;
 #[path = "cli_uptodate_refresh/preset_identity.rs"]
 mod preset_identity;
 #[path = "cli_uptodate_refresh/process_gcodes.rs"]
