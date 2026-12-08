@@ -11,6 +11,7 @@ mod export_stl;
 pub(crate) mod facets_annotation;
 mod filament_sequence;
 mod import;
+mod indexed_winding;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
