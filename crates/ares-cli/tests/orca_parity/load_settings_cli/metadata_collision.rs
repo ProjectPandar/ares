@@ -35,7 +35,55 @@ fn mixed_case_ordinary_option_does_not_override_lowercase_option() {
     });
 }
 
+#[test]
+fn repeated_process_name_matches_native() {
+    compare_presets("repeated-process-name", |presets| {
+        prepend_member(&presets[1], "name", json!("Earlier process"));
+    });
+}
+
+#[test]
+fn repeated_filament_name_matches_native() {
+    compare_presets("repeated-filament-name", |presets| {
+        prepend_member(&presets[2], "name", json!("Earlier filament"));
+    });
+}
+
+#[test]
+fn repeated_ordinary_option_matches_native() {
+    compare_presets("repeated-ordinary-option", |presets| {
+        prepend_member(&presets[1], "layer_height", json!("0.22"));
+    });
+}
+
+#[test]
+fn repeated_winning_spelling_matches_native() {
+    compare_presets("repeated-winning-spelling", |presets| {
+        let path = &presets[1];
+        let mut process = read_preset(path);
+        let original_name = process.insert("name".to_owned(), json!("Losing spelling"));
+        process.insert("NaMe".to_owned(), original_name.unwrap());
+        fs::write(path, serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+        prepend_member(path, "NaMe", json!("Earlier winning spelling"));
+    });
+}
+
+fn prepend_member(path: &str, key: &str, value: Value) {
+    let original = fs::read_to_string(path).unwrap();
+    let body = original.strip_prefix('{').unwrap();
+    fs::write(path, format!("{{\n  {}: {value},{body}", json!(key))).unwrap();
+}
+
 fn compare_case(label: &str, edit: impl FnOnce(&mut Map<String, Value>)) {
+    compare_presets(label, |presets| {
+        let path = &presets[1];
+        let mut process = read_preset(path);
+        edit(&mut process);
+        fs::write(path, serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+    });
+}
+
+fn compare_presets(label: &str, edit: impl FnOnce(&[String])) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -47,8 +95,8 @@ fn compare_case(label: &str, edit: impl FnOnce(&mut Map<String, Value>)) {
     let presets = preset_files(&directory, "Creality", "Creality Ender-3 0.4 nozzle");
     let mut process = read_preset(&presets[1]);
     process.insert("layer_height".to_owned(), json!(LAYER_HEIGHT));
-    edit(&mut process);
     fs::write(&presets[1], serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+    edit(&presets);
     fs::write(
         directory.join("cube10.stl"),
         placed_cube(&fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap()),
