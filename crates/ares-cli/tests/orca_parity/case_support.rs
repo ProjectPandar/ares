@@ -5,6 +5,9 @@ use case_helpers::ParityOutcome;
 
 #[path = "case_helpers.rs"]
 pub(crate) mod case_helpers;
+#[cfg(target_os = "linux")]
+#[path = "fifo_case.rs"]
+pub(crate) mod fifo_case;
 #[path = "outcomes.rs"]
 pub(crate) mod outcomes;
 #[path = "smoke_overrides.rs"]

@@ -234,7 +234,7 @@ pub(super) async fn run(
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
         #[cfg(target_os = "linux")]
-        pipe.note_validation_warning();
+        pipe.collect_selected_advisory(warning);
         diagnostics
             .borrow_mut()
             .warning(format_args!("got warnings: {warning}"));

@@ -1,8 +1,4 @@
-use std::{
-    fs::{self, File},
-    path::Path,
-    process::{Command, Output, Stdio},
-};
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -282,70 +278,11 @@ fn run_case(
     project: &Path,
     (pipe, strict, expected_exit): (bool, bool, i32),
 ) -> Vec<Value> {
-    fs::create_dir(cwd).unwrap();
-    fs::create_dir(cwd.join("out")).unwrap();
-    let mut command = Command::new("timeout");
-    command
-        .arg("90s")
-        .arg(bin)
-        .current_dir(cwd)
-        .env("ORCA_JOB_APPDIR", cwd.join("app"))
-        .env("ORCA_250_JOB_APPDIR", cwd.join("app"))
-        .args(["--slice", selection, "--outputdir", "out"]);
-    let progress = cwd.join("progress.ndjson");
-    let reader = pipe.then(|| {
-        let fifo = cwd.join("progress.fifo");
-        assert!(
-            Command::new("mkfifo")
-                .arg(&fifo)
-                .status()
-                .unwrap()
-                .success()
-        );
-        command.arg("--pipe").arg(&fifo);
-        Command::new("timeout")
-            .args(["30s", "cat"])
-            .arg(fifo)
-            .stdout(Stdio::from(File::create(&progress).unwrap()))
-            .spawn()
-            .unwrap()
-    });
+    let mut args = vec!["--slice", selection, "--outputdir", "out"];
     if strict {
-        command.arg("--strict");
+        args.push("--strict");
     }
-    command.arg(project);
-    fs::write(cwd.join("argv"), format!("{command:?}\n")).unwrap();
-    let output = command.output().unwrap();
-    save_output(cwd, &output);
-    if let Some(mut reader) = reader {
-        let status = reader.wait().unwrap();
-        fs::write(cwd.join("reader-exit"), format!("{:?}\n", status.code())).unwrap();
-        fs::remove_file(cwd.join("progress.fifo")).unwrap();
-        assert!(
-            output.status.code() != Some(expected_exit) || status.success(),
-            "FIFO reader at {cwd:?}: {status}"
-        );
-    }
-    assert_eq!(
-        output.status.code(),
-        Some(expected_exit),
-        "{cwd:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    if !pipe {
-        return Vec::new();
-    }
-    let data = fs::read_to_string(progress).unwrap();
-    assert!(data.ends_with('\n'), "incomplete NDJSON at {cwd:?}");
-    data.lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
-}
-
-fn save_output(cwd: &Path, output: &Output) {
-    fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
-    fs::write(cwd.join("stdout"), &output.stdout).unwrap();
-    fs::write(cwd.join("stderr"), &output.stderr).unwrap();
+    crate::case_support::fifo_case::run(bin, cwd, project, &args, (pipe, expected_exit))
 }
 
 fn compare_artifacts(expected: &Path, actual: &Path, plates: &[u32]) {

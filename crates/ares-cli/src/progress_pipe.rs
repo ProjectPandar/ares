@@ -29,6 +29,7 @@ struct State {
     plate_percent: i32,
     total_percent: i32,
     validation_warning: bool,
+    selected_validation_text: String,
 }
 
 enum RecordText<'a> {
@@ -103,6 +104,17 @@ impl ProgressPipe {
         self.state.borrow_mut().validation_warning = true;
     }
 
+    pub(super) fn collect_selected_advisory(&self, warning: &str) {
+        let mut state = self.state.borrow_mut();
+        if state.writer.is_some() {
+            let text = &mut state.selected_validation_text;
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(warning);
+        }
+    }
+
     pub(super) fn check_warnings(&self, report: &SlicedPlate) -> Result<(), CliFailure> {
         if self.requested
             && (self.state.borrow().validation_warning
@@ -161,7 +173,25 @@ impl ProgressPipe {
         if !selected {
             return None;
         }
-        self.begin_plate(index)
+        let mut callback = self.prepare_slice()?;
+        let mut pending_plate = Some(index);
+        Some(move |status: &SlicingStatus<'_>| {
+            if let Some(index) = pending_plate.take() {
+                self.start_selected_plate(index);
+            }
+            callback(status);
+        })
+    }
+
+    fn start_selected_plate(&self, index: u32) {
+        // OrcaSlicer.cpp:7061–7077 uses the validation text instead of "Slicing begins".
+        let text = std::mem::take(&mut self.state.borrow_mut().selected_validation_text);
+        if text.is_empty() {
+            self.plate_started(index, 1);
+        } else {
+            self.set_plate_info(index as i32, 1);
+            self.state.borrow_mut().write(RecordText::Warning(&text));
+        }
     }
 
     fn begin_plate(&self, index: u32) -> Option<impl FnMut(&SlicingStatus<'_>)> {
