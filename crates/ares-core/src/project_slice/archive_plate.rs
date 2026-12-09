@@ -16,6 +16,7 @@ pub(crate) enum ArchiveSource {
 #[derive(Clone, Copy)]
 pub(crate) enum SavedArchiveConfig {
     Cli,
+    CliRefreshed,
     Secure,
 }
 

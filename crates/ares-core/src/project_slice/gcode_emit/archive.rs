@@ -82,6 +82,8 @@ pub(super) fn facts(
         None
     };
     let (project_settings, stl_model) = match source {
+        // Native refresh already determines which sparse options are present.
+        ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
         ArchiveSource::Saved(_) => (saved_settings(raw), None),
         ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
@@ -173,7 +175,10 @@ pub(super) fn sliced_archive(
             .and_then(|filament| slot_projection(filament, statistics, settings)),
         project_settings: write_project_settings_raw(
             &facts.project_settings,
-            matches!(facts.source, ArchiveSource::Saved(_)),
+            matches!(
+                facts.source,
+                ArchiveSource::Saved(SavedArchiveConfig::Cli | SavedArchiveConfig::Secure)
+            ),
         )?,
         stl_model: facts.stl_model,
     })

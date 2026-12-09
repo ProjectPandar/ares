@@ -54,6 +54,9 @@ mod saved_part_provenance;
 mod tray_info_idx;
 #[path = "export_3mf_sliced/two_slot_archive.rs"]
 mod two_slot_archive;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/uptodate.rs"]
+mod uptodate;
 
 use comparator::{compare_members, read_members};
 

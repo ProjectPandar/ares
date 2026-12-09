@@ -1,0 +1,100 @@
+use std::{fs, path::Path};
+
+use ares_core::{
+    ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
+    LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
+};
+
+pub(super) async fn export_stl(
+    inputs: Vec<(Vec<u8>, &str)>,
+    presets: LoadSettingsRequest<'_>,
+    (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
+    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
+    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
+) -> Result<Vec<u8>, ares_core::SliceError> {
+    let filename = inputs[0].1;
+    let models = inputs
+        .into_iter()
+        .map(|(bytes, name)| {
+            let mut model = ImportedStl::read(&bytes, name)
+                .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
+            if convert && let Some(unit) = model.infer_unit() {
+                model.convert_to_millimeters(unit);
+            }
+            Ok(model)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let [model] = models.as_slice() else {
+        let plates = ares_core::slice_stl_models_with_load_settings(
+            models,
+            stl_slice_request(
+                filename,
+                presets,
+                placement,
+                &mut SlicedPlate::default(),
+                &ConfigOverrides::default(),
+            ),
+            0,
+            SlicerContext::new(0),
+            false,
+        )
+        .map_err(|failure| *failure.error)?
+        .map(|plate| plate.map_err(|failure| *failure.error))
+        .collect::<Result<Vec<_>, _>>()?;
+        return ares_core::export_arranged_sliced_3mf(plates, catalog);
+    };
+    if selection.is_none() {
+        return ares_core::export_imported_stl_3mf(model, presets, placement);
+    }
+    let processed = ares_core::slice_stl_with_load_settings_for_export(
+        model,
+        stl_slice_request(
+            filename,
+            presets,
+            placement,
+            sliced_plate,
+            &ConfigOverrides::default(),
+        ),
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await?;
+    if let Some(path) = loose_gcode {
+        fs::write(path, &processed.gcode).map_err(|error| ares_core::SliceError::Slicing {
+            message: format!("{}: {error}", path.display()),
+            plate_index: 1,
+            layer_height: sliced_plate.layer_height,
+            wall_loops: sliced_plate.wall_loops,
+            sparse_infill_density: sliced_plate.sparse_infill_density,
+        })?;
+    }
+    ares_core::export_sliced_3mf(
+        &[],
+        filename,
+        processed,
+        ares_core::print_object_id(1, 1, false),
+        (min_save, catalog),
+    )
+}
+
+fn stl_slice_request<'a>(
+    filename: &'a str,
+    presets: LoadSettingsRequest<'a>,
+    placement: ares_core::Placement,
+    sliced_plate: &'a mut SlicedPlate,
+    overrides: &'a ConfigOverrides,
+) -> LoadSettingsSliceRequest<'a> {
+    LoadSettingsSliceRequest {
+        filename,
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate: false,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides,
+        placement,
+        orient: false,
+        sliced_plate,
+    }
+}

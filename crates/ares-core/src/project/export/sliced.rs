@@ -10,8 +10,9 @@ use super::{
 };
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
-    GenerationMetadata, PresetCatalogHandle, ProcessedGCode, Project, SliceError, SlicedPlate,
-    SlicerContext, UpwardMachineSource, profiles::RetainedConnectionFields,
+    GenerationMetadata, NativeRefreshPresets, PresetCatalogHandle, ProcessedGCode, Project,
+    SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
+    profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
 
@@ -149,7 +150,7 @@ pub async fn export_saved_sliced_3mf(
     CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
         min_save,
-        (None, None),
+        (None, None, None),
         (context, None),
     )
 }
@@ -178,7 +179,9 @@ impl<'a> CliSavedSlicedProject<'a> {
         }
         let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
         let connection_fields = match archive_config {
-            SavedArchiveConfig::Cli => RetainedConnectionFields::Preserve,
+            SavedArchiveConfig::Cli | SavedArchiveConfig::CliRefreshed => {
+                RetainedConnectionFields::Preserve
+            }
             SavedArchiveConfig::Secure => RetainedConnectionFields::Reset,
         };
         let loaded = LoadedProfileProject::open_from_archive(
@@ -216,7 +219,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         self.export_inner(
             filename,
             min_save,
-            (system_catalog, Some(upward)),
+            (system_catalog, None, Some(upward)),
             (context, None),
         )
     }
@@ -225,13 +228,17 @@ impl<'a> CliSavedSlicedProject<'a> {
         self,
         filename: &str,
         min_save: bool,
-        (system_catalog, upward): (Option<&PresetCatalogHandle>, CliUpwardMachine<'_>),
+        (system_catalog, refresh, upward): (
+            Option<&PresetCatalogHandle>,
+            Option<&NativeRefreshPresets>,
+            CliUpwardMachine<'_>,
+        ),
         (context, plate): (SlicerContext<'_>, &mut SlicedPlate),
     ) -> Result<Vec<u8>, SliceError> {
         self.export_inner(
             filename,
             min_save,
-            (system_catalog, Some(upward)),
+            (system_catalog, refresh, Some(upward)),
             (context, Some(plate)),
         )
     }
@@ -240,7 +247,11 @@ impl<'a> CliSavedSlicedProject<'a> {
         self,
         filename: &str,
         min_save: bool,
-        (system_catalog, upward): (Option<&PresetCatalogHandle>, Option<CliUpwardMachine<'_>>),
+        (system_catalog, refresh, upward): (
+            Option<&PresetCatalogHandle>,
+            Option<&NativeRefreshPresets>,
+            Option<CliUpwardMachine<'_>>,
+        ),
         (context, plate): (SlicerContext<'_>, Option<&mut SlicedPlate>),
     ) -> Result<Vec<u8>, SliceError> {
         let Self {
@@ -267,6 +278,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             full_saved_cli_slice,
             false,
         );
+        let refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
         let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded), archive_config),
             GenerationMetadata::default(),
@@ -275,7 +287,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 overrides: &ConfigOverrides::default(),
                 system_catalog,
             },
-            upward,
+            (upward, refresh),
             (context, plate),
         )?;
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {

@@ -270,6 +270,11 @@ impl<'a> ProjectPresetRefresh<'a> {
                 "project-derived selection requires a 3MF project".to_owned(),
             ));
         }
+        let connection_fields = loaded
+            .as_deref()
+            .map_or(RetainedConnectionFields::Reset, |project| {
+                project.retained_connection_fields()
+            });
         let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
             None => crate::project::load_project_for_profiles(input)?,
@@ -284,8 +289,9 @@ impl<'a> ProjectPresetRefresh<'a> {
                 .map(|bed| (bed, (plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
+        let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
-            self.apply_to_project(project, preparation, overrides, validate_post_process)?;
+            self.apply_to_project(project, preparation, overrides, cli_policy)?;
         let (project, bed_grew) = match saved_bed {
             Some((bed, plate, enable_timelapse)) => {
                 bed.recenter(project, plate, enable_timelapse)?
@@ -300,7 +306,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         mut project: Project,
         preparation: crate::options::flush_matrix::PreparationContext,
         overrides: &ConfigOverrides,
-        validate_post_process: bool,
+        (validate_post_process, connection_fields): (bool, RetainedConnectionFields),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
@@ -352,7 +358,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 )?;
                 // CLI:3167-3200 fills initially missing keys from the resolved system
                 // preset before collection defaults can obscure their absence.
-                apply_retained_preset_defaults(&mut raw, None)?;
+                connection_fields.apply_defaults(&mut raw)?;
                 project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)?;
             }
         }

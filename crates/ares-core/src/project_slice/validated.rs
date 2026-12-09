@@ -277,7 +277,7 @@ pub async fn slice_project_plate_with_archive(
             overrides,
             system_catalog: None,
         },
-        None,
+        (None, None),
         (context, None),
     )
 }
@@ -290,12 +290,21 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     ),
     metadata: GenerationMetadata,
     mut request: DirectProjectSliceRequest<'_>,
-    upward: Option<CliUpwardMachine<'_>>,
+    (upward, refresh): (
+        Option<CliUpwardMachine<'_>>,
+        Option<crate::profiles::ProjectPresetRefresh<'_>>,
+    ),
     (context, sliced_plate): (SlicerContext<'_>, Option<&mut crate::SlicedPlate>),
 ) -> Result<ProcessedGCode, SliceError> {
+    let is_bbl = loaded.is_bbl_family_3mf();
+    let refresh = refresh.filter(|_| is_bbl);
+    let archive_config = match (archive_config, refresh) {
+        (SavedArchiveConfig::Cli, Some(_)) => SavedArchiveConfig::CliRefreshed,
+        (config, _) => config,
+    };
     request.system_catalog = request
         .system_catalog
-        .filter(|_| loaded.is_bbl_family_3mf());
+        .filter(|_| is_bbl && refresh.is_none());
     let input = if request.system_catalog.is_some() {
         super::ProjectInput::SavedCliBytes {
             bytes: input,
@@ -309,7 +318,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
         (input, Some(loaded), archive_config),
         metadata,
         request,
-        upward,
+        (upward, refresh),
         (context, sliced_plate),
     )
 }
@@ -322,7 +331,10 @@ fn slice_project_plate_with_archive_loaded(
     ),
     metadata: GenerationMetadata,
     request: DirectProjectSliceRequest<'_>,
-    upward: Option<CliUpwardMachine<'_>>,
+    (upward, refresh): (
+        Option<CliUpwardMachine<'_>>,
+        Option<crate::profiles::ProjectPresetRefresh<'_>>,
+    ),
     (context, sliced_plate): (SlicerContext<'_>, Option<&mut crate::SlicedPlate>),
 ) -> Result<ProcessedGCode, SliceError> {
     request.overrides.validate_cli_config()?;
@@ -332,7 +344,7 @@ fn slice_project_plate_with_archive_loaded(
             input,
             plate: request.plate,
             profile: None,
-            refresh: None,
+            refresh,
             system_catalog: request.system_catalog,
             overrides: request.overrides,
             validate_print: true,

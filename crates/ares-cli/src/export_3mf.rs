@@ -1,15 +1,14 @@
 use std::{fs, path::Path};
 
-use ares_core::{
-    ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
-    LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
-};
+use ares_core::{LoadSettingsRequest, SlicerContext};
 
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
     preset_sources::{as_load_settings_files, read_preset_files},
 };
+
+mod stl;
 
 fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
     outputdir.map_or_else(
@@ -138,7 +137,7 @@ pub(super) async fn run_direct(
             .as_deref()
             .filter(|_| publish_stl_gcode)
             .map(|dir| dir.join("plate_1.gcode"));
-        export_stl(
+        stl::export_stl(
             models,
             presets,
             (args.selection, placement, args.convert_unit),
@@ -171,19 +170,36 @@ pub(super) async fn run_direct(
         match admitted {
             Ok((source, project)) => {
                 let resources = crate::installed_resources::resolve(None)?;
+                let refresh = source
+                    .as_ref()
+                    .filter(|_| args.uptodate)
+                    .map(|source| {
+                        crate::native_refresh::load_for_project(
+                            Some(&resources),
+                            None,
+                            args.uptodate_filaments.as_deref(),
+                            source,
+                            #[cfg(target_os = "linux")]
+                            &version_report,
+                        )
+                    })
+                    .transpose()?;
+                let catalog_source = source.as_ref().filter(|_| refresh.is_none());
                 let original =
-                    crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
+                    crate::compatible_machine::read_machine_full(catalog_source, &resources)?;
                 let catalog =
-                    crate::project_presets::sliced_export_catalog(&resources, source.as_ref())?;
+                    crate::project_presets::sliced_export_catalog(&resources, catalog_source)?;
                 project.export_with_report(
                     filename,
                     args.min_save,
                     (
                         catalog.as_ref(),
+                        refresh.as_ref(),
                         ares_core::CliUpwardMachine {
                             source,
-                            input: ares_core::UpwardMachineInput::FetchOriginal(
-                                original.as_deref(),
+                            input: refresh.as_ref().map_or(
+                                ares_core::UpwardMachineInput::FetchOriginal(original.as_deref()),
+                                ares_core::UpwardMachineInput::RetainedRefresh,
                             ),
                             report: &mut upward_report,
                         },
@@ -272,100 +288,6 @@ pub(super) async fn run_direct(
         }
     }
     Ok(())
-}
-
-async fn export_stl(
-    inputs: Vec<(Vec<u8>, &str)>,
-    presets: LoadSettingsRequest<'_>,
-    (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
-    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
-    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
-) -> Result<Vec<u8>, ares_core::SliceError> {
-    let filename = inputs[0].1;
-    let models = inputs
-        .into_iter()
-        .map(|(bytes, name)| {
-            let mut model = ImportedStl::read(&bytes, name)
-                .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
-            if convert && let Some(unit) = model.infer_unit() {
-                model.convert_to_millimeters(unit);
-            }
-            Ok(model)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let [model] = models.as_slice() else {
-        let plates = ares_core::slice_stl_models_with_load_settings(
-            models,
-            stl_slice_request(
-                filename,
-                presets,
-                placement,
-                &mut SlicedPlate::default(),
-                &ConfigOverrides::default(),
-            ),
-            0,
-            SlicerContext::new(0),
-            false,
-        )
-        .map_err(|failure| *failure.error)?
-        .map(|plate| plate.map_err(|failure| *failure.error))
-        .collect::<Result<Vec<_>, _>>()?;
-        return ares_core::export_arranged_sliced_3mf(plates, catalog);
-    };
-    if selection.is_none() {
-        return ares_core::export_imported_stl_3mf(model, presets, placement);
-    }
-    let processed = ares_core::slice_stl_with_load_settings_for_export(
-        model,
-        stl_slice_request(
-            filename,
-            presets,
-            placement,
-            sliced_plate,
-            &ConfigOverrides::default(),
-        ),
-        GenerationMetadata::default(),
-        SlicerContext::new(0),
-    )
-    .await?;
-    if let Some(path) = loose_gcode {
-        fs::write(path, &processed.gcode).map_err(|error| ares_core::SliceError::Slicing {
-            message: format!("{}: {error}", path.display()),
-            plate_index: 1,
-            layer_height: sliced_plate.layer_height,
-            wall_loops: sliced_plate.wall_loops,
-            sparse_infill_density: sliced_plate.sparse_infill_density,
-        })?;
-    }
-    ares_core::export_sliced_3mf(
-        &[],
-        filename,
-        processed,
-        ares_core::print_object_id(1, 1, false),
-        (min_save, catalog),
-    )
-}
-
-fn stl_slice_request<'a>(
-    filename: &'a str,
-    presets: LoadSettingsRequest<'a>,
-    placement: ares_core::Placement,
-    sliced_plate: &'a mut SlicedPlate,
-    overrides: &'a ConfigOverrides,
-) -> LoadSettingsSliceRequest<'a> {
-    LoadSettingsSliceRequest {
-        filename,
-        catalog_json: None,
-        loaded_sources: presets.loaded_sources,
-        uptodate: false,
-        settings: presets.settings,
-        filaments: presets.filaments,
-        plate: None,
-        overrides,
-        placement,
-        orient: false,
-        sliced_plate,
-    }
 }
 
 fn reject_unsupported(output: &Path, unsupported: &[(bool, &str)]) -> Result<(), CliFailure> {
