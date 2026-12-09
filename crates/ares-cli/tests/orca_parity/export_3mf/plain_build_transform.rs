@@ -1,0 +1,139 @@
+use std::{fmt::Write as _, fs, path::Path, process::Command};
+
+use super::{OrcaRunner, archive_members, geometry_3mf};
+use crate::load_settings_cli::preset_files;
+
+const IDENTITY: &str = "1 0 0 0 1 0 0 0 1 0 0 0";
+const TRANSLATED: &str = "1 0 0 0 1 0 0 0 1 60 70 7";
+const MIRROR_X: &str = "-1 0 0 0 1 0 0 0 1 60 70 7";
+const MEMBERS: [&str; 2] = ["3D/Objects/model_1.model", "3D/3dmodel.model"];
+
+#[test]
+fn keeps_x_reflection_in_build_item() {
+    check(MIRROR_X, false, false);
+}
+
+#[test]
+fn corrects_local_inward_winding_under_x_reflection() {
+    check(MIRROR_X, true, false);
+}
+
+#[test]
+fn drops_z_reflection_using_transformed_minimum() {
+    check("1 0 0 0 1 0 0 0 -1 60 70 7", false, false);
+}
+
+#[test]
+fn composes_quarter_turn_with_local_center() {
+    check("0 1 0 -1 0 0 0 0 1 60 70 7", false, false);
+}
+
+#[test]
+fn keeps_nonuniform_scale_in_build_item() {
+    check("2 0 0 0 0.5 0 0 0 2 60 70 7", false, false);
+}
+
+#[test]
+fn uses_identity_instance_for_singular_build_matrix() {
+    check("0 0 0 0 1 0 0 0 1 60 70 7", false, true);
+}
+
+#[test]
+fn places_identity_build_item() {
+    check(IDENTITY, false, false);
+}
+
+#[test]
+fn keeps_translated_outward_mesh() {
+    check(TRANSLATED, false, false);
+}
+
+#[test]
+fn corrects_translated_inward_mesh() {
+    check(TRANSLATED, true, false);
+}
+
+fn check(transform: &str, inward: bool, expect_identity_fallback: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let dir = runner.work_dir();
+    let presets = preset_files(dir, "BBL", "Bambu Lab X1 Carbon 0.4 nozzle");
+    let machine_process = presets[..2].join(";");
+    let export = |bin: &Path, archive: &str| {
+        let result = Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "--load-settings",
+                &machine_process,
+                "--load-filaments",
+                &presets[2],
+                "--arrange",
+                "0",
+                "--orient",
+                "0",
+                "--export-3mf",
+                archive,
+                "model.3mf",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{archive} failed with {} in {}: {}",
+            result.status,
+            dir.display(),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let mut members = archive_members(&dir.join(archive));
+        MEMBERS.map(|name| {
+            let index = members.iter().position(|(key, _)| key == name).unwrap();
+            members.swap_remove(index).1
+        })
+    };
+    let input = dir.join("model.3mf");
+    let fixture = tetrahedron(transform, inward);
+    fs::write(&input, &fixture).unwrap();
+    let native = export(runner.bin(), "native.3mf");
+    if expect_identity_fallback {
+        fs::write(&input, tetrahedron(IDENTITY, inward)).unwrap();
+        let identity = export(runner.bin(), "native-identity.3mf");
+        assert_members(&identity, &native, dir);
+        fs::write(&input, &fixture).unwrap();
+    }
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares.3mf");
+    assert_members(&native, &ares, dir);
+}
+
+fn assert_members(expected: &[Vec<u8>; 2], actual: &[Vec<u8>; 2], dir: &Path) {
+    for ((name, expected), actual) in MEMBERS.into_iter().zip(expected).zip(actual) {
+        let first_diff = expected.iter().zip(actual).position(|(a, b)| a != b);
+        assert!(
+            expected == actual,
+            "{name} differs at byte {first_diff:?} (expected {} bytes, found {} bytes) in {}",
+            expected.len(),
+            actual.len(),
+            dir.display()
+        );
+    }
+}
+
+fn tetrahedron(transform: &str, inward: bool) -> Vec<u8> {
+    let mut model = String::from(
+        r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model" name="model"><mesh><vertices>"#,
+    );
+    for [x, y, z] in [[2, 3, 5], [14, 3, 5], [2, 11, 5], [2, 3, 12]] {
+        write!(model, r#"<vertex x="{x}" y="{y}" z="{z}"/>"#).unwrap();
+    }
+    model.push_str("</vertices><triangles>");
+    for [v1, mut v2, mut v3] in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
+        if inward {
+            std::mem::swap(&mut v2, &mut v3);
+        }
+        write!(model, r#"<triangle v1="{v1}" v2="{v2}" v3="{v3}"/>"#).unwrap();
+    }
+    write!(model, r#"</triangles></mesh></object></resources><build><item objectid="1" transform="{transform}"/></build></model>"#).unwrap();
+    geometry_3mf(&model)
+}

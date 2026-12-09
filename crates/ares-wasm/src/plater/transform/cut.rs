@@ -1,0 +1,290 @@
+use ares_core::{
+    CutConnectorEntry, CutDowel, CutFrame, CutGroove, CutOrientedConnector, CutPlacement, CutPlug,
+    CutSnap,
+};
+use serde::Deserialize;
+use serde_json::value::RawValue;
+use wasm_bindgen::prelude::*;
+
+use super::{PlaterSession, js_error};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CutOptionsJson {
+    connectors: Option<Box<RawValue>>,
+    dowel: Option<CutDowel>,
+    dowels: Option<Vec<CutDowel>>,
+    groove: Option<CutGroove>,
+    keep_upper: Option<bool>,
+    keep_lower: Option<bool>,
+    keep_as_parts: Option<bool>,
+    plane: Option<CutFrame>,
+    placement: Option<CutPlacement>,
+    plug: Option<CutPlug>,
+    plugs: Option<Vec<CutPlug>>,
+    snap: Option<CutSnap>,
+    snaps: Option<Vec<CutSnap>>,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    tag = "kind",
+    content = "value",
+    deny_unknown_fields
+)]
+enum OrientedConnectorJson {
+    Plug(CutPlug<Vec<f64>>),
+    Dowel(OrientedDowelJson),
+    Snap(CutSnap<Vec<f64>>),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OrientedDowelJson {
+    center: Vec<f64>,
+    radius: f32,
+    depth_per_side: f32,
+    radius_tolerance: f32,
+    height_tolerance: f32,
+    shape: Option<DowelShape>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum DowelShape {
+    Circle,
+    Hexagon,
+    Triangle,
+}
+
+const CONNECTOR_OPTIONS_EXCLUSIVE: &str = "connectors and other cut options are mutually exclusive";
+
+fn plug_center<const N: usize>(plug: CutPlug<Vec<f64>>) -> Result<CutPlug<[f64; N]>, JsValue> {
+    Ok(CutPlug {
+        center: plug
+            .center
+            .try_into()
+            .map_err(|_| js_error(format!("expected a plug center with {N} coordinates")))?,
+        style: plug.style,
+        shape: plug.shape,
+        radius: plug.radius,
+        depth: plug.depth,
+        radius_tolerance: plug.radius_tolerance,
+        height_tolerance: plug.height_tolerance,
+    })
+}
+
+fn dowel_center<const N: usize>(
+    dowel: CutDowel<Vec<f64>>,
+    diagnostic: &str,
+) -> Result<CutDowel<[f64; N]>, JsValue> {
+    Ok(CutDowel {
+        center: dowel.center.try_into().map_err(|_| js_error(diagnostic))?,
+        radius: dowel.radius,
+        depth_per_side: dowel.depth_per_side,
+        radius_tolerance: dowel.radius_tolerance,
+        height_tolerance: dowel.height_tolerance,
+    })
+}
+
+fn snap_center<const N: usize>(snap: CutSnap<Vec<f64>>) -> Result<CutSnap<[f64; N]>, JsValue> {
+    Ok(CutSnap {
+        center: snap
+            .center
+            .try_into()
+            .map_err(|_| js_error(format!("expected a snap center with {N} coordinates")))?,
+        radius: snap.radius,
+        depth: snap.depth,
+        radius_tolerance: snap.radius_tolerance,
+        height_tolerance: snap.height_tolerance,
+        space_proportion: snap.space_proportion,
+        bulge_proportion: snap.bulge_proportion,
+    })
+}
+
+fn oriented_connector(entry: OrientedConnectorJson) -> Result<CutOrientedConnector, JsValue> {
+    match entry {
+        OrientedConnectorJson::Plug(plug) => Ok(CutOrientedConnector::Plug(plug_center(plug)?)),
+        OrientedConnectorJson::Dowel(entry) => {
+            let dowel = CutDowel {
+                center: entry
+                    .center
+                    .try_into()
+                    .map_err(|_| js_error("expected a dowel center with 3 coordinates"))?,
+                radius: entry.radius,
+                depth_per_side: entry.depth_per_side,
+                radius_tolerance: entry.radius_tolerance,
+                height_tolerance: entry.height_tolerance,
+            };
+            Ok(match entry.shape {
+                Some(DowelShape::Circle) => CutOrientedConnector::RoundDowel(dowel),
+                Some(DowelShape::Hexagon) => CutOrientedConnector::HexagonalDowel(dowel),
+                Some(DowelShape::Triangle) => CutOrientedConnector::TriangularDowel(dowel),
+                None => CutOrientedConnector::Dowel(dowel),
+            })
+        }
+        OrientedConnectorJson::Snap(snap) => Ok(CutOrientedConnector::Snap(snap_center(snap)?)),
+    }
+}
+
+impl PlaterSession {
+    fn cut_connectors(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        plane: Option<CutFrame>,
+        connectors: &RawValue,
+    ) -> Result<(), JsValue> {
+        if let Some(frame) = plane {
+            let connectors = serde_json::from_str::<Vec<OrientedConnectorJson>>(connectors.get())
+                .map_err(js_error)?
+                .into_iter()
+                .map(oriented_connector)
+                .collect::<Result<Vec<_>, JsValue>>()?;
+            return self
+                .session
+                .cut_with_oriented_connectors(target, frame, &connectors)
+                .map_err(js_error);
+        }
+        let entries = serde_json::from_str::<Vec<CutConnectorEntry<Vec<f64>>>>(connectors.get())
+            .map_err(js_error)?
+            .into_iter()
+            .map(|entry| {
+                Ok(match entry {
+                    CutConnectorEntry::Plug(plug) => CutConnectorEntry::Plug(plug_center(plug)?),
+                    CutConnectorEntry::Dowel(dowel) => CutConnectorEntry::Dowel(dowel_center(
+                        dowel,
+                        "expected a dowel center with 2 coordinates",
+                    )?),
+                    CutConnectorEntry::Snap(snap) => CutConnectorEntry::Snap(snap_center(snap)?),
+                })
+            })
+            .collect::<Result<Vec<_>, JsValue>>()?;
+        self.session
+            .cut_with_connectors(target, z, &entries)
+            .map_err(js_error)
+    }
+}
+
+#[wasm_bindgen]
+impl PlaterSession {
+    pub fn cut(
+        &mut self,
+        object: usize,
+        instance: usize,
+        z: f64,
+        options: &str,
+    ) -> Result<(), JsValue> {
+        let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
+        let target = (object, instance);
+        if let Some(groove) = options.groove {
+            if options.connectors.is_some()
+                || options.dowel.is_some()
+                || options.dowels.is_some()
+                || options.plug.is_some()
+                || options.plugs.is_some()
+                || options.snap.is_some()
+                || options.snaps.is_some()
+                || options.keep_as_parts.is_some()
+                || options.keep_upper.is_some()
+                || options.keep_lower.is_some()
+                || options.placement.is_some()
+            {
+                return Err(js_error(
+                    "groove and other cut options are mutually exclusive",
+                ));
+            }
+            let frame = options
+                .plane
+                .ok_or_else(|| js_error("a Dovetail cut requires a frame"))?;
+            return self
+                .session
+                .cut_with_groove(target, frame, groove)
+                .map_err(js_error);
+        }
+        if let Some(connectors) = options.connectors {
+            if options.dowel.is_some()
+                || options.dowels.is_some()
+                || options.plug.is_some()
+                || options.plugs.is_some()
+                || options.snap.is_some()
+                || options.snaps.is_some()
+                || options.keep_as_parts.is_some()
+                || options.keep_upper.is_some()
+                || options.keep_lower.is_some()
+                || options.placement.is_some()
+            {
+                return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
+            }
+            return self.cut_connectors(target, z, options.plane, &connectors);
+        }
+        if options.snap.is_some() && options.snaps.is_some() {
+            return Err(js_error("snap and snaps are mutually exclusive"));
+        }
+        match (
+            options.dowel,
+            options.dowels,
+            options.plug,
+            options.plugs,
+            options.snap,
+            options.snaps,
+            options.keep_as_parts,
+            options.keep_upper,
+            options.keep_lower,
+        ) {
+            (Some(dowel), None, None, None, None, None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_dowel(target, z, dowel)
+            }
+            (None, Some(dowels), None, None, None, None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_dowels(target, z, &dowels)
+            }
+            (None, None, Some(plug), None, None, None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_plug(target, z, plug)
+            }
+            (None, None, None, Some(plugs), None, None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_plugs(target, z, &plugs)
+            }
+            (None, None, None, None, Some(snap), None, None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_snap(target, z, snap)
+            }
+            (None, None, None, None, None, Some(snaps), None, None, None)
+                if options.placement.is_none() && options.plane.is_none() =>
+            {
+                self.session.cut_with_snaps(target, z, &snaps)
+            }
+            (None, None, None, None, None, None, Some(true), None, None)
+                if options.placement.is_none() =>
+            {
+                match options.plane {
+                    Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
+                    None => self.session.cut_to_parts(target, z),
+                }
+            }
+            (None, None, None, None, None, None, None, Some(upper), Some(lower)) => {
+                let keep = [upper, lower];
+                let placement = options.placement.unwrap_or_default();
+                match options.plane {
+                    Some(frame) => self.session.cut_with_frame(target, frame, keep, placement),
+                    None => self.session.cut_with_placement(target, z, keep, placement),
+                }
+            }
+            _ => {
+                return Err(js_error(
+                    "expected one of dowel, dowels, plug, plugs, snap, snaps, keepAsParts, or separate keep flags and placement",
+                ));
+            }
+        }
+        .map_err(js_error)
+    }
+}

@@ -1,0 +1,23 @@
+name: Run Desktop E2E Shard
+description: Restore timings, select desktop tests, and provision their oracles
+inputs:
+  shard:
+    description: Desktop shard number (1 through 4)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/restore-web-timings
+    - name: Select desktop tests
+      shell: bash
+      env:
+        SHARD: ${{ inputs.shard }}
+      run: |
+        specs="$RUNNER_TEMP/web-desktop-specs.txt"
+        bun scripts/ci/balance-web-shards.mjs select --project desktop --shard "$SHARD" --total 4 \
+          --timings "$RUNNER_TEMP/web-timings" > "$specs"
+    - name: Run selected desktop tests
+      shell: bash
+      env:
+        SHARD: ${{ inputs.shard }}
+      run: bash scripts/ci/run-web-desktop-shard.sh "$SHARD" 4 "$RUNNER_TEMP/web-desktop-specs.txt"

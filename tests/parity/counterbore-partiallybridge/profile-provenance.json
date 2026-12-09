@@ -1,0 +1,68 @@
+{
+  "machine": {
+    "name": "WEMAKE3D PhoenixProV1 0.4mm nozzle",
+    "vendor": "WEMAKE3D",
+    "parent_chain": [
+      {
+        "path": "WEMAKE3D/machine/fdm_machine_common.json",
+        "sha256": "e2bee2126b303e8f8263d863dc6a9bf8caf9ad3d59161d275e4bf4beefa72c91",
+        "name": "fdm_machine_common"
+      },
+      {
+        "path": "WEMAKE3D/machine/fdm_machine_phoenixprov1_common.json",
+        "sha256": "1b943995967fa25c96be415680a473b1df095c033ea236aa82461e630019114a",
+        "name": "fdm_machine_phoenixprov1_common"
+      },
+      {
+        "path": "WEMAKE3D/machine/WEMAKE3D PhoenixProV1 0.4mm nozzle.json",
+        "sha256": "1038b00370063466c6001d3bc89c92634b1b7fd9e05e0b46094b4207050850ef",
+        "name": "WEMAKE3D PhoenixProV1 0.4mm nozzle"
+      }
+    ],
+    "flattened_sha256": "cfb65e162aef1c7766747a8a6e6caff27f7e4e3c361d8791a838600bbe59388b"
+  },
+  "process": {
+    "name": "0.2mm Standard @WEMAKE3D PhoenixProV1 0.4mm nozzle",
+    "vendor": "WEMAKE3D",
+    "parent_chain": [
+      {
+        "path": "WEMAKE3D/process/fdm_process_common.json",
+        "sha256": "002a4f3eb824dd33b3b6a53f5a672958691739b187ed5255ba3fadddd9ad96d7",
+        "name": "fdm_process_common"
+      },
+      {
+        "path": "WEMAKE3D/process/fdm_process_phoenixProV1_common.json",
+        "sha256": "8012f4fccab406df1a51ee2139de01ef996884ec0c6186ccb21546c9a7452c31",
+        "name": "fdm_process_phoenixProV1_common"
+      },
+      {
+        "path": "WEMAKE3D/process/0.2mm Standard @WEMAKE3D PhoenixProV1 0.4mm nozzle.json",
+        "sha256": "da57ac7db14fe6b707c67acd8ae651e722598292777205cdc9f66ac7306e6608",
+        "name": "0.2mm Standard @WEMAKE3D PhoenixProV1 0.4mm nozzle"
+      }
+    ],
+    "flattened_sha256": "f7e84f7023683306758ecc8ad94a42c8b376b77ba714f87b474398cfbb865710"
+  },
+  "filament": {
+    "name": "Generic PLA @System",
+    "vendor": "OrcaFilamentLibrary",
+    "parent_chain": [
+      {
+        "path": "OrcaFilamentLibrary/filament/base/fdm_filament_common.json",
+        "sha256": "1928f6fe4d9a572d51c4172c8f0df2b39684341c3f687ce39c8f4138d63809fb",
+        "name": "fdm_filament_common"
+      },
+      {
+        "path": "OrcaFilamentLibrary/filament/base/fdm_filament_pla.json",
+        "sha256": "3eca9d67192a14939a523c098a2ad17df13018e76a2590f3133098d3d870215f",
+        "name": "fdm_filament_pla"
+      },
+      {
+        "path": "OrcaFilamentLibrary/filament/Generic PLA @System.json",
+        "sha256": "37494b202e9b636270ad8f08ac9cd28843cbbb547847473e41e7590afa1ce9a0",
+        "name": "Generic PLA @System"
+      }
+    ],
+    "flattened_sha256": "7c2e8ffcf25a0ed67f347e925c2756adf283e28a40b4f4ff600d03e3502ac70d"
+  }
+}

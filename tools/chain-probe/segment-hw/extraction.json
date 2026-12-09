@@ -1,0 +1,74 @@
+{
+  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "conversion": {
+    "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
+    "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
+  },
+  "label": "native source-kernel oracle; not full native viewer execution",
+  "adaptations": [
+    "radius members become named constexpr defaults",
+    "static file-scope helpers and function become inline",
+    "radius setters become free functions over a caller-owned radius; the GL-only update_heights_widths call is dropped"
+  ],
+  "upstream": [
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        292,
+        292
+      ],
+      "excerptSha256": "9126ec947913e398f0dbb7d1cbd00ffbe61bb8ed1f1979f0e779fb89473a71d5"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        296,
+        296
+      ],
+      "excerptSha256": "11b5713a40215010822bca5c8bd5716e49dd97f31eea26dd78aadbac7da1d2c5"
+    },
+    {
+      "path": "src/libvgcode/include/Types.hpp",
+      "fileSha256": "f59a23e86f1ec753b20fc78afb1d114e1ebed5588d170c44af3fa1523a555b77",
+      "lines": [
+        42,
+        42
+      ],
+      "excerptSha256": "ec785b9e78c12fa3a0a32103774ba8684cc174279bb70f1d9b352fdecb41fff5"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1030,
+        1119
+      ],
+      "excerptSha256": "455ac9e4102d891d0847d60896da7be463ace038ded4a0a880fb26c961932244"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1937,
+        1941
+      ],
+      "excerptSha256": "583337f61dc0d9934342b4dfadbf5d92dafa10dcad6f40ff56b3f30b94a5e80c"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1943,
+        1947
+      ],
+      "excerptSha256": "357e712158055ce9d7a9d4f01cf3f4a025d7f9a842c4fbfe84355bae9611412e"
+    }
+  ],
+  "files": {
+    "kernel.upstream.hpp": "673f01c0e90e7092c35ccfc13a1f481354b31394bad2bcea7d695ce3e9b9b4a7",
+    "kernel.hpp": "e1eb24a6c972a569022bb67329fd017622445c49a4c0ab22000174ae8d1e3e61",
+    "kernel.diff": "041f2a37177aad01f2e39a04bbad82af1df6a32da7722c24f86f7228af1f1dd1"
+  }
+}

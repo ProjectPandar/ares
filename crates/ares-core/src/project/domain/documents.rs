@@ -1,0 +1,82 @@
+use crate::project::{
+    filament_sequence::FilamentSequences, model_settings::ModelSettings, plate::PlateJson,
+    raw_settings::ProjectSettingsRaw, slice_info::SliceInfo,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlateMetadata {
+    id: u32,
+    instances: Vec<[u32; 3]>,
+    pub(super) assembly_settings: ProjectSettingsRaw,
+}
+
+impl PlateMetadata {
+    pub(crate) fn new(id: u32, instances: Vec<[u32; 3]>) -> Self {
+        Self {
+            id,
+            instances,
+            assembly_settings: ProjectSettingsRaw::default(),
+        }
+    }
+
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    pub fn instances(&self) -> &[[u32; 3]] {
+        &self.instances
+    }
+}
+
+impl super::Project {
+    pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
+        self.plates[index].instances = instances;
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct ProjectDocuments {
+    pub model_settings: ModelSettings,
+    /// Raw `Metadata/project_settings.config` key/values, used to drive the
+    /// config block key set (`GCode::append_full_config`).
+    pub project_settings_raw: ProjectSettingsRaw,
+    pub config_substitutions: Vec<crate::ConfigSubstitution>,
+    pub slice_info: SliceInfo,
+    pub filament_sequences: FilamentSequences,
+    pub plate_documents: Vec<PlateJson>,
+    pub has_painted_layer_height_profile: bool,
+    /// BambuStudio-family 3mf (`is_bbl_3mf`, `bbs_3mf.cpp:3945-3957`): the
+    /// model's `Application` metadata starts with `BambuStudio-` or
+    /// `OrcaSlicer-`.
+    pub bbl_family_3mf: bool,
+    pub preset_file_version: Option<String>,
+    pub preset_selection: Option<std::sync::Arc<crate::profiles::PresetSelection>>,
+    pub config_composer: ConfigComposer,
+}
+
+/// What composed `project_settings_raw`: the CLI run, whose resize creates the absent dirty and
+/// inherits groups (OrcaSlicer.cpp:3202-3205), or `PresetBundle::full_fff_config`, which stores
+/// only the non-empty ones (PresetBundle.cpp:5823-5841).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ConfigComposer {
+    CliRun,
+    FullFffConfig,
+}
+
+impl ProjectDocuments {
+    pub(crate) fn clone_shallow(&self) -> Self {
+        Self {
+            model_settings: self.model_settings.clone(),
+            project_settings_raw: self.project_settings_raw.clone(),
+            config_substitutions: self.config_substitutions.clone(),
+            slice_info: self.slice_info.clone(),
+            filament_sequences: self.filament_sequences.clone(),
+            plate_documents: self.plate_documents.clone(),
+            has_painted_layer_height_profile: self.has_painted_layer_height_profile,
+            bbl_family_3mf: self.bbl_family_3mf,
+            preset_file_version: self.preset_file_version.clone(),
+            preset_selection: self.preset_selection.clone(),
+            config_composer: self.config_composer,
+        }
+    }
+}

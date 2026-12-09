@@ -1,0 +1,85 @@
+//! OrcaSlicer's plater model edits: instance move and rotate
+//! (`Selection`, `GLCanvas3D::do_move` / `do_rotate`), the plate list
+//! (`PartPlateList`) and per-plate slicing of the edited model. See
+//! `docs/architecture/web-plater-move-rotate-arrange.md`.
+
+mod auto_orient;
+pub(crate) use auto_orient::apply_cli_orientation;
+pub use auto_orient::{
+    CoolingOrientation, OrientMesh, OrientParams, Orientation, auto_orient, auto_orient_mesh,
+};
+pub use auto_orient::{auto_orient_instance, auto_orient_object};
+mod arrange_job;
+mod arrange_settings;
+mod cad;
+mod current_plate;
+mod cut;
+pub use cut::{
+    CutConnectorEntry, CutDowel, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector,
+    CutPlacement, CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
+};
+pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
+mod delete_object;
+mod edits;
+mod filament;
+pub(crate) use filament::FilamentEdits;
+pub use filament::FilamentTarget;
+mod layer_height;
+pub use layer_height::LayerHeightProfileEdit;
+mod lay_on_face;
+pub use lay_on_face::{
+    GroundFace, GroundFaceOutcome, LayOnFacePlane, lay_on_face_planes, lay_on_face_rotation,
+};
+pub(crate) use lay_on_face::{apply_ground_face, lay_on_face_instance};
+mod physical_slots;
+pub(crate) use physical_slots::SlotChange;
+mod flushing_volumes;
+mod slot_colour;
+pub(crate) use flushing_volumes::FlushEdit;
+pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_flushing_volumes};
+pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
+pub(crate) use slot_colour::{SlotColour, SlotEdit};
+mod eigen;
+mod extruder_switch;
+mod initial_plate;
+mod instances;
+mod min_sphere;
+mod mirror;
+mod object_support;
+mod plate_grouping;
+mod plate_list;
+mod plate_lock;
+pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
+mod purge_mode;
+pub use purge_mode::{PurgeModePrinter, PurgeModeState};
+mod save;
+mod scale;
+mod scale_to_fit;
+mod selection;
+mod session;
+mod slice;
+mod slice_tower_fit;
+mod snapshot;
+mod stl_files;
+pub use stl_files::{StlFile, StlImportOptions};
+pub(crate) mod transformation;
+
+pub use arrange_job::{ArrangeScope, ArrangeSettings};
+pub(crate) use arrange_job::{
+    arrange_cli_assembly, arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
+    place_cli_assembly_list,
+};
+pub use edits::PlaterEdits;
+pub(crate) use initial_plate::initialize_slice_plates;
+pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
+pub(crate) use plate_list::volume_extruders;
+pub use scale::ScaleEdit;
+pub use session::{PlaterPlate, PlaterSession};
+pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
+pub(crate) use slice_tower_fit::{
+    cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower, has_cli_recenter_inputs,
+};
+pub use snapshot::PlaterSnapshot;
+
+/// No edits: the loaded model as it is.
+pub(crate) static NO_EDITS: PlaterEdits = PlaterEdits::NONE;

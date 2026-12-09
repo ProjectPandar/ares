@@ -1,0 +1,88 @@
+use super::{CutFrame, CutOutput, CutPlane, PlaterSession};
+use crate::SliceError;
+
+/// Dimensions and clearances in millimetres; angles in degrees.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutGroove {
+    pub depth: f64,
+    pub width: f64,
+    pub flap_angle_degrees: f64,
+    pub groove_angle_degrees: f64,
+    pub depth_tolerance: f64,
+    pub width_tolerance: f64,
+}
+
+impl CutGroove {
+    fn validate_angles(self) -> Result<(), SliceError> {
+        if !(30.0..=120.0).contains(&self.flap_angle_degrees) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail flapAngleDegrees must be in [30, 120]".into(),
+            ));
+        }
+        if !(0.0..=15.0).contains(&self.groove_angle_degrees) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail grooveAngleDegrees must be in [0, 15]".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_geometry(self, extent: [f64; 3]) -> Result<(), SliceError> {
+        // GLGizmoCut3D::render_slider_two_input uses the transformed bounding box.
+        let mean_size = (extent.into_iter().sum::<f64>() / 9.0) as f32;
+        for (field, value) in [("depth", self.depth), ("width", self.width)] {
+            if !value.is_finite() || !(1.0..=f64::from(mean_size)).contains(&value) {
+                return Err(SliceError::InvalidInput(format!(
+                    "Dovetail {field} must be in [1, {mean_size}]"
+                )));
+            }
+        }
+        for (field, tolerance, dimension) in [
+            ("depthTolerance", self.depth_tolerance, self.depth),
+            ("widthTolerance", self.width_tolerance, self.width),
+        ] {
+            let maximum = (0.3 * dimension as f32).min(1.5).min(0.5 * mean_size);
+            if !(0.0..=f64::from(maximum)).contains(&tolerance) {
+                return Err(SliceError::InvalidInput(format!(
+                    "Dovetail {field} must be in [0, {maximum}]"
+                )));
+            }
+        }
+        // GLGizmoCut3D::has_valid_groove checks the flap width in float radians.
+        let flaps_width = -2.0 * self.depth as f32 / self.flap_angle_radians().tan();
+        if flaps_width > self.width as f32 {
+            return Err(SliceError::InvalidInput(
+                "the Dovetail flaps must fit within the groove width".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn flap_angle_radians(self) -> f32 {
+        deg2rad(self.flap_angle_degrees)
+    }
+
+    pub(crate) fn groove_angle_radians(self) -> f32 {
+        deg2rad(self.groove_angle_degrees)
+    }
+}
+
+fn deg2rad(degrees: f64) -> f32 {
+    // Geometry.hpp::deg2rad<float> rounds the product before dividing.
+    std::f32::consts::PI * degrees as f32 / 180.0
+}
+
+impl PlaterSession {
+    /// Cuts one Dovetail groove in a proper rotation frame.
+    pub fn cut_with_groove(
+        &mut self,
+        target: (usize, usize),
+        frame: CutFrame,
+        groove: CutGroove,
+    ) -> Result<(), SliceError> {
+        groove.validate_angles()?;
+        let plane = CutPlane::from_frame(frame)?;
+        self.cut_plane(target, &plane, CutOutput::Groove(groove))
+    }
+}

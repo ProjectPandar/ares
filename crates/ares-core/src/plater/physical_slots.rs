@@ -1,0 +1,213 @@
+use crate::{SliceError, profiles::VendorType};
+use serde::{Deserialize, Serialize};
+
+use super::PlaterSession;
+
+const MAX_SLOTS: usize = 64; // libslic3r.h:70
+const ADD_COLOURS: [&str; 16] = [
+    "#00C1AE", "#F4E2C1", "#ED1C24", "#00FF7F", "#F26722", "#FFEB31", "#7841CE", "#115877",
+    "#ED1E79", "#2EBDEF", "#345B2F", "#800080", "#FA8173", "#800000", "#F7B763", "#A4C41E",
+];
+
+/// An edit of the ordered project palette. Slot IDs are 1-based, in the order before the edit.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FilamentSlotEdit {
+    Add,
+    Delete {
+        slot: i32,
+    },
+    Merge {
+        source: i32,
+        target: i32,
+        #[serde(default)]
+        confirmed: bool,
+    },
+    /// The colour picker's selection for a physical slot: one colour, or 2 to 7 gradient colours.
+    Colour {
+        slot: i32,
+        colours: Vec<String>,
+        gradient: bool,
+    },
+    /// The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier
+    /// per nozzle.
+    Flush {
+        matrices: Vec<Vec<f64>>,
+        multipliers: Vec<f64>,
+    },
+    /// `auto_calc_flushing_volumes` after a preset change (`Plater.cpp:6988-7026`): the slot's
+    /// transitions, or every slot's without one.
+    Recalculate {
+        slot: Option<i32>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilamentSlot {
+    pub preset: String,
+    pub colour: String,
+    /// `filament_multi_colour`, else the primary colour (`PresetComboBoxes.cpp:90-104`).
+    pub colours: Vec<String>,
+    /// `filament_colour_type` "0" with more than one colour.
+    pub gradient: bool,
+    pub is_mixed: bool,
+    pub components: Vec<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilamentSlots {
+    pub slots: Vec<FilamentSlot>,
+    pub can_add: bool,
+    pub can_remove: bool,
+    pub edited: bool,
+    pub palette: SlotPalette,
+}
+
+/// The session's stored colour keys, which `export_selections` (`PresetBundle.cpp:4264-4273`)
+/// writes verbatim.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SlotPalette {
+    pub filament_colour: Vec<String>,
+    pub filament_multi_colour: Vec<String>,
+    pub filament_colour_type: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SlotChange {
+    Insert { at: i32, colour: &'static str },
+    Remove { at: i32, replacement: Option<i32> },
+}
+
+impl SlotChange {
+    pub(crate) fn surviving(self, slot: i32) -> Option<i32> {
+        match self {
+            Self::Insert { at, .. } => Some(slot + i32::from(slot >= at)),
+            Self::Remove { at, .. } if slot == at => None,
+            Self::Remove { at, .. } => Some(slot - i32::from(slot > at)),
+        }
+    }
+
+    pub(crate) fn assignment(self, slot: i32, default: i32) -> i32 {
+        self.surviving(slot).unwrap_or(match self {
+            Self::Remove { replacement, .. } => replacement.unwrap_or(default),
+            Self::Insert { .. } => default,
+        })
+    }
+
+    pub(crate) fn previous_index(self, index: usize) -> Option<usize> {
+        let slot = index as i32 + 1;
+        match self {
+            Self::Insert { at, .. } if at == slot => None,
+            Self::Insert { at, .. } => Some(index - usize::from(slot > at)),
+            Self::Remove { at, .. } => Some(index + usize::from(slot >= at)),
+        }
+    }
+}
+
+impl PlaterSession {
+    pub fn filament_slots(&self) -> FilamentSlots {
+        let slots = self.project.filament_slots();
+        let editable = self
+            .project
+            .settings()
+            .printer
+            .gcode
+            .single_extruder_multi_material
+            .0
+            || self.vendor_type == VendorType::MarlinBbl;
+        let physical = slots.iter().filter(|slot| !slot.is_mixed).count();
+        let settings = self.project.settings();
+        let preset = &settings.project.preset;
+        FilamentSlots {
+            can_add: editable && slots.len() < MAX_SLOTS,
+            can_remove: editable && physical > 1,
+            // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
+            edited: self
+                .slot_changes
+                .iter()
+                .any(|edit| !matches!(edit, super::SlotEdit::Recalculate(_))),
+            slots,
+            palette: SlotPalette {
+                filament_colour: settings.filament.gcode.filament_colour.0.clone(),
+                filament_multi_colour: preset.filament_multi_colour.0.clone(),
+                filament_colour_type: preset.filament_colour_type.0.clone(),
+            },
+        }
+    }
+
+    pub fn edit_filament_slots(
+        &mut self,
+        edit: FilamentSlotEdit,
+    ) -> Result<FilamentSlots, SliceError> {
+        let edit = match edit {
+            FilamentSlotEdit::Colour {
+                slot,
+                colours,
+                gradient,
+            } => return self.recolour_slot(slot, colours, gradient),
+            FilamentSlotEdit::Flush {
+                matrices,
+                multipliers,
+            } => return self.store_flushing_volumes(matrices, multipliers),
+            FilamentSlotEdit::Recalculate { slot } => return self.recalculate_flush(slot),
+            edit => edit,
+        };
+        let view = self.filament_slots();
+        let physical = |slot: i32| {
+            slot > 0
+                && view
+                    .slots
+                    .get(slot as usize - 1)
+                    .is_some_and(|slot| !slot.is_mixed)
+        };
+        let change = match edit {
+            FilamentSlotEdit::Add if view.can_add => SlotChange::Insert {
+                at: view.slots.iter().filter(|slot| !slot.is_mixed).count() as i32 + 1,
+                colour: ADD_COLOURS[self.next_filament_colour % ADD_COLOURS.len()],
+            },
+            FilamentSlotEdit::Delete { slot } if view.can_remove && physical(slot) => {
+                SlotChange::Remove {
+                    at: slot,
+                    replacement: None,
+                }
+            }
+            FilamentSlotEdit::Merge {
+                source,
+                target,
+                confirmed,
+            } if view.can_remove
+                && physical(source)
+                && source != target
+                && (1..=view.slots.len() as i32).contains(&target) =>
+            {
+                // Plater.cpp:5897–5929 warns before removing a component of the target.
+                if !confirmed && view.slots[target as usize - 1].components.contains(&source) {
+                    return Err(SliceError::InvalidInput(
+                        "Merging would remove a component of the target mixed filament".into(),
+                    ));
+                }
+                SlotChange::Remove {
+                    at: source,
+                    replacement: Some(target - i32::from(target > source)),
+                }
+            }
+            _ => {
+                return Err(SliceError::InvalidInput(
+                    "Filament slot edit is not available".into(),
+                ));
+            }
+        };
+        self.project.apply_slot_options(change)?;
+        self.project.remap_slot_references(change);
+        for slot in self.filament_edits.values_mut().flatten() {
+            *slot = change.assignment(*slot, 1);
+        }
+        self.slot_changes.push(super::SlotEdit::Slots(change));
+        if matches!(edit, FilamentSlotEdit::Add) {
+            self.next_filament_colour += 1;
+        }
+        Ok(self.filament_slots())
+    }
+}

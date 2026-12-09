@@ -1,0 +1,10 @@
+{
+  "case": "n-split-arachne-sacrificiallayer",
+  "input_sha256": "444935eac2493ed4f695e9fa635e8409fd4cad273ce817373a450c706bc9d807",
+  "shape_sha256": "b26c43ac9f6ce542e8e01d9498886fd3b995c932e23c2df7cbeca92f49fc3441",
+  "profile_provenance": "tests/parity/counterbore-partiallybridge/profile-provenance.json",
+  "profile_provenance_sha256": "e20a012fd3140515b8dfad39e77bda12c44b97ad0ebfff4db3b74ee76d379a29",
+  "source": "PerimeterGenerator.cpp::process_no_bridge:1739-1924",
+  "boundary": "ares_core::slice_with_profiles; Native slice_stl_with_settings; complete ordered bytes, existing generated-by identity only",
+  "generator": "generate.py (N geometry only; no M projects or Native artifacts)"
+}

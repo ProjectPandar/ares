@@ -1,0 +1,119 @@
+use crate::{
+    CancelToken, SliceError,
+    parallel::par_range_map_ordered_try,
+    project_slice::prepare_infill::{
+        vertical_shell_filtering::{filter, types::VerticalShellTinyFilterObject},
+        vertical_shell_regularization::PreparedPostVerticalShellRegularization,
+    },
+};
+
+pub(super) fn filter(
+    prepared: &PreparedPostVerticalShellRegularization,
+    cancel: &CancelToken,
+) -> Result<Vec<VerticalShellTinyFilterObject>, SliceError> {
+    cancel.check()?;
+    validate_alignment(prepared);
+    let scale = prepared.predecessor.scale;
+    prepared
+        .objects
+        .iter()
+        .zip(&prepared.trims)
+        .zip(&prepared.regularizations)
+        .zip(&prepared.predecessor.objects)
+        .map(
+            |(((object, trim_object), regularization_object), traversal)| {
+                let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+                let input_object = &prelude.object;
+                let (compensated, _) = input_object.as_parts();
+                let (_, lslices) = compensated.as_parts();
+                let records =
+                    par_range_map_ordered_try(object.records.len(), cancel, |index| {
+                        match (
+                            &object.records[index],
+                            &trim_object.records[index],
+                            &regularization_object.records[index],
+                            &input_object.records[index],
+                        ) {
+                            (Some(record), Some(trim), Some(regularization), Some(input)) => {
+                                filter::filter_record(
+                                    filter::RecordOperands {
+                                        trim,
+                                        regularization,
+                                        current: record,
+                                        previous_lslices: input
+                                            .current
+                                            .layer_index
+                                            .checked_sub(1)
+                                            .map(|previous| lslices[previous].as_slice()),
+                                        next_lslices: lslices
+                                            .get(input.current.layer_index + 1)
+                                            .map(Vec::as_slice),
+                                    },
+                                    input.solid_infill_flow.scaled_spacing(scale),
+                                    scale,
+                                )
+                                .map(Some)
+                            }
+                            (None, None, None, None) => Ok(None),
+                            _ => unreachable!("validated O23 slots remain aligned"),
+                        }
+                    })?;
+                Ok(VerticalShellTinyFilterObject { records })
+            },
+        )
+        .collect()
+}
+
+fn validate_alignment(prepared: &PreparedPostVerticalShellRegularization) {
+    assert_eq!(prepared.objects.len(), prepared.trims.len());
+    assert_eq!(prepared.objects.len(), prepared.regularizations.len());
+    assert_eq!(prepared.objects.len(), prepared.predecessor.objects.len());
+    for (((object, trim), regularization), traversal) in prepared
+        .objects
+        .iter()
+        .zip(&prepared.trims)
+        .zip(&prepared.regularizations)
+        .zip(&prepared.predecessor.objects)
+    {
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let input_object = &prelude.object;
+        let (compensated, inputs) = input_object.as_parts();
+        let (post_regions, lslices) = compensated.as_parts();
+        let (plan, _, regions) = post_regions.as_parts();
+        let count = object.records.len();
+        assert_eq!(trim.records.len(), count);
+        assert_eq!(regularization.records.len(), count);
+        assert_eq!(inputs.len(), count);
+        assert_eq!(plan.layers.len() * regions.len(), count);
+        assert_eq!(lslices.len(), plan.layers.len());
+        assert_eq!(plan.source_object_index, input_object.identity().0);
+        assert_eq!(plan.transform_index, input_object.identity().1);
+        for (index, (((record, trim), regularization), input)) in object
+            .records
+            .iter()
+            .zip(&trim.records)
+            .zip(&regularization.records)
+            .zip(inputs)
+            .enumerate()
+        {
+            match (record, trim, regularization, input) {
+                (Some(_), Some(_), Some(_), Some(input)) => {
+                    assert_eq!(input_object.region_layer_record_index(input.current), index);
+                    assert_eq!(input.planned_layer_index, input.current.layer_index);
+                    assert_eq!(input.layer_id, plan.layers[input.current.layer_index].id);
+                    assert_eq!(
+                        input.region_id,
+                        regions[input.current.region_index].as_parts().0
+                    );
+                    assert_eq!(input.compatible_region_ids, [input.region_id]);
+                    assert_eq!(
+                        (input.source_object_index, input.transform_index),
+                        input_object.identity()
+                    );
+                }
+                (None, None, None, None) => {}
+                _ => panic!("O23 slots remain aligned across the complete predecessor"),
+            }
+        }
+    }
+}

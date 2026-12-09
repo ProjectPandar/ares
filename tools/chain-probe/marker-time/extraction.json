@@ -1,0 +1,31 @@
+{
+  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "conversion": {
+    "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
+    "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
+  },
+  "label": "native source-kernel oracle; not full native viewer execution",
+  "adaptations": [
+    "member function to free function",
+    "vertices, per-layer first-vertex/start-times caches and time mode supplied as parameters"
+  ],
+  "upstream": [
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "excerptSha256": "134ed4483bfc06defddc860c0181d44b82600c8943b7f552110611c2ee0aff5c"
+    },
+    {
+      "path": "src/libslic3r/Utils.hpp",
+      "fileSha256": "fa08fea0cb0aa37b397a05b2543ceaa8318c49193fb6389cc90247f07d793433",
+      "excerptSha256": "f959688c2bf1c71a7ec13ef8cc4edb0a7c47d8bf821fc1415a1bc3a5aac0c8af"
+    }
+  ],
+  "files": {
+    "kernel.upstream.hpp": "134ed4483bfc06defddc860c0181d44b82600c8943b7f552110611c2ee0aff5c",
+    "kernel.hpp": "52d725b1436c5ef72d26aa361d85a7201a0d942669968f6ad61c80bf18539909",
+    "kernel.diff": "9b25a57eb4abe5cf49c8cbf529437c8cc9b2fb18bdce376917593ca8e2201845",
+    "formatter.upstream.hpp": "f959688c2bf1c71a7ec13ef8cc4edb0a7c47d8bf821fc1415a1bc3a5aac0c8af",
+    "formatter.diff": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

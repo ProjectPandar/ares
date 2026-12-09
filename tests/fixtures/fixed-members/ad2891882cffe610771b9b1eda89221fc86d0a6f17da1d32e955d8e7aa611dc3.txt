@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects><object id="1"><range min_z="0" max_z="0.1"><option opt_key="layer_height">0.12</option></range><range min_z="0.45" max_z="2"><option opt_key="layer_height">0.15</option></range></object></objects>

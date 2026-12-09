@@ -1,0 +1,183 @@
+import type { PresetCatalog } from "./presetCatalog.js";
+import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
+import type {
+  AresSlicerOptions,
+  FlushingVolumesRoute,
+  LayerHeightProfileEdit,
+  LayerHeightProfileSettings,
+  ProfileSelection,
+  ProfileSliceOptions,
+  ProjectPresetSelection,
+  SlicingStatus,
+  StlFile,
+  StlImportOptions,
+} from "./types.js";
+
+type Pending = {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  onStatus?: (status: SlicingStatus) => void;
+};
+
+export type InstanceQuery =
+  "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation" | "platerScaleAndSize";
+
+/** Request-response transport over the slicer Web Worker. */
+export class WorkerClient {
+  readonly #worker: Worker;
+  readonly #pending = new Map<number, Pending>();
+  readonly #ready: Promise<void>;
+  #nextId = 0;
+  #crash: string | undefined;
+
+  constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
+    this.#worker = worker;
+    worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+      // Statuses of a running request arrive before its response.
+      if ("status" in data) {
+        this.#pending.get(data.id)?.onStatus?.(data.status);
+        return;
+      }
+      if ("crash" in data) {
+        this.#crash = data.crash;
+        for (const pending of this.#pending.values()) pending.reject(new Error(data.crash));
+        this.#pending.clear();
+        onCrash?.(data.crash);
+        return;
+      }
+      const pending = this.#pending.get(data.id);
+      this.#pending.delete(data.id);
+      if (data.ok) pending?.resolve(data.value);
+      else pending?.reject(new Error(data.error));
+    };
+    worker.onerror = (event) => {
+      const error = new Error(event.message || "Ares worker failed");
+      for (const pending of this.#pending.values()) pending.reject(error);
+      this.#pending.clear();
+    };
+    this.#ready = this.send({
+      kind: "init",
+      wasmUrl: String(wasmUrl),
+      jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
+    }).then(() => undefined);
+  }
+
+  ready(): Promise<void> {
+    return this.#ready;
+  }
+
+  async call<T>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+    await this.#ready;
+    return this.send<T>(body, onStatus);
+  }
+
+  send<T = unknown>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+    if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
+    const id = this.#nextId++;
+    const request = { ...body, id } as WorkerRequest;
+    const transfer =
+      "inputs" in request
+        ? request.inputs.map((input) => input.buffer)
+        : "input" in request
+          ? [request.input.buffer]
+          : [];
+    if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
+      transfer.push(request.plugin.wasm.buffer);
+    }
+    return new Promise<T>((resolve, reject) => {
+      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
+      this.#worker.postMessage(request, transfer);
+    });
+  }
+
+  terminate(): void {
+    this.#worker.terminate();
+  }
+}
+
+export function profilePayload(
+  input: Uint8Array,
+  filename: string,
+  catalog: string | number,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return {
+    input: input.slice(),
+    filename,
+    ...profileSettingsPayload(catalog, selection, options),
+  };
+}
+
+export function profileSettingsPayload<Catalog extends string | number>(
+  catalog: Catalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(options) };
+}
+
+/** A catalog as a request names it: the worker's catalog id, or the catalog JSON. */
+export const catalogRef = (catalog: string | { workerId: number }) =>
+  typeof catalog === "string" ? catalog : catalog.workerId;
+
+/** The selected-preset fields of a plater request. */
+export function presetFields(
+  catalog: string | { workerId: number },
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return profileSettingsPayload(catalogRef(catalog), selection, options);
+}
+
+export function presetRequest<
+  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+>(
+  kind: Kind,
+  sessionId: number,
+  catalog: string | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  return { kind, sessionId, ...presetFields(catalog, selection, options) };
+}
+
+export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "platerSaveProject">(
+  kind: Kind,
+  sessionId: number,
+  overrides: Record<string, string | string[]>,
+) {
+  return { kind, sessionId, overrides: JSON.stringify(overrides) };
+}
+
+export function sliceRequest(
+  sessionId: number,
+  plate: number | undefined,
+  overrides: Record<string, string | string[]>,
+) {
+  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
+}
+
+export function layerHeightProfileRequest(
+  sessionId: number,
+  object: number,
+  edit: LayerHeightProfileEdit,
+  settings: LayerHeightProfileSettings,
+) {
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
+}
+
+export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {
+  const wire = "catalog" in route ? { ...route, catalog: catalogRef(route.catalog) } : route;
+  return { kind: "platerFlushingVolumes", sessionId, route: wire } as const;
+}
+
+export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {
+  return {
+    inputs: files.map(({ bytes }) => bytes.slice()),
+    batch: JSON.stringify({ names: files.map(({ name }) => name), ...choices }),
+  };
+}

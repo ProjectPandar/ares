@@ -1,0 +1,197 @@
+//! A loaded project with the plater edits applied: the instance
+//! transformations and plate map the GUI holds after a move, rotate or plate
+//! change, as its project export writes them (`bbs_3mf.cpp:7918, 8050-8073`).
+
+use super::{PlateMetadata, Project};
+use crate::plater::PlaterEdits;
+use crate::project::filament_sequence::{FilamentSequences, PlateId};
+use crate::project::model_settings::PlateSettings;
+use crate::{OrcaBool, OrcaFloat, OrcaFloats, SliceError};
+
+impl Project {
+    pub(crate) fn set_object_support(
+        &mut self,
+        object: usize,
+        enabled: Option<OrcaBool>,
+    ) -> Result<(), SliceError> {
+        let object = self
+            .objects
+            .get_mut(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("no object {object}")))?;
+        object.object_overrides.enable_support = enabled;
+        Ok(())
+    }
+
+    /// Sets an instance's transformation. Its imported copy keeps the frame it was loaded in:
+    /// `normalize_volume_offsets` moved a single volume's offset `v` into the loaded instance
+    /// (`loaded = imported · T(v)`), so the import becomes `transform · T(-v)`.
+    pub(crate) fn set_instance_transform(
+        &mut self,
+        object: usize,
+        instance: usize,
+        transform: crate::Transform3d,
+    ) {
+        let object = &mut self.objects[object];
+        let loaded = &mut object.instances[instance];
+        let (identity, previous) = (loaded.instance_id, loaded.transform);
+        if previous == transform {
+            return;
+        }
+        loaded.transform = transform;
+        for imported in object
+            .import_instances
+            .iter_mut()
+            .filter(|imported| imported.instance_id == identity)
+        {
+            imported.transform = transform.translated(object_offset(previous, imported.transform));
+        }
+    }
+
+    /// Sets each listed instance's transformation and, with a plate list,
+    /// replaces the plates; per-plate documents follow their source plate,
+    /// while `Model::plates_custom_gcodes` stays keyed by plate index
+    /// (`PartPlateList::delete_plate`, `PartPlate.cpp:4554-4660`, leaves it).
+    pub(crate) fn apply_plater_edits(&mut self, edits: &PlaterEdits) {
+        for id in &edits.deleted_objects {
+            if let Some(object) = self.objects.iter().position(|o| o.id() == *id) {
+                self.delete_object(object);
+            }
+        }
+        if let Some(order) = &edits.object_order {
+            self.order_objects(order);
+        }
+        for object in &mut self.objects {
+            if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
+                object.set_layer_height_profile(profile.clone());
+            }
+            if let Some(enabled) = edits.object_support.get(&object.id()) {
+                object.object_overrides.enable_support = *enabled;
+            }
+        }
+        for edit in &edits.slot_changes {
+            if let crate::plater::SlotEdit::Slots(change) = edit {
+                self.remap_slot_references(*change);
+            }
+        }
+        self.replay_filament_edits(&edits.filament);
+        for change in &edits.instances {
+            let Some(object) = self.objects.iter().position(|o| o.id() == change.object_id) else {
+                continue;
+            };
+            while let Some(gone) = self.objects[object]
+                .instances
+                .iter()
+                .position(|instance| !change.kept.contains(&instance.instance_id))
+            {
+                self.delete_instance(object, gone);
+            }
+            for &(ids, transform) in &change.copies {
+                self.add_instance(object, transform, ids);
+            }
+        }
+        let updates =
+            self.objects
+                .iter()
+                .enumerate()
+                .flat_map(|(object_index, object)| {
+                    object.instances.iter().enumerate().filter_map(
+                        move |(instance_index, instance)| {
+                            edits
+                                .transform(object.id(), instance.instance_id)
+                                .map(|transform| (object_index, instance_index, transform))
+                        },
+                    )
+                })
+                .collect::<Vec<_>>();
+        for (object, instance, transform) in updates {
+            self.set_instance_transform(object, instance, transform);
+        }
+        for object in &edits.added_objects {
+            if !self
+                .objects
+                .iter()
+                .any(|current| current.id() == object.id())
+            {
+                self.objects.push(object.clone());
+            }
+        }
+        if !edits.added_objects.is_empty()
+            && let Some(order) = &edits.object_order
+        {
+            self.order_objects(order);
+        }
+        if let Some((x, y)) = &edits.wipe_tower {
+            let floats =
+                |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());
+            let print = &mut self.settings.project.print;
+            print.wipe_tower_x = floats(x);
+            print.wipe_tower_y = floats(y);
+        }
+        let Some(plates) = &edits.plates else {
+            return;
+        };
+        let documents = &mut self.documents;
+        let old_settings = std::mem::take(&mut documents.model_settings.plates);
+        let old_sequences = std::mem::replace(
+            &mut documents.filament_sequences,
+            FilamentSequences(Default::default()),
+        );
+        let old_documents = std::mem::take(&mut documents.plate_documents);
+        let mut new_plates = Vec::with_capacity(plates.len());
+        for (index, plate) in plates.iter().enumerate() {
+            let id = index as u32 + 1;
+            new_plates.push(PlateMetadata::new(id, plate.instances.clone()));
+            let source = plate.source;
+            let mut settings = source
+                .and_then(|source| old_settings.get(source).cloned())
+                .unwrap_or(PlateSettings {
+                    metadata: Vec::new(),
+                    model_instances: Vec::new(),
+                });
+            if let Some(grouping) = &plate.grouping {
+                grouping.apply(&mut settings.metadata);
+            }
+            documents.model_settings.plates.push(settings);
+            let Some(source) = source else {
+                continue;
+            };
+            if let Some(sequence) = old_sequences.0.get(&PlateId::new(source as u32 + 1)) {
+                documents
+                    .filament_sequences
+                    .0
+                    .insert(PlateId::new(id), sequence.clone());
+            }
+            documents
+                .plate_documents
+                .extend(old_documents.get(source).cloned());
+        }
+        self.plates = new_plates;
+    }
+}
+
+impl Project {
+    /// Puts the objects in the order of their ids in `order`.
+    pub(crate) fn order_objects(&mut self, order: &[u32]) {
+        self.objects
+            .sort_by_key(|object| order.iter().position(|id| *id == object.id()));
+    }
+}
+
+/// `c` with `loaded · T(c) = imported`: `A·c = t_imported - t_loaded` for the shared linear part
+/// `A`, solved by Cramer's rule.
+pub(super) fn object_offset(
+    loaded: crate::Transform3d,
+    imported: crate::Transform3d,
+) -> crate::Point3d {
+    let (m, t) = (loaded.as_matrix(), imported.as_matrix());
+    let b = [0, 1, 2].map(|row| t[row][3] - m[row][3]);
+    let determinant = loaded.linear_determinant();
+    let solve = |column: usize| {
+        let mut replaced = *m;
+        for row in 0..3 {
+            replaced[row][column] = b[row];
+        }
+        crate::Transform3d::from_rows(replaced).linear_determinant() / determinant
+    };
+    crate::Point3d::new(solve(0), solve(1), solve(2))
+}

@@ -1,0 +1,171 @@
+{
+  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "conversion": {
+    "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
+    "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
+  },
+  "label": "native source-kernel oracle; not full native viewer execution",
+  "adaptations": [
+    "ViewerImpl members and member functions are placed in a GL-free ColorsViewer struct; the ViewerImpl:: qualifier is dropped"
+  ],
+  "upstream": [
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        35,
+        36
+      ],
+      "excerptSha256": "54c2bed90b70322a5ef028c25612dc4b069eda4cce5254e975445c6ca96a8f3c"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        49,
+        55
+      ],
+      "excerptSha256": "d72ee798ffa99a2c41dc2429cb2739e08415bc764499d7aeff27e91233592a83"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        59,
+        75
+      ],
+      "excerptSha256": "8ebcf0de3a0b07287bfbab15e8b86457134270a736e963341cf4a26b5a57623b"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        315,
+        337
+      ],
+      "excerptSha256": "75ce309e5407579fcad9a933061c08796c17a43b15e2409b81cfc394882898e7"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        339,
+        349
+      ],
+      "excerptSha256": "f7b3219415275ac0ac49c6557ec8b68997fda9d780cd58fb6f8acc7e07601202"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        245,
+        245
+      ],
+      "excerptSha256": "d916929bb0c9252125fee66c18bd385dc2a4ef5c257640672dde05545bec29ca"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        249,
+        249
+      ],
+      "excerptSha256": "f1a264b73a1f642eb306641dbbef0b996e8e44bbe7d045db8d63777e236e49ed"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        300,
+        300
+      ],
+      "excerptSha256": "2d05e6ab404981ee3856ba6afd2dd356f2c3517daaf6d73c798dbef7a6769c82"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        304,
+        304
+      ],
+      "excerptSha256": "6d16c2091a9590ea48c4add4ebae6497ece520fec0a3ddfe04547d929c080935"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        331,
+        331
+      ],
+      "excerptSha256": "2935cccc018713587e4bb529b93f835b3f4c70ed91e2ce7292d2e13b45de90d2"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.hpp",
+      "fileSha256": "11e524376680069e50355fe3c6181f6fe39c74fbe55f33bf969a11c584e9c72b",
+      "lines": [
+        346,
+        365
+      ],
+      "excerptSha256": "144dc819ffc71ccf5842b3510421617816f1674ef079e0f668cb639471842928"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1856,
+        1859
+      ],
+      "excerptSha256": "08e0f09222dfa482dfd0d017c6085683d42f877c3fea2e8703fe1a69d350ed9f"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1867,
+        1870
+      ],
+      "excerptSha256": "1c3f0995bab8842b2eacecb58b236a18cc52e8706ce0cb32826461afcf2347c5"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1872,
+        1875
+      ],
+      "excerptSha256": "1c09b06a814a5594180df69631df5509a9c1722c80765932ba137eaaff985ac3"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1883,
+        1886
+      ],
+      "excerptSha256": "18c999b8fe24ecdda70f075fbe09ff5ad4964a7c45c662af4cc2df735c1cc8c4"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        2122,
+        2183
+      ],
+      "excerptSha256": "c07cccce6b571b0e88ea6b1c831c68e7cdb90ef894f0566e8eb300ce5d9fd733"
+    },
+    {
+      "path": "src/libvgcode/src/ViewerImpl.cpp",
+      "fileSha256": "f027988dbe8d091e370008e8322106247834673d373595fb84c364d737304e34",
+      "lines": [
+        1734,
+        1823
+      ],
+      "excerptSha256": "e0868b3e4e89d228b5a09735c3bf670518c413b126a5d6eb47eca30af6c604ce"
+    }
+  ],
+  "files": {
+    "kernel.upstream.hpp": "6af64fbdef89397cc7a3ec8509309c3ed64fed927d2b2322beb34389c8c24047",
+    "kernel.hpp": "69098750b3771ef5c09cbcd7cdfa35c5f08b0fd74a5c843f283088ae7ca89b07",
+    "kernel.diff": "0582685009f7a11b7f4d667939782f25d3b8f9f9ef869e552084ff148adfaf11"
+  }
+}

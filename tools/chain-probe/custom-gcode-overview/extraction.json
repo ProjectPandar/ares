@@ -1,0 +1,50 @@
+{
+  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "conversion": {
+    "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
+    "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
+  },
+  "label": "native source-kernel oracle; not full native viewer execution",
+  "adaptations": [
+    "GCodeViewer::get_layers_zs member to a free function over the viewer and its belt layer Zs",
+    "the label strings and the overview loop wrapped in a function; locals, m_viewer and imgui supplied as parameters",
+    "imgui.time records the accumulated float before the formatted text"
+  ],
+  "upstream": [
+    {
+      "path": "src/slic3r/GUI/IMSlider.hpp",
+      "lines": "31-31",
+      "fileSha256": "5f35103c6eeec19038dd4f632d0888a32e110e140547c6a19414fd236e5a32da",
+      "excerptSha256": "ffb6b869ba49abeb5218f015a18dbc88bf44d6fc36218018ba2e8276c482ef6c"
+    },
+    {
+      "path": "src/slic3r/GUI/GCodeViewer.cpp",
+      "lines": "208-226",
+      "fileSha256": "fe0ebd3443b0dbe2996cf27f624918e26dddc6e06f070d072fe4037151009966",
+      "excerptSha256": "8ad5d415399f0385d1b9f287a4214f68d4d46c36cc7373e45a6583798b3c3e49"
+    },
+    {
+      "path": "src/slic3r/GUI/GCodeViewer.hpp",
+      "lines": "438-447",
+      "fileSha256": "e653e97d106d5c62963209ab192d30d442fb208628efc70d857b8c247b876235",
+      "excerptSha256": "f0ec21f51c9129d147a6115d7c5fe0d0786b2043a9d6bf341da9918981da0a7c"
+    },
+    {
+      "path": "src/slic3r/GUI/GCodeViewer.cpp",
+      "lines": "5413-5418",
+      "fileSha256": "fe0ebd3443b0dbe2996cf27f624918e26dddc6e06f070d072fe4037151009966",
+      "excerptSha256": "56840faabdcb0d2dcd1fa0fc7218001aacdd8ab631d90836de4376256bccd58e"
+    },
+    {
+      "path": "src/slic3r/GUI/GCodeViewer.cpp",
+      "lines": "5439-5471",
+      "fileSha256": "fe0ebd3443b0dbe2996cf27f624918e26dddc6e06f070d072fe4037151009966",
+      "excerptSha256": "586714929df4513102092e528e89160d6e121900a9c723e5238933242ec43828"
+    }
+  ],
+  "files": {
+    "kernel.upstream.hpp": "b6ecc904d7eb828e709c96846e7ed98e73f9d5a12886a05d340280815742f10a",
+    "kernel.hpp": "9f83373a388917567a5948b3c8008e8d409fcc77c3b470b7d7b2ed51012f556a",
+    "kernel.diff": "ba2159040ac657d69d0440cbeb27ff66df58ba1097dd6e634daee12f8c0c386f"
+  }
+}

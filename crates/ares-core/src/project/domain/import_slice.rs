@@ -1,0 +1,76 @@
+//! Slice-local Model/config state for `Print::apply`, retaining shared mesh storage.
+
+use super::Project;
+use crate::{ConfigOverrides, SliceError, options::flush_matrix::PreparationContext};
+
+impl Project {
+    // PartPlateList initializes the first plate before Plater loads model objects (PartPlate.cpp:5990–5993).
+    pub(crate) fn initialize_import_plate(&mut self) {
+        if !self.plates.is_empty() {
+            return;
+        }
+        let instances = self
+            .objects
+            .iter()
+            .flat_map(|object| {
+                object.instances.iter().map(|instance| {
+                    [
+                        object.id,
+                        instance.instance_id,
+                        instance.loaded_label_id().unwrap_or(0),
+                    ]
+                })
+            })
+            .collect();
+        self.plates.push(super::PlateMetadata::new(1, instances));
+        self.documents
+            .model_settings
+            .plates
+            .push(crate::project::model_settings::PlateSettings {
+                metadata: Vec::new(),
+                model_instances: Vec::new(),
+            });
+    }
+
+    pub(crate) fn copy_for_slice(&self) -> Self {
+        Self {
+            models: self.models.clone(),
+            objects: self.objects.clone(),
+            plates: self.plates.clone(),
+            settings: self.settings.clone(),
+            documents: self.documents.clone_shallow(),
+            import_scope: self.import_scope,
+            plate_view: self.plate_view,
+            unsupported_cut_information: self.unsupported_cut_information,
+            plate_origin: self.plate_origin,
+            plates_custom_gcodes: self.plates_custom_gcodes.clone(),
+            curr_plate_index: self.curr_plate_index,
+        }
+    }
+
+    pub(crate) fn prepare_import_slice(
+        &self,
+        overrides: &ConfigOverrides,
+    ) -> Result<(Self, PreparationContext), SliceError> {
+        let preparation =
+            PreparationContext::capture(&self.documents.project_settings_raw, overrides)?;
+        let mut project = self.copy_for_slice();
+        if !overrides.is_empty() {
+            let raw = &mut project.documents.project_settings_raw;
+            overrides.apply(raw)?;
+            raw.handle_legacy();
+            raw.normalize_wire_vector_shapes()
+                .map_err(SliceError::InvalidInput)?;
+            raw.normalize_scalar_arrays()
+                .map_err(SliceError::InvalidInput)?;
+            project.settings = crate::options::json_deserialize::deserialize_preset_config::<
+                crate::options::ProjectSettingsBuilder,
+            >(raw.clone().into_object())
+            .map_err(|error| {
+                SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
+            })?
+            .resolve();
+        }
+        Ok((project, preparation))
+    }
+}

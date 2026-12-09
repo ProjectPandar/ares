@@ -1,0 +1,30 @@
+[package]
+name = "ares-wasm"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ares-core = { path = "../ares-core" }
+ares-vgcode = { path = "../ares-vgcode", features = ["ares-core-convert"] }
+js-sys = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ares-plugin-host = { path = "../ares-plugin-host" }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+tokio = { workspace = true }
+tempfile = { workspace = true }
+
+[features]
+# Exports panicProbe(), which the plater session's sliceWithProfilesProcessed calls first: the
+# deterministic panic of the web E2E probe wasm. The shipped wasm is built without it.
+panic-probe = []

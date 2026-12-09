@@ -1,0 +1,39 @@
+[package]
+name = "ares-cli"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+
+[dependencies]
+ares-core = { path = "../ares-core" }
+ares-plugin-host = { path = "../ares-plugin-host" }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true }
+
+[dev-dependencies]
+boostvoronoi = { workspace = true }
+ares-wasm = { path = "../ares-wasm" }
+ares-vgcode = { path = "../ares-vgcode", features = ["ares-core-convert"] }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+jiff = { workspace = true }
+md-5 = { workspace = true }
+assert_cmd = { workspace = true }
+predicates = { workspace = true }
+quick-xml = { workspace = true }
+regex = { workspace = true, features = ["unicode-perl"] }
+sha2 = { workspace = true }
+wat = "=1.263.0"
+zip = { workspace = true }
+
+[[bin]]
+name = "ares"
+path = "src/main.rs"

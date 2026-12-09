@@ -1,0 +1,29 @@
+{
+  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "conversion": {
+    "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
+    "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
+  },
+  "label": "native source-kernel oracle; not full native viewer execution",
+  "adaptations": [
+    "ENABLE_ACTUAL_SPEED_DEBUG block wrapped in a free function",
+    "viewer vertices, enabled range, visible range end and ActualSpeed color range supplied as parameters",
+    "Marker::set_actual_speed_* setters (GCodeViewer.hpp:93-101) become assignments to the output widget"
+  ],
+  "upstream": [
+    {
+      "path": "src/slic3r/GUI/GCodeViewer.cpp",
+      "fileSha256": "fe0ebd3443b0dbe2996cf27f624918e26dddc6e06f070d072fe4037151009966",
+      "lines": [
+        2591,
+        2661
+      ],
+      "excerptSha256": "a8570b751b81173d6dd6365f43db9db31d7448adb8b823f090068f56d86c8c57"
+    }
+  ],
+  "files": {
+    "kernel.upstream.hpp": "a8570b751b81173d6dd6365f43db9db31d7448adb8b823f090068f56d86c8c57",
+    "kernel.hpp": "9b8e05fa36dc9c75266c06ebd19cc9776ffa485acd28df8b10364956974ab4b2",
+    "kernel.diff": "3c4b91ece00253bd62b33ac36dcfcea6b3f34aae3098b110711b054f33171cdb"
+  }
+}

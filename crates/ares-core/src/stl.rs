@@ -1,0 +1,198 @@
+mod repair;
+
+use crate::{InputFormat, Model, Point3, SliceError};
+use repair::Facet;
+pub(crate) use repair::index_vertices;
+
+const BINARY_HEADER_LEN: usize = 80;
+const TRIANGLE_COUNT_LEN: usize = 4;
+const BINARY_TRIANGLE_LEN: usize = 50;
+const BINARY_PREFIX_LEN: usize = BINARY_HEADER_LEN + TRIANGLE_COUNT_LEN;
+const FORMAT_PROBE_LEN: usize = 128;
+const MIN_BINARY_LEN: usize = 284;
+
+pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+    let (triangles, volume) = repair::into_triangles(parse(input)?);
+    Ok((Model::new(InputFormat::Stl, triangles), volume))
+}
+
+pub(crate) fn load_closed(input: &[u8]) -> Result<(Model, f32), SliceError> {
+    let (triangles, volume) = repair::into_closed_triangles(parse(input)?).ok_or_else(|| {
+        SliceError::UnsupportedProjectFeature(
+            "STL export requires a closed two-use import mesh".to_owned(),
+        )
+    })?;
+    Ok((Model::new(InputFormat::Stl, triangles), volume))
+}
+
+fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+    // admesh/stlinit.cpp:65–69 rejects an incomplete format probe.
+    if input.len() < BINARY_PREFIX_LEN + FORMAT_PROBE_LEN {
+        return Err(malformed_stl());
+    }
+    if looks_like_binary(input) {
+        parse_binary(input)
+    } else {
+        parse_ascii(input)
+    }
+}
+
+pub fn looks_like_binary(input: &[u8]) -> bool {
+    let Some(probe) = input.get(BINARY_PREFIX_LEN..BINARY_PREFIX_LEN + FORMAT_PROBE_LEN) else {
+        return false;
+    };
+    if probe.iter().any(|&byte| byte > 127) {
+        return true;
+    }
+
+    let count = u32::from_le_bytes(
+        input[BINARY_HEADER_LEN..BINARY_PREFIX_LEN]
+            .try_into()
+            .unwrap(),
+    );
+    BINARY_PREFIX_LEN as u64 + u64::from(count) * BINARY_TRIANGLE_LEN as u64 == input.len() as u64
+}
+
+fn parse_binary(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+    // admesh/stlinit.cpp:99–104 sizes records independently of the declared count.
+    if input.len() < MIN_BINARY_LEN
+        || !(input.len() - BINARY_PREFIX_LEN).is_multiple_of(BINARY_TRIANGLE_LEN)
+    {
+        return Err(malformed_stl());
+    }
+    let count = (input.len() - BINARY_PREFIX_LEN) / BINARY_TRIANGLE_LEN;
+    let mut triangles = Vec::with_capacity(count);
+    let mut offset = BINARY_PREFIX_LEN;
+
+    for _ in 0..count {
+        let vertex_offset = offset + 12;
+        let vertices = [
+            read_point(input, vertex_offset)?,
+            read_point(input, vertex_offset + 12)?,
+            read_point(input, vertex_offset + 24)?,
+        ];
+        let normal = std::array::from_fn(|axis| {
+            let start = offset + axis * 4;
+            f32::from_le_bytes(input[start..start + 4].try_into().unwrap())
+        });
+        triangles.push(Facet { normal, vertices });
+        offset += BINARY_TRIANGLE_LEN;
+    }
+
+    Ok(triangles)
+}
+
+fn read_point(input: &[u8], offset: usize) -> Result<Point3, SliceError> {
+    Ok(Point3::new(
+        read_finite_f32(input, offset)?,
+        read_finite_f32(input, offset + 4)?,
+        read_finite_f32(input, offset + 8)?,
+    ))
+}
+
+fn read_finite_f32(input: &[u8], offset: usize) -> Result<f32, SliceError> {
+    finite_f32(f32::from_le_bytes(
+        input[offset..offset + 4].try_into().unwrap(),
+    ))
+}
+
+fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+    let text = std::str::from_utf8(input).map_err(|_| malformed_stl())?;
+    let mut triangles = Vec::new();
+    let mut in_solid = false;
+    let mut in_facet = false;
+    let mut in_loop = false;
+    let mut normal = [0.0; 3];
+    let mut vertices = Vec::new();
+
+    for raw_line in text.split_inclusive('\n') {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("solid") if !in_solid && !in_facet && !in_loop => in_solid = true,
+            Some("facet") if in_solid && !in_facet && !in_loop => {
+                if parts.next() != Some("normal") {
+                    return Err(malformed_stl());
+                }
+                for component in &mut normal {
+                    *component = parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?;
+                }
+                if parts.next().is_some() {
+                    return Err(malformed_stl());
+                }
+                in_facet = true;
+            }
+            Some("outer") if in_facet && !in_loop => {
+                if parts.next() != Some("loop") || parts.next().is_some() {
+                    return Err(malformed_stl());
+                }
+                in_loop = true;
+                vertices.clear();
+            }
+            Some("vertex") if in_loop => {
+                let vertex = Point3::new(
+                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
+                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
+                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
+                );
+                if parts.next().is_some() {
+                    return Err(malformed_stl());
+                }
+                vertices.push(vertex);
+            }
+            Some(marker @ "endloop") if in_loop => {
+                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
+                    return Err(malformed_stl());
+                }
+                in_loop = false;
+            }
+            Some(marker @ "endfacet") if in_facet && !in_loop => {
+                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
+                    return Err(malformed_stl());
+                }
+                triangles.push(Facet {
+                    normal,
+                    vertices: [vertices[0], vertices[1], vertices[2]],
+                });
+                vertices.clear();
+                in_facet = false;
+            }
+            Some("endsolid") if in_solid && !in_facet && !in_loop => {
+                in_solid = false;
+            }
+            _ => return Err(malformed_stl()),
+        }
+    }
+
+    if in_solid || in_facet || in_loop || !vertices.is_empty() || triangles.is_empty() {
+        return Err(malformed_stl());
+    }
+
+    Ok(triangles)
+}
+
+// admesh/stlinit.cpp:257–266 checks the marker and one byte, then discards the tail.
+fn has_terminator_separator(line: &str, marker: &str) -> bool {
+    let next = line.trim_start().as_bytes().get(marker.len());
+    matches!(next, Some(b' ' | b'\t' | b'\r' | b'\n'))
+}
+
+fn parse_ascii_f32(value: &str) -> Result<f32, SliceError> {
+    finite_f32(value.parse().map_err(|_| malformed_stl())?)
+}
+
+fn finite_f32(value: f32) -> Result<f32, SliceError> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(malformed_stl())
+    }
+}
+
+fn malformed_stl() -> SliceError {
+    SliceError::InvalidInput("malformed STL input".to_owned())
+}

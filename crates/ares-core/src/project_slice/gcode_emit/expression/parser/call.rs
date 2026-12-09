@@ -1,0 +1,174 @@
+//! Function keyword calls of `unary_expression` (`PlaceholderParser.cpp:2477-2499`).
+
+use super::super::super::lexer::Token;
+use super::super::super::value::Value;
+use super::super::deferred::Operand;
+use super::super::functions::{InterpolateTableError, function, interpolate_table};
+use super::super::type_check;
+use super::{Parser, regex_is_match};
+
+#[derive(Clone, Copy)]
+enum PatternKind {
+    Exact,
+    DynamicRegex,
+    LiteralRegex,
+}
+
+impl Parser<'_> {
+    /// Parses the arguments after `name(` and applies the function.
+    pub(super) fn call(&mut self, name: &str, start: usize) -> Result<Operand, String> {
+        if name == "is_nil" {
+            return Ok(Operand::plain(Value::Bool(self.is_nil()?), start));
+        }
+        if name == "one_of" {
+            return Ok(Operand::plain(Value::Bool(self.one_of()?), start));
+        }
+        // PlaceholderParser.cpp:1687,2333: size takes an unindexed
+        // vector variable, not a scalar or an arbitrary expression.
+        if name == "size" {
+            let Some(Token::Ident(variable, _)) = self.next() else {
+                return Err("parameter of size() is not a vector variable".to_owned());
+            };
+            if !self.take(Token::Right) {
+                return Err("parameter of size() is not a vector variable".to_owned());
+            }
+            let value = match self.lookup(&variable) {
+                Some(Value::List(values)) => Value::Integer(values.len() as i64),
+                // Suppressed (inactive) branch: resolution no-ops
+                // while skipping; a non-identifier argument or a
+                // missing `)` stays a grammar failure.
+                _ if self.suppressed > 0 => Value::Bool(false),
+                _ => return Err("parameter of size() is not a vector variable".to_owned()),
+            };
+            return Ok(Operand::plain(value, start));
+        }
+        let (args, starts) = self.arguments()?;
+        self.check(type_check::arguments(name, &args))?;
+        let args = args.into_iter().map(|arg| arg.value).collect::<Vec<_>>();
+        let value = if name == "interpolate_table" {
+            self.interpolate_table(&args, &starts)?
+        } else {
+            match function(name, args, self.config) {
+                Ok(value) => value,
+                // Suppressed (inactive) branch: function actions no-op
+                // on skipped values (`PlaceholderParser.cpp:617-668`).
+                Err(_) if self.suppressed > 0 => Value::Bool(false),
+                Err(error) => return Err(error),
+            }
+        };
+        Ok(Operand::plain(value, start))
+    }
+
+    /// `one_of_list` (`PlaceholderParser.cpp:2508-2519`): patterns are unary expressions
+    /// or regex literals, with an optional comma after each pattern.
+    fn one_of(&mut self) -> Result<bool, String> {
+        let subject = self.parse_unary()?;
+        if self.take(Token::Right) {
+            return Ok(false);
+        }
+        if !self.take(Token::Comma) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        let mut matched = false;
+        while !matches!(self.peek(), Some(Token::Right) | None) {
+            let (pattern, kind) = self.one_of_pattern()?;
+            // A match suppresses subsequent match actions, not evaluation of their expressions.
+            if !matched && self.suppressed == 0 {
+                matched = self.matches_pattern(&subject, &pattern, kind)?;
+            }
+            self.take(Token::Comma);
+        }
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        Ok(matched)
+    }
+
+    fn one_of_pattern(&mut self) -> Result<(Operand, PatternKind), String> {
+        if let Some(Token::PatternRegex(pattern)) = self.peek() {
+            let start = self.offsets[self.index] + 1;
+            let pattern = Operand::plain(Value::String(pattern.clone()), start);
+            self.index += 1;
+            return Ok((pattern, PatternKind::LiteralRegex));
+        }
+        let kind = if self.take(Token::Tilde) {
+            PatternKind::DynamicRegex
+        } else {
+            PatternKind::Exact
+        };
+        Ok((self.parse_unary()?, kind))
+    }
+
+    /// `one_of_test` and `one_of_test_regex` (`PlaceholderParser.cpp:804-842`).
+    fn matches_pattern(
+        &mut self,
+        subject: &Operand,
+        pattern: &Operand,
+        kind: PatternKind,
+    ) -> Result<bool, String> {
+        if !matches!(kind, PatternKind::LiteralRegex) {
+            self.reject_deferred(&[subject, pattern])?;
+        }
+        let Value::String(text) = &subject.value else {
+            return Err(self.fail((
+                subject.start,
+                "one_of(): First parameter (the string to match against) has to be a string value",
+            )));
+        };
+        if matches!(kind, PatternKind::LiteralRegex) {
+            self.reject_deferred(&[subject])?;
+        }
+        let Value::String(pattern_text) = &pattern.value else {
+            return Err(self.fail((subject.start, "one_of(): Pattern has to be a string value")));
+        };
+        match kind {
+            PatternKind::Exact => Ok(text == pattern_text),
+            PatternKind::DynamicRegex | PatternKind::LiteralRegex => {
+                regex_is_match(pattern_text, text.as_bytes()).map_err(|_| {
+                    self.fail((pattern.start, "Regular expression compilation failed"))
+                })
+            }
+        }
+    }
+
+    /// The comma-separated arguments up to `)`, with the first token index of each.
+    fn arguments(&mut self) -> Result<(Vec<Operand>, Vec<usize>), String> {
+        let mut args = Vec::new();
+        let mut starts = Vec::new();
+        if self.take(Token::Right) {
+            return Ok((args, starts));
+        }
+        loop {
+            starts.push(self.index);
+            args.push(self.parse_or()?);
+            if self.take(Token::Right) {
+                return Ok((args, starts));
+            }
+            if !self.take(Token::Comma) {
+                return Err("expected comma in function".to_owned());
+            }
+        }
+    }
+
+    /// `interpolate_table` failures report at the x expression
+    /// (`expr_x.it_range`, `PlaceholderParser.cpp:2007`) or at the earlier
+    /// point's x (`it_range_x`, `:1982-1984`); `starts` holds each
+    /// argument's first token index.
+    fn interpolate_table(&mut self, args: &[Value], starts: &[usize]) -> Result<Value, String> {
+        let (token, message) = match interpolate_table(args) {
+            Ok(value) => return Ok(value),
+            // Suppressed (inactive) branch: no evaluation failure.
+            Err(_) if self.suppressed > 0 => return Ok(Value::Bool(false)),
+            Err(InterpolateTableError::Invalid(message)) => return Err(message.to_owned()),
+            Err(InterpolateTableError::OutsideRange) => {
+                (starts[0], "Interpolation value is outside the table range")
+            }
+            Err(InterpolateTableError::NotIncreasing { point }) => (
+                starts[point + 1] + 1,
+                "X coordinates of the table must be increasing",
+            ),
+        };
+        self.scalar_failure = Some((self.offsets[token], message));
+        Err(message.to_owned())
+    }
+}

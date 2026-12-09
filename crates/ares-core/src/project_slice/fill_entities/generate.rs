@@ -1,0 +1,358 @@
+//! `fill_entities::generate_layer` — per-layer fill entity generation, split
+//! from `fill_entities.rs` for the <400 LOC rule.
+
+use crate::{
+    ExtrusionRole, ProcessInfillPattern, SliceError,
+    project_slice::{
+        group_fills::{SurfaceFillPattern, group_fills},
+        prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
+    },
+};
+
+use super::types::LayerFillEntities;
+
+pub(in crate::project_slice) struct LayerGenerationOptions<'a> {
+    pub(in crate::project_slice) lightning_generator:
+        Option<&'a crate::fill::lightning::generator::Generator>,
+    pub(in crate::project_slice) adaptive_fields:
+        &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
+    pub(in crate::project_slice) grid_bounds: Option<crate::geometry::BoundingBox>,
+    pub(in crate::project_slice) object_spacing: &'a super::adaptive::ObjectSpacing,
+}
+
+pub(super) fn generate_layer(
+    prepared: &PreparedPostExternalSurfaces,
+    object_index: usize,
+    layer_index: usize,
+    options: LayerGenerationOptions<'_>,
+) -> Result<LayerFillEntities, SliceError> {
+    let LayerGenerationOptions {
+        lightning_generator,
+        adaptive_fields,
+        grid_bounds,
+        object_spacing,
+    } = options;
+    let grouped = group_fills(prepared, object_index, layer_index)?;
+    let traversal = &prepared.predecessor.predecessor;
+    let minimum_nozzle_diameter = traversal
+        .resolved
+        .views
+        .full
+        .project
+        .print
+        .nozzle_diameter
+        .0
+        .iter()
+        .map(|value| value.0)
+        .reduce(f64::min)
+        .expect("validated print configuration has a nozzle diameter");
+    let traversal_object = &traversal.objects[object_index];
+    let prelude = &traversal_object
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let (compensated, _) = prelude.as_parts();
+    let (post_regions, _) = compensated.as_parts();
+    let (plan, _, _) = post_regions.as_parts();
+    let layer = &plan.layers[layer_index];
+    let resolved_object = traversal
+        .resolved
+        .objects
+        .iter()
+        .find(|object| object.source_object_index == prelude.identity().0)
+        .expect("fill generation retains its resolved object");
+    let object_options = &resolved_object.object;
+    let mut output = LayerFillEntities::default();
+    // `PrintObject::bounding_box` (Print.hpp:347) is symmetric around zero;
+    // `Fill::_infill_direction` uses that center, not quantized slice bounds.
+    let object_reference = crate::geometry::Point::new(0, 0);
+    let mut cached_object_bounds = None;
+    let mut object_bounds = || {
+        *cached_object_bounds.get_or_insert_with(|| {
+            super::object_bounds::object(
+                &traversal.project.objects()[plan.source_object_index],
+                resolved_object.print_objects[plan.transform_index].transform,
+                traversal.scale,
+            )
+        })
+    };
+    let body_bounds = prepared.body_bounds(object_index, layer_index);
+    // `FillLockedZag::set_lock_region_param` (`Fill.cpp:1309`) — the skin/
+    // skeleton density+flow maps, built per-layer in `group_fills`.
+    let crate::project_slice::group_fills::GroupedFills {
+        surface_fills,
+        lock_region_param,
+    } = grouped;
+
+    for fill in surface_fills {
+        let separated = fill.params.separated_infills;
+        let region_id = fill.region_id;
+        let collection_start = output.collections.len();
+        // Fill.cpp:1235-1242: each filler uses its printing region's runtime flag.
+        let region = &resolved_object.all_regions[region_id];
+        let call = super::types::SurfaceCall {
+            layer_id: layer.id,
+            dont_alternate_fill_direction: region.zaa_enabled.0
+                && region.zaa_dont_alternate_fill_direction.0,
+            reference: object_reference,
+            scale: traversal.scale,
+            link_max_length: 0.0,
+            dont_adjust: fill.params.bridge,
+        };
+        match fill.params.pattern {
+            SurfaceFillPattern::Configured(ProcessInfillPattern::CrossHatch) => {
+                super::crosshatch::append(
+                    &mut output,
+                    fill,
+                    layer.print_z,
+                    traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Grid) => {
+                super::grid::append(
+                    &mut output,
+                    fill,
+                    traversal.scale,
+                    object_reference,
+                    super::grid::LayerGeometry {
+                        layer_id: layer.id,
+                        bounds: grid_bounds,
+                        body_bounds,
+                    },
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Cubic) => {
+                super::cubic::append(
+                    &mut output,
+                    fill,
+                    super::cubic::LayerGeometry {
+                        print_z: layer.print_z,
+                        layer_id: layer.id,
+                    },
+                    traversal.scale,
+                    (object_bounds(), body_bounds),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Triangles) => {
+                super::triangles::append(
+                    &mut output,
+                    fill,
+                    traversal.scale,
+                    (object_bounds(), body_bounds),
+                    super::triangles::LayerGeometry { layer_id: layer.id },
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Gyroid) => {
+                super::gyroid::append(
+                    &mut output,
+                    fill,
+                    (layer.print_z, layer.height),
+                    adaptive_fields,
+                    (traversal.scale, body_bounds),
+                )?;
+            }
+            SurfaceFillPattern::Configured(
+                pattern
+                @ (ProcessInfillPattern::AdaptiveCubic | ProcessInfillPattern::SupportCubic),
+            ) => {
+                // Fill.cpp:1386 selects the tree using the fill's printing region.
+                let line_spacing = object_spacing.for_pattern(pattern, region_id);
+                super::adaptive::append(
+                    &mut output,
+                    fill,
+                    super::adaptive::LayerGeometry {
+                        print_z: layer.print_z,
+                        layer_id: layer.id,
+                    },
+                    super::adaptive::AdaptiveObject::new(
+                        traversal,
+                        (object_index, layer_index),
+                        line_spacing,
+                        object_spacing,
+                    ),
+                    traversal.scale,
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::ThreeDHoneycomb) => {
+                super::three_d_honeycomb::append(
+                    &mut output,
+                    fill,
+                    layer,
+                    traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Honeycomb) => {
+                super::honeycomb::append(
+                    &mut output,
+                    fill,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Line) => {
+                super::line::append(
+                    &mut output,
+                    fill,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(
+                pattern @ (ProcessInfillPattern::Rectilinear
+                | ProcessInfillPattern::AlignedRectilinear
+                | ProcessInfillPattern::ZigZag
+                | ProcessInfillPattern::CrossZag
+                | ProcessInfillPattern::Monotonic
+                | ProcessInfillPattern::MonotonicLine),
+            ) => {
+                super::monotonic::append(
+                    &mut output,
+                    fill,
+                    pattern,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::TriHexagon) => {
+                // `tri-hexagon` maps to `ipStars` (`PrintConfig.cpp:238`).
+                super::stars::append(
+                    &mut output,
+                    fill,
+                    traversal.scale,
+                    (object_bounds(), body_bounds),
+                    super::stars::LayerGeometry { layer_id: layer.id },
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsFk) => {
+                super::tpms_fk::append(
+                    &mut output,
+                    fill,
+                    (layer.print_z, layer.height),
+                    adaptive_fields,
+                    (traversal.scale, body_bounds),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::TpmsD) => {
+                super::tpms_d::append(
+                    &mut output,
+                    fill,
+                    (layer.print_z, layer.height),
+                    adaptive_fields,
+                    (traversal.scale, body_bounds),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::LateralLattice) => {
+                super::lateral_lattice::append(
+                    &mut output,
+                    fill,
+                    layer,
+                    traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::LateralHoneycomb) => {
+                super::lateral_honeycomb::append(
+                    &mut output,
+                    fill,
+                    layer,
+                    traversal.scale,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::QuarterCubic) => {
+                super::quartercubic::append(
+                    &mut output,
+                    fill,
+                    layer.print_z,
+                    traversal.scale,
+                    (object_bounds(), body_bounds),
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::LockedZag) => {
+                super::locked_zag::append(
+                    &mut output,
+                    fill,
+                    &lock_region_param,
+                    call,
+                    (object_bounds(), body_bounds.when_separated(separated)),
+                )?;
+            }
+            SurfaceFillPattern::Configured(
+                pattern @ (ProcessInfillPattern::HilbertCurve
+                | ProcessInfillPattern::ArchimedeanChords
+                | ProcessInfillPattern::OctagramSpiral),
+            ) if matches!(
+                fill.params.extrusion_role,
+                ExtrusionRole::TopSolidInfill
+                    | ExtrusionRole::BottomSurface
+                    | ExtrusionRole::SolidInfill
+                    // Sparse plane-path fills still emit InternalInfill.
+                    | ExtrusionRole::InternalInfill
+            ) =>
+            {
+                super::plane_path::append(
+                    &mut output,
+                    fill,
+                    pattern,
+                    (object_bounds(), body_bounds),
+                    (
+                        traversal.resolved.views.full.process.print.resolution.0,
+                        object_options.calib_flowrate_topinfill_special_order.0,
+                        traversal.scale,
+                    ),
+                )?;
+            }
+            SurfaceFillPattern::Configured(
+                ProcessInfillPattern::HilbertCurve
+                | ProcessInfillPattern::ArchimedeanChords
+                | ProcessInfillPattern::OctagramSpiral,
+            ) => {}
+            SurfaceFillPattern::ConcentricInternal => {
+                super::concentric::append(
+                    &mut output,
+                    fill,
+                    layer.height,
+                    minimum_nozzle_diameter,
+                    traversal.scale,
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Lightning) => {
+                if let Some(generator) = lightning_generator {
+                    super::lightning::append(
+                        &mut output,
+                        generator,
+                        &fill,
+                        layer.id,
+                        traversal.scale,
+                    )?;
+                }
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::SpiralInset) => {
+                super::spiral_inset::append(
+                    &mut output,
+                    fill,
+                    layer.height,
+                    minimum_nozzle_diameter,
+                    traversal.scale,
+                )?;
+            }
+            SurfaceFillPattern::Configured(ProcessInfillPattern::Concentric) => {
+                super::concentric::append_configured(
+                    &mut output,
+                    fill,
+                    layer.height,
+                    minimum_nozzle_diameter,
+                    traversal.scale,
+                )?;
+            }
+        }
+        output
+            .collection_ranges
+            .push((region_id, collection_start..output.collections.len()));
+    }
+    Ok(output)
+}

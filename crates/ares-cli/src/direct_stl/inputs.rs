@@ -1,0 +1,215 @@
+use std::{fs, io, path::Path};
+
+use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl};
+
+use crate::{args::DirectSliceArgs, failure::CliFailure};
+
+pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
+    args.selection.is_some()
+        && matches!(args.inputs.as_slice(), [input]
+            if crate::input_extension(input).as_deref() == Some("stl"))
+}
+
+pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
+    if let Some(datadir) = args.datadir.as_deref() {
+        if args.selection != Some(0)
+            || !selects_single_stl(args)
+            || args.load_settings.is_none()
+            || args.load_filaments.is_none()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
+            )
+            .into());
+        }
+        // OrcaSlicer.cpp:8237–8241,1329–1333: setup returns before report handling.
+        if !datadir.as_os_str().is_empty()
+            && !datadir.exists()
+            && fs::create_dir_all(datadir).is_err()
+        {
+            eprintln!(
+                "Could not create data directory: {}\nsetup params error",
+                datadir.display()
+            );
+            std::process::exit(-2);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {
+        if args
+            .inputs
+            .iter()
+            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+        {
+            CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
+                output,
+            )
+        } else {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a nonnegative --slice",
+            )
+            .into()
+        }
+    })
+}
+
+pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(CliFailure::missing_input(
+            path,
+            #[cfg(target_os = "linux")]
+            output,
+        )),
+        Err(_) => Err(CliFailure::invalid_stl_input(
+            path,
+            #[cfg(target_os = "linux")]
+            output,
+        )),
+    }
+}
+
+pub(super) fn import_stl(
+    bytes: &[u8],
+    name: &str,
+    (path, output): (&Path, &Path),
+    convert_unit: bool,
+    transforms: &[CliSavedProjectTransform],
+) -> Result<ImportedStl, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    let mut model = ImportedStl::read(bytes, name).map_err(|_| {
+        CliFailure::invalid_stl_input(
+            path,
+            #[cfg(target_os = "linux")]
+            output,
+        )
+    })?;
+    if convert_unit && let Some(unit) = model.infer_unit() {
+        model.convert_to_millimeters(unit);
+    }
+    for &transform in transforms {
+        model.apply_cli_transform(transform).map_err(|error| {
+            CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                output,
+                format!("{error}\n"),
+            )
+        })?;
+    }
+    Ok(model)
+}
+
+pub(super) struct LoadedModels {
+    pub(super) models: Vec<ImportedStl>,
+    pub(super) imported: Option<ImportedStl>,
+    pub(super) laid: bool,
+    pub(super) ground_point_missed: bool,
+    pub(super) single_input: Vec<u8>,
+    pub(super) filename: String,
+}
+
+pub(super) fn load_models(
+    args: &DirectSliceArgs,
+    output: &Path,
+    ground_face: Option<GroundFace>,
+    plate_batch: bool,
+    filament_ids: &super::filament_ids::FilamentIds<'_>,
+) -> Result<LoadedModels, CliFailure> {
+    let multiple = args.inputs.len() > 1;
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
+    let transforms = args.saved_transform.ordered();
+    let skip_fresh_stl = super::skip_objects::matches_fresh_stl(&args.skip_objects);
+    let needs_import = plate_batch
+        || args.convert_unit
+        || ensure_on_bed
+        || !transforms.is_empty()
+        || ground_face.is_some()
+        || super::repetitions::active(args.repetitions)
+        || filament_ids.requested()
+        || skip_fresh_stl;
+    let mut models = Vec::new();
+    let mut imported = None;
+    let mut laid = false;
+    let mut ground_point_missed = false;
+    let mut single_input = Vec::new();
+    let mut filename = String::new();
+    for (index, path) in args.inputs.iter().enumerate() {
+        let ext = crate::input_extension(path);
+        let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
+        if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected .stl, .step, or .stp input",
+            )
+            .into());
+        }
+        if is_cad && args.convert_unit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--convert-unit requires STL input",
+            )
+            .into());
+        }
+        if is_cad && multiple {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "multiple direct inputs require STL files",
+            )
+            .into());
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
+        if filename.is_empty() {
+            filename.push_str(name);
+        }
+        let bytes = read(path, output)?;
+        if let Some(ext) = ext.as_deref() {
+            crate::ensure_cad_bytes_match(
+                ext,
+                &bytes,
+                path,
+                #[cfg(target_os = "linux")]
+                output,
+            )?;
+        }
+        if !is_cad && needs_import {
+            let mut model =
+                import_stl(&bytes, name, (path, output), args.convert_unit, transforms)?
+                    .with_cli_ensure_on_bed(ensure_on_bed)
+                    .with_cli_skip_fresh_stl(skip_fresh_stl)
+                    .with_cli_filament_slot(filament_ids.slot(index, output)?);
+            if let Some(selection) = ground_face {
+                let outcome = model.apply_ground_face(selection);
+                laid |= outcome == GroundFaceOutcome::Laid;
+                ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
+            }
+            if plate_batch {
+                models.push(
+                    model.with_cli_clone_count(super::clone_objects::count(args, index, output)?),
+                );
+            } else {
+                imported = Some(model);
+            }
+        }
+        if !multiple {
+            single_input = bytes;
+        }
+    }
+    Ok(LoadedModels {
+        models,
+        imported,
+        laid,
+        ground_point_missed,
+        single_input,
+        filename,
+    })
+}

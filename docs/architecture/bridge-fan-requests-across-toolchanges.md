@@ -1,0 +1,13 @@
+# Retain bridge fan requests across tool changes
+
+OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) emits separate overhang and internal-bridge START/END markers, refreshing a continuing START on the next layer (`GCode.cpp:9936–9957,10044–10054,10214–10224`). It emits neither marker when the filament's overhang/bridge fan checkbox is off, without clearing generator marker state.
+
+`CoolingBuffer.cpp:760–889` resolves each tool's baseline, role speeds, and role controls for the layer. A fallback internal-bridge speed uses the ramped overhang speed and is enabled only when that speed exceeds the baseline. A tool change recomputes controls and speeds, but does not reset the request flags (`:895–923`). A START latches its own request only when that role's current control is enabled. An END reevaluates fan output, but clears its request only when the current control is enabled (`:925–944`). An active request uses the **current** tool's computed role speed; the retained state is the request, not a cached PWM.
+
+Preserve priority (belt gate, overhang, internal bridge, support interface, ironing, resume, baseline) and compare requested speeds before minimum PWM conversion. A retained bridge request can override a later ironing request and suppress a forced part-fan resume, even when the current tool's role speed equals its baseline (`CoolingBuffer.cpp:965–972,1066–1099`). Auxiliary resume is independent and remains unchanged. Requests reset at each flushed cooling layer, not at a T line. No change to fan movement, extrusion layout, nozzle grouping, or scoring.
+
+## Witnesses
+
+Use a two-filament X1C project derived from `tests/parity/bbl-type1-tower/disabled.3mf`. Scale the two objects to 2.2 and 3 mm in Z, customize layer order so filament 2's internal bridge precedes filament 1's topmost ironing at Z2.2, and set ironing fan to 30%. Filament 2 starts the internal-bridge request with a lower baseline and 100% fallback bridge speed. Filament 1 has a 100% baseline and matching bridge speed, so its bridge END must not clear the pending request. Native does not emit the 30% ironing write and restore at Z2.2. Ares currently emits both.
+
+Turn the bridge checkbox off on filament 2 as an inactive-request control; Native then emits the ironing write and restore. With the checkbox off only on filament 1, no bridge END is generated and Native retains the request. Compare complete ordered Native/API/CLI output in both live lanes with only the standard generator and vendor timestamp normalization. Recheck the unchanged H2C zero-count TPU witness after stacking its admission fix.

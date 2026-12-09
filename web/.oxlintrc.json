@@ -1,0 +1,18 @@
+{
+  "plugins": ["typescript", "react", "react-hooks", "import", "node", "oxc", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "no-await-in-loop": "off",
+    "oxc/no-map-spread": "off",
+    "promise/always-return": "off",
+    "react/no-array-index-key": "off",
+    "react/no-object-type-as-default-prop": "off",
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+  },
+  "ignorePatterns": ["**/dist/**", "packages/ares-wasm-js/src/wasm/**"]
+}

@@ -1,0 +1,69 @@
+mod ams_sync;
+mod catalog;
+pub(crate) use ams_sync::HubAmsSync;
+pub use ams_sync::{
+    AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
+};
+pub(crate) mod compatible;
+mod composition;
+pub(crate) mod entry;
+mod settings;
+mod source_identity;
+pub use settings::{ProfileSettings, profile_settings};
+pub use source_identity::SourceIdentity;
+mod full_fff_config;
+mod import;
+pub(crate) use import::project_profile_bundle;
+mod load_settings;
+mod preset_normalization;
+mod project_refresh;
+mod project_selection;
+pub(crate) use project_refresh::{
+    ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
+    apply_retained_preset_defaults, is_connection_option, is_filament_dev_key,
+    loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
+    set_filament_dev_options,
+};
+pub(crate) use project_selection::FullFffGroups;
+pub use project_selection::{
+    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
+    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+};
+
+mod filament_slots;
+pub use filament_slots::FilamentSlotState;
+mod fragment;
+mod inheritance;
+
+pub use catalog::LoadedPresetSources;
+pub(crate) use catalog::VendorType;
+pub use catalog::{
+    CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
+    PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter, VendorManifest,
+    guide_models, preset_inheritance_source,
+};
+pub use compatible::{FilteredPresets, MissingParent, filter_compatible_presets};
+pub use composition::{
+    ComposedProfile, ProfileGroupMetadata, ProfileSelection, compose_profile_fragments,
+};
+pub(crate) use entry::with_edited_profile_source;
+pub use entry::{
+    CliPresetProject, CliProfileSliceRequest, Composition, GuiProfileSliceRequest,
+    LoadSettingsSliceRequest, Placement, ProfileRequest, ProfileSliceRequest, export_stl_settings,
+    profile_placed_project, slice_cli_with_profiles_validated,
+    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
+    slice_with_load_settings_and_refresh, slice_with_load_settings_processed, slice_with_profiles,
+    slice_with_profiles_processed, slice_with_profiles_processed_validated,
+    slice_with_profiles_validated, validate_with_profiles,
+};
+pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
+pub use import::{ParsedPresetBundle, parse_preset_bundle};
+pub use inheritance::{MergedProfile, MergedProfileMetadata};
+pub use load_settings::{LoadSettingsFile, LoadSettingsRequest, validate_stl_export_presets};
+pub(crate) use load_settings::{export_settings, project_for_3mf_export};
+pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
+
+pub(crate) fn without_utf8_bom(input: &[u8]) -> &[u8] {
+    input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input)
+}

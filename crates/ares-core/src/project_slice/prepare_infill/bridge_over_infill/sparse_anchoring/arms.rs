@@ -1,0 +1,340 @@
+//! `sparse_anchoring` per-pattern `match` dispatch, split from `mod.rs` for
+//! the <400 LOC rule. Upstream `generate_sparse_infill_polylines_for_anchoring`
+//! (`Fill.cpp:1394`) dispatches one generator per sparse infill pattern.
+
+use crate::{
+    ProcessInfillPattern, SliceError,
+    fill::{
+        cross_hatch::{CrossHatchFillParams, fill_surface as fill_cross_hatch},
+        three_d_honeycomb::{Params as Honeycomb3dParams, fill_surface as fill_honeycomb_3d},
+    },
+    geometry::{JoinType, Point, Polyline, offset_expolygon},
+    project_slice::{fill_entities, group_fills::SurfaceFillPattern},
+};
+
+/// `match fill.params.pattern` dispatch — first half of the sparse-anchoring
+/// pattern arms. Extracted verbatim from
+/// `generate_sparse_infill_polylines_for_anchoring`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn dispatch(
+    fill: crate::project_slice::group_fills::SurfaceFill,
+    traversal: &crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal,
+    object_index: usize,
+    layer_index: usize,
+    z: f64,
+    object_reference: Point,
+    object_bounding_box: crate::geometry::BoundingBox,
+    (context, body_bounds): (
+        super::AnchoringContext<'_>,
+        crate::project_slice::prepare_infill::external_surfaces::LayerBodyBounds<'_>,
+    ),
+    object_spacing: &crate::project_slice::fill_entities::adaptive::ObjectSpacing,
+    result: &mut Vec<Polyline>,
+) -> Result<(), SliceError> {
+    let super::AnchoringContext {
+        lightning_generator,
+        adaptive_fields,
+        grid_bounds,
+    } = context;
+    match fill.params.pattern {
+        SurfaceFillPattern::Configured(ProcessInfillPattern::CrossHatch) => {
+            let params = CrossHatchFillParams {
+                z,
+                spacing: fill.params.spacing,
+                overlap: 0.0,
+                angle: fill.params.angle,
+                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
+                multiline: fill.params.multiline,
+                anchor_length: fill.params.anchor_length,
+                anchor_length_max: fill.params.anchor_length_max,
+                dont_sort: false,
+            };
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
+            for expolygon in fill.expolygons {
+                let shift = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
+                result.extend(
+                    fill_cross_hatch(&expolygon, params, shift, traversal.scale)
+                        .map_err(super::super::transaction::geometry_error)?,
+                );
+            }
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Grid) => {
+            use crate::project_slice::fill_entities::grid;
+
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(grid::polylines(
+                &fill,
+                traversal.scale,
+                object_reference,
+                grid::LayerGeometry {
+                    // Fill.cpp:1611 assigns the object-relative layer ID.
+                    layer_id: layer_index,
+                    bounds: grid_bounds,
+                    body_bounds,
+                },
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Triangles) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::triangles::polylines(
+                &fill,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+                fill_entities::triangles::LayerGeometry {
+                    layer_id: layer_index,
+                },
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::TriHexagon) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::stars::polylines(
+                &fill,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+                fill_entities::stars::LayerGeometry {
+                    layer_id: layer_index,
+                },
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Cubic) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::cubic::polylines(
+                &fill,
+                fill_entities::cubic::LayerGeometry {
+                    layer_id: layer_index,
+                    print_z: z,
+                },
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+            )?);
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::QuarterCubic) => {
+            let mut fill = fill;
+            fill.params.overlap = 0.0;
+            result.extend(fill_entities::quartercubic::polylines(
+                &fill,
+                z,
+                traversal.scale,
+                (object_bounding_box, body_bounds),
+            )?);
+        }
+        SurfaceFillPattern::Configured(
+            ProcessInfillPattern::TpmsD
+            | ProcessInfillPattern::TpmsFk
+            | ProcessInfillPattern::Gyroid,
+        ) => {
+            super::tpms::append(
+                fill,
+                traversal,
+                (object_index, layer_index, z),
+                (adaptive_fields, body_bounds),
+                result,
+            )?;
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::ThreeDHoneycomb) => {
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
+            let mut params = Honeycomb3dParams {
+                origin: object_bounding_box.center(),
+                z,
+                layer_height: {
+                    let prepared = &traversal.objects[object_index].predecessor.predecessor;
+                    let prelude = &prepared.predecessor.predecessor.object;
+                    let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
+                    plan.layers[layer_index].height
+                },
+                thickness_layers: fill.representative.thickness_layers,
+                complete_top: false,
+                smooth_factor: fill.params.smooth_factor,
+                resolution: traversal.resolved.views.full.process.print.resolution.0,
+                spacing: fill.params.spacing,
+                overlap: 0.0,
+                angle: fill.params.angle,
+                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
+                multiline: fill.params.multiline,
+                anchor_length: fill.params.anchor_length,
+                anchor_length_max: fill.params.anchor_length_max,
+                dont_sort: false,
+            };
+            for expolygon in fill.expolygons {
+                params.origin = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
+                result.extend(
+                    fill_honeycomb_3d(&expolygon, params, traversal.scale)
+                        .map_err(super::super::transaction::geometry_error)?,
+                );
+            }
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Line) => {
+            // `FillLine` (FillLine.cpp) — oscillating vertical lines, a
+            // distinct generator from the rectilinear family.
+            // Fill.cpp:1444-1446: use the anchoring fill's printing region.
+            let (resolved_object, _) = traversal.print_object_config(object_index);
+            let region = &resolved_object.all_regions[fill.region_id];
+            let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
+            for expolygon in fill.expolygons {
+                let reference = body_bounds
+                    .for_surface(&expolygon, object_bounding_box)?
+                    .center();
+                result.extend(
+                    crate::fill::line::fill_line(
+                        &expolygon,
+                        crate::fill::line::LineFillParams {
+                            dont_alternate_fill_direction: region.zaa_enabled.0
+                                && region.zaa_dont_alternate_fill_direction.0,
+                            spacing: fill.params.spacing,
+                            overlap: 0.0,
+                            density: (0.01 * f64::from(fill.params.density)) as f32,
+                            angle: fill.params.angle,
+                            layer_index,
+                            thickness_layers: fill.representative.thickness_layers.max(1),
+                            fixed_angle: fill.params.fixed_angle,
+                            bridge_angle: fill.params.bridge.then_some(fill.params.bridge_angle),
+                            reference,
+                            dont_adjust: fill.params.bridge,
+                        },
+                        traversal.scale,
+                    )
+                    .map_err(super::super::transaction::geometry_error)?
+                    .polylines,
+                );
+            }
+        }
+        SurfaceFillPattern::Configured(
+            pattern @ (ProcessInfillPattern::Rectilinear
+            | ProcessInfillPattern::ZigZag
+            | ProcessInfillPattern::Monotonic
+            | ProcessInfillPattern::MonotonicLine
+            | ProcessInfillPattern::AlignedRectilinear
+            | ProcessInfillPattern::CrossZag
+            | ProcessInfillPattern::LockedZag),
+        ) => {
+            let prelude = &traversal.objects[object_index]
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .object;
+            let resolved_object = traversal
+                .resolved
+                .objects
+                .iter()
+                .find(|object| object.source_object_index == prelude.identity().0)
+                .expect("anchoring retains its resolved object");
+            // Fill.cpp:1440-1447: use the anchoring fill's printing region.
+            let region = &resolved_object.all_regions[fill.region_id];
+            let call = crate::project_slice::fill_entities::SurfaceCall {
+                dont_alternate_fill_direction: region.zaa_enabled.0
+                    && region.zaa_dont_alternate_fill_direction.0,
+                layer_id: layer_index,
+                reference: object_reference,
+                scale: traversal.scale,
+                link_max_length: 0.0,
+                dont_adjust: false,
+            };
+            super::linear::append(
+                (fill, pattern),
+                call,
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
+        }
+        SurfaceFillPattern::Configured(
+            pattern @ (ProcessInfillPattern::AdaptiveCubic | ProcessInfillPattern::SupportCubic),
+        ) => {
+            for expolygon in &fill.expolygons {
+                let _ = expolygon;
+            }
+            let prelude = &traversal.objects[object_index]
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .object;
+            let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
+            let anchored = crate::project_slice::fill_entities::adaptive::anchoring_lines(
+                crate::project_slice::fill_entities::adaptive::AdaptiveObject::new(
+                    traversal,
+                    (object_index, layer_index),
+                    // Fill.cpp:1619 uses the same region selection for anchoring.
+                    object_spacing.for_pattern(pattern, fill.region_id),
+                    object_spacing,
+                ),
+                &fill,
+                z,
+                plan.layers[layer_index].id,
+                traversal.scale,
+            )?;
+            result.extend(anchored);
+            let _ = pattern;
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Honeycomb) => {
+            super::honeycomb::append(
+                fill,
+                traversal,
+                (object_index, layer_index),
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
+        }
+        SurfaceFillPattern::Configured(ProcessInfillPattern::Concentric) => {
+            // Fill.cpp:1479,1497 / FillBase.cpp:105-117: anchoring uses the
+            // zero-overlap fill_surface contraction before the pattern generator.
+            let params = crate::fill::FillParams {
+                density: (0.01_f64 * f64::from(fill.params.density)) as f32,
+                multiline: fill.params.multiline,
+                dont_adjust: false,
+            };
+            let delta = (-0.5 * fill.params.spacing / traversal.scale.factor()) as f32;
+            for expolygon in fill.expolygons {
+                let domains = offset_expolygon(&expolygon, delta, JoinType::Miter, 3.0)
+                    .map_err(super::super::transaction::geometry_error)?;
+                for domain in domains {
+                    result.extend(
+                        crate::fill::concentric_sparse::fill_concentric_sparse(
+                            &domain,
+                            fill.params.spacing,
+                            &params,
+                            fill.params.loop_clipping,
+                            traversal.scale,
+                        )
+                        .map_err(super::super::transaction::geometry_error)?,
+                    );
+                }
+            }
+        }
+        SurfaceFillPattern::Configured(
+            pattern @ (ProcessInfillPattern::HilbertCurve
+            | ProcessInfillPattern::ArchimedeanChords
+            | ProcessInfillPattern::OctagramSpiral),
+        ) => {
+            super::plane_path::append(
+                fill,
+                pattern,
+                traversal,
+                (object_bounding_box, body_bounds),
+                result,
+            )?;
+        }
+        pattern => {
+            return super::arms_tail::dispatch_tail(
+                (pattern, fill),
+                traversal,
+                (layer_index, z, object_bounding_box, body_bounds),
+                super::AnchoringContext {
+                    lightning_generator,
+                    adaptive_fields,
+                    grid_bounds,
+                },
+                result,
+            );
+        }
+    }
+    Ok(())
+}

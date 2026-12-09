@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects><object id="1"><range min_z="2.10005" max_z="6"><option opt_key="layer_height">0.2</option><option opt_key="wall_loops">3</option></range></object></objects>

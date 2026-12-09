@@ -1,0 +1,110 @@
+import type { PlaterSession, Scene } from "@ares-slicer/wasm";
+import { loadArrangeSettings } from "./arrange";
+import { presetCatalog } from "./presetCatalog";
+import { type CatalogSources, profileRequest } from "./presetSlice";
+import { slicer } from "./slicer";
+import { invalidatedSlices, type ModelFile, type PresetSelection, useApp } from "./store";
+
+/**
+ * An STL with complete presets becomes a plater session on the selected printer's bed, centered
+ * like one model loaded on an empty plate (Plater.cpp:7149-7160), so it can be moved and sliced
+ * per plate; the store keeps it as an STL scene without project settings. Returns the session's
+ * scene, whose `settings` are the composed config.
+ */
+export function openStlSession(
+  file: ModelFile,
+  scene: Scene,
+  selection: PresetSelection,
+  sources: CatalogSources,
+): Promise<Scene> {
+  // The shell places the model for both tabs; the plater keeps the session it holds for the same
+  // inputs, as switching tabs reloads nothing upstream.
+  const held = openedSession;
+  if (held && held.plater === useApp.getState().plater && sameInputs(held, file, selection, sources)) {
+    return Promise.resolve(held.placed);
+  }
+  // A request for the same inputs while they are still opening takes that opening.
+  if (inFlight && sameInputs(inFlight, file, selection, sources)) return inFlight.placed;
+  const opening = { file, selection, sources, placed: openSession(file, scene, selection, sources) };
+  inFlight = opening;
+  // Plater::load_files places a loaded model before the plate is ready to slice; the status waits for
+  // the first session of a file.
+  useApp.setState({ openingStlSession: openedSession?.file !== file });
+  const settled = () => {
+    if (inFlight !== opening) return;
+    inFlight = null;
+    useApp.setState({ openingStlSession: false });
+  };
+  opening.placed.then(settled, settled);
+  stlSessionOpening = opening.placed.catch(() => undefined);
+  return opening.placed;
+}
+
+type SessionInputs = { file: ModelFile; selection: PresetSelection; sources: CatalogSources };
+
+function sameInputs(held: SessionInputs, file: ModelFile, selection: PresetSelection, sources: CatalogSources) {
+  return (
+    held.file === file &&
+    held.selection === selection &&
+    held.sources.vendors === sources.vendors &&
+    held.sources.presetImports === sources.presetImports
+  );
+}
+
+/**
+ * The latest STL session opening. The GUI places a model before it can be sliced (Plater::load_files
+ * runs on the UI thread); a slice waits for this, so it slices the session the plater ends with. A newer
+ * opening replaces that session, and a slice of it is then discarded (`slicePlates`).
+ */
+let stlSessionOpening: Promise<unknown> = Promise.resolve();
+/** The session the plater holds and the inputs it was opened for. */
+let openedSession: (SessionInputs & { plater: PlaterSession; placed: Scene }) | null = null;
+/** The opening still running and its inputs. */
+let inFlight: (SessionInputs & { placed: Promise<Scene> }) | null = null;
+
+export function stlSessionOpened(): Promise<unknown> {
+  return stlSessionOpening;
+}
+
+async function openSession(
+  file: ModelFile,
+  scene: Scene,
+  selection: PresetSelection,
+  sources: CatalogSources,
+): Promise<Scene> {
+  const { selection: profiles, options } = await profileRequest(scene, selection);
+  const catalog = await presetCatalog();
+  const plater =
+    file.kind === "stl-batch"
+      ? await slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
+      : file.kind === "step"
+        ? await slicer.createPlaterSessionFromStepWithProfiles(
+            file.bytes,
+            file.name,
+            file.options,
+            catalog,
+            profiles,
+            options,
+          )
+        : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
+  await plater.setInstalledVendors(catalog);
+  const held = openedSession;
+  if (held?.file === file && useApp.getState().plater === held.plater) await plater.inheritPurgeMode(held.plater);
+  const placed = await plater.scene();
+  if (useApp.getState().file !== file) {
+    void plater.free();
+    return placed;
+  }
+  const previous = useApp.getState().plater;
+  useApp.setState(({ slice }) => ({
+    plater,
+    scene: { ...placed, format: scene.format, settings: null },
+    currentPlate: 0,
+    arrange: null,
+    ...invalidatedSlices(slice),
+  }));
+  openedSession = { plater, file, selection, sources, placed };
+  await loadArrangeSettings(plater);
+  void previous?.free();
+  return placed;
+}

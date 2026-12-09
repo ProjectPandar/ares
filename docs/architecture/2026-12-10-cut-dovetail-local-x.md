@@ -1,0 +1,15 @@
+# Admit the Dovetail local X move
+
+OrcaSlicer `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` renders and registers the Dovetail X-move handle in `src/slic3r/GUI/Gizmos/GLGizmoCut.cpp:1312–1327,1517–1522`. `GLGizmoCut3D::dragging_grabber_move` projects the drag onto the normalized `m_rotation_m * UnitX()` direction and adds that displacement to the current center (`:1727–1762`). `set_center_pos` adjusts the transformed bounds along the cut normal (`:1873–1900`); this in-plane move does not change the normal component. `get_cut_matrix` converts the final center to the instance frame (`:3503–3516`), and `src/libslic3r/CutUtils.cpp::Cut::perform_with_groove` uses that matrix for the shoulder, flap, and trim cuts (`:685–731`). The selected-solid flap-fit and four groove-line tests still apply (`GLGizmoCut.cpp:3422–3471`).
+
+## Ares boundary
+
+In `crates/ares-core/src/project/domain/cut/groove.rs::ProjectObject::cut_groove`, replace the temporary XY-center restriction with admission of the rotated local X move. `CutFrame` already takes the final bed-space center and rotation, not a drag event or start height. Preserve the existing bed-space Z contract. In XY, admit centers on the line through the solid bounds' XY midpoint in the direction of the frame's projected local X axis, allowing the existing `1e-6` mm centering tolerance across that line. If local X projects to zero, leave XY centered. Do not clamp, snap, or reconstruct the supplied frame, and do not bound the distance along X: the existing groove-line intersection test decides if the displaced groove still intersects the solid. This does not admit the separate local Y handle, whose visibility depends on groove angle (`GLGizmoCut.cpp:1330–1333`).
+
+Keep the existing proper rotation contract, single groove, groove dimensions and tolerances, indexed geometry ordering, upper Place on Cut and lower Keep Orientation, source-plate placement, and cut-family metadata. Count/gap, local Y moves, alternate placements, connectors, multi-solid/instance objects, and preview remain out of scope.
+
+## Verification
+
+Use the centered `cut-frustum.3mf` control at bed-space `[135.5,136,5]` mm with the stock single groove (depth/width `1/4` mm, flap/groove `60°/0°`, tolerances `0.1/0.1` mm). Both Native lanes admit signed horizontal moves of `−1` and `+1` mm, and each move changes both member streams without moving the output instances in XY. Add a rotated local X witness to distinguish the port from a world-X-only allowance. Obtain its final center and rotation from the pinned Native probe before running Ares. The probe exercises admission and dispatch, not drag rendering.
+
+Before production edits, record exact-tip rejection in both lanes, alongside passing centered authoring and Native-authored replay. Compare exact live and reopened indexed meshes, transforms, plate membership and metadata, and both complete normalized member G-code streams after aligned archive round trips. Keep exact scene/archive preservation for a rejected off-axis move and a local X move whose groove lines miss the solid.

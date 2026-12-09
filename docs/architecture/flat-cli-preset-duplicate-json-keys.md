@@ -1,0 +1,11 @@
+# Repeated JSON keys in flat CLI presets
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) uses `load_config_file` for both `--load-settings` and `--load-filaments` (`OrcaSlicer.cpp:2205–2241,2283,2424`). In `ConfigBase::load_from_json`, the JSON object is parsed before metadata dispatch (`Config.cpp:932–941`). The DOM parser assigns each member value to the slot for its key (`deps_src/nlohmann/detail/input/json_sax.hpp:236,311`). The last occurrence of an identical decoded key supplies the entire value, including for ordinary settings.
+
+`profiles/load_settings/metadata.rs::parse` is the Ares boundary. Decode the object with last-value semantics before inspecting its fields or deserializing `ProfileDocument`. Use the surviving values for the existing flat-file test and apply the [reserved metadata spelling rule](flat-cli-preset-metadata-key-case.md) to the surviving keys. `Config.cpp:940–980` visits keys in byte order and uses the first distinct spelling in each reserved group. With `NaMe` set twice and `name` set once, the last `NaMe` value wins. `is_custom_defined` remains ignored on the flat route. Ordinary keys and `inherits` and `include` retain their existing case-sensitive interpretation. Installed user-directory admission and the separate source header in `catalog/document/source.rs` are a follow-on slice.
+
+## Verification
+
+Use one flattened Ender-3 preset trio and a placed cube. Exercise a repeat of lowercase `name` in the process and filament independently. Use the original name as the final value. Exercise a repeat of `layer_height` with `0.22` followed by `0.21`, and a repeat of the winning `NaMe` spelling with `name` present. The lowercase, distinct-spelling, and ordinary-key controls exercise the existing interpretation.
+
+Both reference lanes compare exit status, complete G-code with only the generator banner removed, and complete `result.json` with elapsed times zeroed. Native must run first and use the last value of the selected spelling. On `31fb957e63`, repeated `name` is rejected on both CLI lists, while the ordinary-option repeat succeeds. Before the fix, verify the actual outcomes on the tests-only commit and report the counts for each lane.

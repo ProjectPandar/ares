@@ -1,0 +1,7 @@
+# Organic model-rest routing on belts
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) resolves Tree Default to Organic (`src/libslic3r/Support/SupportParameters.hpp:208–221`) and dispatches that style to `generate_tree_support_3D` (`Support/TreeSupport.cpp:1905–1906`). Inside Organic, `support_on_build_plate_only` determines whether support may rest on the model (`Support/TreeSupportCommon.hpp:87,300`). None of these decisions checks the belt slice angle.
+
+In `crates/ares-core/src/project_slice/belt/support_admission.rs`, use resolved Organic style and the existing automatic-tree layout checks without requiring X/+30°. Do not replace the angle check with a list of tested angles. Keep the existing placement frame, one-owner and one-filament constraints, by-layer sequence, general belt geometry validation, and paint eligibility checks. Preserve the separate Hybrid angle restriction. The configured plate-only flag still controls model rest; neither path changes the generator or paint projection.
+
+Use a single unpainted X/+45° placement of `tests/parity/belt-tree-support/organic-cantilever.3mf`. With model rest enabled, both Organic and Default must produce Native support-interface extrusion that is absent in their plate-only controls. A support-disabled control must produce neither support base nor interface extrusion. In Official and Seeded, compare the entire ordered Native, CLI, and public Rust API G-code for both witnesses and all controls after removing only the generator banner.

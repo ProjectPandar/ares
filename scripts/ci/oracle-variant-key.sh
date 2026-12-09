@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+variant="${1:-}"
+case "$variant" in
+  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import) ;;
+  *) printf 'unknown oracle variant: %s\n' "$variant" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/../.."
+# shellcheck source=scripts/ci/oracle-image.env
+source scripts/ci/oracle-image.env
+
+fingerprint="$(
+  {
+    printf 'ORCA_REF=%s\nORCA_NIXPKGS_REV=%s\n' "$ORCA_REF" "$ORCA_NIXPKGS_REV"
+    {
+      printf '%s\0' scripts/ci/build-oracle.sh
+      git ls-files -z -- tools/chain-probe/
+    } | LC_ALL=C sort -z | xargs -0 sha256sum --
+  } | sha256sum
+)"
+printf 'oracle-variant-%s-%s\n' "$variant" "${fingerprint%% *}"

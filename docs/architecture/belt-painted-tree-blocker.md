@@ -1,0 +1,9 @@
+# Painted blockers with Default tree support on belt printers
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) collects support annotation volumes and projects painted facets in `src/libslic3r/Support/TreeSupport.cpp:1175–1178`. At `TreeSupport.cpp:1254–1260`, the tree generator unions and expands blocker polygons and subtracts them from overhangs, cantilevers, and sharp tails. The facet projection uses the sliced object transform composed with the volume transform (`src/libslic3r/PrintObject.cpp:5494–5510`).
+
+On a single-placement X45 belt project, painting two underside triangles as blockers reduces Native support extrusion from 26,423 to 10,794 positive motion commands in both reference lanes. Ares at `b5d5a46aa` matches the unpainted control and rejects the painted project in `crates/ares-core/src/project_slice/belt.rs:153–156`. The predicate in `belt/painted_support.rs:26–27` limits painted support to Normal Auto Grid.
+
+Extend blocker-only admission to enabled, build-plate-only `tree(auto)` with style `default`. The slice covers by-layer X45 printing with one placement, one printable model volume and one configured and used filament. It uses the owner's sliced frame for blocker projection. Painted enforcers, other tree styles, organic, manual support and combinations with brim, raft, enforced layers or annotation volumes are outside this slice.
+
+Exercise the public saved-project CLI with both inputs in the official and seeded Native lanes. The two projects differ only in the painted facet attributes. The unpainted control must have support extrusion, and the painted case must retain support extrusion while reducing its positive motion count. Both outputs must match complete ordered Native G-code under the existing generator and vendor timestamp normalization.

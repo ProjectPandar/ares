@@ -1,0 +1,53 @@
+{
+  "base": "5faa5f39cf370c5f",
+  "project_settings": {
+    "bottom_shell_layers": "4",
+    "brim_type": "auto_brim",
+    "default_print_profile": "0.20mm Standard @Creality Ender3 0.2",
+    "detect_thin_wall": "1",
+    "enable_overhang_speed": "1",
+    "enable_prime_tower": "1",
+    "filament_max_volumetric_speed": [
+      "12"
+    ],
+    "fuzzy_skin_noise_type": "classic",
+    "initial_layer_line_width": "0.22",
+    "inner_wall_line_width": "0.25",
+    "inner_wall_speed": "40",
+    "line_width": "0.25",
+    "max_layer_height": [
+      "0.16"
+    ],
+    "min_layer_height": [
+      "0.04"
+    ],
+    "nozzle_diameter": [
+      "0.2"
+    ],
+    "outer_wall_line_width": "0.25",
+    "outer_wall_speed": "40",
+    "print_compatible_printers": [
+      "Creality Ender-3 0.2 nozzle"
+    ],
+    "print_settings_id": "0.20mm Standard @Creality Ender3 0.2",
+    "printer_settings_id": "Creality Ender-3 0.2 nozzle",
+    "printer_variant": "0.2",
+    "seam_gap": "10%",
+    "seam_position": "aligned",
+    "skirt_height": "2",
+    "skirt_loops": "2",
+    "skirt_speed": "50",
+    "slow_down_for_layer_cooling": [
+      "1"
+    ],
+    "small_perimeter_speed": "50%",
+    "small_perimeter_threshold": "0",
+    "sparse_infill_density": "15%",
+    "sparse_infill_line_width": "0.25",
+    "support_line_width": "0.18",
+    "support_speed": "40",
+    "top_shell_layers": "5",
+    "top_surface_line_width": "0.2",
+    "wall_loops": "2"
+  }
+}

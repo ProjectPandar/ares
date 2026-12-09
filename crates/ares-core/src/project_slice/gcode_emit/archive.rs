@@ -1,0 +1,204 @@
+use super::{brim, footprint, layers};
+use crate::gcode_processor::SavedSlotProjection;
+use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
+use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
+use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
+
+pub(super) fn facts(
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+    schedule: &layers::Schedule,
+    brim: &[Option<brim::BrimPlan>],
+    source: ArchiveSource,
+) -> Result<ArchivePlate, SliceError> {
+    let settings = &traversal.resolved.views.full;
+    let bbl = super::tags::Tags::of(traversal).is_bbl();
+    let use_gcode_name =
+        !bbl && footprint::EXCLUDE_FLAVORS.contains(&settings.printer.gcode.gcode_flavor);
+    let objects = traversal
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(index, prepared)| {
+            let (model_index, _) = prepared
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .object
+                .identity();
+            let footprint = footprint::export_object_footprint(
+                traversal,
+                schedule,
+                brim[index].as_ref(),
+                index,
+            )
+            .ok_or_else(|| {
+                SliceError::InvalidInput(
+                    "sliced 3MF requires one printable instance per object".into(),
+                )
+            })?;
+            Ok(crate::SlicedArchiveObject {
+                model_index,
+                name: traversal.project.objects()[model_index].name().to_owned(),
+                gcode_name: use_gcode_name.then(|| {
+                    footprint::instance_name(
+                        traversal.project.objects()[model_index].name(),
+                        index as u32,
+                        0,
+                    )
+                }),
+                identify_id: schedule.instances[index][0].label_id,
+                bounds: footprint.bounds,
+                area: footprint.area,
+                layer_height: footprint.layer_height,
+            })
+        })
+        .collect::<Result<_, SliceError>>()?;
+    let raw = &traversal.project.documents().project_settings_raw;
+    let setting = |key: &str| {
+        raw.get(key)
+            .and_then(|value| value.element(0))
+            .and_then(crate::project::raw_settings::RawConfigValue::token)
+            .unwrap_or_default()
+    };
+    let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
+    let saved_single_nozzle = matches!(source, ArchiveSource::Saved(_))
+        && traversal.project.documents().bbl_family_3mf
+        && settings.project.print.nozzle_diameter.0.len() == 1;
+    // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
+    let saved_single_nozzle_filament_map = saved_single_nozzle.then(|| {
+        settings
+            .project
+            .gcode
+            .filament_map
+            .0
+            .iter()
+            .map(|id| id.0)
+            .collect()
+    });
+    let saved_logical_filament = if saved_single_nozzle {
+        single_layer_filament(schedule)
+    } else {
+        None
+    };
+    let (project_settings, stl_model) = match source {
+        // Native refresh already determines which sparse options are present.
+        ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
+        ArchiveSource::Saved(_) => (saved_settings(raw), None),
+        ArchiveSource::DirectStl => {
+            let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
+            // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
+            raw.complete_filament_variant_defaults()?;
+            let model = crate::project::export::placed_stl_model(&traversal.project, None, false)?;
+            (raw, Some(model))
+        }
+    };
+    Ok(ArchivePlate {
+        source,
+        objects,
+        layer_count: schedule.layer_count(),
+        filament_color: setting("filament_colour"),
+        filament_type: settings.filament.gcode.filament_type.0[0].clone(),
+        filament_id: setting("filament_ids"),
+        nozzle_diameter,
+        label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        bbl_printer: bbl,
+        saved_single_nozzle_filament_map,
+        saved_logical_filament,
+        project_settings,
+        stl_model,
+    })
+}
+
+fn single_layer_filament(schedule: &layers::Schedule) -> Option<u32> {
+    let ordering = &schedule.tool_ordering;
+    let first = ordering.first_extruder?;
+    // GCode.cpp:4996–5028 collapses this case to one layer set and one sequence entry.
+    (schedule.tower.is_none()
+        && !ordering.layers.is_empty()
+        && ordering
+            .layers
+            .iter()
+            .all(|layer| layer.extruders == [first]))
+    .then_some(first as u32)
+}
+
+fn slot_projection(
+    logical_filament: u32,
+    statistics: &PrintEstimatedStatistics,
+    settings: &ProjectSettings,
+) -> Option<SavedSlotProjection> {
+    // The existing saved filament record is processor record zero, not the logical layer tool.
+    let (&volume, other_records) = statistics.total_volumes_per_extruder.split_first()?;
+    if other_records.iter().any(|&volume| volume != 0.0) {
+        return None;
+    }
+    // PlateData::parse_filament_info (bbs_3mf.cpp:729–750) uses processor floats.
+    let filament = &settings.filament.gcode;
+    let diameter = f64::from(filament.filament_diameter.0.first()?.0 as f32);
+    let density = f64::from(filament.filament_density.0.first()?.0 as f32);
+    let section = std::f64::consts::PI * (0.5 * diameter).powi(2);
+    Some(SavedSlotProjection {
+        logical_filament,
+        used_m: if section < 1e-4 {
+            0.0
+        } else {
+            0.001 * volume / section
+        },
+        used_g: volume * density * 0.001,
+    })
+}
+
+pub(super) fn sliced_archive(
+    mut facts: ArchivePlate,
+    statistics: &PrintEstimatedStatistics,
+    settings: &ProjectSettings,
+) -> Result<crate::SlicedArchive, SliceError> {
+    if matches!(
+        facts.source,
+        ArchiveSource::Saved(SavedArchiveConfig::Secure)
+    ) {
+        erase_private_print_host_fields(&mut facts.project_settings);
+    }
+    Ok(crate::SlicedArchive {
+        objects: facts.objects,
+        layer_count: facts.layer_count,
+        filament_color: facts.filament_color,
+        filament_type: facts.filament_type,
+        filament_id: facts.filament_id,
+        nozzle_diameter: facts.nozzle_diameter,
+        label_object_enabled: facts.label_object_enabled,
+        bbl_printer: facts.bbl_printer,
+        saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
+        saved_slot_projection: facts
+            .saved_logical_filament
+            .and_then(|filament| slot_projection(filament, statistics, settings)),
+        project_settings: write_project_settings_raw(
+            &facts.project_settings,
+            matches!(
+                facts.source,
+                ArchiveSource::Saved(SavedArchiveConfig::Cli | SavedArchiveConfig::Secure)
+            ),
+        )?,
+        stl_model: facts.stl_model,
+    })
+}
+
+fn saved_settings(
+    settings: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> crate::project::raw_settings::ProjectSettingsRaw {
+    let mut settings = settings.clone();
+    // OrcaSlicer.cpp:3723–3728 fills the per-filament compatibility vector
+    // from the loaded filament preset; its unset condition is an empty string.
+    if !settings.contains_key("compatible_process_expression_group") {
+        settings.insert_strings("compatible_process_expression_group", &[String::new()]);
+    }
+    // PrintConfig.cpp:3275–3281, OrcaSlicer.cpp:4250–4256: the default
+    // material-flow vector is present even for an ordinary filament printer.
+    if !settings.contains_key("pellet_flow_coefficient") {
+        let key = "pellet_flow_coefficient";
+        let default = crate::option_definition(key).unwrap();
+        settings.insert_strings(key, &[default.default_wire_value.to_owned()]);
+    }
+    settings
+}

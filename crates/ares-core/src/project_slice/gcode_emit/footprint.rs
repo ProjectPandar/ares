@@ -1,0 +1,285 @@
+//! Per-instance object geometry for Klipper/Marlin object exclusion and
+//! first-layer/timelapse bounds helpers.
+
+use crate::geometry::{CoordinateScale, Point, Polygon, convex_hull};
+use crate::project_slice::gcode_emit::{format_processor_float, tags::Tags};
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::{Point3d, ProjectInstance, ProjectObject, ProjectVolumeType};
+
+pub(super) type FirstLayerBounds = (f64, f64, f64, f64);
+
+pub(super) use crate::project_slice::extrusion_coverage::covered_by_spacing;
+mod islands;
+pub(super) use islands::FirstLayerIslands;
+pub(super) use islands::support_no_brim;
+mod first_layer;
+pub(super) use first_layer::{
+    export_object_footprint, first_layer_bounds, first_layer_convex_hull, first_layer_object_center,
+};
+
+pub(super) fn model_bounds(
+    traversal: &PreparedPostClassicTraversal,
+) -> Option<(f64, f64, f64, f64)> {
+    let object = traversal.project.objects().first()?;
+    let (min, max) = instance_model_bounds(object, object.instances().first()?)?;
+    Some((min.x, min.y, max.x, max.y))
+}
+
+/// `ModelObject::instance_bounding_box` (Model.cpp:1782–1793).
+pub(super) fn instance_model_bounds(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+) -> Option<(Point3d, Point3d)> {
+    let instance_transform = instance.transform();
+    let mut bounds = None::<(Point3d, Point3d)>;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+    {
+        let transform = instance_transform.then(volume.transform());
+        for &vertex in volume.mesh().vertices() {
+            let point = transform.transform_point(vertex);
+            bounds = Some(match bounds {
+                Some((min, max)) => (
+                    Point3d::new(min.x.min(point.x), min.y.min(point.y), min.z.min(point.z)),
+                    Point3d::new(max.x.max(point.x), max.y.max(point.y), max.z.max(point.z)),
+                ),
+                None => (point, point),
+            });
+        }
+    }
+    bounds
+}
+
+/// `PrintApply.cpp:150`, `PrintObject.cpp:110,130`: scale translation and
+/// raw model center separately, then add the integer instance shift.
+pub(super) fn instance_shift(
+    instance: &ProjectInstance,
+    center: Point,
+    scale: CoordinateScale,
+) -> Point {
+    let translation = instance
+        .transform()
+        .transform_point(Point3d::new(0.0, 0.0, 0.0));
+    let x = scale
+        .checked_scale(translation.x)
+        .expect("resolved instance has a scaled X translation");
+    let y = scale
+        .checked_scale(translation.y)
+        .expect("resolved instance has a scaled Y translation");
+    Point::new(x + center.x(), y + center.y())
+}
+
+pub(super) const EXCLUDE_FLAVORS: [crate::GCodeFlavor; 4] = [
+    crate::GCodeFlavor::Klipper,
+    crate::GCodeFlavor::MarlinLegacy,
+    crate::GCodeFlavor::MarlinFirmware,
+    crate::GCodeFlavor::RepRapFirmware,
+];
+
+/// One `EXCLUDE_OBJECT_DEFINE` / `M486 S..` record per print instance
+/// (`GCode.cpp:8084-8108`).
+pub(super) struct InstanceDefinition {
+    pub(super) name: String,
+    pub(super) unique_id: usize,
+    /// `CENTER=.. POLYGON=..` body for Klipper; `None` degenerates to a skip.
+    pub(super) klipper_body: Option<String>,
+}
+
+pub(super) fn definitions(
+    traversal: &PreparedPostClassicTraversal,
+    print_origin: (f64, f64),
+) -> Vec<InstanceDefinition> {
+    let scale = traversal.scale;
+    let tolerance_mm = traversal
+        .resolved
+        .views
+        .full
+        .process
+        .print
+        .exclude_object_tolerance
+        .0;
+    let mut unique_id = 0;
+    let mut output = Vec::new();
+    for object_index in 0..traversal.objects.len() {
+        let (resolved, group) = traversal.print_object_config(object_index);
+        let object = &traversal.project.objects()[resolved.source_object_index];
+        for (instance_index, &member) in group.instance_indices.iter().enumerate() {
+            let instance = &object.instances()[member];
+            output.push(InstanceDefinition {
+                name: instance_name(object.name(), object_index as u32, instance_index as u32),
+                unique_id,
+                klipper_body: klipper_body(object, instance, scale, print_origin, tolerance_mm),
+            });
+            unique_id += 1;
+        }
+    }
+    output
+}
+
+impl InstanceDefinition {
+    pub(super) fn append(&self, output: &mut Vec<u8>, klipper: bool, rrf: bool) {
+        let text = if klipper {
+            let Some(body) = &self.klipper_body else {
+                return;
+            };
+            format!("EXCLUDE_OBJECT_DEFINE NAME={} {body}\n", self.name)
+        } else if rrf {
+            // RepRapFirmware takes the object name on the select line
+            // (`GCode.cpp:8110-8113`).
+            format!("M486 S{} A\"{}\"\nM486 S-1\n", self.unique_id, self.name)
+        } else {
+            format!("M486 S{}\nM486 A{}\nM486 S-1\n", self.unique_id, self.name)
+        };
+        output.extend_from_slice(text.as_bytes());
+    }
+}
+
+/// Start/end label strings for the in-print object markers
+/// (`GCode.cpp:5360-5372, 5478-5494`), or `None` when exclusion is disabled.
+pub(super) fn in_print_labels(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    copy_index: usize,
+) -> (Option<String>, Option<String>) {
+    let settings = &traversal.resolved.views.full;
+    if !EXCLUDE_FLAVORS.contains(&settings.printer.gcode.gcode_flavor)
+        || !settings.process.print.exclude_object.0
+        || Tags::of(traversal).is_bbl()
+    {
+        return (None, None);
+    }
+    let (resolved, _) = traversal.print_object_config(object_index);
+    let object = &traversal.project.objects()[resolved.source_object_index];
+    let preceding_instances = (0..object_index)
+        .map(|index| {
+            traversal
+                .print_object_config(index)
+                .1
+                .instance_indices
+                .len()
+        })
+        .sum::<usize>()
+        + copy_index;
+    let name = instance_name(object.name(), object_index as u32, copy_index as u32);
+    let klipper = settings.printer.gcode.gcode_flavor == crate::GCodeFlavor::Klipper;
+    let start = if klipper {
+        format!("EXCLUDE_OBJECT_START NAME={name}\n")
+    } else {
+        format!("M486 S{preceding_instances}\n")
+    };
+    let end = if klipper {
+        format!("EXCLUDE_OBJECT_END NAME={name}\n")
+    } else {
+        "M486 S-1\n".to_owned()
+    };
+    (Some(start), Some(end))
+}
+
+fn klipper_body(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+    scale: CoordinateScale,
+    print_origin: (f64, f64),
+    tolerance_mm: f64,
+) -> Option<String> {
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    let mut points = Vec::new();
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+    {
+        let transform = instance.transform().then(volume.transform());
+        // Model.cpp:2818–2837: truncate projected coordinates and translation
+        // separately. Keep their integer sum through hull and simplification.
+        let matrix = transform.as_matrix();
+        let offset_x = scale.checked_scale(matrix[0][3])?;
+        let offset_y = scale.checked_scale(matrix[1][3])?;
+        for vertex in volume.mesh().vertices() {
+            let rotated_x =
+                matrix[0][0] * vertex.x + matrix[0][1] * vertex.y + matrix[0][2] * vertex.z;
+            let rotated_y =
+                matrix[1][0] * vertex.x + matrix[1][1] * vertex.y + matrix[1][2] * vertex.z;
+            // The exclusion center uses the transformed mesh bounds (Model.cpp:1782–1794).
+            let transformed = [rotated_x + matrix[0][3], rotated_y + matrix[1][3]];
+            for (axis, coordinate) in transformed.into_iter().enumerate() {
+                min[axis] = min[axis].min(coordinate);
+                max[axis] = max[axis].max(coordinate);
+            }
+            let x = scale.checked_scale(rotated_x)?.checked_add(offset_x)?;
+            let y = scale.checked_scale(rotated_y)?.checked_add(offset_y)?;
+            points.push(Point::new(x, y));
+        }
+    }
+    if points.is_empty() {
+        return None;
+    }
+    let mut hull = Polygon::new(convex_hull(&points));
+    // Print.cpp:7128–7132, Polygon.cpp:112–118: scale mm without quantizing,
+    // then simplify the closed polygon, not an open chain's fixed endpoints.
+    hull.douglas_peucker(scale.scaled_delta(tolerance_mm));
+    let hull = hull.into_points();
+    if hull.is_empty() {
+        return None;
+    }
+    let unscaled = |point: &Point| [scale.unscale(point.x()), scale.unscale(point.y())];
+    // GCode.cpp:11490–11501 and Print.cpp:4548–4558 translate the rendered outline to print space.
+    let coordinate = |point: &Point| {
+        let [x, y] = unscaled(point);
+        format!(
+            "[{},{}]",
+            format_processor_float(x - print_origin.0),
+            format_processor_float(y - print_origin.1)
+        )
+    };
+    let polygon = hull
+        .iter()
+        .chain(hull.first())
+        .map(coordinate)
+        .collect::<Vec<_>>()
+        .join(",");
+    Some(format!(
+        "CENTER={},{} POLYGON=[{polygon}]",
+        format_processor_float((min[0] + max[0]) * 0.5 - print_origin.0),
+        format_processor_float((min[1] + max[1]) * 0.5 - print_origin.1),
+    ))
+}
+
+/// `get_instance_name` (`GCode.cpp:4378-4386`): sanitize the object name,
+/// compose `<name>_id_<object>_copy_<instance>`, then sanitize again.
+pub(super) fn instance_name(object_name: &str, object_id: u32, instance_id: u32) -> String {
+    let composed = format!(
+        "{}_id_{object_id}_copy_{instance_id}",
+        sanitize_instance_name(object_name)
+    );
+    sanitize_instance_name(&composed)
+}
+
+/// `sanitize_instance_name` (`GCode.cpp:4364-4375`): collapse runs of
+/// printable-special characters into `_`, then strip edge underscores.
+fn sanitize_instance_name(name: &str) -> String {
+    const SPECIAL: [char; 22] = [
+        ' ', '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '=', '+', '[', ']', '{', '}', ';',
+        ':', '"', ',', '\'',
+    ];
+    let mut output = String::with_capacity(name.len());
+    let mut separator = false;
+    for character in name.chars() {
+        if SPECIAL.contains(&character) {
+            if !separator {
+                output.push('_');
+            }
+            separator = true;
+        } else {
+            separator = false;
+            output.push(character);
+        }
+    }
+    // Upstream erases at most one leading and one trailing underscore
+    // (`GCode.cpp:4368-4375`).
+    let stripped = output.strip_prefix('_').unwrap_or(&output);
+    stripped.strip_suffix('_').unwrap_or(stripped).to_owned()
+}

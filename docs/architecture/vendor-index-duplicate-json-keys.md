@@ -1,0 +1,9 @@
+# Repeated JSON keys in vendor profile indexes
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) reads a vendor root index in `PresetBundle.cpp:8153–8291`. The nlohmann DOM parser assigns each decoded member to its object slot (`json_sax.hpp:233–238,291–312`), so the last exact `process_list` member survives before `PresetBundle.cpp:8266` dispatches the list. The same rule applies to list-entry members before `PresetBundle.cpp:8197–8217` reads `name` and `sub_path`.
+
+The explicit preset loader (`crates/ares-cli/src/preset_sources.rs:295`) calls `VendorManifest::parse`, which currently decodes directly into `VendorIndex` and rejects repeated typed fields. The optional loader (`crates/ares-cli/src/project_presets.rs:32`) already collapses exact duplicates by decoding to `serde_json::Value` first. Use the shared `last_wins_object` parser for the required vendor index to collapse exact repeats throughout the object before typed validation. Keep UTF-8 BOM handling, list order, and case-sensitive Ares index field recognition. Vendor child decoding has its own rules for distinct spellings.
+
+## Verification contract
+
+Use the manifest-backed Ender-3 fixture. The duplicate `process_list` case supplies the same selected template in a first list pointing to the 0.22 mm process and a last list pointing to the 0.21 mm process. The duplicate `sub_path` case supplies the same selected entry with a first 0.22 mm path and a last 0.21 mm path. Single-list/path controls retain each value. Run pinned Native first in official and seeded lanes, then Ares. Native duplicate outputs must equal the last-only control and differ from first-only on complete normalized G-code and `result.json`. Ares must match Native after the fix. Normalize only the existing G-code banner and result wall-clock fields.

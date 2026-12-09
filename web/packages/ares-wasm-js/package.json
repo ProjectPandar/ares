@@ -1,0 +1,61 @@
+{
+  "name": "@ares-slicer/wasm",
+  "version": "0.1.0",
+  "description": "Ares slicer (Rust rewrite of OrcaSlicer libslic3r) compiled to WebAssembly, with a Web Worker client.",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProjectPandar/ares.git",
+    "directory": "web/packages/ares-wasm-js"
+  },
+  "homepage": "https://github.com/ProjectPandar/ares/tree/main/web/packages/ares-wasm-js#readme",
+  "bugs": "https://github.com/ProjectPandar/ares/issues",
+  "keywords": [
+    "3d-printing",
+    "slicer",
+    "gcode",
+    "orcaslicer",
+    "wasm",
+    "webassembly"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/worker.js"
+  ],
+  "files": [
+    "dist",
+    "!dist/wasm",
+    "!dist/archiveImport.d.ts",
+    "!dist/platerEdit.d.ts",
+    "!dist/workerPlaterSource.d.ts",
+    "!dist/workerCatalog.d.ts",
+    "!dist/workerClient.d.ts",
+    "!dist/workerCrash.d.ts",
+    "!dist/workerTransfer.d.ts",
+    "!dist/workerViewer.d.ts",
+    "!dist/toolpathTextures.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./ares_wasm_bg.wasm": "./dist/ares_wasm_bg.wasm",
+    "./ares-gcode-js-runner.wasm": "./dist/ares-gcode-js-runner.wasm",
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build:wasm": "bun scripts/build-wasm.mjs",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "prepack": "bun run build && bun -e \"require('node:fs').copyFileSync('../../../LICENSES/AGPL-3.0.txt', 'LICENSE')\"",
+    "typecheck": "bun check --no-script -p tsconfig.json"
+  }
+}

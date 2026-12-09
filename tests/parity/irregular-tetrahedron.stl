@@ -1,0 +1,30 @@
+solid irregular_tetrahedron
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 31 0 0
+      vertex 0 17 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 4 3 29
+      vertex 31 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 0 17 0
+      vertex 4 3 29
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 31 0 0
+      vertex 4 3 29
+      vertex 0 17 0
+    endloop
+  endfacet
+endsolid irregular_tetrahedron

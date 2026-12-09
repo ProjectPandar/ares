@@ -1,0 +1,304 @@
+{
+  "base": "0b8dd84b1a2a9058",
+  "project_settings": {
+    "bottom_shell_layers": "3",
+    "bottom_shell_thickness": "0",
+    "bridge_speed": "25",
+    "complete_print_exhaust_fan_speed": [
+      "70"
+    ],
+    "default_acceleration": "10000",
+    "default_filament_profile": [
+      "Generic PLA @System"
+    ],
+    "default_jerk": "9",
+    "default_print_profile": "0.20mm Standard @Rook MK1 LDO",
+    "deretraction_speed": [
+      "60"
+    ],
+    "during_print_exhaust_fan_speed": [
+      "70"
+    ],
+    "enable_support": "0",
+    "eng_plate_temp": [
+      "0"
+    ],
+    "eng_plate_temp_initial_layer": [
+      "0"
+    ],
+    "exclude_object": "1",
+    "extruder_clearance_height_to_lid": "140",
+    "extruder_clearance_height_to_rod": "36",
+    "extruder_clearance_radius": "65",
+    "filament_end_gcode": [
+      "; filament end gcode\n"
+    ],
+    "filament_ids": [
+      "OGFL99"
+    ],
+    "filament_long_retractions_when_cut": [
+      "nil"
+    ],
+    "filament_max_volumetric_speed": [
+      "12"
+    ],
+    "filament_retraction_distances_when_cut": [
+      "nil"
+    ],
+    "filament_retraction_length": [
+      "nil"
+    ],
+    "filament_retraction_speed": [
+      "nil"
+    ],
+    "filament_settings_id": [
+      "Generic PLA @System"
+    ],
+    "filament_start_gcode": [
+      "; Filament gcode\n"
+    ],
+    "filename_format": "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode",
+    "gap_infill_speed": "200",
+    "gcode_flavor": "klipper",
+    "hot_plate_temp": [
+      "55"
+    ],
+    "hot_plate_temp_initial_layer": [
+      "55"
+    ],
+    "infill_combination": "0",
+    "infill_jerk": "12",
+    "infill_wall_overlap": "25%",
+    "initial_layer_infill_speed": "100",
+    "initial_layer_jerk": "7",
+    "initial_layer_line_width": "120%",
+    "initial_layer_print_height": "0.2",
+    "initial_layer_speed": "80",
+    "inner_wall_acceleration": "8000",
+    "inner_wall_jerk": "7",
+    "inner_wall_line_width": "110%",
+    "inner_wall_speed": "200",
+    "internal_bridge_speed": "70",
+    "internal_solid_infill_line_width": "120%",
+    "internal_solid_infill_speed": "300",
+    "ironing_type": "no ironing",
+    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]",
+    "line_width": "110%",
+    "machine_end_gcode": "PRINT_END",
+    "machine_max_acceleration_e": [
+      "5000",
+      "5000"
+    ],
+    "machine_max_acceleration_extruding": [
+      "10000",
+      "20000"
+    ],
+    "machine_max_acceleration_travel": [
+      "8000",
+      "8000"
+    ],
+    "machine_max_acceleration_x": [
+      "10000",
+      "20000"
+    ],
+    "machine_max_acceleration_y": [
+      "10000",
+      "20000"
+    ],
+    "machine_max_jerk_z": [
+      "0.2",
+      "0.4"
+    ],
+    "machine_max_speed_e": [
+      "25",
+      "25"
+    ],
+    "machine_max_speed_x": [
+      "420",
+      "420"
+    ],
+    "machine_max_speed_y": [
+      "420",
+      "420"
+    ],
+    "machine_max_speed_z": [
+      "12",
+      "12"
+    ],
+    "machine_pause_gcode": "PAUSE",
+    "machine_start_gcode": "PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]\n",
+    "max_layer_height": [
+      "0.32"
+    ],
+    "min_layer_height": [
+      "0.04"
+    ],
+    "min_skirt_length": "8",
+    "nozzle_temperature": [
+      "220"
+    ],
+    "nozzle_temperature_initial_layer": [
+      "220"
+    ],
+    "nozzle_temperature_range_high": [
+      "240"
+    ],
+    "nozzle_type": [
+      "brass"
+    ],
+    "only_one_wall_top": "0",
+    "outer_wall_acceleration": "5000",
+    "outer_wall_jerk": "7",
+    "outer_wall_line_width": "100%",
+    "outer_wall_speed": "150",
+    "print_compatible_printers": [
+      "Rolohaun Delta Flyer Refit 0.4 nozzle"
+    ],
+    "print_settings_id": "0.20mm Standard @Delta Flyer Refit",
+    "printable_area": [
+      "54.7907x4.79357",
+      "54.1644x9.55065",
+      "53.1259x14.235",
+      "51.6831x18.8111",
+      "49.8469x23.244",
+      "47.6314x27.5",
+      "45.0534x31.5467",
+      "42.1324x35.3533",
+      "38.8909x38.8909",
+      "35.3533x42.1324",
+      "31.5467x45.0534",
+      "27.5x47.6314",
+      "23.244x49.8469",
+      "18.8111x51.6831",
+      "14.235x53.1259",
+      "9.55065x54.1644",
+      "4.79357x54.7907",
+      "3.36778e-15x55",
+      "-4.79357x54.7907",
+      "-9.55065x54.1644",
+      "-14.235x53.1259",
+      "-18.8111x51.6831",
+      "-23.244x49.8469",
+      "-27.5x47.6314",
+      "-31.5467x45.0534",
+      "-35.3533x42.1324",
+      "-38.8909x38.8909",
+      "-42.1324x35.3533",
+      "-45.0534x31.5467",
+      "-47.6314x27.5",
+      "-49.8469x23.244",
+      "-51.6831x18.8111",
+      "-53.1259x14.235",
+      "-54.1644x9.55065",
+      "-54.7907x4.79357",
+      "-55x6.73556e-15",
+      "-54.7907x-4.79357",
+      "-54.1644x-9.55065",
+      "-53.1259x-14.235",
+      "-51.6831x-18.8111",
+      "-49.8469x-23.244",
+      "-47.6314x-27.5",
+      "-45.0534x-31.5467",
+      "-42.1324x-35.3533",
+      "-38.8909x-38.8909",
+      "-35.3533x-42.1324",
+      "-31.5467x-45.0534",
+      "-27.5x-47.6314",
+      "-23.244x-49.8469",
+      "-18.8111x-51.6831",
+      "-14.235x-53.1259",
+      "-9.55065x-54.1644",
+      "-4.79357x-54.7907",
+      "-1.01033e-14x-55",
+      "4.79357x-54.7907",
+      "9.55065x-54.1644",
+      "14.235x-53.1259",
+      "18.8111x-51.6831",
+      "23.244x-49.8469",
+      "27.5x-47.6314",
+      "31.5467x-45.0534",
+      "35.3533x-42.1324",
+      "38.8909x-38.8909",
+      "42.1324x-35.3533",
+      "45.0534x-31.5467",
+      "47.6314x-27.5",
+      "49.8469x-23.244",
+      "51.6831x-18.8111",
+      "53.1259x-14.235",
+      "54.1644x-9.55065",
+      "54.7907x-4.79357",
+      "55x-1.34711e-14"
+    ],
+    "printable_height": "115",
+    "printer_model": "Rolohaun Delta Flyer Refit",
+    "printer_settings_id": "Rolohaun Delta Flyer Refit 0.4 nozzle",
+    "printer_structure": "delta",
+    "raft_first_layer_density": "90%",
+    "raft_first_layer_expansion": "2",
+    "required_nozzle_HRC": [
+      "3"
+    ],
+    "retract_length_toolchange": [
+      "2"
+    ],
+    "retract_lift_enforce": [
+      "All Surfaces"
+    ],
+    "retraction_length": [
+      "1.8"
+    ],
+    "retraction_minimum_travel": [
+      "1"
+    ],
+    "skirt_loops": "2",
+    "slow_down_layer_time": [
+      "4"
+    ],
+    "slow_down_layers": "0",
+    "slowdown_for_curled_perimeters": "1",
+    "sparse_infill_density": "15%",
+    "sparse_infill_line_width": "110%",
+    "sparse_infill_speed": "300",
+    "supertack_plate_temp": [
+      "45"
+    ],
+    "supertack_plate_temp_initial_layer": [
+      "45"
+    ],
+    "support_air_filtration": "1",
+    "support_bottom_z_distance": "0.2",
+    "support_chamber_temp_control": "1",
+    "support_expansion": "0",
+    "support_interface_spacing": "0.5",
+    "support_interface_speed": "80",
+    "support_line_width": "96%",
+    "support_multi_bed_types": "1",
+    "support_object_xy_distance": "0.35",
+    "support_speed": "150",
+    "support_top_z_distance": "0.2",
+    "temperature_vitrification": [
+      "45"
+    ],
+    "textured_plate_temp": [
+      "55"
+    ],
+    "textured_plate_temp_initial_layer": [
+      "55"
+    ],
+    "thumbnails": "48x48/PNG, 300x300/PNG",
+    "thumbnails_format": null,
+    "top_shell_thickness": "0.8",
+    "top_solid_infill_flow_ratio": "0.95",
+    "top_surface_acceleration": "5000",
+    "top_surface_jerk": "7",
+    "top_surface_line_width": "93.75%",
+    "top_surface_speed": "120",
+    "travel_acceleration": "10000",
+    "travel_speed": "300",
+    "tree_support_branch_angle": "30",
+    "use_relative_e_distances": "1",
+    "z_hop": [
+      "0.8"
+    ]
+  }
+}

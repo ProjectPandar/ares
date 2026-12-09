@@ -1,0 +1,13 @@
+{
+  "spec": "a522a632ab6b17cc20ef4a947a7b3b2369c36f08",
+  "wall_generator": "arachne",
+  "geometry_manifest_sha256": "9051fd619d3ba81b0f9eb029f23500ae61b381a2e5e3f4deed1cbf9b32532b55",
+  "profile_provenance_sha256": "e20a012fd3140515b8dfad39e77bda12c44b97ad0ebfff4db3b74ee76d379a29",
+  "cases": [
+    {
+      "name": "none-primary",
+      "geometry": "stepped-hole",
+      "counterbore_hole_bridging": "none"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# Repeated JSON keys in user and inherited presets
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) loads installed user files through `Preset.cpp:1883,2032–2115` and explicit CLI files through `OrcaSlicer.cpp:2205–2241`. `ConfigBase::load_from_json` first parses the object (`Config.cpp:932–941`). The DOM parser assigns the whole value to its decoded key's slot on every occurrence (`deps_src/nlohmann/detail/input/json_sax.hpp:236,311`). Source classification and preset resolution see only the last value for each exact key.
+
+Apply that parse rule to all keys in three Ares paths. `profiles/catalog/source_records.rs::add_user_directory` decodes the installed profile before admitting it under its filename. `profiles/catalog/document/source.rs::preset_inheritance_source` classifies the explicit file's surviving `inherits` and `from` metadata. `profiles/load_settings/metadata.rs::parse` already has the parsed JSON map when `inherits` or `include` selects its non-flat branch. Use that map for the full document and apply the existing inherited `from` spelling rule to those surviving keys. When distinct spellings collide, the bytewise-first spelling still supplies the marker, as specified in `user-preset-from-key-case.md`.
+
+## Verification
+
+Use the existing inherited user-process cube fixture and run Native first in official and seeded. Repeat `name` in the installed `process/base/root.json` to exercise user-directory admission. Repeat `from` in the explicit inherited child with `system` followed by `user` to exercise source classification. Repeat `name` in the explicit child with lowercase `inherits=root` and a single `from=user` to exercise the full non-flat decode. Native must accept all three and match the lowercase single-value control on complete normalized G-code and `result.json`. Keep the existing mixed-case and collision controls in the same regression set.

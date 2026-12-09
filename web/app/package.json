@@ -1,0 +1,30 @@
+{
+  "name": "ares-app",
+  "version": "0.1.86",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "bun check --no-script -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ares-slicer/profiles": "0.1.0",
+    "@ares-slicer/wasm": "0.1.0",
+    "@base-ui/react": "^1.9.0",
+    "@tanstack/react-router": "^1.170.41",
+    "fflate": "^0.8.3",
+    "openscad-wasm": "0.0.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "three": "^0.186.1",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^6.1.1"
+  }
+}

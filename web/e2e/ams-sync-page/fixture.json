@@ -1,0 +1,197 @@
+{
+  "catalog": {
+    "vendors": [
+      {
+        "id": "Fixture",
+        "index": {
+          "name": "Fixture",
+          "version": "02.05.00.00",
+          "machine_model_list": [
+            {
+              "name": "Binding Printer",
+              "sub_path": "machine_model/0.json"
+            }
+          ],
+          "machine_list": [
+            {
+              "name": "Binding Printer",
+              "sub_path": "machine/1.json"
+            }
+          ],
+          "process_list": [
+            {
+              "name": "Binding Process",
+              "sub_path": "process/2.json"
+            }
+          ],
+          "filament_list": [
+            {
+              "name": "Generic PLA",
+              "sub_path": "filament/3.json"
+            },
+            {
+              "name": "Generic PETG",
+              "sub_path": "filament/4.json"
+            }
+          ]
+        },
+        "files": {
+          "machine_model/0.json": {
+            "type": "machine_model",
+            "name": "Binding Printer",
+            "from": "system",
+            "instantiation": "true",
+            "version": "02.05.00.00",
+            "model_id": "Binding Printer",
+            "nozzle_diameter": "0.4",
+            "machine_tech": "FFF",
+            "family": "Fixture",
+            "url": "",
+            "bed_model": "",
+            "bed_texture": "",
+            "default_materials": ""
+          },
+          "machine/1.json": {
+            "type": "machine",
+            "name": "Binding Printer",
+            "from": "system",
+            "instantiation": "true",
+            "version": "02.05.00.00",
+            "printer_technology": "FFF",
+            "printer_model": "Binding Printer",
+            "printer_variant": "0.4",
+            "nozzle_diameter": ["0.4", "0.4"],
+            "single_extruder_multi_material": "1"
+          },
+          "process/2.json": {
+            "type": "process",
+            "name": "Binding Process",
+            "from": "system",
+            "instantiation": "true",
+            "version": "02.05.00.00",
+            "layer_height": "0.2"
+          },
+          "filament/3.json": {
+            "type": "filament",
+            "name": "Generic PLA",
+            "from": "system",
+            "instantiation": "true",
+            "version": "02.05.00.00",
+            "filament_id": "PLA",
+            "filament_type": ["PLA"],
+            "filament_diameter": ["1.75"]
+          },
+          "filament/4.json": {
+            "type": "filament",
+            "name": "Generic PETG",
+            "from": "system",
+            "instantiation": "true",
+            "version": "02.05.00.00",
+            "filament_id": "PETG",
+            "filament_type": ["PETG"],
+            "filament_diameter": ["1.75"]
+          }
+        }
+      }
+    ],
+    "imports": []
+  },
+  "request": {
+    "printer": "Binding Printer",
+    "process": "Binding Process",
+    "installed_filaments": ["Generic PLA"],
+    "state": {
+      "filaments": ["Generic PLA", "Generic PLA"],
+      "filament_colour": ["#000111", "#111000"],
+      "filament_multi_colour": ["#000111 #111111", "#111000 #111111"],
+      "filament_colour_type": ["1", "2"],
+      "filament_map": [2, 1],
+      "filament_nozzle_map": [0, 0],
+      "filament_volume_map": [1, 0],
+      "flush_multiplier": [0.3, 0.4],
+      "flush_volumes_vector": [11, 19, 21, 29],
+      "flush_volumes_matrix": [0, 40, 32, 0, 0, 70, 80, 0],
+      "support_filament": 2,
+      "support_interface_filament": 3
+    },
+    "trays": {
+      "2": {
+        "filament_id": "PLA",
+        "tag_uid": "tag-2",
+        "ams_id": "2",
+        "slot_id": "0",
+        "filament_type": "PLA",
+        "tray_name": "Tray 2",
+        "filament_colour": "#ABFECD",
+        "filament_colour_type": "3",
+        "filament_multi_colour": ["#ABFECD", "#00FFFF"],
+        "filament_exist": true,
+        "filament_slot_placeholder": false,
+        "filament_is_support": false
+      },
+      "12": {
+        "filament_id": "PETG",
+        "tag_uid": "tag-12",
+        "ams_id": "12",
+        "slot_id": "0",
+        "filament_type": "PETG",
+        "tray_name": "Tray 12",
+        "filament_colour": "#FFEEAA",
+        "filament_colour_type": "3",
+        "filament_multi_colour": ["#FFEEAA", "#00FFFF"],
+        "filament_exist": true,
+        "filament_slot_placeholder": false,
+        "filament_is_support": false
+      },
+      "65538": {
+        "filament_id": "PETG",
+        "tag_uid": "tag-65538",
+        "ams_id": "65538",
+        "slot_id": "0",
+        "filament_type": "PETG",
+        "tray_name": "Tray 65538",
+        "filament_colour": "#DDFFAA",
+        "filament_colour_type": "3",
+        "filament_multi_colour": ["#DDFFAA", "#00FFFF"],
+        "filament_exist": true,
+        "filament_slot_placeholder": false,
+        "filament_is_support": false
+      },
+      "-8": {
+        "filament_id": "PLA",
+        "tag_uid": "tag--8",
+        "ams_id": "-8",
+        "slot_id": "0",
+        "filament_type": "PLA",
+        "tray_name": "Tray -8",
+        "filament_colour": "#987654",
+        "filament_colour_type": "3",
+        "filament_multi_colour": ["#987654", "#00FFFF"],
+        "filament_exist": true,
+        "filament_slot_placeholder": false,
+        "filament_is_support": false
+      }
+    }
+  },
+  "modes": [
+    {
+      "kind": "mapped",
+      "mapping": {
+        "1": {
+          "ams_id": "12",
+          "slot_id": "0"
+        }
+      },
+      "append_unmapped": true
+    },
+    {
+      "kind": "colour_only",
+      "mapping": {
+        "0": {
+          "ams_id": "-8",
+          "slot_id": "0"
+        }
+      }
+    }
+  ]
+}

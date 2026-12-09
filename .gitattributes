@@ -1,0 +1,7 @@
+tests/ksr_fdmtest_v4/*.gcode -text
+tests/ksr_fdmtest_v4/*.3mf binary
+
+# Fixture recipes and retained members are hashed as checked out.
+scripts/fixtures/assemble.py -text
+tests/fixtures/** -text
+tests/parity/validation/*.fixture.json -text

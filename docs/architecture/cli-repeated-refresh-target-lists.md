@@ -1,0 +1,7 @@
+# Repeated CLI refresh and downward target lists
+
+Top-level `--uptodate-settings`, `--uptodate-filaments`, and `--downward-settings` accept multiple occurrences. For each flag, a second occurrence appends its semicolon-delimited entries to the first occurrence's entries. Thus `--downward-settings A --downward-settings B` is equivalent to `--downward-settings 'A;B'`, including which target error is reported first.
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) defines these flags as `coStrings` in `src/libslic3r/PrintConfig.cpp:13096–13117`. `src/libslic3r/Config.cpp:1864–1894` records the first occurrence and appends subsequent decoded entries. `src/OrcaSlicer.cpp:2539–2550,2695–2710` consumes the refresh lists when retained BBL refresh is active; `:4723–4740` reads the downward target list when checking is active. Disabled options neither load their files nor affect slice output.
+
+Use the same ordered Clap append and semicolon delimiter as top-level `--load-filaments`. Adapt the parsed list to the existing semicolon-delimited value at the parser boundary, preserving omission and empty entries. Do not change the refresh or downward handlers, route admission, failure reporting, Native quoting, or the `ares slice` subcommand. The downward witness uses only missing and malformed targets, plus disabled controls; valid targets that crash Native are outside the witness. The active saved BBL fixture's pre-existing joined-list G-code mismatch is not part of the refresh parser change.

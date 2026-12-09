@@ -1,0 +1,82 @@
+// The @ares-slicer/wasm PlaterSession client driven from the test: each call is one session
+// method, and edits return the session layout (instance matrices and plates).
+import { AresSlicer, type PlaterSession } from "@ares-slicer/wasm";
+import AresWorker from "@ares-slicer/wasm/worker?worker";
+import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
+
+const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
+let session: PlaterSession;
+
+type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
+type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
+type CutPlane = number | { center: number[]; rotation: number[] };
+type Dowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+type CutArgs =
+  | [
+      object: number,
+      instance: number,
+      plane: CutPlane,
+      keepUpper: boolean,
+      keepLower: boolean,
+      placement?: CutPlacement,
+    ]
+  | [object: number, instance: number, plane: CutPlane, result: { keepAsParts: true }]
+  | [object: number, instance: number, z: number, result: { dowel: Dowel }];
+
+const plater = {
+  async load(bytes: number[], filename: string) {
+    session = await slicer.createPlaterSession(new Uint8Array(bytes), filename);
+    const { objects, plates } = await session.scene();
+    return { objects: objects.map(({ instances }) => ({ instances })), plates };
+  },
+  async loadMultipart(bytes: number[]) {
+    session = await slicer.createPlaterSessionFromStlFiles(
+      ["first.stl", "second.stl"].map((name) => ({ name, bytes: new Uint8Array(bytes) })),
+      { asMultipart: true, autoDrop: true },
+    );
+  },
+  async scene() {
+    const { positions, indices, ...scene } = await session.scene();
+    return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
+  },
+  cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
+  translate: (object: number, instance: number, displacement: [number, number, number]) =>
+    session.translate(object, instance, displacement),
+  setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
+    session.setPosition(object, instance, axis, value),
+  rotate: (object: number, instance: number, radians: [number, number, number]) =>
+    session.rotate(object, instance, radians),
+  layOnFacePlanes: (object: number, instance: number) => session.layOnFacePlanes(object, instance),
+  layOnFace: (object: number, instance: number, normal: [number, number, number]) =>
+    session.layOnFace(object, instance, normal),
+  autoOrient: (selectedObject: number | null, currentPlate: number | null) =>
+    session.autoOrient(selectedObject, currentPlate),
+  lockPlate: (index: number, locked: boolean) => session.lockPlate(index, locked),
+  absoluteRotation: (object: number, instance: number) => session.absoluteRotation(object, instance),
+  setAbsoluteRotation: (object: number, instance: number, axis: 0 | 1 | 2, degrees: number) =>
+    session.setAbsoluteRotation(object, instance, axis, degrees),
+  addPlate: () => session.addPlate(),
+  deletePlate: (index: number) => session.deletePlate(index),
+  deleteObject: (object: number) => session.deleteObject(object),
+  saveProject: async () => Array.from(await session.saveProject()),
+  async slice(plate: number) {
+    return new TextDecoder().decode((await session.slice(plate)).gcode);
+  },
+  async sliceWithConflict(plate: number) {
+    const result = await session.slice(plate);
+    return {
+      gcode: new TextDecoder().decode(result.gcode),
+      pathConflict: Reflect.get(result, "pathConflict") ?? null,
+    };
+  },
+};
+
+Object.assign(window, { plater });
+await slicer.ready();
+document.querySelector("output")!.textContent = "ready";

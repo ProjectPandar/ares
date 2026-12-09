@@ -1,0 +1,328 @@
+//! First-travel approach emission — the `needs_travel` branch of
+//! `start_travel::emit` (`GCode.cpp:6378-7501`, `GCodeWriter.cpp:685-806`).
+
+mod move_emit;
+mod waypoints;
+
+use super::dispatch;
+use super::retract;
+use super::route::{plan_route, polyline_length_scaled, replan_after_retract};
+use crate::project_slice::gcode_emit::motion::{
+    EmitState, LayerGeometry, append_object_start, arc, begin_path_travel, travel,
+};
+
+pub(super) struct Approach<'a> {
+    pub(super) first_scaled: (i64, i64),
+    pub(super) first_x: f64,
+    pub(super) first_y: f64,
+    pub(super) feature: &'static str,
+    pub(super) is_perimeter: bool,
+    pub(super) comment: &'a str,
+    pub(super) geometry: LayerGeometry<'a>,
+    pub(super) first_position: bool,
+    pub(super) layer_change_travel: bool,
+    pub(super) slope_start_z: Option<f64>,
+    pub(super) target_z: f64,
+    pub(super) type2_entry: bool,
+    pub(super) travel_distance: f64,
+}
+
+/// Returns `(travel_set_layer_z, restate_if_undefined)`.
+pub(super) fn emit_needs_travel(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    approach: Approach<'_>,
+) -> Result<(bool, bool), crate::SliceError> {
+    let Approach {
+        first_scaled,
+        first_x,
+        first_y,
+        feature,
+        is_perimeter,
+        comment,
+        geometry,
+        first_position,
+        layer_change_travel,
+        slope_start_z,
+        target_z,
+        type2_entry,
+        travel_distance,
+    } = approach;
+    begin_path_travel(output, state, feature, travel_distance);
+    // `GCode.cpp:6378`: the path's first travel carries
+    // "move to first {description} point" under `gcode_comments`.
+    let first_travel_comment = comment;
+    // Upstream's `travel` polyline anchors at `m_last_pos` — the last
+    // EXTRUDED point (`GCode.cpp:7356`), not the head position left by a
+    // clipped loop-tail / wipe move. `local_cursor` returns exactly that
+    // scaled-int anchor (`motion::local_cursor`), so the retraction length
+    // and internal-region checks measure from the pre-clip position.
+    let cursor = crate::project_slice::gcode_emit::motion::local_cursor(state, geometry);
+    let destination = crate::geometry::Point::new(first_scaled.0, first_scaled.1);
+    // Orca decides the travel retraction on the routed polyline
+    // (`GCode.cpp:7424-7425` re-checks `needs_retraction` after
+    // `avoid_crossing_perimeters.travel_to`), so route first and then
+    // decide; a wiping retract moves the head and the route is planned
+    // again from the new position (`GCode.cpp:7436-7443`).
+    // `GCode.cpp:7350` captures `used_external_mp_once` at travel_to
+    // entry, before the first planning slot consumes it.
+    let used_external_mp_once = state.use_external_mp_once;
+    let mut route = plan_route(state, &geometry, first_x, first_y)?;
+    // `reset_once_modifiers` (`GCode.cpp:7429-7431`) clears both
+    // once-modifiers immediately after the first planning slot, before
+    // the retraction branch — the post-wipe re-plan (`:7444-7452`)
+    // therefore routes with the disable already cleared.
+    state.avoid_crossing_disabled_once = false;
+    state.use_external_mp_once = false;
+    let inside_internal_surface = {
+        // `GCode.cpp:7424`: `travel_inside_internal_regions(travel)`. Once
+        // avoid-crossing routing has replaced `travel` with the detour, the
+        // predicate sees every detour vertex; with no detour the straight
+        // `Polyline(m_last_pos, destination)` pair stands, in coord_t either
+        // way (`RetractWhenCrossingPerimeters.cpp:9-51`).
+        let travel_polyline = if route.len() > 1 {
+            super::super::retraction::routed_travel(
+                cursor,
+                &route,
+                destination,
+                geometry.scale,
+                state.offset,
+            )
+        } else {
+            crate::geometry::Polyline::new(vec![cursor, destination])
+        };
+        travel::inside_internal_surfaces(
+            geometry.internal_surfaces.iter().copied(),
+            &travel_polyline,
+        )
+    };
+    let skip_retraction = super::super::can_skip_retraction(
+        state.options.reduce_infill_retraction,
+        state.options.has_sparse_infill,
+        state.last_feature,
+        is_perimeter,
+        inside_internal_surface,
+    );
+    let skip_retraction = skip_retraction
+        || (!matches!(state.last_feature, Some("Outer wall" | "Overhang wall"))
+            && matches!(feature, "Support" | "Support transition")
+            && geometry.support_islands.is_some_and(|islands| {
+                super::super::inside_support_islands(
+                    islands,
+                    [cursor, destination],
+                    &route,
+                    geometry,
+                    state.offset,
+                )
+            }));
+    // `GCode.cpp:7528-7533`: the routed length gate runs in coord_t —
+    // upstream `Polyline::length()` sums scaled hypots and compares
+    // against `scale_(retraction_minimum_travel)`.
+    let scaled_min = geometry
+        .scale
+        .scaled_delta(state.options.retraction_minimum_travel);
+    let routed_length = polyline_length_scaled(
+        cursor,
+        crate::geometry::Point::new(first_scaled.0, first_scaled.1),
+        &route,
+        geometry.scale,
+        state.offset,
+    );
+    let lift_mode = if state.options.z_hop_type == crate::ZHopType::Auto
+        && routed_length >= scaled_min
+        && !skip_retraction
+        && state.auto_lift.crosses_overhang(
+            state,
+            [
+                cursor,
+                if route.len() == 1 {
+                    crate::geometry::Point::new(first_scaled.0, first_scaled.1)
+                } else {
+                    // Detour coordinates originate as integers; recover them
+                    // before clipping rather than truncating the added origin.
+                    crate::geometry::Point::new(
+                        ((route[0].x - state.offset.0) / geometry.scale.factor()).round() as i64,
+                        ((route[0].y - state.offset.1) / geometry.scale.factor()).round() as i64,
+                    )
+                },
+            ],
+            geometry.scale,
+        ) {
+        crate::project_slice::gcode_emit::motion::LiftMode::Spiral
+    } else {
+        travel::lift_mode_for(state, false)
+    };
+    let had_pending_lift = state.pending_lift.is_some();
+    // Upstream calls `retract()` on every qualifying travel
+    // (`needs_retraction` has no retracted check, `GCode.cpp:7528-7647`);
+    // `Extruder::retract` emits `max(0, length - m_retracted)`
+    // (`Extruder.cpp:75-84`) — a template-assigned PARTIAL retract tops
+    // up rather than skipping.
+    let retract = state.extruder.retracted_amount < travel::effective_retraction_length(state)
+        && routed_length >= scaled_min
+        && !skip_retraction;
+    {
+        let geometry_ref = geometry;
+        retract::decide(
+            output,
+            state,
+            retract::RetractContext {
+                retract,
+                route_reaches_minimum: routed_length >= scaled_min,
+                skip_retraction,
+                destination_feature: feature,
+            },
+            &mut |state| {
+                // `GCode.cpp:10607–10614`, OrcaSlicer 2.5.0: restore the
+                // external one-shot only for the second perimeter call.
+                let restore_external = state.options.reduce_crossing_wall && used_external_mp_once;
+                if restore_external {
+                    state.use_external_mp_once = true;
+                }
+                let replanned = replan_after_retract(state, &geometry_ref, first_x, first_y);
+                if restore_external {
+                    state.avoid_crossing_disabled_once = false;
+                    state.use_external_mp_once = false;
+                }
+                route = replanned?;
+                Ok(())
+            },
+        )?;
+    }
+    if !had_pending_lift && state.pending_lift.is_some() {
+        state.pending_lift = Some(lift_mode);
+    }
+    let first_travel = route[0];
+    let (travel_x, travel_y) = (first_travel.x, first_travel.y);
+    append_object_start(output, state);
+    // Upstream never schedules a layer-start lift without a retraction
+    // (`GCode.cpp:5692-5698`: `change_layer`'s own retract — gated on
+    // `retract_when_changing_layer` — is the only deferral source; with
+    // it off, `m_to_lift` stays 0 and `travel_to_xyz` leaves the
+    // destination at the layer z, `GCodeWriter.cpp:701-710`).
+    // `GCodeWriter::travel_to_xyz` (`GCodeWriter.cpp:685-707`) only raises
+    // the travel destination for a hop scheduled with this travel
+    // (`m_to_lift`); a nozzle already lifted by an earlier sequence (the
+    // layer-end timelapse retract, a deferred layer-change lift) travels
+    // flat in XY and the unlift descends at the destination.
+    // The consumption gate is stricter than lazy_lift's positive scheduling
+    // gate (`GCodeWriter.cpp:637,700`; `libslic3r.h:52`).
+    let lifted_for_travel =
+        state.pending_lift.is_some() && state.options.z_hop.abs() > travel::EPSILON;
+    let mut pending_target: Option<f64> = None;
+    // The print's first travel has no known source position, so Orca
+    // cannot slope/spiral from it (`GCodeWriter.cpp:travel_to_xyz`
+    // skips those branches when `is_current_position_clear()` is
+    // false). A pending normal lift still raises before the XY move
+    // (`NormalLift` `slop_move`), and both paths end with the separate
+    // `_travel_to_z` re-statement from the unclear-position branch.
+    // A detour first leg targets nominal Z, before any explicit terminal Z.
+    let leg_z = if state.belt.is_some() && state.spiral_vase {
+        slope_start_z.unwrap_or(target_z)
+    } else if route.len() > 1 && !type2_entry {
+        state.layer_z
+    } else {
+        slope_start_z.unwrap_or(target_z)
+    };
+    let first_travel_lift = if first_position {
+        // Upstream: a first-travel lift exists via the travel's own
+        // retraction (`GCode.cpp:7440` needs_retraction →
+        // `GCodeWriter.cpp:626-648` maybe_zlift defers `m_to_lift`).
+        // With the nozzle ALREADY retracted (the start gcode's
+        // retract, e.g. Kobra), `retract()` still runs — dE is a
+        // no-op but maybe_zlift defers. And with an UNCLEAR source
+        // position upstream's travel polyline starts at (0,0), so
+        // Upstream still applies the `retraction_minimum_travel` length
+        // gate (`GCode.cpp:7530-7533`) — the (0,0)-origin travel can be
+        // below it, in which case no retraction and no deferred hop run.
+        // `needs_lift` (`GCode.cpp:7678-7681`): zero retraction length
+        // (no firmware retraction) never schedules a deferred hop.
+        if !skip_retraction
+            && routed_length >= scaled_min
+            && state.pending_lift.is_none()
+            && state.options.z_hop > 0.0
+            && (state.options.retraction_length > 0.0 || state.options.use_firmware_retraction)
+            && !state.spiral_vase
+            // `lazy_lift` gates on the LIVE writer Z (`GCodeWriter.cpp:
+            // 633-639`) — a template `position[2]` assignment moves the
+            // eligibility origin off the nominal layer z.
+            && travel::lift_is_allowed_at(
+                state,
+                state.writer_z.unwrap_or(state.layer_z),
+            )
+            && state.lifted_amount <= 0.0
+        {
+            state.pending_lift = Some(lift_mode);
+        }
+        state
+            .pending_lift
+            .take_if(|_| state.options.z_hop.abs() > travel::EPSILON)
+    } else {
+        pending_target = travel::emit_pending_lift(
+            output,
+            arc::Point {
+                x: travel_x,
+                y: travel_y,
+            },
+            // The upstream lift target compares against the travel's
+            // destination z for THIS leg (`GCodeWriter.cpp:701-709`):
+            // `travel_to_xyz` lifts to the NOMINAL z on the first
+            // detour waypoint and applies the scarf z only on the
+            // route's final leg (`GCode.cpp:7488-7498`).
+            leg_z,
+            state,
+            first_travel_comment,
+        );
+        None
+    };
+    let move_outcome = move_emit::emit_approach_move(
+        output,
+        state,
+        move_emit::MoveContext {
+            travel_x,
+            travel_y,
+            first_travel_comment,
+            first_position,
+            layer_change_travel,
+            lifted_for_travel,
+            pending_target,
+            first_travel_lift,
+            slope_start_z,
+            leg_z,
+            type2_entry,
+        },
+    );
+    state.x = travel_x;
+    state.y = travel_y;
+    let route_comment = first_travel_comment.to_string();
+    let detour_set_layer_z =
+        waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, &route_comment);
+    let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
+    state.last_scaled_position = first_scaled;
+    state.last_position_defined = true;
+    state.positioned = true;
+    state.current_feedrate = state.travel_feedrate;
+
+    // The forced writer move emits even after combined XYZ reaches nominal Z
+    // (`GCodeWriter.cpp:1156–1199`).
+    let restate_if_undefined = move_outcome.combined_nominal_xyz
+        || (move_outcome.restate_if_undefined && !travel_set_layer_z);
+    Ok((travel_set_layer_z, restate_if_undefined))
+}
+
+/// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted
+/// nozzle treats a target z inside `[pos - m_lifted, pos]` as a no-op;
+/// only without a positive lift does the bare `abs(delta) < EPSILON`
+/// shortcut apply.
+pub(in crate::project_slice::gcode_emit) fn travel_will_move_z(state: &EmitState, z: f64) -> bool {
+    let pos = state.writer_z.unwrap_or(state.layer_z);
+    if state.lifted_amount > 0.0 {
+        let nominal = pos - state.lifted_amount;
+        if z >= nominal && z <= pos {
+            return false;
+        }
+    } else if (pos - z).abs() < travel::EPSILON {
+        return false;
+    }
+    true
+}

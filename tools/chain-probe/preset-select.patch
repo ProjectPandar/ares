@@ -1,0 +1,359 @@
+--- a/src/OrcaSlicer.cpp
++++ b/src/OrcaSlicer.cpp
+@@ -82,0 +83,3 @@
++#include "PresetSelectProbe.hpp"
++#include "PresetSelectFlushProbe.hpp"
++#include "PresetSelectColourWitness.hpp"
+@@ -1200,0 +1203,2 @@
++    if (const char *request = std::getenv("ARES_PRESET_SELECT_REQUEST"))
++        return Slic3r::PresetSelectProbe::run(request);
+@@ -8196,0 +8201,3 @@
++    if (const char *test_resources = std::getenv("ARES_ORCA_RESOURCES_DIR"))
++        path_resources = test_resources;
++
+--- a/src/libslic3r/Preset.cpp
++++ b/src/libslic3r/Preset.cpp
+@@ -32,0 +33,1 @@
++#include "../PresetSelectProbe.hpp"
+@@ -3069,0 +3071,4 @@
++    if (PresetSelectProbe::active)
++        PresetSelectProbe::materialized.push_back({
++            {"type", static_cast<int>(m_type)}, {"original_name", original_name},
++            {"config", PresetSelectProbe::config(cfg)}});
+--- a/src/slic3r/GUI/Plater.cpp
++++ b/src/slic3r/GUI/Plater.cpp
+@@ -8905 +8905 @@
+-static void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
++void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
+--- /dev/null
++++ b/src/PresetSelectProbe.hpp
+@@ -0,0 +1,329 @@
++#ifndef ARES_PRESET_SELECT_PROBE_HPP
++#define ARES_PRESET_SELECT_PROBE_HPP
++
++#include "PresetSelectAmsProbe.hpp"
++#include "libslic3r/AppConfig.hpp"
++#include "libslic3r/PresetBundle.hpp"
++#include "libslic3r/Utils.hpp"
++#include "libslic3r_version.h"
++#include "nlohmann/json.hpp"
++#include <algorithm>
++#include <boost/algorithm/string/predicate.hpp>
++#include <cstdio>
++#include <cstdlib>
++#include <fstream>
++#include <iostream>
++#include <sstream>
++#include <stdexcept>
++
++namespace Slic3r::GUI {
++// Plater.cpp:8905-8959, which the plater runs on the loaded project config (Plater.cpp:9755).
++void sync_loaded_project_filament_config(DynamicConfig &proj_cfg);
++} // namespace Slic3r::GUI
++
++namespace Slic3r::PresetSelectProbe {
++using Json = nlohmann::json;
++inline bool active = false;
++inline Json materialized = Json::array();
++// Sidebar::auto_calc_flushing_volumes (Plater.cpp:6988-7020), defined in PresetSelectFlushProbe.hpp.
++void auto_calc_flushing_volumes(PresetBundle &presets, AppConfig &app, int filament_idx, int extruder_id = -1);
++
++inline Json config(const DynamicPrintConfig &value)
++{
++    Json result = Json::object();
++    for (const auto &key : value.keys()) {
++        const ConfigOption &option = *value.option(key);
++        result[key] = {{"type", static_cast<int>(option.type())},
++                       {"serialized", option.serialize()}};
++    }
++    return result;
++}
++
++inline Json preset(const Preset &value)
++{
++    return {{"name", value.name}, {"system", value.is_system},
++            {"default", value.is_default}, {"external", value.is_external},
++            {"project_local", value.is_project_embedded},
++            {"visible", value.is_visible}, {"dirty", value.is_dirty},
++            {"filament_id", value.filament_id}, {"version", value.version.to_string()},
++            {"renamed_from", value.renamed_from}, {"config", config(value.config)}};
++}
++
++inline Json collection(const PresetCollection &value)
++{
++    Json records = Json::array();
++    for (const Preset &entry : value.get_presets())
++        records.push_back(preset(entry));
++    return {{"selected", preset(value.get_selected_preset())},
++            {"edited", preset(value.get_edited_preset())},
++            {"dirty", value.current_is_dirty()},
++            {"dirty_options", value.current_dirty_options()}, {"records", records}};
++}
++
++// PresetBundle.cpp:5470-5482; Config.cpp:1557-1605; bbs_3mf.cpp:8199-8204.
++inline std::string full_fff_config(const PresetBundle &value)
++{
++    const DynamicPrintConfig cfg = value.full_config_secure();
++    std::ostringstream result;
++    cfg.save_to_json(result, "project_settings", "project", SLIC3R_VERSION);
++    return result.str();
++}
++
++inline Json bundle(const PresetBundle &value)
++{
++    return {{"process", collection(value.prints)},
++            {"printer", collection(value.printers)},
++            {"filament", collection(value.filaments)},
++            {"filament_presets", value.filament_presets},
++            {"project_config", config(value.project_config)},
++            {"full_fff_config", full_fff_config(value)}};
++}
++
++// WebGuideDialog.cpp:1053-1094: the printer model GuideFrame::apply_config prefers in a vendor bundle.
++inline std::string preferred_printer_model(PresetBundle &presets, const AppConfig::VendorMap &enabled_vendors,
++                                           const AppConfig::VendorMap &old_enabled_vendors,
++                                           const std::string &bundle_name, std::string &variant)
++{
++    const auto config = enabled_vendors.find(bundle_name);
++    if (config == enabled_vendors.end())
++        return std::string();
++    const VendorProfile &printer_profile = presets.vendors[bundle_name];
++    for (const auto &model_it : config->second) {
++        if (model_it.second.size() > 0) {
++            variant = *model_it.second.begin();
++            if (model_it.second.size() > 1) {
++                if (printer_profile.models.size() > 0) {
++                    const VendorProfile::PrinterModel &printer_model = *std::find_if(
++                        printer_profile.models.begin(), printer_profile.models.end(),
++                        [id = model_it.first](auto &m) { return m.id == id; });
++                    for (auto &vt : printer_model.variants) {
++                        if (std::find(model_it.second.begin(), model_it.second.end(), vt.name) != model_it.second.end()) {
++                            variant = vt.name;
++                            break;
++                        }
++                    }
++                } else if (variant != PresetBundle::ORCA_DEFAULT_PRINTER_VARIANT) {
++                    if (std::find(model_it.second.begin(), model_it.second.end(), PresetBundle::ORCA_DEFAULT_PRINTER_VARIANT) != model_it.second.end())
++                        variant = PresetBundle::ORCA_DEFAULT_PRINTER_VARIANT;
++                }
++            }
++            const auto config_old = old_enabled_vendors.find(bundle_name);
++            if (config_old == old_enabled_vendors.end())
++                return model_it.first;
++            const auto model_it_old = config_old->second.find(model_it.first);
++            if (model_it_old == config_old->second.end())
++                return model_it.first;
++            else if (model_it_old->second != model_it.second) {
++                for (const auto &var : model_it.second)
++                    if (model_it_old->second.find(var) == model_it_old->second.end()) {
++                        variant = var;
++                        return model_it.first;
++                    }
++            }
++        }
++    }
++    if (!variant.empty())
++        variant.clear();
++    return std::string();
++}
++
++// GuideFrame::run (WebGuideDialog.cpp:1223) and GuideFrame::apply_config (WebGuideDialog.cpp:1005-1205) confirmed
++// with `added` checked ({vendor: {model: [variant]}}) besides the installed models; the filament section stays
++// the app's (GuideFrame::SaveProfileData, WebGuideDialog.cpp:1693-1695).
++inline void wizard(PresetBundle &presets, AppConfig &app, const Json &added)
++{
++    presets.export_selections(app);
++    const AppConfig::VendorMap old_enabled_vendors = app.vendors();
++    AppConfig::VendorMap enabled_vendors = old_enabled_vendors;
++    for (auto vendor = added.begin(); vendor != added.end(); ++vendor)
++        for (auto model = vendor.value().begin(); model != vendor.value().end(); ++model)
++            for (const Json &variant : model.value())
++                enabled_vendors[vendor.key()][model.key()].insert(variant.get<std::string>());
++    const auto enabled_filaments = app.has_section(AppConfig::SECTION_FILAMENTS) ?
++                                       app.get_section(AppConfig::SECTION_FILAMENTS) :
++                                       std::map<std::string, std::string>();
++    std::string preferred_variant;
++    std::string preferred_model = preferred_printer_model(presets, enabled_vendors, old_enabled_vendors,
++                                                          PresetBundle::ORCA_DEFAULT_BUNDLE, preferred_variant);
++    if (preferred_model.empty())
++        for (const auto &bundle : enabled_vendors) {
++            if (bundle.first == PresetBundle::ORCA_DEFAULT_BUNDLE)
++                continue;
++            preferred_model = preferred_printer_model(presets, enabled_vendors, old_enabled_vendors, bundle.first,
++                                                      preferred_variant);
++            if (!preferred_model.empty())
++                break;
++        }
++    if (!presets.apply_vendor_config(enabled_vendors, enabled_filaments, &app, true, preferred_model,
++                                     preferred_variant))
++        throw std::runtime_error("apply_vendor_config failed");
++}
++
++// A pick in a sidebar combo after the load: the collection selection of Tab::select_preset (Tab.cpp:7701-7714)
++// for the printer and the process; PresetBundle::set_filament_preset for a filament slot
++// (Plater::priv::on_select_preset), and the tab's selection for a single filament.
++inline void select(PresetBundle &presets, AppConfig &app, const Json &selection)
++{
++    if (selection.contains("printer")) {
++        const int extruders_count = presets.get_printer_extruder_count();
++        const std::string preset_name = selection.at("printer").get<std::string>();
++        // Plater::priv::on_select_preset (Plater.cpp:13025): the printer before the pick.
++        const std::string old_preset_name = presets.printers.get_edited_preset().name;
++        presets.printers.select_preset_by_name(preset_name, false);
++        presets.update_compatible(PresetSelectCompatibleType::Always, PresetSelectCompatibleType::Always);
++        // Tab::select_preset (Tab.cpp:7740-7742): with remember_printer_config, on by default (AppConfig.cpp:544-545),
++        // PresetBundle::update_selections (PresetBundle.cpp:3914-4017) restores the print, filaments and colours the
++        // AppConfig remembers for the printer, then runs update_compatible and update_multi_material_filament_presets
++        // (4002-4003); the session AppConfig is never loaded, so the printer is never used.
++        if (app.get_bool("remember_printer_config"))
++            presets.update_selections(app);
++        // Tab::load_current_preset (Tab.cpp:7744, 7248) runs TabPrinter::on_preset_loaded: a nozzle_diameter count
++        // other than the tab's extruder count (Tab.cpp:6455-6460) runs TabPrinter::extruders_count_changed
++        // (Tab.cpp:5866-5872), PresetBundle::on_extruders_count_changed (PresetBundle.cpp:8590-8595), which pads
++        // filament_presets to min_filament_count() in update_multi_material_filament_presets (PresetBundle.cpp:8598-8617).
++        if (presets.get_printer_extruder_count() != extruders_count)
++            presets.on_extruders_count_changed(presets.get_printer_extruder_count());
++        // Plater::priv::on_select_preset (Plater.cpp:13035-13036): a changed printer recalculates every slot's flushing
++        // volumes when auto_calculate_flush is "all", its default (AppConfig.cpp:536-537).
++        if (old_preset_name != preset_name && app.get("auto_calculate_flush") == "all")
++            auto_calc_flushing_volumes(presets, app, -1);
++    }
++    if (selection.contains("process")) {
++        presets.prints.select_preset_by_name(selection.at("process").get<std::string>(), false);
++        presets.update_compatible(PresetSelectCompatibleType::Never, PresetSelectCompatibleType::Always);
++    }
++    if (selection.contains("filaments")) {
++        size_t slot = 0;
++        for (const Json &name : selection.at("filaments"))
++            presets.set_filament_preset(slot++, name.get<std::string>());
++        if (presets.filament_presets.size() == 1)
++            presets.filaments.select_preset_by_name(presets.filament_presets.front(), false);
++    }
++}
++
++// Single-head diameter leg of Sidebar::priv::switch_diameter_to (Plater.cpp:1908-1943).
++inline Json sync_nozzle_diameter(PresetBundle &presets, AppConfig &app, const std::string &diameter)
++{
++    const auto &printer = presets.printers.get_edited_preset();
++    if (presets.get_printer_extruder_count() != 1)
++        throw std::runtime_error("nozzle diameter sync requires a single extruder");
++    const auto &variant = printer.config.opt_string("printer_variant");
++    Json result = {{"before", printer.name}, {"diameter", diameter}, {"resolved", nullptr}};
++    if (variant != diameter) {
++        auto *preset = presets.get_similar_printer_preset({}, diameter);
++        if (preset == nullptr)
++            throw std::runtime_error("no printer preset for nozzle diameter sync");
++        preset->is_visible = true;
++        result["resolved"] = preset->name;
++        select(presets, app, {{"printer", preset->name}});
++    }
++    return result;
++}
++
++// A sidebar edit of the process after the picks: ConfigOptionsGroup::on_change_OG writes the value into the tab's
++// config, the edited preset (OptionsGroup.cpp:694-730, Tab.cpp:775); the option group's callback then runs
++// Tab::update_dirty (Tab.cpp:9711-9718, 1601-1613), which updates the collection's dirty state (Preset.cpp:4072).
++inline void edit_process(PresetBundle &presets, const Json &edit)
++{
++    for (auto option = edit.begin(); option != edit.end(); ++option)
++        presets.prints.get_edited_preset().config.set_deserialize_strict(option.key(), option.value().get<std::string>());
++    presets.prints.update_dirty();
++}
++
++// Plater.cpp:5929, 5955, 5876. With no virtual tail the new slot is last,
++// and the merge removes only that slot from the preset bundle.
++inline unsigned edit_filament_slots(PresetBundle &presets, const Json &edits)
++{
++    if (!edits.is_array() || edits.size() != 2 || !edits[0].contains("append") || edits[1].at("remove_last") != true)
++        throw std::runtime_error("expected a physical filament append followed by removal of the last slot");
++    const size_t count = presets.num_physical_filaments();
++    const auto &printer = presets.printers.get_edited_preset();
++    if (printer.printer_technology() != ptFFF || !printer.config.opt_bool("single_extruder_multi_material") ||
++        count == 0 || count >= MAXIMUM_EXTRUDER_NUMBER || count != presets.filament_presets.size())
++        throw std::runtime_error("slot edits require a single-extruder multi-material project with only physical slots");
++    presets.set_num_filaments(unsigned(count + 1), edits[0].at("append").get<std::string>());
++    presets.update_num_filaments(unsigned(count));
++    return 2;
++}
++
++inline Json observe_projects(const Json &request)
++{
++    AppConfig app;
++    PresetBundle presets;
++    std::string errors;
++    presets.load_presets(app, ForwardCompatibilitySubstitutionRule::Disable,
++                         PresetBundle::PresetPreferences(), &errors, true);
++    if (!errors.empty())
++        throw std::runtime_error(errors);
++    Json result = {{"before", bundle(presets)}, {"projects", Json::array()}};
++    if (request.contains("resources_directory"))
++        set_resources_dir(request.at("resources_directory").get<std::string>());
++    active = true;
++    for (const Json &project : request.at("projects")) {
++        DynamicPrintConfig combined = DynamicPrintConfig::full_print_config();
++        for (auto it = project.at("options").begin(); it != project.at("options").end(); ++it)
++            combined.set_deserialize_strict(it.key(), it.value().get<std::string>());
++        const std::string filename = project.at("filename").get<std::string>();
++        if (!boost::algorithm::iends_with(filename, ".3mf"))
++            throw std::runtime_error("preset-select probe requires a 3MF filename");
++        const Json imported = config(combined);
++        materialized = Json::array();
++        presets.load_config_model(filename, std::move(combined),
++                                  Semver(project.at("version").get<std::string>()));
++        GUI::sync_loaded_project_filament_config(presets.project_config);
++        Json record = {{"filename", filename}, {"imported", imported},
++                       {"materialized", materialized}};
++        if (project.contains("wizard") || project.contains("select") || project.contains("process_edit") ||
++            project.contains("filament_slot_edits") || project.contains("sync_nozzle_diameter")) {
++            record["opened"] = bundle(presets);
++            if (project.contains("wizard"))
++                wizard(presets, app, project.at("wizard"));
++            if (project.contains("select"))
++                select(presets, app, project.at("select"));
++            if (project.contains("process_edit"))
++                edit_process(presets, project.at("process_edit"));
++            if (project.contains("filament_slot_edits"))
++                record["filament_slot_edits_applied"] = edit_filament_slots(presets, project.at("filament_slot_edits"));
++        }
++        if (project.contains("sync_nozzle_diameter"))
++            record["nozzle_sync"] = sync_nozzle_diameter(presets, app, project.at("sync_nozzle_diameter").get<std::string>());
++        record["result"] = bundle(presets);
++        result["projects"].push_back(std::move(record));
++    }
++    return result;
++}
++
++inline int run(const char *request_path)
++{
++    try {
++        std::ifstream input(request_path);
++        Json request;
++        input >> request;
++        set_data_dir(request.at("data_directory").get<std::string>());
++        Json result = {{"upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"}};
++        if (request.contains("ams_sync")) {
++            if (request.contains("projects"))
++                throw std::runtime_error("choose either ams_sync or projects");
++            if (request.contains("resources_directory"))
++                set_resources_dir(request.at("resources_directory").get<std::string>());
++            result["ams_sync"] = observe_ams_sync(request.at("ams_sync"));
++        } else {
++            result.update(observe_projects(request));
++        }
++        const std::string output_path = request.at("output").get<std::string>();
++        FILE *output = std::fopen(output_path.c_str(), "wx");
++        if (output == nullptr)
++            throw std::runtime_error("cannot create preset-select output");
++        const std::string bytes = result.dump(2) + "\n";
++        const size_t written = std::fwrite(bytes.data(), 1, bytes.size(), output);
++        const int closed = std::fclose(output);
++        if (written != bytes.size() || closed != 0)
++            throw std::runtime_error("cannot write preset-select output");
++        return 0;
++    } catch (const std::exception &error) {
++        std::cerr << "preset-select: " << error.what() << '\n';
++        return 1;
++    }
++}
++} // namespace Slic3r::PresetSelectProbe
++#endif

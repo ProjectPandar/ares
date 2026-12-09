@@ -1,0 +1,181 @@
+use std::sync::Arc;
+
+use super::{
+    Point3d, Project, ProjectVolume, Transform3d,
+    cli_transform::{cli_rotation_delta, cli_scale_factor},
+    placement::rotate_volumes_and_recenter,
+    shared_mesh::MeshPreparation,
+};
+use crate::{CliSavedProjectTransform, SliceError, plater::transformation::scale_volume};
+
+/// Original units of a mesh that needs rescaling to millimeters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StlUnit {
+    Meters,
+    Inches,
+}
+
+impl StlUnit {
+    pub(in crate::project) fn infer_from_solid_volume(solid_volume: f32) -> Option<Self> {
+        let volume = f64::from(solid_volume);
+        if volume < 0.008 {
+            Some(Self::Meters)
+        } else if volume < 8.0 {
+            Some(Self::Inches)
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::project) fn millimeter_scale(self) -> f32 {
+        match self {
+            Self::Meters => 1000.0,
+            Self::Inches => 25.4,
+        }
+    }
+}
+
+/// The single volume of a fresh STL import, before placement or profile application.
+#[derive(Clone, Debug)]
+pub struct ImportedStl {
+    pub(super) volume: ProjectVolume,
+    pub(super) cli_clone_count: u16,
+    pub(super) cli_filament_slot: Option<crate::OrcaInt>,
+    solid_volume: Option<f32>,
+    instance_transform: Transform3d,
+    pub(crate) cli_ensure_on_bed: bool,
+    pub(crate) cli_skip_fresh_stl: bool,
+}
+
+impl ImportedStl {
+    pub fn read(input: &[u8], filename: &str) -> Result<Self, SliceError> {
+        let (volume, solid_volume) = super::multipart::stl_volume(input, filename, 0)?;
+        // CLI::run puts the imported instance on the bed before it scales the
+        // volume (OrcaSlicer.cpp:1978,4961–4972).
+        let min_z = volume
+            .mesh
+            .vertices()
+            .iter()
+            .map(|vertex| vertex.z)
+            .fold(f64::INFINITY, f64::min);
+        let ground_z = -(min_z + volume.transform.to_column_major()[14]);
+        Ok(Self {
+            volume,
+            cli_clone_count: 1,
+            cli_filament_slot: None,
+            solid_volume,
+            instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
+            cli_ensure_on_bed: false,
+            cli_skip_fresh_stl: false,
+        })
+    }
+
+    pub fn volume(&self) -> &ProjectVolume {
+        &self.volume
+    }
+
+    /// Set the number of objects from this input in a CLI STL model batch.
+    #[must_use]
+    pub fn with_cli_clone_count(mut self, count: u16) -> Self {
+        self.cli_clone_count = count.max(1);
+        self
+    }
+
+    /// Apply the CLI's one-based filament slot to each object from this input.
+    #[must_use]
+    pub fn with_cli_filament_slot(mut self, slot: Option<i32>) -> Self {
+        self.cli_filament_slot = slot.map(crate::OrcaInt);
+        self
+    }
+
+    /// Request grounding after the CLI slice has oriented and placed the model.
+    #[must_use]
+    pub fn with_cli_ensure_on_bed(mut self, ensure_on_bed: bool) -> Self {
+        self.cli_ensure_on_bed = ensure_on_bed;
+        self
+    }
+
+    /// Skip fresh STL instances during the CLI plate precheck.
+    #[must_use]
+    pub fn with_cli_skip_fresh_stl(mut self, skip: bool) -> Self {
+        self.cli_skip_fresh_stl = skip;
+        self
+    }
+
+    pub(super) fn ground_transform(&self) -> Transform3d {
+        self.instance_transform
+    }
+
+    pub fn scale_cli_volume(&mut self, ratio: f64) -> Result<(), SliceError> {
+        let ratio = cli_scale_factor(ratio)?;
+        self.volume.transform = scale_volume(self.volume.transform, ratio);
+        self.volume.mesh_preparation.component = self.volume.transform;
+        Ok(())
+    }
+
+    pub fn apply_cli_transform(
+        &mut self,
+        transform: CliSavedProjectTransform,
+    ) -> Result<(), SliceError> {
+        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+        let (axis, degrees) = match transform {
+            Scale(ratio) => return self.scale_cli_volume(ratio),
+            RotateX(degrees) => (0, degrees),
+            RotateY(degrees) => (1, degrees),
+            RotateZ(degrees) => (2, degrees),
+        };
+        let delta = cli_rotation_delta(axis, degrees)?;
+        rotate_volumes_and_recenter(std::slice::from_mut(&mut self.volume), delta);
+        self.volume.mesh_preparation.component = self.volume.transform;
+        Ok(())
+    }
+
+    pub fn apply_ground_face(&mut self, selection: crate::GroundFace) -> crate::GroundFaceOutcome {
+        let mut project = Project::from_cli_stl_models(vec![self.clone()]);
+        let outcome = crate::plater::apply_ground_face(&mut project, selection);
+        self.instance_transform = project.objects()[0].instances()[0].transform();
+        outcome
+    }
+
+    /// Infer from solid volume, testing meters first (`Model.cpp:975–1041`).
+    pub fn infer_unit(&self) -> Option<StlUnit> {
+        if self.volume.stl_conversion.is_some() {
+            return None;
+        }
+        StlUnit::infer_from_solid_volume(self.solid_volume?)
+    }
+
+    /// Scale the imported mesh and its offset, recording its source unit.
+    pub fn convert_to_millimeters(&mut self, unit: StlUnit) {
+        assert!(
+            self.volume.stl_conversion.is_none(),
+            "STL units were already converted"
+        );
+        let factor = unit.millimeter_scale();
+        for vertex in &mut Arc::make_mut(&mut self.volume.mesh.geometry).vertices {
+            *vertex = Point3d::new(
+                f64::from(vertex.x as f32 * factor),
+                f64::from(vertex.y as f32 * factor),
+                f64::from(vertex.z as f32 * factor),
+            );
+        }
+        let matrix = self.volume.transform.to_column_major();
+        let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
+        self.volume.stl_conversion = Some((unit, self.volume.stl_source_offset()));
+        let scale = f64::from(factor);
+        self.volume.transform =
+            self.volume
+                .transform
+                .without_translation()
+                .pretranslated(Point3d::new(
+                    offset.x * scale,
+                    offset.y * scale,
+                    offset.z * scale,
+                ));
+        self.volume.mesh_preparation = MeshPreparation::new(
+            &self.volume.mesh,
+            self.volume.transform,
+            self.volume.id as i32,
+        );
+    }
+}

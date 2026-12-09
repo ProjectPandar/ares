@@ -1,0 +1,29 @@
+[package]
+name = "ares-sample-subdivided-outer-walls"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+ares-core = { path = "../../crates/ares-core" }
+
+[dev-dependencies]
+serde_json = "1.0"
+tokio = { version = "1.48", features = ["macros", "rt"] }
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[patch.crates-io]
+boostvoronoi = { path = "../../vendor/boostvoronoi" }
+
+[profile.test]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.test.package.ares-core]
+opt-level = 2
+
+[profile.test.package.boostvoronoi]
+opt-level = 2

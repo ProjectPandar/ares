@@ -1,0 +1,173 @@
+//! Source-cited rewrite parity cases, grouped without changing case bodies.
+
+#[path = "scarf_fitted_ramp_split.rs"]
+mod scarf_fitted_ramp_split;
+
+#[path = "mixed_overhang_reference_flow.rs"]
+mod mixed_overhang_reference_flow;
+#[path = "overhang_reference_speed.rs"]
+mod overhang_reference_speed;
+
+#[path = "custom_gcode_line_endings.rs"]
+mod custom_gcode_line_endings;
+#[path = "second_layer_nozzle_temperature.rs"]
+mod second_layer_nozzle_temperature;
+#[path = "sequential_first_layer_nozzle_temperature.rs"]
+mod sequential_first_layer_nozzle_temperature;
+#[path = "spiral_inset.rs"]
+mod spiral_inset;
+
+#[path = "mixed_filament_runtime.rs"]
+mod mixed_filament_runtime;
+
+#[path = "by_object_filament_header.rs"]
+mod by_object_filament_header;
+
+#[path = "option_only_stl.rs"]
+mod option_only_stl;
+
+#[path = "coints_comma_regression.rs"]
+mod coints_comma_regression;
+
+#[path = "direct_coints_placeholder.rs"]
+mod direct_coints_placeholder;
+
+#[path = "front_edge_numeric_cursor.rs"]
+mod front_edge_numeric_cursor;
+
+#[path = "spiral_lift_printable_area.rs"]
+mod spiral_lift_printable_area;
+
+#[path = "instance_name_sanitize.rs"]
+mod instance_name_sanitize;
+
+#[path = "ironing_equivalent_span.rs"]
+mod ironing_equivalent_span;
+
+#[path = "medial_endpoint_zero.rs"]
+mod medial_endpoint_zero;
+
+#[path = "auto_orientation.rs"]
+mod auto_orientation;
+#[path = "mk4_curl_lifecycle.rs"]
+mod mk4_curl_lifecycle;
+#[path = "project_face_property.rs"]
+mod project_face_property;
+#[path = "project_metadata_order.rs"]
+mod project_metadata_order;
+#[path = "three_mf_import.rs"]
+mod three_mf_import;
+
+#[path = "perimeter_printable_lower_slices.rs"]
+mod perimeter_printable_lower_slices;
+
+#[path = "mesh_center_precision.rs"]
+mod mesh_center_precision;
+
+#[path = "negative_volume_seam_occlusion.rs"]
+mod negative_volume_seam_occlusion;
+
+#[path = "occlusion_volume_affine.rs"]
+mod occlusion_volume_affine;
+
+#[path = "overhang_angle30_arc_ij.rs"]
+mod overhang_angle30_arc_ij;
+
+#[path = "overall_chamber_placeholder.rs"]
+mod overall_chamber_placeholder;
+
+#[path = "placeholder_double_render.rs"]
+mod placeholder_double_render;
+
+#[path = "rear_seam_visibility.rs"]
+mod rear_seam_visibility;
+
+#[path = "retract_after_wipe.rs"]
+mod retract_after_wipe;
+
+#[path = "retraction_option_witnesses.rs"]
+mod retraction_option_witnesses;
+
+#[path = "type1_cross_head_precool_cap.rs"]
+mod type1_cross_head_precool_cap;
+
+#[path = "type1_cross_head_ramming_rate.rs"]
+mod type1_cross_head_ramming_rate;
+
+#[path = "type1_finish_result_merge.rs"]
+mod type1_finish_result_merge;
+
+#[path = "type1_incoming_category_purge_gap.rs"]
+mod type1_incoming_category_purge_gap;
+
+#[path = "type1_nozzle_depth_spacing.rs"]
+mod type1_nozzle_depth_spacing;
+
+#[path = "type1_outgoing_retraction.rs"]
+mod type1_outgoing_retraction;
+
+#[path = "type1_parked_retraction.rs"]
+mod type1_parked_retraction;
+
+#[path = "non_tower_retraction.rs"]
+mod non_tower_retraction;
+
+#[path = "type1_same_head_skip_points.rs"]
+mod type1_same_head_skip_points;
+
+#[path = "type1_skip_points_first_wipe_line.rs"]
+mod type1_skip_points_first_wipe_line;
+
+#[path = "type1_zero_area_flat_ironing.rs"]
+mod type1_zero_area_flat_ironing;
+
+#[path = "type1_zero_ramming_wipe_path.rs"]
+mod type1_zero_ramming_wipe_path;
+
+#[path = "type1_tower_retraction.rs"]
+mod type1_tower_retraction;
+
+#[path = "type1_tower_departure_wipe.rs"]
+mod type1_tower_departure_wipe;
+
+#[path = "type1_petg_switcher.rs"]
+mod type1_petg_switcher;
+
+#[path = "xl_curl_segmentation.rs"]
+mod xl_curl_segmentation;
+
+#[path = "kobra_wipe_before_external.rs"]
+mod kobra_wipe_before_external;
+
+#[path = "zero_area_orientation.rs"]
+mod zero_area_orientation;
+
+#[path = "per_object_skirt_combine.rs"]
+mod per_object_skirt_combine;
+
+#[path = "project_scalar_string_arrays.rs"]
+mod project_scalar_string_arrays;
+
+#[path = "raw_intersection_capacity.rs"]
+mod raw_intersection_capacity;
+
+#[path = "moonraker_metadata.rs"]
+mod moonraker_metadata;
+
+#[path = "type1_writer_arc_mode.rs"]
+mod type1_writer_arc_mode;
+
+#[path = "adaptive_infill_field.rs"]
+mod adaptive_infill_field;
+
+#[path = "brim_leading_edge_only.rs"]
+mod brim_leading_edge_only;
+
+#[path = "scarf_complementary_ramp_trim.rs"]
+mod scarf_complementary_ramp_trim;
+
+#[path = "scarf_pre_external_wipe_tail.rs"]
+mod scarf_pre_external_wipe_tail;
+
+#[path = "scarf_overhang_percent_reference.rs"]
+mod scarf_overhang_percent_reference;

@@ -1,0 +1,85 @@
+export * from "./toolpaths.js";
+export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
+export { PlaterSession } from "./platerSession.js";
+export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
+export { PresetCatalog } from "./presetCatalog.js";
+export {
+  type AmsNoticeCode,
+  type AmsSyncProject,
+  type AmsSyncMode,
+  type AmsSyncRequest,
+  type AmsSyncResult,
+  type AmsSyncState,
+  type AmsTray,
+  type AmsTrayMapping,
+  type AmsTrayNotice,
+  type AmsTrayRef,
+  type FilamentSlotState,
+} from "./amsSync.js";
+export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
+export type * from "./configDef.js";
+export type * from "./types.js";
+
+/** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
+export type CutGroove = {
+  /** Depth in mm, from 1 through the sum of the transformed solid extents divided by 9. */
+  depth: number;
+  /** Width in mm, from 1 through the sum of the transformed solid extents divided by 9. */
+  width: number;
+  /** Flap angle in degrees, from 30 through 120 inclusive. */
+  flapAngleDegrees: number;
+  /** Groove angle in degrees, from 0 through 15 inclusive; all four admission lines must hit the solid. */
+  grooveAngleDegrees: number;
+  /** Depth tolerance in mm, from zero to the smaller of 30% of depth, 1.5 mm, and the sum of solid extents divided by 18. */
+  depthTolerance: number;
+  /** Width tolerance in mm, from zero to the smaller of 30% of width, 1.5 mm, and the sum of solid extents divided by 18. */
+  widthTolerance: number;
+};
+
+export type CutDowel = {
+  center: [number, number];
+  radius: number;
+  depthPerSide: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+type OneSidedConnectorDimensions = {
+  center: [number, number];
+  radius: number;
+  depth: number;
+  radiusTolerance: number;
+  heightTolerance: number;
+};
+
+export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
+export type CutSnap = OneSidedConnectorDimensions & {
+  /** Fraction in [0.10, 0.50]. Defaults to 0.30. */
+  spaceProportion?: number;
+  /** Fraction in [0.05, spaceProportion]. Defaults to 0.15. */
+  bulgeProportion?: number;
+};
+export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
+export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
+type OrientedDowelDimensions = Omit<CutDowel, "center"> & { center: [number, number, number] };
+type OrientedShapedDowel = {
+  kind: "dowel";
+  value: OrientedDowelDimensions & { shape: "circle" | "hexagon" | "triangle" };
+};
+export type CutOrientedEntry =
+  | {
+      kind: "plug";
+      value: Omit<OneSidedConnectorDimensions, "center"> & {
+        center: [number, number, number];
+        shape: "circle" | "square" | "hexagon" | "triangle";
+        style: "prism" | "frustum";
+      };
+    }
+  | { kind: "dowel"; value: OrientedDowelDimensions & { shape?: never } }
+  | OrientedShapedDowel
+  | { kind: "snap"; value: Omit<CutSnap, "center"> & { center: [number, number, number] } };
+
+type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
+export type CutOrientedConnectorList =
+  readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];

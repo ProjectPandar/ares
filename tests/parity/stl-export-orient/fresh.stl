@@ -1,0 +1,30 @@
+solid asymmetric
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 1 7 0
+vertex 11 0 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 11 0 0
+vertex 2 1 17
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 11 0 0
+vertex 1 7 0
+vertex 2 1 17
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 1 7 0
+vertex 0 0 0
+vertex 2 1 17
+endloop
+endfacet
+endsolid asymmetric

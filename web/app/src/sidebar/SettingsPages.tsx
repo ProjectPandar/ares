@@ -1,0 +1,176 @@
+import type { ConfigOptionDef, OptionMap, OptionValue } from "@ares-slicer/wasm";
+import { type ReactNode, useState } from "react";
+import { OrcaIcon } from "../shell/icons";
+import { useApp, type ViewMode } from "../state/store";
+import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
+import { lineVisible, pageVisible } from "./modes";
+import { OptionControl, OptionField } from "./OptionField";
+
+interface RowContext {
+  values: OptionMap;
+  overrides?: Record<string, OptionValue>;
+  /** Vector slot shown for options without a fixed `get_option` index (filament slot). */
+  slot?: number;
+  /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
+  variantSlot?: number;
+}
+
+/**
+ * The slot an option with `index` binds and the props of its control. An edit of a bound vector slot stores
+ * the whole vector with that slot replaced; the slot is modified when it differs from the original.
+ */
+function bound(context: RowContext, def: ConfigOptionDef, index?: number) {
+  const at = index === undefined ? undefined : (context.variantSlot ?? index);
+  const original = slotValue(context, def, at);
+  const values = context.values[def.key];
+  const edited = context.overrides?.[def.key];
+  if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  const element = Array.isArray(edited) ? edited[at] : undefined;
+  return {
+    index: at,
+    original,
+    edited: element === undefined || JSON.stringify(element) === JSON.stringify(original) ? undefined : element,
+    vector: { at, values: Array.isArray(edited) ? edited : values, original: values },
+  };
+}
+
+/** A page holding an option with an index shows the extruder switch (Tab.cpp:9264–9277). */
+const switched = (page: LayoutPage) =>
+  page.groups.some((group) =>
+    group.rows.some((row) =>
+      row.kind === "line"
+        ? row.options.some((option) => option.index !== undefined)
+        : row.kind !== "separator" && row.index !== undefined,
+    ),
+  );
+
+/**
+ * Value of `key` at the slot a Tab.cpp `Option` binds (`get_option(key, idx)`): its index, the
+ * filament slot, else element 0 (`get_config_value` idx, OptionsGroup.cpp:941-943). A point is one
+ * value; strings and `bed_exclude_area` points without a slot show every element.
+ */
+function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: number) {
+  const value = values[def.key];
+  if (!Array.isArray(value) || def.type === "point" || def.type === "points_groups") return value;
+  const at = index ?? slot ?? (def.type === "strings" || def.type === "points" ? undefined : 0);
+  return at === undefined ? value : value[at];
+}
+
+function Row({
+  row,
+  context,
+  defs,
+}: {
+  row: LayoutRow;
+  context: RowContext;
+  defs: ReadonlyMap<string, ConfigOptionDef>;
+}) {
+  const readOnly = !context.overrides;
+  switch (row.kind) {
+    case "separator":
+      return <hr className="optgroup-separator" />;
+    case "line": {
+      const options = row.options.filter(({ key }) => key in context.values);
+      return (
+        <div className="option-row option-line" data-testid={`line-${row.label}`}>
+          <span className="option-label">{row.label}</span>
+          <span className="option-line-fields">
+            {options.map(({ key, index, label }) => {
+              const def = defs.get(key)!;
+              const text = label ?? def.label ?? "";
+              return (
+                <span className="option-subfield" key={key}>
+                  <span className="option-sublabel">{text}</span>
+                  <OptionControl def={def} {...bound(context, def, index)} label={text} readOnly={readOnly} />
+                </span>
+              );
+            })}
+          </span>
+        </div>
+      );
+    }
+    default: {
+      const def = defs.get(row.key)!;
+      return (
+        <OptionField
+          def={def}
+          {...bound(context, def, row.index)}
+          label={row.label ?? def.label ?? ""}
+          readOnly={readOnly || row.kind === "widget"}
+          code={row.kind === "option" && row.code}
+          full={row.kind === "option" && row.full}
+        />
+      );
+    }
+  }
+}
+
+const rowKeys = (row: LayoutRow) =>
+  row.kind === "line" ? row.options.map(({ key }) => key) : row.kind === "separator" ? [] : [row.key];
+
+function Group({ group, context, mode }: { group: LayoutGroup; context: RowContext; mode: ViewMode }) {
+  const defs = useApp((state) => state.configDefs);
+  // Lines hidden by the mode or of options this config does not carry are skipped; a group without any is hidden.
+  const rows = group.rows.filter(
+    (row) =>
+      row.kind === "separator" || (lineVisible(defs, row, mode) && rowKeys(row).some((key) => key in context.values)),
+  );
+  if (!rows.some((row) => row.kind !== "separator")) return null;
+  return (
+    <div className="optgroup frame">
+      <div className="optgroup-title frame-head">
+        <span className="optgroup-heading">
+          {group.icon && <OrcaIcon name={group.icon} size={18} />}
+          <h2>{group.title}</h2>
+        </span>
+      </div>
+      <div className="frame-content">
+        {rows.map((row, index) => (
+          <Row key={index} row={row} context={context} defs={defs} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A settings `Tab`: the page selector of the pages the mode shows plus the optgroups of the active `Page`. */
+export function SettingsPages({
+  pages,
+  context,
+  empty,
+  switcher,
+}: {
+  pages: LayoutPage[];
+  context: RowContext | null;
+  empty?: string;
+  /** The extruder switch, shown above a page with options bound to its slot. */
+  switcher?: ReactNode;
+}) {
+  const defs = useApp((state) => state.configDefs);
+  const mode = useApp((state) => state.mode);
+  const [title, setTitle] = useState(pages[0].title);
+  // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
+  const shown = defs.size ? pages.filter((page) => pageVisible(defs, page, mode)) : pages;
+  const current = shown.find((page) => page.title === title) ?? shown[0];
+  return (
+    <>
+      <div className="process-tabs" role="tablist">
+        {shown.map((page) => (
+          <button
+            key={page.title}
+            role="tab"
+            aria-selected={page === current}
+            className={page === current ? "process-tab active" : "process-tab"}
+            onClick={() => setTitle(page.title)}
+          >
+            {page.title}
+          </button>
+        ))}
+      </div>
+      {!context && empty && <div className="side-empty">{empty}</div>}
+      {context && switched(current) && switcher}
+      {context &&
+        current.groups.map((group, index) => <Group key={index} group={group} context={context} mode={mode} />)}
+    </>
+  );
+}

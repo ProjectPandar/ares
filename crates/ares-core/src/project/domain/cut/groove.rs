@@ -1,0 +1,296 @@
+//! `CutUtils.cpp::perform_with_groove` for one groove.
+
+use super::{
+    CutMesh, CutPart, Point3d, ProjectInstance, ProjectObject, ProjectVolume, Transform3d,
+    center_vertices, cut_mesh, cut_vertex, placed_min_z,
+};
+use crate::{CutGroove, SliceError, plater::transformation};
+
+mod admission;
+
+impl ProjectObject {
+    pub(super) fn cut_groove(
+        &self,
+        instance: &ProjectInstance,
+        volume: &ProjectVolume,
+        (frame, groove): (Transform3d, CutGroove),
+        (object_id, volume_id, label): (u32, u32, u32),
+    ) -> Result<Vec<Self>, SliceError> {
+        let source_transform = instance
+            .transform()
+            .without_translation()
+            .then(volume.transform);
+        let center = frame.transform_point(Point3d::new(0.0, 0.0, 0.0));
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for &point in volume.mesh.vertices() {
+            let point = source_transform.transform_point(point);
+            for (i, coordinate) in [point.x, point.y, point.z].into_iter().enumerate() {
+                min[i] = min[i].min(coordinate);
+                max[i] = max[i].max(coordinate);
+            }
+        }
+        let dx = center.x - (min[0] + max[0]) * 0.5;
+        let dy = center.y - (min[1] + max[1]) * 0.5;
+        // The frame supplies the final Z. Compare the XY displacement to projected local X.
+        let (axis_x, axis_y) = frame.first_xy_column();
+        let axis_length = axis_x.hypot(axis_y);
+        let off_axis = if axis_length > 0.0 {
+            (dx * (-axis_y / axis_length) + dy * (axis_x / axis_length)).abs()
+        } else {
+            dx.abs().max(dy.abs())
+        };
+        if off_axis > 1e-6 {
+            return Err(SliceError::InvalidInput(
+                "a Dovetail cut center may only shift along its local X axis in XY".into(),
+            ));
+        }
+
+        let extent = std::array::from_fn(|i| max[i] - min[i]);
+        groove.validate_geometry(extent)?;
+        let source = Piece {
+            mesh: CutMesh {
+                vertices: volume
+                    .mesh
+                    .vertices()
+                    .iter()
+                    .map(|v| [v.x as f32, v.y as f32, v.z as f32])
+                    .collect(),
+                triangles: volume.mesh.triangles().to_vec(),
+            },
+            transform: source_transform,
+        };
+        let radius = (0.5
+            * extent
+                .into_iter()
+                .map(|size| size.powi(2))
+                .sum::<f64>()
+                .sqrt()) as f32;
+        if !admission::lines_hit(&source.mesh, source_transform, frame, radius, groove) {
+            return Err(SliceError::InvalidInput(
+                "Dovetail groove lines must intersect the selected solid".into(),
+            ));
+        }
+        let depth = groove.depth as f32;
+        let width = groove.width as f32;
+        let flap_angle = groove.flap_angle_radians();
+        let groove_angle = f64::from(groove.groove_angle_radians());
+        let depth_tolerance = f64::from(groove.depth_tolerance as f32);
+        let width_tolerance = f64::from(groove.width_tolerance as f32);
+        let half_depth = 0.5 * f64::from(depth);
+        let side_shift = 0.5 * f64::from(width + depth / flap_angle.tan());
+        let shifted = |x, z| frame.translated(Point3d::new(x, 0.0, z));
+        let at_z = |z| Plane::new(shifted(0.0, z));
+        let side = |sign: f64| flap_rotation(sign * f64::from(flap_angle), sign * groove_angle);
+        let left_rotation = side(-1.0);
+        let right_rotation = side(1.0);
+        let left = |shift: f64| Plane::new(shifted(-shift, 0.0).then(left_rotation));
+        let right = |shift| Plane::new(shifted(shift, 0.0).then(right_rotation));
+
+        let [upper_shoulder, below] = source.split(at_z(half_depth))?;
+        let [strip, lower_shoulder] = below.split(at_z(-half_depth))?;
+        let [left_flap, strip] = strip.split(left(side_shift))?;
+        let [right_flap, strip] = strip.split(right(side_shift))?;
+        let tongue = strip.trim(at_z(-half_depth + depth_tolerance), TrimSide::Upper)?;
+        let side_tolerance = side_shift - 0.5 * width_tolerance;
+        let tongue = tongue.trim(left(side_tolerance), TrimSide::Lower)?;
+        let tongue = tongue.trim(right(side_tolerance), TrimSide::Lower)?;
+
+        let halves = [
+            merge([upper_shoulder, tongue]),
+            merge([lower_shoulder, left_flap, right_flap]),
+        ];
+        let upper_rotation = transformation::with_rotation(
+            Transform3d::IDENTITY,
+            transformation::rotation(inverse_rotation(frame)),
+        );
+        Ok(halves
+            .into_iter()
+            .zip([upper_rotation, Transform3d::IDENTITY])
+            .enumerate()
+            .map(|(side, (mesh, rotation))| {
+                let side = side as u32;
+                let suffix = if side == 0 { "_A" } else { "_B" };
+                let name = format!("{}{suffix}", self.name);
+                // The final merged solid gets the result object's name and fresh volume config.
+                let mut part = CutPart::centered(
+                    mesh,
+                    volume_id + side,
+                    &volume.source_model_path,
+                    (name.clone(), volume.volume_type, Default::default()),
+                );
+                // Deleting the last unmerged volume folds the remaining component's
+                // translation into the instance (`ModelObject::delete_volume`).
+                let center = part
+                    .volume
+                    .transform
+                    .transform_point(Point3d::new(0.0, 0.0, 0.0));
+                let center = rotation.transform_point(center);
+                part.volume
+                    .set_transform_and_preparation(Transform3d::IDENTITY);
+                let min_z = placed_min_z(&part.volume, rotation);
+                let mut result = self.cut_object(
+                    instance,
+                    vec![part.volume],
+                    (object_id + side, label + side),
+                    (rotation, min_z),
+                );
+                let offset = Point3d::new(center.x, center.y, 0.0);
+                for instance in result
+                    .instances
+                    .iter_mut()
+                    .chain(&mut result.import_instances)
+                {
+                    instance.transform = instance.transform.pretranslated(offset);
+                }
+                result.name = name;
+                result
+            })
+            .collect())
+    }
+}
+
+struct Plane {
+    forward: Transform3d,
+    inverse: Transform3d,
+}
+
+impl Plane {
+    fn new(forward: Transform3d) -> Self {
+        let [x, y, z] = [0, 1, 2].map(|i| -forward.as_matrix()[i][3]);
+        Self {
+            forward,
+            inverse: inverse_rotation(forward).translated(Point3d::new(x, y, z)),
+        }
+    }
+}
+
+// CutUtils.cpp::process_volume_cut inverts the extracted rotation, not the raw affine.
+fn inverse_rotation(frame: Transform3d) -> Transform3d {
+    transformation::rotation_matrix(frame)
+        .try_inverse_affine()
+        .expect("a Dovetail plane rotation is invertible")
+}
+
+fn flap_rotation(y_angle: f64, z_angle: f64) -> Transform3d {
+    // Geometry.cpp::rotation_transform multiplies the Z, Y and X axis quaternions.
+    let (sy, cy) = (0.5 * y_angle).sin_cos();
+    let (sz, cz) = (0.5 * z_angle).sin_cos();
+    let [x, y, z, w] = [-sz * sy, cz * sy, sz * cy, cz * cy];
+    let [tx, ty, tz] = [2.0 * x, 2.0 * y, 2.0 * z];
+    Transform3d::from_rows([
+        [
+            1.0 - (ty * y + tz * z),
+            ty * x - tz * w,
+            tz * x + ty * w,
+            0.0,
+        ],
+        [
+            ty * x + tz * w,
+            1.0 - (tx * x + tz * z),
+            tz * y - tx * w,
+            0.0,
+        ],
+        [
+            tz * x - ty * w,
+            tz * y + tx * w,
+            1.0 - (tx * x + ty * y),
+            0.0,
+        ],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+}
+
+// `add_cut_volume` centers each intermediate mesh with a component offset.
+struct Piece {
+    mesh: CutMesh,
+    transform: Transform3d,
+}
+
+enum TrimSide {
+    Upper,
+    Lower,
+}
+
+impl Piece {
+    fn split(self, plane: Plane) -> Result<[Self; 2], SliceError> {
+        let halves = self.split_mesh(&plane)?;
+        if halves.iter().any(|half| half.triangles.is_empty()) {
+            return Err(SliceError::InvalidInput(
+                "the Dovetail subcut must split the solid into nonempty parts".into(),
+            ));
+        }
+        Ok(halves.map(|mesh| Self::from_half(mesh, &plane)))
+    }
+
+    fn trim(self, plane: Plane, keep: TrimSide) -> Result<Self, SliceError> {
+        let [upper, lower] = self.split_mesh(&plane)?;
+        let retained = match keep {
+            TrimSide::Upper => upper,
+            TrimSide::Lower => lower,
+        };
+        if retained.triangles.is_empty() {
+            return Err(SliceError::InvalidInput(
+                "a Dovetail trim must retain part of the tongue".into(),
+            ));
+        }
+        Ok(Self::from_half(retained, &plane))
+    }
+
+    fn split_mesh(self, plane: &Plane) -> Result<[CutMesh; 2], SliceError> {
+        let to_cut = plane.inverse.then(self.transform);
+        let vertices = self
+            .mesh
+            .vertices
+            .into_iter()
+            .map(|vertex| transformed(to_cut, vertex))
+            .collect();
+        let mut triangles = self.mesh.triangles;
+        if to_cut.linear_determinant() < 0.0 {
+            for triangle in &mut triangles {
+                triangle.swap(1, 2);
+            }
+        }
+        cut_mesh(vertices, &triangles, 0.0)
+    }
+
+    fn from_half(mut mesh: CutMesh, plane: &Plane) -> Self {
+        for vertex in &mut mesh.vertices {
+            *vertex = transformed(plane.forward, *vertex);
+        }
+        let (center, _) = center_vertices(&mut mesh.vertices);
+        Self {
+            mesh,
+            transform: Transform3d::IDENTITY.pretranslated(center),
+        }
+    }
+}
+
+fn transformed(matrix: Transform3d, vertex: [f32; 3]) -> [f32; 3] {
+    let [x, y, z] = vertex.map(f64::from);
+    cut_vertex(matrix, Point3d::new(x, y, z), true)
+}
+
+fn merge<const N: usize>(pieces: [Piece; N]) -> CutMesh {
+    let mut mesh = CutMesh::default();
+    for Piece {
+        mesh: piece,
+        transform,
+    } in pieces
+    {
+        let start = mesh.vertices.len() as u32;
+        mesh.vertices.extend(
+            piece
+                .vertices
+                .into_iter()
+                .map(|v| transformed(transform, v)),
+        );
+        mesh.triangles.extend(
+            piece
+                .triangles
+                .into_iter()
+                .map(|triangle| triangle.map(|index| index + start)),
+        );
+    }
+    mesh
+}

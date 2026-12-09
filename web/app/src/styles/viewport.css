@@ -1,0 +1,292 @@
+/* Viewport (GLCanvas3D) */
+.viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.viewport-canvas {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas-bg);
+}
+.viewport-canvas canvas {
+  display: block;
+}
+/* GLCanvas3D::_render_overlay_toolbars: [main] | [gizmos] | [assembly view] at the top centre. */
+.plater-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 20px);
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+.toolbar-group {
+  display: flex;
+  gap: 2px;
+}
+.toolbar-separator {
+  flex: none;
+  width: 1px;
+  margin: 4px 3px;
+  background: var(--separator);
+}
+.toolbar-item {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+:root:not([data-theme="dark"]) .orca-icon-dark,
+:root[data-theme="dark"] .orca-icon-light {
+  display: none;
+}
+@media (hover: hover) {
+  .toolbar-item:not(:disabled):hover {
+    background: var(--panel-raised);
+  }
+}
+.toolbar-item[aria-pressed="true"] {
+  background: var(--accent-fill);
+}
+.toolbar-item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* Drawn over the bed (--bed, dark in both themes), not over a panel: the plate outline colour
+   (--bed-outline) keeps WCAG AA contrast there where --text does not in light mode; the shadow keeps the
+   hint readable on the canvas background when the bed is panned from under it. */
+.canvas-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--bed-outline) 75%, var(--bed));
+  text-shadow:
+    0 0 3px rgb(0 0 0 / 0.6),
+    0 1px 2px rgb(0 0 0 / 0.6);
+}
+.canvas-hint-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--bed-outline);
+}
+.drop-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 10;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  font-size: 15px;
+  pointer-events: none;
+}
+
+/* Preview */
+.layer-slider {
+  position: absolute;
+  right: 14px;
+  top: 56px;
+  bottom: 24px;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.layer-slider-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 56px;
+  padding: 2px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.layer-slider-z {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.layer-slider-track {
+  position: relative;
+  flex: 1;
+  width: 4px;
+  margin: 8px 0;
+  border-radius: 2px;
+  background: var(--border-strong);
+  cursor: pointer;
+  touch-action: none;
+}
+.layer-slider-track::before {
+  content: "";
+  position: absolute;
+  inset: -8px -12px;
+}
+.layer-slider-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.layer-slider-thumb {
+  position: absolute;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+  background: var(--panel);
+  border: 3px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+.layer-slider-thumb:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+/* GCodeViewer m_moves_slider: horizontal, centred under the toolpaths. */
+.moves-slider {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: min(56%, 640px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+.moves-slider input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.moves-slider-label {
+  min-width: 6ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+/* GCodeWindow::render: under the slicing result, COL_WINDOW_BACKGROUND (0.8 alpha upstream; 0.9 keeps
+   the line numbers at WCAG AA over the light-theme view). */
+.gcode-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(26, 26, 26, 0.9);
+  font:
+    11px/18px "JetBrains Mono",
+    "Cascadia Mono",
+    ui-monospace,
+    monospace;
+  pointer-events: none;
+}
+.gcode-lines {
+  padding: 8px 10px;
+}
+.gcode-line {
+  height: 18px;
+  white-space: pre;
+  padding: 0 4px;
+}
+/* COL_ORANGE_DARK selection rect, COL_ORANGE_LIGHT line numbers. */
+.gcode-line.current {
+  outline: 1px solid rgb(193, 103, 55);
+  outline-offset: -1px;
+}
+.gcode-ln {
+  color: rgb(235, 129, 67);
+  margin-right: 8px;
+}
+.gcode-cmd {
+  color: rgb(204, 204, 0);
+}
+.gcode-params {
+  color: #fff;
+}
+.gcode-comment {
+  color: rgb(179, 179, 179);
+}
+
+/* Marker::render_position_window: centred above the moves slider, rounded 8, padding 10, 0.8 alpha. */
+.tool-position {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(26, 26, 26, 0.8);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tool-position-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tool-position-axis {
+  min-width: 9ch;
+}
+.tool-position-speed {
+  min-width: 11ch;
+}
+.tool-position-fold {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .tool-position-fold:hover {
+    background: rgb(84, 84, 90);
+  }
+}
+.tool-position-table {
+  border-collapse: collapse;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+}
+.tool-position-table th {
+  text-align: left;
+  font-weight: normal;
+  color: rgba(255, 255, 255, 0.7);
+  padding: 1px 12px 1px 0;
+}
+.tool-position-table td {
+  text-align: left;
+  padding: 1px 0;
+}

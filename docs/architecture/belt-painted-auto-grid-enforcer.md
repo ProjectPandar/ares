@@ -1,0 +1,9 @@
+# Enforcer-only paint with Automatic Grid support on belts
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) dispatches normal support from `src/libslic3r/PrintObject.cpp:5088–5117`. `Support/SupportMaterial.cpp:1404–1425` collects support annotations, appending painted enforcers separately from blockers. `PrintObject.cpp:5494–5510` selects facets by state and projects them into layer slabs using the sliced object and volume transforms. `SupportMaterial.cpp:1741–1762` forms contacts where the enforcer intersects the layer slice beyond the expanded lower slice. The Grid contact generation uses regular contacts at line 1948 and handles separate enforcer polygons at lines 2002–2006.
+
+On the witnessed X45 belt project, one painted enforcer changes the Native support stream without a blocker. The unpainted and painted saved projects differ only in the facet attribute. On main `b83fed0fa` the unpainted control matches Native and the painted case is rejected; the stacked base `ac2996d3e` still requires the blocker state for Automatic Grid in `crates/ares-core/src/project_slice/belt/painted_support.rs`.
+
+For enabled Normal Auto Grid, admit the enforcer state without requiring the blocker state. Keep the existing bounds of one by-layer X45 placement, one printable model volume, one configured and used filament, no brim, raft, enforced layers, annotation volumes, or other paint states. Preserve unpainted, blocker-only and mixed Automatic Grid, Manual Grid, and Default tree blocker admission. Reuse the existing support projection and contact paths.
+
+Exercise the public saved-project CLI in both Native lanes. Verify that the enforcer changes Native support extrusion relative to the unpainted control, and compare complete ordered Ares and Native G-code for both inputs with only the existing generator and vendor timestamp normalization.

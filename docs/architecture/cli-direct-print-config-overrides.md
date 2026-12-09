@@ -1,0 +1,172 @@
+# Direct CLI print-config overrides
+
+## Rewrite boundary
+
+Source: OrcaSlicer v2.5.0, `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Port the command-line input side of `libslic3r/Config.cpp:265–282,1784–1916`
+(`ConfigOptionDef::cli_args`, `DynamicConfig::read_cli`) as a registry lookup
+and dispatch by option kind. Use the existing port of `ConfigBase::apply_only`
+(`:484–524`) to apply the parsed values. The adapter call sites are `OrcaSlicer.cpp:8203–8247`
+(`CLI::setup`) and `:1352–1353,4157–4226,6924–6932` (`CLI::run`). This
+adds a way to populate `ConfigOverrides`, not another configuration store
+or slicing flow. This design comes from W6 `97ad1729d0d46017f9ba1aa718291d03ab758990`; the delivery scope below is for B85.
+
+## Native option admission and parsing
+
+- `DynamicPrintAndCLIConfig::PrintAndCLIConfigDef`
+  (`libslic3r/PrintConfig.hpp:2528–2540`) combines print, action, transform
+  and miscellaneous definitions. An empty `ConfigOptionDef::cli` derives
+  a spelling by replacing `_` with `-`; an explicit string supplies
+  `|`-separated spellings; `ConfigOptionDef::nocli` supplies none. Being a
+  known project key is not enough. For example, `different_settings_to_system`
+  and `extruder_variant_list` are `nocli` (`PrintConfig.cpp:2255–2258,6326–6331`).
+- `cli_params` is a help metavariable (`Config.cpp:430–434`), not a hidden
+  set. The print-option help section is commented out in
+  `OrcaSlicer.cpp:8319–8327`; accepted print keys need not appear in help.
+  The sets at `:1409,1432,1455` are separate, action-local compatibility
+  allowlists, not part of `read_cli`. The inspect actions check other
+  actions; `--export-settings -` checks actions and transforms and rejects,
+  for example, `--slice` or `--scale`. A print override is not an action or
+  transform. `CLIActionsConfigDef` (`PrintConfig.cpp:12711–12894`) owns
+  `slice`, `help`, `inspect-mesh`, `inspect-paint` and `export-settings`;
+  `CLITransformConfigDef` (`:12896–13062`) owns such flags as `arrange`,
+  `rotate` and `scale`; `CLIMiscConfigDef` owns `load-settings`,
+  `load-filaments`, and `outputdir` (`:13064–13153`). None belong in the
+  print override map. `CLI::setup` classifies the action/transform options
+  using their definition membership, in first-occurrence order.
+- `read_cli` accepts `--key value` and `--key=value`. Native also strips a
+  single leading dash; `--` ends option parsing. Repeated scalars replace
+  the previous scalar. `coPercent` reads a number with optional `%` and
+  writes it with `%` (`Config.hpp:1253–1272`); enum values are the defined
+  serialized names, not display labels. Scalar strings do not get a second
+  unescape pass after the shell. Other scalars use `set_deserialize_nothrow`
+  with forward-compatibility substitution disabled.
+- For `coBool` and `coBools`, bare means true; a nonempty `=value` uses
+  `normalize_cli_bool_value` (`Config.cpp:1754–1782`). Native recognizes
+  `1/0`, `true/false`, `yes/no`, `on/off` and `enabled/disabled`, ignoring
+  case and trimming each item. A separate token after a bool flag is not
+  consumed as its value. `--no-<key>` is not implicit negation: that branch
+  is commented out, so a `no-` spelling must be a literal definition.
+- The first vector occurrence clears its default. Repeated occurrences
+  append in argv order via `deserialize(value, true)`, not by appending to
+  the subsequently loaded preset. `coInts` and `coFloats` use comma-separated
+  elements; `coFloats` trims elements and permits `nil` only for nullable
+  definitions (`Config.hpp:932–956`). `coStrings` instead uses `;` with
+  C-style unescaping inside quoted fields (`Config.hpp:1225–1229`,
+  `Config.cpp:173–232`); commas in strings are not delimiters. Boolean
+  vectors append true for a bare occurrence or deserialize a normalized
+  comma list. Returned false or a vector deserialize exception produces
+  `Invalid value for option --<key>` on stderr.
+- An unknown spelling, including a print definition with no CLI spelling,
+  produces `Invalid option --<spelling>`. A value-taking option with no
+  value token at the end produces `Need values for option --<spelling>`.
+  For `read_cli` failures, `CLI::setup` adds a blank stderr line and prints
+  help to stdout; `CLI::run` adds `setup params error` on stderr and returns
+  `CLI_INVALID_PARAMS` (`-2`, POSIX status `254`;
+  `OrcaSlicer.cpp:1329–1333,8203–8211,8297–8332`,
+  `libslic3r/Utils.hpp:26`). This path does not write `result.json` or slice
+  output. Typed values rejected by the subsequent `validate(true)` instead
+  use the `Params in command line error:` diagnostic at `:8228–8247`, still
+  before model or preset loading. An action-local rejection after setup can
+  have the same status but writes `result.json` on Linux.
+
+## Application and output
+
+`m_extra_config.apply(m_config, true)` and `normalize_fdm()` at
+`OrcaSlicer.cpp:1352–1353` prepare the print-side input; they do not modify a
+loaded project. The effective order is defaults and the saved project,
+then explicitly loaded machine/process/filament presets, then the direct
+CLI edits. STL has no saved project settings and uses the selected explicit
+presets. The late write is `m_print_config.apply(m_extra_config, true)`
+(`:4168`, after preset-loading and composition); plate config is applied
+and then CLI values reapplied to the plate copy at `:6924–6926`. This is
+not an object/region override. It is independent of where load flags appear
+relative to print flags in argv.
+
+The late write records `different_settings_to_system` before the next FDM
+normalization (`:4157–4226`). Only supplied print keys participate. An
+absent loaded key counts as changed; an equal one does not. Vectors compare
+serialized elements, falling back to the first element for an out-of-width
+index. Changed keys are appended once, in sorted key order, to the preset
+owner's columns (process, all filament slots, or printer), preserving
+existing entries. Saved-project export carries this config and dirty state
+into the archive; reopening can then retain changes rather than restoring
+system preset values. Archive writing itself is outside this slice.
+
+The G-code config block serializes the applied print configuration, including
+the overridden values and the dirty columns, through
+`libslic3r/GCode.cpp:4913–4928,8272–8376` (`GCode::append_full_config`). This
+is not a change to footer formatting. Linux `result.json` reports numeric
+`layer_height`, `wall_loops` and `sparse_infill_density` from the global
+`m_print_config`, not from the argv strings or the plate copy
+(`OrcaSlicer.cpp:535–574,6924–6932,8132–8136`). The result does not dump all
+print keys; `brim_type` and `nozzle_temperature` are not new result fields.
+
+## B85 slice 1: Float vectors on direct STL
+
+Admit only non-nullable `coFloats` definitions in the common/FFF registry with a Native CLI spelling. Scope: one STL with explicit preset lists, top-level `--slice 0 --arrange 0 --outputdir DIR`, and no export. Explicit filament-slot selection remains available. Both `--key value` and `--key=value` accept complete finite numeric tokens, comma-separated where needed. Clear the argv vector defaults on first occurrence; append in argv order without appending to the preset values.
+
+- Derive spellings from `ConfigOptionDef::cli` in `scripts/gen-configdef/{fields,parser,output}.mjs` via `gen-configdef.mjs`. Honor `nocli` and explicit aliases, not preset-only aliases. Keep CLI spellings alongside the compact core option registry without changing compressed UI metadata. Classify with `option_definition` and `option_metadata`. Filament density and cost are witnesses, not an allowlist.
+- Extend the shared top-level Clap command used for the first parse and the destination/orientation diagnostic reparses in `args.rs` and `args/saved_transform.rs`. Existing CLI action, transform and preset flags keep ownership. Preserve positionals and the `--` terminator; no per-key Clap fields, subcommand registration or change to action order.
+- Collect an ordered string array per supplied key. Pass the map to `ConfigOverrides::from_json` and `validate_cli_config` before input or preset I/O. Pass it to the existing loaded-preset `LoadSettingsSliceRequest` in `direct_stl.rs`. `project/domain/profile_input/stl_settings.rs::compose` already applies the overrides and records dirty columns. Do not add another merge or change the saved route’s dedicated override construction.
+- Unknown and `nocli` spellings and registered but **deferred kinds** keep the current rejection (exit 2, no artifacts). Reject coFloats overrides on unadmitted routes rather than discarding them. Reject missing or malformed operands before input or preset loading.
+
+Deferred: `Float`, `FloatOrPercent`, `Percent`, `Int`, enum, scalar bool, string and point kinds, and vector kinds not covered by the B85 slices below (including other nullable vector kinds and quoted `coStrings`); SLA; single-dash spellings; empty or partial numeric token compatibility and exact Native setup diagnostics; saved 3MF, CAD, default-profile, multi-model, arranged, nonzero selector, exports and inspect actions, per-object edits, and the `ares slice` subcommand. JSON `--overrides` is unchanged.
+
+## Slice 1 witnesses
+
+Use the two-slot Ender-3 direct-STL fixture with `--load-filament-ids 2`. Both official and seeded lanes compare identical argv (except executable), complete G-code after only producer-banner removal, full JSON after only elapsed-time normalization, exit, and exact inventory. Check serialized vector order and `different_settings_to_system` in the footer. Include omission, single and joined `--filament-density`, repeats across `--slice`, reverse joined and reverse repeat (including attached syntax). Use a whole-output single `--filament-cost` control (PrintConfig.cpp:3627) to guard against a density-only adapter. `--filament-start-gcode` remains rejected with exit 2 and no artifacts. Check missing/malformed values and unsupported routes before opening the model; guard known flags, positionals and `--`.
+
+Qualify new premises Native-first in both lanes with identical argv. After the spec commit, add tests only, compile-check the parity binary, and report both lanes’ failing-first results before production edits. Keep core override and preset-loading fixtures unchanged.
+
+## B85 slice 2: Integer vectors on direct STL
+
+Starting from `722ef63f7d`, admit non-nullable `coInts` (`OptionValueKind::Ints`) on exactly the slice 1 route. Keep generated spellings, dedicated flag precedence, append order, and the `ConfigOverrides` handoff. Choose the operand decoder in `args/print_options.rs` by registry kind; no key list, new action field, or growth to the 400-line `args.rs`. Do not change preset/project wire decoders or other kinds. `Config.cpp:1843–1894` consumes the operand and appends each occurrence after clearing defaults once; `Config.hpp:1116–1155` supplies the comma-separated integer decoder.
+
+Accept complete signed decimal `i32` elements, with surrounding whitespace trimmed, except the reserved `INT_MAX` sentinel. Support both `--key value` and `--key=value`. Pass the ordered string arrays through `ConfigOverrides::from_json` and `validate_cli_config` before I/O. A representable value outside an option's bounds, such as `--nozzle-temperature -1,220`, reaches the shared range gate rather than being treated as a malformed operand (`OrcaSlicer.cpp:8228–8247`). Scoped setup rejections still exit `2` without artifacts; exact Native setup diagnostics stay deferred.
+
+Native edge behavior intentionally outside this slice:
+
+- `210,nope` was accepted as `210,0` in both Native lanes: the stream extraction in `Config.hpp:1129–1135` stores the value without checking failure. Defer this coercion because `nope` is malformed input. Empty elements and partial decimal tokens are also deferred.
+- `2147483648` aborted in both Native lanes with exit `134` and `ConfigurationError: Serializing NaN`. Defer this overflow crash path; reject values that do not fit in `i32` without porting the abort.
+- `INT_MAX` is `nil_value()` even for this instantiation (`Config.hpp:1083`), and serializing that value for a non-nullable vector throws (`:1143–1150`). Exclude the numeric sentinel and literal `nil` rather than admitting a configuration that enters that error path. Nullable integer vectors remain deferred.
+
+Use the slice 1 two-slot fixture in both lanes. Require full-output parity for single, joined, repeated, reverse joined and reverse repeated `--nozzle-temperature` (`PrintConfig.cpp:8064`), including `+210` and attached syntax. Check the footer and that the slot-2 nozzle command changes from `M104 S220` to `M104 S210` in reverse order. Equal `200,200` keeps empty dirty columns. `--cool-plate-temp=55` (`PrintConfig.cpp:1351`) is the different-key control of the same kind and changes `M140` as well as the footer. Retain omission and float-vector controls, plus Ares-only early rejection for malformed, overflow, reserved sentinel, missing and out-of-range operands.
+
+## B85 slice 3: Boolean vectors on direct STL
+
+Starting from `2224a07e5e`, admit non-nullable `coBools` (`OptionValueKind::Bools`) on the same explicitly preset-loaded direct-STL route. In `args/print_options.rs`, select the optional attached-value grammar by registry kind, preserving generated spellings and dedicated flag precedence. A bare flag or explicit empty `=` appends one true element. No following token is consumed as a value (`Config.cpp:1830–1849,1864–1894`). A nonempty attached list uses the existing `booleans::native_bool` vocabulary on each trimmed, case-insensitive element: `1/0`, `true/false`, `yes/no`, `on/off`, and `enabled/disabled` (`Config.cpp:1754–1782`). Canonicalize to `1`/`0` for `ConfigOptionBoolsTempl::deserialize` (`Config.hpp:2017–2067`). Repeat in argv order; replace rather than extend the loaded preset vector. Reuse the existing `ConfigOverrides` path and scoped validation. Do not change numeric argv grammar, core decoders, action flags, or `args.rs`.
+
+Two measured Native differences remain deferred:
+
+- **Invalid values:** `--enable-pressure-advance=treu` and `=nil` produce Native `Invalid value for option --enable-pressure-advance`, exit `254`, no artifacts. Ares rejects with exit `2` and no artifacts. This slice does not change Ares's setup status or match Native's diagnostic text.
+- **Detached token:** `--enable-pressure-advance false` leaves `false` positional. On the measured route Native rejects the resulting inputs at exit `254` and writes **only** `result.json` with `return_code: -2` and `Invalid parameters to the slicer.` Ares also keeps the token positional, but rejects the unadmitted route with exit `2` and no artifacts. Do not port Native's report-only route here.
+
+Unknown spellings such as `--no-enable-pressure-advance` remain unknown. Implicit negation, nullable booleans, scalar bools, malformed list edge cases and other deferred kinds are out of scope. In both lanes, compare complete normalized output for bare, `=On`, empty `=`, joined and repeated pressure-advance values in both orders, equal `0,0`, and the independent `--slow-down-for-layer-cooling=0` control (`PrintConfig.cpp:2946,2304`). Forward `0,1` produces the active slot's `M900 K0.04` absent in reverse `1,0`; equal values leave dirty columns empty. Retain omission/int-vector controls and assert early Ares rejections without artifacts or datadir creation.
+
+## B85 slice 4: Percent vectors on direct STL
+
+Starting from `c525a73340`, admit non-nullable `coPercents` (`OptionValueKind::Percents`) on the same explicitly preset-loaded single-STL route. Use the existing kind dispatch in `args/print_options.rs`, generated spellings, dedicated flag precedence and `ConfigOverrides` handoff. No witness-key list, widened route, or changes to preset/project wire decoders or `args.rs`.
+
+Accept `--key value` and `--key=value` with complete finite comma-separated numbers, allowing one trailing `%` per element and trimming surrounding whitespace. `%` is optional syntax for this kind, not a distinction between absolute and relative values. `Config.hpp:1281,1298–1329` inherits the numeric vector decoder (`:932–957`) and always serializes concrete elements with `%`. Preserve order within and across occurrences; the first occurrence replaces the preset vector instead of appending to it (`Config.cpp:1843–1894`; `OrcaSlicer.cpp:4157–4226` applies the resulting override). Well-formed values outside the option's bounds reach the existing range gate (`OrcaSlicer.cpp:8228–8247`, `PrintConfig.cpp:12620–12661`), still before input I/O.
+
+Deferred Native behavior:
+
+- **Malformed-prefix stream coercion:** Native accepts `100%,99.5%junk` and serializes it as `100%,99.5%`. Ares rejects partial or malformed elements rather than replicating that extraction behavior.
+- **Nil and missing-operand diagnostics:** For `100%,nil` and a terminal `--filament-shrink` without an operand, Native exits `254` without artifacts and prints `Invalid value for option --filament-shrink` or `Need values for option --filament-shrink`, respectively. Ares keeps its early exit `2` with no artifacts; exact Native diagnostics and setup status are deferred.
+
+Use the two-slot fixture in both lanes. Compare complete normalized outputs for `--filament-shrink` (`PrintConfig.cpp:3295–3306`): single, joined, repeated, reverse joined, reverse repeated, and equal `+100,100%` with no dirty columns. Check canonical percent footer, both dirty filament columns for changed values, and the order-dependent first XY move. The independent `--retract-before-wipe=35%` (`:6118–6124`) changes the machine dirty column and motion. Retain omission and boolean-repeat controls, plus early Ares rejection for malformed prefix, nil, missing and out-of-range operands.
+
+### Shrinkage selection before transforms
+
+The parser-only tip preserves both vector elements and the dirty columns but previously disabled compensation whenever any configured slots disagreed. Port `Print::update_shrinkage_compensation` (`PrintApply.cpp:1267–1334,1947–1959`) separately from argv transport. Keep the uniform configured-pair fast path. Otherwise, before building print-object transforms, collect the conservative logical-slot union for printable objects: all six feature assignments on every model part, on each layer-range overlay, and on each modifier applied to those parents, irrespective of feature enablement or geometric overlap (`PrintObject.cpp:4395–4450`). Include volume/object assignments, painted slots, positive layer-range selectors, enabled support/raft selectors, and plate tool changes (`Model.cpp:2690–2742`, `Print.cpp:706–805`). Expand mixed slots, add an eligible wipe-tower slot, then expand again (`FilamentMixer.cpp:520–537`, `Print.cpp:795–803`).
+
+If that union is nonempty and its XY/Z pairs agree, take both factors from its first slot (per-vector out-of-width fallback to the first element). Otherwise, use identity. Resolve the pair once from the applied settings and reuse it for candidate transforms and Z planning/height validation. Do not use the later, feature-gated usage collector, special-case argv or rewrite preset vectors. Keep existing belt transform semantics. The four ordered two-slot shrink cases exercise this consumer with only slot 2 participating; keep their assertions unchanged.
+
+## B85 slice 5: Concrete float-or-percent vectors on direct STL
+
+Starting from `860145fd17`, admit `coFloatsOrPercents` (`OptionValueKind::FloatsOrPercents`) on the same explicitly preset-loaded STL route. All 13 definitions in the pinned registry are nullable. Select the kind in `args/print_options.rs` without a key list, while keeping the previous kinds non-nullable. Keep generated spellings, dedicated flag precedence, `ConfigOverrides`, and the existing route and setup validation.
+
+Accept `--key value` and `--key=value` through the existing `wire.rs` `float_or_percent_vector_element` port. It trims comma elements, extracts the C-locale numeric prefix, retains the presence or absence of `%` anywhere in the element, writes zero for a nonempty element whose stream extraction fails, omits a trailing empty field, and preserves nullable `nil` in place. Unlike `coPercents`, the unit bit determines whether each element is absolute or relative (`Config.hpp:1420–1478,1531–1532`). Preserve element and occurrence order, replacing the preset vector (`Config.cpp:1843–1894`; `OrcaSlicer.cpp:4157–4226`). Native's general numeric range dispatch omits this vector kind (`PrintConfig.cpp:12620–12661`); do not add a separate bounds check. Leading or interior empty fields and a first/sole `nil` travel value are upstream UB and are rejected at the CLI boundary per `docs/architecture/2026-12-08-float-or-percent-vector-ub-addendum.md`. Tail/middle `nil`, singleton non-travel `nil`, prefixes, trailing junk, nonempty extraction failure and trailing delimiters are in scope. An empty detached operand contributes zero elements and preserves earlier occurrences. Reject a final zero-element vector before input I/O because indexed consumers require a first entry (`Config.hpp:676–682`). The attached-empty `=` case that consumes a subsequent option token is a separate `read_cli` behavior, outside this element port. Do not change consumers or project/preset wire handling.
+
+Use both lanes and the same two-slot fixture. Compare the entire result for `--initial-layer-travel-speed` (`PrintConfig.cpp:4095–4104`) and `--small-perimeter-speed` (`:2712–2723`): absolute and percent singletons and mixed joins and repeats in both orders. Travel `35%`, `35`, and reversed `25,35%` distinguish `G1 Z.6 F3150`, `G1 Z.6 F2100`, and `G1 Z.6 F1500`. Explicit `100%` preserves motion but marks the process dirty column because the loaded process omits the key. The small-perimeter fixture leaves the threshold disabled; its footer and process dirty column witness application without claiming a motion change. Retain omission and repeated `coPercents` controls. Remove the earlier unknown-kind assertion for the concrete vector. Do not add the leading/interior-empty or first/sole-travel-nil UB inputs to parity fixtures.

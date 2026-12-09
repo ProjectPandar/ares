@@ -1,0 +1,268 @@
+mod arachne;
+pub mod arrangement;
+mod brims;
+mod cad;
+mod downward;
+mod extrusion_entity;
+mod extrusions;
+mod fill;
+mod gcode_junction_deviation;
+mod gcode_power_loss_recovery;
+pub mod gcode_processor;
+mod gcode_sink;
+mod gcode_spiral_vase;
+pub mod gcode_thumbnails;
+mod generation;
+mod geometry;
+mod mesh_slicer;
+mod model;
+
+mod options;
+pub(crate) mod parallel;
+mod perimeters;
+pub mod plater;
+pub mod plugin;
+mod print;
+mod print_apply;
+mod profiles;
+mod project;
+pub(crate) mod project_slice;
+mod scalar_math;
+mod segments;
+mod slice_error;
+mod slicer_context;
+mod step;
+mod stl;
+
+pub use cad::CadImportOptions;
+pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
+
+pub use geometry::{ConvexHull3d, convex_hull_3d};
+
+pub use downward::{DownwardMachine, compatible_downward_machines};
+pub use extrusion_entity::ExtrusionRole;
+pub use gcode_processor::{
+    GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics, ProcessedGCode,
+    SlicedArchive, SlicedArchiveObject,
+};
+pub use gcode_sink::{
+    FnSink, GCODE_OUTPUT_BLOCK_SIZE, GCodeSink, IoWriteSink, StreamedGCode, fn_sink,
+};
+pub use gcode_thumbnails::{
+    GCodeThumbnailDefinition, GCodeThumbnailFormat, ThumbnailData, ThumbnailParseError,
+    parse_thumbnail_definitions, thumbnail_error_string,
+};
+pub use generation::{GenerationMetadata, ORCA_SLICER_COMPATIBILITY_VERSION};
+pub use model::{Model, Point3, Triangle, ZBounds};
+pub use options::bed_exclusion;
+pub use options::registry::{
+    OptionDefinition, OptionGuiType, OptionMetadata, OptionMode, OptionValueKind,
+    extruder_option_keys, extruder_retract_keys, filament_option_keys,
+    filament_options_with_variant, filament_retract_keys, option_cli_spellings, option_definition,
+    option_definitions, option_metadata, option_metadata_table, print_config_def_json,
+    print_options_with_variant, printer_extruder_options, printer_options_with_variant_1,
+    printer_options_with_variant_2,
+};
+pub use options::{
+    AmsCounts, ArcFittingMode, AuthorizationType, BedExcludeVolumeMode, BedTemperatureFormula,
+    CliFilamentMaps, ConfigOverrides, CsvTable, DefaultBedType, DifferentExtrudersSupport,
+    ExtruderIndexIdMapLookup, ExtruderType, ExtruderTypes, ExtruderVariantLists,
+    FilamentGCodeSourceOptions, FilamentOptions, FilamentPrintSourceOptions,
+    FilamentRegionSourceOptions, FilamentRetractOverrideOptions, FilamentTypeDisplay, FlatMatrix,
+    FloatOrPercent, GCodeFlavor, GCodeOptions, ImexToolLayout, InputShaperType,
+    MachineEnvelopeOptions, Millimeters, MultiToMulti2Update, MultiToMultiUpdate, NozzleType,
+    NozzleVolumeType, NozzleVolumeTypes, Nullable, NullableFloats, NullableInts,
+    NullableNozzleTypes, NullablePrinterTechnologies, ObjectOptionOverrides, ObjectOptions,
+    OrcaBool, OrcaBools, OrcaFloat, OrcaFloatOrPercents, OrcaFloats, OrcaInt, OrcaInts,
+    OrcaPercents, OrcaString, OrcaStrings, OrcaUInt, Percent, Point2d, Point2dGroups, Point2dList,
+    PowerLossRecoveryMode, PresetMetadata, PrintHostType, PrinterExtruderMultipleFilamentUpdate,
+    PrinterExtruderUpdate, PrinterGCodeSourceOptions, PrinterModel, PrinterNotes, PrinterOptions,
+    PrinterRemainingOptions, PrinterStructure, PrinterTechnologies, PrinterTechnology,
+    ProcessBrimType, ProcessCounterboreHoleBridging, ProcessDraftShield,
+    ProcessEnsureVerticalShellThickness, ProcessExtraBridgeLayer, ProcessFuzzySkinMode,
+    ProcessFuzzySkinType, ProcessGCodeSourceOptions, ProcessGapFillTarget, ProcessInfillPattern,
+    ProcessInternalBridgeFilter, ProcessIroningType, ProcessNoiseType, ProcessObjectSourceOptions,
+    ProcessOptions, ProcessPerimeterGenerator, ProcessPrintOrder, ProcessPrintSequence,
+    ProcessPrintSourceOptions, ProcessRegionSourceOptions, ProcessSeamPosition,
+    ProcessSeamScarfType, ProcessSkirtType, ProcessSlicingMode, ProcessSupportBasePattern,
+    ProcessSupportInterfacePattern, ProcessSupportStyle, ProcessSupportType, ProcessTimelapseType,
+    ProcessTopSurfaceExpansionDirection, ProcessWallDirection, ProcessWallSequence,
+    ProcessWipeTowerWallType, ProjectBedType, ProjectFilamentMapMode, ProjectGCodeSourceOptions,
+    ProjectPresetSourceOptions, ProjectPrimeVolumeMode, ProjectPrintSourceOptions,
+    ProjectRuntimeOptions, ProjectSettings, RammingParameters, RawOverhangFanThreshold,
+    RegionOptionOverrides, RegionOptions, RetractLiftEnforce, RetractLiftEnforces, SliceOptions,
+    SpaceTuple, ThumbnailDefinitions, VariantStride, WipeTowerType, ZHopType, ZHopTypes,
+};
+pub use options::{
+    BeltRotationAxis, FanDirection, FilamentPresetSourceOptions, ImexVizTheme,
+    ProcessAdaptiveInfillGradient, ProcessAdaptiveInfillMode, ProcessCenterOfSurfacePattern,
+    ProcessSurfaceFillOrder, ProcessToolChangeOrdering, RemapAxis,
+};
+pub use options::{
+    decode_config_value, decode_config_value_by_key, decode_float_or_percent_vector,
+    encode_config_value, encode_config_value_by_key,
+};
+pub use plater::{
+    ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutFrame, CutGroove,
+    CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlug,
+    CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit,
+    FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes, LayOnFacePlane,
+    LayerHeightProfileEdit, PlateFilamentGrouping, PlateGrouping, PlaterEdits, PlaterPlate,
+    PlaterSession, PlaterSlice, PlaterSnapshot, ProcessExtruderSwitch, PurgeModePrinter,
+    PurgeModeState, ScaleEdit, SlotPalette, StlFile, StlImportOptions, lay_on_face_planes,
+    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles,
+};
+pub use print::validate::{validate_print, validate_project_plate, validate_stl};
+pub use print::warnings::{PrintWarning, SlicingNotificationType, WarningLevel};
+
+pub use profiles::entry::load_settings::slice_stl_with_load_settings_for_export;
+pub use profiles::entry::slice_assembly;
+pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
+pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
+pub use project_slice::option_stl::{
+    load_cli_stl_project, slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
+    slice_imported_stl_with_defaults_processed, slice_stl_named_validated, slice_stl_validated,
+};
+pub use project_slice::{
+    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp, LayerHeightTexture,
+    LayerHeightTextureLevel, SlicedStlPlate, StlPlateFailure, adjust_layer_height_profile,
+    generate_adaptive_layer_height_profile, slice_stl_models_with_load_settings,
+    smooth_layer_height_profile,
+};
+
+pub use plater::{GroundFace, GroundFaceOutcome};
+pub use profiles::LoadedPresetSources;
+pub use profiles::Placement;
+pub use profiles::{
+    AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
+};
+pub use profiles::{
+    CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition, CurrentPrinter,
+    FilamentSlotState, FilteredPresets, GuiProfileSliceRequest, GuideFilament, GuideModel,
+    InstalledPrinters, LoadSettingsFile, LoadSettingsRequest, LoadSettingsSliceRequest,
+    MergedProfile, MergedProfileMetadata, MissingParent, ParsedPresetBundle, PresetCatalogHandle,
+    PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
+    ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
+    SelectablePrinter, SourceIdentity, VendorManifest, compose_profile_fragments,
+    export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
+    parse_preset_bundle, preset_inheritance_source, profile_placed_project, profile_settings,
+    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
+    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
+    validate_stl_export_presets, validate_with_profiles,
+};
+pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
+pub use profiles::{
+    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
+    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+};
+pub use profiles::{
+    slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
+    slice_with_profiles_validated,
+};
+pub use project::{
+    CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode,
+    ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance,
+    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    SavedSlicedReplacement, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
+    ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
+    export_3mf, export_arranged_sliced_3mf, export_imported_stl_3mf,
+    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
+    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
+    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_sliced_3mf, export_stl,
+    export_stl_with_unit_conversion, export_stls, import_three_mf, load_project, print_object_id,
+    project_config_substitutions, validate_project_version,
+};
+pub use project_slice::{
+    CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
+    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
+    ResidentProjectSlice, SlicedPlate, slice_cli_project_plate_validated,
+    slice_cli_project_plate_validated_to_sink, slice_cli_project_plate_validated_with_catalog,
+    slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,
+    slice_cli_project_plates, slice_cli_project_plates_to_sink,
+    slice_project_plate_processed_validated, slice_project_plate_processed_validated_with_catalog,
+    slice_project_plate_processed_validated_with_custom_gcodes, slice_project_plate_validated,
+    slice_project_plate_validated_to_sink, slice_project_plate_validated_with_catalog,
+    slice_project_plate_with_archive,
+};
+pub use project_slice::{
+    slice_project, slice_project_plate, slice_project_plate_processed,
+    slice_project_plate_processed_to_sink, slice_project_plate_processed_with_catalog,
+    slice_project_plate_to_sink, slice_project_plate_with_catalog,
+};
+pub(crate) use segments::Point2;
+pub use slice_error::{
+    PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
+};
+pub use slicer_context::{CancelToken, CliSavedProjectTransform, SlicerContext, SlicingStatus};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputFormat {
+    ThreeMf,
+    Stl,
+    Step,
+    Unknown,
+}
+
+impl InputFormat {
+    pub fn detect(input: &[u8]) -> Self {
+        if input.starts_with(b"PK\x03\x04") {
+            Self::ThreeMf
+        } else if step::looks_like_step(input) {
+            Self::Step
+        } else if input.trim_ascii_start().starts_with(b"solid") {
+            Self::Stl
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
+pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
+    let bytes = input.as_ref();
+    if bytes.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    match InputFormat::detect(bytes) {
+        InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
+        _ => load_stl_model(bytes).map(|(model, _)| model),
+    }
+}
+
+fn load_stl_model(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+    if input.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+
+    match InputFormat::detect(input) {
+        InputFormat::Stl => stl::load(input),
+        InputFormat::ThreeMf => Err(SliceError::InvalidInput(
+            "3MF project input must be loaded with load_project".to_owned(),
+        )),
+        InputFormat::Step => Err(SliceError::InvalidInput(
+            "STEP input must be loaded with load_step_project".to_owned(),
+        )),
+        InputFormat::Unknown if stl::looks_like_binary(input) => stl::load(input),
+        InputFormat::Unknown => Err(SliceError::InvalidInput(
+            "unsupported or malformed model input".to_owned(),
+        )),
+    }
+}
+
+pub async fn slice(input: impl AsRef<[u8]>, options: SliceOptions) -> Result<Vec<u8>, SliceError> {
+    // The byte-only API requires a concrete bed for temperature selection.
+    // Validated entries leave Default Plate (PrintConfig.cpp:607) to Print::validate.
+    if let Some(value) = options.values().get("curr_bed_type") {
+        let bed = value
+            .as_str()
+            .ok_or_else(|| SliceError::InvalidInput("curr_bed_type must be a string".to_owned()))?;
+        if options::first_layer_bed_temperature_key_for(bed).is_none() {
+            return Err(SliceError::InvalidInput(
+                "curr_bed_type has an invalid value".to_owned(),
+            ));
+        }
+    }
+    project_slice::option_stl::slice(input.as_ref(), "input.stl", &options, false)
+        .map_err(project_slice::option_stl::byte_api_error)
+}
