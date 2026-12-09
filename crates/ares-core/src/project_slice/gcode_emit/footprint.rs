@@ -193,18 +193,11 @@ fn klipper_body(
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
     {
         let transform = instance.transform().then(volume.transform());
-        // `ModelVolume::calculate_convex_hull_2d` (Model.cpp:2625-2644)
-        // applies the instance transform WITHOUT its translation
-        // (`get_matrix_no_offset`), scales with the C-cast truncating
-        // `scaled()` — the rounding variant is commented out
-        // (Point.hpp:665-670) — and translates the polygon by the
-        // truncated scaled offset afterwards. Truncation toward zero
-        // shifts negative rotated coordinates by +1 scaled unit, which
-        // breaks exact collinearity for rotation-residue transforms and
-        // the hull then keeps edge midpoints the uniform-translation
-        // ordering would collapse.
+        // Model.cpp:2818–2837: truncate projected coordinates and translation
+        // separately. Keep their integer sum through hull and simplification.
         let matrix = transform.as_matrix();
-        let offset = ((matrix[0][3] / 1e-6) as i64, (matrix[1][3] / 1e-6) as i64);
+        let offset_x = scale.checked_scale(matrix[0][3])?;
+        let offset_y = scale.checked_scale(matrix[1][3])?;
         for vertex in volume.mesh().vertices() {
             let rotated_x =
                 matrix[0][0] * vertex.x + matrix[0][1] * vertex.y + matrix[0][2] * vertex.z;
@@ -216,10 +209,8 @@ fn klipper_body(
                 min[axis] = min[axis].min(coordinate);
                 max[axis] = max[axis].max(coordinate);
             }
-            let x = (rotated_x / 1e-6) as i64 + offset.0;
-            let y = (rotated_y / 1e-6) as i64 + offset.1;
-            let x = scale.checked_scale(scale.unscale(x))?;
-            let y = scale.checked_scale(scale.unscale(y))?;
+            let x = scale.checked_scale(rotated_x)?.checked_add(offset_x)?;
+            let y = scale.checked_scale(rotated_y)?.checked_add(offset_y)?;
             points.push(Point::new(x, y));
         }
     }
@@ -227,7 +218,7 @@ fn klipper_body(
         return None;
     }
     let mut hull = Polygon::new(convex_hull(&points));
-    // Print.cpp:7122–7125, Polygon.cpp:112–117: scale mm without quantizing,
+    // Print.cpp:7128–7132, Polygon.cpp:112–118: scale mm without quantizing,
     // then simplify the closed polygon, not an open chain's fixed endpoints.
     hull.douglas_peucker(scale.scaled_delta(tolerance_mm));
     let hull = hull.into_points();

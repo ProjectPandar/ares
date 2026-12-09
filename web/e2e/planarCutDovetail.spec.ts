@@ -92,7 +92,7 @@ function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" 
   expect(reference.receipt).toMatchObject({
     plane_center: center,
     rotation_degrees: rotation,
-    ...(rotation[0] === 0 ? { plane_normal: [0, 0, 1] } : {}),
+    ...(rotation[0] === 0 && rotation[1] === 0 ? { plane_normal: [0, 0, 1] } : {}),
     ...(rejection ? {} : { object_count: 2, volume_count: 2 }),
     admission: {
       allowed: rejection === undefined,
@@ -218,7 +218,12 @@ const frameWitnesses: Witness[] = [
     rotation: [tilt, 0, 0] as const,
   })),
 ];
-for (const { label, geometry, rotation } of [...dimensionWitnesses, ...frameWitnesses]) {
+const exclusionWitnesses: Witness[] = [0, 15, 45].map((tilt) => ({
+  label: `${tilt}° Y tilt (exclusion outline)`,
+  geometry: groove,
+  rotation: [0, tilt, 0] as const,
+}));
+for (const { label, geometry, rotation } of [...dimensionWitnesses, ...frameWitnesses, ...exclusionWitnesses]) {
   test(`replays a Native-authored Dovetail at ${label}`, async ({ page }, info) => {
     const { project, streams } = await references(page, info, geometry, rotation);
     await load(page, project);
