@@ -247,13 +247,6 @@ pub(super) fn run(
                     "plate failed slicing admission".to_owned(),
                 ));
             }
-            #[cfg(target_os = "linux")]
-            if let Err(failure) = pipe.check_warnings(report) {
-                publish_failure = Some(failure);
-                return Err(SliceError::InvalidInput(
-                    "plate failed slicing admission".to_owned(),
-                ));
-            }
             if let Err(error) = sink.commit() {
                 publish_failure = Some(CliFailure::slice_export_error(
                     #[cfg(target_os = "linux")]

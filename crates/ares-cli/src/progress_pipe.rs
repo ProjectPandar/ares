@@ -8,9 +8,7 @@ use std::{
     time::Duration,
 };
 
-use ares_core::{
-    CliPresetProject, SlicedPlate, SlicerContext, SlicingNotificationType, SlicingStatus,
-};
+use ares_core::{CliPresetProject, SlicerContext, SlicingStatus};
 use serde::Serialize;
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
@@ -123,20 +121,6 @@ impl ProgressPipe {
             }
             start.advisory.push_str(warning);
         }
-    }
-
-    pub(super) fn check_warnings(&self, report: &SlicedPlate) -> Result<(), CliFailure> {
-        if self.requested
-            && report
-                .warnings
-                .iter()
-                .any(|warning| warning.message_type != SlicingNotificationType::NeedSupportOn)
-        {
-            return Err(unsupported(
-                "--pipe warning records are not supported for saved projects",
-            ));
-        }
-        Ok(())
     }
 
     pub(super) fn loading_finished(&self) {

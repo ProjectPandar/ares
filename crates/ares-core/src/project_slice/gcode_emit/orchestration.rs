@@ -1,10 +1,11 @@
+mod export_config;
 mod state;
 mod tower;
 
 use super::*;
 use crate::project_slice::ArchiveSource;
 use crate::project_slice::island_print_order::PreparedPostIslandPrintOrder;
-use crate::{GCodeSink, GenerationMetadata, SliceError, StreamedGCode};
+use crate::{GCodeSink, GenerationMetadata, SliceError, SlicingNotificationType, StreamedGCode};
 
 pub(in crate::project_slice) fn emit_to_sink(
     prepared: &mut PreparedPostIslandPrintOrder,
@@ -155,44 +156,11 @@ pub(in crate::project_slice) fn emit_to_sink(
     let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
-    let export_config = if traversal
-        .resolved
-        .views
-        .full
-        .printer
-        .remaining
-        .gcode_skip_config_block
-        .0
-    {
-        None
-    } else if !matches!(
-        (archive, &archive_facts),
-        (Some(ArchiveSource::Saved(_)), Some(_))
-    ) && let Some(base) = traversal.config_block.as_deref()
-        && let Some(patched) = crate::options::config_block_with_compat_temperatures(
-            base,
-            &traversal.resolved.views,
-            compat_temperatures,
-        )
-    {
-        Some(patched)
-    } else {
-        let mut export_config = Vec::new();
-        crate::options::write_config_block(
-            &traversal.resolved.views,
-            (
-                match (archive, &archive_facts) {
-                    (Some(ArchiveSource::Saved(_)), Some(facts)) => &facts.project_settings,
-                    _ => &traversal.project.documents().project_settings_raw,
-                },
-                traversal.project.documents().config_composer,
-            ),
-            traversal.project.current_plate_index(),
-            Some(compat_temperatures),
-            &mut export_config,
-        )?;
-        Some(export_config)
-    };
+    let export_config = export_config::build(
+        traversal,
+        (archive, archive_facts.as_ref()),
+        compat_temperatures,
+    )?;
     let mut state = state::build(state::EmitStateInputs {
         traversal,
         prepared,
@@ -247,6 +215,18 @@ pub(in crate::project_slice) fn emit_to_sink(
         metadata,
         (first_layer_bounds, &mode_gcode),
     )?;
+    // GCode.cpp:4715,4744 collects layers again in the export print step. Use
+    // the retained schedule warnings without re-running geometry or adding report entries.
+    let mut previous = None;
+    for warning in warnings
+        .iter()
+        .filter(|warning| warning.message_type == SlicingNotificationType::EmptyGcodeLayers)
+    {
+        if previous != Some(warning) {
+            context.report_print_warning(warning);
+            previous = Some(warning);
+        }
+    }
     let filtered_layers_start = output.len();
     let (max_layer_z, mut fan_mover_handle, fan_chunks) = layers::append(
         prepared,

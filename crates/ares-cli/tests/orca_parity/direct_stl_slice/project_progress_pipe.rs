@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 use super::{inventory, normalized_gcode, normalized_report};
 use crate::{artifacts, runner::OrcaRunner};
 
+#[path = "project_progress_pipe/empty_layers.rs"]
+mod empty_layers;
+
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
 const WARNING_PROJECT: &[u8] = include_bytes!(

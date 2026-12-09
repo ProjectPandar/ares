@@ -26,7 +26,7 @@ impl<'a> SlicerContext<'a> {
         self.include_warning_statuses = false;
     }
 
-    /// Also receives ported print and print-object warning statuses at detection.
+    /// Also receives warning statuses reported by print and print-object steps.
     pub fn set_status_callback_with_warnings(
         &mut self,
         callback: &'a mut dyn FnMut(&SlicingStatus<'_>),
