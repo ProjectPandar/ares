@@ -279,7 +279,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             archive_config,
         } = self;
         let first_id = saved_print_object_id(loaded.project())
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
+            + forced_arrangement_original_model_ids(context.cli_force_arrange);
         let full_saved_cli_slice = upward.is_some() && !min_save;
         let options = PackageOptions {
             min_save,
@@ -328,6 +329,19 @@ impl<'a> CliSavedSlicedProject<'a> {
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }
+}
+
+// OrcaSlicer.cpp:5627–5634 constructs `Model original_model` only in the forced arrange branch.
+// Model.hpp:1752–1753 and :1605–1608 allocate its Model and ModelWipeTower IDs.
+// Model.cpp:109–127,1267–1306 and Model.hpp:1253–1263,1548–1549 preserve copied IDs,
+// so object, volume, and instance counts do not increase this allocation count.
+fn forced_arrangement_original_model_ids(force_arrange: bool) -> u32 {
+    if !force_arrange {
+        return 0;
+    }
+    const MODEL_ID: u32 = 1;
+    const WIPE_TOWER_ID: u32 = 1;
+    MODEL_ID + WIPE_TOWER_ID
 }
 
 fn saved_print_object_id(project: &Project) -> Result<u32, &'static str> {
