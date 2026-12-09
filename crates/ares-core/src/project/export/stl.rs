@@ -4,7 +4,10 @@ use super::{
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
 use crate::project_slice::{ProjectInput, load_and_place};
-use crate::{ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError};
+use crate::{
+    ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
+    SliceError,
+};
 
 /// Export a single imported STL with the same preset composition used by direct slicing.
 pub fn export_imported_stl_3mf(
@@ -22,6 +25,17 @@ pub fn export_imported_stl_3mf_with_orientation(
     placement: Placement,
     orient: bool,
 ) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_3mf_with_overrides(model, presets, placement, orient, &Default::default())
+}
+
+/// Export an imported STL with CLI settings applied on top of the loaded presets.
+pub fn export_imported_stl_3mf_with_overrides(
+    model: &ImportedStl,
+    presets: LoadSettingsRequest<'_>,
+    placement: Placement,
+    orient: bool,
+    overrides: &ConfigOverrides,
+) -> Result<Vec<u8>, SliceError> {
     let filename = model.volume().name();
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -36,7 +50,7 @@ pub fn export_imported_stl_3mf_with_orientation(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &Default::default(),
+        overrides,
         placement,
         orient,
         sliced_plate: &mut Default::default(),

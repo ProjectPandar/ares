@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{CliSavedProjectTransform, ImportedStl};
+use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl};
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
@@ -104,4 +104,112 @@ pub(super) fn import_stl(
         })?;
     }
     Ok(model)
+}
+
+pub(super) struct LoadedModels {
+    pub(super) models: Vec<ImportedStl>,
+    pub(super) imported: Option<ImportedStl>,
+    pub(super) laid: bool,
+    pub(super) ground_point_missed: bool,
+    pub(super) single_input: Vec<u8>,
+    pub(super) filename: String,
+}
+
+pub(super) fn load_models(
+    args: &DirectSliceArgs,
+    output: &Path,
+    ground_face: Option<GroundFace>,
+    plate_batch: bool,
+    filament_ids: &super::filament_ids::FilamentIds<'_>,
+) -> Result<LoadedModels, CliFailure> {
+    let multiple = args.inputs.len() > 1;
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
+    let transforms = args.saved_transform.ordered();
+    let skip_fresh_stl = super::skip_objects::matches_fresh_stl(&args.skip_objects);
+    let needs_import = plate_batch
+        || args.convert_unit
+        || ensure_on_bed
+        || !transforms.is_empty()
+        || ground_face.is_some()
+        || super::repetitions::active(args.repetitions)
+        || filament_ids.requested()
+        || skip_fresh_stl;
+    let mut models = Vec::new();
+    let mut imported = None;
+    let mut laid = false;
+    let mut ground_point_missed = false;
+    let mut single_input = Vec::new();
+    let mut filename = String::new();
+    for (index, path) in args.inputs.iter().enumerate() {
+        let ext = crate::input_extension(path);
+        let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
+        if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected .stl, .step, or .stp input",
+            )
+            .into());
+        }
+        if is_cad && args.convert_unit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--convert-unit requires STL input",
+            )
+            .into());
+        }
+        if is_cad && multiple {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "multiple direct inputs require STL files",
+            )
+            .into());
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
+        if filename.is_empty() {
+            filename.push_str(name);
+        }
+        let bytes = read(path, output)?;
+        if let Some(ext) = ext.as_deref() {
+            crate::ensure_cad_bytes_match(
+                ext,
+                &bytes,
+                path,
+                #[cfg(target_os = "linux")]
+                output,
+            )?;
+        }
+        if !is_cad && needs_import {
+            let mut model =
+                import_stl(&bytes, name, (path, output), args.convert_unit, transforms)?
+                    .with_cli_ensure_on_bed(ensure_on_bed)
+                    .with_cli_skip_fresh_stl(skip_fresh_stl)
+                    .with_cli_filament_slot(filament_ids.slot(index, output)?);
+            if let Some(selection) = ground_face {
+                let outcome = model.apply_ground_face(selection);
+                laid |= outcome == GroundFaceOutcome::Laid;
+                ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
+            }
+            if plate_batch {
+                models.push(
+                    model.with_cli_clone_count(super::clone_objects::count(args, index, output)?),
+                );
+            } else {
+                imported = Some(model);
+            }
+        }
+        if !multiple {
+            single_input = bytes;
+        }
+    }
+    Ok(LoadedModels {
+        models,
+        imported,
+        laid,
+        ground_point_missed,
+        single_input,
+        filename,
+    })
 }

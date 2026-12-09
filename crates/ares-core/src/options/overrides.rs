@@ -8,6 +8,7 @@
 //! token, out-of-range numeric value) and then applied as last-write-wins
 //! on the project-settings layer.
 
+mod cli;
 pub(crate) mod dirty_columns;
 
 use std::collections::BTreeMap;
@@ -37,7 +38,7 @@ pub struct ConfigOverrides {
     pub(crate) cli_print_options: bool,
 }
 
-/// Explicit map arguments for the Orca-compatible CLI slice action.
+/// Explicit filament map arguments for the Orca-compatible CLI.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CliFilamentMaps {
     pub extruders: Option<Vec<i32>>,
@@ -67,22 +68,6 @@ impl ConfigOverrides {
             cli_filament_maps: None,
             cli_print_options: false,
         }
-    }
-
-    /// Supplies argument provenance for `--slice`; `selected` is false for `--slice 0`.
-    pub fn for_cli_filament_maps(selected: bool, maps: CliFilamentMaps) -> Self {
-        Self {
-            cli_filament_maps: Some((selected, maps)),
-            ..Self::empty()
-        }
-    }
-
-    /// Decodes the Native CLI's comma-separated physical head types.
-    pub fn with_cli_nozzle_volume_type(mut self, wire: String) -> Result<Self, SliceError> {
-        let key = "nozzle_volume_type";
-        self.values
-            .insert(key.to_owned(), validate_entry(key, vec![wire])?);
-        Ok(self)
     }
 
     /// Parses the overrides JSON object and validates every entry.

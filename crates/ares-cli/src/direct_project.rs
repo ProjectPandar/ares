@@ -1,15 +1,15 @@
 use std::{cell::RefCell, fs, io, path::Path};
 
 use ares_core::{
-    CliFilamentMaps, CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, ConfigOverrides,
-    GenerationMetadata, ProcessedGCode, SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
+    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
+    SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
 };
 
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink},
-    preset_sources::apply_default_filament,
+    preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
 
@@ -24,8 +24,8 @@ pub(super) async fn run(
     mut args: DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
-    let datadir = args
-        .datadir
+    let datadir = args.datadir.take();
+    let datadir = datadir
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty());
     data_dir::ensure(datadir);
@@ -40,19 +40,7 @@ pub(super) async fn run(
     })?;
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let mut overrides = ConfigOverrides::for_cli_filament_maps(
-        plate != 0,
-        CliFilamentMaps {
-            extruders: args.filament_map.take(),
-            nozzles: args.filament_nozzle_map.take(),
-            volumes: args.filament_volume_map.take(),
-        },
-    );
-    if let Some(types) = args.nozzle_volume_type.take() {
-        overrides = overrides
-            .with_cli_nozzle_volume_type(types)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-    }
+    let overrides = take_cli_config_overrides(&mut args)?;
     if plate == 0
         && let Some((_, flag)) = [
             (args.strict, "--strict"),

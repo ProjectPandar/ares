@@ -17,6 +17,8 @@ const STL: &[u8] = include_bytes!("../../../../../tests/parity/stl-export-orient
 mod ground;
 #[path = "stl_orient/route_controls.rs"]
 mod route_controls;
+#[path = "stl_orient/settings_overlay.rs"]
+mod settings_overlay;
 
 type Members = Vec<(String, Vec<u8>)>;
 type Success = (Members, Vec<u8>, Vec<u8>);

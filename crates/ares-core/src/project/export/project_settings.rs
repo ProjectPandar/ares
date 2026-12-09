@@ -88,8 +88,10 @@ pub(super) fn unsliced_stl_settings(
             "filament_colour",
             &settings.filament.gcode.filament_colour.0,
         );
-        // Serialize the registered singleton, not the per-slot slicing map.
-        raw.remove("filament_map");
+        // Serialize the registered singleton when no CLI map was supplied.
+        if !overrides.contains_key("filament_map") {
+            raw.remove("filament_map");
+        }
         let context =
             flush_matrix::PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
         flush_matrix::rebuild_matrix(&mut settings, &raw, &context, overrides, grown)?;

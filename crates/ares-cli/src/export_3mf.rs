@@ -5,7 +5,7 @@ use ares_core::LoadSettingsRequest;
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    preset_sources::{as_load_settings_files, read_preset_files},
+    preset_sources::{as_load_settings_files, read_preset_files, take_cli_config_overrides},
 };
 
 mod saved;
@@ -99,6 +99,11 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
+    let overrides = if stl && !sliced {
+        take_cli_config_overrides(args)?
+    } else {
+        Default::default()
+    };
     let models = args
         .inputs
         .iter()
@@ -168,7 +173,7 @@ pub(super) async fn run_direct(
                 }
                 stl::export_stl(
                     (filename, imported),
-                    presets,
+                    (presets, &overrides),
                     (args.selection, placement, orient_stl),
                     (&mut sliced_plate, loose_gcode.as_deref()),
                     (args.min_save, catalog.as_ref()),

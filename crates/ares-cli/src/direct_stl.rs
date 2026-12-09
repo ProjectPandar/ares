@@ -1,8 +1,8 @@
 use std::{io, path::Path};
 
 use ares_core::{
-    GenerationMetadata, GroundFaceOutcome, LoadSettingsRequest, LoadSettingsSliceRequest,
-    Placement, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
+    GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError,
+    SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
@@ -96,87 +96,16 @@ pub(super) async fn run(
         || selection > 1
         || placement == Placement::Arrange
         || clone_objects::active(&args);
-    let ensure_on_bed = args.ensure_on_bed == Some(true);
-    let transforms = args.saved_transform.ordered();
-    let skip_fresh_stl = skip_objects::matches_fresh_stl(&args.skip_objects);
-    let needs_import = plate_batch
-        || args.convert_unit
-        || ensure_on_bed
-        || !transforms.is_empty()
-        || ground_face.is_some()
-        || repetitions::active(args.repetitions)
-        || filament_ids.requested()
-        || skip_fresh_stl;
     let orient = args.orient == Some(1);
-    let mut models = Vec::new();
-    let mut imported = None;
-    let mut laid = false;
-    let mut ground_point_missed = false;
-    let mut single_input = Vec::new();
-    let mut filename = "";
-    for (index, path) in args.inputs.iter().enumerate() {
-        let ext = crate::input_extension(path);
-        let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected .stl, .step, or .stp input",
-            )
-            .into());
-        }
-        if is_cad && args.convert_unit {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--convert-unit requires STL input",
-            )
-            .into());
-        }
-        if is_cad && multiple {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "multiple direct inputs require STL files",
-            )
-            .into());
-        }
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
-        if filename.is_empty() {
-            filename = name;
-        }
-        let bytes = inputs::read(path, &output)?;
-        if let Some(ext) = ext.as_deref() {
-            crate::ensure_cad_bytes_match(
-                ext,
-                &bytes,
-                path,
-                #[cfg(target_os = "linux")]
-                &output,
-            )?;
-        }
-        if !is_cad && needs_import {
-            let mut model =
-                inputs::import_stl(&bytes, name, (path, &output), args.convert_unit, transforms)?
-                    .with_cli_ensure_on_bed(ensure_on_bed)
-                    .with_cli_skip_fresh_stl(skip_fresh_stl)
-                    .with_cli_filament_slot(filament_ids.slot(index, &output)?);
-            if let Some(selection) = ground_face {
-                let outcome = model.apply_ground_face(selection);
-                laid |= outcome == GroundFaceOutcome::Laid;
-                ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
-            }
-            if plate_batch {
-                models
-                    .push(model.with_cli_clone_count(clone_objects::count(&args, index, &output)?));
-            } else {
-                imported = Some(model);
-            }
-        }
-        if !multiple {
-            single_input = bytes;
-        }
-    }
+    let inputs::LoadedModels {
+        models,
+        imported,
+        laid,
+        ground_point_missed,
+        single_input,
+        filename,
+    } = inputs::load_models(&args, &output, ground_face, plate_batch, &filament_ids)?;
+    let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     repetitions::admit(args.repetitions, &output)?;

@@ -167,7 +167,7 @@ fn compare_filament_settings(slots: &[usize]) {
     compare_members(&native, &actual, &root.join("ares-filaments"));
 }
 
-fn second_filament(root: &Path, filament: &str) -> PathBuf {
+pub(super) fn second_filament(root: &Path, filament: &str) -> PathBuf {
     let second = root.join("filament-1.json");
     let mut petg: Value = serde_json::from_slice(&fs::read(filament).unwrap()).unwrap();
     petg["name"] = json!("CR-PLA @Ender-3-all (second slot)");

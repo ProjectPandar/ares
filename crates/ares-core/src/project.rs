@@ -49,7 +49,8 @@ pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     CliSavedSlicedProject, CliUnsliced3mf, SavedSlicedReplacement, export_3mf,
     export_arranged_sliced_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_orientation,
-    export_project_3mf, export_saved_sliced_3mf, export_sliced_3mf, print_object_id,
+    export_imported_stl_3mf_with_overrides, export_project_3mf, export_saved_sliced_3mf,
+    export_sliced_3mf, print_object_id,
 };
 pub use export_stl::{StlExport, export_stl, export_stl_with_unit_conversion, export_stls};
 pub use import::{

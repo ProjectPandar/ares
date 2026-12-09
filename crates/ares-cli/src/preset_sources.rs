@@ -1,8 +1,9 @@
 //! Host half of PresetBundle.cpp:614–650, 654–688 source-manifest loading.
-use crate::failure::CliFailure;
+use crate::{args::DirectSliceArgs, failure::CliFailure};
 use ares_core::{
-    LoadSettingsFile, LoadedPresetSources, PresetInheritanceSource, ProfileKind, SourceIdentity,
-    VendorManifest, preset_inheritance_source,
+    CliFilamentMaps, ConfigOverrides, LoadSettingsFile, LoadedPresetSources,
+    PresetInheritanceSource, ProfileKind, SourceIdentity, VendorManifest,
+    preset_inheritance_source,
 };
 use serde_json::Value;
 use std::{
@@ -32,6 +33,25 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
         .iter()
         .map(ReadPresetFile::as_load_settings_file)
         .collect()
+}
+
+pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
+    let maps = CliFilamentMaps {
+        extruders: args.filament_map.take(),
+        nozzles: args.filament_nozzle_map.take(),
+        volumes: args.filament_volume_map.take(),
+    };
+    let invalid = |error| io::Error::new(io::ErrorKind::InvalidInput, error);
+    let overrides = match args.selection {
+        Some(plate) => ConfigOverrides::for_cli_filament_maps(plate != 0, maps),
+        None => ConfigOverrides::for_cli_map_overlay(&maps).map_err(invalid)?,
+    };
+    match args.nozzle_volume_type.take() {
+        Some(types) => overrides
+            .with_cli_nozzle_volume_type(types)
+            .map_err(invalid),
+        None => Ok(overrides),
+    }
 }
 
 pub(super) fn apply_default_filament(

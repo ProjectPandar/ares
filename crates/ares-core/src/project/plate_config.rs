@@ -48,22 +48,7 @@ pub(super) fn apply_cli_filament_maps(
         return Err(SliceError::NozzleManualAdmission);
     }
 
-    // OrcaSlicer.cpp:6768–6812 replaces each -1 in an explicit extruder map.
-    if let Some(extruders) = &maps.extruders {
-        let default = extruders.iter().copied().find(|&id| id != -1).unwrap_or(1);
-        gcode.filament_map = OrcaInts(
-            extruders
-                .iter()
-                .map(|&id| OrcaInt(if id == -1 { default } else { id }))
-                .collect(),
-        );
-    }
-    if let Some(groups) = &maps.nozzles {
-        gcode.filament_nozzle_map = OrcaInts(groups.iter().copied().map(OrcaInt).collect());
-    }
-    if let Some(volumes) = &maps.volumes {
-        gcode.filament_volume_map = OrcaInts(volumes.iter().copied().map(OrcaInt).collect());
-    }
+    maps.apply_to_plate(gcode);
     if *selected
         && rack
         && multiple_extruders
