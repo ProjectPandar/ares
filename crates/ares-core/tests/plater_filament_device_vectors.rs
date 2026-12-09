@@ -42,11 +42,13 @@ fn catalog() -> String {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [{"name": "Bambu Lab X1 Carbon", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "printer.json"}],
             "process_list": [{"sub_path": "process.json"}],
             "filament_list": [{"sub_path": "first.json"}, {"sub_path": "second.json"}]
         },
         "files": {
+            "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
             "printer.json": {
                 "type": "machine", "name": MACHINE, "from": "system", "instantiation": "true",
                 "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4",

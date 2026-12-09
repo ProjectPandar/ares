@@ -4,8 +4,8 @@
 //! `VendorProfile::PrinterModel` (`PresetBundle.cpp:4712-4821`) and
 //! `GuideFrame::BuildProfileJson` (`WebGuideDialog.cpp:1385-1460`).
 //! Failure inventory: an installed model's variant missing from the listing; another model's or
-//! an uninstalled variant's printer listed; an imported printer or a printer without a model or
-//! variant hidden; a catalog without an installed set filtered; the model listing not following
+//! an uninstalled variant's printer listed; an imported printer hidden; a vendor printer without
+//! a variant accepted; a catalog without an installed set filtered; the model listing not following
 //! visibility; `system_printer` picking another preset or skipping hidden ones; guide models with
 //! wrong variants or materials; filament tags naming printers outside `compatible_printers`.
 
@@ -15,6 +15,9 @@ use std::path::Path;
 
 use ares_core::{GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle, guide_models};
 use serde_json::{Value, json};
+
+#[path = "installed_printers/vendor_admission.rs"]
+mod vendor_admission;
 
 fn profiles() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OrcaSlicer/resources/profiles")
@@ -174,12 +177,15 @@ fn acme_vendor() -> Value {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [
+                {"name": "Acme A1", "sub_path": "machine/a1-model.json"},
+                {"name": "Acme B1", "sub_path": "machine/b1-model.json"}
+            ],
             "machine_list": [
                 {"name": "fdm_acme_common", "sub_path": "machine/fdm_acme_common.json"},
                 {"name": "Acme A1 0.4 nozzle", "sub_path": "machine/a1_04.json"},
                 {"name": "Acme A1 0.6 nozzle", "sub_path": "machine/a1_06.json"},
-                {"name": "Acme B1", "sub_path": "machine/b1.json"},
-                {"name": "Acme Loose", "sub_path": "machine/loose.json"}
+                {"name": "Acme B1", "sub_path": "machine/b1.json"}
             ],
             "filament_list": [
                 {"name": "fdm_filament_common", "sub_path": "filament/fdm_filament_common.json"},
@@ -188,6 +194,8 @@ fn acme_vendor() -> Value {
             ]
         },
         "files": {
+            "machine/a1-model.json": {"name": "Acme A1", "nozzle_diameter": "0.4;0.6"},
+            "machine/b1-model.json": {"name": "Acme B1", "nozzle_diameter": "0.4"},
             "machine/fdm_acme_common.json": {
                 "type": "machine", "name": "fdm_acme_common", "from": "system",
                 "instantiation": "false", "nozzle_diameter": ["0.4"]
@@ -207,10 +215,6 @@ fn acme_vendor() -> Value {
                 "from": "system", "instantiation": "true",
                 "printer_model": "Acme B1", "printer_variant": "0.4"
             },
-            "machine/loose.json": {
-                "type": "machine", "name": "Acme Loose", "inherits": "fdm_acme_common",
-                "from": "system", "instantiation": "true", "printer_model": "Acme Loose"
-            },
             "filament/fdm_filament_common.json": {
                 "type": "filament", "name": "fdm_filament_common", "from": "system",
                 "instantiation": "false", "filament_type": ["PLA"], "filament_vendor": ["Acme"]
@@ -229,7 +233,7 @@ fn acme_vendor() -> Value {
 }
 
 #[test]
-fn printers_without_a_model_or_variant_and_imported_printers_stay_visible() {
+fn imported_printers_stay_visible_without_an_installed_variant() {
     let mut catalog = catalog(&[acme_vendor()]);
     catalog
         .add_import(
@@ -242,22 +246,12 @@ fn printers_without_a_model_or_variant_and_imported_printers_stay_visible() {
         )
         .unwrap();
     catalog.set_installed_printers(BTreeMap::new());
-    // Preset.cpp:971 (no vendor) and :976-977 (an empty printer_variant) keep the visibility.
-    assert_eq!(names(&catalog), ["Acme Loose", "My A1"]);
-    assert_eq!(
-        catalog
-            .printer_models()
-            .into_iter()
-            .map(|group| group.model)
-            .collect::<Vec<_>>(),
-        ["Acme Loose"]
-    );
+    // Preset.cpp:971 keeps the visibility of a printer without a vendor.
+    assert_eq!(names(&catalog), ["My A1"]);
+    assert!(catalog.printer_models().is_empty());
 
     catalog.set_installed_printers(installed("Acme", "Acme A1", &["0.6"]));
-    assert_eq!(
-        names(&catalog),
-        ["Acme A1 0.6 nozzle", "Acme Loose", "My A1"]
-    );
+    assert_eq!(names(&catalog), ["Acme A1 0.6 nozzle", "My A1"]);
 }
 
 #[test]

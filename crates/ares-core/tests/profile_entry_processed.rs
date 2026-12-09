@@ -69,11 +69,13 @@ fn catalog_parts() -> (Value, Value) {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [{"name": "A1", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "machine.json"}],
             "process_list": [{"sub_path": "process.json"}],
             "filament_list": [{"sub_path": "filament.json"}]
         },
         "files": {
+            "model.json": {"name": "A1", "nozzle_diameter": "0.4"},
             "machine.json": machine,
             "process.json": process,
             "filament.json": filament
@@ -94,7 +96,8 @@ fn catalog_parts() -> (Value, Value) {
 fn embedded_settings() -> String {
     let (catalog, selection) = catalog_parts();
     let mut embedded = json!({});
-    for file in catalog["vendors"][0]["files"].as_object().unwrap().values() {
+    for path in ["machine.json", "process.json", "filament.json"] {
+        let file = &catalog["vendors"][0]["files"][path];
         for (key, value) in file.as_object().unwrap() {
             if key != "type" && key != "name" && key != "from" && key != "instantiation" {
                 embedded[key] = value.clone();

@@ -15,9 +15,12 @@ use serde_json::json;
 fn catalog() -> String {
     json!({"vendors": [{
         "id": "SyntheticCurrent",
-        "index": {"name": "SyntheticCurrent", "machine_list": [{"sub_path": "machine.json"}],
+        "index": {"name": "SyntheticCurrent",
+            "machine_model_list": [{"name": "SyntheticCube", "sub_path": "model.json"}],
+            "machine_list": [{"sub_path": "machine.json"}],
             "process_list": [{"sub_path": "process.json"}], "filament_list": [{"sub_path": "filament.json"}]},
         "files": {
+            "model.json": {"name": "SyntheticCube", "nozzle_diameter": "0.4"},
             "machine.json": {"type": "machine", "name": "current-machine", "from": "system",
                 "instantiation": "true", "printer_model": "SyntheticCube", "printer_variant": "0.4",
                 "nozzle_diameter": [0.4], "layer_change_gcode": "G92 E0", "printable_area": ["0x0", "256x0", "256x256", "0x256"]},

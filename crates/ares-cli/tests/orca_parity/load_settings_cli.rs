@@ -56,6 +56,8 @@ mod vendor_instantiation_key_case;
 mod vendor_name_key_case;
 #[path = "load_settings_cli/vendor_preset_fixture.rs"]
 mod vendor_preset_fixture;
+#[path = "load_settings_cli/vendor_printer_admission.rs"]
+mod vendor_printer_admission;
 
 pub(crate) fn preset_files(directory: &Path, vendor_name: &str, printer: &str) -> Vec<String> {
     let profiles_root = crate::runner::repo_root().join("OrcaSlicer/resources/profiles");

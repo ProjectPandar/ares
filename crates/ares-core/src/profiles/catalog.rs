@@ -11,6 +11,7 @@ mod includes;
 mod installed_printers;
 mod model_info;
 mod preset_values;
+mod printer_admission;
 mod printer_models;
 #[allow(unused_imports)]
 mod raw;

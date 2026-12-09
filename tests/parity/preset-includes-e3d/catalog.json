@@ -77,6 +77,12 @@
             "name": "Bambu PLA Basic @BBL X2D 0.4 nozzle",
             "sub_path": "filament/Bambu PLA Basic @BBL X2D 0.4 nozzle.json"
           }
+        ],
+        "machine_model_list": [
+          {
+            "name": "Bambu Lab X2D",
+            "sub_path": "machine/Bambu Lab X2D.json"
+          }
         ]
       },
       "files": {
@@ -2989,6 +2995,12 @@
             "0 0 0 0 0 0",
             "0 0 0 0 0 0"
           ]
+        },
+        "machine/Bambu Lab X2D.json": {
+          "type": "machine_model",
+          "name": "Bambu Lab X2D",
+          "nozzle_diameter": "0.4",
+          "printer_technology": "FFF"
         }
       }
     }

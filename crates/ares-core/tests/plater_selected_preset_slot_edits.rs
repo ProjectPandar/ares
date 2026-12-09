@@ -14,13 +14,16 @@ fn catalog() -> String {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [{"name": "Acme MM", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "printer.json"}],
             "process_list": [{"sub_path": "process.json"}],
             "filament_list": [{"sub_path": "pla.json"}]
         },
         "files": {
+            "model.json": {"name": "Acme MM", "nozzle_diameter": "0.4"},
             "printer.json": {
                 "type": "machine", "name": "Acme MM", "from": "system", "instantiation": "true",
+                "printer_model": "Acme MM", "printer_variant": "0.4",
                 "single_extruder_multi_material": "1", "nozzle_diameter": [0.4],
                 "printable_area": ["0x0", "256x0", "256x256", "0x256"]
             },

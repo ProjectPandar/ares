@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::vendor_preset_fixture::{FILAMENT, compare_filament_admission, read_json, write_json};
+use super::vendor_preset_fixture::{FILAMENT, compare_vendor_admission, read_json, write_json};
 
 const PARENT: &str = "filament/fdm_filament_pla.json";
 const LIBRARY_PARENT: &str = "OrcaFilamentLibrary/filament/base/fdm_filament_pla.json";
@@ -68,7 +68,7 @@ fn unselected_missing_id_matches_native_rejection() {
 
 #[test]
 fn template_stem_exemption_matches_native() {
-    compare_filament_admission("vendor-id-template-vendor", true, |datadir| {
+    compare_vendor_admission("vendor-id-template-vendor", true, |datadir| {
         let system = datadir.join("system");
         let mut leaf = read_json(&system.join("Creality").join(FILAMENT));
         remove_id(&mut leaf);
@@ -88,7 +88,7 @@ fn template_stem_exemption_matches_native() {
 }
 
 fn compare(label: &str, admitted: bool, edit: impl FnOnce(&Path, &Path, &mut Value)) {
-    compare_filament_admission(&format!("vendor-id-{label}"), admitted, |datadir| {
+    compare_vendor_admission(&format!("vendor-id-{label}"), admitted, |datadir| {
         let system = datadir.join("system");
         let vendor = system.join("Creality");
         let path = vendor.join(FILAMENT);

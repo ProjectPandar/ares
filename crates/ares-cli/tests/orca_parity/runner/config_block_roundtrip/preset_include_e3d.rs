@@ -23,7 +23,7 @@ async fn vendor_preset_includes_preserve_catalog_and_composition_variant_layout(
     );
     assert_eq!(
         cache_identity::raw_digest(&catalog),
-        "afaf7cbdf9c481aa6a3c474f3f2046fdcc48645a22fd29b24524a5f9d08932f1"
+        "90f226b63ef1d338a3377d353be4320d16c00fcb35da90224372f1983b5bffe7"
     );
     fs::write(runner.work.join("catalog.json"), &catalog).unwrap();
     let identity = cache_identity::identify(&runner.bin).unwrap();

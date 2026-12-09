@@ -7,7 +7,12 @@ use serde_json::{Value, json};
 
 fn vendor(name: &str, lists: Value, files: Value) -> Value {
     let mut index = json!({"name": name});
-    for key in ["machine_list", "process_list", "filament_list"] {
+    for key in [
+        "machine_model_list",
+        "machine_list",
+        "process_list",
+        "filament_list",
+    ] {
         if let Some(entries) = lists.get(key) {
             index[key] = entries.clone();
         }
@@ -47,6 +52,10 @@ fn catalog_json() -> String {
             vendor(
                 "Acme",
                 json!({
+                    "machine_model_list": [
+                        {"name": "ACME_M1", "sub_path": "m1-model.json"},
+                        {"name": "ACME_M2", "sub_path": "m2-model.json"}
+                    ],
                     "machine_list": [
                         entry("machine_base.json"),
                         entry("machine_m1.json"),
@@ -69,6 +78,8 @@ fn catalog_json() -> String {
                     ]
                 }),
                 json!({
+                    "m1-model.json": {"name": "ACME_M1", "nozzle_diameter": "0.4"},
+                    "m2-model.json": {"name": "ACME_M2", "nozzle_diameter": "0.8"},
                     "machine_base.json": {
                         "type": "machine",
                         "name": "fdm_acme_common",
@@ -83,7 +94,7 @@ fn catalog_json() -> String {
                         "from": "system",
                         "instantiation": "true",
                         "nozzle_diameter": [0.4],
-                        "printer_model": "ACME_M1"
+                        "printer_model": "ACME_M1", "printer_variant": "0.4"
                     },
                     "machine_m2.json": {
                         "type": "machine",
@@ -92,7 +103,7 @@ fn catalog_json() -> String {
                         "from": "system",
                         "instantiation": "true",
                         "nozzle_diameter": [0.8],
-                        "printer_model": "ACME_M2"
+                        "printer_model": "ACME_M2", "printer_variant": "0.8"
                     },
                     "process_base.json": {
                         "type": "process",

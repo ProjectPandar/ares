@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 fn catalog_parts() -> (Value, Value) {
     let machine = json!({
         "type": "machine", "name": "Acme A1 0.4 nozzle", "from": "system",
-        "instantiation": "true", "nozzle_diameter": [0.4],
+        "instantiation": "true", "printer_model": "Acme A1", "printer_variant": "0.4",
+        "nozzle_diameter": [0.4],
         "printable_area": ["0x0", "256x0", "256x256", "0x256"],
         "use_relative_e_distances": false
     });
@@ -24,11 +25,13 @@ fn catalog_parts() -> (Value, Value) {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [{"name": "Acme A1", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "machine.json"}],
             "process_list": [{"sub_path": "process.json"}],
             "filament_list": [{"sub_path": "filament.json"}]
         },
         "files": {
+            "model.json": {"name": "Acme A1", "nozzle_diameter": "0.4"},
             "machine.json": machine,
             "process.json": process,
             "filament.json": filament

@@ -98,6 +98,10 @@ fn catalog(process_override: Option<&[(&str, &str)]>) -> String {
     add("process-common", &mut process_list, &mut files);
     add("filament", &mut filament_list, &mut files);
     add("filament-base", &mut filament_list, &mut files);
+    files.insert(
+        "model.json".into(),
+        json!({"name": "Creality Ender-5 Max", "nozzle_diameter": "0.4"}),
+    );
     if let Some(overrides) = process_override {
         let process = files.get_mut("process.json").unwrap();
         for (key, value) in overrides {
@@ -109,6 +113,7 @@ fn catalog(process_override: Option<&[(&str, &str)]>) -> String {
             "id": "Creality",
             "index": {
                 "name": "Creality",
+                "machine_model_list": [{"name": "Creality Ender-5 Max", "sub_path": "model.json"}],
                 "machine_list": machine_list,
                 "process_list": process_list,
                 "filament_list": filament_list

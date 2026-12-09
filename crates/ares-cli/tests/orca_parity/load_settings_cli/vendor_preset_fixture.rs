@@ -13,7 +13,7 @@ use crate::{
     runner::{OrcaRunner, placed_cube, repo_root, stages},
 };
 
-const MACHINE: &str = "machine/Creality Ender-3 0.4 nozzle.json";
+pub(super) const MACHINE: &str = "machine/Creality Ender-3 0.4 nozzle.json";
 const PROCESS: &str = "process/0.20mm Standard @Creality Ender3 0.4.json";
 pub(super) const FILAMENT: &str = "filament/Generic PLA @Creality.json";
 
@@ -55,7 +55,7 @@ fn compare_manifest(
     });
 }
 
-pub(super) fn compare_filament_admission(
+pub(super) fn compare_vendor_admission(
     label: &str,
     admitted: bool,
     edit_selection: impl FnOnce(&Path) -> PathBuf,

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 fn vendor(name: &str, lists: Value, files: Value) -> Value {
     let mut index = json!({"name": name});
-    for key in ["machine_list", "filament_list"] {
+    for key in ["machine_model_list", "machine_list", "filament_list"] {
         if let Some(entries) = lists.get(key) {
             index[key] = entries.clone();
         }
@@ -24,6 +24,7 @@ fn acme_vendor() -> Value {
     vendor(
         "Acme",
         json!({
+            "machine_model_list": [{"name": "A1", "sub_path": "model.json"}],
             "machine_list": [
                 entry("machine_template.json"),
                 entry("machine_base.json"),
@@ -33,6 +34,7 @@ fn acme_vendor() -> Value {
             "filament_list": [entry("filament_base.json"), entry("filament_pla.json")]
         }),
         json!({
+            "model.json": {"name": "A1", "nozzle_diameter": "0.4;0.6"},
             "machine_template.json": {
                 "type": "machine", "name": "fdm_acme_common",
                 "instantiation": "false", "printer_model": "ACME"
@@ -64,8 +66,12 @@ fn acme_vendor() -> Value {
 fn bbl_vendor() -> Value {
     vendor(
         "BBL",
-        json!({"machine_list": [entry("machine_x1c.json")]}),
         json!({
+            "machine_model_list": [{"name": "X1C", "sub_path": "model.json"}],
+            "machine_list": [entry("machine_x1c.json")]
+        }),
+        json!({
+            "model.json": {"name": "X1C", "nozzle_diameter": "0.4"},
             "machine_x1c.json": {
                 "type": "machine", "name": "Bambu Lab X1 Carbon 0.4 nozzle",
                 "from": "system", "instantiation": "true", "printer_model": "X1C",

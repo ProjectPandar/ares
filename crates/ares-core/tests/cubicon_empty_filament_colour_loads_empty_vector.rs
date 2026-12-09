@@ -118,11 +118,28 @@ fn cubicon_catalog() -> String {
     ] {
         add(stem, &mut filament_list, &mut files);
     }
+    let machine_models = [
+        "Cubicon xCeler-I",
+        "Cubicon xCeler-Mini",
+        "Cubicon xCeler-Plus",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(ordinal, name)| {
+        let path = format!("model-{ordinal}.json");
+        files.insert(
+            path.clone(),
+            json!({"name": name, "nozzle_diameter": "0.4"}),
+        );
+        json!({"name": name, "sub_path": path})
+    })
+    .collect::<Vec<_>>();
     json!({
         "vendors": [{
             "id": "Cubicon",
             "index": {
                 "name": "Cubicon",
+                "machine_model_list": machine_models,
                 "machine_list": machine_list,
                 "process_list": process_list,
                 "filament_list": filament_list

@@ -114,10 +114,12 @@ impl Catalog {
         vendor: VendorInput,
     ) -> Result<(), SliceError> {
         let scope = Scope::Vendor(self.vendor_names.len());
+        let first_position = self.records.len();
         self.vendor_names.push(vendor.index.name.clone());
         self.vendor_ids.push(vendor.id.clone());
         self.vendor_versions.push(vendor.index.version.clone());
-        self.insert_vendor(scope, vendor)
+        self.insert_vendor(scope, vendor)?;
+        super::printer_admission::validate_vendor_printers(self, first_position)
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join

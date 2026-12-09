@@ -28,11 +28,16 @@ fn prefixed(prefix: &[u8], input: &[u8]) -> Vec<u8> {
 fn vendor() -> Value {
     json!({
         "id": "Fixture", "index": {
-            "name": "Fixture", "machine_list": [{"sub_path": "machine.json"}]
-        }, "files": {"machine.json": {
-            "type": "machine", "name": "Fixture", "instantiation": "true",
-            "printer_model": "Fixture", "printer_notes": "\u{feff}keep"
-        }}
+            "name": "Fixture",
+            "machine_model_list": [{"name": "Fixture", "sub_path": "model.json"}],
+            "machine_list": [{"sub_path": "machine.json"}]
+        }, "files": {
+            "model.json": {"name": "Fixture", "nozzle_diameter": "0.4"},
+            "machine.json": {
+                "type": "machine", "name": "Fixture", "instantiation": "true",
+                "printer_model": "Fixture", "printer_variant": "0.4", "printer_notes": "\u{feff}keep"
+            }
+        }
     })
 }
 

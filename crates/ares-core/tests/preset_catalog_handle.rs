@@ -10,7 +10,12 @@ use serde_json::{Value, json};
 
 fn vendor(name: &str, lists: Value, files: Value) -> Value {
     let mut index = json!({"name": name});
-    for key in ["machine_list", "process_list", "filament_list"] {
+    for key in [
+        "machine_model_list",
+        "machine_list",
+        "process_list",
+        "filament_list",
+    ] {
         if let Some(entries) = lists.get(key) {
             index[key] = entries.clone();
         }
@@ -27,11 +32,13 @@ fn acme_vendor() -> Value {
     vendor(
         "Acme",
         json!({
+            "machine_model_list": [{"name": "ACME", "sub_path": "model.json"}],
             "machine_list": [entry("machine_base.json"), entry("machine_m1.json")],
             "process_list": [entry("process_base.json"), entry("process_std.json")],
             "filament_list": [entry("filament_pla.json")]
         }),
         json!({
+            "model.json": {"name": "ACME", "nozzle_diameter": "0.4"},
             "machine_base.json": {
                 "type": "machine", "name": "fdm_acme_common", "instantiation": "false",
                 "printer_model": "ACME", "printer_notes": "ACME"
@@ -39,7 +46,7 @@ fn acme_vendor() -> Value {
             "machine_m1.json": {
                 "type": "machine", "name": "AcmeM1", "inherits": "fdm_acme_common",
                 "from": "system", "instantiation": "true",
-                "printer_model": "ACME", "nozzle_diameter": [0.4]
+                "printer_model": "ACME", "printer_variant": "0.4", "nozzle_diameter": [0.4]
             },
             "process_base.json": {
                 "type": "process", "name": "fdm_process_common", "instantiation": "false"

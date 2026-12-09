@@ -88,11 +88,14 @@ fn unchanged_u1_resource_bytes_resolve_the_inherited_textured_pei_hint() {
         .collect();
     let mut vendor = serde_json::to_vec(&serde_json::json!({
         "id": "Snapmaker",
-        "index": {"name": "Snapmaker", "machine_list": entries}
+        "index": {"name": "Snapmaker", "machine_list": entries,
+            "machine_model_list": [{"name": "Snapmaker U1", "sub_path": "model.json"}]}
     }))
     .unwrap();
     vendor.pop();
-    vendor.extend_from_slice(b",\"files\":{");
+    vendor.extend_from_slice(
+        br#","files":{"model.json":{"name":"Snapmaker U1","nozzle_diameter":"0.4"},"#,
+    );
     // Keep the upstream profile bodies byte-identical inside the vendor transport.
     for (index, (filename, bytes)) in profiles.into_iter().enumerate() {
         if index > 0 {

@@ -23,11 +23,13 @@ fn catalog_parts() -> (Value, Value) {
         "id": "Acme",
         "index": {
             "name": "Acme",
+            "machine_model_list": [{"name": "A1", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "machine.json"}],
             "process_list": [{"sub_path": "process.json"}],
             "filament_list": [{"sub_path": "filament.json"}]
         },
         "files": {
+            "model.json": {"name": "A1", "nozzle_diameter": "0.4"},
             "machine.json": machine,
             "process.json": process,
             "filament.json": filament

@@ -15,8 +15,9 @@ async fn both_slice_entries_use_the_complete_original_model_and_apply_edits_once
             bytes: &upper,
         },
     ];
-    let vendor = json!({"id":"Acme", "index":{"name":"Acme", "machine_list":[{"sub_path":"machine.json"}], "process_list":[{"sub_path":"process.json"}], "filament_list":[{"sub_path":"filament.json"}]}, "files":{
-        "machine.json":{"type":"machine", "name":"A1", "from":"system", "instantiation":"true", "nozzle_diameter":[0.4], "printable_area":["0x0","256x0","256x256","0x256"], "use_relative_e_distances":false},
+    let vendor = json!({"id":"Acme", "index":{"name":"Acme", "machine_model_list":[{"name":"A1", "sub_path":"model.json"}], "machine_list":[{"sub_path":"machine.json"}], "process_list":[{"sub_path":"process.json"}], "filament_list":[{"sub_path":"filament.json"}]}, "files":{
+        "model.json":{"name":"A1", "nozzle_diameter":"0.4"},
+        "machine.json":{"type":"machine", "name":"A1", "from":"system", "instantiation":"true", "printer_model":"A1", "printer_variant":"0.4", "nozzle_diameter":[0.4], "printable_area":["0x0","256x0","256x256","0x256"], "use_relative_e_distances":false},
         "process.json":{"type":"process", "name":"Standard", "from":"system", "instantiation":"true", "layer_height":"0.2"},
         "filament.json":{"type":"filament", "name":"PLA", "from":"system", "instantiation":"true", "filament_diameter":[1.75]}
     }});

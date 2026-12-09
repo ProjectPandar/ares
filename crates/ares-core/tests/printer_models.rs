@@ -12,8 +12,10 @@ use serde_json::{Value, json};
 
 fn vendor(name: &str, lists: Value, files: Value) -> Value {
     let mut index = json!({"name": name});
-    if let Some(entries) = lists.get("machine_list") {
-        index["machine_list"] = entries.clone();
+    for key in ["machine_model_list", "machine_list"] {
+        if let Some(entries) = lists.get(key) {
+            index[key] = entries.clone();
+        }
     }
     json!({"id": name, "index": index, "files": files})
 }
@@ -65,9 +67,15 @@ fn acme_vendor() -> Value {
     let mut files = Value::Object(files);
     files["template.json"]["instantiation"] = json!("false");
     files["base.json"]["instantiation"] = json!("false");
+    files["stinger-model.json"] = json!({"name": "LH Stinger", "nozzle_diameter": "0.4;0.6"});
+    files["harrier-model.json"] = json!({"name": "Harrier", "nozzle_diameter": "0.4"});
     vendor(
         "Acme",
         json!({
+            "machine_model_list": [
+                {"name": "LH Stinger", "sub_path": "stinger-model.json"},
+                {"name": "Harrier", "sub_path": "harrier-model.json"}
+            ],
             "machine_list": [
                 entry("base.json"), entry("stinger_04.json"), entry("stinger_06.json"),
                 entry("stinger_mmu.json"), entry("harrier_04.json"), entry("template.json")

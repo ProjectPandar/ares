@@ -11,7 +11,6 @@ fn stage_current(data: &Path, catalog: &Value) {
     fs::create_dir_all(&directory).unwrap();
     let mut index = vendor["index"].clone();
     index["version"] = json!("2.5.0.0");
-    index["machine_model_list"] = json!([{"name":"SyntheticCube", "sub_path":"model.json"}]);
     for (list, file) in [
         ("machine_list", "machine.json"),
         ("process_list", "process.json"),
@@ -24,9 +23,6 @@ fn stage_current(data: &Path, catalog: &Value) {
         serde_json::to_vec_pretty(&index).unwrap(),
     )
     .unwrap();
-    fs::write(directory.join("model.json"), serde_json::to_vec_pretty(&json!({
-        "type":"machine_model", "name":"SyntheticCube", "nozzle_diameter":"0.4", "printer_technology":"FFF"
-    })).unwrap()).unwrap();
     for (name, document) in vendor["files"].as_object().unwrap() {
         let mut document = document.clone();
         document["version"] = json!("2.5.0.0");
