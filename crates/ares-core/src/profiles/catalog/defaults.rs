@@ -53,6 +53,7 @@ pub(super) fn records() -> Vec<Record> {
             },
             source_identity: None,
             direct: false,
+            vendor_parent: None,
         }
     })
     .collect()

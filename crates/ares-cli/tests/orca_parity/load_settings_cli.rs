@@ -48,6 +48,8 @@ mod vendor_from_key_case;
 mod vendor_include_key_case;
 #[path = "load_settings_cli/vendor_index_duplicate_keys.rs"]
 mod vendor_index_duplicate_keys;
+#[path = "load_settings_cli/vendor_inherits_install_order.rs"]
+mod vendor_inherits_install_order;
 #[path = "load_settings_cli/vendor_inherits_key_case.rs"]
 mod vendor_inherits_key_case;
 #[path = "load_settings_cli/vendor_instantiation_key_case.rs"]

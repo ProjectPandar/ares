@@ -89,15 +89,15 @@ fn catalog(process_override: Option<&[(&str, &str)]>) -> String {
         files.insert(format!("{stem}.json"), load(stem));
         list.push(json!({"sub_path": format!("{stem}.json")}));
     };
-    add("machine", &mut machine_list, &mut files);
-    add("machine-common", &mut machine_list, &mut files);
     add("machine-fdm", &mut machine_list, &mut files);
-    add("process", &mut process_list, &mut files);
-    add("process-klipper", &mut process_list, &mut files);
-    add("process-creality", &mut process_list, &mut files);
+    add("machine-common", &mut machine_list, &mut files);
+    add("machine", &mut machine_list, &mut files);
     add("process-common", &mut process_list, &mut files);
-    add("filament", &mut filament_list, &mut files);
+    add("process-creality", &mut process_list, &mut files);
+    add("process-klipper", &mut process_list, &mut files);
+    add("process", &mut process_list, &mut files);
     add("filament-base", &mut filament_list, &mut files);
+    add("filament", &mut filament_list, &mut files);
     files.insert(
         "model.json".into(),
         json!({"name": "Creality Ender-5 Max", "nozzle_diameter": "0.4"}),

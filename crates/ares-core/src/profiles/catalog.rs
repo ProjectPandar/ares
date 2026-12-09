@@ -19,6 +19,7 @@ pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
+mod vendor_install;
 mod vendor_models;
 
 use std::collections::BTreeMap;
@@ -93,6 +94,7 @@ pub(in crate::profiles) struct Record {
     document: ProfileDocument,
     source_identity: Option<SourceIdentity>,
     direct: bool,
+    vendor_parent: Option<usize>,
 }
 
 #[derive(Deserialize)]

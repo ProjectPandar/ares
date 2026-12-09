@@ -22,6 +22,13 @@ pub(super) fn load_resources_catalog(
         .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("json"))
         .collect::<Vec<_>>();
     vendor_paths.sort();
+    // PresetBundle.cpp:3450–3474 installs the base bundle before dependent vendors.
+    if let Some(index) = vendor_paths.iter().position(|path| {
+        path.file_stem()
+            .is_some_and(|stem| stem == "OrcaFilamentLibrary")
+    }) {
+        vendor_paths[..=index].rotate_right(1);
+    }
     let mut catalog = ares_core::PresetCatalogHandle::new();
     for index_path in vendor_paths {
         let id = index_path

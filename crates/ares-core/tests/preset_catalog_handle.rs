@@ -125,33 +125,19 @@ fn handle_matches_one_shot_catalog_filtering() {
 }
 
 #[test]
-fn handle_reports_missing_parents_and_hides_unresolvable_presets() {
-    // Preset.cpp:1685-1691: the filament child inherits fdm_filament_common,
-    // which the missing library vendor would supply; the child stays
-    // invisible to filtering until the parent arrives.
+fn handle_rejects_a_vendor_until_its_library_is_loaded() {
     let mut handle = PresetCatalogHandle::new();
-    handle
+    let error = handle
         .add_vendor(acme_vendor().to_string().as_bytes())
-        .unwrap();
-    let filtered = to_value(handle.filter_compatible("AcmeM1", None).unwrap());
-    assert!(
-        !filtered["filaments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|name| name == "Acme PLA"),
-        "{filtered}"
-    );
-    assert_eq!(
-        filtered["missing_parents"],
-        json!([{ "kind": "filament", "name": "Acme PLA", "parent": "fdm_filament_common" }]),
-        "{filtered}"
-    );
+        .unwrap_err();
+    assert!(error.to_string().contains("fdm_filament_common"), "{error}");
+    assert!(handle.printers().is_empty());
 
-    // PresetBundle.cpp:1521-1525 skips at load; once the parent is added the
-    // child re-enters the collection and the report clears.
     handle
         .add_vendor(library_vendor().to_string().as_bytes())
+        .unwrap();
+    handle
+        .add_vendor(acme_vendor().to_string().as_bytes())
         .unwrap();
     let resolved = to_value(handle.filter_compatible("AcmeM1", None).unwrap());
     assert!(
@@ -169,18 +155,73 @@ fn handle_reports_missing_parents_and_hides_unresolvable_presets() {
 }
 
 #[test]
-fn one_shot_filtering_reports_missing_parents_instead_of_failing() {
+fn one_shot_catalog_rejects_a_vendor_with_a_missing_parent() {
     let catalog = json!({
         "vendors": [acme_vendor()],
         "imports": [],
     });
-    let filtered =
-        to_value(filter_compatible_presets(&catalog.to_string(), "AcmeM1", None).unwrap());
-    assert_eq!(
-        filtered["missing_parents"],
-        json!([{ "kind": "filament", "name": "Acme PLA", "parent": "fdm_filament_common" }]),
-        "{filtered}"
-    );
+    assert!(matches!(
+        filter_compatible_presets(&catalog.to_string(), "AcmeM1", None),
+        Err(ares_core::SliceError::InvalidPresetFile(message))
+            if message.contains("fdm_filament_common")
+    ));
+}
+
+#[test]
+fn filament_keeps_the_parent_visible_at_install_time() {
+    use ares_core::ProfileKind;
+
+    let mut library = library_vendor();
+    library["files"]["lib_base.json"]["nozzle_temperature"] = "231".into();
+    for (local_position, expected_temperature) in [(0, "219"), (1, "231")] {
+        let mut vendor = acme_vendor();
+        let local_path = "local_filament_base.json";
+        vendor["files"][local_path] = json!({
+            "type": "filament", "name": "fdm_filament_common", "instantiation": "false",
+            "nozzle_temperature": "219"
+        });
+        vendor["index"]["filament_list"]
+            .as_array_mut()
+            .unwrap()
+            .insert(local_position, entry(local_path));
+        let mut handle = PresetCatalogHandle::new();
+        handle.add_vendor(library.to_string().as_bytes()).unwrap();
+        handle.add_vendor(vendor.to_string().as_bytes()).unwrap();
+        let value = handle
+            .preset_values(
+                ProfileKind::Filament,
+                &["Acme PLA".to_owned()],
+                &["nozzle_temperature"],
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(value).unwrap(),
+            json!([{"nozzle_temperature": expected_temperature}]),
+            "local row at {local_position}"
+        );
+    }
+}
+
+#[test]
+fn incremental_catalog_rejects_a_forward_machine_parent() {
+    let mut vendor = acme_vendor();
+    vendor["index"]["machine_list"]
+        .as_array_mut()
+        .unwrap()
+        .swap(0, 1);
+    let mut handle = PresetCatalogHandle::new();
+    handle
+        .add_vendor(library_vendor().to_string().as_bytes())
+        .unwrap();
+    assert!(matches!(
+        handle.add_vendor(vendor.to_string().as_bytes()),
+        Err(ares_core::SliceError::InvalidPresetFile(message))
+            if message.contains("fdm_acme_common")
+    ));
+    handle
+        .add_vendor(acme_vendor().to_string().as_bytes())
+        .unwrap();
+    assert_eq!(handle.printers()[0].name, "AcmeM1");
 }
 
 #[test]

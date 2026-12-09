@@ -94,28 +94,28 @@ fn cubicon_catalog() -> String {
         list.push(json!({"sub_path": format!("{stem}.json")}));
         files.insert(format!("{stem}.json"), value);
     };
+    add("machine-fdm-common", &mut machine_list, &mut files);
     for stem in machines {
         add(stem, &mut machine_list, &mut files);
     }
-    add("machine-fdm-common", &mut machine_list, &mut files);
-    for stem in processes {
-        add(stem, &mut process_list, &mut files);
-    }
     for stem in [
-        "process-common-base",
-        "process-common-klipper",
         "process-common",
-    ] {
+        "process-common-klipper",
+        "process-common-base",
+    ]
+    .into_iter()
+    .chain(processes)
+    {
         add(stem, &mut process_list, &mut files);
     }
-    for stem in filaments {
-        add(stem, &mut filament_list, &mut files);
-    }
     for stem in [
-        "filament-pla-base",
-        "filament-fdm-pla",
         "filament-fdm-common",
-    ] {
+        "filament-fdm-pla",
+        "filament-pla-base",
+    ]
+    .into_iter()
+    .chain(filaments)
+    {
         add(stem, &mut filament_list, &mut files);
     }
     let machine_models = [

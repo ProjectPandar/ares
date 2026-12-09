@@ -28,8 +28,7 @@ fn acme_vendor() -> Value {
             "machine_list": [
                 entry("machine_template.json"),
                 entry("machine_base.json"),
-                entry("machine_a1.json"),
-                entry("machine_broken.json")
+                entry("machine_a1.json")
             ],
             "filament_list": [entry("filament_base.json"), entry("filament_pla.json")]
         }),
@@ -47,10 +46,6 @@ fn acme_vendor() -> Value {
                 "inherits": "fdm_acme_a1_base", "from": "system",
                 "instantiation": "true", "printer_model": "A1",
                 "printer_variant": "0.4", "nozzle_diameter": [0.4]
-            },
-            "machine_broken.json": {
-                "type": "machine", "name": "Acme Orphan", "inherits": "fdm_missing_base",
-                "instantiation": "true", "printer_model": "A1", "printer_variant": "0.6"
             },
             "filament_base.json": {
                 "type": "filament", "name": "fdm_filament_common", "instantiation": "false"
@@ -86,7 +81,7 @@ fn printers_lists_selectable_machines_grouped_by_vendor() {
     // PresetComboBoxes.cpp:1170-1186 iterates the collection in load order
     // and skips invisible presets; load-time visibility is
     // `instantiation != "false"` (Preset.cpp:1663), and printers with
-    // unresolvable parents stay out of the collection (Preset.cpp:1685-1691).
+    // unresolvable imported parents stay out of the collection (Preset.cpp:1685-1691).
     let mut handle = ares_core::PresetCatalogHandle::new();
     handle
         .add_vendor(acme_vendor().to_string().as_bytes())
@@ -101,6 +96,13 @@ fn printers_lists_selectable_machines_grouped_by_vendor() {
     });
     handle
         .add_import(import.to_string().as_bytes(), "my_a1.json")
+        .unwrap();
+    let orphan = json!({
+        "type": "machine", "name": "My Missing Printer", "inherits": "Missing Base",
+        "from": "User", "instantiation": "true", "version": "1.9.0.0"
+    });
+    handle
+        .add_import(orphan.to_string().as_bytes(), "missing.json")
         .unwrap();
 
     let printers: Vec<Value> = handle
@@ -138,25 +140,20 @@ fn printers_lists_selectable_machines_grouped_by_vendor() {
 
 #[test]
 fn printers_do_not_resolve_vendor_parents_from_user_imports() {
-    // Vendor-scope inheritance resolves within the vendor bundle (and the
-    // filament base library for filaments, PresetBundle.cpp:4885-4918); a
-    // user import cannot satisfy a system machine's parent, so the orphan
-    // stays out of the listing.
     let mut handle = ares_core::PresetCatalogHandle::new();
-    handle
-        .add_vendor(acme_vendor().to_string().as_bytes())
-        .unwrap();
     let parent = json!({
-        "type": "machine", "name": "fdm_missing_base", "instantiation": "false",
+        "type": "machine", "name": "fdm_missing_base", "instantiation": "true",
         "version": "1.9.0.0"
     });
     handle
         .add_import(parent.to_string().as_bytes(), "missing_base.json")
         .unwrap();
-    let names = handle
-        .printers()
-        .iter()
-        .map(|printer| printer.name.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(names, vec!["Acme A1 0.4 nozzle".to_owned()]);
+    let mut vendor = acme_vendor();
+    vendor["files"]["machine_a1.json"]["inherits"] = "fdm_missing_base".into();
+    // PresetBundle.cpp:7794–7825: imported printers are not vendor parents.
+    assert!(matches!(
+        handle.add_vendor(vendor.to_string().as_bytes()),
+        Err(ares_core::SliceError::InvalidPresetFile(message))
+            if message.contains("fdm_missing_base")
+    ));
 }

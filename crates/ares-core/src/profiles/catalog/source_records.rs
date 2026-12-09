@@ -43,6 +43,7 @@ impl LoadedPresetSources {
                 document,
                 source_identity: Some(identity.clone()),
                 direct: true,
+                vendor_parent: None,
             },
             process_parent: None,
         });
@@ -151,6 +152,7 @@ impl LoadedPresetSources {
                 document,
                 source_identity: Some(identity.clone()),
                 direct: false,
+                vendor_parent: None,
             };
             let inherits = record
                 .document
@@ -277,9 +279,7 @@ impl LoadedPresetSources {
         self.catalog.push_vendor(vendor)?;
         for (kind, name, identity) in bindings {
             let position = self.catalog.index[&(scope, kind, name)];
-            if self.catalog.missing_parent(position).is_none() {
-                self.bindings.push((position, identity));
-            }
+            self.bindings.push((position, identity));
         }
         Ok(())
     }
@@ -318,6 +318,7 @@ impl LoadedPresetSources {
                     document,
                     source_identity: Some(identity.clone()),
                     direct: true,
+                    vendor_parent: None,
                 },
                 process_parent: None,
             });

@@ -2,10 +2,10 @@
 //! building (`PresetCollection::load_presets`, `import_json_presets`).
 
 use super::ProfileDocument;
-use super::document::{CatalogInput, VendorInput};
+use super::document::CatalogInput;
 use super::{Catalog, Record, Scope, invalid, invalid_json};
 use crate::profiles::ProfileKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::{
     PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity,
@@ -72,7 +72,11 @@ impl Catalog {
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {
         let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-        let input: CatalogInput = serde_json::from_str(input).map_err(invalid_json)?;
+        let mut input: CatalogInput = serde_json::from_str(input).map_err(invalid_json)?;
+        // PresetBundle.cpp:3450–3474 installs the base bundle before dependent vendors.
+        input
+            .vendors
+            .sort_by_key(|vendor| vendor.id != crate::profiles::compatible::ORCA_FILAMENT_LIBRARY);
         let mut catalog = Self::empty();
         for vendor in input.vendors {
             catalog.push_vendor(vendor)?;
@@ -105,21 +109,6 @@ impl Catalog {
     /// resolver bypass at `OrcaSlicer.cpp:2121-2123`).
     pub(in crate::profiles) fn enable_direct_imports(&mut self) {
         self.direct_imports = true;
-    }
-
-    /// `PresetBundle::load_presets` holding semantics: one vendor scope per
-    /// load, appended in load order.
-    pub(in crate::profiles) fn push_vendor(
-        &mut self,
-        vendor: VendorInput,
-    ) -> Result<(), SliceError> {
-        let scope = Scope::Vendor(self.vendor_names.len());
-        let first_position = self.records.len();
-        self.vendor_names.push(vendor.index.name.clone());
-        self.vendor_ids.push(vendor.id.clone());
-        self.vendor_versions.push(vendor.index.version.clone());
-        self.insert_vendor(scope, vendor)?;
-        super::printer_admission::validate_vendor_printers(self, first_position)
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join
@@ -177,33 +166,7 @@ impl Catalog {
         )
     }
 
-    fn insert_vendor(&mut self, scope: Scope, mut vendor: VendorInput) -> Result<(), SliceError> {
-        // `PresetBundle.cpp:4712-4821`: the machine models load before the presets.
-        let mut models = Vec::new();
-        for entry in &vendor.index.machine_model_list {
-            let document = vendor.files.remove(&entry.sub_path).ok_or_else(|| {
-                invalid(format!("missing vendor profile file {}", entry.sub_path))
-            })?;
-            models.extend(super::vendor_models::printer_model(entry, &document));
-        }
-        self.vendor_models.push(models);
-        let entries = [
-            (ProfileKind::Machine, vendor.index.machine_list),
-            (ProfileKind::Process, vendor.index.process_list),
-            (ProfileKind::Filament, vendor.index.filament_list),
-        ]
-        .into_iter()
-        .flat_map(|(kind, entries)| entries.into_iter().map(move |entry| (kind, entry)));
-        for (kind, entry) in entries {
-            let document = vendor.files.remove(&entry.sub_path).ok_or_else(|| {
-                invalid(format!("missing vendor profile file {}", entry.sub_path))
-            })?;
-            self.insert(scope, (kind, document.name.clone()), document, None)?
-        }
-        Ok(())
-    }
-
-    fn insert(
+    pub(super) fn insert(
         &mut self,
         scope: Scope,
         key: (ProfileKind, String),
@@ -232,24 +195,22 @@ impl Catalog {
         });
         let position = self.records.len();
         let (kind, identity) = key;
-        if self
-            .index
-            .insert((scope, kind, identity.clone()), position)
-            .is_some()
-        {
+        let Entry::Vacant(scoped) = self.index.entry((scope, kind, identity.clone())) else {
             return Err(invalid(format!(
                 "duplicate profile {} within vendor scope",
                 document.name
             )));
+        };
+        if document.instantiation.as_deref() != Some("false") {
+            let Entry::Vacant(selectable) = self.selectable.entry((kind, identity)) else {
+                return Err(invalid(format!(
+                    "ambiguous selectable profile {}",
+                    document.name
+                )));
+            };
+            selectable.insert(position);
         }
-        if document.instantiation.as_deref() != Some("false")
-            && self.selectable.insert((kind, identity), position).is_some()
-        {
-            return Err(invalid(format!(
-                "ambiguous selectable profile {}",
-                document.name
-            )));
-        }
+        scoped.insert(position);
         let direct = self.direct_imports
             && (source_identity.is_some()
                 || document.inherits.as_deref().is_none_or(str::is_empty));
@@ -259,6 +220,7 @@ impl Catalog {
             document,
             source_identity,
             direct,
+            vendor_parent: None,
         });
         Ok(())
     }
@@ -268,7 +230,9 @@ impl Catalog {
         record: &Record,
         parent: &str,
     ) -> Option<usize> {
-        // PresetBundle.cpp:4885-4918: local templates precede the base library.
+        if matches!(record.scope, Scope::Vendor(_)) {
+            return record.vendor_parent;
+        }
         let key = (record.scope, record.kind, parent.to_owned());
         if let Some(position) = self.index.get(&key) {
             return Some(*position);
@@ -284,16 +248,16 @@ impl Catalog {
                 return Some(position);
             }
         }
-        self.library_scope()
-            .and_then(|scope| {
-                self.index
-                    .get(&(Scope::Vendor(scope), record.kind, parent.to_owned()))
-                    .copied()
-            })
-            .or_else(|| {
-                let position = self.default_position(record.kind);
-                (self.document(position).name == parent).then_some(position)
-            })
+        self.library_position(record.kind, parent).or_else(|| {
+            let position = self.default_position(record.kind);
+            (self.document(position).name == parent).then_some(position)
+        })
+    }
+
+    pub(super) fn library_position(&self, kind: ProfileKind, name: &str) -> Option<usize> {
+        self.index
+            .get(&(Scope::Vendor(self.library_scope()?), kind, name.to_owned()))
+            .copied()
     }
 
     fn library_scope(&self) -> Option<usize> {
