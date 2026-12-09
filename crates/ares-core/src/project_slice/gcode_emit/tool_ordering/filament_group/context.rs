@@ -105,11 +105,6 @@ impl Context {
                 .unwrap_or_default()
         });
         let has_hybrid_head = nominal_volumes.contains(&crate::NozzleVolumeType::Hybrid);
-        // Ares's Manual solver is still restricted to uniform heads; see
-        // h2c-tool-ordering-multi-nozzle-grouping.md. This is not a variant gate.
-        if manual_multi_nozzle && has_hybrid_head {
-            return Err(unsupported());
-        }
         let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, multiple_nozzles)?;
         let volumes = nominal_volumes.map(|volume| volume as i32);
         let mut used = layers

@@ -127,3 +127,13 @@ implementation change or an emulation of upstream UB.
 ## Addendum: Planar Cut cap lookup
 
 - `src/libslic3r/TriangleMeshSlicer.cpp:2399-2405` dereferences `end()` on a nonempty vertex map when `lower_bound` returns `end()` and the forward scan finds nothing. Ares starts its backward scan at the preceding valid entry, if one is eligible.
+
+## Addendum: Manual Hybrid machine envelope
+
+At `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`, `PrintConfig.cpp:11687–11689` makes no machine-variant columns for a Hybrid head with no reported volume keys. The legacy H2C Manual archive has one remaining normal/silent pair, but both heads print. `GCode.cpp:5448–5458` indexes `v.values[extruder * stride]` unconditionally: head index 1 with stride 2 reads outside the two-element vector. Orca completed the `--slice 0` probe in both lanes and reported E speed 30, E acceleration 30000, travel acceleration 20000, and E jerk 2.5. Those observations do not define upstream behavior or serve as parity expectations.
+
+Ares takes the maximum only across existing normal columns for used heads. If none exist for an emitted limit, it returns an input error instead of inventing a column.
+
+The same archive has two nozzle diameters but only one nozzle volume. `GCodeProcessor.cpp:3147–3150` asserts equal lengths and sizes the volume vector to one; with assertions disabled, the tool-change reset at `:8099` indexes that vector at head 1. Ares uses zero retained purge volume for an absent column, the same default it uses for a missing nozzle volume in Elegoo purge accounting. It leaves present values, including nils, unchanged.
+
+The legacy no-count Hybrid archive tests only defined Ares behavior. Native Hybrid parity uses populated-inventory witnesses with the required columns present.

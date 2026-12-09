@@ -48,12 +48,12 @@ fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
 
 pub(super) fn apply(
     checkpoint: &mut ProjectSettings,
-    input: (&ProjectSettings, &ProjectSettingsRaw),
+    input: (&ProjectSettings, &ProjectSettingsRaw, u32),
     layers: &[LayerTools],
     geometry: Vec<BTreeSet<usize>>,
     config: DynamicPrintConfig,
 ) -> Result<(ProjectConfigViews, Vec<NozzleGroup>), SliceError> {
-    let (current, raw) = input;
+    let (current, raw, plate_index) = input;
     let context = context::Context::build_filament_group_context(
         (current, checkpoint, raw),
         layers,
@@ -67,7 +67,9 @@ pub(super) fn apply(
     } else {
         enumeration::solve(&context)
     };
-    if !context.manual_multi_nozzle {
+    if context.manual_multi_nozzle {
+        check_manual_heads(&context, &result, current, plate_index)?;
+    } else {
         apply_master_extruder_preference(&context, &mut result);
     }
     let mut refreshed = current.clone();
@@ -109,6 +111,31 @@ pub(super) fn apply(
         views.runtime_gcode.filament_nozzle_map = nozzles;
     }
     Ok((views, context.nozzle_groups))
+}
+
+// ToolOrdering.cpp:1858–1873 checks the solver result against the Manual
+// assignment. The slicing-error family preserves OrcaSlicer.cpp:6286–6291.
+fn check_manual_heads(
+    context: &context::Context,
+    result: &[usize],
+    settings: &ProjectSettings,
+    plate_index: u32,
+) -> Result<(), SliceError> {
+    if context.used.iter().all(|&id| {
+        context
+            .nozzle_groups
+            .get(result[id])
+            .is_some_and(|nozzle| nozzle.extruder == context.manual_extruders[id])
+    }) {
+        return Ok(());
+    }
+    Err(SliceError::Slicing {
+        message: "Group error in manual mode. Please check nozzle count or regroup.".into(),
+        plate_index,
+        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+        wall_loops: settings.process.region.wall_loops.0,
+        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+    })
 }
 
 // ToolOrdering.cpp:1682–1745,1842–1856: without loaded filaments, the

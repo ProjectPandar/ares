@@ -117,6 +117,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                 (
                     &traversal.resolved.views.full,
                     &traversal.project.documents().project_settings_raw,
+                    traversal.project.first_plate_id(),
                 ),
                 grouping_layers,
                 geometry,

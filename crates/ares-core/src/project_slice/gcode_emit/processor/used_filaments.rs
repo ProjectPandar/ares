@@ -96,7 +96,12 @@ impl<'a> UsedFilaments<'a> {
     pub(super) fn tool_change(&mut self, physical: usize, filament: usize) {
         // ToolChange flushes model/support/total, not the wipe-tower cache.
         self.flush_model_support_total(filament);
-        self.remaining[physical] = self.nozzle_volumes[physical];
+        self.remaining[physical] = self.nozzle_volume(physical);
+    }
+
+    fn nozzle_volume(&self, physical: usize) -> f32 {
+        // An absent volume column contributes no retained purge volume.
+        self.nozzle_volumes.get(physical).copied().unwrap_or(0.0)
     }
 
     /// `ElegooGCodeProcessorHelper.cpp:170–189`: purge volume uses the original L word.
@@ -108,7 +113,7 @@ impl<'a> UsedFilaments<'a> {
     ) {
         let radius = 0.5_f32 * self.diameters[purge.filament].0 as f32;
         let volume = (std::f32::consts::PI * (radius * radius)) * purge.length;
-        let nozzle_volume = self.nozzle_volumes.get(physical).copied().unwrap_or(0.0);
+        let nozzle_volume = self.nozzle_volume(physical);
         if volume >= nozzle_volume {
             if let Some(previous) = previous.filter(|&id| id != purge.filament) {
                 self.update_flush(previous, nozzle_volume);

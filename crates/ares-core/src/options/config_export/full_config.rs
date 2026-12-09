@@ -295,14 +295,6 @@ fn applied_filament_maps(
     lines.retain(|(key, _)| key != "filament_map_2");
     lines.push(("filament_map_2".to_owned(), slots));
 
-    let multiple_nozzles = raw
-        .get("extruder_max_nozzle_count")
-        .and_then(|value| value.token())
-        .is_some_and(|value| {
-            value
-                .split([';', ','])
-                .any(|element| element.parse::<i32>().is_ok_and(|count| count > 1))
-        });
     // ToolOrdering.cpp:1768-1773,1892-1907 and 3035-3087: publish the
     // applied physical-nozzle map, including expanded multi-nozzle groups.
     let nozzles = settings
@@ -316,26 +308,18 @@ fn applied_filament_maps(
         .join(",");
     lines.retain(|(key, _)| key != "filament_nozzle_map");
     lines.push(("filament_nozzle_map".to_owned(), nozzles));
-    // ToolOrdering.cpp:3058–3084 writes the applied volume map for static grouping.
-    if !multiple_nozzles
-        || matches!(
-            settings.project.gcode.filament_map_mode,
-            crate::ProjectFilamentMapMode::AutoForFlush
-                | crate::ProjectFilamentMapMode::NozzleManual
-        )
-    {
-        let volumes = settings
-            .project
-            .gcode
-            .filament_volume_map
-            .0
-            .iter()
-            .map(|value| value.0.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        lines.retain(|(key, _)| key != "filament_volume_map");
-        lines.push(("filament_volume_map".to_owned(), volumes));
-    }
+    // ToolOrdering.cpp:3060–3087 writes the applied volume map in every static mode.
+    let volumes = settings
+        .project
+        .gcode
+        .filament_volume_map
+        .0
+        .iter()
+        .map(|value| value.0.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    lines.retain(|(key, _)| key != "filament_volume_map");
+    lines.push(("filament_volume_map".to_owned(), volumes));
 }
 
 fn config_error(error: impl std::fmt::Display) -> SliceError {

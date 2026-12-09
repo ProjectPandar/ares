@@ -1,5 +1,6 @@
 //! `GCode.cpp:5407-5491::print_machine_envelope`: limits over used extruders.
 
+use crate::SliceError;
 use crate::options::InputShaperType;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
@@ -7,7 +8,7 @@ pub(super) fn append_machine_envelope(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     used_filaments: &[usize],
-) {
+) -> Result<(), SliceError> {
     let machine = &traversal.resolved.views.full.printer.machine;
     let filament_map = &traversal.resolved.views.runtime_gcode.filament_map.0;
     // All MAX_LIMIT keys here belong to printer_options_with_variant_2
@@ -15,12 +16,16 @@ pub(super) fn append_machine_envelope(
     let max_limit = |values: &crate::OrcaFloats| {
         used_filaments
             .iter()
-            .map(|&filament| {
+            .filter_map(|&filament| {
                 let extruder = (filament_map[filament].0 - 1) as usize;
-                values.0[extruder * 2].0
+                // Legacy Hybrid inventory can omit a used head's pair.
+                // Orca indexes past the vector in that case (GCode.cpp:5457).
+                values.0.get(extruder * 2).map(|value| value.0)
             })
             .reduce(f64::max)
-            .expect("writer has a used filament")
+            .ok_or_else(|| {
+                SliceError::InvalidInput("no machine envelope limit for any used extruder".into())
+            })
     };
     let flavor = traversal.resolved.views.full.printer.gcode.gcode_flavor;
     let rrf = flavor == crate::GCodeFlavor::RepRapFirmware;
@@ -31,35 +36,36 @@ pub(super) fn append_machine_envelope(
     output.extend_from_slice(
         format!(
             "M201 X{} Y{} Z{} E{}\n",
-            half_up(max_limit(&machine.machine_max_acceleration_x)),
-            half_up(max_limit(&machine.machine_max_acceleration_y)),
-            half_up(max_limit(&machine.machine_max_acceleration_z)),
-            half_up(max_limit(&machine.machine_max_acceleration_e)),
+            half_up(max_limit(&machine.machine_max_acceleration_x)?),
+            half_up(max_limit(&machine.machine_max_acceleration_y)?),
+            half_up(max_limit(&machine.machine_max_acceleration_z)?),
+            half_up(max_limit(&machine.machine_max_acceleration_e)?),
         )
         .as_bytes(),
     );
     output.extend_from_slice(
         format!(
             "M203 X{} Y{} Z{} E{}\n",
-            half_up(max_limit(&machine.machine_max_speed_x) * factor),
-            half_up(max_limit(&machine.machine_max_speed_y) * factor),
-            half_up(max_limit(&machine.machine_max_speed_z) * factor),
-            half_up(max_limit(&machine.machine_max_speed_e) * factor),
+            half_up(max_limit(&machine.machine_max_speed_x)? * factor),
+            half_up(max_limit(&machine.machine_max_speed_y)? * factor),
+            half_up(max_limit(&machine.machine_max_speed_z)? * factor),
+            half_up(max_limit(&machine.machine_max_speed_e)? * factor),
         )
         .as_bytes(),
     );
     // Legacy Marlin exports travel acceleration equal to printing
     // acceleration; other flavors use the travel value.
+    let print_acceleration = max_limit(&machine.machine_max_acceleration_extruding)?;
     let travel_acceleration = if flavor == crate::GCodeFlavor::MarlinLegacy {
-        max_limit(&machine.machine_max_acceleration_extruding)
+        print_acceleration
     } else {
-        max_limit(&machine.machine_max_acceleration_travel)
+        max_limit(&machine.machine_max_acceleration_travel)?
     };
     if rrf {
         output.extend_from_slice(
             format!(
                 "M204 P{} T{} ; sets acceleration (P, T), mm/sec^2\n",
-                half_up(max_limit(&machine.machine_max_acceleration_extruding)),
+                half_up(print_acceleration),
                 half_up(travel_acceleration),
             )
             .as_bytes(),
@@ -68,8 +74,8 @@ pub(super) fn append_machine_envelope(
         output.extend_from_slice(
             format!(
                 "M204 P{} R{} T{} ; sets acceleration (P, T) and retract acceleration (R), mm/sec^2\n",
-                half_up(max_limit(&machine.machine_max_acceleration_extruding)),
-                half_up(max_limit(&machine.machine_max_acceleration_retracting)),
+                half_up(print_acceleration),
+                half_up(max_limit(&machine.machine_max_acceleration_retracting)?),
                 half_up(travel_acceleration),
             )
             .as_bytes(),
@@ -78,38 +84,38 @@ pub(super) fn append_machine_envelope(
         output.extend_from_slice(
             format!(
                 "M204 P{} R{} T{}\n",
-                half_up(max_limit(&machine.machine_max_acceleration_extruding)),
-                half_up(max_limit(&machine.machine_max_acceleration_retracting)),
+                half_up(print_acceleration),
+                half_up(max_limit(&machine.machine_max_acceleration_retracting)?),
                 half_up(travel_acceleration),
             )
             .as_bytes(),
         );
     }
+    let [jerk_x, jerk_y, jerk_z, jerk_e] = [
+        max_limit(&machine.machine_max_jerk_x)? * factor,
+        max_limit(&machine.machine_max_jerk_y)? * factor,
+        max_limit(&machine.machine_max_jerk_z)? * factor,
+        max_limit(&machine.machine_max_jerk_e)? * factor,
+    ];
     if rrf {
         output.extend_from_slice(
             format!(
-                "M566 X{:.2} Y{:.2} Z{:.2} E{:.2} ; sets the jerk limits, mm/min\n",
-                max_limit(&machine.machine_max_jerk_x) * factor,
-                max_limit(&machine.machine_max_jerk_y) * factor,
-                max_limit(&machine.machine_max_jerk_z) * factor,
-                max_limit(&machine.machine_max_jerk_e) * factor,
+                "M566 X{jerk_x:.2} Y{jerk_y:.2} Z{jerk_z:.2} E{jerk_e:.2} ; sets the jerk limits, mm/min\n",
             )
             .as_bytes(),
         );
     } else {
         output.extend_from_slice(
             format!(
-                "M205 X{:.2} Y{:.2} Z{:.2} E{:.2} ; sets the jerk limits, mm/sec\n",
-                max_limit(&machine.machine_max_jerk_x),
-                max_limit(&machine.machine_max_jerk_y),
-                max_limit(&machine.machine_max_jerk_z),
-                max_limit(&machine.machine_max_jerk_e),
+                "M205 X{jerk_x:.2} Y{jerk_y:.2} Z{jerk_z:.2} E{jerk_e:.2} ; sets the jerk limits, mm/sec\n",
             )
             .as_bytes(),
         );
     }
-    let junction_deviation = max_limit(&machine.machine_max_junction_deviation);
-    if flavor == crate::GCodeFlavor::MarlinFirmware && junction_deviation > 0.0 {
+    if flavor == crate::GCodeFlavor::MarlinFirmware
+        && let junction_deviation = max_limit(&machine.machine_max_junction_deviation)?
+        && junction_deviation > 0.0
+    {
         let comment = if traversal.resolved.views.full.process.print.gcode_comments.0 {
             " ; Junction Deviation"
         } else {
@@ -156,6 +162,7 @@ pub(super) fn append_machine_envelope(
             );
         }
     }
+    Ok(())
 }
 
 fn set_input_shaping_y(flavor: crate::GCodeFlavor, damp: f32, freq: f32) -> String {

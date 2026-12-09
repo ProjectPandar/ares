@@ -3,7 +3,7 @@ use super::{
     Context, Memory, Remembered, calc_one_change_budget, nozzle_hash, select_best_group_for_ams,
     sequence,
 };
-use crate::SliceError;
+use crate::{NozzleVolumeType, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceError> {
@@ -72,18 +72,7 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
             one_change_budget,
         );
     }
-    primary = select_best_group_for_ams(context, primary, memory);
-    // ToolOrdering.cpp:1842–1853: an unsatisfiable manual extruder map is an error.
-    if context
-        .used
-        .iter()
-        .any(|&id| context.nozzle_groups[primary[id]].extruder != context.manual_extruders[id])
-    {
-        return Err(SliceError::InvalidInput(
-            "Group error in manual mode. Please check nozzle count or regroup.".to_owned(),
-        ));
-    }
-    Ok(primary)
+    Ok(select_best_group_for_ams(context, primary, memory))
 }
 
 fn enumeration_count(n: usize, hashes: &[u64]) -> Result<usize, SliceError> {
@@ -111,6 +100,10 @@ fn enumeration_count(n: usize, hashes: &[u64]) -> Result<usize, SliceError> {
 }
 
 fn nozzle_limits(context: &Context) -> Vec<BTreeSet<usize>> {
+    // ToolOrdering.cpp:1625–1636 uses Hybrid as the wildcard when the
+    // per-filament volume vector is not sized to the filament count.
+    let wildcard = NozzleVolumeType::Hybrid as i32;
+    let sized = context.requested_volumes.len() == context.total;
     context
         .used
         .iter()
@@ -122,13 +115,17 @@ fn nozzle_limits(context: &Context) -> Vec<BTreeSet<usize>> {
             if forbidden == [true; 2] {
                 forbidden = [false; 2];
             }
-            let expected = context.requested_volumes[id];
+            let expected = if sized {
+                context.requested_volumes[id]
+            } else {
+                wildcard
+            };
             context
                 .nozzle_groups
                 .iter()
                 .filter(|nozzle| {
                     forbidden[nozzle.extruder]
-                        || (expected != 2 && expected != nozzle.volume)
+                        || (expected != wildcard && expected != nozzle.volume)
                         || context.volume_limits[id].contains(&nozzle.volume)
                 })
                 .map(|nozzle| nozzle.group_id)

@@ -207,7 +207,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         traversal,
         state.initial_filaments.initial(),
         state.extruders.ids(),
-    );
+    )?;
     let bed_cache = machine::append_start(
         &mut output,
         &mut state,
