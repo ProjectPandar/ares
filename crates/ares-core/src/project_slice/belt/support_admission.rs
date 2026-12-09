@@ -29,7 +29,6 @@ pub(super) fn tree_support_layouts(
             && slots == 1
             && uses_first_filament
             && owner.print_objects.len() == placements
-            && (options.support_on_build_plate_only.0 || placements > 1)
             && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
     };
     let hybrid_single_landing =

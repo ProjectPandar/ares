@@ -1,7 +1,7 @@
 use super::{
     assert_no_support, hybrid_shelf, matches_reference, native_slice,
     painted::{lateral_shelves, paint_shelf_facets},
-    project, reference, support_motion_in,
+    project, reference, support_motion, support_motion_in,
 };
 
 #[tokio::test]
@@ -160,6 +160,96 @@ async fn default_plate_only_uses_mixed_paint_on_one_placement() {
     let input = project(&painted, &[("support_style", "default")], false);
     let native = native_slice(&runner, &work, &input);
     let motion = support_motion_in(&native, |_| true);
+    assert!(
+        motion.base_moves > 0 && motion.interface_moves > 0,
+        "{work:?}: {motion:?}"
+    );
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn organic_tree_can_land_on_one_unpainted_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let work = root.join("organic-bare-single-landing");
+    let plate_work = root.join("organic-bare-single-plate-control");
+    let plate = organic_plate_shelf();
+    let input = project(&plate, &[("support_on_build_plate_only", "0")], false);
+    let native = native_slice(&runner, &work, &input);
+    let native_plate = native_slice(&runner, &plate_work, &plate);
+    let landing_motion = support_motion(&native);
+    let plate_motion = support_motion(&native_plate);
+    assert!(
+        landing_motion.base_moves > 0 && plate_motion.base_moves > 0,
+        "{work:?}"
+    );
+    assert!(
+        landing_motion.interface_moves > 0,
+        "{work:?}: {landing_motion:?}"
+    );
+    assert_eq!(
+        plate_motion.interface_moves, 0,
+        "{plate_work:?}: {plate_motion:?}"
+    );
+    matches_reference(&native_plate, &plate_work, &plate).await;
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn organic_tree_can_land_on_one_mixed_painted_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let plate = paint_shelf_facets(&organic_plate_shelf(), Some("8"), Some("4"));
+    let input = project(&plate, &[("support_on_build_plate_only", "0")], false);
+    let off = project(&input, &[("enable_support", "0")], false);
+    let lateral = lateral_shelves(&input);
+    let [(work, input, native), plate, off, lateral] = [
+        ("organic-painted-single-landing", input),
+        ("organic-painted-single-plate-control", plate),
+        ("organic-painted-single-landing-off-control", off),
+        ("organic-painted-lateral-landing-control", lateral),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let native = native_slice(&runner, &work, &input);
+        (work, input, native)
+    });
+    assert_no_support(&off.2);
+    let landing_motion = support_motion(&native);
+    let plate_motion = support_motion(&plate.2);
+    assert!(
+        landing_motion.base_moves > 0 && plate_motion.base_moves > 0,
+        "{work:?}"
+    );
+    assert!(
+        landing_motion.interface_moves > 0 && plate_motion.interface_moves > 0,
+        "{work:?}"
+    );
+    assert_ne!(
+        landing_motion.interface_moves, plate_motion.interface_moves,
+        "{work:?}"
+    );
+    for (work, input, native) in [plate, off, lateral] {
+        matches_reference(&native, &work, &input).await;
+    }
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn default_tree_can_land_on_one_mixed_painted_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("default-painted-single-landing");
+    let plate = paint_shelf_facets(&organic_plate_shelf(), Some("8"), Some("4"));
+    let input = project(
+        &plate,
+        &[
+            ("support_style", "default"),
+            ("support_on_build_plate_only", "0"),
+        ],
+        false,
+    );
+    let native = native_slice(&runner, &work, &input);
+    let motion = support_motion(&native);
     assert!(
         motion.base_moves > 0 && motion.interface_moves > 0,
         "{work:?}: {motion:?}"
