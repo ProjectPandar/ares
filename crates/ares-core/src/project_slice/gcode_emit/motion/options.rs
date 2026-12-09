@@ -1,8 +1,6 @@
 pub(super) mod helpers;
 
-use crate::{
-    FloatOrPercent, RawOverhangFanThreshold, RetractLiftEnforce, options::InternalBridgeFanSpeed,
-};
+use crate::{FloatOrPercent, RawOverhangFanThreshold, RetractLiftEnforce};
 
 pub(in crate::project_slice::gcode_emit) use helpers::{first_nullable_float, nullable_float_at};
 
@@ -82,7 +80,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) slowdown_for_curled_perimeters: bool,
     pub(in crate::project_slice::gcode_emit) overhang_speed_bands: [Option<FloatOrPercent>; 4],
     pub(in crate::project_slice::gcode_emit) enable_overhang_bridge_fan: bool,
-    pub(in crate::project_slice::gcode_emit) overhang_fan_speed: u8,
+
     pub(in crate::project_slice::gcode_emit) overhang_fan_threshold: RawOverhangFanThreshold,
     /// `change_extrusion_role_gcode` (machine), `process_change_extrusion_
     /// role_gcode` (process), `filament_change_extrusion_role_gcode`
@@ -91,7 +89,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) role_change_machine: String,
     pub(in crate::project_slice::gcode_emit) role_change_process: String,
     pub(in crate::project_slice::gcode_emit) role_change_filament: String,
-    pub(in crate::project_slice::gcode_emit) internal_bridge_fan_speed: InternalBridgeFanSpeed,
+
     pub(in crate::project_slice::gcode_emit) support_interface_fan_speed: Option<u8>,
     pub(in crate::project_slice::gcode_emit) ironing_fan_speed: Option<u8>,
     pub(in crate::project_slice::gcode_emit) initial_layer_acceleration: f64,

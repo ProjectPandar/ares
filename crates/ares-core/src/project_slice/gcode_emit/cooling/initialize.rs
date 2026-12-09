@@ -1,6 +1,6 @@
-use super::{CoolingState, feedrate};
+use super::{CoolingState, bridge_requests, feedrate};
 use crate::{
-    options::{PartCoolingFanRamp, PartCoolingFanRampConfig},
+    options::{InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig},
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
@@ -97,6 +97,25 @@ impl CoolingState {
             equalized_layer_result: None,
             buffered_gcode: Vec::new(),
             part_fan_ramp,
+            bridge_fan: (0..filament_count)
+                .map(|index| bridge_requests::Config {
+                    overhang: filament
+                        .overhang_fan_speed
+                        .0
+                        .get(index)
+                        .or_else(|| filament.overhang_fan_speed.0.first())
+                        .map_or(100, |value| value.0.clamp(0, 100) as u8),
+                    internal_bridge: filament
+                        .internal_bridge_fan_speed
+                        .0
+                        .get(index)
+                        .or_else(|| filament.internal_bridge_fan_speed.0.first())
+                        .filter(|value| value.0 >= 0)
+                        .map_or_else(InternalBridgeFanSpeed::fallback, |value| {
+                            InternalBridgeFanSpeed::new(value.0.min(100) as u8)
+                        }),
+                })
+                .collect(),
             additional_speed: None,
             additional_fan_speed: (0..filament_count)
                 .map(|index| {

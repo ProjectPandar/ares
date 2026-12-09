@@ -116,14 +116,21 @@ enum FanMarker {
 }
 
 fn update_marker(output: &mut Vec<u8>, state: &mut EmitState, marker: FanMarker, active: bool) {
+    // GCode.cpp:10046–10052 gates marker emission and state updates together.
+    if !state.options.enable_overhang_bridge_fan {
+        return;
+    }
     let (was_active, marker_layer) = marker_state(state, marker);
     let fresh_start = active && (!was_active || marker_layer != Some(state.layer_chunk_index));
     let stopping = !active && was_active;
     set_marker_state(state, marker, active);
-    if (stopping || fresh_start)
-        && let Some(target) = deferred_target(state, stopping)
-    {
-        super::super::cooling::append_deferred_role_fan(output, target);
+    if stopping || fresh_start {
+        use super::super::cooling::{DeferredRoleFan, append_deferred_role_fan};
+        let event = match marker {
+            FanMarker::Overhang => DeferredRoleFan::Overhang(active),
+            FanMarker::InternalBridge => DeferredRoleFan::InternalBridge(active),
+        };
+        append_deferred_role_fan(output, event);
     }
 }
 
@@ -149,46 +156,4 @@ fn set_marker_state(state: &mut EmitState, marker: FanMarker, active: bool) {
             state.internal_bridge_fan_marker_layer = layer;
         }
     }
-}
-
-fn deferred_target(
-    state: &EmitState,
-    stopping: bool,
-) -> Option<super::super::cooling::DeferredRoleFan> {
-    use super::super::cooling::DeferredRoleFan;
-
-    if !state.options.enable_overhang_bridge_fan {
-        return None;
-    }
-    if !state.overhang_fan_active && !state.internal_bridge_fan_active {
-        return Some(DeferredRoleFan::Baseline);
-    }
-    let overhang_speed = state.options.overhang_fan_speed;
-    if state.overhang_fan_active {
-        // `CoolingBuffer.cpp:856–869` forces emission on role END even
-        // when the remaining role's START does not exceed the layer baseline.
-        return Some(DeferredRoleFan::Conditional {
-            speed: overhang_speed,
-            force: stopping,
-        });
-    }
-    if state.internal_bridge_fan_active {
-        return Some(
-            state
-                .options
-                .internal_bridge_fan_speed
-                .role_speed(None)
-                .map_or(
-                    DeferredRoleFan::Conditional {
-                        speed: overhang_speed,
-                        force: stopping,
-                    },
-                    |speed| DeferredRoleFan::Fixed {
-                        speed,
-                        force: stopping,
-                    },
-                ),
-        );
-    }
-    Some(DeferredRoleFan::Baseline)
 }

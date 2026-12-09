@@ -8,7 +8,6 @@ use super::super::super::helpers::{
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
 use super::super::crossing;
-use crate::options::InternalBridgeFanSpeed;
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -106,14 +105,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .get(filament)
             .or_else(|| full.filament.print.enable_overhang_bridge_fan.0.first())
             .is_some_and(|value| value.0),
-        overhang_fan_speed: full
-            .filament
-            .print
-            .overhang_fan_speed
-            .0
-            .get(filament)
-            .or_else(|| full.filament.print.overhang_fan_speed.0.first())
-            .map_or(100, |value| value.0.clamp(0, 100) as u8),
+
         overhang_fan_threshold: full
             .filament
             .print
@@ -131,20 +123,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .or_else(|| gcode.filament_change_extrusion_role_gcode.0.first())
             .cloned()
             .unwrap_or_default(),
-        internal_bridge_fan_speed: full
-            .filament
-            .print
-            .internal_bridge_fan_speed
-            .0
-            .get(filament)
-            .or_else(|| full.filament.print.internal_bridge_fan_speed.0.first())
-            .map_or_else(InternalBridgeFanSpeed::fallback, |value| {
-                if value.0 < 0 {
-                    InternalBridgeFanSpeed::fallback()
-                } else {
-                    InternalBridgeFanSpeed::new(value.0.clamp(0, 100) as u8)
-                }
-            }),
+
         support_interface_fan_speed: full
             .filament
             .print

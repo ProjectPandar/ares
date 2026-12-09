@@ -1,3 +1,4 @@
+mod bridge_requests;
 mod feedrate;
 mod initialize;
 mod markers;
@@ -13,9 +14,8 @@ const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
 const ROLE_FAN_MARKER_PREFIX: &str = ";__ARES_ROLE_FAN_";
 
 pub(super) enum DeferredRoleFan {
-    Baseline,
-    Conditional { speed: u8, force: bool },
-    Fixed { speed: u8, force: bool },
+    Overhang(bool),
+    InternalBridge(bool),
     SupportInterface(Option<u8>),
     Ironing(Option<u8>),
 }
@@ -24,11 +24,10 @@ pub(super) fn append_deferred_role_fan(output: &mut Vec<u8>, target: DeferredRol
     use std::io::Write;
     output.extend_from_slice(ROLE_FAN_MARKER_PREFIX.as_bytes());
     match target {
-        DeferredRoleFan::Baseline => output.extend_from_slice(b"BASE__\n"),
-        DeferredRoleFan::Conditional { speed, force } => {
-            let force = if force { "FORCE_" } else { "" };
-            let _ = writeln!(output, "CONDITIONAL_{force}{speed}__");
-        }
+        DeferredRoleFan::Overhang(true) => output.extend_from_slice(b"OVERHANG_START__\n"),
+        DeferredRoleFan::Overhang(false) => output.extend_from_slice(b"OVERHANG_END__\n"),
+        DeferredRoleFan::InternalBridge(true) => output.extend_from_slice(b"BRIDGE_START__\n"),
+        DeferredRoleFan::InternalBridge(false) => output.extend_from_slice(b"BRIDGE_END__\n"),
         DeferredRoleFan::SupportInterface(Some(speed)) => {
             let _ = writeln!(output, "SUPPORT_INTERFACE_{speed}__");
         }
@@ -40,10 +39,6 @@ pub(super) fn append_deferred_role_fan(output: &mut Vec<u8>, target: DeferredRol
         }
         DeferredRoleFan::Ironing(None) => {
             output.extend_from_slice(b"IRONING_END__\n");
-        }
-        DeferredRoleFan::Fixed { speed, force } => {
-            let force = if force { "FORCE_" } else { "" };
-            let _ = writeln!(output, "FIXED_{force}{speed}__");
         }
     }
 }
@@ -61,6 +56,7 @@ pub(super) struct CoolingState {
     /// (`CoolingBuffer.cpp:739` `EXTRUDER_CONFIG` reads
     /// `get_at(m_current_extruder)`).
     part_fan_ramp: Vec<PartCoolingFanRamp>,
+    bridge_fan: Vec<bridge_requests::Config>,
     additional_speed: Option<u8>,
     additional_fan_speed: Vec<u8>,
     auxiliary_fan: bool,

@@ -1,8 +1,8 @@
 //! Role requests resolve against the flushing LayerResult's id and baseline.
 
 use super::{
-    CoolingState, PART_FAN_MARKER, ROLE_FAN_MARKER_PREFIX, additional_fan_pwm, clamped_part_speed,
-    part_fan_pwm,
+    CoolingState, PART_FAN_MARKER, ROLE_FAN_MARKER_PREFIX, additional_fan_pwm,
+    bridge_requests::Requests, clamped_part_speed, part_fan_pwm,
 };
 
 const FORCE_RESUME_FAN: &str = ";_FORCE_RESUME_FAN_SPEED\n";
@@ -68,7 +68,8 @@ impl CoolingState {
         let tool_bound = self.feedrate.tool_bound();
         let mut layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
         let mut initial_override = self.ramp(tool).initial_layer_override(layer_index);
-        let mut role_speed = None;
+        let mut bridge_requests = Requests::default();
+        bridge_requests.change_tool(self, tool, layer_index, baseline);
         let mut support_speed = None;
         let mut ironing_speed = None;
         let mut part_fan_replacement = Some(part_fan_replacement);
@@ -96,6 +97,7 @@ impl CoolingState {
                     tool,
                 );
                 baseline = part_speed;
+                bridge_requests.change_tool(self, tool, layer_index, baseline);
                 output.extend_from_slice(&replacement);
                 output.extend_from_slice(line);
                 self.reapply_belt_fan(output);
@@ -119,7 +121,7 @@ impl CoolingState {
                     _ => self.belt_fan_off,
                 };
                 let target = initial_override
-                    .or(role_speed)
+                    .or_else(|| bridge_requests.speed())
                     .or(support_speed)
                     .or(ironing_speed)
                     .unwrap_or(baseline);
@@ -127,11 +129,10 @@ impl CoolingState {
                 continue;
             }
             if marker == FORCE_RESUME_FAN {
-                output.extend_from_slice(&self.resume_fan_commands(
-                    role_speed,
-                    support_speed,
-                    ironing_speed,
-                ));
+                let has_request = bridge_requests.speed().is_some()
+                    || support_speed.is_some()
+                    || ironing_speed.is_some();
+                output.extend_from_slice(&self.resume_fan_commands(has_request));
                 continue;
             }
             let support_value = marker
@@ -148,7 +149,9 @@ impl CoolingState {
             // CoolingBuffer.cpp:885 consumes even an inactive ironing END.
             let ironing_end = ironing_value == Some("END");
             let role_controls = layer_open && initial_override.is_none();
-            let force = if let Some(value) = ironing_value {
+            let emit = if let Some(emit) = bridge_requests.update(marker) {
+                emit
+            } else if let Some(value) = ironing_value {
                 let was_active = ironing_speed.is_some();
                 ironing_speed =
                     (!ironing_end && role_controls).then(|| value.parse::<u8>().unwrap());
@@ -157,43 +160,15 @@ impl CoolingState {
                 let was_active = support_speed.is_some();
                 support_speed =
                     (value != "END" && role_controls).then(|| value.parse::<u8>().unwrap());
-                was_active != support_speed.is_some()
-            } else if marker.contains("_BASE__") {
-                role_speed = None;
-                true
-            } else if let Some(value) = marker
-                .strip_prefix(";__ARES_ROLE_FAN_CONDITIONAL_")
-                .and_then(|value| value.strip_suffix("__\n"))
-            {
-                let (value, force) = value
-                    .strip_prefix("FORCE_")
-                    .map_or((value, false), |value| (value, true));
-                let requested = self
-                    .ramp(tool)
-                    .role_speed_for_layer(layer_index, value.parse::<u8>().unwrap())
-                    .unwrap_or(0);
-                role_speed = (requested > baseline).then_some(requested);
-                force || role_speed.is_some()
+                layer_open && was_active != support_speed.is_some()
             } else {
-                let value = marker
-                    .strip_prefix(";__ARES_ROLE_FAN_FIXED_")
-                    .and_then(|value| value.strip_suffix("__\n"))
-                    .unwrap();
-                let value = value.strip_prefix("FORCE_").unwrap_or(value);
-                role_speed = role_controls.then(|| value.parse::<u8>().unwrap());
-                true
+                unreachable!("unknown role fan marker: {marker:?}");
             };
             let target = initial_override
-                .or(role_speed)
+                .or_else(|| bridge_requests.speed())
                 .or(support_speed)
                 .or(ironing_speed)
                 .unwrap_or(baseline);
-            // An END requests emission even if the matching START was inactive.
-            let emit = force
-                && (layer_open
-                    || ironing_end
-                    || marker.contains("_BASE__")
-                    || marker.contains("_FORCE_"));
             if emit {
                 output.extend_from_slice(&self.set_gated_part_fan(target));
             }
@@ -296,12 +271,7 @@ impl CoolingState {
         (replacement, part_speed)
     }
 
-    fn resume_fan_commands(
-        &mut self,
-        role_speed: Option<u8>,
-        support_speed: Option<u8>,
-        ironing_speed: Option<u8>,
-    ) -> Vec<u8> {
+    fn resume_fan_commands(&mut self, has_request: bool) -> Vec<u8> {
         let mut replacement = Vec::new();
         // CoolingBuffer.cpp:890–898 sends auxiliary before the part fan.
         if self.auxiliary_fan
@@ -318,11 +288,7 @@ impl CoolingState {
         }
         if self.belt_fan_off {
             replacement.extend_from_slice(&self.set_part_fan(0));
-        } else if role_speed.is_none()
-            && support_speed.is_none()
-            && ironing_speed.is_none()
-            && let Some(speed) = self.current_part_speed
-        {
+        } else if !has_request && let Some(speed) = self.current_part_speed {
             replacement.extend_from_slice(&self.part_fan_command(speed));
         }
         replacement
