@@ -18,7 +18,7 @@ use super::super::{
 use super::scarf;
 use crate::options::ProcessRegionSourceOptions;
 use crate::project::effective_config::types::ResolvedProjectObject;
-use crate::{ProjectSettings, RegionOptions};
+use crate::{FloatOrPercent, Percent, ProjectSettings, RegionOptions};
 
 /// Raw object-scoped references for `ConfigBase::get_abs_value` percentages.
 /// `GCode.cpp:6414-6439` rounds only the selected role acceleration.
@@ -106,11 +106,17 @@ pub(in crate::project_slice::gcode_emit) fn apply(
         || default.outer_wall_speed.get_at(slot),
         |value| value.outer_wall_speed.get_at(slot),
     );
-    let small_perimeter = region.map_or(default.small_perimeter_speed.get_at(slot), |value| {
-        value.small_perimeter_speed.get_at(slot)
-    });
-    options.small_perimeter_speed =
-        small_perimeter_speed(small_perimeter, options.outer_wall_speed);
+    options.small_perimeter_speed = region
+        .map_or(&default.small_perimeter_speed, |value| {
+            &value.small_perimeter_speed
+        })
+        .value_at(slot)
+        .map(|speed| match speed {
+            FloatOrPercent::Float(0.0) | FloatOrPercent::Percent(Percent(0.0)) => {
+                options.outer_wall_speed * 0.5
+            }
+            _ => absolute(speed, options.outer_wall_speed),
+        });
     options.small_perimeter_threshold = region
         .map_or(default.small_perimeter_threshold.get_at(slot), |value| {
             value.small_perimeter_threshold.get_at(slot)
@@ -203,13 +209,4 @@ pub(in crate::project_slice::gcode_emit) fn apply(
         nozzle,
     );
     scarf::apply(&mut options.scarf, default, region, nozzle);
-}
-
-fn small_perimeter_speed(configured: crate::FloatOrPercent, outer_wall_speed: f64) -> f64 {
-    let speed = absolute(configured, outer_wall_speed);
-    if speed > 0.0 {
-        speed
-    } else {
-        0.5 * outer_wall_speed
-    }
 }

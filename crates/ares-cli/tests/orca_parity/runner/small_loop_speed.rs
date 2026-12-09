@@ -51,6 +51,8 @@ fn check(
         ("scarf_joint_speed", "100%"),
         ("slow_down_layers", "5"),
     ];
+    let saved_speed = matches!(speed, "nil" | "0").then_some(speed);
+    let preset_speed = if saved_speed.is_some() { "30%" } else { speed };
     let mut vector_settings = vec![
         (
             "outer_wall_speed",
@@ -63,7 +65,7 @@ fn check(
         ("slowdown_for_curled_perimeters", json!(["0"])),
         ("inner_wall_speed", json!(["200"])),
         ("small_perimeter_threshold", json!([threshold])),
-        ("small_perimeter_speed", json!([speed])),
+        ("small_perimeter_speed", json!([preset_speed])),
         ("overhang_1_4_speed", json!(["50"])),
         ("overhang_2_4_speed", json!(["30"])),
         ("overhang_3_4_speed", json!(["20"])),
@@ -160,8 +162,13 @@ fn check(
             panic!("{label}: {error}; {directory:?}");
         }
     };
-    let exported = transport::threshold_input(exported, threshold, &directory);
-    for (key, value) in &vector_settings {
+    let exported = transport::loop_input(exported, (threshold, saved_speed), &directory);
+    for (key, value) in &mut vector_settings {
+        if *key == "small_perimeter_speed"
+            && let Some(speed) = saved_speed
+        {
+            *value = json!([speed]);
+        }
         application::verify_value(&exported.project, key, value).unwrap();
     }
     for (key, value) in settings {
@@ -187,6 +194,7 @@ fn check(
     let expected = match name {
         "true-loop-percent" | "threshold-equal" | "threshold-above" => 2160.0,
         "explicit-skirt" => 4800.0,
+        "true-loop-zero" => 3600.0,
         _ => 7200.0,
     };
     if overhang {
@@ -280,6 +288,28 @@ fn small_loop_true_loop_percent() {
         false,
     );
 }
+#[test]
+fn small_loop_nil_uses_regular_speed() {
+    check(
+        "true-loop-nil",
+        model::Shape::Square,
+        "classic",
+        ("5", "nil"),
+        false,
+    );
+}
+
+#[test]
+fn small_loop_zero_uses_half_outer_wall_speed() {
+    check(
+        "true-loop-zero",
+        model::Shape::Square,
+        "classic",
+        ("5", "0"),
+        false,
+    );
+}
+
 #[test]
 fn small_loop_long_loop_overhang_fragments() {
     check(

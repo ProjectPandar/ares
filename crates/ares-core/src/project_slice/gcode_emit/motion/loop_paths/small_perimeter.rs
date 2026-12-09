@@ -3,6 +3,7 @@ use super::ExtrusionPath;
 
 // `ExtrusionLoop::length`, `GCode.cpp:5808-5813`, `libslic3r.h:84`.
 pub(super) fn speed(paths: &[ExtrusionPath], options: &MotionOptions, scale: f64) -> Option<f64> {
+    let speed = options.small_perimeter_speed?;
     let length = paths
         .iter()
         .map(|path| {
@@ -19,13 +20,7 @@ pub(super) fn speed(paths: &[ExtrusionPath], options: &MotionOptions, scale: f64
         })
         .sum::<f64>();
     // Use the complete unclipped scaled length, not per-path mm lengths.
-    (length <= (options.small_perimeter_threshold / scale) * 2.0 * std::f64::consts::PI)
-        .then_some({
-            if options.small_perimeter_speed == 0.0 {
-                options.outer_wall_speed * 0.5
-            } else {
-                options.small_perimeter_speed
-            }
-        })
-        .filter(|speed| *speed > 0.0)
+    (length <= (options.small_perimeter_threshold / scale) * 2.0 * std::f64::consts::PI
+        && speed > 0.0)
+        .then_some(speed)
 }

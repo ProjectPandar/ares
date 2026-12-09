@@ -112,9 +112,14 @@ impl OrcaFloatOrPercentsNullable {
     }
 
     pub(crate) fn get_at(&self, index: usize) -> FloatOrPercent {
+        self.value_at(index)
+            .unwrap_or(FloatOrPercent::Float(f64::NAN))
+    }
+
+    pub(crate) fn value_at(&self, index: usize) -> Option<FloatOrPercent> {
         match self.0.get(index).unwrap_or(&self.0[0]) {
-            Nullable::Value(value) => *value,
-            Nullable::Nil => FloatOrPercent::Float(f64::NAN),
+            Nullable::Value(value) => Some(*value),
+            Nullable::Nil => None,
         }
     }
 }
