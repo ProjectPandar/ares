@@ -65,7 +65,6 @@ pub(super) fn admits(
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || (printer.belt_slice_rotation_angle.0 != 45.0 && !automatic_hybrid && !organic_layout)
         || !supported_style
     {
         return false;
