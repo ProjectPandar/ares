@@ -63,7 +63,8 @@ test.beforeEach(async ({ page }) => {
 type Rotation = readonly [number, number, number];
 const identity: Rotation = [0, 0, 0];
 
-function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" | "lines", rotation = identity) {
+type Rejection = "flaps" | "lines" | "miss";
+function grooveReference(info: TestInfo, geometry = groove, rejection?: Rejection, rotation = identity, shift = 0) {
   const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance } = geometry;
   const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
@@ -78,6 +79,7 @@ function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" 
       bed_z: center[2],
       inverse_zoom: 1 / 16,
       rotation_degrees: rotation,
+      local_x_shift: shift,
       groove: {
         ...(initialized ? {} : { flaps_angle_degrees: flapAngleDegrees }),
         depth,
@@ -89,15 +91,17 @@ function grooveReference(info: TestInfo, geometry = groove, rejection?: "flaps" 
     }),
   );
   const reference = nativeCut(probe!, fixture, name, info, request, true, rejection !== undefined);
+  const outerHit = rejection !== "miss";
+  const innerHit = outerHit && rejection !== "lines";
   expect(reference.receipt).toMatchObject({
-    plane_center: center,
+    ...(shift === 0 ? { plane_center: center } : {}),
     rotation_degrees: rotation,
     ...(rotation[0] === 0 && rotation[1] === 0 ? { plane_normal: [0, 0, 1] } : {}),
     ...(rejection ? {} : { object_count: 2, volume_count: 2 }),
     admission: {
       allowed: rejection === undefined,
       flaps_fit: rejection !== "flaps",
-      line_hits: [true, rejection !== "lines", true, rejection !== "lines"],
+      line_hits: [outerHit, innerHit, outerHit, innerHit],
     },
     groove: {
       depth: Math.fround(depth),
@@ -139,8 +143,8 @@ async function compareMembers(page: Page, path: string, streams: (string | null)
   }
 }
 
-async function references(page: Page, info: TestInfo, geometry = groove, rotation = identity) {
-  const { project, receipt } = grooveReference(info, geometry, undefined, rotation);
+async function references(page: Page, info: TestInfo, geometry = groove, rotation = identity, localXShift = 0) {
+  const { project, receipt } = grooveReference(info, geometry, undefined, rotation, localXShift);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
@@ -168,7 +172,7 @@ for (const widthTolerance of [0.1, 0]) {
   });
 }
 
-type Witness = { label: string; geometry: typeof groove; rotation?: Rotation };
+type Witness = { label: string; geometry: typeof groove; rotation?: Rotation; localXShift?: number };
 const witnesses: Witness[] = [
   ...[
     [60, 0],
@@ -228,26 +232,34 @@ const frameWitnesses: Witness[] = [
     rotation: [15, 15, 0] as const,
   },
 ];
+const localXWitnesses: Witness[] = [
+  { label: "−1 mm local X shift", geometry: groove, localXShift: -1 },
+  { label: "+1 mm local X shift", geometry: groove, localXShift: 1 },
+  { label: "+1 mm local X shift at 45° yaw", geometry: groove, rotation: [0, 0, 45], localXShift: 1 },
+  { label: "+1 mm local X shift at 15° Y tilt", geometry: groove, rotation: [0, 15, 0], localXShift: 1 },
+];
 const exclusionWitnesses: Witness[] = [0, 15, 45].map((tilt) => ({
   label: `${tilt}° Y tilt (exclusion outline)`,
   geometry: groove,
   rotation: [0, tilt, 0] as const,
 }));
-for (const { label, geometry, rotation } of [...dimensionWitnesses, ...frameWitnesses, ...exclusionWitnesses]) {
+const frameAndDimension = [...dimensionWitnesses, ...frameWitnesses, ...localXWitnesses];
+for (const { label, geometry, rotation, localXShift } of [...frameAndDimension, ...exclusionWitnesses]) {
   test(`replays a Native-authored Dovetail at ${label}`, async ({ page }, info) => {
-    const { project, streams } = await references(page, info, geometry, rotation);
+    const { project, streams } = await references(page, info, geometry, rotation, localXShift);
     await load(page, project);
     const resaved = info.outputPath("ares-replayed.3mf");
     writeFileSync(resaved, await save(page));
     await compareMembers(page, resaved, streams, info);
   });
 }
-for (const { label, geometry, rotation } of [...witnesses, ...dimensionWitnesses, ...frameWitnesses]) {
-  test(`authors a centered Dovetail at ${label}`, async ({ page }, info) => {
-    const { receipt, streams } = await references(page, info, geometry, rotation);
-    const frame = rotation
-      ? { center, rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))) }
-      : plane;
+for (const { label, geometry, rotation, localXShift } of [...witnesses, ...frameAndDimension]) {
+  test(`authors a Dovetail at ${label}`, async ({ page }, info) => {
+    const { receipt, streams } = await references(page, info, geometry, rotation, localXShift);
+    const frame = {
+      center: receipt.plane_center!,
+      rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
+    };
     await load(page, fixture);
     const before = await scene(page);
     const beforeBytes = await save(page);
@@ -349,9 +361,15 @@ test("rejects clearance above 30% of the submitted Dovetail width", async ({ pag
   );
 });
 
-test("rejects an off-center Dovetail without editing the project", async ({ page }, info) => {
-  const frame = { ...plane, center: [center[0] + 1, center[1], center[2]] };
-  await expectRejection(page, info, groove, "a Dovetail cut must be centered in XY", { frame });
+test("rejects a Dovetail move along the rotated local Y axis", async ({ page }, info) => {
+  const frame = { center: [center[0] + 1, center[1], center[2]], rotation: [0, 1, 0, -1, 0, 0, 0, 0, 1] };
+  await expectRejection(page, info, groove, "a Dovetail cut", { frame });
+});
+
+test("rejects a local X move whose groove misses the solid", async ({ page }, info) => {
+  const { receipt } = grooveReference(info, groove, "miss", identity, 100);
+  const frame = { ...plane, center: receipt.plane_center! };
+  await expectRejection(page, info, groove, "groove lines must intersect the selected solid", { frame });
 });
 
 async function expectRejection(

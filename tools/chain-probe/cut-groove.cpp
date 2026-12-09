@@ -207,10 +207,14 @@ int main(int argc, char **argv)
             throw std::runtime_error("fixture must contain exactly one solid volume and one instance");
 
         const Vec3d offset = source->instances.front()->get_offset();
-        const Vec3d center(offset.x(), offset.y(), bed_z);
         const auto angles = request.value("rotation_degrees", std::array<double, 3>{});
         const Vec3d degrees(angles[0], angles[1], angles[2]);
         const Transform3d rotation = Geometry::rotation_transform(degrees * (PI / 180.));
+        const double local_x_shift = request.value("local_x_shift", 0.);
+        if (!std::isfinite(local_x_shift))
+            throw std::runtime_error("local X shift must be finite");
+        const Vec3d center = Vec3d(offset.x(), offset.y(), bed_z) +
+            (rotation.linear() * Vec3d::UnitX()).normalized() * local_x_shift;
         const Transform3d frame = Geometry::translation_transform(center - offset) * rotation;
         const Vec3d normal = rotation.linear() * Vec3d::UnitZ();
         result["instance_offset"] = {offset.x(), offset.y(), offset.z()};

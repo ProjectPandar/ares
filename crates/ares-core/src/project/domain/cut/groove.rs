@@ -1,4 +1,4 @@
-//! `CutUtils.cpp::perform_with_groove` for one centered groove.
+//! `CutUtils.cpp::perform_with_groove` for one groove.
 
 use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectObject, ProjectVolume, Transform3d,
@@ -30,13 +30,19 @@ impl ProjectObject {
                 max[i] = max[i].max(coordinate);
             }
         }
-        if [center.x, center.y]
-            .into_iter()
-            .enumerate()
-            .any(|(i, value)| (value - (min[i] + max[i]) * 0.5).abs() > 1e-6)
-        {
+        let dx = center.x - (min[0] + max[0]) * 0.5;
+        let dy = center.y - (min[1] + max[1]) * 0.5;
+        // The frame supplies the final Z. Compare the XY displacement to projected local X.
+        let (axis_x, axis_y) = frame.first_xy_column();
+        let axis_length = axis_x.hypot(axis_y);
+        let off_axis = if axis_length > 0.0 {
+            (dx * (-axis_y / axis_length) + dy * (axis_x / axis_length)).abs()
+        } else {
+            dx.abs().max(dy.abs())
+        };
+        if off_axis > 1e-6 {
             return Err(SliceError::InvalidInput(
-                "a Dovetail cut must be centered in XY".into(),
+                "a Dovetail cut center may only shift along its local X axis in XY".into(),
             ));
         }
 

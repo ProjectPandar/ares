@@ -74,7 +74,7 @@ fn deg2rad(degrees: f64) -> f32 {
 }
 
 impl PlaterSession {
-    /// Cuts one centered Dovetail groove in a proper rotation frame.
+    /// Cuts one Dovetail groove in a proper rotation frame.
     pub fn cut_with_groove(
         &mut self,
         target: (usize, usize),
