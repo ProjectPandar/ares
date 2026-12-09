@@ -127,19 +127,13 @@ pub(super) fn admits_support_brim<'a>(
         ) => placements == 2 && options.support_on_build_plate_only.0,
         _ => false,
     };
-    let rotation_allowed = match (options.support_type, options.support_style) {
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid | ProcessSupportStyle::Snug) => {
-            printer.belt_slice_rotation == BeltRotationAxis::X
-                && printer.belt_slice_rotation_angle.0 == 45.0
-        }
-        (
-            ProcessSupportType::TreeAuto,
-            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
-        ) => printer.belt_slice_rotation == BeltRotationAxis::X,
-        _ => false,
-    };
+    // BeltBrim.cpp:438–448 uses the tilted floor. `enabled` checks its tilt range.
+    let tilted_axis = matches!(
+        printer.belt_slice_rotation,
+        BeltRotationAxis::X | BeltRotationAxis::Y
+    );
     placement_allowed
-        && rotation_allowed
+        && tilted_axis
         && owners.next().is_none()
         && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]

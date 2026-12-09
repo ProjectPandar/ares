@@ -1,6 +1,9 @@
 use super::{Axis, extract_extrusions, fixture_on};
 use crate::object_emission_cases::belt_print;
 
+#[path = "brim/tilted_floor.rs"]
+mod tilted_floor;
+
 pub(super) const ACROSS: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 const TREE_SHELF: &[u8] =
