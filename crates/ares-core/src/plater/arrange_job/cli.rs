@@ -108,6 +108,7 @@ fn pack_cli_plate(
 pub(crate) fn arrange_cli_project_plate(
     mut project: Project,
     plate: u32,
+    allow_rotations: bool,
 ) -> Result<Project, SliceError> {
     let index = project
         .plates()
@@ -116,19 +117,27 @@ pub(crate) fn arrange_cli_project_plate(
         .ok_or(SliceError::MissingProjectPlate(plate))?;
     project.prepare_import_scope(Some(plate));
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    session.arrange_saved_plate(index)?;
+    session.arrange_saved_plate(index, allow_rotations)?;
     Ok(session.project)
 }
 
 impl PlaterSession {
     /// `OrcaSlicer.cpp:5814–6093`: pack only the loaded selected plate into bed zero,
     /// then map the result back onto that plate in the project grid.
-    fn arrange_saved_plate(&mut self, plate: usize) -> Result<(), SliceError> {
+    fn arrange_saved_plate(
+        &mut self,
+        plate: usize,
+        allow_rotations: bool,
+    ) -> Result<(), SliceError> {
         self.plates.plates[plate].locked = false;
         let settings = self.project.settings();
         let sequence = super::prepare::real_print_sequence(&self.project, &self.plates, plate);
+        let arrange_settings = ArrangeSettings {
+            enable_rotation: allow_rotations,
+            ..cli_settings(self)
+        };
         let mut params =
-            super::params::arrange_params(settings, cli_settings(self), 0.0, Some(sequence));
+            super::params::arrange_params(settings, arrange_settings, 0.0, Some(sequence));
         let config = super::params::arrange_config(settings)?;
         let full = DynamicPrintConfig::new(settings)?;
         let mut prepared = self.prepare_partplate(plate, &full);

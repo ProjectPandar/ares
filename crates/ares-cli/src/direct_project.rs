@@ -216,6 +216,7 @@ pub(super) async fn run(
             catalog,
             refresh,
         } => {
+            let context = context.with_cli_arrange_rotations(args.arrange.allow_rotations);
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::new_with_parent(output.clone(), None))
             });

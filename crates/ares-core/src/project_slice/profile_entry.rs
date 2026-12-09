@@ -286,7 +286,7 @@ pub(super) fn load_profile_slice(
         }
     ) && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
-        loaded = crate::plater::arrange_cli_project_plate(loaded, plate)?;
+        loaded = crate::plater::arrange_cli_project_plate(loaded, plate, false)?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {

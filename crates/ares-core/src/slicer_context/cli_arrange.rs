@@ -1,7 +1,7 @@
 use super::{CliSavedProjectTransform, SlicerContext};
 
 impl<'a> SlicerContext<'a> {
-    /// Allows the global arranger to rotate a single STL in a loaded-settings CLI slice.
+    /// Allows CLI arrangement to rotate instances in a loaded-settings STL or saved-project slice.
     #[must_use]
     pub fn with_cli_arrange_rotations(mut self, allow_rotations: bool) -> Self {
         self.cli_arrange_rotations = allow_rotations;

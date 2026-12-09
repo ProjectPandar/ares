@@ -9,6 +9,8 @@ use std::{
 
 use serde_json::{Value, json};
 
+#[path = "cli_project_plate_action_flags/saved_arrange_rotations.rs"]
+mod saved_arrange_rotations;
 #[path = "cli_project_plate_action_flags/saved_force_arrange.rs"]
 mod saved_force_arrange;
 #[path = "cli_project_plate_action_flags/saved_rotation.rs"]

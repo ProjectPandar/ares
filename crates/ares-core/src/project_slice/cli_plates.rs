@@ -299,6 +299,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     force_arrange: false,
+                    allow_rotations: false,
                     transforms,
                 },
                 max_triangle_count: 0,
@@ -311,6 +312,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     force_arrange,
+                    allow_rotations: false,
                     transforms,
                 },
                 plate: selected,

@@ -150,8 +150,17 @@ pub(super) fn load_project_source(
         }
     ) && project.documents().bbl_family_3mf
     {
+        let allow_rotations = matches!(
+            source.input,
+            ProjectInput::SavedCliBytes {
+                allow_rotations: true,
+                ..
+            }
+        );
         project = match source.plate.filter(|&plate| plate > 0) {
-            Some(plate) => crate::plater::arrange_cli_project_plate(project, plate)?,
+            Some(plate) => {
+                crate::plater::arrange_cli_project_plate(project, plate, allow_rotations)?
+            }
             // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
             // on the refreshed grid and rebuild membership before selecting plate views.
             None if bed_grew => crate::plater::arrange_cli_saved_project(project)?,

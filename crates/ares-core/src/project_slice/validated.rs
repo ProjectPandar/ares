@@ -322,6 +322,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
         super::ProjectInput::SavedCliBytes {
             bytes: input,
             force_arrange: false,
+            allow_rotations: false,
             transforms: &[],
         }
     } else {

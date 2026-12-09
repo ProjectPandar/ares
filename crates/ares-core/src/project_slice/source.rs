@@ -132,6 +132,7 @@ pub(crate) enum ProjectInput<'a> {
     SavedCliBytes {
         bytes: &'a [u8],
         force_arrange: bool,
+        allow_rotations: bool,
         transforms: &'a [CliSavedProjectTransform],
     },
     Model(&'a crate::Project),
