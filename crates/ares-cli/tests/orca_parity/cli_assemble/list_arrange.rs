@@ -231,7 +231,7 @@ fn compare_filaments(
     compare_filament_outputs(&root, overflow);
 }
 
-fn stage_filament_list(
+pub(super) fn stage_filament_list(
     root: &Path,
     need_arrange: bool,
     print_sequence: &str,

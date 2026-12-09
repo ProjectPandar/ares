@@ -23,8 +23,8 @@ pub struct AssemblyList {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct AssemblyListArrangement {
-    pub(crate) plates: Vec<usize>,
+pub(crate) struct AssemblyListPlacement {
+    pub(crate) arranged: Vec<usize>,
     pub(crate) filament_counts: Vec<usize>,
     pub(crate) allow_rotations: bool,
     pub(crate) align_to_y_axis: Option<bool>,

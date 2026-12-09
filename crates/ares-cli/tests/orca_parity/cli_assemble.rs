@@ -4,6 +4,8 @@
 mod fixture;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
+#[path = "cli_assemble/list_fixed_tower.rs"]
+mod list_fixed_tower;
 #[path = "cli_assemble/list_grouped_params.rs"]
 mod list_grouped_params;
 #[path = "cli_assemble/list_height_ranges.rs"]

@@ -18,6 +18,7 @@ mod outside;
 pub(crate) use extruders::volume_extruders;
 #[path = "plate_list/tower_default.rs"]
 mod tower_default;
+pub(super) use tower_default::tower_seed_position;
 #[path = "plate_list/wipe_tower.rs"]
 mod wipe_tower;
 pub(super) use wipe_tower::{Relocation, Towers};

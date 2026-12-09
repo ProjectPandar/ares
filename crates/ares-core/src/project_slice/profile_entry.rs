@@ -70,7 +70,7 @@ fn load_with_profile_preparation(
                 Ok((loaded, preparation))
             }
             crate::project::assembly::AssemblySource::Model(model)
-            | crate::project::assembly::AssemblySource::ArrangedList(model, _) => {
+            | crate::project::assembly::AssemblySource::List(model, _) => {
                 let (mut loaded, preparation) =
                     model.with_stl_profiles(selected, project.overrides)?;
                 if profile.placement != Placement::Arrange
@@ -290,13 +290,13 @@ pub(super) fn load_profile_slice(
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.0 {
-            crate::project::assembly::AssemblySource::ArrangedList(_, options) => (
-                crate::plater::arrange_cli_assembly_plates(
+            crate::project::assembly::AssemblySource::List(_, options) => (
+                crate::plater::place_cli_assembly_list(
                     loaded,
                     options,
                     (&preparation, project.overrides),
                 )?,
-                !options.allow_rotations,
+                !options.arranged.is_empty() && !options.allow_rotations,
             ),
             crate::project::assembly::AssemblySource::Model(_)
                 if profile.placement == Placement::Arrange =>

@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub use list::AssemblyList;
-pub(crate) use list::AssemblyListArrangement;
+pub(crate) use list::AssemblyListPlacement;
 
 #[derive(Debug)]
 pub enum AssemblyError {
@@ -70,7 +70,7 @@ pub struct Assembly<'a>(pub(crate) AssemblySource<'a>);
 #[derive(Debug)]
 pub(crate) enum AssemblySource<'a> {
     Model(Box<Project>),
-    ArrangedList(Box<Project>, AssemblyListArrangement),
+    List(Box<Project>, AssemblyListPlacement),
     Archive(AssemblyFile<'a>),
 }
 
@@ -78,7 +78,7 @@ impl Assembly<'_> {
     pub fn archive(&self) -> Option<AssemblyFile<'_>> {
         match self.0 {
             AssemblySource::Archive(file) => Some(file),
-            AssemblySource::Model(_) | AssemblySource::ArrangedList(..) => None,
+            AssemblySource::Model(_) | AssemblySource::List(..) => None,
         }
     }
 
@@ -90,7 +90,7 @@ impl Assembly<'_> {
         align_to_y_axis: Option<bool>,
         allow_multicolor_oneplate: Option<bool>,
     ) -> Self {
-        if let AssemblySource::ArrangedList(_, arrangement) = &mut self.0 {
+        if let AssemblySource::List(_, arrangement) = &mut self.0 {
             arrangement.allow_rotations = allow_rotations;
             arrangement.align_to_y_axis = align_to_y_axis;
             arrangement.allow_multicolor_oneplate = allow_multicolor_oneplate;
@@ -182,19 +182,14 @@ impl<'a> Assembly<'a> {
             names.push(plate.plate_name.clone());
         }
         let model = Box::new(model(objects, plate_models, names));
-        let plates = list.arranged_plate_indexes();
-        Ok(Self(if plates.is_empty() {
-            AssemblySource::Model(model)
-        } else {
-            AssemblySource::ArrangedList(
-                model,
-                AssemblyListArrangement {
-                    filament_counts: list.filament_counts(),
-                    plates,
-                    ..Default::default()
-                },
-            )
-        }))
+        Ok(Self(AssemblySource::List(
+            model,
+            AssemblyListPlacement {
+                filament_counts: list.filament_counts(),
+                arranged: list.arranged_plate_indexes(),
+                ..Default::default()
+            },
+        )))
     }
 }
 

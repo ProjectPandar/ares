@@ -3,7 +3,7 @@
 //! `WipeTower::move_box_inside_polygon` (`GCode/WipeTower.cpp:1826-1874`).
 
 use super::Towers;
-use super::wipe_tower::{WIPE_TOWER_AUTO_MARGIN, scaled, scaled_f32};
+use super::wipe_tower::{WIPE_TOWER_AUTO_MARGIN, WIPE_TOWER_MARGIN, scaled, scaled_f32};
 use crate::SliceError;
 use crate::geometry::{ExPolygon, Point, Polygon, difference_ex_polygons};
 
@@ -13,16 +13,27 @@ const I3_WIPE_TOWER_DEFAULT_POS: (f32, f32) = (0.0, 250.0);
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
 
+fn structure_defaults(is_i3: bool) -> (f32, f32) {
+    if is_i3 {
+        I3_WIPE_TOWER_DEFAULT_POS
+    } else {
+        WIPE_TOWER_DEFAULT_POS
+    }
+}
+
+/// The CLI's starting position before any footprint estimate or bed fit.
+pub(in crate::plater) fn tower_seed_position(is_i3: bool, extra_margin: f32) -> [f64; 2] {
+    let (x, y) = structure_defaults(is_i3);
+    let margin = WIPE_TOWER_MARGIN as f32 + extra_margin;
+    [f64::from(x.max(margin)), f64::from(y.max(margin))]
+}
+
 impl Towers<'_> {
     /// `set_default_wipe_tower_pos_for_plate(index, true)`: the new plate's tower position.
     pub(in crate::plater) fn default_position(&self, index: usize) -> Result<[f64; 2], SliceError> {
         let structure = self.config.option("printer_structure");
         // `get_printer_type` finds no vendor model in a session, so the N9 row never applies.
-        let (mut x, mut y) = if structure.key() == "i3" {
-            I3_WIPE_TOWER_DEFAULT_POS
-        } else {
-            WIPE_TOWER_DEFAULT_POS
-        };
+        let (mut x, mut y) = structure_defaults(structure.key() == "i3");
         let origin = self.plates.plates[index].origin;
         let (shape_min, shape_max) = self.plates.shape;
         // `get_bounding_box` in the plate's frame; the session has no per-nozzle areas.

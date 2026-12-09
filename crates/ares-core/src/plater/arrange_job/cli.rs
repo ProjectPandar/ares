@@ -1,3 +1,6 @@
+mod assembly_list;
+pub(crate) use assembly_list::place_cli_assembly_list;
+
 use super::{ArrangeOrigin, ArrangeScope, ArrangeSettings, PlaterSession};
 use crate::arrangement::{
     ArrangeConfig, ArrangeParams, ArrangePolygon, Bed, SCALING_FACTOR, arrange, get_shrink_bedpts,
@@ -6,7 +9,6 @@ use crate::arrangement::{
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
 use crate::plater::{plate_list::Towers, session::Model};
-use crate::project::assembly::AssemblyListArrangement;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError};
 
@@ -64,129 +66,6 @@ fn arrange_cli_all(
     edits.wipe_tower = None;
     session.project.apply_plater_edits(&edits);
     Ok((session.project, !settings.enable_rotation))
-}
-
-/// Places assembly-list plates before the slice action (`OrcaSlicer.cpp:5375–5575`).
-pub(crate) fn arrange_cli_assembly_plates(
-    mut project: Project,
-    arrangement: &AssemblyListArrangement,
-    (preparation, overrides): (
-        &crate::options::flush_matrix::PreparationContext,
-        &crate::ConfigOverrides,
-    ),
-) -> Result<Project, SliceError> {
-    project.place_fixed_assembly_plates(&arrangement.plates);
-    let mut session = PlaterSession::with_project(Vec::new(), project);
-    let settings = session.project.settings();
-    let wrapping = settings.process.gcode.enable_wrapping_detection.0
-        && !settings.printer.gcode.wrapping_exclude_area.0.is_empty();
-    let belt = settings.printer.remaining.belt_printer.0;
-    let defaults = cli_settings(&session);
-    let arrange = ArrangeSettings {
-        enable_rotation: arrangement.allow_rotations,
-        align_to_y_axis: arrangement
-            .align_to_y_axis
-            .unwrap_or(defaults.align_to_y_axis),
-        allow_multi_materials_on_same_plate: arrangement
-            .allow_multicolor_oneplate
-            .unwrap_or(defaults.allow_multi_materials_on_same_plate),
-        ..defaults
-    };
-    let config = super::params::arrange_config(settings)?;
-    // OrcaSlicer.cpp:3851–4023 rebuilds the purge matrix before the tower
-    // footprint reads it during assembly-list arrangement (:5470).
-    let prepared = crate::project::effective_config::phases::prepared_source(
-        &session.project,
-        preparation,
-        overrides,
-    )?;
-    let full = DynamicPrintConfig::new(&prepared)?;
-    let mut positions = session.tower_positions();
-    let mut estimated_tower = false;
-    for &plate in &arrangement.plates {
-        let settings = session.project.settings();
-        let sequence =
-            super::prepare::real_print_sequence(&session.project, &session.plates, plate);
-        let mut params = super::params::arrange_params(settings, arrange, 0.0, Some(sequence));
-        let keys: Vec<_> = session.plates.plates[plate]
-            .instances
-            .iter()
-            .copied()
-            .collect();
-        let mut items: Vec<_> = keys
-            .iter()
-            .enumerate()
-            .map(|(index, &key)| {
-                let mut item = super::polygon::instance_arrange_polygon(&session.project, key);
-                item.itemid = index as i32;
-                item
-            })
-            .collect();
-        let filament_count = arrangement.filament_counts[plate];
-        let mut fixed = Vec::new();
-        if !belt && ((!params.is_seq_print && filament_count > 1) || wrapping) {
-            fixed.push(assembly_list_tower(
-                &session,
-                &full,
-                plate,
-                filament_count,
-                &mut positions,
-            )?);
-            estimated_tower = true;
-        }
-        fixed.extend(super::exclusion_items(settings, &full, 1, 0));
-        params.excluded_regions =
-            super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
-        pack_cli_plate(&mut items, &mut fixed, &config, &mut params)
-            .ok_or(SliceError::AssemblyArrangeFailed)?;
-        for (key, mut item) in keys.into_iter().zip(items) {
-            session.plates.bed_index_for_current_plate(&mut item, plate);
-            session.plates.move_to_plate(&mut item, true);
-            super::finalize::apply(&mut session, key, &item);
-        }
-    }
-    if estimated_tower {
-        session
-            .project
-            .apply_plater_edits(&crate::plater::PlaterEdits {
-                wipe_tower: Some(positions),
-                ..crate::plater::PlaterEdits::NONE
-            });
-    }
-    Ok(session.project)
-}
-
-fn assembly_list_tower(
-    session: &PlaterSession,
-    config: &DynamicPrintConfig,
-    plate: usize,
-    filament_count: usize,
-    (xs, ys): &mut super::TowerPositions,
-) -> Result<ArrangePolygon, SliceError> {
-    // OrcaSlicer.cpp:5432–5479 seeds the estimate from the printer-structure defaults.
-    let brim = config.option("prime_tower_brim_width").float() as f32;
-    let margin = 1.0 + if brim < 0.0 { 8.0 } else { brim };
-    let default_x = if config.option("printer_structure").key() == "i3" {
-        0.0_f32
-    } else {
-        165.0
-    };
-    super::set_at(xs, plate, f64::from(default_x.max(margin)));
-    super::set_at(ys, plate, f64::from(250.0_f32.max(margin)));
-    let zones = session.plates.imex_zones(&session.project, config);
-    let towers = Towers {
-        plates: &session.plates,
-        project: &session.project,
-        config,
-        positions: (xs, ys),
-        zones: &zones,
-    };
-    // The seed is indexed by plate, but the assembly packer works on bed zero.
-    let (mut item, [x, y], _) = towers.polygon((plate, plate), filament_count, true, None)?;
-    item.bed_idx = 0;
-    super::set_at(xs, plate, x);
-    super::set_at(ys, plate, y);
-    Ok(item)
 }
 
 fn pack_cli_plate(

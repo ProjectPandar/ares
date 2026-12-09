@@ -19,7 +19,7 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::{
 use crate::{Project, SliceError};
 
 /// `WIPE_TOWER_MARGIN` and `WIPE_TOWER_AUTO_MARGIN` (`libslic3r.h:100-103`).
-const WIPE_TOWER_MARGIN: f64 = 1.0;
+pub(super) const WIPE_TOWER_MARGIN: f64 = 1.0;
 pub(super) const WIPE_TOWER_AUTO_MARGIN: f64 = 15.0;
 
 /// `scaled(float)`: divided in float, truncated.
