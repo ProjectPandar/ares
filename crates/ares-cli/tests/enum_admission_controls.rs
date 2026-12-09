@@ -42,7 +42,15 @@ fn unknown_tokens_and_gui_default_sentinel_keep_source_substitution() {
         let substitutions = ares_core::project_config_substitutions(&input).unwrap();
         let actual = enum_declarations_support::loaded_value(&project, key);
         if token == "Default" {
-            assert!(!substitutions.iter().any(|entry| entry.key == key));
+            // Native's ConfigOptionEnum map (PrintConfig.cpp:734-740) excludes
+            // the GUI-only sentinel, so Config.hpp:2132-2140 substitutes it
+            // and OrcaSlicer.cpp:1380,1992 reports the substitution.
+            let substitution = substitutions
+                .iter()
+                .find(|entry| entry.key == key)
+                .expect("Native reports the GUI-only Default substitution");
+            assert_eq!(substitution.old_value, token);
+            assert_eq!(substitution.new_value, "Auto For Flush");
             assert_eq!(actual, "Auto For Flush");
         } else if let Some(substitution) = substitutions.iter().find(|entry| entry.key == key) {
             assert_eq!(actual, substitution.new_value);

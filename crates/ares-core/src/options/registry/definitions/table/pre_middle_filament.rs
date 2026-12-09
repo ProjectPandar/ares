@@ -50,7 +50,10 @@ pub(super) const PRE_MIDDLE_FILAMENT_OPTION_DEFINITIONS: &[OptionDefinition] = &
     definition!("filament_long_retractions_when_cut", BoolsNullable, "false"; false, true, "0"),
     definition!("filament_map", Ints, "1"; true, false, "1"),
     definition!("filament_map_2", Ints, "1"; true, false, "1"),
-    definition!("filament_map_mode", Enum, "Auto For Flush"; true, false, "Auto For Flush"),
+    // PrintConfig.cpp:734–740: the enum parser has no "Default" key.
+    definition!("filament_map_mode", Enum, "Auto For Flush",
+        &["Auto For Flush", "Auto For Match", "Manual", "Nozzle Manual"];
+        true, false, "Auto For Flush"),
     definition!("filament_max_temperature_drop_when_ec", Floats, "0"; false, false, "0"),
     definition!("filament_max_volumetric_speed", Floats, "2"; true, false, "2"),
     definition!("filament_minimal_purge_on_wipe_tower", Floats, "15"; true, false, "15"),

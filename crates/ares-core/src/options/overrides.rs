@@ -34,6 +34,7 @@ pub struct ConfigOverrides {
     /// token per element.
     values: BTreeMap<String, OverrideValue>,
     pub(crate) cli_filament_maps: Option<(bool, CliFilamentMaps)>,
+    pub(crate) cli_print_options: bool,
 }
 
 /// Explicit map arguments for the Orca-compatible CLI slice action.
@@ -64,6 +65,7 @@ impl ConfigOverrides {
         Self {
             values: BTreeMap::new(),
             cli_filament_maps: None,
+            cli_print_options: false,
         }
     }
 
@@ -110,18 +112,18 @@ impl ConfigOverrides {
         })
     }
 
-    /// `OrcaSlicer.cpp:7198,7209-7214`: validate caller config before loading input.
-    /// C1 owns only these ten `PrintConfig.cpp:10340-10457` threshold keys.
-    /// `CLI::setup` → `m_config.validate(true)` (`OrcaSlicer.cpp:7197-7214`):
-    /// `DynamicPrintConfig::validate` runs `Slic3r::validate`
-    /// (`PrintConfig.cpp:10337+`) over the CLI config; its `std::map` errors
-    /// serialize as `key: text` lines under `Params in command line error:`.
-    /// Defaults are all in range, so the loop is equivalent to checking the
-    /// override entries: the O2 special cases (`cli_threshold_error`,
-    /// `PrintConfig.cpp:10339-10358`) first, then the O3 `is_value_valid`
-    /// loop (`collect_range_errors`, `PrintConfig.cpp:10521-10559`); the
-    /// first message per key wins (`error_message.emplace`, `:10559`),
-    /// and the map orders keys (`std::map`, `OrcaSlicer.cpp:7211-7213`).
+    /// Parses explicit print options for the direct CLI slice.
+    pub fn from_cli_json(json: &[u8]) -> Result<Self, SliceError> {
+        let mut overrides = Self::from_json(json)?;
+        overrides.validate_cli_config()?;
+        overrides.cli_print_options = true;
+        Ok(overrides)
+    }
+
+    /// `OrcaSlicer.cpp:7197–7214` validates CLI config before loading input.
+    /// Defaults are in range. Check the explicit threshold options first
+    /// (`PrintConfig.cpp:10339–10358`), then the range loop (:10521–10559).
+    /// Keep the first error per key and serialize the errors in key order.
     pub fn validate_cli_config(&self) -> Result<(), SliceError> {
         let mut errors: BTreeMap<String, String> = self
             .values

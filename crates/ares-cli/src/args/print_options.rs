@@ -4,14 +4,36 @@ use ares_core::{
     ConfigOverrides, OptionValueKind, option_cli_spellings, option_definition,
     option_metadata_table,
 };
-use clap::{Arg, ArgAction, ArgMatches, Command, Error, error::ErrorKind};
+use clap::{
+    Arg, ArgAction, ArgMatches, Command, Error,
+    builder::{PossibleValuesParser, ValueParser},
+    error::ErrorKind,
+};
 
 use super::{Cli, booleans::native_bool, preset_lists};
 
 const ID_PREFIX: &str = "print-option:";
 
+fn is_int_vector(key: &str) -> bool {
+    option_definition(key).is_some_and(|definition| {
+        matches!(
+            definition.kind,
+            OptionValueKind::Ints | OptionValueKind::IntsNullable
+        )
+    })
+}
+
 pub(super) fn command() -> Command {
     let mut command = preset_lists::command();
+    let owned_int_vectors: Vec<_> = command
+        .get_arguments()
+        .map(Arg::get_id)
+        .filter(|id| is_int_vector(id.as_str()))
+        .cloned()
+        .collect();
+    for id in owned_int_vectors {
+        command = command.mut_arg(id, |arg| arg.action(ArgAction::Append));
+    }
     let mut owned: HashSet<String> = command
         .get_arguments()
         .flat_map(|arg| {
@@ -26,17 +48,21 @@ pub(super) fn command() -> Command {
         let Some(definition) = option_definition(metadata.key) else {
             continue;
         };
-        let parse: fn(&str) -> Result<String, String> = match definition.kind {
-            OptionValueKind::Floats => parse_float_operand,
-            OptionValueKind::FloatsOrPercents => parse_float_or_percent_operand,
-            OptionValueKind::Percents => parse_percent_operand,
-            OptionValueKind::Ints => parse_int_operand,
-            OptionValueKind::Bools => parse_bool_operand,
+        let parser = match definition.kind {
+            OptionValueKind::Floats => ValueParser::new(parse_float_operand),
+            OptionValueKind::FloatsOrPercents => ValueParser::new(parse_float_or_percent_operand),
+            OptionValueKind::Percents => ValueParser::new(parse_percent_operand),
+            OptionValueKind::Ints | OptionValueKind::IntsNullable => {
+                let nullable = definition.kind == OptionValueKind::IntsNullable;
+                ValueParser::new(move |operand: &str| parse_int_operand(operand, nullable))
+            }
+            OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
+            OptionValueKind::Enum => {
+                let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
+                PossibleValuesParser::new(keys.iter().copied()).into()
+            }
             _ => continue,
         };
-        if metadata.nullable && definition.kind != OptionValueKind::FloatsOrPercents {
-            continue;
-        }
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
         if let Some(long) = names.next() {
@@ -45,7 +71,7 @@ pub(super) fn command() -> Command {
                 .aliases(names)
                 .hide(true)
                 .action(ArgAction::Append)
-                .value_parser(parse);
+                .value_parser(parser);
             // Config.cpp:1843–1849,1876–1879: a bare coBools appends true
             // without consuming the next token.
             command = command.arg(if definition.kind == OptionValueKind::Bools {
@@ -90,20 +116,19 @@ fn parse_percent_operand(operand: &str) -> Result<String, String> {
         .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
 }
 
-fn parse_int_operand(operand: &str) -> Result<String, String> {
+fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {
     operand
         .split(',')
+        .map(str::trim)
         // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
         .all(|token| {
-            token
-                .trim()
-                .parse::<i32>()
-                .is_ok_and(|value| value != i32::MAX)
+            (nullable && token == "nil")
+                || token.parse::<i32>().is_ok_and(|value| value != i32::MAX)
         })
         .then(|| operand.to_owned())
         .ok_or_else(|| {
-            "expected a comma-separated list of signed 32-bit integers, excluding INT_MAX"
-                .to_owned()
+            let suffix = if nullable { " or nil" } else { "" };
+            format!("expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}")
         })
 }
 
@@ -121,17 +146,44 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
-    // Config.cpp:1864–1894: the first occurrence clears defaults; every
-    // occurrence then appends its elements in order.
-    let entries: BTreeMap<&str, Vec<&str>> = matches
+    let args = &cli.direct;
+    let direct_print = cli.command.is_none()
+        && args.supports_single_loaded_stl_slice()
+        && args.arrange.disabled()
+        && !args.export_stl
+        && !args.export_statistics
+        && args.clone_objects.is_empty();
+    // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
+    // the base vector once. For a scalar, only the last operand is applied.
+    let mut entries: BTreeMap<&str, Vec<String>> = matches
         .ids()
         .filter_map(|id| {
             let key = id.as_str().strip_prefix(ID_PREFIX)?;
-            let operands = matches.get_many::<String>(id.as_str())?;
-            let values = operands.flat_map(|operand| operand.split_terminator(',').map(str::trim));
-            Some((key, values.collect()))
+            let mut operands = matches.get_many::<String>(id.as_str())?;
+            let values = if option_definition(key).unwrap().kind == OptionValueKind::Enum {
+                operands.next_back().cloned().into_iter().collect()
+            } else {
+                operands
+                    .flat_map(|operand| operand.split_terminator(',').map(str::trim))
+                    .map(str::to_owned)
+                    .collect()
+            };
+            Some((key, values))
         })
         .collect();
+    if direct_print {
+        // Clap has already appended the comma-delimited elements of owned vectors.
+        entries.extend(
+            matches
+                .ids()
+                .map(clap::Id::as_str)
+                .filter(|key| is_int_vector(key))
+                .filter_map(|key| {
+                    let values = matches.get_many::<i32>(key)?;
+                    Some((key, values.map(i32::to_string).collect()))
+                }),
+        );
+    }
     if entries.is_empty() {
         return ConfigOverrides::default();
     }
@@ -145,7 +197,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     // Config.cpp:715–735 and GCodeWriter.cpp:1683–1689 propagate and cast NaN.
     if entries
         .get("initial_layer_travel_speed")
-        .is_some_and(|values| values.first() == Some(&"nil"))
+        .is_some_and(|values| values.first().is_some_and(|value| value == "nil"))
     {
         Error::raw(
             ErrorKind::ValueValidation,
@@ -154,14 +206,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .exit();
     }
 
-    let args = &cli.direct;
-    if cli.command.is_some()
-        || !args.supports_single_loaded_stl_slice()
-        || !args.arrange.disabled()
-        || args.export_stl
-        || args.export_statistics
-        || !args.clone_objects.is_empty()
-    {
+    if !direct_print {
         Error::raw(
             ErrorKind::ArgumentConflict,
             "print options require one STL with loaded presets, --slice 0, --arrange 0 and --outputdir, without export or cloning",
@@ -170,10 +215,6 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     }
 
     let json = serde_json::to_vec(&entries).expect("print option keys and values are strings");
-    ConfigOverrides::from_json(&json)
-        .and_then(|overrides| {
-            overrides.validate_cli_config()?;
-            Ok(overrides)
-        })
+    ConfigOverrides::from_cli_json(&json)
         .unwrap_or_else(|error| Error::raw(ErrorKind::ValueValidation, error.to_string()).exit())
 }

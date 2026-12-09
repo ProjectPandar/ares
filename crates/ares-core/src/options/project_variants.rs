@@ -163,14 +163,26 @@ pub(in crate::options) fn apply_nullable_vector<T: Clone>(
 
 fn expanded_filament_map(source: &ProjectSettings, map: &OrcaInts) -> OrcaInts {
     let mut expanded = map.clone();
-    let filament_count = source.filament.gcode.filament_diameter.0.len();
-    if expanded.0.len() < filament_count {
-        expanded.0.resize(filament_count, OrcaInt(1));
-    }
-    if source.project.print.nozzle_diameter.0.len() == 1 {
-        expanded.0[..filament_count].fill(OrcaInt(1));
-    }
+    normalize_cli_filament_map(
+        &mut expanded,
+        source.filament.gcode.filament_diameter.0.len(),
+        source.project.print.nozzle_diameter.0.len() == 1,
+    );
     expanded
+}
+
+// OrcaSlicer.cpp:6973–6980 normalizes the overlaid map before Print::apply.
+pub(crate) fn normalize_cli_filament_map(
+    map: &mut OrcaInts,
+    filament_count: usize,
+    single_head: bool,
+) {
+    if map.0.len() < filament_count {
+        map.0.resize(filament_count, OrcaInt(1));
+    }
+    if single_head {
+        map.0[..filament_count].fill(OrcaInt(1));
+    }
 }
 
 // OrcaSlicer 2.5.0 PrintConfig.cpp:11954-11962 remaps IDs last with get_at;

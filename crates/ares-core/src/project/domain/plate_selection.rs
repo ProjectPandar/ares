@@ -15,7 +15,17 @@ impl Project {
             &mut self.settings,
             &mut self.documents.project_settings_raw,
             overrides,
-        )
+        )?;
+        if overrides.cli_print_options {
+            let filament_count = self.cli_filament_count();
+            let project = &mut self.settings.project;
+            crate::options::normalize_cli_filament_map(
+                &mut project.gcode.filament_map,
+                filament_count,
+                project.print.nozzle_diameter.0.len() == 1,
+            );
+        }
+        Ok(())
     }
 
     /// Model::curr_plate_index, consumed by GCode.cpp:7276 wipe-tower options.

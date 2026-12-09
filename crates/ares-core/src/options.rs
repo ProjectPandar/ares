@@ -83,9 +83,9 @@ pub(crate) use part_cooling_fan::{
 };
 pub(crate) use project_variants::{MaterializedProjectVariants, materialize_project_variants};
 pub(crate) use project_variants::{
-    NozzleInventory, ProcessNozzle, mapped_extruder_id, parse_nozzle_counts,
-    process_nozzle_config_index, refresh_filament_map, refresh_filament_variants,
-    update_static_filament_maps,
+    NozzleInventory, ProcessNozzle, mapped_extruder_id, normalize_cli_filament_map,
+    parse_nozzle_counts, process_nozzle_config_index, refresh_filament_map,
+    refresh_filament_variants, update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
 #[cfg_attr(not(test), allow(unused_imports))]
