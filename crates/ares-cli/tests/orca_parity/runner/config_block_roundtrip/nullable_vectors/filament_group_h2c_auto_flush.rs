@@ -16,6 +16,8 @@ mod detailed_inventory;
 mod hybrid;
 #[path = "filament_group_h2c_auto_flush/match_mode.rs"]
 mod match_mode;
+#[path = "filament_group_h2c_auto_flush/mixed_slot.rs"]
+mod mixed_slot;
 
 // Saved stock H2C 0.4 settings with one synthetic 10 mm cube and one PLA slot.
 const PROJECT: &[u8] = include_bytes!(concat!(

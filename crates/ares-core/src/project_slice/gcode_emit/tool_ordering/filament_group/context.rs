@@ -2,7 +2,10 @@
 use super::super::super::LayerTools;
 use super::{Input, slicing_failure};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
-use crate::{ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings, SliceError};
+use crate::{
+    ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings,
+    SliceError,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
@@ -83,11 +86,7 @@ impl Context {
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
         if config.option("enable_filament_dynamic_map").bool()
             || config.option("has_filament_switcher").bool()
-            || config
-                .option("filament_is_mixed")
-                .bools()
-                .iter()
-                .any(|v| *v)
+            || rejects_mixed_slots(settings, config.option("filament_is_mixed").bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || print.nozzle_diameter.0.len() != 2
         {
@@ -366,6 +365,26 @@ fn volume_type(variant: &str) -> Option<i32> {
                 _ => None,
             }
         })
+    })
+}
+
+fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[LayerTools]) -> bool {
+    if !flags.contains(&true) {
+        return false;
+    }
+    if settings.project.gcode.filament_map_mode != ProjectFilamentMapMode::AutoForFlush
+        || settings.process.print.print_sequence != ProcessPrintSequence::ByLayer
+    {
+        return true;
+    }
+    // ToolOrdering.cpp:2255–2271 records the logical slot before resolving it.
+    layers.iter().any(|layer| {
+        !layer.mixed_resolution.is_empty()
+            || !layer.mixed_sublayers.is_empty()
+            || layer
+                .extruders
+                .iter()
+                .any(|&id| flags.get(id) == Some(&true))
     })
 }
 
