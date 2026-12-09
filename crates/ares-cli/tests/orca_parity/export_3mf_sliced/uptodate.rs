@@ -1,4 +1,8 @@
-use std::{fs, os::unix::fs::symlink, path::Path};
+use std::{
+    fs,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
 
 use serde_json::{Value, json};
 
@@ -7,6 +11,9 @@ use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::repo
 
 const ARCHIVE: &str = "exported.3mf";
 const FLAT: &[&str] = &["--uptodate-filaments", "refresh.json"];
+
+#[path = "uptodate/settings.rs"]
+mod settings;
 
 #[test]
 fn omission_keeps_saved_settings() {
@@ -36,23 +43,13 @@ fn run(flags: &[&str], density: &str, flow: &str) {
     let source = root.join("source/cwd");
     fs::create_dir_all(&source).unwrap();
     write_saved_input(&runner, &source);
-    let mut filament: Value =
-        serde_json::from_slice(&fs::read(source.join("filament.json")).unwrap()).unwrap();
-    assert_eq!(filament["filament_density"], json!(["1.27"]));
-    filament["filament_density"] = json!(["1.67"]);
-    if filament.get("filament_extruder_variant").is_none() {
-        filament["filament_extruder_variant"] = json!(["Direct Drive Standard"]);
-    }
+    let filament = flat_filament(&source);
     let native = root.join("native/cwd");
     let ares = root.join("ares/cwd");
     for cwd in [&native, &ares] {
         fs::create_dir_all(cwd).unwrap();
         fs::copy(source.join("saved.3mf"), cwd.join("saved.3mf")).unwrap();
-        fs::write(
-            cwd.join("refresh.json"),
-            serde_json::to_vec(&filament).unwrap(),
-        )
-        .unwrap();
+        fs::write(cwd.join("refresh.json"), &filament).unwrap();
     }
     let argv = [
         ["--debug", "0", "--slice", "1", "--export-3mf", ARCHIVE].as_slice(),
@@ -63,6 +60,29 @@ fn run(flags: &[&str], density: &str, flow: &str) {
     assert_eq!(invoke(runner.bin(), &native, &argv), Some(0), "{root:?}");
     assert_effective_settings(&native.join(ARCHIVE), density, flow);
 
+    assert_eq!(
+        invoke(&installed_ares(root), &ares, &argv),
+        Some(0),
+        "{root:?}"
+    );
+    assert_effective_settings(&ares.join(ARCHIVE), density, flow);
+
+    assert_eq!(report(&native), report(&ares), "{root:?}");
+    compare_sliced_archives(&native.join(ARCHIVE), &ares.join(ARCHIVE));
+}
+
+fn flat_filament(source: &Path) -> Vec<u8> {
+    let mut filament: Value =
+        serde_json::from_slice(&fs::read(source.join("filament.json")).unwrap()).unwrap();
+    assert_eq!(filament["filament_density"], json!(["1.27"]));
+    filament["filament_density"] = json!(["1.67"]);
+    if filament.get("filament_extruder_variant").is_none() {
+        filament["filament_extruder_variant"] = json!(["Direct Drive Standard"]);
+    }
+    serde_json::to_vec(&filament).unwrap()
+}
+
+fn installed_ares(root: &Path) -> PathBuf {
     let install = root.join("install");
     fs::create_dir_all(install.join("bin")).unwrap();
     symlink(
@@ -72,12 +92,11 @@ fn run(flags: &[&str], density: &str, flow: &str) {
     .unwrap();
     let binary = install.join("bin/ares");
     fs::copy(env!("CARGO_BIN_EXE_ares"), &binary).unwrap();
-    assert_eq!(invoke(&binary, &ares, &argv), Some(0), "{root:?}");
-    assert_effective_settings(&ares.join(ARCHIVE), density, flow);
+    binary
+}
 
-    let report = |cwd: &Path| result_comparison_bytes(&fs::read(cwd.join("result.json")).unwrap());
-    assert_eq!(report(&native), report(&ares), "{root:?}");
-    compare_sliced_archives(&native.join(ARCHIVE), &ares.join(ARCHIVE));
+fn report(cwd: &Path) -> Vec<u8> {
+    result_comparison_bytes(&fs::read(cwd.join("result.json")).unwrap())
 }
 
 fn assert_effective_settings(archive: &Path, density: &str, flow: &str) {

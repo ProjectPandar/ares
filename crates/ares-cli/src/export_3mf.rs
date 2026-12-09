@@ -176,7 +176,7 @@ pub(super) async fn run_direct(
                     .map(|source| {
                         crate::native_refresh::load_for_project(
                             Some(&resources),
-                            None,
+                            args.uptodate_settings.as_deref(),
                             args.uptodate_filaments.as_deref(),
                             source,
                             #[cfg(target_os = "linux")]
