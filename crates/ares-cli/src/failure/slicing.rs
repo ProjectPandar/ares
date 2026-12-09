@@ -124,29 +124,18 @@ pub(crate) fn check_direct(
     let mut pending = plate.warnings.as_slice();
     while let Some((warning, remaining)) = pending.split_first() {
         pending = remaining;
-        let reject = match warning.level {
-            WarningLevel::NonCritical => {
-                diagnostics.warning(format_args!(
-                    "plate {plate_index}: found NON_CRITICAL slicing warnings: {}",
-                    warning.message,
-                ));
-                strict
-            }
-            WarningLevel::Critical => {
-                diagnostics.warning(format_args!(
-                    "plate {plate_index}: found slicing warnings: {}, no_check={}",
-                    warning.message,
-                    u8::from(no_check),
-                ));
-                !no_check
-                    && matches!(
-                        warning.message_type,
-                        SlicingNotificationType::EmptyGcodeLayers
-                            | SlicingNotificationType::GcodeOverlap
-                    )
-            }
-        };
-        if !reject {
+        match warning.level {
+            WarningLevel::NonCritical => diagnostics.warning(format_args!(
+                "plate {plate_index}: found NON_CRITICAL slicing warnings: {}",
+                warning.message,
+            )),
+            WarningLevel::Critical => diagnostics.warning(format_args!(
+                "plate {plate_index}: found slicing warnings: {}, no_check={}",
+                warning.message,
+                u8::from(no_check),
+            )),
+        }
+        if !warning.rejects_cli_export(no_check, strict) {
             continue;
         }
         let failure = warning_failure(

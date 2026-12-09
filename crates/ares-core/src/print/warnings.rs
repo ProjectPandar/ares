@@ -19,3 +19,20 @@ pub struct PrintWarning {
     pub message_type: SlicingNotificationType,
     pub message: String,
 }
+
+impl PrintWarning {
+    /// `OrcaSlicer.cpp:7151–7172` admits warnings before exporting the plate.
+    pub fn rejects_cli_export(&self, no_check: bool, strict: bool) -> bool {
+        match self.level {
+            WarningLevel::NonCritical => strict,
+            WarningLevel::Critical => {
+                !no_check
+                    && matches!(
+                        self.message_type,
+                        SlicingNotificationType::EmptyGcodeLayers
+                            | SlicingNotificationType::GcodeOverlap
+                    )
+            }
+        }
+    }
+}

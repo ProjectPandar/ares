@@ -103,6 +103,8 @@ pub(super) async fn run(
         Err(error) => return Err(error.into()),
     };
     let context = args.project_actions.context(SlicerContext::new(0));
+    #[cfg(target_os = "linux")]
+    let context = context.with_cli_warning_admission(args.strict);
     if plate == 0 {
         return slice_plates::run(
             PlateOptions {
@@ -241,7 +243,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     #[cfg(target_os = "linux")]
-    let mut progress = pipe.prepare_slice();
+    let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     enum DirectOutcome {
@@ -251,8 +253,6 @@ pub(super) async fn run(
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
-    #[cfg(target_os = "linux")]
-    pipe.plate_started(plate, 1);
     let outcome = match presets {
         ProjectPresets::Replace(settings, filaments) => {
             let processed = replacement::slice(
@@ -312,6 +312,16 @@ pub(super) async fn run(
         }
     };
     let mut diagnostics = diagnostics.into_inner();
+    if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
+        crate::failure::slicing::check_direct(
+            (&mut diagnostics, args.no_check, args.strict),
+            #[cfg(target_os = "linux")]
+            &output,
+            (plate, &sliced_plate),
+            &upward_machines,
+        )
+        .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
+    }
     let outcome = outcome.map_err(|error| {
         if matches!(&error, SliceError::CustomGCode { .. }) {
             diagnostics.error(format_args!(
@@ -346,14 +356,6 @@ pub(super) async fn run(
         let failure = failure.with_validation_detail(detail);
         failure
     })?;
-    crate::failure::slicing::check_direct(
-        (&mut diagnostics, args.no_check, args.strict),
-        #[cfg(target_os = "linux")]
-        &output,
-        (plate, &sliced_plate),
-        &upward_machines,
-    )
-    .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
     #[cfg(target_os = "linux")]
     pipe.check_warnings(&sliced_plate)?;
     match outcome {

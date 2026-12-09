@@ -139,8 +139,30 @@ impl ProgressPipe {
     }
 
     pub(super) fn begin_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
+        self.begin_plate(1)
+    }
+
+    pub(super) fn begin_selected_project<'a>(
+        &'a self,
+        project: &CliPresetProject<'_>,
+        index: u32,
+    ) -> Option<impl FnMut(&SlicingStatus<'_>) + use<'a>> {
+        // OrcaSlicer.cpp:5291–5295 rejects the selection before preparing to slice.
+        let plates = project.project()?.plates();
+        let selected = if plates.is_empty() {
+            index == 1
+        } else {
+            plates.iter().any(|plate| plate.id() == index)
+        };
+        if !selected {
+            return None;
+        }
+        self.begin_plate(index)
+    }
+
+    fn begin_plate(&self, index: u32) -> Option<impl FnMut(&SlicingStatus<'_>)> {
         let callback = self.prepare_slice()?;
-        self.plate_started(1, 1);
+        self.plate_started(index, 1);
         Some(callback)
     }
 

@@ -300,6 +300,19 @@ pub(super) fn run(
         #[cfg(target_os = "linux")]
         let mut diagnostics = diagnostics;
         #[cfg(target_os = "linux")]
+        if let CliPlateFailureKind::Slice(reason) = &error.kind
+            && matches!(reason.as_ref(), SliceError::SlicingWarningsRejected)
+            && let Some(diagnostics) = diagnostics.as_deref_mut()
+        {
+            publish_failure = crate::failure::slicing::check_direct(
+                (diagnostics, no_check, strict),
+                &result_path,
+                (error.plate, &error.report),
+                &[],
+            )
+            .err();
+        }
+        #[cfg(target_os = "linux")]
         let conflict_failure = match &error.kind {
             CliPlateFailureKind::Slice(reason) => diagnostics.as_mut().and_then(|diagnostics| {
                 crate::failure::slicing::path_conflict(

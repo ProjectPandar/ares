@@ -117,6 +117,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &schedule,
         context,
     )?;
+    context.check_export_warnings(warnings)?;
     context.set_status(80, format_args!("Generating G-code"), 0);
     let sliced_layer_count = schedule.layer_count();
     // `m_layer_count` is mode-dependent (`GCode.cpp:2487-2528`): the

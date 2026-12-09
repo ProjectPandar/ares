@@ -80,6 +80,7 @@ pub struct SlicerContext<'a> {
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
     pub(crate) no_check: bool,
+    cli_warning_strict: Option<bool>,
     pub(crate) path_conflict_mode: PathConflictMode,
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
@@ -110,6 +111,7 @@ impl<'a> SlicerContext<'a> {
             render_thumbnails: false,
             max_triangle_count: 0,
             no_check: false,
+            cli_warning_strict: None,
             path_conflict_mode: PathConflictMode::TowerOnly,
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
@@ -188,6 +190,27 @@ impl<'a> SlicerContext<'a> {
     pub fn with_no_check(mut self, no_check: bool) -> Self {
         self.no_check = no_check;
         self
+    }
+
+    /// Enables the saved-project CLI warning check between processing and export.
+    #[must_use]
+    pub fn with_cli_warning_admission(mut self, strict: bool) -> Self {
+        self.cli_warning_strict = Some(strict);
+        self
+    }
+
+    pub(crate) fn check_export_warnings(
+        &self,
+        warnings: &[crate::PrintWarning],
+    ) -> Result<(), SliceError> {
+        if self.cli_warning_strict.is_some_and(|strict| {
+            warnings
+                .iter()
+                .any(|warning| warning.rejects_cli_export(self.no_check, strict))
+        }) {
+            return Err(SliceError::SlicingWarningsRejected);
+        }
+        Ok(())
     }
 
     /// Enables the direct CLI's `Print::process` conflict check without a wipe tower

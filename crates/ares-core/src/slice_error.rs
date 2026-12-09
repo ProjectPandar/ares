@@ -175,6 +175,8 @@ pub enum SliceError {
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
     GcodePathConflict([String; 2]),
+    /// The CLI warning check rejected export; the warnings are in the plate report.
+    SlicingWarningsRejected,
     UnsupportedProjectFeature(String),
     ToolpathOutsidePrintableArea {
         error_code: u16,
@@ -265,6 +267,7 @@ impl fmt::Display for SliceError {
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")
             }
+            Self::SlicingWarningsRejected => f.write_str("Slicing warnings prevented G-code export"),
             Self::UnsupportedProjectFeature(feature) => {
                 write!(f, "unsupported project feature: {feature}")
             }

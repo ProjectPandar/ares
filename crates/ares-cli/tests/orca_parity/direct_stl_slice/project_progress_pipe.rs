@@ -14,6 +14,8 @@ const PROJECT: &[u8] =
 const WARNING_PROJECT: &[u8] = include_bytes!(
     "../../../../../tests/parity/spiral-vase-admission/two-object-by-object-apart.3mf"
 );
+const EMPTY_LAYERS: &[u8] =
+    include_bytes!("../../../../../tests/parity/ordered-slicing-warnings/cantilever-with-gap.3mf");
 
 #[test]
 fn cli_saved_project_pipe_uses_selected_plate_index() {
@@ -92,6 +94,86 @@ fn cli_saved_project_pipe_streams_warning_before_strict_failure() {
     compare_warning(true, 156);
 }
 
+#[test]
+fn cli_saved_project_pipe_closes_on_invalid_selection() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (native, ares, root) = compare_failure(&runner, "3", PROJECT, 254);
+    assert_eq!(
+        ares,
+        [
+            json!({"message":"Start to load files","plate_count":0,"plate_index":0,"plate_percent":1,"total_percent":1}),
+            json!({"message":"Loading files finished","plate_count":0,"plate_index":0,"plate_percent":2,"total_percent":2}),
+        ],
+        "{root:?}"
+    );
+    assert_eq!(native.last(), ares.last(), "{root:?}");
+    let mut remaining = ares.iter();
+    for record in native {
+        assert!(
+            remaining.any(|candidate| *candidate == record),
+            "missing ordered record {record} at {root:?}"
+        );
+    }
+}
+
+#[test]
+fn cli_saved_project_pipe_closes_on_critical_warning() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (native, ares, root) = compare_failure(&runner, "1", EMPTY_LAYERS, 156);
+    assert_process_failure_boundary(&native, &ares, &root);
+}
+
+fn compare_failure(
+    runner: &OrcaRunner,
+    selection: &str,
+    bytes: &[u8],
+    exit: i32,
+) -> (Vec<Value>, Vec<Value>, std::path::PathBuf) {
+    let root = tempfile::Builder::new()
+        .prefix(&format!("saved-project-pipe-failure-{selection}-"))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let project = root.join("project.3mf");
+    fs::write(&project, bytes).unwrap();
+    let native_control = root.join("native-control");
+    let native_cwd = root.join("native");
+    let ares_control = root.join("ares-control");
+    let ares_cwd = root.join("ares");
+    let ares_bin = Path::new(env!("CARGO_BIN_EXE_ares"));
+    let run = |bin, cwd, pipe| run_case(bin, cwd, selection, &project, (pipe, false, exit));
+    run(runner.bin(), &native_control, false);
+    let native = run(runner.bin(), &native_cwd, true);
+    run(ares_bin, &ares_control, false);
+    let ares = run(ares_bin, &ares_cwd, true);
+    let expected_report = normalized_report(&native_control.join("out"));
+    for case in [&native_control, &native_cwd, &ares_control, &ares_cwd] {
+        assert_eq!(inventory(&case.join("out")), ["result.json"], "{case:?}");
+        assert_eq!(
+            normalized_report(&case.join("out")),
+            expected_report,
+            "{case:?}"
+        );
+    }
+    (native, ares, root)
+}
+
+fn assert_process_failure_boundary(native: &[Value], ares: &[Value], root: &Path) {
+    let terminal = json!({"message":"Optimizing toolpath","plate_count":1,"plate_index":1,"plate_percent":75,"total_percent":70});
+    assert_eq!(native.last(), Some(&terminal), "{root:?}");
+    assert_eq!(ares.last(), Some(&terminal), "{root:?}");
+    for record in native.iter().chain(ares) {
+        assert!(
+            record["plate_percent"].as_i64().unwrap() <= 75,
+            "{record} at {root:?}"
+        );
+    }
+}
+
 fn compare_warning(strict: bool, expected_exit: i32) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -144,9 +226,7 @@ fn compare_warning(strict: bool, expected_exit: i32) {
         compare_artifacts(&native_control, &native_cwd, &[1]);
         compare_artifacts(&ares_control, &ares_cwd, &[1]);
     } else {
-        for record in native.iter().chain(&ares) {
-            assert_ne!(record["message"], "All done, Success", "{root:?}");
-        }
+        assert_process_failure_boundary(&native, &ares, &root);
         for case in [&native_control, &native_cwd, &ares_control, &ares_cwd] {
             assert_eq!(inventory(&case.join("out")), ["result.json"], "{case:?}");
         }
