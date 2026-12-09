@@ -48,7 +48,7 @@ fn tool_ordering_map_lines(bytes: &[u8]) -> Vec<String> {
 
 impl NativeCase {
     pub(crate) fn slice(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
-        Self::slice_mode(runner, project, prefix, false, &[])
+        Self::slice_mode(runner, project, prefix, None, &[])
     }
 
     pub(crate) fn slice_live(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
@@ -61,14 +61,23 @@ impl NativeCase {
         prefix: &str,
         options: &[&str],
     ) -> Self {
-        Self::slice_mode(runner, project, prefix, true, options)
+        Self::slice_mode(runner, project, prefix, Some("0"), options)
+    }
+
+    pub(crate) fn slice_live_with_selector(
+        runner: &OrcaRunner,
+        project: &[u8],
+        prefix: &str,
+        selector: &str,
+    ) -> Self {
+        Self::slice_mode(runner, project, prefix, Some(selector), &[])
     }
 
     fn slice_mode(
         runner: &OrcaRunner,
         project: &[u8],
         prefix: &str,
-        live: bool,
+        live_selector: Option<&str>,
         options: &[&str],
     ) -> Self {
         let root = tempfile::Builder::new()
@@ -82,12 +91,12 @@ impl NativeCase {
         fs::create_dir(&output).unwrap();
         let args = options.iter().map(|arg| (*arg).to_owned()).chain([
             "--slice".to_owned(),
-            "0".to_owned(),
+            live_selector.unwrap_or("0").to_owned(),
             "--outputdir".to_owned(),
             output.to_str().unwrap().to_owned(),
             input.to_str().unwrap().to_owned(),
         ]);
-        if live {
+        if live_selector.is_some() {
             stages::run_live(runner.bin(), args, stages::Stage::Slice, &root).unwrap();
         } else {
             stages::run(runner.bin(), args, stages::Stage::Slice, &root).unwrap();

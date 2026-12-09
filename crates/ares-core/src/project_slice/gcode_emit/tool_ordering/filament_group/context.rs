@@ -1,8 +1,8 @@
 //! ToolOrdering.cpp:1477–1672,1750–1853: static physical-nozzle grouping context.
 use super::super::super::LayerTools;
-use crate::project::raw_settings::ProjectSettingsRaw;
+use super::{Input, slicing_failure};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
-use crate::{ProjectPrimeVolumeMode, ProjectSettings, SliceError};
+use crate::{ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
@@ -32,12 +32,13 @@ pub(super) struct Context {
 
 impl Context {
     pub(super) fn build_filament_group_context(
-        input: (&ProjectSettings, &ProjectSettings, &ProjectSettingsRaw),
+        input: &Input<'_>,
+        checkpoint: &ProjectSettings,
         layers: &[LayerTools],
         geometric: Vec<BTreeSet<usize>>,
         mut config: DynamicPrintConfig,
     ) -> Result<Self, SliceError> {
-        let (settings, checkpoint, raw) = input;
+        let settings = input.settings;
         let total = settings.filament.gcode.filament_colour.0.len();
         let print = &settings.project.print;
         // prepare_flush_matrices partitions by physical head, not selected columns.
@@ -46,7 +47,8 @@ impl Context {
                 "Flush volumes matrix do not match to the correct size!".to_owned(),
             ));
         }
-        let raw_tokens = raw
+        let raw_tokens = input
+            .raw
             .iter()
             .collect::<Result<BTreeMap<_, _>, _>>()
             .map_err(SliceError::InvalidInput)?;
@@ -76,13 +78,10 @@ impl Context {
             .collect::<Vec<_>>();
         // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
         let multiple_nozzles = maxima.iter().any(|count| *count > 1);
-        let manual_multi_nozzle = multiple_nozzles
-            && settings.project.gcode.filament_map_mode == crate::ProjectFilamentMapMode::Manual;
+        let mode = settings.project.gcode.filament_map_mode;
+        let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
-        if (!manual_multi_nozzle
-            && settings.project.gcode.filament_map_mode
-                != crate::ProjectFilamentMapMode::AutoForFlush)
-            || config.option("enable_filament_dynamic_map").bool()
+        if config.option("enable_filament_dynamic_map").bool()
             || config.option("has_filament_switcher").bool()
             || config
                 .option("filament_is_mixed")
@@ -92,6 +91,20 @@ impl Context {
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || print.nozzle_diameter.0.len() != 2
         {
+            return Err(unsupported());
+        }
+        if input.is_bbl && multiple_nozzles && mode == ProjectFilamentMapMode::AutoForMatch {
+            // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
+            let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
+            if machine_filament_list.next().is_none() {
+                return Err(slicing_failure(
+                    settings,
+                    input.plate_index,
+                    "Empty ams filament in For-Match mode.",
+                ));
+            }
+        }
+        if !manual_multi_nozzle && mode != ProjectFilamentMapMode::AutoForFlush {
             return Err(unsupported());
         }
         let nominal_volumes = std::array::from_fn(|head| {

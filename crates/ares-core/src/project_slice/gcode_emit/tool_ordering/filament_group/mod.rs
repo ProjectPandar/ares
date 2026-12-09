@@ -7,8 +7,16 @@ use super::super::{LayerTools, NozzleGroup};
 use crate::options::{project_config_views::ProjectConfigViews, refresh_filament_map};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
-use crate::{OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
+use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
 use std::collections::BTreeSet;
+
+pub(super) struct Input<'a> {
+    pub(super) settings: &'a ProjectSettings,
+    pub(super) raw: &'a ProjectSettingsRaw,
+    pub(super) plate_index: u32,
+    pub(super) is_bbl: bool,
+    pub(super) filaments_by_head: &'a [&'a [AmsTray]],
+}
 
 pub(super) fn check_scope(
     settings: &ProjectSettings,
@@ -48,17 +56,14 @@ fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
 
 pub(super) fn apply(
     checkpoint: &mut ProjectSettings,
-    input: (&ProjectSettings, &ProjectSettingsRaw, u32),
+    input: Input<'_>,
     layers: &[LayerTools],
     geometry: Vec<BTreeSet<usize>>,
     config: DynamicPrintConfig,
 ) -> Result<(ProjectConfigViews, Vec<NozzleGroup>), SliceError> {
-    let (current, raw, plate_index) = input;
+    let current = input.settings;
     let context = context::Context::build_filament_group_context(
-        (current, checkpoint, raw),
-        layers,
-        geometry,
-        config,
+        &input, checkpoint, layers, geometry, config,
     )?;
     let mut result = if context.manual_multi_nozzle {
         enumeration::solve_manual(&context)?
@@ -68,7 +73,7 @@ pub(super) fn apply(
         enumeration::solve(&context)
     };
     if context.manual_multi_nozzle {
-        check_manual_heads(&context, &result, current, plate_index)?;
+        check_manual_heads(&context, &result, current, input.plate_index)?;
     } else {
         apply_master_extruder_preference(&context, &mut result);
     }
@@ -100,7 +105,7 @@ pub(super) fn apply(
         checkpoint,
         &refreshed.project.gcode.filament_map,
         &refreshed,
-        raw,
+        input.raw,
     )?;
     // Config export reads the refreshed full view. Preserve the applied volume
     // vector when the source project supplied a short nullable vector.
@@ -129,13 +134,21 @@ fn check_manual_heads(
     }) {
         return Ok(());
     }
-    Err(SliceError::Slicing {
-        message: "Group error in manual mode. Please check nozzle count or regroup.".into(),
+    Err(slicing_failure(
+        settings,
+        plate_index,
+        "Group error in manual mode. Please check nozzle count or regroup.",
+    ))
+}
+
+fn slicing_failure(settings: &ProjectSettings, plate_index: u32, message: &str) -> SliceError {
+    SliceError::Slicing {
+        message: message.into(),
         plate_index,
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-    })
+    }
 }
 
 // ToolOrdering.cpp:1682–1745,1842–1856: without loaded filaments, the

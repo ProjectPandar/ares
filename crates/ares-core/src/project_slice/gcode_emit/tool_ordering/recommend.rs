@@ -114,11 +114,15 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                 geometric_unprintables(&horizontal.objects, traversal, objects, &config)?;
             let (views, groups) = filament_group::apply(
                 &mut traversal.resolved.filament_variant_checkpoint,
-                (
-                    &traversal.resolved.views.full,
-                    &traversal.project.documents().project_settings_raw,
-                    traversal.project.first_plate_id(),
-                ),
+                filament_group::Input {
+                    settings: &traversal.resolved.views.full,
+                    raw: &traversal.project.documents().project_settings_raw,
+                    plate_index: traversal.project.first_plate_id(),
+                    is_bbl,
+                    // The headless producer has no usable tray records
+                    // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
+                    filaments_by_head: &[],
+                },
                 grouping_layers,
                 geometry,
                 config,

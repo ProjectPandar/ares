@@ -14,6 +14,8 @@ use crate::OrcaRunner;
 mod detailed_inventory;
 #[path = "filament_group_h2c_auto_flush/hybrid.rs"]
 mod hybrid;
+#[path = "filament_group_h2c_auto_flush/match_mode.rs"]
+mod match_mode;
 
 // Saved stock H2C 0.4 settings with one synthetic 10 mm cube and one PLA slot.
 const PROJECT: &[u8] = include_bytes!(concat!(
@@ -72,34 +74,6 @@ fn h2c_auto_flush_uses_flush_cost_for_a_nontrivial_multicolor_split() {
     assert!(native.contains("G1 X250 Y265 F12000"));
     assert_ne!(maps(&native)[0], "1,1,1,1");
     assert_eq!(maps(&actual), maps(&native));
-}
-
-#[test]
-fn h2c_auto_for_match_remains_rejected_for_multi_nozzle_grouping() {
-    let runner = OrcaRunner::from_env()
-        .unwrap()
-        .expect("Native harness required");
-    let case = prepare(
-        runner.work_dir(),
-        "auto-for-match",
-        TWO_FILAMENT_PROJECT,
-        json!({"filament_map_mode": "Auto For Match"}),
-    );
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .args(ARGV)
-        .current_dir(&case)
-        .output()
-        .unwrap();
-    fs::write(case.join("ares.stderr"), &output.stderr).unwrap();
-    assert!(
-        !output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("unsupported automatic filament grouping context")
-    );
 }
 
 #[test]
