@@ -99,7 +99,7 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
-    let overrides = if stl && !sliced {
+    let overrides = if !sliced {
         take_cli_config_overrides(args)?
     } else {
         Default::default()
@@ -190,8 +190,8 @@ pub(super) async fn run_direct(
             #[cfg(target_os = "linux")]
             &version_report,
         )?;
-        project.export_with_refresh(
-            presets,
+        project.export_with_refresh_and_overrides(
+            (presets, &overrides),
             refresh.as_ref(),
             catalog.as_ref(),
             (args.uptodate, args.project_actions.skip_modified_gcodes),

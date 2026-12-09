@@ -14,8 +14,7 @@ use crate::{
 };
 
 pub(crate) fn project_for_3mf_export(
-    input: &[u8],
-    request: &LoadSettingsRequest<'_>,
+    (input, request, overrides): (&[u8], &LoadSettingsRequest<'_>, &ConfigOverrides),
     mut loaded: Box<LoadedProfileProject>,
     retained_refresh: Option<ProjectPresetRefresh<'_>>,
     catalog: Option<&PresetCatalogHandle>,
@@ -84,7 +83,7 @@ pub(crate) fn project_for_3mf_export(
     let (mut project, _) = Project::from_3mf_with_profiles(
         (input, Some(loaded)),
         profile,
-        &ConfigOverrides::default(),
+        overrides,
         (None, &crate::plater::NO_EDITS),
         None,
     )?;

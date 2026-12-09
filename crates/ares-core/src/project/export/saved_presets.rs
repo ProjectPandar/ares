@@ -1,7 +1,7 @@
 use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
-    ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, SliceError,
-    UpwardMachineSource,
+    ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
+    PresetCatalogHandle, SliceError, UpwardMachineSource,
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
@@ -70,6 +70,22 @@ impl<'a> CliUnsliced3mf<'a> {
         presets: LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        refresh_options: (bool, bool),
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_with_refresh_and_overrides(
+            (presets, &ConfigOverrides::default()),
+            refresh,
+            catalog,
+            refresh_options,
+        )
+    }
+
+    /// Apply explicit CLI config overrides after saved preset composition.
+    pub fn export_with_refresh_and_overrides(
+        self,
+        (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog =
@@ -80,7 +96,10 @@ impl<'a> CliUnsliced3mf<'a> {
                     .with_cli_uptodate(uptodate)
             });
             let project = crate::profiles::project_for_3mf_export(
-                self.input, &presets, loaded, retained, catalog,
+                (self.input, &presets, overrides),
+                loaded,
+                retained,
+                catalog,
             )?;
             return export_saved(archive, self.filename, &project);
         }

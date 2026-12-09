@@ -8,10 +8,27 @@ use super::{
 };
 
 const SETTINGS: &str = "Metadata/project_settings.config";
+const SAVED: &[u8] =
+    include_bytes!("../../../../../../tests/parity/cli-saved-unsliced-overrides/saved.3mf");
+
+enum Input {
+    Stl,
+    Saved,
+}
 
 #[test]
 fn cli_unsliced_stl_settings_overlay_explicit_maps() {
+    compare_maps(Input::Stl);
+}
+
+#[test]
+fn cli_unsliced_saved_settings_overlay_explicit_maps() {
+    compare_maps(Input::Saved);
+}
+
+fn compare_maps(input: Input) {
     compare(
+        input,
         false,
         &[
             "--filament-map",
@@ -31,7 +48,17 @@ fn cli_unsliced_stl_settings_overlay_explicit_maps() {
 
 #[test]
 fn cli_unsliced_stl_settings_overlay_nozzle_volume_type() {
+    compare_nozzle_volume_type(Input::Stl);
+}
+
+#[test]
+fn cli_unsliced_saved_settings_overlay_nozzle_volume_type() {
+    compare_nozzle_volume_type(Input::Saved);
+}
+
+fn compare_nozzle_volume_type(input: Input) {
     compare(
+        input,
         false,
         &["--nozzle-volume-type", "High Flow"],
         &[(
@@ -44,20 +71,28 @@ fn cli_unsliced_stl_settings_overlay_nozzle_volume_type() {
 
 #[test]
 fn cli_unsliced_stl_settings_overlay_refresh_file_is_inert() {
-    compare(true, &[], &[]);
+    compare(Input::Stl, true, &[], &[]);
 }
 
-fn compare(refresh: bool, extra: &[&str], changed_fields: &[(&str, Value, Value)]) {
+fn compare(input: Input, refresh: bool, extra: &[&str], changed_fields: &[(&str, Value, Value)]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = artifacts_dir();
-    let model = root.join("fresh.stl");
-    fs::write(&model, STL).unwrap();
-    let (settings, filament) = presets(&root);
-    let second = second_filament(&root, &filament);
-    let filaments = format!("{filament};{}", second.display());
-    let files = Some((settings.as_str(), filaments.as_str()));
+    let (filename, bytes, presets) = match input {
+        Input::Stl => {
+            let (settings, filament) = presets(&root);
+            let second = second_filament(&root, &filament);
+            let filaments = format!("{filament};{}", second.display());
+            ("fresh.stl", STL, Some((settings, filaments)))
+        }
+        Input::Saved => ("saved.3mf", SAVED, None),
+    };
+    let model = root.join(filename);
+    fs::write(&model, bytes).unwrap();
+    let files = presets
+        .as_ref()
+        .map(|(settings, filaments)| (settings.as_str(), filaments.as_str()));
     let mut options = Vec::new();
     if refresh {
         options.push("--uptodate");
@@ -65,6 +100,7 @@ fn compare(refresh: bool, extra: &[&str], changed_fields: &[(&str, Value, Value)
     let control = args(None, Some("0"), files, &options, &[&model]);
     let replacement = root.join("refresh-process.json");
     if refresh {
+        let (settings, _) = files.unwrap();
         let loaded_process = settings.split(';').nth(1).unwrap();
         let mut process: Value =
             serde_json::from_slice(&fs::read(loaded_process).unwrap()).unwrap();
