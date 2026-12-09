@@ -90,6 +90,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                         | "Metadata/slice_info.config"
                         | "Metadata/filament_sequence.json"
                 )
+                && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
         });
         if full_cli_slice {
             additional.cloned().collect::<Vec<_>>()
