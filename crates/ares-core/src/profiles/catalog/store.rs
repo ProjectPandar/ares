@@ -64,10 +64,10 @@ impl Catalog {
                 reason: PresetAdmissionReason::Ambiguous,
             }));
         }
-        Ok((
-            admitted.record.document.clone(),
-            admitted.process_parent.as_ref(),
-        ))
+        // PresetBundle.cpp:581–605 replaces the config, not the CLI's explicit type.
+        let mut resolved = admitted.record.document.clone();
+        resolved.kind = document.kind;
+        Ok((resolved, admitted.process_parent.as_ref()))
     }
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {

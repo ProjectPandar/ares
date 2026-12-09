@@ -20,6 +20,8 @@ mod first_layer_center;
 mod float_or_percent_vector;
 #[path = "load_settings_cli/inherited_bookkeeping.rs"]
 mod inherited_bookkeeping;
+#[path = "load_settings_cli/inherited_metadata_key_case.rs"]
+mod inherited_metadata_key_case;
 #[path = "load_settings_cli/integer_vectors.rs"]
 mod integer_vectors;
 #[path = "load_settings_cli/machine_only.rs"]

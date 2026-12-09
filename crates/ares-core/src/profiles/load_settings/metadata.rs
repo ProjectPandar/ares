@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::ProfileDocument;
-use crate::profiles::catalog::{fold_inherited_from, last_wins_object};
+use crate::profiles::catalog::last_wins_object;
 use serde::{Deserialize, de::value::MapDeserializer};
 
 const SKIP: &str = "is_custom_defined";
@@ -23,19 +23,9 @@ const RESERVED: [&str; 11] = [
 
 pub(super) fn parse(json: &str) -> serde_json::Result<ProfileDocument> {
     // Config.cpp:932–941 parses the JSON object before dispatching its keys.
-    let Ok(mut fields) = last_wins_object(json) else {
+    let Ok(fields) = last_wins_object(json) else {
         return serde_json::from_str(json);
     };
-    let flat = fields
-        .get("inherits")
-        .is_none_or(|value| value.is_null() || value.as_str().is_some_and(str::is_empty))
-        && fields
-            .get("include")
-            .is_none_or(|value| value.as_array().is_some_and(Vec::is_empty));
-    if !flat {
-        fold_inherited_from(&mut fields);
-        return ProfileDocument::deserialize(MapDeserializer::new(fields.into_iter()));
-    }
 
     let mut canonical = BTreeMap::new();
     for (key, value) in fields {

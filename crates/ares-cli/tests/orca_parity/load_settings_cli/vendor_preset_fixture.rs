@@ -12,7 +12,7 @@ use crate::{
 
 const MACHINE: &str = "machine/Creality Ender-3 0.4 nozzle.json";
 const PROCESS: &str = "process/0.20mm Standard @Creality Ender3 0.4.json";
-const FILAMENT: &str = "filament/Generic PLA @Creality.json";
+pub(super) const FILAMENT: &str = "filament/Generic PLA @Creality.json";
 
 pub(super) fn compare_process(
     label: &str,
