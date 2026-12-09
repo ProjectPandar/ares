@@ -50,6 +50,18 @@ pub(super) async fn run_direct(
     } else {
         ares_core::Placement::Arrange
     };
+    let refresh_default_filament = args.uptodate
+        && args
+            .load_filaments
+            .as_deref()
+            .unwrap_or_default()
+            .is_empty();
+    let orient_stl = args.orient == Some(1)
+        && stl
+        && !sliced
+        && placement == ares_core::Placement::None
+        && !args.ground.requested()
+        && !refresh_default_filament;
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     if stl {
@@ -71,7 +83,10 @@ pub(super) async fn run_direct(
         ),
         (!stl && args.arrange.forced(), "--arrange"),
         (!stl && args.convert_unit, "--convert-unit"),
-        (args.orient.is_some_and(|value| value != 0), "--orient"),
+        (
+            args.orient.is_some_and(|value| value != 0) && !orient_stl,
+            "--orient",
+        ),
         (args.min_save && !supports_min_save, "--min-save"),
         (args.load_defaultfila, "--load-defaultfila"),
         (args.enable_timelapse, "--enable-timelapse"),
@@ -137,7 +152,7 @@ pub(super) async fn run_direct(
         stl::export_stl(
             models,
             presets,
-            (args.selection, placement, args.convert_unit),
+            (args.selection, placement, args.convert_unit, orient_stl),
             (&mut sliced_plate, loose_gcode.as_deref()),
             (args.min_save, catalog.as_ref()),
         )

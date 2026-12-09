@@ -115,7 +115,10 @@ pub(crate) struct SavedModel {
 }
 
 impl Object {
-    fn from_placed_stl_object(object: &crate::ProjectObject) -> Result<Self, SliceError> {
+    fn from_placed_stl_object(
+        object: &crate::ProjectObject,
+        source_offset: Option<[f32; 3]>,
+    ) -> Result<Self, SliceError> {
         let ([instance], [volume]) = (object.instances(), object.volumes()) else {
             return Err(deferred("expected one STL instance and volume"));
         };
@@ -139,7 +142,9 @@ impl Object {
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
             use_f32_vertices: true,
-            source_offset: volume.stl_source_offset().map(f64::from),
+            source_offset: source_offset
+                .unwrap_or_else(|| volume.stl_source_offset())
+                .map(f64::from),
         };
         let metadata = volume.converted_from().map(|unit| Metadata {
             key: match unit {
@@ -204,12 +209,15 @@ fn cli_object_metadata() -> Vec<Metadata> {
     }]
 }
 
-pub(crate) fn placed_stl_model(project: &crate::Project) -> Result<SavedModel, SliceError> {
+pub(crate) fn placed_stl_model(
+    project: &crate::Project,
+    source_offset: Option<[f32; 3]>,
+) -> Result<SavedModel, SliceError> {
     Ok(SavedModel {
         objects: project
             .objects()
             .iter()
-            .map(Object::from_placed_stl_object)
+            .map(|object| Object::from_placed_stl_object(object, source_offset))
             .collect::<Result<_, _>>()?,
         orca_version: None,
     })

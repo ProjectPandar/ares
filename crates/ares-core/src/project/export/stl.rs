@@ -11,6 +11,16 @@ pub fn export_imported_stl_3mf(
     presets: LoadSettingsRequest<'_>,
     placement: Placement,
 ) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_3mf_with_orientation(model, presets, placement, false)
+}
+
+/// Export an imported STL, optionally applying object Auto Orient before placement.
+pub fn export_imported_stl_3mf_with_orientation(
+    model: &ImportedStl,
+    presets: LoadSettingsRequest<'_>,
+    placement: Placement,
+    orient: bool,
+) -> Result<Vec<u8>, SliceError> {
     let filename = model.volume().name();
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -27,9 +37,11 @@ pub fn export_imported_stl_3mf(
         plate: None,
         overrides: &Default::default(),
         placement,
-        orient: false,
+        orient,
         sliced_plate: &mut Default::default(),
     };
+    // Model.cpp:2793–2808 records the import centering offset separately from pose.
+    let source_offset = orient.then(|| model.volume().stl_source_offset());
     with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
@@ -42,7 +54,7 @@ pub fn export_imported_stl_3mf(
             project
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-            let model = placed_stl_model(&project)?;
+            let model = placed_stl_model(&project, source_offset)?;
             let settings = write_project_settings_raw(&direct_stl_settings(&project), false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());

@@ -8,7 +8,7 @@ use ares_core::{
 pub(super) async fn export_stl(
     inputs: Vec<(Vec<u8>, &str)>,
     presets: LoadSettingsRequest<'_>,
-    (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
+    (selection, placement, convert, orient): (Option<i32>, ares_core::Placement, bool, bool),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
     (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
@@ -44,7 +44,9 @@ pub(super) async fn export_stl(
         return ares_core::export_arranged_sliced_3mf(plates, catalog);
     };
     if selection.is_none() {
-        return ares_core::export_imported_stl_3mf(model, presets, placement);
+        return ares_core::export_imported_stl_3mf_with_orientation(
+            model, presets, placement, orient,
+        );
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(
         model,

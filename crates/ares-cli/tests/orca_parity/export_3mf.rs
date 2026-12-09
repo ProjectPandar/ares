@@ -29,6 +29,9 @@ mod retained_filaments;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/retained_refresh.rs"]
 mod retained_refresh;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/stl_orient.rs"]
+mod stl_orient;
 
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {

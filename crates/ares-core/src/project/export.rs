@@ -18,7 +18,7 @@ pub use sliced::{
     CliSavedSlicedProject, SavedSlicedReplacement, export_saved_sliced_3mf, export_sliced_3mf,
     print_object_id,
 };
-pub use stl::export_imported_stl_3mf;
+pub use stl::{export_imported_stl_3mf, export_imported_stl_3mf_with_orientation};
 
 use std::io::{Cursor, Seek, Write};
 

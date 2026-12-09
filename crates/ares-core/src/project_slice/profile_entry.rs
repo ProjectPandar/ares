@@ -159,7 +159,8 @@ pub(crate) fn load_and_place(
     project: &ProjectSource<'_>,
     profile: ProfileInput<'_>,
 ) -> Result<Project, SliceError> {
-    load_and_place_with_preparation(project, profile, None, None).map(|(loaded, _)| loaded)
+    load_and_place_with_preparation(project, profile, None, None, project.orient)
+        .map(|(loaded, _)| loaded)
 }
 
 fn load_and_place_with_preparation(
@@ -167,9 +168,13 @@ fn load_and_place_with_preparation(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
+    orient_before_placement: bool,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let (mut loaded, preparation) =
         load_with_profile_preparation(project, profile, upward_report, loaded)?;
+    if orient_before_placement {
+        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+    }
     if profile.placement == Placement::Center {
         let bed = bed_center(&profile.composed.settings().printer.remaining.printable_area);
         loaded.center_instances_around_point(bed);
@@ -236,7 +241,7 @@ pub(super) fn load_profile_slice(
 ) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
     let (mut loaded, mut preparation) =
-        load_and_place_with_preparation(project, profile, upward_report, imported)?;
+        load_and_place_with_preparation(project, profile, upward_report, imported, false)?;
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }

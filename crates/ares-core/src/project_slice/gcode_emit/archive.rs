@@ -89,7 +89,7 @@ pub(super) fn facts(
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
             raw.complete_filament_variant_defaults()?;
-            let model = crate::project::export::placed_stl_model(&traversal.project)?;
+            let model = crate::project::export::placed_stl_model(&traversal.project, None)?;
             (raw, Some(model))
         }
     };
