@@ -30,7 +30,7 @@ async fn slim_tree_support_clips_outer_brim_at_y30() {
     compare_combination("y30-tree_slim", tree_input("tree_slim")).await;
 }
 
-async fn compare_combination(name: &str, input: Vec<u8>) {
+pub(super) async fn compare_combination(name: &str, input: Vec<u8>) {
     let Some(runner) = reference() else { return };
     let root = runner.work_dir();
     let support_only = project(

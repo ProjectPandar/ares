@@ -4,10 +4,9 @@ mod bands;
 mod geometry;
 
 use self::geometry::Frame;
-use super::{floor_context::BeltFloorContext, support_admission::admits_distinct_xy_copies};
+use super::floor_context::BeltFloorContext;
 use crate::{
-    BeltRotationAxis, ObjectOptions, ProcessBrimType, ProcessSupportStyle, ProcessSupportType,
-    Project, ProjectSettings, RegionOptions, SliceError,
+    BeltRotationAxis, ObjectOptions, ProcessBrimType, ProjectSettings, RegionOptions, SliceError,
     geometry::{
         BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
@@ -100,9 +99,7 @@ pub(super) fn admits_placements<'a>(
 }
 
 pub(super) fn admits_support_brim<'a>(
-    project: &Project,
     resolved: &BoundedResolvedProjectConfig,
-    placements: usize,
     mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,
 ) -> bool {
     let settings = &resolved.views.full;
@@ -111,29 +108,13 @@ pub(super) fn admits_support_brim<'a>(
         return false;
     };
     let options = &owner.object;
-    let placement_allowed = match (options.support_type, options.support_style) {
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid) => {
-            matches!(placements, 1 | 2)
-                || (owner.print_objects.len() == placements && {
-                    let source = &project.objects()[owner.source_object_index];
-                    source.volumes().len() == 1 && admits_distinct_xy_copies(source, placements)
-                })
-        }
-        // BeltBrim.cpp:403–435 clips against installed support fills regardless of style.
-        (ProcessSupportType::NormalAuto, ProcessSupportStyle::Snug) => placements == 2,
-        (
-            ProcessSupportType::TreeAuto,
-            ProcessSupportStyle::Default | ProcessSupportStyle::TreeSlim,
-        ) => placements == 2 && options.support_on_build_plate_only.0,
-        _ => false,
-    };
+    // BeltBrim.cpp:403–435 clips against installed support fills regardless of style or layout.
     // BeltBrim.cpp:438–448 uses the tilted floor. `enabled` checks its tilt range.
     let tilted_axis = matches!(
         printer.belt_slice_rotation,
         BeltRotationAxis::X | BeltRotationAxis::Y
     );
-    placement_allowed
-        && tilted_axis
+    tilted_axis
         && owners.next().is_none()
         && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]

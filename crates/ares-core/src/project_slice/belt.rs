@@ -132,7 +132,7 @@ pub(super) fn admit(
         return Err(validation_error(message));
     }
 
-    let support_brim = brim::admits_support_brim(project, resolved, placements, objects.clone());
+    let support_brim = brim::admits_support_brim(resolved, objects.clone());
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];

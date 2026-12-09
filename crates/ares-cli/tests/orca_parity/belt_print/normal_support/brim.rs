@@ -1,6 +1,8 @@
 use super::{Axis, extract_extrusions, fixture_on};
 use crate::object_emission_cases::belt_print;
 
+#[path = "brim/installed_support.rs"]
+mod installed_support;
 #[path = "brim/tilted_floor.rs"]
 mod tilted_floor;
 
