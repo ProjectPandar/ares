@@ -39,7 +39,7 @@ pub(super) fn admits(
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::TreeHybrid,
         ) && is_x30(printer);
-    let x30_paint = hybrid_x30 || organic_layout;
+
     let supported_style = match mode {
         _ if organic_layout => true,
         (
@@ -65,7 +65,7 @@ pub(super) fn admits(
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || (printer.belt_slice_rotation_angle.0 != 45.0 && !x30_paint)
+        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_x30 && !organic_layout)
         || !supported_style
     {
         return false;

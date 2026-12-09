@@ -1,8 +1,68 @@
+use super::super::organic_support::CANTILEVER;
 use super::{
     assert_no_support, hybrid_shelf, matches_reference, native_slice,
     painted::{lateral_shelves, paint_shelf_facets},
     project, reference, support_motion, support_motion_in,
 };
+
+#[tokio::test]
+async fn organic_tree_can_rest_on_the_model_at_x45() {
+    compare_x45_model_rest("organic").await;
+}
+
+#[tokio::test]
+async fn default_tree_can_rest_on_the_model_at_x45() {
+    compare_x45_model_rest("default").await;
+}
+
+#[tokio::test]
+async fn disabling_x45_organic_support_suppresses_model_rest() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("organic-x45-off");
+    let input = project(
+        CANTILEVER,
+        &[
+            ("belt_slice_rotation_angle", "45"),
+            ("support_on_build_plate_only", "0"),
+            ("enable_support", "0"),
+        ],
+        false,
+    );
+    let native = native_slice(&runner, &work, &input);
+    assert_no_support(&native);
+    matches_reference(&native, &work, &input).await;
+}
+
+async fn compare_x45_model_rest(style: &str) {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let work = root.join(format!("{style}-x45-model"));
+    let plate_work = root.join(format!("{style}-x45-plate"));
+    let plate = project(
+        CANTILEVER,
+        &[
+            ("belt_slice_rotation_angle", "45"),
+            ("support_style", style),
+            ("support_on_build_plate_only", "1"),
+        ],
+        false,
+    );
+    let input = project(&plate, &[("support_on_build_plate_only", "0")], false);
+    let native = native_slice(&runner, &work, &input);
+    let native_plate = native_slice(&runner, &plate_work, &plate);
+    let model_motion = support_motion(&native);
+    let plate_motion = support_motion(&native_plate);
+    assert!(
+        model_motion.base_moves > 0 && model_motion.interface_moves > 0,
+        "missing Native base or interface extrusion in {work:?}: {model_motion:?}"
+    );
+    assert!(
+        plate_motion.base_moves > 0 && plate_motion.interface_moves == 0,
+        "unexpected Native plate-only extrusion in {plate_work:?}: {plate_motion:?}"
+    );
+    matches_reference(&native_plate, &plate_work, &plate).await;
+    matches_reference(&native, &work, &input).await;
+}
 
 #[tokio::test]
 async fn default_tree_lands_on_each_unpainted_lateral_belt_copy() {

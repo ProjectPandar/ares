@@ -37,9 +37,8 @@ pub(super) fn tree_support_layouts(
         || (options.support_style == ProcessSupportStyle::TreeHybrid
             && !options.support_on_build_plate_only.0
             && lateral_tree_layout());
-    let organic_layout = is_x30(printer)
-        && resolve_style(options.support_type, options.support_style)
-            == ProcessSupportStyle::Organic
+    let organic_layout = resolve_style(options.support_type, options.support_style)
+        == ProcessSupportStyle::Organic
         && lateral_tree_layout();
     (hybrid_landing, organic_layout)
 }
