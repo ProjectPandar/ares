@@ -98,6 +98,7 @@ pub(super) fn apply(
         checkpoint,
         &refreshed.project.gcode.filament_map,
         &refreshed,
+        raw,
     )?;
     // Config export reads the refreshed full view. Preserve the applied volume
     // vector when the source project supplied a short nullable vector.

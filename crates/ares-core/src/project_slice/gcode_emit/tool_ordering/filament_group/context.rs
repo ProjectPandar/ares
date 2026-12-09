@@ -6,7 +6,7 @@ use crate::{ProjectPrimeVolumeMode, ProjectSettings, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
-use inventory::{build_nozzle_groups, check_nozzle_stats, fits_small_enumeration};
+use inventory::Inventory;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -68,14 +68,14 @@ impl Context {
                     .unwrap_or(default),
             )?;
         }
-        let mut nozzle_counts = config
+        let maxima = config
             .option("extruder_max_nozzle_count")
             .ints()
             .iter()
             .map(|count| usize::try_from(*count).expect("validated nozzle count"))
             .collect::<Vec<_>>();
         // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
-        let multiple_nozzles = nozzle_counts.iter().any(|count| *count > 1);
+        let multiple_nozzles = maxima.iter().any(|count| *count > 1);
         let manual_multi_nozzle = multiple_nozzles
             && settings.project.gcode.filament_map_mode == crate::ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
@@ -89,35 +89,29 @@ impl Context {
                 .bools()
                 .iter()
                 .any(|v| *v)
-            || (!multiple_nozzles && nozzle_counts.iter().any(|&count| count != 1))
+            || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || print.nozzle_diameter.0.len() != 2
         {
             return Err(unsupported());
         }
-        let volumes = std::array::from_fn(|head| {
+        let nominal_volumes = std::array::from_fn(|head| {
             settings
                 .project
                 .gcode
                 .nozzle_volume_type
                 .0
                 .get(head)
-                .map_or(0, |v| *v as i32)
+                .copied()
+                .unwrap_or_default()
         });
-        if multiple_nozzles
-            && settings
-                .project
-                .gcode
-                .nozzle_volume_type
-                .0
-                .contains(&crate::options::NozzleVolumeType::Hybrid)
-        {
+        let has_hybrid_head = nominal_volumes.contains(&crate::NozzleVolumeType::Hybrid);
+        // Ares's Manual solver is still restricted to uniform heads; see
+        // h2c-tool-ordering-multi-nozzle-grouping.md. This is not a variant gate.
+        if manual_multi_nozzle && has_hybrid_head {
             return Err(unsupported());
         }
-        if multiple_nozzles {
-            inventory::apply_nozzle_stats(&config, &volumes, &mut nozzle_counts);
-        } else {
-            check_nozzle_stats(&config, &volumes)?;
-        }
+        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, multiple_nozzles)?;
+        let volumes = nominal_volumes.map(|volume| volume as i32);
         let mut used = layers
             .iter()
             .flat_map(|l| l.extruders.iter().copied())
@@ -145,14 +139,13 @@ impl Context {
             .map(|volume| volume.0)
             .collect();
         if auto_multi_nozzle {
-            let counts = std::array::from_fn(|head| nozzle_counts.get(head).copied().unwrap_or(1));
-            if !fits_small_enumeration(counts, volumes, used.len()) {
+            if !inventory.fits_small_enumeration(used.len()) {
                 return Err(unsupported());
             }
         } else if used.len() >= 14 {
             return Err(unsupported());
         }
-        let nozzle_groups = build_nozzle_groups(&nozzle_counts, &volumes, &print.nozzle_diameter);
+        let nozzle_groups = inventory.expand(&print.nozzle_diameter);
         let matrices = prepare_flush_matrices(settings, total);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
         for &id in &used {
@@ -190,9 +183,10 @@ impl Context {
             }
         }
         remove_intersection(&mut limits);
-        // With an empty head, defer filaments that cannot use a remaining nozzle.
+        // Leave incompatible effective inventories outside the zero-count
+        // and Hybrid parity slices; the bounded solver assumes a usable nozzle.
         if auto_multi_nozzle
-            && nozzle_counts.contains(&0)
+            && (has_hybrid_head || inventory.has_empty_head())
             && (nozzle_groups.is_empty()
                 || used.iter().any(|id| {
                     !nozzle_groups.iter().any(|nozzle| {

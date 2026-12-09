@@ -8,6 +8,7 @@ mod index;
 mod nozzle;
 mod nozzle_inventory;
 pub(crate) use nozzle::{ProcessNozzle, process_nozzle_config_index};
+pub(in crate::options) use nozzle_inventory::volume_variant;
 pub(crate) use nozzle_inventory::{NozzleInventory, parse_nozzle_counts};
 mod printer;
 mod process;
@@ -51,10 +52,8 @@ pub(crate) fn materialize_project_variants(
 
     // PrintApply.cpp:1419–1455 selects the installed volume columns before
     // saving the filament-variant checkpoint.
-    let inventory = (source.project.gcode.filament_map_mode
-        == crate::ProjectFilamentMapMode::NozzleManual)
-        .then(|| NozzleInventory::read(raw));
-    let Some(active) = index::resolve_activation(&materialized, inventory.as_ref())? else {
+    let inventory = NozzleInventory::read(raw);
+    let Some(active) = index::resolve_activation(&materialized, &inventory)? else {
         let checkpoint = materialized.clone();
         return Ok(MaterializedProjectVariants {
             full: materialized,
@@ -100,15 +99,21 @@ pub(crate) fn refresh_filament_map(
     checkpoint: &ProjectSettings,
     filament_map: &OrcaInts,
     current: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
 ) -> Result<ProjectConfigViews, SliceError> {
-    refresh_filament_variants(checkpoint, filament_map, current, None)
+    refresh_filament_variants(
+        checkpoint,
+        filament_map,
+        current,
+        &NozzleInventory::read(raw),
+    )
 }
 
 pub(crate) fn refresh_filament_variants(
     checkpoint: &ProjectSettings,
     filament_map: &OrcaInts,
     current: &ProjectSettings,
-    inventory: Option<&NozzleInventory>,
+    inventory: &NozzleInventory,
 ) -> Result<ProjectConfigViews, SliceError> {
     // Print.cpp:3171-3175 assigns the recommendation without CLI-entry growth.
     let filament_map = filament_map.clone();

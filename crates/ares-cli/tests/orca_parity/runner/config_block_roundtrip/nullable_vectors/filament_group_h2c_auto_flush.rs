@@ -12,6 +12,8 @@ use crate::OrcaRunner;
 
 #[path = "filament_group_h2c_auto_flush/detailed_inventory.rs"]
 mod detailed_inventory;
+#[path = "filament_group_h2c_auto_flush/hybrid.rs"]
+mod hybrid;
 
 // Saved stock H2C 0.4 settings with one synthetic 10 mm cube and one PLA slot.
 const PROJECT: &[u8] = include_bytes!(concat!(

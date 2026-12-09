@@ -28,13 +28,14 @@ impl NozzleInventory {
         &self.0
     }
 
-    // PrintConfig.cpp:11575–11598: only a full inventory defines the count
-    // of configured volume types; counts of individual nozzles are irrelevant.
-    pub(super) fn has_extra_volumes(&self, extruders: usize) -> bool {
+    // PrintConfig.cpp:11573–11589 compares the key count of a complete
+    // inventory to the number of extruders, regardless of physical counts.
+    pub(in crate::options) fn has_extra_volumes(&self, extruders: usize) -> bool {
         self.0.len() == extruders && self.0.iter().map(BTreeMap::len).sum::<usize>() > extruders
     }
 
-    // PrintConfig.cpp:11700–11723: expand concrete volumes in inventory order.
+    // PrintConfig.cpp:11679–11703: expand per-volume slots if there are extra
+    // volume keys or the nominal volume for this head is Hybrid.
     pub(super) fn slots(
         &self,
         settings: &ProjectSettings,
@@ -93,10 +94,10 @@ fn nominal_variant(
     ))
 }
 
-// PrintConfig.cpp:777–798: a hybrid or unknown volume has no variant string.
-fn volume_variant(extruder: ExtruderType, volume: i32) -> String {
+// PrintConfig.cpp:10861–10863 maps Hybrid to Standard for variant lookups.
+pub(in crate::options) fn volume_variant(extruder: ExtruderType, volume: i32) -> String {
     let volume = match volume {
-        0 => NozzleVolumeType::Standard,
+        0 | 2 => NozzleVolumeType::Standard,
         1 => NozzleVolumeType::HighFlow,
         3 => NozzleVolumeType::TpuHighFlow,
         5 => NozzleVolumeType::E3dHighFlow,

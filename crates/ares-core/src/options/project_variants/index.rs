@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::{
     SliceError,
@@ -12,7 +12,7 @@ use super::{
 
 pub(super) struct ActiveVariants {
     slots: Vec<(i32, String)>,
-    inventory_volumes: Option<bool>,
+    extra_volumes: bool,
 }
 
 pub(super) struct Activation {
@@ -24,7 +24,7 @@ pub(super) struct Activation {
 
 pub(super) fn resolve_activation(
     source: &ProjectSettings,
-    inventory: Option<&NozzleInventory>,
+    inventory: &NozzleInventory,
 ) -> Result<Option<Activation>, SliceError> {
     let physical_count = physical_count(source)?;
     let tokens = guard_tokens(source, physical_count)?;
@@ -41,13 +41,8 @@ pub(super) fn resolve_activation(
 
     Ok(Some(Activation {
         variants: ActiveVariants {
-            slots: if let Some(inventory) = inventory {
-                inventory.slots(source)?
-            } else {
-                active_variants(source, physical_count)?
-            },
-            inventory_volumes: inventory
-                .map(|inventory| inventory.has_extra_volumes(physical_count)),
+            slots: inventory.slots(source)?,
+            extra_volumes: inventory.has_extra_volumes(physical_count),
         },
         extruders,
     }))
@@ -161,16 +156,12 @@ pub(super) fn resolve_filament_indices(
                 .and_then(|id| id.checked_sub(1))
                 .filter(|&index| index < count)
                 .ok_or_else(|| invalid("filament_map"))?;
-            let variant = if let Some(all_heads) = active.inventory_volumes {
-                Cow::Owned(filament_variant(
-                    source,
-                    (physical_index, logical_index),
-                    sized_volumes,
-                    all_heads,
-                )?)
-            } else {
-                Cow::Borrowed(active.slots[physical_index].1.as_str())
-            };
+            let variant = filament_variant(
+                source,
+                (physical_index, logical_index),
+                sized_volumes,
+                active.extra_volumes,
+            )?;
             Ok(((logical_index + 1) as i32, variant))
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
@@ -207,30 +198,6 @@ fn guard_tokens(
         tokens.extend(split_compressed_commas(group).map(str::to_owned));
     }
     Ok(tokens)
-}
-
-fn active_variants(
-    source: &ProjectSettings,
-    physical_count: usize,
-) -> Result<Vec<(i32, String)>, SliceError> {
-    (0..physical_count)
-        .map(|index| {
-            let extruder_type = get_at(
-                &source.printer.gcode.extruder_type.0,
-                index,
-                "extruder_type",
-            )?;
-            let nozzle_volume_type = get_at(
-                &source.project.gcode.nozzle_volume_type.0,
-                index,
-                "nozzle_volume_type",
-            )?;
-            Ok((
-                index as i32 + 1,
-                canonical_variant(*extruder_type, *nozzle_volume_type),
-            ))
-        })
-        .collect()
 }
 
 fn physical_requests(active_variants: &[(i32, String)]) -> impl Iterator<Item = (i32, &str)> {

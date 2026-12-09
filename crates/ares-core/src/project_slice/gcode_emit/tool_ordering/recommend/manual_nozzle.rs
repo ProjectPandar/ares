@@ -160,7 +160,7 @@ impl Grouping {
             checkpoint,
             &refreshed.project.gcode.filament_map,
             &refreshed,
-            Some(&self.inventory),
+            &self.inventory,
         )
         .map(Some)
     }

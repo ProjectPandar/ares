@@ -142,6 +142,7 @@ pub(crate) fn update_static_filament_maps(
         checkpoint,
         &refreshed.project.gcode.filament_map,
         &refreshed,
+        raw,
     )
     .map(Some)
 }

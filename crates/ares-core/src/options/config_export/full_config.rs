@@ -257,19 +257,29 @@ fn applied_filament_maps(
     raw: &ProjectSettingsRaw,
     lines: &mut Vec<(String, String)>,
 ) {
-    use crate::options::project_variants::{canonical_variant, get_index_for_extruder};
+    use crate::options::project_variants::{
+        NozzleInventory, canonical_variant, get_index_for_extruder, volume_variant,
+    };
     let filament_map = &settings.project.gcode.filament_map.0;
     let extruders = &settings.printer.gcode.extruder_type.0;
     let volumes = &settings.project.gcode.nozzle_volume_type.0;
-    // PrintApply.cpp:1603-1627 / GCode.cpp:8274-8275: copy applied slots,
-    // not the registered {1} placeholder. Reuse the existing variant resolver.
+    let concrete_slots = NozzleInventory::read(raw)
+        .has_extra_volumes(settings.project.print.nozzle_diameter.0.len());
+    // Print.cpp:4693–4724 derives slots from the applied volume map when
+    // the inventory defines extra columns. GCode.cpp:8300–8304 exports them.
     let slots = filament_map
         .iter()
-        .map(|id| {
+        .enumerate()
+        .map(|(filament, id)| {
             let physical = (id.0 - 1) as usize;
             let extruder = extruders.get(physical).unwrap_or(&extruders[0]);
-            let volume = volumes.get(physical).unwrap_or(&volumes[0]);
-            let variant = canonical_variant(*extruder, *volume);
+            let variant = if concrete_slots
+                && let Some(volume) = settings.project.gcode.filament_volume_map.0.get(filament)
+            {
+                volume_variant(*extruder, volume.0)
+            } else {
+                canonical_variant(*extruder, *volumes.get(physical).unwrap_or(&volumes[0]))
+            };
             get_index_for_extruder(
                 (id.0, &variant),
                 Some(&settings.process.region.print_extruder_id.0),
