@@ -164,7 +164,7 @@ pub(super) fn slice_cli_project_to_sink(
             ProjectInput::SavedCliBytes {
                 bytes: input,
                 force_arrange: true,
-                allow_rotations: false,
+                allow_rotations: context.cli_arrange_rotations,
                 transforms: &[],
             }
         }

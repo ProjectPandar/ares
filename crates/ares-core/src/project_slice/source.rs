@@ -128,6 +128,7 @@ pub(crate) enum ProjectInput<'a> {
     ReplacementCliBytes {
         bytes: &'a [u8],
         force_arrange: bool,
+        allow_rotations: bool,
     },
     SavedCliBytes {
         bytes: &'a [u8],

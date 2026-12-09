@@ -121,6 +121,7 @@ pub(super) fn slice_load_settings_source(
                 ProjectInput::ReplacementCliBytes {
                     bytes: input,
                     force_arrange: true,
+                    allow_rotations: context.cli_arrange_rotations,
                 }
             } else {
                 ProjectInput::Bytes(input)

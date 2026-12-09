@@ -278,15 +278,14 @@ pub(super) fn load_profile_slice(
     if project.orient {
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
-    if matches!(
-        project.input,
-        super::ProjectInput::ReplacementCliBytes {
-            force_arrange: true,
-            ..
-        }
-    ) && let Some(plate) = project.plate.filter(|&plate| plate > 0)
+    if let super::ProjectInput::ReplacementCliBytes {
+        force_arrange: true,
+        allow_rotations,
+        ..
+    } = project.input
+        && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
-        loaded = crate::plater::arrange_cli_project_plate(loaded, plate, false)?;
+        loaded = crate::plater::arrange_cli_project_plate(loaded, plate, allow_rotations)?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {

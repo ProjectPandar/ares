@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::{FIRST, OrcaRunner, SETTINGS, Value, fs, json, paired, root};
 use crate::case_support::export_3mf_sliced_rejection::rewrite_project;
 
@@ -43,13 +45,90 @@ fn rotation_does_not_arrange_a_fixed_saved_plate() {
     compare("fits-fixed", false, "0", &["--allow-rotations"]);
 }
 
+#[test]
+fn rotation_forwards_through_replacement_presets() {
+    compare_route(
+        "replacement-selected",
+        "1",
+        &[
+            "--load-settings",
+            "machine.json;process.json",
+            "--load-filaments",
+            "filament.json",
+        ],
+        ["0x0", "52x0", "52x92", "0x92"],
+    );
+}
+
+#[test]
+fn rotation_forwards_through_selected_refresh() {
+    compare_route(
+        "refresh-selected",
+        "1",
+        &[
+            "--uptodate",
+            "--uptodate-settings",
+            "machine.json;process.json",
+            "--uptodate-filaments",
+            "filament.json",
+        ],
+        ["0x0", "56x0", "56x96", "0x96"],
+    );
+}
+
+#[test]
+fn rotation_forwards_through_all_plate_refresh() {
+    compare_route(
+        "refresh-all",
+        "0",
+        &[
+            "--uptodate",
+            "--uptodate-settings",
+            "machine.json;process.json",
+            "--uptodate-filaments",
+            "filament.json",
+        ],
+        ["0x0", "56x0", "56x96", "0x96"],
+    );
+}
+
 fn compare(label: &str, narrow: bool, arrange: &str, rotations: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = root(&format!("saved-arrange-rotations-{label}-"));
+    fs::write(root.join("project.3mf"), prism_project(narrow)).unwrap();
+    let flags = [["--arrange", arrange].as_slice(), rotations].concat();
+    paired(&runner, &root, (label, "1"), &flags, (0, FIRST, None));
+}
+
+fn compare_route(label: &str, selection: &str, route: &[&str], area: [&str; 4]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(&format!("saved-arrange-rotation-route-{label}-"));
+    fs::write(root.join("project.3mf"), prism_project(true)).unwrap();
+    write_route_presets(&root, area, route.contains(&"--uptodate"));
+    let settings = format!(
+        "{};{}",
+        root.join("machine.json").display(),
+        root.join("process.json").display()
+    );
+    let filament = root.join("filament.json");
+    let flags = ["--arrange", "1", "--allow-rotations"]
+        .into_iter()
+        .chain(route.iter().map(|&flag| match flag {
+            "machine.json;process.json" => settings.as_str(),
+            "filament.json" => filament.to_str().unwrap(),
+            _ => flag,
+        }))
+        .collect::<Vec<_>>();
+    paired(&runner, &root, (label, selection), &flags, (0, FIRST, None));
+}
+
+fn prism_project(narrow: bool) -> Vec<u8> {
     let half_width = if narrow { 34 } else { 13 };
-    let project = rewrite_project(ENDER_3, |name, text| match name {
+    rewrite_project(ENDER_3, |name, text| match name {
         "3D/Objects/cube10.stl_1.model" => [("x", half_width), ("y", 4), ("z", 1)]
             .into_iter()
             .fold(text.to_owned(), |mesh, (axis, half)| {
@@ -67,8 +146,69 @@ fn compare(label: &str, narrow: bool, arrange: &str, rotations: &[&str]) {
             settings.to_string()
         }
         _ => text.to_owned(),
+    })
+}
+
+fn write_route_presets(root: &Path, area: [&str; 4], refresh: bool) {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(ENDER_3)).unwrap();
+    let settings: Value = serde_json::from_reader(archive.by_name(SETTINGS).unwrap()).unwrap();
+    let mut machine = json!({
+        "type": "machine", "name": settings["printer_settings_id"],
+        "from": "system", "instantiation": "true", "version": "2.5.0",
+        "printable_area": area, "printer_structure": "corexy",
+        "default_bed_type": "", "default_nozzle_volume_type": ["Standard"],
+        "extruder_variant_list": ["Direct Drive Standard"], "bbl_use_printhost": "0",
+        "flashforge_serial_number": "", "group_algo_with_time": "0", "pellet_modded_printer": "0",
+        "printer_agent": "", "printer_plugin_config_overrides": "",
+        "printhost_authorization_type": "key", "printhost_ssl_ignore_revoke": "0",
+        "thumbnails_format": "PNG"
     });
-    fs::write(root.join("project.3mf"), project).unwrap();
-    let flags = [["--arrange", arrange].as_slice(), rotations].concat();
-    paired(&runner, &root, (label, "1"), &flags, (0, FIRST, None));
+    for key in [
+        "printable_height",
+        "printer_model",
+        "printer_variant",
+        "printer_extruder_id",
+        "printer_extruder_variant",
+        "machine_start_gcode",
+        "machine_end_gcode",
+        "machine_pause_gcode",
+        "before_layer_change_gcode",
+        "layer_change_gcode",
+        "default_filament_profile",
+    ] {
+        if let Some(value) = settings.get(key) {
+            machine[key] = value.clone();
+        }
+    }
+    if refresh {
+        machine["host_type"] = json!("octoprint");
+        machine["change_filament_gcode"] = settings["change_filament_gcode"].clone();
+    }
+    let process = json!({
+        "type": "process", "name": settings["print_settings_id"],
+        "from": "system", "instantiation": "true", "version": "2.5.0",
+        "print_extruder_id": settings["print_extruder_id"],
+        "print_extruder_variant": settings["print_extruder_variant"],
+        "ironing_expansion": "0", "plugins": "",
+        "compatible_printers": settings["print_compatible_printers"]
+    });
+    let filament = json!({
+        "type": "filament", "name": settings["filament_settings_id"][0],
+        "from": "system", "instantiation": "true", "version": "2.5.0",
+        "filament_id": settings["filament_ids"][0],
+        "filament_extruder_variant": settings["filament_extruder_variant"],
+        "filament_start_gcode": settings["filament_start_gcode"],
+        "filament_end_gcode": settings["filament_end_gcode"]
+    });
+    for (name, value) in [
+        ("machine", machine),
+        ("process", process),
+        ("filament", filament),
+    ] {
+        fs::write(
+            root.join(format!("{name}.json")),
+            serde_json::to_vec(&value).unwrap(),
+        )
+        .unwrap();
+    }
 }

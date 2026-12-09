@@ -59,8 +59,19 @@ pub(crate) fn arrange_cli_assembly(
     arrange_cli_all(project, options, false)
 }
 
-pub(crate) fn arrange_cli_saved_project(project: Project) -> Result<Project, SliceError> {
-    arrange_cli_all(project, AssemblyArrangeOptions::default(), true).map(|(project, _)| project)
+pub(crate) fn arrange_cli_saved_project(
+    project: Project,
+    allow_rotations: bool,
+) -> Result<Project, SliceError> {
+    arrange_cli_all(
+        project,
+        AssemblyArrangeOptions {
+            allow_rotations,
+            ..AssemblyArrangeOptions::default()
+        },
+        true,
+    )
+    .map(|(project, _)| project)
 }
 
 fn arrange_cli_all(
