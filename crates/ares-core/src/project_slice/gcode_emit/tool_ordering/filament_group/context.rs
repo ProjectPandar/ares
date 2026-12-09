@@ -1,7 +1,6 @@
 //! ToolOrdering.cpp:1477–1672,1750–1853: static physical-nozzle grouping context.
 use super::super::super::LayerTools;
 use super::{Input, slicing_failure};
-use crate::project::raw_settings::RawConfigValue;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{
     ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings,
@@ -90,7 +89,7 @@ impl Context {
         let mixed = config.option("filament_is_mixed");
         if config.option("enable_filament_dynamic_map").bool()
             || config.option("has_filament_switcher").bool()
-            || rejects_mixed_slots(input, mixed.bools(), layers)
+            || rejects_mixed_slots(settings, mixed.bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || print.nozzle_diameter.0.len() != 2
         {
@@ -312,40 +311,25 @@ fn custom_sequences(
     custom
 }
 
-fn rejects_mixed_slots(input: &Input<'_>, flags: &[bool], layers: &[LayerTools]) -> bool {
+fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[LayerTools]) -> bool {
     if !flags.contains(&true) {
         return false;
     }
-    let settings = input.settings;
     let print = &settings.process.print;
     if settings.project.gcode.filament_map_mode != ProjectFilamentMapMode::AutoForFlush
         || print.print_sequence != ProcessPrintSequence::ByLayer
     {
         return true;
     }
-    let gradients = input.raw.get("filament_mixed_gradient");
-    let deferred = |slot| {
-        print.enable_prime_tower.0
-            || gradients
-                .and_then(|values| values.element(slot))
-                .and_then(RawConfigValue::token)
-                .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
-    };
+    let defer_tower_sublayers = print.enable_prime_tower.0 && print.enable_mixed_color_sublayer.0;
     // ToolOrdering.cpp:2903–2908 groups the physical tools after mixed resolution.
     layers.iter().any(|layer| {
         layer
             .extruders
             .iter()
             .any(|&id| flags.get(id) == Some(&true))
-            || (print.enable_mixed_color_sublayer.0
-                && (layer
-                    .mixed_resolution
-                    .iter()
-                    .any(|&(slot, _)| deferred(slot))
-                    || layer
-                        .mixed_sublayers
-                        .iter()
-                        .any(|group| deferred(group.slot))))
+            || (defer_tower_sublayers
+                && (!layer.mixed_resolution.is_empty() || !layer.mixed_sublayers.is_empty()))
     })
 }
 

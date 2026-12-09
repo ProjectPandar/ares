@@ -34,12 +34,12 @@ Use the three `r2-isolated` derivatives of actual unsliced H2C 0.6 GUI saves:
 no mixed slot, unused slot 3 (50/50 PLA slots 1 and 2), and the same slot
 assigned to cube-1. All use Auto For Flush and Standard counts `1;6`.
 The exact GUI saves use stock tower/change G-code that hits the already
-tracked `new_extruder_retracted_length` dependency: the B82 retraction work
+tracked `new_extruder_retracted_length` dependency: the separately tracked retraction work
 is missing from the assigned base `8509690361`. To isolate grouping, the
 derivatives restore only the source input's tower-off setting and its
 `change_filament_gcode` across all three archives. No geometry, assignment,
 mode, inventory, or mixing edit is added by the isolation. Replay the exact
-GUI saves separately once the B86 assembly is available.
+GUI saves separately once the next integration is available.
 
 Run live Native `--slice 0` first in Official and Seeded. Compare complete
 ordered Native/API/CLI G-code for the unused-slot case and no-mix control

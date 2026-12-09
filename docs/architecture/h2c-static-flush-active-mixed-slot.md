@@ -28,7 +28,7 @@ Manual, Match, by-object and hardware-dependent behavior are unchanged.
 The `r2-isolated` fixed 50/50 mix uses physical PLA slots 1 and 2 on alternating
 whole layers. Its archive derives from an actual unsliced H2C 0.6 GUI save.
 The tower-off setting and original input change macro isolate the accepted
-B82 retraction dependency, which is missing on `15a860cc09`. Native `--slice 0`
+retraction dependency, which is missing on `15a860cc09`. Native `--slice 0`
 uses head/nozzle/volume maps `2,1,1` / `1,0,1` / `0,0,0`; the logical slot has
 no physical filament usage. The existing no-mix and unused-mix cases remain
 whole-output controls.
@@ -43,4 +43,4 @@ the geometric expansion rather than only removing the refusal.
 In both Official and Seeded run Native first and compare the complete ordered
 Native/API/CLI output under the existing generator/vendor timestamp
 normalization; require raw API/CLI equality. No Native G-code is committed.
-The exact stock `r1` replay still waits for the B86 assembly.
+The exact stock `r1` replay still waits for the next integration.

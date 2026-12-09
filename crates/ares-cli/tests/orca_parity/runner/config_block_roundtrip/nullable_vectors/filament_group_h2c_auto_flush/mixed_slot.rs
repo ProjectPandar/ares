@@ -81,6 +81,43 @@ fn active_fixed_sublayers_match_native() {
     case.compare(GenerationMetadata::default());
 }
 
+#[test]
+fn active_gradient_sublayers_match_native() {
+    let case = native_gradient_case("1", "h2c-mixed-sublayers-gradient-on-");
+    let heights = gradient_split_heights(&case.native).collect::<Vec<_>>();
+    assert_eq!(heights.len(), 64);
+    assert!(heights.windows(2).any(|pair| pair[0] != pair[1]));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn active_gradient_without_sublayers_matches_native() {
+    let case = native_gradient_case("0", "h2c-mixed-sublayers-gradient-off-");
+    assert_eq!(gradient_split_heights(&case.native).count(), 0);
+    case.compare(GenerationMetadata::default());
+}
+
+fn native_gradient_case(sublayers: &str, label: &str) -> NativeCase {
+    let update = json!({
+        "enable_mixed_color_sublayer": sublayers,
+        "filament_mixed_gradient": ["0", "0", "1"],
+        "filament_mixed_gradient_range": ["", "", "0.9000,0.1000"],
+    });
+    let project = settings_variant(ACTIVE, update.as_object().unwrap());
+    let case = native_case(&project, label);
+    assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_physical_mix_usage(&case.native);
+    case
+}
+
+fn gradient_split_heights(gcode: &str) -> impl Iterator<Item = f64> + '_ {
+    gcode
+        .lines()
+        .filter_map(|line| line.strip_prefix("; LAYER_HEIGHT: "))
+        .map(|height| height.parse::<f64>().unwrap())
+        .filter(|&height| height > 0.0 && height < 0.299)
+}
+
 fn native_sublayer_case(project: &[u8], label: &str) -> NativeCase {
     let update = json!({"enable_mixed_color_sublayer": "1"});
     let project = settings_variant(project, update.as_object().unwrap());

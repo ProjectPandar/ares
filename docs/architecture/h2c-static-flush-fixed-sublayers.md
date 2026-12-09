@@ -26,7 +26,7 @@ Use the tower-off `r2-isolated` H2C 0.6 active, unused, and no-mix inputs,
 crossing them with the option off and on. Save the checkbox state through
 H2C Prepare → Process → Global → Quality → Layer height, then use only
 that setting delta on the isolated archives. The tower-off and change-macro
-isolation avoids the missing B82 retraction work and the stock Type1 return
+isolation avoids the missing separately tracked retraction work and the stock Type1 return
 UB documented in `2026-10-30-tower-return-travel-uninitialized-read.md`.
 Do not add a parity fixture for the stock save.
 
