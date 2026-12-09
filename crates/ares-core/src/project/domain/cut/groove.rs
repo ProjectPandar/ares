@@ -62,7 +62,7 @@ impl ProjectObject {
         let width_tolerance = f64::from(groove.width_tolerance as f32);
         let half_depth = 0.5 * f64::from(depth);
         let side_shift = 0.5 * f64::from(width + depth / flap_angle.tan());
-        let groove_width = f64::from(calculate_groove_width(groove, radius));
+        let groove_width = calculate_groove_width(groove, radius);
         let shifted = |x, z| frame.translated(Point3d::new(x, 0.0, z));
         let at_z = |z| Plane::new(shifted(0.0, z));
         let side = |sign: f64| flap_rotation(sign * f64::from(flap_angle), sign * groove_angle);
@@ -74,26 +74,28 @@ impl ProjectObject {
         let [strip, lower_shoulder] = below.split(at_z(-half_depth))?;
         let mut upper_pieces = vec![upper_shoulder];
         let mut lower_pieces = vec![lower_shoulder];
+        let gap = groove.gap as f32;
         for index in 0..groove.count {
-            let factor = -0.5 * f64::from(groove.count - 1) + f64::from(index);
-            let offset = factor * (f64::from(groove.gap as f32) + groove_width);
-            let groove_shifted = |x, z| frame.translated(Point3d::new(offset + x, 0.0, z));
+            let factor = -0.5_f32 * (groove.count - 1) as f32 + index as f32;
+            let offset = factor * (gap + groove_width);
+            let groove_shifted =
+                |x, z| frame.translated(Point3d::new(f64::from(offset) + x, 0.0, z));
             let groove_at_z = |z| Plane::new(groove_shifted(0.0, z));
             let groove_left =
                 |shift: f64| Plane::new(groove_shifted(-shift, 0.0).then(left_rotation));
             let groove_right = |shift| Plane::new(groove_shifted(shift, 0.0).then(right_rotation));
             let mut groove_piece = strip.clone();
             if index != 0 {
-                let position = -0.5 * f64::from(groove.gap as f32) - 0.5 * groove_width;
+                let position = -0.5_f32 * gap - 0.5_f32 * groove_width;
                 let [keep, _] = groove_piece.split(Plane::new(
-                    shifted(offset + position, 0.0).then(isolate_rotation),
+                    shifted(f64::from(offset + position), 0.0).then(isolate_rotation),
                 ))?;
                 groove_piece = keep;
             }
             if index + 1 != groove.count {
-                let position = 0.5 * f64::from(groove.gap as f32) + 0.5 * groove_width;
+                let position = 0.5_f32 * gap + 0.5_f32 * groove_width;
                 let [_, keep] = groove_piece.split(Plane::new(
-                    shifted(offset + position, 0.0).then(isolate_rotation),
+                    shifted(f64::from(offset + position), 0.0).then(isolate_rotation),
                 ))?;
                 groove_piece = keep;
             }
@@ -144,6 +146,7 @@ impl ProjectObject {
                     (object_id + side, label + side),
                     (rotation, min_z),
                 );
+                result.multi_groove = groove.count > 1;
                 let offset = Point3d::new(center.x, center.y, 0.0);
                 for instance in result
                     .instances

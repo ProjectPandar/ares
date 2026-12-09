@@ -117,6 +117,20 @@ pub(crate) struct SavedModel {
     pub thumbnails: Vec<Metadata>,
 }
 
+pub(super) fn cut_mesh_center_shift(object: &crate::ProjectObject) -> Option<f64> {
+    let bounds = object
+        .volumes()
+        .first()?
+        .mesh()
+        .vertices()
+        .iter()
+        .fold([f32::INFINITY, f32::NEG_INFINITY], |[min, max], point| {
+            [min.min(point.z as f32), max.max(point.z as f32)]
+        });
+    let shift = (f64::from(bounds[0]) + f64::from(bounds[1])) * 0.5;
+    (shift != 0.0).then_some(shift)
+}
+
 impl Object {
     fn from_placed_stl_object(
         object: &crate::ProjectObject,

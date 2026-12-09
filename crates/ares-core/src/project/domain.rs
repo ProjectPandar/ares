@@ -191,6 +191,7 @@ pub struct ProjectObject {
     id: u32,
     pub(in crate::project) backup_id: Option<i32>,
     pub(in crate::project) cut_identity: Option<super::cut_information::CutIdentity>,
+    pub(in crate::project) multi_groove: bool,
     name: String,
     module: String,
     object_overrides: ObjectOptionOverrides,
