@@ -240,14 +240,13 @@ impl LoadedPresetSources {
             .iter()
             .map(|(path, identity)| (path.as_str(), identity))
             .collect();
-        self.push_vendor_input(
-            VendorInput {
-                id: manifest.id,
-                index: manifest.index,
-                files: parsed,
-            },
-            &identity_map,
-        )
+        let vendor = VendorInput {
+            id: manifest.id,
+            index: manifest.index,
+            files: parsed,
+        };
+        super::filament_id_admission::validate_vendor_filament_ids(&self.catalog, &vendor)?;
+        self.push_vendor_input(vendor, &identity_map)
     }
 
     fn push_vendor_input(

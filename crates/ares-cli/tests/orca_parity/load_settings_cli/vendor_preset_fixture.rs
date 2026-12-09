@@ -1,6 +1,9 @@
 //! Native-first slicing with a staged Ender-3 vendor manifest.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::{Map, Value, json};
 
@@ -45,6 +48,32 @@ fn compare_manifest(
     edit_leaf: impl FnOnce(&Path, &mut Map<String, Value>) -> Vec<Value>,
     edit_manifest: impl FnOnce(&Path),
 ) {
+    compare_selection(label, expected_height, |datadir| {
+        stage_presets(datadir, edit_leaf);
+        edit_manifest(&datadir.join("system/Creality.json"));
+        datadir.join("system/Creality").join(FILAMENT)
+    });
+}
+
+pub(super) fn compare_filament_admission(
+    label: &str,
+    admitted: bool,
+    edit_selection: impl FnOnce(&Path) -> PathBuf,
+) {
+    compare_selection(label, admitted.then_some("0.21"), |datadir| {
+        stage_presets(datadir, |_, process| {
+            process.insert("layer_height".into(), "0.21".into());
+            Vec::new()
+        });
+        edit_selection(datadir)
+    });
+}
+
+fn compare_selection(
+    label: &str,
+    expected_height: Option<&str>,
+    stage: impl FnOnce(&Path) -> PathBuf,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -54,8 +83,7 @@ fn compare_manifest(
         .unwrap()
         .keep();
     let datadir = root.join("datadir");
-    stage_presets(&datadir, edit_leaf);
-    edit_manifest(&datadir.join("system/Creality.json"));
+    let filament = stage(&datadir);
     let vendor = datadir.join("system/Creality");
     let selection = [
         "--datadir".to_owned(),
@@ -67,7 +95,7 @@ fn compare_manifest(
             vendor.join(PROCESS).display()
         ),
         "--load-filaments".to_owned(),
-        vendor.join(FILAMENT).display().to_string(),
+        filament.display().to_string(),
     ];
     fs::write(
         root.join("cube10.stl"),

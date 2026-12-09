@@ -40,6 +40,8 @@ mod point_vector_wire_whitespace;
 mod scalar_string;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
+#[path = "load_settings_cli/vendor_filament_id_admission.rs"]
+mod vendor_filament_id_admission;
 #[path = "load_settings_cli/vendor_from_key_case.rs"]
 mod vendor_from_key_case;
 #[path = "load_settings_cli/vendor_include_key_case.rs"]
