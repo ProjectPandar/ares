@@ -21,7 +21,7 @@ impl CutGroove {
     pub(crate) fn validate_count(self) -> Result<(), SliceError> {
         if !(1..=100).contains(&self.count) {
             return Err(SliceError::InvalidInput(
-                "Dovetail count must be in [1, 100]".into(),
+                "Dovetail Count must be in [1, 100]".into(),
             ));
         }
         Ok(())

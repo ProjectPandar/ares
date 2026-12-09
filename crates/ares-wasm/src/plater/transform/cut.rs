@@ -188,7 +188,7 @@ impl PlaterSession {
         let target = (object, instance);
         if let Some(groove) = options.groove {
             if !(1..=100).contains(&groove.count) {
-                return Err(js_error("Dovetail count must be in [1, 100]"));
+                return Err(js_error("Dovetail Count must be in [1, 100]"));
             }
             if options.connectors.is_some()
                 || options.dowel.is_some()
