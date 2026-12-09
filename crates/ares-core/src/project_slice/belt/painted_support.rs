@@ -2,7 +2,7 @@
 
 use super::{
     brim,
-    support_admission::{admits_distinct_xy_copies, is_x30, lateral_placement_frame},
+    support_admission::{admits_distinct_xy_copies, lateral_placement_frame},
 };
 use crate::{
     BeltRotationAxis, ProcessSupportStyle, ProcessSupportType, ProjectObject,
@@ -34,11 +34,11 @@ pub(super) fn admits(
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
     let mode = (options.support_type, options.support_style);
-    let hybrid_x30 =
-        mode == (
+    let automatic_hybrid = mode
+        == (
             ProcessSupportType::TreeAuto,
             ProcessSupportStyle::TreeHybrid,
-        ) && is_x30(printer);
+        );
 
     let supported_style = match mode {
         _ if organic_layout => true,
@@ -60,12 +60,12 @@ pub(super) fn admits(
             | ProcessSupportStyle::TreeStrong
             | ProcessSupportStyle::TreeHybrid
             | ProcessSupportStyle::Organic,
-        ) => options.support_on_build_plate_only.0 || hybrid_x30,
+        ) => options.support_on_build_plate_only.0 || automatic_hybrid,
         _ => false,
     };
     if resolved.logical_filament_count != 1
         || resolved.usage.supported_used_filaments != [0]
-        || (printer.belt_slice_rotation_angle.0 != 45.0 && !hybrid_x30 && !organic_layout)
+        || (printer.belt_slice_rotation_angle.0 != 45.0 && !automatic_hybrid && !organic_layout)
         || !supported_style
     {
         return false;
@@ -97,7 +97,7 @@ pub(super) fn admits(
         || organic_layout
         || (owner.print_objects.len() == placements
             && ((automatic_grid && admits_distinct_xy_copies(source, placements))
-                || (hybrid_x30
+                || (automatic_hybrid
                     && lateral_placement_frame(source, printer.belt_slice_rotation, placements)
                         .is_some())));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
@@ -115,10 +115,10 @@ pub(super) fn admits(
             ProcessSupportStyle::Snug,
         ) => states[1] || states[2],
         // TreeSupport.cpp:1275–1282 appends enforcer overhangs before tree generation.
-        (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => states[1] || states[2],
-        (ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) if hybrid_x30 => {
-            states[1] || states[2]
-        }
+        (
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::Organic | ProcessSupportStyle::TreeHybrid,
+        ) => states[1] || states[2],
         _ => blocker_only,
     };
     placements_allowed && brim_allowed && admitted_states

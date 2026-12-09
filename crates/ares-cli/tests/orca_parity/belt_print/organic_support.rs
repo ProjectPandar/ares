@@ -69,11 +69,6 @@ fn rejects_remaining_tree_model_landings_and_manual_support_on_belts() {
             ("support_on_build_plate_only", "0"),
         ][..],
         &[
-            ("support_style", "tree_hybrid"),
-            ("support_on_build_plate_only", "0"),
-            ("belt_slice_rotation_angle", "45"),
-        ],
-        &[
             ("support_style", "tree_slim"),
             ("support_type", "tree(manual)"),
         ],

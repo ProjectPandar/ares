@@ -2,15 +2,9 @@ use super::{EPSILON, back_transform, brim};
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
     ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
-    options::PrinterRemainingOptions,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     project_slice::support_material::resolve_style,
 };
-
-pub(super) fn is_x30(printer: &PrinterRemainingOptions) -> bool {
-    printer.belt_slice_rotation == BeltRotationAxis::X
-        && (printer.belt_slice_rotation_angle.0 - 30.0).abs() <= EPSILON
-}
 
 pub(super) fn tree_support_layouts(
     resolved: &BoundedResolvedProjectConfig,
@@ -190,7 +184,7 @@ pub(super) fn admits_support_style(
         // contact bands between Slim and Hybrid when build-plate-only is disabled.
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) => {
-            object.support_on_build_plate_only.0 || (hybrid_landing_layout && is_x30(printer))
+            object.support_on_build_plate_only.0 || hybrid_landing_layout
         }
         _ => false,
     };

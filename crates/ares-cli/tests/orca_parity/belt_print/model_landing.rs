@@ -3,6 +3,8 @@ use super::{rewrite_project, run_ares};
 use serde_json::{Map, Value, json};
 use std::fs;
 
+#[path = "model_landing/hybrid_angles.rs"]
+mod hybrid_angles;
 #[path = "model_landing/organic.rs"]
 mod organic;
 #[path = "model_landing/painted.rs"]
