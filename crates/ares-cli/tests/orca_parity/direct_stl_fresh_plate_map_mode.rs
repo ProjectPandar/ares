@@ -90,7 +90,55 @@ fn explicit_auto_match_and_map_override_the_fresh_plate() {
     );
 }
 
+#[test]
+fn nil_initial_travel_speed_is_a_slice_failure() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let argv = arguments(root, Some(AUTO), "30,nil", &[]);
+    crate::case_support::nonfinite_feedrate::assert_failure(root, &argv);
+}
+
+#[test]
+fn selected_first_or_sole_travel_nil_is_a_slice_failure() {
+    for speed in ["nil,70", "nil"] {
+        let Some(runner) = OrcaRunner::from_env().unwrap() else {
+            return;
+        };
+        let root = runner.work_dir();
+        let argv = arguments(root, Some(MANUAL), speed, &[MODE, MANUAL]);
+        crate::case_support::nonfinite_feedrate::assert_failure(root, &argv);
+    }
+}
+
+#[test]
+fn second_head_uses_70_with_an_unused_nil_in_the_first_column() {
+    compare_speed(
+        Some(MANUAL),
+        &[MODE, MANUAL, MAP, "1,2"],
+        MANUAL_IDENTITY,
+        "nil,70",
+    );
+}
+
+#[test]
+fn first_head_uses_30_with_an_unused_nil_in_the_second_column() {
+    compare_speed(
+        Some(MANUAL),
+        &[MODE, MANUAL],
+        MANUAL_IDENTITY_FIRST,
+        "30,nil",
+    );
+}
+
+const MANUAL_IDENTITY_FIRST: ExpectedMap = (MANUAL, "1,1", "0,0", "F1800");
+
 fn compare(preset_mode: Option<&str>, extras: &[&str], expected: ExpectedMap) {
+    compare_speed(preset_mode, extras, expected, "30,70");
+}
+
+fn compare_speed(preset_mode: Option<&str>, extras: &[&str], expected: ExpectedMap, speed: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped(
             "fresh plate filament mapping requires Native OrcaSlicer",
@@ -98,6 +146,23 @@ fn compare(preset_mode: Option<&str>, extras: &[&str], expected: ExpectedMap) {
         return;
     };
     let root = runner.work_dir();
+    let argv = arguments(root, preset_mode, speed, extras);
+    let (_, native) = slice(runner.bin(), root, "native", &argv);
+    assert_map(&native, expected, root);
+    let (_, ares) = slice(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
+    assert_map(&ares, expected, root);
+    assert!(
+        ares == native,
+        "complete ordered G-code differs at {root:?}"
+    );
+}
+
+fn arguments(
+    root: &Path,
+    preset_mode: Option<&str>,
+    speed: &str,
+    extras: &[&str],
+) -> Vec<OsString> {
     let (settings, filament, input) = fixture_inputs(root);
     let mut filaments = filament.clone();
     if let Some(preset_mode) = preset_mode {
@@ -165,8 +230,9 @@ fn compare(preset_mode: Option<&str>, extras: &[&str], expected: ExpectedMap) {
         "--slice",
         "0",
     ];
+    let travel_speed = format!("--initial-layer-travel-speed={speed}");
     if preset_mode.is_some() {
-        argv.push("--initial-layer-travel-speed=30,70");
+        argv.push(&travel_speed);
     }
     argv.extend_from_slice(extras);
     let argv = argv
@@ -176,14 +242,7 @@ fn compare(preset_mode: Option<&str>, extras: &[&str], expected: ExpectedMap) {
         .collect::<Vec<_>>();
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
 
-    let (_, native) = slice(runner.bin(), root, "native", &argv);
-    assert_map(&native, expected, root);
-    let (_, ares) = slice(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
-    assert_map(&ares, expected, root);
-    assert!(
-        ares == native,
-        "complete ordered G-code differs at {root:?}"
-    );
+    argv
 }
 
 fn edit_preset(path: &Path, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) {

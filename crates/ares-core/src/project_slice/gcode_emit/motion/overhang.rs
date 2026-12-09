@@ -61,7 +61,8 @@ pub(super) struct BoundaryContext<'a> {
 
 pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
     let boundary = request.geometry.previous_layer_boundary?;
-    if !(request.options.enable_overhang_speed || request.options.enable_overhang_bridge_fan)
+    if !request.original_speed.is_finite()
+        || !(request.options.enable_overhang_speed || request.options.enable_overhang_bridge_fan)
         || request.on_first_layer
         || request.object_layer_over_raft
         || !matches!(

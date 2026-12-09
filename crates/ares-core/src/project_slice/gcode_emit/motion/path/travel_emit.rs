@@ -1,4 +1,4 @@
-use super::{super::format::Precision, push_axis};
+use super::super::format::Precision;
 
 /// `GCodeWriter::travel_to_xy` (`GCodeWriter.cpp:873-890`): the writer subtracts its XY offset.
 pub(in crate::project_slice::gcode_emit::motion) fn xy_with_comment(
@@ -11,7 +11,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn xy_with_comment(
     output.extend_from_slice(b"G1 ");
     state.push_xy_words(output, (x, y), None, precision);
     output.extend_from_slice(b" F");
-    push_axis(output, feedrate);
+    state.feedrate.push(output, feedrate);
     output.extend_from_slice(comment.as_bytes());
     output.push(b'\n');
 }
@@ -36,7 +36,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn xyz_with_comment(
         state.push_xy_words(output, (x, y), Some(z), state.configured_precision());
     }
     output.extend_from_slice(b" F");
-    push_axis(output, feedrate);
+    state.feedrate.push(output, feedrate);
     output.extend_from_slice(comment.as_bytes());
     output.push(b'\n');
     state.record_z(z);

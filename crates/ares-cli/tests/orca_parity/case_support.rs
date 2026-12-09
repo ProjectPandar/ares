@@ -185,6 +185,8 @@ mod direct_stl_print_validation;
 mod direct_stl_slice;
 #[path = "export_statistics.rs"]
 mod export_statistics;
+#[path = "nonfinite_feedrate.rs"]
+mod nonfinite_feedrate;
 #[path = "option_only_stl_exit_codes.rs"]
 mod option_only_stl_exit_codes;
 #[path = "preset_scalar_string_vectors.rs"]

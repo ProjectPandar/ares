@@ -86,11 +86,11 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
             },
         );
         if (last_feedrate - feedrate).abs() > 60.0 {
-            extrusion::speed(output, feedrate, properties);
+            extrusion::speed(output, state, feedrate, properties);
             state.current_feedrate = feedrate;
             last_feedrate = feedrate;
         } else if (original_feedrate - feedrate).abs() <= 60.0 {
-            extrusion::speed(output, original_feedrate, properties);
+            extrusion::speed(output, state, original_feedrate, properties);
             state.current_feedrate = original_feedrate;
             last_feedrate = original_feedrate;
         }

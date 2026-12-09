@@ -208,7 +208,7 @@ impl PathProperties<'_> {
         let Some((min, max)) = options.resonance_avoidance else {
             return speed;
         };
-        if self.feature != "Outer wall" || speed >= max {
+        if self.feature != "Outer wall" || !speed.is_finite() || speed >= max {
             speed
         } else if speed < min + ((max - min) / 2.0) {
             speed.min(min)

@@ -298,6 +298,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     // deferred retraction. Flush only retract/wipe (not a travel lift) before
     // end G-code (`GCode.cpp` final object teardown).
     motion::retract_for_print_end(&mut output, &mut state);
+    state.feedrate.check(traversal)?;
     motion::append_exclude_end(&mut output, &mut state);
     // `position` = the LIVE writer position at print end
     // (`GCode.cpp:3478`), including a trailing lift/timelapse Z — not

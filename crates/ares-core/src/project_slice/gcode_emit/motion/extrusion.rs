@@ -1,7 +1,6 @@
 use super::{
     EmitState, arc,
     features::{PathProperties, feature_description, is_bridge_feature},
-    format::push_axis,
 };
 
 pub(super) fn push_feature_comment(output: &mut Vec<u8>, gcode_comments: bool, feature: &str) {
@@ -206,9 +205,14 @@ pub(super) fn for_length(
     e_per_mm * length
 }
 
-pub(super) fn speed(output: &mut Vec<u8>, feedrate: f64, properties: PathProperties<'_>) {
+pub(super) fn speed(
+    output: &mut Vec<u8>,
+    state: &EmitState,
+    feedrate: f64,
+    properties: PathProperties<'_>,
+) {
     output.extend_from_slice(b"G1 F");
-    push_axis(output, feedrate);
+    state.feedrate.push(output, feedrate);
     output.extend_from_slice(b";_EXTRUDE_SET_SPEED");
     if properties.feature == "Outer wall" {
         output.extend_from_slice(b";_EXTERNAL_PERIMETER");

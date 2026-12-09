@@ -1,4 +1,4 @@
-use super::super::{EmitState, LiftMode, arc, format::axis as format_axis};
+use super::super::{EmitState, LiftMode, arc};
 
 mod printable_area;
 mod spiral;
@@ -265,7 +265,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
                         precision.axis(x),
                         precision.axis(y),
                         precision.axis(raised_z),
-                        format_axis(state.travel_feedrate)
+                        state.feedrate.format(state.travel_feedrate)
                     )
                     .as_bytes(),
                 );
@@ -369,9 +369,9 @@ pub(super) fn append_spiral_vase(output: &mut Vec<u8>, state: &mut EmitState) {
     }
     let feedrate = z_feedrate(state);
     let raised = state.writer_z.unwrap_or(state.layer_z) + state.options.z_hop;
-    output.extend_from_slice(
-        format!("G1 {} F{}\n", state.z_words(raised), format_axis(feedrate)).as_bytes(),
-    );
+    let words = state.z_words(raised);
+    let formatted_feedrate = state.feedrate.format(feedrate);
+    output.extend_from_slice(format!("G1 {words} F{formatted_feedrate}\n").as_bytes());
     state.current_feedrate = feedrate;
     state.record_z(raised);
     state.lifted = true;
@@ -390,7 +390,7 @@ fn append_linear(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64, com
         format!(
             "G1 {} F{}{comment}\n",
             state.z_words(raised_z),
-            format_axis(feedrate)
+            state.feedrate.format(feedrate)
         )
         .as_bytes(),
     );

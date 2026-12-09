@@ -170,6 +170,7 @@ pub(super) fn emit(
             timelapse_context,
         )?;
     }
+    state.feedrate.check(traversal)?;
     spiral.process_layer(
         output,
         spiral_vase::Layer {

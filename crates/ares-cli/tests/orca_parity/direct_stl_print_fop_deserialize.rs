@@ -151,22 +151,6 @@ fn interior_empty_element_is_rejected() {
     );
 }
 
-#[test]
-fn leading_travel_nil_is_rejected() {
-    rejects_ub(
-        &["--initial-layer-travel-speed=nil,35%"],
-        "initial_layer_travel_speed: first element must not be nil",
-    );
-}
-
-#[test]
-fn only_travel_nil_is_rejected() {
-    rejects_ub(
-        &["--initial-layer-travel-speed=nil"],
-        "initial_layer_travel_speed: first element must not be nil",
-    );
-}
-
 fn compare_travel(actions: &[&str], value: Option<&str>) {
     compare_footer(
         actions,

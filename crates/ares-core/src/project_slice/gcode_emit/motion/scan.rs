@@ -3,7 +3,6 @@
 //! `M976 S1 P1` + `M400 P100`.
 
 use super::extrusion;
-use super::format;
 use super::state::EmitState;
 
 pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState) {
@@ -45,7 +44,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
                 format!(
                     "G1 {} F{}{comment}\n",
                     state.z_words(raised),
-                    format::axis(feedrate)
+                    state.feedrate.format(feedrate)
                 )
                 .as_bytes(),
             );
@@ -88,7 +87,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
             format!(
                 "G1 {} F{}{comment}\n",
                 state.z_words(dest),
-                format::axis(z_feedrate)
+                state.feedrate.format(z_feedrate)
             )
             .as_bytes(),
         );
@@ -132,7 +131,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
                 format!(
                     "G1 E{} F{}{comment}\n",
                     extrusion::format_e(state, unretract),
-                    format::axis(state.options.deretraction_feedrate)
+                    state.feedrate.format(state.options.deretraction_feedrate)
                 )
                 .as_bytes(),
             );

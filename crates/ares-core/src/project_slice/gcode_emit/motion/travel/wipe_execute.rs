@@ -1,6 +1,5 @@
 //! GCode.cpp:677-756 Wipe::wipe movement, independent of retraction bookkeeping.
 
-use super::super::format::axis as format_axis;
 use super::super::{extrusion, state::EmitState};
 use super::wipe_path::WipePath;
 use super::wipe_sequence::gcode_comment;
@@ -22,9 +21,9 @@ pub(super) fn emit(
     };
     output.extend_from_slice(wipe_start.as_bytes());
     let speed_line = if cooling_marker {
-        format!("G1 F{};_WIPE\n", format_axis(wipe_speed * 60.0))
+        format!("G1 F{};_WIPE\n", state.feedrate.format(wipe_speed * 60.0))
     } else {
-        format!("G1 F{}\n", format_axis(wipe_speed * 60.0))
+        format!("G1 F{}\n", state.feedrate.format(wipe_speed * 60.0))
     };
     output.extend_from_slice(speed_line.as_bytes());
     state.current_feedrate = wipe_speed * 60.0;

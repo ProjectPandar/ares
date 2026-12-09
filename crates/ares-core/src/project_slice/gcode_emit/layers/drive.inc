@@ -11,12 +11,8 @@
             group_start = 0;
             status_layer = 0;
             if let Some(phase) = phases.get(phase_index) {
-                // `GCode.cpp:3359-3361`: after the finished object's layers
-                // (its stop label already written) and before the instance
-                // transition, disable power loss recovery once the
-                // second-layer block ran with `Enable`; `:3367` then
-                // resets the flag for the incoming instance (whose own
-                // second layer re-arms it).
+                // `GCode.cpp:3359–3367` disables power loss recovery between
+                // objects and resets the flag for the incoming second layer.
                 output.extend_from_slice(
                     crate::gcode_power_loss_recovery::finish_command(
                         state.tags.is_bbl(),
@@ -243,6 +239,7 @@
             brims.emit_pure_aprons(
                 output, state, (timelapse_context, &instances), &layer_tools.extruders,
             )?;
+            state.feedrate.check(traversal)?;
             cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
             previous_layer_z = layer_z;
             chunk_index += 1;
@@ -389,6 +386,7 @@
         )?;
         // An empty final visit can bypass the per-entry tail.
         layer_end::append_farthest_fallback(output, state, timelapse_context)?;
+        state.feedrate.check(traversal)?;
         cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
         if state.wipe_tower.is_some() {
             final_chunk = Some((tool_ordering, final_entry, chunk_slices, chunk_perimeter_spacing));

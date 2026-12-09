@@ -1,6 +1,6 @@
 //! `GCodeWriter.cpp::_spiral_travel_to_z:1200-1275` (345efec64c7b).
 
-use super::{EmitState, format_axis, z_feedrate};
+use super::{EmitState, z_feedrate};
 use crate::geometry::arc_welder::arc_discretization_steps;
 use crate::project_slice::gcode_emit::motion::format::Precision;
 
@@ -30,7 +30,7 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
                 precision.axis(raised_z),
                 precision.axis(i),
                 precision.axis(j),
-                format_axis(feedrate)
+                state.feedrate.format(feedrate)
             )
             .as_bytes(),
         );
@@ -50,7 +50,9 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
         };
         let start_angle = (y - center_y).atan2(x - center_x);
         output.reserve(segments * 40);
-        output.extend_from_slice(format!("G1 F{}{comment}\n", format_axis(feedrate)).as_bytes());
+        output.extend_from_slice(
+            format!("G1 F{}{comment}\n", state.feedrate.format(feedrate)).as_bytes(),
+        );
         for index in 1..segments {
             let progress = index as f64 / segments as f64;
             let angle = start_angle + std::f64::consts::TAU * progress;

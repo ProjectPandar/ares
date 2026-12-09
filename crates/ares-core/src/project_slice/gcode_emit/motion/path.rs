@@ -19,7 +19,7 @@ use retraction::inside_support_islands;
 
 use super::{
     EmitState, LayerGeometry, arc, clip, extrusion, fan, features::PathProperties,
-    features::role_id, format::push_axis, overhang, set_accel_and_jerk,
+    features::role_id, overhang, set_accel_and_jerk,
 };
 
 pub(super) const SOURCE_EPSILON_MM: f64 = 1e-4;
@@ -168,10 +168,10 @@ fn emit_piece(
     }
 
     let (acceleration, configured_speed) = properties.kinematics(state, requested_speed);
-    // GCode.cpp:9520–9523,9696–9708 uses the emitted flow for the overhang cap too.
+    // GCode.cpp:9520–9523,9696–9708 uses emitted flow for both caps.
     let volumetric_speed_limit = state.options.max_volumetric_speed
         / extrusion::effective_flow_at_emission(properties, state);
-    let capped_speed = if state.options.max_volumetric_speed > 0.0 {
+    let capped_speed = if configured_speed.is_finite() && state.options.max_volumetric_speed > 0.0 {
         configured_speed.min(volumetric_speed_limit)
     } else {
         configured_speed
@@ -323,7 +323,7 @@ fn emit_piece(
             },
         );
     }
-    extrusion::speed(output, state.extrusion_feedrate, properties);
+    extrusion::speed(output, state, state.extrusion_feedrate, properties);
     state.current_feedrate = state.extrusion_feedrate;
     // `GCode.cpp:7115`: sloped paths run through the same processed
     // `extrude_path` loop when `estimate` produced `new_points` — the

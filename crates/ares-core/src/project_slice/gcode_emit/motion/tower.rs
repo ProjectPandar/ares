@@ -1,5 +1,4 @@
 //! `GCode.cpp::WipeTowerIntegration::append_tcr2` live writer operations.
-use super::format::axis;
 use super::{EmitState, LayerGeometry, arc, path, travel};
 use crate::geometry::CoordinateScale;
 
@@ -142,7 +141,9 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
         String::new()
     };
     let words = state.z_words(z);
-    output.extend_from_slice(format!("G1 {words} F{}{comment}\n", axis(feedrate)).as_bytes());
+    output.extend_from_slice(
+        format!("G1 {words} F{}{comment}\n", state.feedrate.format(feedrate)).as_bytes(),
+    );
     state.record_z(z);
     state.current_feedrate = feedrate;
     state.lifted_amount = 0.0;

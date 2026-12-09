@@ -5,9 +5,7 @@
 use super::super::super::{retraction, travel_emit};
 use super::dispatch;
 use super::travel_will_move_z;
-use crate::project_slice::gcode_emit::motion::{
-    EmitState, LiftMode, format::axis as format_axis, travel,
-};
+use crate::project_slice::gcode_emit::motion::{EmitState, LiftMode, travel};
 
 pub(super) struct MoveContext<'a> {
     pub travel_x: f64,
@@ -235,7 +233,7 @@ pub(super) fn emit_approach_move(
                 format!(
                     "G1 Z{} F{}\n",
                     z_travel_precision.axis(leg_z),
-                    format_axis(z_feedrate)
+                    state.feedrate.format(z_feedrate)
                 )
                 .as_bytes(),
             );
@@ -314,7 +312,7 @@ pub(super) fn emit_approach_move(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
                     z_travel_precision.axis(leg_z),
-                    format_axis(z_feedrate)
+                    state.feedrate.format(z_feedrate)
                 )
                 .as_bytes(),
             );
@@ -370,7 +368,7 @@ pub(super) fn emit_approach_move(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
                     z_travel_precision.axis(leg_z),
-                    format_axis(z_feedrate)
+                    state.feedrate.format(z_feedrate)
                 )
                 .as_bytes(),
             );

@@ -59,6 +59,37 @@ pub(super) fn assembly_arrange_failed(_output: &Path, error: ares_core::SliceErr
     )
 }
 
+pub(super) fn nonfinite_feedrate(output: &Path, error: ares_core::SliceError) -> CliFailure {
+    let ares_core::SliceError::NonFiniteFeedrate {
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density,
+        ..
+    } = error
+    else {
+        unreachable!("slice error mapping selected the feedrate failure");
+    };
+    for_output(output)(
+        -100,
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density,
+        #[cfg(target_os = "linux")]
+        "non-finite feedrate cannot be emitted",
+        format!("{error}\n"),
+    )
+}
+
 fn make(
     return_code: i32,
     #[cfg(target_os = "linux")]

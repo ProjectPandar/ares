@@ -1,7 +1,7 @@
 //! The post-travel z re-statement (`GCode.cpp:6381-6386`) plus the
 //! retracted-path descent of an eager-lifted nozzle.
 
-use crate::project_slice::gcode_emit::motion::{EmitState, format::axis as format_axis, travel};
+use crate::project_slice::gcode_emit::motion::{EmitState, travel};
 
 /// `GCodeWriter::_travel_to_z` emission for the re-state lines
 /// (`GCodeWriter.cpp:824` callers): emits `G1 Z<z> F<lift feed>` plus
@@ -12,7 +12,7 @@ fn emit_z_restate(output: &mut Vec<u8>, state: &mut EmitState, z: f64, comment: 
         format!(
             "G1 {} F{}{comment}\n",
             state.z_words(z),
-            format_axis(z_feedrate)
+            state.feedrate.format(z_feedrate)
         )
         .as_bytes(),
     );

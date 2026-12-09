@@ -1,6 +1,56 @@
-#[inline]
-pub(super) fn push_axis(output: &mut Vec<u8>, value: f64) {
-    push_fixed(output, value, 3);
+use std::cell::Cell;
+
+use crate::{
+    SliceError, project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
+
+/// The writer builds each layer in memory. Latch conversion failure so callers
+/// can discard the layer before its G-code is processed or published.
+#[derive(Default)]
+pub(in crate::project_slice::gcode_emit) struct FeedrateFormatter(Cell<bool>);
+
+impl FeedrateFormatter {
+    pub(super) fn push(&self, output: &mut Vec<u8>, value: f64) {
+        if self.accepts(value) {
+            push_fixed(output, value, 3);
+        }
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn format(&self, value: f64) -> String {
+        if self.accepts(value) {
+            fixed_string(value, 3)
+        } else {
+            String::new()
+        }
+    }
+
+    fn accepts(&self, value: f64) -> bool {
+        // GCodeWriter.cpp:1683–1705 casts the rounded double to int64_t.
+        // NaN has no integer representation; do not enter the fixed formatter.
+        let finite = value.is_finite();
+        if !finite {
+            self.0.set(true);
+        }
+        finite
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn check(
+        &self,
+        traversal: &PreparedPostClassicTraversal,
+    ) -> Result<(), SliceError> {
+        if !self.0.get() {
+            return Ok(());
+        }
+        let settings = &traversal.resolved.views.full;
+        Err(SliceError::NonFiniteFeedrate {
+            plate_index: traversal.project.first_plate_id(),
+            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+            wall_loops: settings.process.region.wall_loops.0,
+            sparse_infill_density: f64::from(
+                settings.process.region.sparse_infill_density.0 as f32,
+            ),
+        })
+    }
 }
 
 /// GCodeFormatter precision for a single writer move. Feedrate always uses three digits.
@@ -39,10 +89,6 @@ impl Precision {
             (value * 1_000.0).round() * 0.001
         }
     }
-}
-
-pub(super) fn axis(value: f64) -> String {
-    fixed_string(value, 3)
 }
 
 fn fixed_string(value: f64, precision: usize) -> String {

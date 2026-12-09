@@ -2,9 +2,7 @@
 //! variants (`GCodeWriter.cpp:685-806`).
 
 use super::super::travel_emit;
-use crate::project_slice::gcode_emit::motion::{
-    EmitState, LiftMode, format::axis as format_axis, travel,
-};
+use crate::project_slice::gcode_emit::motion::{EmitState, LiftMode, travel};
 
 /// The lifted first-travel description shared by the dispatch branch
 /// (`GCodeWriter.cpp:748-777`): XY destination and comment, the
@@ -57,7 +55,9 @@ pub(super) fn emit_retracted_first_travel(
                 format!(
                     "G1 {} F{}{}\n",
                     state.z_words(raised_z),
-                    format_axis(travel::lift_z_feedrate_at(state, raised_z)),
+                    state
+                        .feedrate
+                        .format(travel::lift_z_feedrate_at(state, raised_z)),
                     if state.options.gcode_comments {
                         " ; normal lift Z"
                     } else {
@@ -93,7 +93,7 @@ pub(super) fn emit_retracted_first_travel(
             format!(
                 "G1 Z{} F{}{lift_comment}\n",
                 precision.axis(raised_z),
-                format_axis(feedrate)
+                state.feedrate.format(feedrate)
             )
             .as_bytes(),
         );
@@ -121,7 +121,7 @@ pub(super) fn emit_retracted_first_travel(
                 format!(
                     "G1 Z{} F{}{first_travel_comment}\n",
                     precision.axis(raised_z),
-                    format_axis(travel::lift_z_feedrate(state))
+                    state.feedrate.format(travel::lift_z_feedrate(state))
                 )
                 .as_bytes(),
             );
@@ -156,7 +156,7 @@ pub(super) fn emit_retracted_first_travel(
             format!(
                 "G1 Z{} F{}{first_travel_comment}\n",
                 precision.axis(raised_z),
-                format_axis(travel::lift_z_feedrate(state))
+                state.feedrate.format(travel::lift_z_feedrate(state))
             )
             .as_bytes(),
         );

@@ -146,6 +146,13 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// The motion writer cannot encode a non-finite feedrate.
+    NonFiniteFeedrate {
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     /// OrcaSlicer.cpp:6286-6291: a slicing/export exception, returned as CLI -100.
     Slicing {
         message: String,
@@ -239,6 +246,7 @@ impl fmt::Display for SliceError {
                 let head = if *extruder == 0 { "left" } else { "right" };
                 write!(f, "Grouping error: {filament_type} cannot be placed in the {head} nozzle")
             }
+            Self::NonFiniteFeedrate { .. } => f.write_str("non-finite feedrate cannot be emitted"),
             Self::Validate { message, .. }
             | Self::FilamentsDifferentTemperature { message, .. }
             | Self::SequentialPrintCollision { message, .. }

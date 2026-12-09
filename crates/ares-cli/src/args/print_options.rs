@@ -194,17 +194,6 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         )
         .exit();
     }
-    // Config.cpp:715–735 and GCodeWriter.cpp:1683–1689 propagate and cast NaN.
-    if entries
-        .get("initial_layer_travel_speed")
-        .is_some_and(|values| values.first().is_some_and(|value| value == "nil"))
-    {
-        Error::raw(
-            ErrorKind::ValueValidation,
-            "initial_layer_travel_speed: first element must not be nil",
-        )
-        .exit();
-    }
 
     if !direct_print {
         Error::raw(

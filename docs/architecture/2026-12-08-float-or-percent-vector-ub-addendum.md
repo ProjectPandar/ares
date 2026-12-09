@@ -29,23 +29,33 @@ the CLI boundary with the decoder's clear `empty Orca float-or-percent vector
 element` error. This follows the existing `2026-11-09-float-vector-empty-token-
 uninitialized-read.md` ARD, whose same source rule covers `coFloats`.
 
-## Excluded first/sole nil reaching travel feedrate
+## Defined nullable elements
 
-A nullable `nil` is a defined vector sentinel and remains in scope for footer
-serialization when it is not the first active travel value. However, when the
-first or sole value of `initial_layer_travel_speed` is `nil`, the selected
-travel feedrate is NaN. In the pinned Native run this reaches
-`GCodeWriter.cpp:891,994,1182,1214` through `Config.cpp:715–735` and produces
-`G1 Z.6 F-9223372036854775.808`, a NaN-to-integer conversion. This is an
-upstream UB result, not a parity value to port.
+An unused `nil` remains in scope for footer serialization and whole-output
+comparison, regardless of its vector position. `nil` on
+`small_perimeter_speed` is also a defined nullable sentinel; its config block
+omits the nil-valued key through the existing `GCode::append_full_config`
+`is_nil()` rule at `GCode.cpp:8371–8374`.
 
-Ares rejects a first-element nil for `initial_layer_travel_speed` at the CLI
-boundary with a clear unsupported-UB diagnostic. The exact input is excluded
-from parity fixtures. Tail and middle nil elements remain in scope and are
-compared through the serialized footer and complete output. `nil` on
-`small_perimeter_speed` is also a defined nullable sentinel for this slice;
-its config block omits the nil-valued key through the existing
-`GCode::append_full_config` `is_nil()` rule at `GCode.cpp:8371–8374`.
+## Nullable speeds reaching the shared feedrate conversion
+
+The same upstream UB is reachable through both `initial_layer_travel_speed`
+and `internal_bridge_speed`. The former is selected by the travel writer
+at `GCodeWriter.cpp:890–892,1211–1215`; the latter is selected by the internal
+bridge role at `GCode.cpp:9542–9544` and survives the volumetric cap at
+`GCode.cpp:9647–9649`. Both values reach the shared
+`GCodeFormatter::emit_axis` conversion in `GCodeWriter.cpp:1683–1705`, where
+line 1689 converts the rounded scaled value to `int64_t`. With a selected nil
+value, Native emits the undefined `F-9223372036854775.808` word. Both keys
+are therefore listed here as upstream-UB exclusions; the undefined Native F
+bytes are not Ares parity targets.
+
+Ares handles these reachable nils at the common motion feedrate conversion,
+not with a key-specific list. The typed error is specified in
+`docs/architecture/2026-12-10-nonfinite-feedrate-error.md`: the CLI reports
+slicing failure `-100` (POSIX exit `156`) with the deterministic result report
+and does not emit a G-code artifact. Finite controls remain strict whole-G-code
+Native comparisons.
 
 ## Excluded wholly empty vectors reaching indexed lookup
 

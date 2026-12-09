@@ -4,7 +4,7 @@
 //! duplicates), and the FINAL waypoint goes through `travel_to_xyz`
 //! carrying the scarf destination z when a z ratio applies.
 
-use crate::project_slice::gcode_emit::motion::{EmitState, arc, format::axis as format_axis};
+use crate::project_slice::gcode_emit::motion::{EmitState, arc};
 
 /// Emit `route[1..]` — the detour waypoints after the first approach
 /// move — and return whether the final leg already consumed the layer z.
@@ -42,7 +42,7 @@ pub(super) fn emit_detour_waypoints(
                     format!(
                         "G1 {} F{}\n",
                         state.xy_words((point.x, point.y), None, state.precision()),
-                        format_axis(feedrate)
+                        state.feedrate.format(feedrate)
                     )
                     .as_bytes(),
                 );
@@ -51,7 +51,7 @@ pub(super) fn emit_detour_waypoints(
                     format!(
                         "G1 {} F{}{route_comment}\n",
                         state.xy_words((point.x, point.y), Some(z), state.configured_precision()),
-                        format_axis(feedrate)
+                        state.feedrate.format(feedrate)
                     )
                     .as_bytes(),
                 );
@@ -70,7 +70,7 @@ pub(super) fn emit_detour_waypoints(
                 format!(
                     "G1 {} F{}{route_comment}\n",
                     state.xy_words((point.x, point.y), None, state.precision()),
-                    format_axis(state.pointwise_travel_feedrate([
+                    state.feedrate.format(state.pointwise_travel_feedrate([
                         point.x,
                         point.y,
                         state.writer_z.unwrap_or(state.layer_z),
