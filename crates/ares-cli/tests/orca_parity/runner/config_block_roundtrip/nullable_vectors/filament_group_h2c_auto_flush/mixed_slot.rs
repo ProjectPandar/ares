@@ -1,9 +1,8 @@
-use std::fs;
+use std::io::{Cursor, Read, Write};
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use ares_core::GenerationMetadata;
 
 use super::{NativeCase, OrcaRunner, maps};
-use crate::runner::application;
 
 const CONTROL: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -17,8 +16,6 @@ const ACTIVE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/h2c-static-flush-mixed-slot/active-mixed.3mf"
 ));
-const REFUSAL: &str = "unsupported automatic filament grouping context";
-
 fn native_case(project: &[u8], label: &str) -> NativeCase {
     let runner = OrcaRunner::from_env()
         .unwrap()
@@ -46,42 +43,56 @@ fn unused_mixed_slot_matches_native() {
 }
 
 #[test]
-fn active_mixed_slot_remains_unsupported() {
+fn active_mixed_slot_matches_native() {
     let case = native_case(ACTIVE, "h2c-mixed-active-");
     assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            ACTIVE,
-            GenerationMetadata::default(),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ));
-    let output = case.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&output)
-        .arg(case.root.join("input.3mf"))
-        .output()
+    assert_physical_mix_usage(&case.native);
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn active_mixed_slot_propagates_printable_area_to_both_components() {
+    let project = mixed_cube_in_left_only_area();
+    let case = native_case(&project, "h2c-mixed-left-only-");
+    assert_eq!(maps(&case.native), ["1,1,1", "0,0,0", "0,0,1"]);
+    assert_physical_mix_usage(&case.native);
+    case.compare(GenerationMetadata::default());
+}
+
+fn assert_physical_mix_usage(gcode: &str) {
+    let used = gcode
+        .lines()
+        .find_map(|line| line.strip_prefix("; filament used [mm] = "))
         .unwrap();
-    fs::write(
-        case.root.join("ares.api.error"),
-        format!("{:?}\n", api.as_ref().err()),
-    )
-    .unwrap();
-    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
-    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
-    fs::write(
-        case.root.join("ares.cli.exit"),
-        format!("{:?}\n", cli.status.code()),
-    )
-    .unwrap();
-    assert!(matches!(api, Err(SliceError::InvalidInput(message)) if message == REFUSAL));
-    assert_eq!(cli.status.code(), Some(1));
-    assert!(cli.stdout.is_empty());
-    assert_eq!(cli.stderr, format!("Error: {REFUSAL}\n").as_bytes());
-    assert!(!output.exists());
+    let used = used
+        .split(", ")
+        .map(|value| value.parse::<f64>().unwrap())
+        .collect::<Vec<_>>();
+    assert!(matches!(used.as_slice(), [a, b, c] if *a > 0.0 && *b > 0.0 && *c == 0.0));
+}
+
+fn mixed_cube_in_left_only_area() -> Vec<u8> {
+    let mut source = zip::ZipArchive::new(Cursor::new(ACTIVE)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let from = match member.name() {
+            "3D/3dmodel.model" => "115.4 166 5",
+            "Metadata/model_settings.config" => "115.40000000000001 166 5",
+            _ => {
+                output.raw_copy_file(member).unwrap();
+                continue;
+            }
+        };
+        let mut text = String::new();
+        member.read_to_string(&mut text).unwrap();
+        assert_eq!(text.matches(from).count(), 1);
+        output
+            .start_file(member.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        output
+            .write_all(text.replace(from, "15 166 5").as_bytes())
+            .unwrap();
+    }
+    output.finish().unwrap().into_inner()
 }

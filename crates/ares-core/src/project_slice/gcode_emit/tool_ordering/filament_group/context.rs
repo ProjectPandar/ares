@@ -9,7 +9,9 @@ use crate::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
+mod limits;
 use inventory::Inventory;
+use limits::{declaration_limits, expand_mixed_geometric_limits, remove_intersection};
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -84,9 +86,10 @@ impl Context {
         let mode = settings.project.gcode.filament_map_mode;
         let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
+        let mixed = config.option("filament_is_mixed");
         if config.option("enable_filament_dynamic_map").bool()
             || config.option("has_filament_switcher").bool()
-            || rejects_mixed_slots(settings, config.option("filament_is_mixed").bools(), layers)
+            || rejects_mixed_slots(settings, mixed.bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || print.nozzle_diameter.0.len() != 2
         {
@@ -169,6 +172,9 @@ impl Context {
             }
         }
         let mut geometric: [BTreeSet<usize>; 2] = geometric.try_into().unwrap();
+        if mixed.bools().contains(&true) {
+            expand_mixed_geometric_limits(&mut geometric, mixed.bools(), input.raw);
+        }
         remove_intersection(&mut physical);
         remove_intersection(&mut geometric);
         // collect_unprintable_limits keeps the first owner on cross-source conflicts.
@@ -276,43 +282,6 @@ fn prepare_flush_matrices(settings: &ProjectSettings, total: usize) -> [Vec<Vec<
     })
 }
 
-fn declaration_limits(
-    settings: &ProjectSettings,
-    checkpoint: &ProjectSettings,
-    used: &[usize],
-    total: usize,
-) -> Vec<BTreeSet<i32>> {
-    let declarations = &checkpoint.filament.gcode;
-    let mut declared = BTreeMap::<usize, BTreeSet<i32>>::new();
-    for (index, variant) in declarations.filament_extruder_variant.0.iter().enumerate() {
-        if let Some(volume) = volume_type(variant) {
-            let id = checkpoint
-                .project
-                .preset
-                .filament_self_index
-                .0
-                .get(index)
-                .map_or(1, |v| v.0) as usize
-                - 1;
-            declared.entry(id).or_default().insert(volume);
-        }
-    }
-    let mut volume_limits = vec![BTreeSet::new(); total];
-    for (id, allowed) in declared {
-        if !used.contains(&id) {
-            continue;
-        }
-        for volume in &settings.printer.gcode.printer_extruder_variant.0 {
-            if let Some(volume) = volume_type(volume)
-                && !allowed.contains(&volume)
-            {
-                volume_limits[id].insert(volume);
-            }
-        }
-    }
-    volume_limits
-}
-
 fn custom_sequences(
     settings: &ProjectSettings,
     layers: &[LayerTools],
@@ -342,32 +311,6 @@ fn custom_sequences(
     custom
 }
 
-fn remove_intersection(sets: &mut [BTreeSet<usize>; 2]) {
-    let common = sets[0].intersection(&sets[1]).copied().collect::<Vec<_>>();
-    for id in common {
-        sets[0].remove(&id);
-        sets[1].remove(&id);
-    }
-}
-
-// PrintConfig.cpp:912–935: strip an extruder-type prefix and parse the remaining volume.
-fn volume_type(variant: &str) -> Option<i32> {
-    ["Direct Drive", "Bowden"].into_iter().find_map(|prefix| {
-        variant.find(prefix).and_then(|position| {
-            let mut volume = variant.to_owned();
-            volume.replace_range(position..position + prefix.len(), "");
-            match volume.trim() {
-                "Standard" => Some(0),
-                "High Flow" => Some(1),
-                "TPU High Flow" => Some(3),
-                "E3D High Flow" => Some(5),
-                "Extra High Flow" => Some(6),
-                _ => None,
-            }
-        })
-    })
-}
-
 fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[LayerTools]) -> bool {
     if !flags.contains(&true) {
         return false;
@@ -377,9 +320,10 @@ fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[Lay
     {
         return true;
     }
-    // ToolOrdering.cpp:2255–2271 records the logical slot before resolving it.
+    let sublayers = settings.process.print.enable_mixed_color_sublayer.0;
+    // Resolved whole-layer mixes already supply physical tools (ToolOrdering.cpp:2903–2908).
     layers.iter().any(|layer| {
-        !layer.mixed_resolution.is_empty()
+        (sublayers && !layer.mixed_resolution.is_empty())
             || !layer.mixed_sublayers.is_empty()
             || layer
                 .extruders
