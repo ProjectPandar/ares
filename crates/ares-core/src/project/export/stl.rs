@@ -1,5 +1,6 @@
 use super::{
-    direct_stl_settings, invalid, placed_stl_model, write_package, write_project_settings_raw,
+    invalid, placed_stl_model, project_settings::unsliced_stl_settings, write_package,
+    write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
 use crate::project_slice::{ProjectInput, load_and_place};
@@ -55,7 +56,8 @@ pub fn export_imported_stl_3mf_with_orientation(
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             let model = placed_stl_model(&project, source_offset)?;
-            let settings = write_project_settings_raw(&direct_stl_settings(&project), false)?;
+            let raw = unsliced_stl_settings(&project, source.overrides)?;
+            let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());
             write_package(&model.objects, settings, None, (None, identify_id), None)

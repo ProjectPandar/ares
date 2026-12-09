@@ -70,6 +70,16 @@ pub(crate) fn prepare(
             tokens.len()
         )));
     }
+    if let Some(grown) = prepare_palette(settings, raw)? {
+        rebuild_matrix(settings, raw, context, overrides, grown)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn prepare_palette(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+) -> Result<Option<bool>, SliceError> {
     // CLI:1893,2528-2529: count selected presets, not diameter overrides.
     let filament_count = settings.project.preset.filament_settings_id.0.len();
     let has_palette = raw.contains_key("filament_colour");
@@ -93,7 +103,7 @@ pub(crate) fn prepare(
     )?;
     let grown = filament_count > 0 && (!has_palette || filament_colour.0.len() < filament_count);
     if !has_palette && !grown {
-        return Ok(());
+        return Ok(None);
     }
     if grown {
         filament_colour
@@ -101,6 +111,17 @@ pub(crate) fn prepare(
             .resize(filament_count, "#FFFFFF".to_owned());
     }
     settings.filament.gcode.filament_colour = filament_colour;
+    Ok(Some(grown))
+}
+
+pub(crate) fn rebuild_matrix(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    context: &PreparationContext,
+    overrides: &crate::ConfigOverrides,
+    grown: bool,
+) -> Result<(), SliceError> {
+    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
     let colors = &settings.filament.gcode.filament_colour.0;
     // CLI:3415–3441 defaults new types to Standard per nozzle. Retain vector
     // shape: one Standard differs from two Standards. A malformed supplied

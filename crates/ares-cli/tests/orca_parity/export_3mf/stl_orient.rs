@@ -270,21 +270,10 @@ fn run_success(bin: &Path, root: &Path, case: &str, argv: &[OsString]) -> Succes
 }
 
 fn compare_members(expected: &Members, actual: &Members, path: &Path) {
-    compare_members_except(expected, actual, path, None);
-}
-
-fn compare_members_except(
-    expected: &Members,
-    actual: &Members,
-    path: &Path,
-    checked_separately: Option<&str>,
-) {
     assert_eq!(expected.len(), actual.len(), "{path:?}");
     for ((name, expected), (other, actual)) in expected.iter().zip(actual) {
         assert_eq!(name, other, "{path:?}");
-        if Some(name.as_str()) != checked_separately
-            && let Some(diff) = first_difference(expected, actual)
-        {
+        if let Some(diff) = first_difference(expected, actual) {
             panic!("{name} differs in {path:?}: {diff}");
         }
     }

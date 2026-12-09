@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Value, ser::PrettyFormatter};
 
-use crate::options::{format_number, json_deserialize::decode};
+use crate::options::{flush_matrix, format_number, json_deserialize::decode};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions};
 
@@ -69,6 +69,41 @@ pub(crate) fn direct_stl_settings(
     }
     complete_preset_groups(&mut raw, count);
     raw
+}
+
+pub(super) fn unsliced_stl_settings(
+    project: &crate::Project,
+    overrides: &crate::ConfigOverrides,
+) -> Result<ProjectSettingsRaw, SliceError> {
+    let mut raw = project.documents().project_settings_raw.clone();
+    let count = project.cli_filament_count();
+    complete_preset_groups(&mut raw, count);
+    if count == 0 {
+        return Ok(raw);
+    }
+
+    let mut settings = project.settings().clone();
+    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, &raw)? {
+        raw.insert_strings(
+            "filament_colour",
+            &settings.filament.gcode.filament_colour.0,
+        );
+        // Serialize the registered singleton, not the per-slot slicing map.
+        raw.remove("filament_map");
+        let context =
+            flush_matrix::PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
+        flush_matrix::rebuild_matrix(&mut settings, &raw, &context, overrides, grown)?;
+        let matrix = settings
+            .project
+            .print
+            .flush_volumes_matrix
+            .0
+            .into_iter()
+            .map(format_number)
+            .collect::<Vec<_>>();
+        raw.insert_strings("flush_volumes_matrix", &matrix);
+    }
+    Ok(raw)
 }
 
 fn complete_preset_groups(

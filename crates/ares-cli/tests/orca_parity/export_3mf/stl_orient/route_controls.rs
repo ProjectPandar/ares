@@ -1,10 +1,14 @@
-use std::{ffi::OsString, fs, path::Path};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::{Value, json};
 
 use super::{
     Members, OrcaRunner, STL, Success, ares_bin, args, artifacts_dir, assert_pose_change,
-    compare_members_except, presets, run_success,
+    compare_members, presets, run_success,
 };
 
 const TINY_STL: &[u8] = include_bytes!("../../../../../../tests/parity/stl-export-orient/tiny.stl");
@@ -22,11 +26,7 @@ fn cli_export_3mf_unsliced_stl_auto_orient_accepts_the_same_export_route() {
     fs::write(&tiny, TINY_STL).unwrap();
     let (settings, filament) = presets(&root);
     let machine = settings.split(';').next().unwrap();
-    let second = root.join("filament-1.json");
-    let mut petg: Value = serde_json::from_slice(&fs::read(&filament).unwrap()).unwrap();
-    petg["name"] = json!("CR-PLA @Ender-3-all (second slot)");
-    petg["filament_type"] = json!(["PETG"]);
-    fs::write(&second, serde_json::to_vec_pretty(&petg).unwrap()).unwrap();
+    let second = second_filament(&root, &filament);
     let two_filaments = format!("{filament};{}", second.display());
     let files = Some((settings.as_str(), filament.as_str()));
     let route = |presets: Option<(&str, &str)>, extra: &[&str], input: &Path| {
@@ -77,16 +77,11 @@ fn cli_export_3mf_unsliced_stl_auto_orient_accepts_the_same_export_route() {
         }
         let ares = run_pair(ares_bin(), &root, "ares", case, argvs);
         assert_pose_change(&ares[0], &ares[1], &root);
-        let settings_exception = (*case == "two-filaments").then_some(PROJECT_SETTINGS);
-        if settings_exception.is_some() {
-            assert_two_filament_baseline_gap(&expected[0].0, &ares[0].0, &root);
-        }
         for (mode, (native, actual)) in expected.iter().zip(ares.iter()).enumerate() {
-            compare_members_except(
+            compare_members(
                 &native.0,
                 &actual.0,
                 &root.join(format!("ares-{case}-{mode}")),
-                settings_exception,
             );
             assert_eq!(native.1, actual.1, "{case} {mode} {root:?}");
         }
@@ -110,32 +105,73 @@ fn member<'a>(members: &'a Members, name: &str) -> &'a [u8] {
     &members.iter().find(|(part, _)| part == name).unwrap().1
 }
 
-fn assert_two_filament_baseline_gap(native: &Members, ares: &Members, root: &Path) {
-    let decode = |members| {
-        serde_json::from_slice::<serde_json::Map<String, Value>>(member(members, PROJECT_SETTINGS))
-            .unwrap()
+#[test]
+fn cli_export_3mf_unsliced_stl_one_filament_settings_match_native() {
+    compare_filament_settings(&[0]);
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_two_filament_settings_match_native() {
+    compare_filament_settings(&[0, 1]);
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_reversed_filament_settings_match_native() {
+    compare_filament_settings(&[1, 0]);
+}
+
+fn compare_filament_settings(slots: &[usize]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
     };
-    let mut native = decode(native);
-    let mut ares = decode(ares);
-    assert_eq!(native["filament_type"], json!(["PLA", "PETG"]), "{root:?}");
-    for (key, expected, actual) in [
-        (
-            "filament_colour",
-            json!(["#F2754E", "#FFFFFF"]),
-            json!(["#F2754E"]),
-        ),
-        ("filament_map", json!(["1"]), json!(["1", "1"])),
-        (
-            "flush_volumes_matrix",
-            json!(["0", "395", "166", "0"]),
-            json!([
-                "0", "280", "280", "280", "280", "0", "280", "280", "280", "280", "0", "280",
-                "280", "280", "280", "0"
-            ]),
-        ),
-    ] {
-        assert_eq!(native.remove(key), Some(expected), "{key} {root:?}");
-        assert_eq!(ares.remove(key), Some(actual), "{key} {root:?}");
-    }
-    assert_eq!(native, ares, "{root:?}");
+    let root = artifacts_dir();
+    let input = root.join("fresh.stl");
+    fs::write(&input, STL).unwrap();
+    let (settings, filament) = presets(&root);
+    let second = second_filament(&root, &filament);
+    let files = [filament.as_str(), second.to_str().unwrap()];
+    let filaments = slots
+        .iter()
+        .map(|&i| files[i])
+        .collect::<Vec<_>>()
+        .join(";");
+    let argv = args(
+        Some("0"),
+        Some("0"),
+        Some((&settings, &filaments)),
+        &[],
+        &[&input],
+    );
+    let (native, report, stdout) = run_success(runner.bin(), &root, "native-filaments", &argv);
+    assert_eq!(native.len(), 9, "{root:?}");
+    assert!(
+        !native.iter().any(|(name, _)| name.contains(".gcode")),
+        "{root:?}"
+    );
+    let config: Value = serde_json::from_slice(member(&native, PROJECT_SETTINGS)).unwrap();
+    let types: Vec<_> = slots.iter().map(|&i| ["PLA", "PETG"][i]).collect();
+    assert_eq!(config["filament_type"], json!(types), "{root:?}");
+    assert_eq!(config["filament_map"], json!(["1"]), "{root:?}");
+    let (palette, matrix): (&[&str], &[&str]) = if slots.len() == 1 {
+        (&["#F2754E"], &["0"])
+    } else {
+        (&["#F2754E", "#FFFFFF"], &["0", "395", "166", "0"])
+    };
+    assert_eq!(config["filament_colour"], json!(palette), "{root:?}");
+    assert_eq!(config["flush_volumes_matrix"], json!(matrix), "{root:?}");
+    assert!(stdout.is_empty(), "{root:?}");
+    let (actual, ares_report, ares_stdout) =
+        run_success(ares_bin(), &root, "ares-filaments", &argv);
+    assert_eq!(report, ares_report, "{root:?}");
+    assert_eq!(stdout, ares_stdout, "{root:?}");
+    compare_members(&native, &actual, &root.join("ares-filaments"));
+}
+
+fn second_filament(root: &Path, filament: &str) -> PathBuf {
+    let second = root.join("filament-1.json");
+    let mut petg: Value = serde_json::from_slice(&fs::read(filament).unwrap()).unwrap();
+    petg["name"] = json!("CR-PLA @Ender-3-all (second slot)");
+    petg["filament_type"] = json!(["PETG"]);
+    fs::write(&second, serde_json::to_vec_pretty(&petg).unwrap()).unwrap();
+    second
 }

@@ -34,7 +34,15 @@ The existing input admission still rejects multiple unsliced STL inputs (Native 
 
 Use W9's fresh asymmetric tetrahedron with centered Ender-3 presets. Run Native before Ares in each lane, including omission, `0`, and `1` for the base case, and `0`/`1` controls for default and partial presets, two distinct filament slots, refresh with explicit loads, disabled-arrangement modifiers, and an STL that actually converts units. Require exit 0, empty stderr, `project.3mf` and `result.json` only, and equal elapsed-normalized reports. Compare the archive inventory and all uncompressed member bytes, without ZIP-container or coordinate normalization. Native omission and `0` have identical members. Native `1` changes `3D/3dmodel.model` and `Metadata/model_settings.config`, not the complete mesh or import-time source offset (`Model.cpp:2793–2808`, `bbs_3mf.cpp:8381–8386`); the base object is about 6.112 mm tall instead of 17 mm. Retain the Native score trace (`Orient.cpp:154–168,202–203`) without requiring its formatting.
 
-For the two-filament witness, assert byte-identical full project settings within each engine across `0`/`1`, and assert the measured cross-engine differences are exactly `filament_colour`, `filament_map`, and `flush_volumes_matrix`. The gap exists with orientation disabled and does not justify a preset-count gate; compare all other members exactly. Assert that excluded routes and the existing multiple-input and rotate/scale admission checks still reject without an archive.
+For the two-filament witness, compare full project settings across `0`/`1` within each engine and compare every archive member across engines. Assert that excluded routes and the existing multiple-input and rotate/scale admission checks still reject without an archive.
+
+## Two explicit filaments in the unsliced STL archive
+
+1. Grow the project `filament_colour` palette to the loaded filament count, retaining its registered first color and filling new slots with white (`PrintConfig.cpp:3061–3066`, `OrcaSlicer.cpp:2369,2528–2529,3850–3866`).
+2. Serialize the registered singleton `filament_map` in the unsliced project settings (`PrintConfig.cpp:3095–3099`, `OrcaSlicer.cpp:4252–4259`). The per-plate expansion applies to the slicing config (`OrcaSlicer.cpp:6973–6979`).
+3. Rebuild the directed purge matrix when the palette grows (`OrcaSlicer.cpp:3925–4019`). Reuse the CLI nozzle-dataset selection and pair calculation in `ares-core/src/options/flush_matrix.rs`, `options/flush_matrix/table.rs`, and `options/flush_volume/`. Native obtains retraction-adjusted minima from `Plater.cpp:1252–1313` and uses dataset prediction or the HSV/luminance fallback (`FlushVolCalc.cpp:60–130`, `FlushVolPredictor.cpp:286–338`).
+
+Write these alongside the other `Metadata/project_settings.config` fields through the ordinary unsliced STL exporter (`OrcaSlicer.cpp:8081–8086,8388–8405`, `bbs_3mf.cpp:8199–8204`). Both Native lanes supply the expected settings for the centered Ender-3, one asymmetric STL and explicit PLA/PETG files. At `--arrange 0 --orient 0`, run one PLA and both orders of the two filaments. Verify the palette, singleton map, directed 2×2 matrix and loaded material order. Compare all nine uncompressed archive members, the output inventory, exit, standard streams and elapsed-normalized report.
 
 ## Remove the temporary export spelling
 
