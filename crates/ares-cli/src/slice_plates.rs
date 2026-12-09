@@ -172,7 +172,7 @@ pub(super) fn run(
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
         #[cfg(target_os = "linux")]
-        pipe.note_validation_warning();
+        pipe.collect_selected_advisory(warning);
         if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
             log.warning(format_args!("got warnings: {warning}"));
         }
@@ -204,7 +204,7 @@ pub(super) fn run(
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
         #[cfg(target_os = "linux")]
-        pipe.plate_started(plate, _count);
+        pipe.select_saved_plate(plate, _count);
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
                 crate::gcode_file_sink::AtomicFileSink::new_with_parent(

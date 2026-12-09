@@ -4,10 +4,13 @@ use serde_json::{Value, json};
 
 use crate::{
     OrcaRunner, artifacts,
-    case_support::{cli_inventory, fifo_case, invoke_cli},
+    case_support::{cli_inventory, invoke_cli},
     golden::{GeneratorKind, first_difference, normalize_one_generator_line},
     native_wall_clock::result_comparison_bytes,
 };
+
+#[path = "brim_fallback_advisory/fifo.rs"]
+mod fifo;
 
 const LOG: &str = "logs/diagnostics.log";
 const BANNER: &str = "cli mode, Current OrcaSlicer Version 2.5.0\n";
@@ -63,130 +66,9 @@ fn suppresses_the_advisory_below_warning_verbosity_without_changing_slice_artifa
         for (name, logging) in [("error", Logging::Error), ("default", Logging::Default)] {
             let quiet = engine.join(name);
             run(bin, &quiet, &input, logging);
-            compare_slice_artifacts(&warning.join("cwd"), &quiet.join("cwd"), &generator);
+            compare_slice_artifacts(&warning.join("cwd"), &quiet.join("cwd"), &generator, 1);
         }
     }
-}
-
-#[test]
-fn fifo_validation_advisory_replaces_plate_start() {
-    compare_fifo("auto_brim", true);
-}
-
-#[test]
-fn fifo_outer_brim_preserves_ordinary_plate_start() {
-    compare_fifo("outer_only", false);
-}
-
-fn compare_fifo(brim: &str, advisory: bool) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = artifacts_root();
-    let project = root.join("input.3mf");
-    fs::write(&project, fixture(brim, ["2", "0", "0"], true)).unwrap();
-    let args = [
-        "--debug",
-        "2",
-        "--logfile",
-        LOG,
-        "--slice",
-        "1",
-        "--outputdir",
-        "out",
-    ];
-    let run = |bin, cwd, pipe| fifo_case::run(bin, cwd, &project, &args, (pipe, 0));
-    let native_control = root.join("native-control");
-    let native_dir = root.join("native-fifo");
-    let ares_control = root.join("ares-control");
-    let ares_dir = root.join("ares-fifo");
-    run(runner.bin(), &native_control, false);
-    let native = run(runner.bin(), &native_dir, true);
-    check_fifo_artifacts(&native_control, &native_dir, &GeneratorKind::Orca, advisory);
-    run(ares_bin(), &ares_control, false);
-    let ares = run(ares_bin(), &ares_dir, true);
-    check_fifo_artifacts(&ares_control, &ares_dir, &GeneratorKind::Ares, advisory);
-    let report =
-        |dir: &Path| result_comparison_bytes(&fs::read(dir.join("out/result.json")).unwrap());
-    assert_eq!(report(&native_control), report(&ares_control), "{root:?}");
-
-    let start = if advisory {
-        json!({"plate_count":1,"plate_index":1,"plate_percent":0,"total_percent":3,"warning":ADVISORY})
-    } else {
-        json!({"message":"Slicing begins","plate_count":1,"plate_index":1,"plate_percent":4,"total_percent":6})
-    };
-    let first_plate_record = ares
-        .iter()
-        .position(|record| record["plate_index"] == 1)
-        .unwrap();
-    assert_eq!(ares[first_plate_record], start, "{root:?}");
-    assert_eq!(
-        ares[first_plate_record + 1]["message"],
-        "Slicing mesh",
-        "{root:?}"
-    );
-    let warnings: Vec<_> = ares
-        .iter()
-        .filter(|record| record.get("warning").is_some())
-        .collect();
-    assert_eq!(
-        warnings,
-        if advisory { vec![&start] } else { Vec::new() },
-        "{root:?}"
-    );
-    assert_eq!(
-        ares.iter()
-            .filter(|record| record["message"] == "Slicing begins")
-            .count(),
-        usize::from(!advisory),
-        "{root:?}"
-    );
-
-    let terminal = json!({"message":"All done, Success","plate_count":1,"plate_index":0,"plate_percent":100,"total_percent":100});
-    assert_eq!(native.last(), Some(&terminal), "{root:?}");
-    assert_eq!(ares.last(), Some(&terminal), "{root:?}");
-    let mut remaining = ares.iter();
-    for record in native {
-        assert!(
-            remaining.any(|candidate| *candidate == record),
-            "missing ordered record {record} at {root:?}"
-        );
-    }
-}
-
-fn check_fifo_artifacts(control: &Path, pipe: &Path, generator: &GeneratorKind, advisory: bool) {
-    let expected_log = if advisory {
-        format!("{BANNER}got warnings: {ADVISORY}\n")
-    } else {
-        BANNER.to_owned()
-    };
-    for case in [control, pipe] {
-        assert_eq!(
-            cli_inventory(&case.join("out")),
-            ["plate_1.gcode", "result.json"],
-            "{case:?}"
-        );
-        assert_eq!(
-            fs::read_to_string(case.join(LOG)).unwrap(),
-            expected_log,
-            "{case:?}"
-        );
-        let report: Value =
-            serde_json::from_slice(&fs::read(case.join("out/result.json")).unwrap()).unwrap();
-        assert_eq!(report["warnings"], json!([]), "{case:?}");
-        assert_eq!(
-            report["sliced_plates"][0]["warning_message"], "",
-            "{case:?}"
-        );
-    }
-    for file in ["stdout", "stderr"] {
-        assert_eq!(
-            fs::read(control.join(file)).unwrap(),
-            fs::read(pipe.join(file)).unwrap(),
-            "{file} at {pipe:?}"
-        );
-    }
-    compare_slice_artifacts(control, pipe, generator);
 }
 
 fn compare_log(brim: &str, dimensions: [&str; 3], belt: bool, advisory: bool) {
@@ -262,21 +144,28 @@ fn run(bin: &Path, root: &Path, input: &[u8], logging: Logging) {
     }
 }
 
-fn compare_slice_artifacts(warning: &Path, quiet: &Path, generator: &GeneratorKind) {
+fn compare_slice_artifacts(
+    warning: &Path,
+    quiet: &Path,
+    generator: &GeneratorKind,
+    plate_count: usize,
+) {
     let json =
         |dir: &Path| result_comparison_bytes(&fs::read(dir.join("out/result.json")).unwrap());
     assert_eq!(json(warning), json(quiet), "result.json differs: {quiet:?}");
 
-    let gcode = |dir: &Path| {
-        let bytes = fs::read(dir.join("out/plate_1.gcode")).unwrap();
+    let gcode = |dir: &Path, plate: usize| {
+        let bytes = fs::read(dir.join(format!("out/plate_{plate}.gcode"))).unwrap();
         match generator {
             GeneratorKind::Orca => normalize_one_generator_line(&bytes, GeneratorKind::Orca)
                 .unwrap_or_else(|error| panic!("{dir:?}: {error}")),
             GeneratorKind::Ares => bytes,
         }
     };
-    if let Some(diff) = first_difference(&gcode(warning), &gcode(quiet)) {
-        panic!("G-code differs: {quiet:?}: {diff}");
+    for plate in 1..=plate_count {
+        if let Some(diff) = first_difference(&gcode(warning, plate), &gcode(quiet, plate)) {
+            panic!("plate {plate} G-code differs: {quiet:?}: {diff}");
+        }
     }
 }
 
