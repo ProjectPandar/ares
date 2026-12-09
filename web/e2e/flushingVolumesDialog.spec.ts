@@ -5,7 +5,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { platerExport, withoutCliGroups } from "./platerExport";
-import { orcaPlate } from "./platerOracle";
+import { orcaPlate, withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 import { withSelectedPresets } from "./selectedPresetLines";
 
@@ -194,7 +194,12 @@ test("the flushing volumes dialog edits what Save Project, the G-code and undo f
   const leg = process.env.ARES_PARITY_SEEDED_REFERENCE === "1" ? "seeded" : "official";
   const native = orcaPlate(reference, 1, leg);
   test.skip(native === null, `${leg} OrcaSlicer unavailable`);
-  const composed = withoutCliGroups(withSelectedPresets(native!, selection), selection);
+  const composed = withGuiConfig(
+    withoutCliGroups(withSelectedPresets(native!, selection), selection),
+    selection,
+    reference,
+    leg,
+  );
   const actual = normalize(browser, "Ares");
   writeFileSync(info.outputPath("native.normalized.gcode"), composed);
   writeFileSync(info.outputPath("browser.normalized.gcode"), actual);

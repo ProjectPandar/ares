@@ -9,6 +9,7 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
+import { savedGuiConfigLines } from "./platerOracle";
 import { plateGroupingProject } from "./plateGroupingProject";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -177,6 +178,7 @@ test("a sidebar grouping slices and saves as that plate's own, and matches OrcaS
           ...process.env,
           ARES_BROWSER_GCODE: plate1.capture,
           ARES_BROWSER_PROJECT: saved,
+          ARES_GUI_CONFIG_LINES: savedGuiConfigLines(saved),
           ARES_REQUIRE_ORCA: "1",
           ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
         },

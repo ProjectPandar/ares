@@ -61,14 +61,16 @@ impl PresetSelection {
     }
 }
 
-// PresetBundle.cpp:6158-6365: ordinary FFF metadata split and single-filament Always.
+// PresetBundle.cpp:6158-6365: ordinary FFF metadata split and single-filament Always. Also returns whether the
+// machine took `thumbnails` from its base: the load rewrote the project's text (PrintConfig.cpp:10046-10073) before
+// that refresh replaced it (Preset.cpp:1106-1113), so the base's text is retained.
 pub(super) fn refresh(
     catalog: &LoadedCatalog,
     project: &Project,
     raw: &ProjectSettingsRaw,
     filename: &str,
     file_version: Option<&str>,
-) -> Result<(ProjectSettingsRaw, PresetSelection), SliceError> {
+) -> Result<(ProjectSettingsRaw, PresetSelection, bool), SliceError> {
     let filament_count = strings(raw, "filament_colour").len();
     if filament_count == 0 {
         return Err(SliceError::InvalidInput(
@@ -101,6 +103,7 @@ pub(super) fn refresh(
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
+    let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
             ("inherits", &inherited, slot),
@@ -142,7 +145,10 @@ pub(super) fn refresh(
             ]
             .map(str::to_owned),
         );
-        let config = collection.materialize(&combined, &protected)?;
+        let (config, refreshed) = collection.materialize(&combined, &protected)?;
+        if kind == ProfileKind::Machine {
+            retained_thumbnails = refreshed && !protected.contains("thumbnails");
+        }
         let filament_id = if kind == ProfileKind::Filament {
             filament_ids.first().map_or("", String::as_str)
         } else {
@@ -222,5 +228,5 @@ pub(super) fn refresh(
         }
     }
     result.insert_strings("filament_multi_colour", &multi);
-    Ok((result, selection))
+    Ok((result, selection, retained_thumbnails))
 }

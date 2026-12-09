@@ -2,12 +2,14 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { withoutCliGroups } from "./platerExport";
-import { openedSelection, withGuiProjectOptions, withSelectedPresets } from "./selectedPresetLines";
+import { type NativeSelection, nativeSelection, PROJECT_CONFIG, presetSelectProbe } from "./presetSelectOracle";
+import { cstyle, openedSelection, withGuiProjectOptions, withSelectedPresets } from "./selectedPresetLines";
+import { nativeConfigDef } from "./settingsOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -162,10 +164,103 @@ export function orcaPlateReference(leg: "official" | "seeded") {
 }
 
 export function runOrcaPlate(project: string, plate: number, leg: "official" | "seeded", work: string) {
+  runOrca(["--slice", String(plate), "--outputdir", work, project], leg, work);
+}
+
+/**
+ * The config `leg`'s command line holds after loading `project`: `--export-settings` saves m_print_config after the
+ * load and its refresh (OrcaSlicer.cpp:6326-6334).
+ */
+export function orcaReloaded(project: string, leg: "official" | "seeded"): Record<string, unknown> {
+  const work = `${mkdtempSync(`${tmpdir()}/ares-web-reload-${leg}-`)}/`;
+  runOrca(["--export-settings", `${work}settings.json`, project], leg, work);
+  return JSON.parse(readFileSync(`${work}settings.json`, "utf8")) as Record<string, unknown>;
+}
+
+/**
+ * The config lines the plater holds where the CLI cannot show them, each as [the line `leg`'s slice of `sliced` prints,
+ * the plater's line]. A key qualifies when the plater's `capture` (a preset-select full_fff_config) and the CLI's
+ * reload of it (`orcaReloaded`) differ: the CLI load rewrites `thumbnails` into the ", "-joined form
+ * (PrintConfig.cpp:10046-10073) and writes the system value back only for a project that records a change
+ * (OrcaSlicer.cpp:2778-2779, 3188-3192), while the plater refreshes after the rewrite for every project
+ * (Preset.cpp:1106-1113, PresetBundle.cpp:5520-5532). A `sliced` project holding more than the capture is reloaded
+ * through a copy holding the capture alone, so a value the CLI derives from its edits stays compared. The plater's
+ * line prints `state`'s value, the config the plater slices, and both lines print as ConfigOption::serialize does
+ * (Config.cpp:76-147).
+ */
+export function guiConfigLines(
+  capture: Record<string, unknown>,
+  state: Record<string, unknown>,
+  sliced: string,
+  leg: "official" | "seeded",
+): [string, string][] {
+  const entries = unzipSync(readFileSync(sliced));
+  const reloaded = orcaReloaded(sliced, leg);
+  let captureReloaded = reloaded;
+  if (strFromU8(entries[PROJECT_CONFIG]) !== JSON.stringify(capture)) {
+    const copy = sliced.replace(/\.3mf$/, "-capture.3mf");
+    entries[PROJECT_CONFIG] = strToU8(JSON.stringify(capture));
+    writeFileSync(copy, zipSync(entries));
+    captureReloaded = orcaReloaded(copy, leg);
+  }
+  const defs = nativeConfigDef(repositoryRoot);
+  const printed = (key: string, value: unknown) =>
+    `; ${key} = ${
+      typeof value === "string"
+        ? value
+            .replace(/[\\"]/g, (match) => `\\${match}`)
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n")
+        : defs.get(key)!.type === "strings"
+          ? cstyle(value as string[])
+          : (value as string[]).join(defs.get(key)!.type === "points_groups" ? "#" : ",")
+    }`;
+  return Object.entries(capture)
+    .filter(([key, value]) => key in captureReloaded && JSON.stringify(captureReloaded[key]) !== JSON.stringify(value))
+    .map(([key]) => [printed(key, reloaded[key]), printed(key, state[key])]);
+}
+
+/**
+ * `gcode`, `leg`'s slice of `exported`, the plater export of `selection`, with the plater's `guiConfigLines`: the export
+ * holds the config the plater slices. A replaced line must be the CLI's own.
+ */
+export function withGuiConfig(gcode: string, selection: NativeSelection, exported: string, leg: "official" | "seeded") {
+  const plater = JSON.parse(strFromU8(unzipSync(readFileSync(exported))[PROJECT_CONFIG])) as Record<string, unknown>;
+  const pairs = guiConfigLines(JSON.parse(selection.full_fff_config), plater, exported, leg);
+  const lines = gcode.split("\n");
+  const start = lines.indexOf("; CONFIG_BLOCK_START");
+  const end = lines.indexOf("; CONFIG_BLOCK_END");
+  for (const [cli, gui] of pairs) {
+    const key = cli.slice(0, cli.indexOf(" = ") + 3);
+    const at = lines.findIndex((line, index) => index > start && index < end && line.startsWith(key));
+    if (at < 0) continue;
+    expect(lines[at], "the CLI prints its reloaded value").toBe(cli);
+    lines[at] = gui;
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The `guiConfigLines` of `saved`, a project the browser saved, as a JSON file for the parity runner
+ * (ARES_GUI_CONFIG_LINES): the plater's capture is the preset-select probe opening `saved` with the Bambu Lab models
+ * installed, and it is the config the plater slices.
+ */
+export function savedGuiConfigLines(saved: string) {
+  const probe = presetSelectProbe();
+  if (!probe)
+    throw new Error("ARES_ORCA_PRESET_SELECT_BIN is unset: the saved project's comparison needs the plater's load");
+  const base = saved.replace(/\.3mf$/, "");
+  const capture = JSON.parse(nativeSelection(probe, `${base}-gui/`, saved, ["BBL"]).full_fff_config);
+  const path = `${base}-gui-lines.json`;
+  writeFileSync(path, JSON.stringify(guiConfigLines(capture, capture, saved, "official")));
+  return path;
+}
+
+function runOrca(args: string[], leg: "official" | "seeded", work: string) {
   // The replay stays on this run's first allowed CPU.
   const cpu = /^Cpus_allowed_list:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))![1];
   const script = leg === "official" ? "orca-parity.sh" : "orca-seeded-parity.sh";
-  execFileSync(`${repositoryRoot}scripts/${script}`, ["--slice", String(plate), "--outputdir", work, project], {
+  execFileSync(`${repositoryRoot}scripts/${script}`, args, {
     cwd: work,
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },

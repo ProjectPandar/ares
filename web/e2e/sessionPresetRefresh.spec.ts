@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
+import { savedGuiConfigLines } from "./platerOracle";
 import { sessionRefreshProject } from "./sessionRefreshProject";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -74,6 +75,7 @@ function compareWithNative(capture: string, saved: string) {
         ...process.env,
         ARES_BROWSER_GCODE: capture,
         ARES_BROWSER_PROJECT: saved,
+        ARES_GUI_CONFIG_LINES: savedGuiConfigLines(saved),
         ARES_REQUIRE_ORCA: "1",
         ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
       },
@@ -102,10 +104,12 @@ test("a printer setting the project does not record comes from its system preset
   compareWithNative(capture, saved);
 });
 
-test("a project that records no change keeps the settings it was opened with", async ({ page }) => {
+test("a project that records no change takes its printer's system thumbnails text", async ({ page }) => {
   test.setTimeout(600_000);
   const { capture, saved } = await sliceAndSave(page, fresh("unrecorded"), "unrecorded");
-  // With every column empty there is nothing to refresh against, so the loaded spelling stays.
-  expect(thumbnails(capture)).toEqual(["; thumbnails = 48x48/PNG, 300x300/PNG"]);
+  // The plater refreshes a project that records nothing too: the key set is never empty
+  // (`PresetBundle::project_different_keys`, `PresetBundle.cpp:5520-5532`), and the refresh follows the load's rewrite
+  // (`Preset.cpp:1106-1113`). The Native reference takes this line from the plater's load of the saved project.
+  expect(thumbnails(capture)).toEqual(["; thumbnails = 48x48/PNG,300x300/PNG"]);
   compareWithNative(capture, saved);
 });

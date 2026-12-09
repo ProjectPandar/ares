@@ -54,6 +54,31 @@ pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> S
         .collect()
 }
 
+/// `reference` with the plater's config lines where the CLI cannot show them: the
+/// `[CLI line, plater line]` pairs of web/e2e/platerOracle.ts `savedGuiConfigLines`, from the
+/// preset-select probe's load of the saved project (`Preset.cpp:1106-1113`). A replaced line must
+/// be the CLI's own.
+pub(super) fn with_gui_config(reference: &str) -> String {
+    let path = std::env::var_os("ARES_GUI_CONFIG_LINES")
+        .expect("ARES_GUI_CONFIG_LINES: the plater's config lines of the saved project");
+    let pairs: Vec<(String, String)> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let (head, rest) = reference.split_once("; CONFIG_BLOCK_START\n").unwrap();
+    let (block, tail) = rest.split_once("; CONFIG_BLOCK_END\n").unwrap();
+    let mut lines: Vec<&str> = block.lines().collect();
+    for (cli, gui) in &pairs {
+        let key = &cli[..cli.find(" = ").unwrap() + 3];
+        let Some(line) = lines.iter_mut().find(|line| line.starts_with(key)) else {
+            continue;
+        };
+        assert_eq!(*line, cli, "the CLI prints its reloaded value");
+        *line = gui;
+    }
+    format!(
+        "{head}; CONFIG_BLOCK_START\n{}\n; CONFIG_BLOCK_END\n{tail}",
+        lines.join("\n")
+    )
+}
+
 #[test]
 fn browser_plate_grouping_matches_native_on_the_saved_project() {
     let (Some(capture), Some(saved)) = (
@@ -70,7 +95,7 @@ fn browser_plate_grouping_matches_native_on_the_saved_project() {
     };
     let project = fs::read(saved).unwrap();
     let case = NativeCase::slice(&runner, &project, "web-plate-grouping-");
-    let reference = without_cli_groups(&case.native, &project_config(&project));
+    let reference = with_gui_config(&without_cli_groups(&case.native, &project_config(&project)));
     fs::write(case.root.join("native.plater.gcode"), &reference).unwrap();
     let browser = fs::read(capture).unwrap();
     fs::write(case.root.join("browser.gcode"), &browser).unwrap();

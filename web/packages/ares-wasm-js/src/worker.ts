@@ -148,7 +148,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [result, [result.gcode.buffer]];
     }
     case "exportPlateSlicedFile": {
-      const archive = owned(await exportPlateSlicedFile(request.input, request.filename));
+      const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
     }
     case "parsePresetBundle":

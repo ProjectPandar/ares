@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { platerExport, withoutCliGroups } from "./platerExport";
-import { orcaPlate } from "./platerOracle";
+import { orcaPlate, withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 import { withSelectedPresets } from "./selectedPresetLines";
 
@@ -186,7 +186,12 @@ test("merging into a physical slot changes object extrusion to the target and ma
   const native = orcaPlate(reference, 1, leg);
   test.skip(native === null, `${leg} OrcaSlicer unavailable`);
   expect(modelTools(native!)).toEqual(expectedTools);
-  const composed = withoutCliGroups(withSelectedPresets(native!, selection), selection);
+  const composed = withGuiConfig(
+    withoutCliGroups(withSelectedPresets(native!, selection), selection),
+    selection,
+    reference,
+    leg,
+  );
   const actual = normalize(after, "Ares");
   writeFileSync(info.outputPath("native.normalized.gcode"), composed);
   writeFileSync(info.outputPath("browser.normalized.gcode"), actual);

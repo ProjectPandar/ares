@@ -340,10 +340,10 @@ export class AresSlicer extends ConfigMethods {
   /**
    * The print-job `.gcode.3mf` of plate 1 of a saved single-plate project (the bytes
    * `saveProjectWithProfiles` returns), as OrcaSlicer `Plater::send_gcode` writes it:
-   * sliced G-code without the model. `filename` is the project file name.
+   * the current sliced G-code without the model. `filename` is the project file name.
    */
-  exportPlateSlicedFile(project: Uint8Array, filename: string): Promise<Uint8Array> {
-    return this.#client.call({ kind: "exportPlateSlicedFile", input: project.slice(), filename });
+  exportPlateSlicedFile(project: Uint8Array, filename: string, gcode: Uint8Array): Promise<Uint8Array> {
+    return this.#client.call({ kind: "exportPlateSlicedFile", input: project.slice(), filename, gcode: gcode.slice() });
   }
 
   /** Slices an STL model with Ares slice options. */

@@ -7,6 +7,7 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
+import { savedGuiConfigLines } from "./platerOracle";
 import { plateGroupingProject } from "./plateGroupingProject";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -201,6 +202,7 @@ test("Custom grouping on one plate is that plate's, slices and saves like OrcaSl
         ...process.env,
         ARES_BROWSER_GCODE: capture,
         ARES_BROWSER_PROJECT: saved,
+        ARES_GUI_CONFIG_LINES: savedGuiConfigLines(saved),
         ARES_REQUIRE_ORCA: "1",
         ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
       },

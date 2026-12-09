@@ -9,6 +9,7 @@ import { oraclePath } from "./oracleEnv";
 import { flowOptions } from "./flowOptionsOracle";
 import { normalize } from "./orcaGcode";
 import { platerExport, withoutCliGroups } from "./platerExport";
+import { withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -137,10 +138,8 @@ test("an H2D project shows the left and right nozzles and slices its filament ma
   // reference is therefore the 3MF the plater saves after the edits, sliced by OrcaSlicer.
   if (orca) {
     const selection = nativeSelection(probe!, `${artifacts}selection/`, legal, ["BBL"]);
-    const native = withoutCliGroups(
-      orcaGcode(platerExport(selection, legal, `${artifacts}edited.3mf`, EDITS, PLATE_EDITS)),
-      selection,
-    );
+    const exported = platerExport(selection, legal, `${artifacts}edited.3mf`, EDITS, PLATE_EDITS);
+    const native = withGuiConfig(withoutCliGroups(orcaGcode(exported), selection), selection, exported, "official");
     expect(normalize(web, "Ares"), "the sidebar edits slice as the plater export").toBe(native);
   }
 

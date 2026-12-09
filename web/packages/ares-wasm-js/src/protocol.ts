@@ -118,7 +118,7 @@ export type WorkerRequest =
       slot?: number;
     }
   | { id: number; kind: "sliceStl"; input: Uint8Array; options: string }
-  | { id: number; kind: "exportPlateSlicedFile"; input: Uint8Array; filename: string }
+  | { id: number; kind: "exportPlateSlicedFile"; input: Uint8Array; filename: string; gcode: Uint8Array }
   | { id: number; kind: "parsePresetBundle"; input: Uint8Array; filename: string }
   | { id: number; kind: "filterCompatiblePresets"; catalog: string; printer: string; process: string | undefined }
   | { id: number; kind: "loadPresetBundle"; catalog: string | number }

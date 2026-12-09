@@ -114,7 +114,7 @@ test("sends the sliced plate to Bambu and Moonraker printers through a Pandar Hu
   expect(bambu.fields).toEqual({ filename: "project.gcode.3mf", ...options });
   expect(moonraker.fields).toEqual({ filename: "project_plate_1.gcode", ...options });
 
-  // The Bambu job is the --min-save print-job file: the plate's G-code without the model.
+  // The Bambu job is the GUI's print-job file: the current plate G-code without the model.
   const members = unzipSync(bambu.bytes);
   expect(Object.keys(members).sort()).toEqual([
     "3D/3dmodel.model",
@@ -129,11 +129,7 @@ test("sends the sliced plate to Bambu and Moonraker printers through a Pandar Hu
     "[Content_Types].xml",
     "_rels/.rels",
   ]);
-  // The CLI slice of the saved 3MF keeps three project keys in the config block that the GUI slice
-  // config does not carry; every other line, toolpaths included, is the preview slice.
-  const cliOnly = /^; (compatible_process_expression_group|different_settings_to_system|inherits_group) = .*\n/gm;
   const archived = Buffer.from(members["Metadata/plate_1.gcode"]!).toString("latin1");
-  expect(archived.match(cliOnly)).toHaveLength(3);
-  expect(archived.replace(cliOnly, "")).toBe(Buffer.from(preview).toString("latin1"));
+  expect(archived).toBe(Buffer.from(preview).toString("latin1"));
   expect(Buffer.from(moonraker.bytes).equals(Buffer.from(preview))).toBe(true);
 });

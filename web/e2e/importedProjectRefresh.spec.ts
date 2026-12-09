@@ -6,7 +6,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { platerExport, withoutCliGroups } from "./platerExport";
-import { orcaPlateReference, runOrcaPlate } from "./platerOracle";
+import { orcaPlateReference, runOrcaPlate, withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -24,12 +24,6 @@ const FIXTURE = `${repositoryRoot}tests/parity/bbl-eager-enforce/all-surfaces.3m
  * BBL machine profile sets.
  */
 const SYSTEM = "48x48/PNG,300x300/PNG";
-/**
- * The same value as a project's loaded text carries it: `PrintConfig.cpp:10046-10073` reformats the list at JSON
- * load, and a project whose every `different_settings_to_system` entry is empty keeps that text, because
- * `refresh_unlisted` is false (`OrcaSlicer.cpp:2775-2779`) and the copy at `:3190-3193` is skipped.
- */
-const SYSTEM_LOADED = "48x48/PNG, 300x300/PNG";
 /** One thumbnail, which differs from the system value as a parsed list and not only as text. */
 const ONE_THUMBNAIL = "48x48/PNG";
 /** `Preset.cpp:1627`: a machine setting that nothing renders and that only echoes into the config block. */
@@ -123,7 +117,7 @@ function platerSlice(directory: string, fixture: string) {
   writeFileSync(`${directory}native.gcode`, gcode);
   const { thumbnails } = JSON.parse(selection.full_fff_config) as { thumbnails: string };
   return {
-    native: withoutCliGroups(normalize(gcode, "OrcaSlicer"), selection),
+    native: withGuiConfig(withoutCliGroups(normalize(gcode, "OrcaSlicer"), selection), selection, exported, REFERENCE),
     thumbnails,
     run: provenance(gcode),
   };
@@ -152,19 +146,11 @@ async function slicePlate(page: Page, directory: string, fixture: string) {
 }
 
 /**
- * `fixture` opened and sliced in the browser: its config block must carry the `thumbnails` the Native reference's
- * own slice carries, which must be `expected`, and its bytes must be the plater's own slice of the same project.
- * `platerConfig` is what the plater's `full_fff_config` holds for the key. That is the session's own answer and not
- * the oracle: the command line keeps a project's loaded value unless its saved columns ask for the preset's
- * (`OrcaSlicer.cpp:2775-2779`, applied at `:3190-3193`), so the two differ for a project that records nothing.
+ * `fixture` opened and sliced in the browser: its config block must carry `expected` as `thumbnails`, the value the
+ * plater's `full_fff_config` holds, and its bytes must be the plater's own slice of the same project, whose config
+ * block `withGuiConfig` takes from that capture where the command line's reload cannot show it.
  */
-async function expectPlaterSlice(
-  page: Page,
-  directory: string,
-  fixture: string,
-  expected: string,
-  platerConfig = expected,
-) {
+async function expectPlaterSlice(page: Page, directory: string, fixture: string, expected: string) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const web = await slicePlate(page, directory, fixture);
@@ -179,7 +165,6 @@ async function expectPlaterSlice(
         thumbnails: {
           expected,
           plater: reference === null ? "skipped" : reference.thumbnails,
-          platerConfig,
           browser: browserThumbnails,
         },
         oracle: {
@@ -198,7 +183,7 @@ async function expectPlaterSlice(
       2,
     )}\n`,
   );
-  if (reference !== null) expect(reference.thumbnails, "the plater's own thumbnails").toBe(platerConfig);
+  if (reference !== null) expect(reference.thumbnails, "the plater's own thumbnails").toBe(expected);
   expect(browserThumbnails, "the browser's thumbnails").toBe(expected);
   expect(errors).toEqual([]);
   if (reference === null) return;
@@ -234,5 +219,5 @@ test("a project that records a printer setting keeps it and refreshes only the r
 test("a project that records no change at all refreshes its printer settings", async ({ page }) => {
   test.setTimeout(900_000);
   const directory = caseDirectory("records-nothing");
-  await expectPlaterSlice(page, directory, project(directory, {}), SYSTEM_LOADED, SYSTEM);
+  await expectPlaterSlice(page, directory, project(directory, {}), SYSTEM);
 });

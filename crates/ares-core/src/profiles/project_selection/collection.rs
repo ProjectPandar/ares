@@ -125,11 +125,13 @@ impl Collection {
         })
     }
 
+    /// The preset loaded from `project`, and whether its base system preset refreshed the keys `protected`
+    /// does not hold (`Preset::load_external_config`, Preset.cpp:1106-1113).
     pub(super) fn materialize(
         &self,
         project: &ProjectSettingsRaw,
         protected: &std::collections::BTreeSet<String>,
-    ) -> Result<PresetConfig, SliceError> {
+    ) -> Result<(PresetConfig, bool), SliceError> {
         let mut config = PresetConfig::defaults(self.kind)?;
         config.apply_project(project)?;
         let parent = config.string("inherits");
@@ -139,9 +141,8 @@ impl Collection {
         } else {
             self.find(&parent)
         };
-        if !protected.is_empty()
-            && let Some(index) = base
-        {
+        let refreshed = !protected.is_empty() && base.is_some();
+        if refreshed && let Some(index) = base {
             super::variants::refresh(
                 &mut config,
                 &self.records[index].config,
@@ -149,7 +150,7 @@ impl Collection {
                 self.kind,
             )?;
         }
-        Ok(config)
+        Ok((config, refreshed))
     }
 
     pub(super) fn find(&self, name: &str) -> Option<usize> {

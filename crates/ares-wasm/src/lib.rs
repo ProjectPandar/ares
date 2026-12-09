@@ -97,15 +97,22 @@ pub async fn slice_project_plate_processed_bytes(
 }
 
 /// The print-job `.gcode.3mf` of plate 1 of a saved project: `Plater::send_gcode`
-/// (`Plater.cpp:21240`) / CLI `--min-save --slice 1 --export-3mf`.
+/// (`Plater.cpp:21240`) with the current sliced G-code / CLI `--min-save --slice 1 --export-3mf`.
 #[wasm_bindgen(js_name = exportPlateSlicedFile)]
 pub async fn export_plate_sliced_file(
     input: Vec<u8>,
     filename: String,
+    gcode: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, JsValue> {
-    ares_core::export_saved_sliced_3mf(&input, &filename, true, ares_core::SlicerContext::new(0))
-        .await
-        .map_err(slice_error_js)
+    ares_core::export_saved_sliced_3mf_with_gcode(
+        &input,
+        &filename,
+        true,
+        ares_core::SlicerContext::new(0),
+        gcode.as_deref(),
+    )
+    .await
+    .map_err(slice_error_js)
 }
 
 /// Polls an immediately-ready `ares_core` future without allocating a JS Promise,

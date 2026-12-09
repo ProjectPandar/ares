@@ -32,7 +32,7 @@ pub(crate) fn select_imported_project_presets(
     file_version: &str,
 ) -> Result<(), SliceError> {
     let catalog = super::project_selection::loaded_catalog(catalog_json)?;
-    let (raw, selection) = super::project_selection::refresh(
+    let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
         &catalog,
         project,
         &project.documents().project_settings_raw,
@@ -43,9 +43,7 @@ pub(crate) fn select_imported_project_presets(
         raw,
         selection,
         &ConfigOverrides::default(),
-        // CLI:3190 copies a preset's own value only where the project's saved columns ask
-        // for it (:2775-2779); an open writes no such value, so it retains nothing of its own.
-        false,
+        retained_thumbnails,
     )
 }
 
@@ -281,14 +279,14 @@ impl<'a> ProjectPresetRefresh<'a> {
                 // the whole saved column vector whether an unlisted key adopts the system value.
                 // The selection then composes from the refreshed values, as the rest of the
                 // command line's run reads the config `:3190` has written.
-                let (mut refreshed, preset_retained_thumbnails) = preset::refresh(
+                let (mut refreshed, _) = preset::refresh(
                     self.lookup(),
                     &project.documents().project_settings_raw,
                     false,
                     preset::RefreshScope::Project(None),
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None)?;
-                let (raw, selection) = super::project_selection::refresh(
+                let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
                     catalog,
                     &project,
                     &refreshed,
@@ -299,7 +297,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                     raw,
                     selection,
                     overrides,
-                    preset_retained_thumbnails,
+                    retained_thumbnails,
                 )?;
             }
             ProjectPresetPolicy::Cli { uptodate } => {

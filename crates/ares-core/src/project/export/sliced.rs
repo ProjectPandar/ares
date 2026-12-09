@@ -147,11 +147,21 @@ pub async fn export_saved_sliced_3mf(
     min_save: bool,
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
+    export_saved_sliced_3mf_with_gcode(input, filename, min_save, context, None).await
+}
+
+pub async fn export_saved_sliced_3mf_with_gcode(
+    input: &[u8],
+    filename: &str,
+    min_save: bool,
+    context: SlicerContext<'_>,
+    gcode: Option<&[u8]>,
+) -> Result<Vec<u8>, SliceError> {
     CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
         min_save,
         (None, None, None, None),
-        (context, None),
+        (context, None, gcode),
     )
 }
 
@@ -226,7 +236,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, None, None, Some(upward)),
-            (context, None),
+            (context, None, None),
         )
     }
 
@@ -246,7 +256,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
-            (context, Some(plate)),
+            (context, Some(plate), None),
         )
     }
 
@@ -260,7 +270,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             Option<SavedSlicedReplacement<'_>>,
             Option<CliUpwardMachine<'_>>,
         ),
-        (context, plate): (SlicerContext<'_>, Option<&mut SlicedPlate>),
+        (context, plate, gcode): (SlicerContext<'_>, Option<&mut SlicedPlate>, Option<&[u8]>),
     ) -> Result<Vec<u8>, SliceError> {
         let Self {
             input,
@@ -287,7 +297,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             false,
         );
         let refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
-        let processed = crate::project_slice::slice_loaded_project_plate_with_archive(
+        let mut processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded), archive_config),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
@@ -313,6 +323,9 @@ impl<'a> CliSavedSlicedProject<'a> {
             ));
         }
         let (model, extras) = saved_model?;
+        if let Some(gcode) = gcode {
+            processed.gcode = gcode.to_vec();
+        }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }
 }

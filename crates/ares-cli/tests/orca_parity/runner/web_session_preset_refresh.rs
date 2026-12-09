@@ -5,7 +5,7 @@
 //! `Preset.cpp:1090-1118`, at `:1113`). The capture and the saved project come from
 //! web/e2e/sessionPresetRefresh.spec.ts.
 
-use super::web_plate_filament_grouping::{project_config, without_cli_groups};
+use super::web_plate_filament_grouping::{project_config, with_gui_config, without_cli_groups};
 use crate::{OrcaRunner, golden, runner::native_api_cli::NativeCase};
 use std::fs;
 
@@ -25,7 +25,7 @@ fn browser_session_matches_native_on_the_saved_project() {
     };
     let project = fs::read(saved).unwrap();
     let case = NativeCase::slice(&runner, &project, "web-session-refresh-");
-    let reference = without_cli_groups(&case.native, &project_config(&project));
+    let reference = with_gui_config(&without_cli_groups(&case.native, &project_config(&project)));
     fs::write(case.root.join("native.plater.gcode"), &reference).unwrap();
     let browser = fs::read(capture).unwrap();
     fs::write(case.root.join("browser.gcode"), &browser).unwrap();

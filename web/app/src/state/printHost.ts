@@ -43,7 +43,7 @@ export async function sendPlate(printer: HubPrinter, options: PrintOptions) {
   } else {
     const project = await projectBytes();
     if (!project) throw new Error("The project changed while it was being sent.");
-    const archive = await slicer.exportPlateSlicedFile(project.bytes, `${project.stem}.3mf`);
+    const archive = await slicer.exportPlateSlicedFile(project.bytes, `${project.stem}.3mf`, slice.gcode);
     file = new Blob([archive as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" });
     filename = `${project.stem}.gcode.3mf`;
     plateId = 1;
