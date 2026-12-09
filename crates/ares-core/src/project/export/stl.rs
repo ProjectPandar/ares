@@ -55,7 +55,7 @@ pub fn export_imported_stl_3mf_with_orientation(
             project
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-            let model = placed_stl_model(&project, source_offset)?;
+            let model = placed_stl_model(&project, source_offset, placement == Placement::None)?;
             let raw = unsliced_stl_settings(&project, source.overrides)?;
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)

@@ -5,15 +5,11 @@ use ares_core::{
     LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
 };
 
-pub(super) async fn export_stl(
+pub(super) fn import_models(
     inputs: Vec<(Vec<u8>, &str)>,
-    presets: LoadSettingsRequest<'_>,
-    (selection, placement, convert, orient): (Option<i32>, ares_core::Placement, bool, bool),
-    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
-    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
-) -> Result<Vec<u8>, ares_core::SliceError> {
-    let filename = inputs[0].1;
-    let models = inputs
+    convert: bool,
+) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
+    inputs
         .into_iter()
         .map(|(bytes, name)| {
             let mut model = ImportedStl::read(&bytes, name)
@@ -23,7 +19,16 @@ pub(super) async fn export_stl(
             }
             Ok(model)
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+pub(super) async fn export_stl(
+    (filename, models): (&str, Vec<ImportedStl>),
+    presets: LoadSettingsRequest<'_>,
+    (selection, placement, orient): (Option<i32>, ares_core::Placement, bool),
+    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
+    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
+) -> Result<Vec<u8>, ares_core::SliceError> {
     let [model] = models.as_slice() else {
         let plates = ares_core::slice_stl_models_with_load_settings(
             models,

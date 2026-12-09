@@ -13,6 +13,8 @@ use crate::{
 
 const STL: &[u8] = include_bytes!("../../../../../tests/parity/stl-export-orient/fresh.stl");
 
+#[path = "stl_orient/ground.rs"]
+mod ground;
 #[path = "stl_orient/route_controls.rs"]
 mod route_controls;
 

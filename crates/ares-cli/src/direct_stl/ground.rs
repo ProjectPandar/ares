@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ares_core::GroundFace;
 
-use crate::failure::CliFailure;
+use crate::{diagnostics::DiagnosticLog, failure::CliFailure};
 
 #[derive(clap::Args)]
 pub(crate) struct DirectGroundArgs {
@@ -24,7 +24,7 @@ impl DirectGroundArgs {
             || self.ground_face_point.is_some()
     }
 
-    pub(super) fn selection(&self, output: &Path) -> Result<Option<GroundFace>, CliFailure> {
+    pub(crate) fn selection(&self, output: &Path) -> Result<Option<GroundFace>, CliFailure> {
         let count = usize::from(self.ground_largest_face)
             + usize::from(self.ground_face_normal.is_some())
             + usize::from(self.ground_face_point.is_some());
@@ -50,19 +50,26 @@ impl DirectGroundArgs {
     }
 }
 
-pub(super) fn admit_outcome(
+pub(crate) fn admit_outcome(
     point_missed: bool,
     laid: bool,
     output: &Path,
+    diagnostics: Option<&mut DiagnosticLog>,
 ) -> Result<(), CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     if point_missed && !laid {
+        let message = "Invalid params: ground_face_point: no face of any object contains the point";
+        let stderr = if let Some(log) = diagnostics {
+            log.error(format_args!("{message}"));
+            String::new()
+        } else {
+            format!("{message}\n")
+        };
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
             output,
-            "Invalid params: ground_face_point: no face of any object contains the point\n"
-                .to_owned(),
+            stderr,
         ));
     }
     Ok(())

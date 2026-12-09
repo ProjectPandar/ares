@@ -118,12 +118,13 @@ impl Object {
     fn from_placed_stl_object(
         object: &crate::ProjectObject,
         source_offset: Option<[f32; 3]>,
+        keep_instance_pose: bool,
     ) -> Result<Self, SliceError> {
         let ([instance], [volume]) = (object.instances(), object.volumes()) else {
             return Err(deferred("expected one STL instance and volume"));
         };
         let name = object.name();
-        let instance_placement = instance.transform().to_column_major();
+        let [.., x, y, z, _] = instance.transform().to_column_major();
         // Model.cpp:1990–1998 scales vertices in float, but the
         // scaled volume offset remains in the double-precision transform.
         let volume_transform = volume.transform();
@@ -157,11 +158,14 @@ impl Object {
         Ok(Self {
             name: name.to_owned(),
             backup_id: None,
-            instances: vec![Instance::at([
-                instance_placement[12],
-                instance_placement[13],
-                instance_placement[14],
-            ])],
+            instances: vec![if keep_instance_pose {
+                Instance {
+                    transform: instance.transform(),
+                    ..Instance::at([0.; 3])
+                }
+            } else {
+                Instance::at([x, y, z])
+            }],
             metadata: cli_object_metadata(),
             auto_drop: true,
             parts: vec![Part {
@@ -209,19 +213,8 @@ fn cli_object_metadata() -> Vec<Metadata> {
     }]
 }
 
-pub(crate) fn placed_stl_model(
-    project: &crate::Project,
-    source_offset: Option<[f32; 3]>,
-) -> Result<SavedModel, SliceError> {
-    Ok(SavedModel {
-        objects: project
-            .objects()
-            .iter()
-            .map(|object| Object::from_placed_stl_object(object, source_offset))
-            .collect::<Result<_, _>>()?,
-        orca_version: None,
-    })
-}
+mod ground;
+pub(crate) use ground::placed_stl_model;
 
 #[path = "saved.rs"]
 mod saved;

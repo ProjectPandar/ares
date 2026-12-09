@@ -25,7 +25,7 @@ Admit `--orient 1` on the existing unarranged, unsliced STL exporter. Omission a
 - Other nonzero values request Native's automatic orientation policy, not the forced object action (`OrcaSlicer.cpp:4973–5003`).
 - Non-STL input uses the saved-project exporter; `--slice` uses the sliced exporter with plate selection and G-code (`OrcaSlicer.cpp:6441–6457,7184–7193`).
 - Arrangement enabled uses a different placement path (`OrcaSlicer.cpp:5051–5065,5343–5350`); its modifiers are inert under `--arrange 0` (`5489–5506,5964–5981`).
-- Ground-face selection changes instance pose before Native Auto Orient (`OrcaSlicer.cpp:5084–5125,5270–5288`); Ares handles grounding in direct slicing, not this exporter.
+- Ground-face selection changes instance pose before Native Auto Orient (`OrcaSlicer.cpp:5084–5125,5270–5288`); combining the two actions is outside the supported export route.
 - `--uptodate` without a loaded filament list enters Native's separate filament-refresh branch (`OrcaSlicer.cpp:3510–3551`); both lanes serialize an empty `filament_self_index` instead of the ordinary default `["1"]`.
 
 The existing input admission still rejects multiple unsliced STL inputs (Native writes a two-object archive; Ares's batch route arranges and slices). The existing argument resolver rejects explicit rotate/scale with this exporter. Unit conversion stays before orientation on the same import path (`OrcaSlicer.cpp:4961–4972`); preset selection is not an orientation gate.
@@ -35,6 +35,21 @@ The existing input admission still rejects multiple unsliced STL inputs (Native 
 Use W9's fresh asymmetric tetrahedron with centered Ender-3 presets. Run Native before Ares in each lane, including omission, `0`, and `1` for the base case, and `0`/`1` controls for default and partial presets, two distinct filament slots, refresh with explicit loads, disabled-arrangement modifiers, and an STL that actually converts units. Require exit 0, empty stderr, `project.3mf` and `result.json` only, and equal elapsed-normalized reports. Compare the archive inventory and all uncompressed member bytes, without ZIP-container or coordinate normalization. Native omission and `0` have identical members. Native `1` changes `3D/3dmodel.model` and `Metadata/model_settings.config`, not the complete mesh or import-time source offset (`Model.cpp:2793–2808`, `bbs_3mf.cpp:8381–8386`); the base object is about 6.112 mm tall instead of 17 mm. Retain the Native score trace (`Orient.cpp:154–168,202–203`) without requiring its formatting.
 
 For the two-filament witness, compare full project settings across `0`/`1` within each engine and compare every archive member across engines. Assert that excluded routes and the existing multiple-input and rotate/scale admission checks still reject without an archive.
+
+## Ground direct STL faces before unsliced export
+
+Admit the existing direct STL face selectors on the single-input, unsliced, unarranged STL-to-3MF route: `--ground-largest-face`, `--ground-face-normal=NX,NY,NZ`, and `--ground-face-point=X,Y,Z`. Apply `DirectGroundArgs::selection` validation and the existing `ImportedStl::apply_ground_face` transform before `export_imported_stl_3mf_with_orientation`; do not duplicate hull scoring, face selection, rotation arithmetic, or mesh rewriting. The direct slice route already owns this behavior in `crates/ares-cli/src/direct_stl.rs:39–41,99–183`, `crates/ares-cli/src/direct_stl/ground.rs`, and the core `GroundFace` implementation. Native validates the selectors and applies them to each model instance in `OrcaSlicer.cpp:5084–5132` before the unsliced archive writer at `8081–8086,8377–8405`. A point miss with no face laid must preserve Native's invalid-parameter report and nonzero exit.
+
+Keep the accepted Auto Orient route and all existing exclusions unchanged. Grounding is ordered before Auto Orient in Native (`OrcaSlicer.cpp:5084–5125,5270–5288`); the first implementation should use the existing core transform and the current STL export placement seam rather than adding a second transform path. Preserve single-input admission, `--arrange 0`, explicit preset loading, two-filament project-settings preparation, sliced direct STL behavior, saved-project behavior, and the existing archive writer.
+
+Ares source audit only, not a Native behavior claim: `args.rs` accepts the following options, but `export_3mf::run_direct` and its `stl::export_stl` branch do not forward them on unsliced STL export:
+
+- Arrangement modifiers `--allow-rotations` and `--align-to-y-axis`. They do not affect unarranged jobs by design; Ares also does not forward them when it arranges.
+- Refresh inputs `--uptodate-settings` and `--uptodate-filaments`. `--uptodate` itself affects the Auto Orient admission check but does not otherwise trigger a refresh on this STL route.
+- Configuration fields `--filament-map`, `--filament-nozzle-map`, `--filament-volume-map`, and `--nozzle-volume-type`.
+- Slice or saved-project options `--mtcpp`, `--no-check`, `--allow-newer-file`, `--skip-modified-gcodes`, `--normative-check`, `--downward-check`, and `--downward-settings`. `--strict` is recorded in `result.json`, not ignored; no slices are produced to check for warnings. `saved_transform::resolve_route` rejects `--ensure-on-bed` and the explicit volume transforms here. No new runs or fixes for these options are part of this slice.
+
+The focused parity cases are an ungrounded control, largest-face grounding, a normal selector, and a point miss, each run in both pinned Native lanes before Ares. Compare every uncompressed archive member, output inventory, normalized report, exit, stdout and stderr; do not normalize ZIP containers or pose payloads. Grounded Native output should change only the serialized pose member relative to the control for successful cases, while the point miss should publish no archive.
 
 ## Two explicit filaments in the unsliced STL archive
 

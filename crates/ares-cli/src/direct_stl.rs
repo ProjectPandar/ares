@@ -17,7 +17,7 @@ pub(crate) mod arrange;
 pub(crate) mod clone_objects;
 mod export_settings;
 pub(crate) mod filament_ids;
-mod ground;
+pub(crate) mod ground;
 mod inputs;
 pub(crate) mod orient;
 mod plates;
@@ -180,7 +180,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     repetitions::admit(args.repetitions, &output)?;
-    ground::admit_outcome(ground_point_missed, laid, &output)?;
+    ground::admit_outcome(ground_point_missed, laid, &output, None)?;
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load_direct_stl(
         SlicerContext::new(0)

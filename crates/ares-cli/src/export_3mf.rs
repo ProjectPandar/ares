@@ -149,14 +149,34 @@ pub(super) async fn run_direct(
             .as_deref()
             .filter(|_| publish_stl_gcode)
             .map(|dir| dir.join("plate_1.gcode"));
-        stl::export_stl(
-            models,
-            presets,
-            (args.selection, placement, args.convert_unit, orient_stl),
-            (&mut sliced_plate, loose_gcode.as_deref()),
-            (args.min_save, catalog.as_ref()),
-        )
-        .await
+        let ground = if !sliced && placement == ares_core::Placement::None {
+            args.ground.selection(&version_report)?
+        } else {
+            None
+        };
+        let filename = models[0].1;
+        match stl::import_models(models, args.convert_unit) {
+            Ok(mut imported) => {
+                if let Some(face) = ground {
+                    let outcome = imported[0].apply_ground_face(face);
+                    crate::direct_stl::ground::admit_outcome(
+                        outcome == ares_core::GroundFaceOutcome::PointMiss,
+                        outcome == ares_core::GroundFaceOutcome::Laid,
+                        &version_report,
+                        Some(&mut args.diagnostics),
+                    )?;
+                }
+                stl::export_stl(
+                    (filename, imported),
+                    presets,
+                    (args.selection, placement, orient_stl),
+                    (&mut sliced_plate, loose_gcode.as_deref()),
+                    (args.min_save, catalog.as_ref()),
+                )
+                .await
+            }
+            Err(error) => Err(error),
+        }
     } else if let Some(project) = unsliced_project {
         let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
             args,

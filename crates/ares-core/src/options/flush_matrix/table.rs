@@ -1,8 +1,9 @@
 //! The flushing volumes dialog's defaults and least volume per nozzle (`WipingDialog`,
 //! `slic3r/GUI/WipeTowerDialog.cpp:335-401, 620-682`).
-use super::{calculate, dataset, minimum_volumes, rgba};
+use super::calculation::{dataset, minimum_volumes};
+use crate::ProjectSettings;
+use crate::options::flush_volume::{calculate, minimum_volume, rgba};
 use crate::project::raw_settings::ProjectSettingsRaw;
-use crate::{ProjectSettings, options::flush_volume::minimum_volume};
 
 /// `g_flush_volume_to_support` and `g_min_flush_volume_from_support`
 /// (`libslic3r/FlushVolCalc.cpp:12-13`).
