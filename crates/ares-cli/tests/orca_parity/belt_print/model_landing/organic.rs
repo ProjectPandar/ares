@@ -119,10 +119,62 @@ async fn default_plate_only_uses_mixed_paint_on_each_lateral_copy() {
     matches_reference(&native, &work, &input).await;
 }
 
+#[tokio::test]
+async fn organic_plate_only_uses_mixed_paint_on_one_placement() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
+    let bare = organic_plate_shelf();
+    let painted = paint_shelf_facets(&bare, Some("8"), Some("4"));
+    let off = project(&painted, &[("enable_support", "0")], false);
+    let lateral = lateral_shelves(&painted);
+    let hybrid = project(&painted, &[("support_style", "tree_hybrid")], false);
+    let [(work, painted, native), bare, off, lateral, hybrid] = [
+        ("organic-painted-single-plate", painted),
+        ("organic-bare-single-plate-control", bare),
+        ("organic-painted-single-off-control", off),
+        ("organic-painted-pair-plate-control", lateral),
+        ("hybrid-painted-single-plate-control", hybrid),
+    ]
+    .map(|(case, input)| {
+        let work = root.join(case);
+        let native = native_slice(&runner, &work, &input);
+        (work, input, native)
+    });
+    assert_no_support(&off.2);
+    let bare_motion = support_motion_in(&bare.2, |_| true);
+    let painted_motion = support_motion_in(&native, |_| true);
+    assert!(painted_motion.base_moves > 0 && painted_motion.base_moves < bare_motion.base_moves);
+    assert!(painted_motion.interface_moves > 0);
+    assert_eq!(bare_motion.interface_moves, 0);
+    for (work, input, native) in [bare, off, lateral, hybrid] {
+        matches_reference(&native, &work, &input).await;
+    }
+    matches_reference(&native, &work, &painted).await;
+}
+
+#[tokio::test]
+async fn default_plate_only_uses_mixed_paint_on_one_placement() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("default-painted-single-plate");
+    let painted = paint_shelf_facets(&organic_plate_shelf(), Some("8"), Some("4"));
+    let input = project(&painted, &[("support_style", "default")], false);
+    let native = native_slice(&runner, &work, &input);
+    let motion = support_motion_in(&native, |_| true);
+    assert!(
+        motion.base_moves > 0 && motion.interface_moves > 0,
+        "{work:?}: {motion:?}"
+    );
+    matches_reference(&native, &work, &input).await;
+}
+
 fn organic_plate_shelves() -> Vec<u8> {
-    lateral_shelves(&project(
+    lateral_shelves(&organic_plate_shelf())
+}
+
+fn organic_plate_shelf() -> Vec<u8> {
+    project(
         &hybrid_shelf("1", "1"),
         &[("support_style", "organic")],
         false,
-    ))
+    )
 }

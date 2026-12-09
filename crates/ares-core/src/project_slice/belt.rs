@@ -160,7 +160,7 @@ pub(super) fn admit(
         if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
             return Err(unsupported("multi_placement_support"));
         }
-        let (hybrid_landing_layout, organic_lateral) =
+        let (hybrid_landing_layout, organic_layout) =
             tree_support_layouts(resolved, object, source, placements);
         if options.enable_support.0
             && !annotated
@@ -171,7 +171,7 @@ pub(super) fn admit(
                         options,
                         None,
                         hybrid_landing_layout,
-                        organic_lateral,
+                        organic_layout,
                     ))
                 || !painted_support::admits(
                     resolved,
@@ -180,7 +180,7 @@ pub(super) fn admit(
                     painted_support::Layout {
                         placements,
                         support_brim,
-                        organic_lateral,
+                        organic_layout,
                     },
                 )
                 || (!support_brim && brim::enabled(settings, options)))

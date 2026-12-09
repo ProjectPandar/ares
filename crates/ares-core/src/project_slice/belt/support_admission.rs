@@ -29,7 +29,8 @@ pub(super) fn tree_support_layouts(
             && slots == 1
             && uses_first_filament
             && owner.print_objects.len() == placements
-            && lateral_copies_frame(source, printer.belt_slice_rotation, placements).is_some()
+            && (options.support_on_build_plate_only.0 || placements > 1)
+            && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
     };
     let hybrid_single_landing =
         placements == 1 && (slots == 1 || (slots == 2 && uses_first_filament));
@@ -37,14 +38,14 @@ pub(super) fn tree_support_layouts(
         || (options.support_style == ProcessSupportStyle::TreeHybrid
             && !options.support_on_build_plate_only.0
             && lateral_tree_layout());
-    let organic_lateral = is_x30(printer)
+    let organic_layout = is_x30(printer)
         && resolve_style(options.support_type, options.support_style)
             == ProcessSupportStyle::Organic
         && lateral_tree_layout();
-    (hybrid_landing, organic_lateral)
+    (hybrid_landing, organic_layout)
 }
 
-pub(super) fn lateral_copies_frame(
+pub(super) fn lateral_placement_frame(
     source: &ProjectObject,
     axis: BeltRotationAxis,
     count: usize,
@@ -54,7 +55,7 @@ pub(super) fn lateral_copies_frame(
         BeltRotationAxis::Y => 1,
         _ => return None,
     };
-    let (local, mut offsets) = copy_offsets(source, count)?;
+    let (local, mut offsets) = placement_offsets(source, count)?;
     let along = 1 - across;
     if offsets[1..].iter().any(|xy| xy[along] != offsets[0][along]) {
         return None;
@@ -67,7 +68,10 @@ pub(super) fn lateral_copies_frame(
 }
 
 pub(super) fn admits_distinct_xy_copies(source: &ProjectObject, count: usize) -> bool {
-    let Some((_, mut offsets)) = copy_offsets(source, count) else {
+    if count < 2 {
+        return false;
+    }
+    let Some((_, mut offsets)) = placement_offsets(source, count) else {
         return false;
     };
     // Sort signed zeros as one coordinate so equal offsets are adjacent.
@@ -80,8 +84,8 @@ pub(super) fn admits_distinct_xy_copies(source: &ProjectObject, count: usize) ->
     offsets.windows(2).all(|pair| pair[0] != pair[1])
 }
 
-fn copy_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3d, Vec<[f64; 2]>)> {
-    if count < 2 {
+fn placement_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3d, Vec<[f64; 2]>)> {
+    if count == 0 {
         return None;
     }
     let mut placements = source
@@ -105,7 +109,7 @@ fn copy_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3d, Ve
 }
 
 pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
-    let Some((local, across)) = lateral_copies_frame(source, axis, 2) else {
+    let Some((local, across)) = lateral_placement_frame(source, axis, 2) else {
         return false;
     };
     // Disjoint lateral intervals prove separation without changing volume slicing.
@@ -155,12 +159,12 @@ pub(super) fn admits_support_style(
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
     hybrid_landing_layout: bool,
-    organic_lateral: bool,
+    organic_layout: bool,
 ) -> bool {
     let printer = &settings.printer.remaining;
     let supported_style = match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
-        (None, ProcessSupportType::TreeAuto, _) if organic_lateral => true,
+        (None, ProcessSupportType::TreeAuto, _) if organic_layout => true,
         (
             Some(ProjectVolumeType::SupportBlocker),
             ProcessSupportType::NormalAuto,
