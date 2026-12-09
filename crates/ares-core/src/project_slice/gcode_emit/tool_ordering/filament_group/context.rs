@@ -190,11 +190,10 @@ impl Context {
             }
         }
         remove_intersection(&mut limits);
-        // With an empty head, defer TPU and filaments that cannot use a remaining nozzle.
+        // With an empty head, defer filaments that cannot use a remaining nozzle.
         if auto_multi_nozzle
             && nozzle_counts.contains(&0)
             && (nozzle_groups.is_empty()
-                || super::uses_tpu(settings, &used)
                 || used.iter().any(|id| {
                     !nozzle_groups.iter().any(|nozzle| {
                         !limits[nozzle.extruder].contains(id)

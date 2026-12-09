@@ -48,6 +48,11 @@ fn detailed_inventory_tpu_seeded_six_matches_native() {
     compare_detailed_inventory(TPU_PROJECT, 6, ["2,2,1", "0,0,0", "2,1,0"]);
 }
 
+#[test]
+fn detailed_inventory_tpu_left_zero_matches_native() {
+    compare_detailed_inventory_counts(TPU_PROJECT, [0, 6], ["2,2,2", "0,0,0", "2,1,0"]);
+}
+
 fn compare_detailed_inventory(source: &[u8], right_count: u8, expected_maps: [&str; 3]) {
     compare_detailed_inventory_counts(source, [1, right_count], expected_maps);
 }

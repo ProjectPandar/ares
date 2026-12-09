@@ -6,7 +6,7 @@ The maxima still select the multi-nozzle path (`GCode/ToolOrdering.cpp:1763–17
 
 ## Ares scope
 
-Remove the zero-count rejection for static Auto For Flush detailed inventories. Preserve the combined zero-plus-TPU deferral, Hybrid, dynamic grouping, and no-compatible-nozzle deferrals. Guard the FilamentGroup penalty before indexing the effective physical-nozzle assignment. Keep the existing dense group builder and no-head master-preference skip; do not add placeholder nozzles or remap a sole right nozzle.
+Remove the zero-count rejection for static Auto For Flush detailed inventories, including plain TPU. Preserve the empty-inventory, Hybrid, dynamic grouping, and no-compatible-nozzle guards. Guard the FilamentGroup penalty before indexing the effective physical-nozzle assignment. Keep the existing dense group builder and no-head master-preference skip; do not add placeholder nozzles or remap a sole right nozzle.
 
 ## Witnesses
 
@@ -17,3 +17,9 @@ Use `h2c_auto_flush_one_filament.3mf`, changing only `extruder_nozzle_stats` and
 - `[Standard#0, Standard#1]`: Native maps it to head 2, nozzle 0, proving dense numbering when only the right head remains.
 
 Compare complete ordered Native/API/CLI output with only the established generator and vendor timestamp normalization. The positive seeded-6 witness remains the control for the same source.
+
+## Plain TPU with an empty head
+
+The nozzle-count dialog does not check filament type before saving a zero (`MultiNozzleSync.cpp:346–369`). Native's dedicated TPU split is limited to the single-nozzle path (`ToolOrdering.cpp:1831–1841`). H2C's maxima `[1,6]` select the multi-nozzle solver even with an empty head. Plain TPU should use the same effective inventory, compatibility checks, and scoring as other filaments.
+
+Set `extruder_nozzle_stats` to `Standard#0;Standard#6` in `h2c_auto_flush_tpu_and_two_pla.3mf`. Native assigns all three filaments to head 2 with nozzle map `2,1,0` and volume map `0,0,0`. Compare the complete ordered file in both live Native lanes and retain the positive seeded-6 TPU control.
