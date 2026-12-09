@@ -1,6 +1,8 @@
 mod cli_arrange;
 mod rng;
+mod status;
 pub(crate) use rng::Mt19937;
+pub use status::SlicingStatus;
 
 use crate::{
     ProjectSettings, SliceError, ThumbnailData,
@@ -9,12 +11,9 @@ use crate::{
     },
     project::raw_settings::RawConfigValue,
 };
-use std::{
-    fmt,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 /// `PrintBase::canceled()` / `PrintTryCancel` (`PrintBase.hpp:367-377,508-514,550-555`):
@@ -51,21 +50,6 @@ impl CancelToken {
     }
 }
 
-/// `PrintBase::SlicingStatus` (`PrintBase.hpp:443-481`): the slice's progress, its current
-/// stage text and the scene flags. The warning fields are not ported.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SlicingStatus<'a> {
-    pub percent: i32,
-    pub text: &'a str,
-    pub flags: u32,
-}
-
-impl SlicingStatus<'_> {
-    pub const DEFAULT: u32 = 0;
-    /// The slices changed; a viewer reloads the object shells.
-    pub const RELOAD_SCENE: u32 = 1 << 1;
-}
-
 #[derive(Clone, Copy)]
 pub(crate) enum PathConflictMode {
     TowerOnly,
@@ -90,6 +74,7 @@ pub struct SlicerContext<'a> {
     plugin_session: Option<&'a mut PluginSliceSession>,
     pub(crate) export_capture: Option<&'a mut crate::project_slice::resident::ExportCapture>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
+    include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
@@ -119,6 +104,7 @@ impl<'a> SlicerContext<'a> {
             plugin_session: None,
             export_capture: None,
             status: None,
+            include_warning_statuses: false,
             validation_warning: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
@@ -333,32 +319,6 @@ impl<'a> SlicerContext<'a> {
 
     pub(crate) fn allow_mix_temp(&self) -> bool {
         self.allow_mix_temp
-    }
-
-    /// `PrintBase::set_status_callback` (`PrintBase.hpp:489`): `callback` receives every status
-    /// of the slice, in the order `Print::process` reports them.
-    pub fn set_status_callback(&mut self, callback: &'a mut dyn FnMut(&SlicingStatus<'_>)) {
-        self.status = Some(callback);
-    }
-
-    /// `PrintBase::set_status` (`PrintBase.cpp:123-128`). The text is formatted only when a
-    /// callback is registered.
-    pub(crate) fn set_status(&mut self, percent: i32, text: fmt::Arguments<'_>, flags: u32) {
-        let Some(callback) = self.status.as_mut() else {
-            return;
-        };
-        match text.as_str() {
-            Some(text) => callback(&SlicingStatus {
-                percent,
-                text,
-                flags,
-            }),
-            None => callback(&SlicingStatus {
-                percent,
-                text: &text.to_string(),
-                flags,
-            }),
-        }
     }
 
     /// Attaches a caller-owned [`CancelToken`] to this slice (`PrintBase::cancel` /

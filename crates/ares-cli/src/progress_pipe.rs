@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
-use ares_core::{CliPresetProject, SlicedPlate, SlicerContext, SlicingStatus};
+use ares_core::{
+    CliPresetProject, SlicedPlate, SlicerContext, SlicingNotificationType, SlicingStatus,
+};
 use serde::Serialize;
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
@@ -29,13 +31,21 @@ struct State {
     validation_warning: bool,
 }
 
+enum RecordText<'a> {
+    Message(&'a str),
+    Warning(&'a str),
+}
+
 #[derive(Serialize)]
 struct Record<'a> {
-    message: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'a str>,
     plate_count: i32,
     plate_index: i32,
     plate_percent: i32,
     total_percent: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<&'a str>,
 }
 
 impl ProgressPipe {
@@ -60,14 +70,8 @@ impl ProgressPipe {
         Ok(Self::open(Some(path)))
     }
 
-    pub(super) fn start_project(args: &DirectSliceArgs) -> Result<Self, CliFailure> {
-        let path = pipe_path(args);
-        if path.is_some() && args.strict {
-            return Err(unsupported(
-                "--pipe with --strict is not supported for saved projects",
-            ));
-        }
-        Ok(Self::open(path))
+    pub(super) fn start_project(args: &DirectSliceArgs) -> Self {
+        Self::open(pipe_path(args))
     }
 
     fn open(path: Option<&Path>) -> Self {
@@ -100,7 +104,12 @@ impl ProgressPipe {
     }
 
     pub(super) fn check_warnings(&self, report: &SlicedPlate) -> Result<(), CliFailure> {
-        if self.requested && (self.state.borrow().validation_warning || !report.warnings.is_empty())
+        if self.requested
+            && (self.state.borrow().validation_warning
+                || report
+                    .warnings
+                    .iter()
+                    .any(|warning| warning.message_type != SlicingNotificationType::NeedSupportOn))
         {
             return Err(unsupported(
                 "--pipe warning records are not supported for saved projects",
@@ -117,7 +126,16 @@ impl ProgressPipe {
     pub(super) fn prepare_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
         self.state.borrow().writer.as_ref()?;
         self.update(3, "Prepare slicing");
-        Some(move |status: &SlicingStatus<'_>| self.update(status.percent, status.text))
+        Some(move |status: &SlicingStatus<'_>| {
+            if status.flags & SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS != 0 {
+                // OrcaSlicer.cpp:378–399 publishes warnings at the current percentages.
+                self.state
+                    .borrow_mut()
+                    .write(RecordText::Warning(status.text));
+            } else {
+                self.update(status.percent, status.text);
+            }
+        })
     }
 
     pub(super) fn begin_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
@@ -172,19 +190,31 @@ impl ProgressPipe {
             }
         };
         state.total_percent = state.total_percent.max(total);
+        state.write(RecordText::Message(message));
+    }
+}
+
+impl State {
+    fn write(&mut self, text: RecordText<'_>) {
+        let Some(writer) = self.writer.as_mut() else {
+            return;
+        };
+        let (message, warning) = match text {
+            RecordText::Message(text) => (Some(text), None),
+            RecordText::Warning(text) => (None, Some(text)),
+        };
         let mut record = serde_json::to_vec(&Record {
             message,
-            plate_count: state.plate_count,
-            plate_index: state.plate_index,
-            plate_percent: state.plate_percent,
-            total_percent: state.total_percent,
+            plate_count: self.plate_count,
+            plate_index: self.plate_index,
+            plate_percent: self.plate_percent,
+            total_percent: self.total_percent,
+            warning,
         })
         .expect("progress record consists of a string and integers");
         record.push(b'\n');
-        if let Some(writer) = state.writer.as_mut()
-            && writer.write_all(&record).is_err()
-        {
-            state.writer = None;
+        if writer.write_all(&record).is_err() {
+            self.writer = None;
         }
     }
 }
@@ -194,7 +224,7 @@ pub(super) fn with_callback<'a>(
     callback: &'a mut Option<impl FnMut(&SlicingStatus<'_>)>,
 ) -> SlicerContext<'a> {
     if let Some(callback) = callback {
-        context.set_status_callback(callback);
+        context.set_status_callback_with_warnings(callback);
     }
     context
 }

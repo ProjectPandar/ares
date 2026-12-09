@@ -11,6 +11,9 @@ use crate::{artifacts, runner::OrcaRunner};
 
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
+const WARNING_PROJECT: &[u8] = include_bytes!(
+    "../../../../../tests/parity/spiral-vase-admission/two-object-by-object-apart.3mf"
+);
 
 #[test]
 fn cli_saved_project_pipe_uses_selected_plate_index() {
@@ -79,7 +82,103 @@ fn compare(selection: &str, plates: &[u32]) {
     }
 }
 
+#[test]
+fn cli_saved_project_pipe_streams_noncritical_warning() {
+    compare_warning(false, 0);
+}
+
+#[test]
+fn cli_saved_project_pipe_streams_warning_before_strict_failure() {
+    compare_warning(true, 156);
+}
+
+fn compare_warning(strict: bool, expected_exit: i32) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(if strict {
+            "saved-project-pipe-warning-strict-"
+        } else {
+            "saved-project-pipe-warning-"
+        })
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let project = root.join("warning.3mf");
+    fs::write(&project, WARNING_PROJECT).unwrap();
+    let native_control = root.join("native-control");
+    let native_cwd = root.join("native");
+    let ares_control = root.join("ares-control");
+    let ares_cwd = root.join("ares");
+    let ares_bin = Path::new(env!("CARGO_BIN_EXE_ares"));
+    let run = |bin, cwd, pipe| run_case(bin, cwd, "1", &project, (pipe, strict, expected_exit));
+    run(runner.bin(), &native_control, false);
+    let native = run(runner.bin(), &native_cwd, true);
+    run(ares_bin, &ares_control, false);
+    let ares = run(ares_bin, &ares_cwd, true);
+
+    let report: Value =
+        serde_json::from_slice(&fs::read(native_control.join("out/result.json")).unwrap()).unwrap();
+    let warnings = report["warnings"].as_array().unwrap();
+    let warning = warnings
+        .iter()
+        .find(|record| record["class"] == "slicing_warning_non_critical")
+        .unwrap();
+    let warning_text = warning["text"]
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .unwrap();
+    let expected_warning = json!({"plate_count":1,"plate_index":1,"plate_percent":50,"total_percent":48,"warning":warning_text});
+    assert_eq!(
+        ares.iter()
+            .filter(|record| record.get("warning").is_some())
+            .collect::<Vec<_>>(),
+        [&expected_warning],
+        "{root:?}"
+    );
+    if !strict {
+        let terminal = json!({"message":"All done, Success","plate_count":1,"plate_index":0,"plate_percent":100,"total_percent":100});
+        assert_eq!(ares.last(), Some(&terminal), "{root:?}");
+        assert_eq!(native.last(), Some(&terminal), "{root:?}");
+        compare_artifacts(&native_control, &native_cwd, &[1]);
+        compare_artifacts(&ares_control, &ares_cwd, &[1]);
+    } else {
+        for record in native.iter().chain(&ares) {
+            assert_ne!(record["message"], "All done, Success", "{root:?}");
+        }
+        for case in [&native_control, &native_cwd, &ares_control, &ares_cwd] {
+            assert_eq!(inventory(&case.join("out")), ["result.json"], "{case:?}");
+        }
+    }
+    let mut remaining = ares.iter();
+    for record in native {
+        assert!(
+            remaining.any(|candidate| *candidate == record),
+            "missing ordered record {record} at {root:?}"
+        );
+    }
+    let expected_report = normalized_report(&native_control.join("out"));
+    for case in [&native_cwd, &ares_control, &ares_cwd] {
+        assert_eq!(
+            normalized_report(&case.join("out")),
+            expected_report,
+            "{case:?}"
+        );
+    }
+}
+
 fn run(bin: &Path, cwd: &Path, selection: &str, project: &Path, pipe: bool) -> Vec<Value> {
+    run_case(bin, cwd, selection, project, (pipe, false, 0))
+}
+
+fn run_case(
+    bin: &Path,
+    cwd: &Path,
+    selection: &str,
+    project: &Path,
+    (pipe, strict, expected_exit): (bool, bool, i32),
+) -> Vec<Value> {
     fs::create_dir(cwd).unwrap();
     fs::create_dir(cwd.join("out")).unwrap();
     let mut command = Command::new("timeout");
@@ -108,6 +207,9 @@ fn run(bin: &Path, cwd: &Path, selection: &str, project: &Path, pipe: bool) -> V
             .spawn()
             .unwrap()
     });
+    if strict {
+        command.arg("--strict");
+    }
     command.arg(project);
     fs::write(cwd.join("argv"), format!("{command:?}\n")).unwrap();
     let output = command.output().unwrap();
@@ -117,13 +219,13 @@ fn run(bin: &Path, cwd: &Path, selection: &str, project: &Path, pipe: bool) -> V
         fs::write(cwd.join("reader-exit"), format!("{:?}\n", status.code())).unwrap();
         fs::remove_file(cwd.join("progress.fifo")).unwrap();
         assert!(
-            !output.status.success() || status.success(),
+            output.status.code() != Some(expected_exit) || status.success(),
             "FIFO reader at {cwd:?}: {status}"
         );
     }
     assert_eq!(
         output.status.code(),
-        Some(0),
+        Some(expected_exit),
         "{cwd:?}: {}",
         String::from_utf8_lossy(&output.stderr)
     );

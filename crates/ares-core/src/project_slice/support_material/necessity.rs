@@ -70,6 +70,7 @@ pub(in crate::project_slice) fn check(
             traversal.project.objects()[plan.source_object_index].name(),
             context.cancel_ref(),
         )? {
+            context.report_object_warning(&warning);
             warnings.push(warning);
         }
     }

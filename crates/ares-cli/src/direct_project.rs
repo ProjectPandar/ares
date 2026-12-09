@@ -38,7 +38,7 @@ pub(super) async fn run(
         )
     })?;
     #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args)?;
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let mut overrides = ConfigOverrides::for_cli_filament_maps(
         plate != 0,
         CliFilamentMaps {
