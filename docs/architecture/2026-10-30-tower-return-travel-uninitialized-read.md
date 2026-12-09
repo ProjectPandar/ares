@@ -80,6 +80,18 @@ axes while keeping skip points enabled. Official and seeded Native
 both match all 15,955 lines of the Ares stream after generator-line
 normalization.
 
+An unsliced H2C 0.6 Standard `1;6` GUI save also reaches this boundary
+with two PLA slots, a used 50/50 mixed slot, Auto For Flush by layer,
+and **Mixed color sublayer** enabled under Process → Global → Quality →
+Layer height. The stock tower and `prime_tower_skip_points=1` stay on.
+Both Native `--slice 0` runs emit a cross-head toolchange. The expanded
+PLA template supplies parseable X but moves Y only with `G387`; the
+position parser accepts G0/G1/G2/G3, not `G387`. `append_tcr` retains
+avoidance for this cross-head switch (`GCode.cpp:1226–1227`) and reads the
+unset Y at `:1521–1538`. The stock replay is diagnostic only: there is no
+parity fixture for it and its travel and downstream timing do not supply
+expected values. The fixed-sublayer comparison uses a tower-off derivative.
+
 A tower-host script taking the avoid branch must provide parseable
 values for both X and Y. Disabling `prime_tower_skip_points` takes the
 non-avoid branch and leaves the stock script intact; a towerless host

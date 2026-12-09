@@ -1,7 +1,9 @@
 use std::io::{Cursor, Read, Write};
 
 use ares_core::GenerationMetadata;
+use serde_json::json;
 
+use super::super::input::settings_variant;
 use super::{NativeCase, OrcaRunner, maps};
 
 const CONTROL: &[u8] = include_bytes!(concat!(
@@ -32,6 +34,7 @@ fn native_case(project: &[u8], label: &str) -> NativeCase {
 fn no_mixed_slot_matches_native() {
     let case = native_case(CONTROL, "h2c-mixed-control-");
     assert_eq!(maps(&case.native), ["2,1", "0,0", "1,0"]);
+    assert_eq!(half_height_records(&case.native), 0);
     case.compare(GenerationMetadata::default());
 }
 
@@ -39,6 +42,7 @@ fn no_mixed_slot_matches_native() {
 fn unused_mixed_slot_matches_native() {
     let case = native_case(UNUSED, "h2c-mixed-unused-");
     assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_eq!(half_height_records(&case.native), 0);
     case.compare(GenerationMetadata::default());
 }
 
@@ -46,8 +50,53 @@ fn unused_mixed_slot_matches_native() {
 fn active_mixed_slot_matches_native() {
     let case = native_case(ACTIVE, "h2c-mixed-active-");
     assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_eq!(half_height_records(&case.native), 0);
     assert_physical_mix_usage(&case.native);
     case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn sublayers_on_without_mixed_slots_match_native() {
+    let case = native_sublayer_case(CONTROL, "h2c-mixed-sublayers-no-mix-");
+    assert_eq!(maps(&case.native), ["2,1", "0,0", "1,0"]);
+    assert_eq!(half_height_records(&case.native), 0);
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn sublayers_on_with_unused_mixed_slot_match_native() {
+    let case = native_sublayer_case(UNUSED, "h2c-mixed-sublayers-unused-");
+    assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_eq!(half_height_records(&case.native), 0);
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn active_fixed_sublayers_match_native() {
+    let case = native_sublayer_case(ACTIVE, "h2c-mixed-sublayers-active-");
+    assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_eq!(half_height_records(&case.native), 64);
+    assert!(case.native.contains("\nG1 Z.45\n"));
+    assert_physical_mix_usage(&case.native);
+    case.compare(GenerationMetadata::default());
+}
+
+fn native_sublayer_case(project: &[u8], label: &str) -> NativeCase {
+    let update = json!({"enable_mixed_color_sublayer": "1"});
+    let project = settings_variant(project, update.as_object().unwrap());
+    let case = native_case(&project, label);
+    assert!(
+        case.native
+            .contains("\n; enable_mixed_color_sublayer = 1\n")
+    );
+    case
+}
+
+fn half_height_records(gcode: &str) -> usize {
+    gcode
+        .lines()
+        .filter(|line| *line == "; LAYER_HEIGHT: 0.15")
+        .count()
 }
 
 #[test]
