@@ -149,7 +149,7 @@ impl<'a> Assembly<'a> {
         let object = object(1, "Assembly".to_owned(), volumes, Default::default());
         Ok(Self(AssemblySource::Model(Box::new(model(
             vec![object],
-            vec![vec![1]],
+            vec![PlateMetadata::new(1, vec![identity(1)])],
             Vec::new(),
         )))))
     }
@@ -163,16 +163,23 @@ impl<'a> Assembly<'a> {
             .map(|file| (file.path, *file))
             .collect::<HashMap<_, _>>();
         let mut objects: Vec<ProjectObject> = Vec::new();
-        let mut membership = Vec::new();
+        let mut plate_models = Vec::new();
         let mut names = Vec::new();
         let mut volume_id = 0;
         for (plate_index, plate) in list.plates.iter().enumerate() {
+            let assembly_settings = plate.decode_plate_params()?;
             let start = objects.len();
             list::append_plate_objects(&mut objects, &mut volume_id, &files, plate, plate_index)?;
-            membership.push(objects[start..].iter().map(ProjectObject::id).collect());
+            let instances = objects[start..]
+                .iter()
+                .map(|object| identity(object.id()))
+                .collect();
+            let mut metadata = PlateMetadata::new(plate_index as u32 + 1, instances);
+            metadata.assembly_settings = assembly_settings;
+            plate_models.push(metadata);
             names.push(plate.plate_name.clone());
         }
-        let model = Box::new(model(objects, membership, names));
+        let model = Box::new(model(objects, plate_models, names));
         let plates = list.arranged_plate_indexes();
         Ok(Self(if plates.is_empty() {
             AssemblySource::Model(model)
@@ -227,7 +234,7 @@ fn identity(id: u32) -> [u32; 3] {
     [id, 0, id]
 }
 
-fn model(objects: Vec<ProjectObject>, membership: Vec<Vec<u32>>, names: Vec<String>) -> Project {
+fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<String>) -> Project {
     use crate::project::{
         filament_sequence::FilamentSequences,
         model_settings::{Metadata, ModelSettings, PlateSettings},
@@ -239,13 +246,7 @@ fn model(objects: Vec<ProjectObject>, membership: Vec<Vec<u32>>, names: Vec<Stri
             objects.iter().map(ProjectObject::id).collect(),
         )],
         objects,
-        membership
-            .into_iter()
-            .enumerate()
-            .map(|(index, ids)| {
-                PlateMetadata::new(index as u32 + 1, ids.into_iter().map(identity).collect())
-            })
-            .collect(),
+        plates,
         Default::default(),
         ProjectDocuments {
             model_settings: ModelSettings {

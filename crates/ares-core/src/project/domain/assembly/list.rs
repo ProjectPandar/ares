@@ -12,6 +12,7 @@ use crate::{
     project::{
         domain::Point3d,
         layer_config_ranges::{LayerConfigRange, collect_decoded_ranges},
+        raw_settings::ProjectSettingsRaw,
     },
 };
 
@@ -102,9 +103,6 @@ impl AssemblyList {
                 object.validate()?;
             }
         }
-        for plate in &list.plates {
-            plate.validate_supported_settings()?;
-        }
         Ok(list)
     }
 
@@ -136,13 +134,22 @@ impl Plate {
             .len()
     }
 
-    fn validate_supported_settings(&self) -> Result<(), AssemblyError> {
-        if !self.plate_params.is_empty() {
-            return Err(AssemblyError::Invalid(
-                "assembly list plate parameter overrides are unsupported".into(),
-            ));
+    pub(super) fn decode_plate_params(&self) -> Result<ProjectSettingsRaw, AssemblyError> {
+        use crate::options::{json_deserialize, registry::option_definition};
+
+        let mut raw = ProjectSettingsRaw::default();
+        for (key, value) in &self.plate_params {
+            let (mut key, mut value) = (key.clone(), value.clone());
+            crate::options::legacy::handle_legacy_scalar(&mut key, &mut value);
+            let Some(definition) = option_definition(&key) else {
+                continue;
+            };
+            let value = json_deserialize::decode(definition.kind, &value).map_err(|error| {
+                AssemblyError::Config(format!("invalid plate option {key}: {error}"))
+            })?;
+            raw.insert(key, value);
         }
-        Ok(())
+        Ok(raw)
     }
 }
 

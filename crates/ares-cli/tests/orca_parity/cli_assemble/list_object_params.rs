@@ -56,18 +56,25 @@ pub(super) fn compare_plate_with_check(
     need_arrange: bool,
     check_native_gcode: impl FnOnce(&str, &Path),
 ) {
+    plate["need_arrange"] = json!(need_arrange);
+    compare_list_with_check(json!({"plates":[plate]}), 1, check_native_gcode);
+}
+
+pub(super) fn compare_list_with_check(
+    manifest: Value,
+    selected: u32,
+    check_native_gcode: impl FnOnce(&str, &Path),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = tempfile::Builder::new()
-        .prefix("assembly-list-object-params-")
+        .prefix("assembly-list-settings-")
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
     let (settings, filament) = presets(&root, "Creality", "Creality Ender-3 0.4 nozzle");
     fs::write(root.join("small.stl"), square_stl([-5.0, -5.0], 10.0, 1.0)).unwrap();
-    plate["need_arrange"] = json!(need_arrange);
-    let manifest = json!({"plates":[plate]});
     fs::write(root.join("list.json"), manifest.to_string()).unwrap();
     let shared = [
         "--load-assemble-list",
@@ -89,17 +96,29 @@ pub(super) fn compare_plate_with_check(
         .unwrap();
         success(output, &root);
     };
+    let plate_arg = selected.to_string();
+    let gcode_name = format!("plate_{selected}.gcode");
     run(
-        Command::new(runner.bin()).args(["--slice", "1", "--debug", "5", "--outputdir", "native"]),
+        Command::new(runner.bin()).args([
+            "--slice",
+            &plate_arg,
+            "--debug",
+            "5",
+            "--outputdir",
+            "native",
+        ]),
         "native",
     );
     let log = fs::read_to_string(root.join("00000.log")).unwrap();
-    assert_eq!(
-        log.contains("finished plate 1's arranging"),
-        need_arrange,
-        "{root:?}"
-    );
-    let gcode = fs::read_to_string(root.join("native/plate_1.gcode")).unwrap();
+    for (index, plate) in manifest["plates"].as_array().unwrap().iter().enumerate() {
+        let plate_id = index + 1;
+        assert_eq!(
+            log.contains(&format!("finished plate {plate_id}'s arranging")),
+            plate["need_arrange"].as_bool().unwrap(),
+            "{root:?}"
+        );
+    }
+    let gcode = fs::read_to_string(root.join("native").join(&gcode_name)).unwrap();
     assert!(
         gcode.lines().any(|line| line == ";TYPE:Outer wall"),
         "{root:?}"
@@ -109,15 +128,19 @@ pub(super) fn compare_plate_with_check(
         Command::new(env!("CARGO_BIN_EXE_ares")).args([
             "slice",
             "--plate",
-            "1",
+            &plate_arg,
             "-o",
-            "ares/plate_1.gcode",
+            &format!("ares/{gcode_name}"),
         ]),
         "ares",
     );
     let [native, ares] = [root.join("native"), root.join("ares")];
     for dir in [&native, &ares] {
-        assert_eq!(inventory(dir), ["plate_1.gcode", "result.json"], "{dir:?}");
+        assert_eq!(
+            inventory(dir),
+            [gcode_name.as_str(), "result.json"],
+            "{dir:?}"
+        );
     }
     assert_eq!(
         normalized_report(&native),
@@ -125,8 +148,7 @@ pub(super) fn compare_plate_with_check(
         "{root:?}"
     );
     assert!(
-        normalized_gcode(&native.join("plate_1.gcode"))
-            == normalized_gcode(&ares.join("plate_1.gcode")),
+        normalized_gcode(&native.join(&gcode_name)) == normalized_gcode(&ares.join(&gcode_name)),
         "G-code differs at {root:?}"
     );
 }

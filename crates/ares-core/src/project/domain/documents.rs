@@ -7,11 +7,16 @@ use crate::project::{
 pub struct PlateMetadata {
     id: u32,
     instances: Vec<[u32; 3]>,
+    pub(super) assembly_settings: ProjectSettingsRaw,
 }
 
 impl PlateMetadata {
     pub(crate) fn new(id: u32, instances: Vec<[u32; 3]>) -> Self {
-        Self { id, instances }
+        Self {
+            id,
+            instances,
+            assembly_settings: ProjectSettingsRaw::default(),
+        }
     }
 
     pub fn id(&self) -> u32 {

@@ -14,6 +14,8 @@ mod list_multiplate;
 mod list_object_params;
 #[path = "cli_assemble/list_overflow.rs"]
 mod list_overflow;
+#[path = "cli_assemble/list_plate_params.rs"]
+mod list_plate_params;
 
 use std::{
     fs,

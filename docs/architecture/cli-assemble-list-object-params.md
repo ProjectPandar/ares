@@ -12,7 +12,7 @@ In `crates/ares-core/src/project/domain/assembly`, admit nonempty `print_params`
 
 `libslic3r/Format/AssembleList.cpp:171–179,197` reads `plates[].assembled_params` as records keyed by `assemble_index`, retaining the first record per index. Once all members have been merged, `OrcaSlicer.cpp:1049–1068` looks up each merged object's record and applies its `print_params` in key order to the existing object config. Thus the group map replaces keys set on the first member and leaves other settings intact. Records that do not name a merged object do not apply. Group settings do not rewrite the volume extruders already assigned at merge time.
 
-In `crates/ares-core/src/project/domain/assembly`, use the same `options::deserialize_object_model_field` decoder for member and group maps, updating the typed object and region settings after the merge. Fixed and arranged placements consume the same assembled model. `plate_params`, modifier volumes, additional arrangement flags and print sequence changes remain unsupported.
+In `crates/ares-core/src/project/domain/assembly`, use the same `options::deserialize_object_model_field` decoder for member and group maps, updating the typed object and region settings after the merge. Fixed and arranged placements consume the same assembled model. See [plate settings](cli-assemble-list-plate-params.md) for `plate_params`. Modifier volumes, additional arrangement flags and print sequence changes remain unsupported.
 
 ## Height ranges
 

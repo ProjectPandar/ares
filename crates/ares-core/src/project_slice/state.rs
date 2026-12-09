@@ -28,6 +28,7 @@ pub(super) struct ProjectSliceState {
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
+    report_config: ReportConfig,
 }
 
 pub(super) fn prepare_project_source(
@@ -195,6 +196,7 @@ pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<&'static str>,
+    report_config: ReportConfig,
 }
 
 pub(super) fn apply_plate(
@@ -231,6 +233,9 @@ pub(super) fn apply_plate(
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
+    let base_report_config = ReportConfig::from_settings(project.settings());
+    let assembly_settings_applied =
+        project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     if let Some((_, overrides)) = preparation {
         project.apply_cli_filament_maps(overrides)?;
     }
@@ -261,10 +266,16 @@ pub(super) fn apply_plate(
     {
         return Err(no_printable_objects());
     }
+    let report_config = if assembly_settings_applied {
+        base_report_config
+    } else {
+        ReportConfig::from_settings(&resolved.views.full)
+    };
     Ok(AppliedPlate {
         project,
         resolved,
         validation_warnings,
+        report_config,
     })
 }
 
@@ -277,7 +288,7 @@ fn no_printable_objects() -> SliceError {
 
 impl AppliedPlate {
     pub(super) fn report(&self, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
-        slice_report(&self.project, &self.resolved, report)
+        self.report_config.write(&self.project, report)
     }
 
     pub(super) fn prepare(
@@ -289,6 +300,7 @@ impl AppliedPlate {
             project,
             resolved,
             validation_warnings,
+            report_config,
         } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it
         // as the machine/layer template placeholder source (`GCode.cpp` config
@@ -332,20 +344,38 @@ impl AppliedPlate {
             scale,
             looped_objects,
             validation_warnings,
+            report_config,
         })
     }
 }
 
-pub(super) fn slice_report(
-    project: &Project,
-    resolved: &BoundedResolvedProjectConfig,
-    report: &mut crate::SlicedPlate,
-) -> Result<(), SliceError> {
-    let settings = &resolved.views.full;
-    report.triangle_count = inside_triangle_count(project, 0)?;
-    report.layer_height = f64::from(settings.process.object.layer_height.0 as f32);
-    report.wall_loops = settings.process.region.wall_loops.0;
-    report.sparse_infill_density =
-        f64::from(settings.process.region.sparse_infill_density.0 as f32);
-    Ok(())
+impl ProjectSliceState {
+    pub(super) fn report(&self, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
+        self.report_config.write(&self.project, report)
+    }
+}
+
+// OrcaSlicer.cpp:6924–6932 reads these fields from the global print config.
+struct ReportConfig {
+    layer_height: f32,
+    wall_loops: i32,
+    sparse_infill_density: f32,
+}
+
+impl ReportConfig {
+    fn from_settings(settings: &crate::ProjectSettings) -> Self {
+        Self {
+            layer_height: settings.process.object.layer_height.0 as f32,
+            wall_loops: settings.process.region.wall_loops.0,
+            sparse_infill_density: settings.process.region.sparse_infill_density.0 as f32,
+        }
+    }
+
+    fn write(&self, project: &Project, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
+        report.triangle_count = inside_triangle_count(project, 0)?;
+        report.layer_height = f64::from(self.layer_height);
+        report.wall_loops = self.wall_loops;
+        report.sparse_infill_density = f64::from(self.sparse_infill_density);
+        Ok(())
+    }
 }

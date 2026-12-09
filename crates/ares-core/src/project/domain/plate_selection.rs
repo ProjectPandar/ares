@@ -1,5 +1,5 @@
 use super::{ImportScope, Project};
-use crate::{ProjectSettings, SliceError};
+use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
 impl Project {
     pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
@@ -26,6 +26,32 @@ impl Project {
             );
         }
         Ok(())
+    }
+
+    pub(crate) fn apply_assembly_plate_settings(
+        &mut self,
+        overrides: Option<&ConfigOverrides>,
+    ) -> Result<bool, SliceError> {
+        let Some(settings) = self
+            .plates
+            .first()
+            .map(|plate| &plate.assembly_settings)
+            .filter(|settings| !settings.as_map().is_empty())
+        else {
+            return Ok(false);
+        };
+        let mut raw = self.documents.project_settings_raw.clone();
+        raw.extend_raw(settings);
+        if let Some(overrides) = overrides {
+            // OrcaSlicer.cpp:6924–6926 reapplies CLI values without recording preset edits.
+            raw.extend(
+                overrides
+                    .raw_entries()
+                    .map(|(key, value)| (key.clone(), value)),
+            );
+        }
+        self.apply_project_config(raw, &ConfigOverrides::default(), true)?;
+        Ok(true)
     }
 
     /// Model::curr_plate_index, consumed by GCode.cpp:7276 wipe-tower options.

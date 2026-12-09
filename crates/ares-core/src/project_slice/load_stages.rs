@@ -18,6 +18,7 @@ pub(super) fn prepare_post_closing(
         scale,
         looped_objects,
         validation_warnings,
+        ..
     } = match input {
         PlateInput::Applied(plate) => plate.prepare(cancel)?,
         PlateInput::Source {
@@ -39,7 +40,7 @@ pub(super) fn prepare_post_closing(
                 state::prepare_project_source(*source, cli_manual_filament_check, cancel)?
             };
             if let Some(report) = report {
-                state::slice_report(&state.project, &state.resolved, report)?;
+                state.report(report)?;
                 if let Some(size) = &mut report.object_size {
                     let (min, max) = state.project.instances_world_bbox();
                     *size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
