@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use ares_core::{LoadSettingsRequest, SlicerContext};
+use ares_core::LoadSettingsRequest;
 
 use crate::{
     CliFailure,
@@ -8,6 +8,7 @@ use crate::{
     preset_sources::{as_load_settings_files, read_preset_files},
 };
 
+mod saved;
 mod stl;
 
 fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
@@ -63,10 +64,6 @@ pub(super) async fn run_direct(
         (
             sliced && args.outputdir.is_some() && !publish_stl_gcode,
             "--outputdir",
-        ),
-        (
-            sliced && !stl && args.load_settings.is_some(),
-            "--load-settings",
         ),
         (
             sliced && !stl && args.load_filaments.is_some(),
@@ -160,55 +157,13 @@ pub(super) async fn run_direct(
             (args.uptodate, args.project_actions.skip_modified_gcodes),
         )
     } else {
-        let (input, filename) = &models[0];
-        let admitted = ares_core::CliSavedSlicedProject::admit(input, args.allow_newer_file)
-            .and_then(|mut project| {
-                project.check_post_process()?;
-                warnings.record(&args.inputs[0], &version_report, project.substitutions());
-                Ok((project.take_upward_source()?, project))
-            });
-        match admitted {
-            Ok((source, project)) => {
-                let resources = crate::installed_resources::resolve(None)?;
-                let refresh = source
-                    .as_ref()
-                    .filter(|_| args.uptodate)
-                    .map(|source| {
-                        crate::native_refresh::load_for_project(
-                            Some(&resources),
-                            args.uptodate_settings.as_deref(),
-                            args.uptodate_filaments.as_deref(),
-                            source,
-                            #[cfg(target_os = "linux")]
-                            &version_report,
-                        )
-                    })
-                    .transpose()?;
-                let catalog_source = source.as_ref().filter(|_| refresh.is_none());
-                let original =
-                    crate::compatible_machine::read_machine_full(catalog_source, &resources)?;
-                let catalog =
-                    crate::project_presets::sliced_export_catalog(&resources, catalog_source)?;
-                project.export_with_report(
-                    filename,
-                    args.min_save,
-                    (
-                        catalog.as_ref(),
-                        refresh.as_ref(),
-                        ares_core::CliUpwardMachine {
-                            source,
-                            input: refresh.as_ref().map_or(
-                                ares_core::UpwardMachineInput::FetchOriginal(original.as_deref()),
-                                ares_core::UpwardMachineInput::RetainedRefresh,
-                            ),
-                            report: &mut upward_report,
-                        },
-                    ),
-                    (SlicerContext::new(0), &mut sliced_plate),
-                )
-            }
-            Err(error) => Err(error),
-        }
+        saved::export(
+            args,
+            (&models[0].0, models[0].1),
+            presets,
+            (warnings, &version_report),
+            (&mut upward_report, &mut sliced_plate),
+        )?
     }
     .map_err(|err| {
         use ares_core::SliceError;

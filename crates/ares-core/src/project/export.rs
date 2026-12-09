@@ -15,7 +15,8 @@ pub use saved_presets::CliUnsliced3mf;
 pub use scene::export_project_3mf;
 pub(crate) use scene::write as write_plater_project;
 pub use sliced::{
-    CliSavedSlicedProject, export_saved_sliced_3mf, export_sliced_3mf, print_object_id,
+    CliSavedSlicedProject, SavedSlicedReplacement, export_saved_sliced_3mf, export_sliced_3mf,
+    print_object_id,
 };
 pub use stl::export_imported_stl_3mf;
 

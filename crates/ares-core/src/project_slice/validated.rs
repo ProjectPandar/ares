@@ -9,6 +9,9 @@ use crate::{
     gcode_processor::ProcessedGCode,
 };
 
+mod replacement;
+type ArchiveReplacement<'a> = (&'a str, crate::SavedSlicedReplacement<'a>);
+
 /// Reject a nonempty `post_process` array in the embedded 3MF config
 /// before preset overlay (`OrcaSlicer.cpp:1800-1809`).
 pub(crate) fn validate_post_process(project: &Project) -> Result<(), SliceError> {
@@ -290,14 +293,24 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     ),
     metadata: GenerationMetadata,
     mut request: DirectProjectSliceRequest<'_>,
-    (upward, refresh): (
+    (upward, refresh, replacement): (
         Option<CliUpwardMachine<'_>>,
         Option<crate::profiles::ProjectPresetRefresh<'_>>,
+        Option<ArchiveReplacement<'_>>,
     ),
     (context, sliced_plate): (SlicerContext<'_>, Option<&mut crate::SlicedPlate>),
 ) -> Result<ProcessedGCode, SliceError> {
     let is_bbl = loaded.is_bbl_family_3mf();
     let refresh = refresh.filter(|_| is_bbl);
+    if let Some(replacement) = replacement {
+        return replacement::slice(
+            (input, loaded),
+            replacement,
+            (upward, refresh, sliced_plate),
+            metadata,
+            context,
+        );
+    }
     let archive_config = match (archive_config, refresh) {
         (SavedArchiveConfig::Cli, Some(_)) => SavedArchiveConfig::CliRefreshed,
         (config, _) => config,

@@ -55,6 +55,16 @@ pub struct CliUpwardMachine<'a> {
     pub report: &'a mut Vec<String>,
 }
 
+impl CliUpwardMachine<'_> {
+    pub(super) fn commit(self) -> Result<(), crate::SliceError> {
+        *self.report = match self.source {
+            Some(original) => original.select(self.input)?,
+            None => Vec::new(),
+        };
+        Ok(())
+    }
+}
+
 /// The plate values of the CLI's success report (`OrcaSlicer.cpp:8126-8136` at v2.5.0-beta
 /// `345efec64`): `sliced_plate_info.triangle_count` (`:6576-6640`) and `sliced_info`'s
 /// `layer_height`, `wall_loops`, `sparse_infill_density` (`:6926-6931`).

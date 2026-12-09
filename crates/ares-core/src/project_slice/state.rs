@@ -99,10 +99,7 @@ pub(super) fn load_project_source(
     // OrcaSlicer.cpp:3005 commits the report before validate(true):4272–4278.
     // Earlier load/post-process/compatibility failures do not reach this snapshot.
     if let Some(upward) = source.upward {
-        *upward.report = match upward.source {
-            Some(original) => original.select(upward.input)?,
-            None => Vec::new(),
-        };
+        upward.commit()?;
     }
     if let Some(sync) = source.hub_ams {
         sync.apply(&mut project, &mut preparation)?;

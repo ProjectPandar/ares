@@ -58,6 +58,9 @@ mod two_slot_archive;
 #[path = "export_3mf_sliced/uptodate.rs"]
 mod uptodate;
 
+#[path = "export_3mf_sliced/replacement.rs"]
+mod replacement;
+
 use comparator::{compare_members, read_members};
 
 pub(super) fn compare_sliced_archives(native: &Path, ares: &Path) {

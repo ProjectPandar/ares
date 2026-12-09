@@ -10,8 +10,8 @@ use super::{
 };
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
-    GenerationMetadata, NativeRefreshPresets, PresetCatalogHandle, ProcessedGCode, Project,
-    SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
+    GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle,
+    ProcessedGCode, Project, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
@@ -150,7 +150,7 @@ pub async fn export_saved_sliced_3mf(
     CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
         min_save,
-        (None, None, None),
+        (None, None, None, None),
         (context, None),
     )
 }
@@ -162,6 +162,12 @@ pub struct CliSavedSlicedProject<'a> {
     archive: ProjectArchive<'a>,
     loaded: LoadedProfileProject,
     archive_config: SavedArchiveConfig,
+}
+
+/// An explicit preset overlay and the CLI policy for its retained kinds.
+pub struct SavedSlicedReplacement<'a> {
+    pub presets: LoadSettingsRequest<'a>,
+    pub uptodate: bool,
 }
 
 impl<'a> CliSavedSlicedProject<'a> {
@@ -219,7 +225,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         self.export_inner(
             filename,
             min_save,
-            (system_catalog, None, Some(upward)),
+            (system_catalog, None, None, Some(upward)),
             (context, None),
         )
     }
@@ -228,9 +234,10 @@ impl<'a> CliSavedSlicedProject<'a> {
         self,
         filename: &str,
         min_save: bool,
-        (system_catalog, refresh, upward): (
+        (system_catalog, refresh, replacement, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
+            Option<SavedSlicedReplacement<'_>>,
             CliUpwardMachine<'_>,
         ),
         (context, plate): (SlicerContext<'_>, &mut SlicedPlate),
@@ -238,7 +245,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         self.export_inner(
             filename,
             min_save,
-            (system_catalog, refresh, Some(upward)),
+            (system_catalog, refresh, replacement, Some(upward)),
             (context, Some(plate)),
         )
     }
@@ -247,9 +254,10 @@ impl<'a> CliSavedSlicedProject<'a> {
         self,
         filename: &str,
         min_save: bool,
-        (system_catalog, refresh, upward): (
+        (system_catalog, refresh, replacement, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
+            Option<SavedSlicedReplacement<'_>>,
             Option<CliUpwardMachine<'_>>,
         ),
         (context, plate): (SlicerContext<'_>, Option<&mut SlicedPlate>),
@@ -287,7 +295,11 @@ impl<'a> CliSavedSlicedProject<'a> {
                 overrides: &ConfigOverrides::default(),
                 system_catalog,
             },
-            (upward, refresh),
+            (
+                upward,
+                refresh,
+                replacement.map(|replacement| (filename, replacement)),
+            ),
             (context, plate),
         )?;
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {

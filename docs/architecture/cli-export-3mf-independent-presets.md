@@ -38,7 +38,8 @@ Included for one saved single-nozzle FFF 3MF project (one plate, one printable t
 Deferred:
 
 - BBL machine-switch export emitting `Metadata/process_settings_1.config` (`OrcaSlicer.cpp:3009–3053`, `bbs_3mf.cpp:6777–6786, 8208`).
-- Inherited external presets, `--uptodate` / installation resource refresh, sparse empty filament list slots, multi-filament or multi-nozzle saved exports, sliced export combined with preset flags, plate overrides, extra instances, and non-ordinary parts.
+- Inherited external presets, `--uptodate` / installation resource refresh, sparse empty filament list slots, multi-filament or multi-nozzle saved exports, plate overrides, extra instances, and non-ordinary parts are outside this unsliced specification.
+- [Saved sliced export with `--load-settings`](cli-saved-sliced-export-load-settings.md) is specified separately; explicit filament replacement remains deferred there.
 - Plain geometry-only 3MF and STL export rules remain unchanged.
 
 ## Failure modes

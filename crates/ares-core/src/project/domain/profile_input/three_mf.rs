@@ -133,7 +133,10 @@ impl Project {
         // OrcaSlicer.cpp:1759,3168: load_project_preset only runs for non-empty
         // BBL-loaded system names.
         if project.documents.bbl_family_3mf {
-            crate::profiles::apply_retained_preset_defaults(&mut merge_base, Some(settings))?;
+            crate::profiles::apply_retained_preset_defaults(
+                &mut merge_base,
+                Some((settings, retained_refresh)),
+            )?;
         }
         let mut merged = merged_profile_raw(
             &embedded_raw,

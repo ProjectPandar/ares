@@ -82,7 +82,7 @@ fn flat_filament(source: &Path) -> Vec<u8> {
     serde_json::to_vec(&filament).unwrap()
 }
 
-fn installed_ares(root: &Path) -> PathBuf {
+pub(super) fn installed_ares(root: &Path) -> PathBuf {
     let install = root.join("install");
     fs::create_dir_all(install.join("bin")).unwrap();
     symlink(
@@ -95,7 +95,7 @@ fn installed_ares(root: &Path) -> PathBuf {
     binary
 }
 
-fn report(cwd: &Path) -> Vec<u8> {
+pub(super) fn report(cwd: &Path) -> Vec<u8> {
     result_comparison_bytes(&fs::read(cwd.join("result.json")).unwrap())
 }
 

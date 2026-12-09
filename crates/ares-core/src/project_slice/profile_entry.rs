@@ -258,6 +258,9 @@ pub(super) fn load_profile_slice(
             false,
         )?;
     }
+    if let Some(upward) = project.upward.take() {
+        upward.commit()?;
+    }
     if project.validate_config {
         loaded.settings().validate_loaded_config(
             &loaded.documents().project_settings_raw,

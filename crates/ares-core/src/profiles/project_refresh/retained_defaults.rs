@@ -1,6 +1,6 @@
 use crate::{ProfileKind, ProjectSettings, SliceError, project::raw_settings::ProjectSettingsRaw};
 
-use super::{keys, preset};
+use super::{ProjectPresetPolicy, ProjectPresetRefresh, keys, preset};
 
 #[derive(Clone, Copy)]
 pub(crate) enum RetainedConnectionFields {
@@ -16,7 +16,7 @@ impl RetainedConnectionFields {
 
 pub(crate) fn apply_retained_preset_defaults(
     raw: &mut ProjectSettingsRaw,
-    selected: Option<&ProjectSettings>,
+    selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
 ) -> Result<(), SliceError> {
     apply_retained_defaults(raw, selected, RetainedConnectionFields::Reset)
 }
@@ -24,12 +24,16 @@ pub(crate) fn apply_retained_preset_defaults(
 /// CLI:3167-3200 applies the collection-default keyset for retained project presets.
 fn apply_retained_defaults(
     raw: &mut ProjectSettingsRaw,
-    selected: Option<&ProjectSettings>,
+    selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
     connection_fields: RetainedConnectionFields,
 ) -> Result<(), SliceError> {
     let inherited = preset::strings(raw, "inherits_group");
     let filament_count = preset::strings(raw, "filament_settings_id").len();
-    let selection = selected.map(|settings| &settings.project.preset);
+    let selection = selected.map(|(settings, _)| &settings.project.preset);
+    let staged = selected
+        .and_then(|(_, refresh)| refresh)
+        .filter(|refresh| matches!(refresh.policy, ProjectPresetPolicy::Cli { uptodate: true }))
+        .map(ProjectPresetRefresh::lookup);
     for (kind, identity, loaded, slot) in [
         (
             ProfileKind::Machine,
@@ -46,7 +50,12 @@ fn apply_retained_defaults(
     ] {
         let names = preset::strings(raw, identity);
         let name = names.first().map(String::as_str).unwrap_or("");
-        if !loaded.is_empty() || preset::system_name(name, &inherited, slot).is_empty() {
+        // CLI:3197–3200 bypasses the catalog/default merge for either a
+        // replacement or an already staged Native file of this kind.
+        if !loaded.is_empty()
+            || staged.is_some_and(|lookup| lookup.native_file_name(kind, slot).is_some())
+            || preset::system_name(name, &inherited, slot).is_empty()
+        {
             continue;
         }
         for key in keys::names(kind) {
