@@ -227,6 +227,9 @@ test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async
   await page.goto("/#/prepare");
   const printerPreset = page.getByRole("button", { name: "Printer preset", exact: true });
   const nozzle = page.getByRole("button", { name: "Nozzle diameter", exact: true });
+  // The stored printer names the preset before the engine loads; the nozzle selector shows once startup has
+  // applied that printer.
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await expect(printerPreset).toHaveAttribute("title", "Bambu Lab H2S 0.4 nozzle", { timeout: 60_000 });
   await expect(nozzle).toHaveText("0.4 mm");
   const initial = { printer: await printerPreset.getAttribute("title"), nozzle: await nozzle.textContent() };
