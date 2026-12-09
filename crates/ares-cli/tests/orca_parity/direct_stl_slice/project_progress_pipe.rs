@@ -119,12 +119,35 @@ fn cli_saved_project_pipe_closes_on_invalid_selection() {
 }
 
 #[test]
-fn cli_saved_project_pipe_closes_on_critical_warning() {
+fn cli_saved_project_pipe_streams_critical_warning_before_failure() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let (native, ares, root) = compare_failure(&runner, "1", EMPTY_LAYERS, 156);
     assert_process_failure_boundary(&native, &ares, &root);
+    let report: Value =
+        serde_json::from_slice(&fs::read(root.join("native-control/out/result.json")).unwrap())
+            .unwrap();
+    let text = report["sliced_plates"][0]["warning_message"]
+        .as_str()
+        .unwrap();
+    assert!(text.starts_with("The object has empty layers between ") && text.contains('\n'));
+    let warning = json!({"plate_count":1,"plate_index":1,"plate_percent":71,"total_percent":66,"warning":text});
+    let previous = json!({"message":"Detect overhangs for auto-lift","plate_count":1,"plate_index":1,"plate_percent":71,"total_percent":66});
+    assert_eq!(
+        ares.windows(2)
+            .filter(|pair| pair[1] == warning)
+            .collect::<Vec<_>>(),
+        [&[previous, warning][..]],
+        "missing or misplaced critical FIFO warning at {root:?}"
+    );
+    let mut remaining = ares.iter();
+    for record in native {
+        assert!(
+            remaining.any(|candidate| *candidate == record),
+            "missing ordered record {record} at {root:?}"
+        );
+    }
 }
 
 fn compare_failure(

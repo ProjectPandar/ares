@@ -15,6 +15,7 @@ impl SlicingStatus<'_> {
     pub const DEFAULT: u32 = 0;
     /// The slices changed; a viewer reloads the object shells.
     pub const RELOAD_SCENE: u32 = 1 << 1;
+    pub const UPDATE_PRINT_STEP_WARNINGS: u32 = 1 << 4;
     pub const UPDATE_PRINT_OBJECT_STEP_WARNINGS: u32 = 1 << 5;
 }
 
@@ -25,7 +26,7 @@ impl<'a> SlicerContext<'a> {
         self.include_warning_statuses = false;
     }
 
-    /// Also receives ported print-object warning statuses at the point of detection.
+    /// Also receives ported print and print-object warning statuses at detection.
     pub fn set_status_callback_with_warnings(
         &mut self,
         callback: &'a mut dyn FnMut(&SlicingStatus<'_>),
@@ -55,15 +56,23 @@ impl<'a> SlicerContext<'a> {
         });
     }
 
-    /// `PrintBase::status_update_warnings` (`PrintBase.cpp:131–139,165–169`).
     pub(crate) fn report_object_warning(&mut self, warning: &PrintWarning) {
+        self.report_warning(warning, SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS);
+    }
+
+    pub(crate) fn report_print_warning(&mut self, warning: &PrintWarning) {
+        self.report_warning(warning, SlicingStatus::UPDATE_PRINT_STEP_WARNINGS);
+    }
+
+    /// `PrintBase::status_update_warnings` (`PrintBase.cpp:131–139,165–169`).
+    fn report_warning(&mut self, warning: &PrintWarning, flags: u32) {
         if self.include_warning_statuses
             && let Some(callback) = self.status.as_mut()
         {
             callback(&SlicingStatus {
                 percent: -1,
                 text: &warning.message,
-                flags: SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS,
+                flags,
             });
         }
     }

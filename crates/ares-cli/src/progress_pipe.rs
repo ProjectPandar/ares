@@ -127,7 +127,11 @@ impl ProgressPipe {
         self.state.borrow().writer.as_ref()?;
         self.update(3, "Prepare slicing");
         Some(move |status: &SlicingStatus<'_>| {
-            if status.flags & SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS != 0 {
+            if status.flags
+                & (SlicingStatus::UPDATE_PRINT_STEP_WARNINGS
+                    | SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS)
+                != 0
+            {
                 // OrcaSlicer.cpp:378–399 publishes warnings at the current percentages.
                 self.state
                     .borrow_mut()

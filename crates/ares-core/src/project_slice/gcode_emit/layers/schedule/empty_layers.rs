@@ -5,20 +5,21 @@ use crate::project_slice::{
     perimeters::classic::traversal::PreparedPostClassicTraversal,
     support_material::InstalledSupportLayer,
 };
-use crate::{ObjectOptions, PrintWarning, SlicingNotificationType, WarningLevel};
+use crate::{ObjectOptions, PrintWarning, SlicerContext, SlicingNotificationType, WarningLevel};
 
 type LayerExtrusions<'a> = (
     &'a [Vec<OrderedExtrusionLayer>],
     &'a [Vec<InstalledSupportLayer>],
     &'a [Option<BeltBrimPlan>],
+    Option<&'a raft_schedule::RaftSchedule>,
 );
 
 pub(super) fn collect(
     merged: &[(f64, LayerToPrint)],
     traversal: &PreparedPostClassicTraversal,
-    (objects, support, brim): LayerExtrusions<'_>,
-    raft: Option<&raft_schedule::RaftSchedule>,
+    (objects, support, brim, raft): LayerExtrusions<'_>,
     options: &[ObjectOptions],
+    context: &mut SlicerContext<'_>,
 ) -> Vec<PrintWarning> {
     let printer = &traversal.resolved.views.full.printer.remaining;
     let belt_printer = printer.belt_printer.0;
@@ -109,11 +110,16 @@ pub(super) fn collect(
         let (resolved, _) = traversal.print_object_config(object);
         let name = traversal.project.objects()[resolved.source_object_index].name();
         message.push_str(&format!("Object: {name}\nParts of the object at these heights may be too thin or the object may have a faulty mesh."));
-        warnings.push(PrintWarning {
+        let warning = PrintWarning {
             level: WarningLevel::Critical,
             message_type: SlicingNotificationType::EmptyGcodeLayers,
             message,
-        });
+        };
+        // PrintBase.hpp:305–330 sends another print-step status only if this warning changed.
+        if warnings.last() != Some(&warning) {
+            context.report_print_warning(&warning);
+        }
+        warnings.push(warning);
     }
     warnings
 }
