@@ -57,7 +57,7 @@ fn load_with_profile_preparation(
         full_fff_config: profile.full_fff_config,
     };
     let (mut loaded, preparation) = match project.input {
-        super::ProjectInput::Assembly(assembly) => match &assembly.0 {
+        super::ProjectInput::Assembly(assembly) => match &assembly.source {
             crate::project::assembly::AssemblySource::Archive(file) => {
                 let (mut loaded, preparation) = Project::from_3mf_with_profiles(
                     (file.bytes, None),
@@ -75,7 +75,7 @@ fn load_with_profile_preparation(
                     model.with_stl_profiles(selected, project.overrides)?;
                 if profile.placement != Placement::Arrange
                     && matches!(
-                        assembly.0,
+                        assembly.source,
                         crate::project::assembly::AssemblySource::Model(_)
                     )
                 {
@@ -289,19 +289,20 @@ pub(super) fn load_profile_slice(
         loaded = crate::plater::arrange_cli_project_plate(loaded, plate)?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
-        super::ProjectInput::Assembly(assembly) => match &assembly.0 {
-            crate::project::assembly::AssemblySource::List(_, options) => (
+        super::ProjectInput::Assembly(assembly) => match &assembly.source {
+            crate::project::assembly::AssemblySource::List(_, placement) => (
                 crate::plater::place_cli_assembly_list(
                     loaded,
-                    options,
+                    placement,
+                    assembly.arrange_options,
                     (&preparation, project.overrides),
                 )?,
-                !options.arranged.is_empty() && !options.allow_rotations,
+                !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
             ),
             crate::project::assembly::AssemblySource::Model(_)
                 if profile.placement == Placement::Arrange =>
             {
-                crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
+                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options)?
             }
             _ => (loaded, false),
         },

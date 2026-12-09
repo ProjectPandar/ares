@@ -1,4 +1,4 @@
-use super::{cli_settings, pack_cli_plate};
+use super::{cli_settings_with_options, pack_cli_plate};
 use crate::arrangement::{ArrangeConfig, ArrangePolygon, SCALING_FACTOR};
 use crate::options::{ProcessPrintSequence, flush_matrix::PreparationContext};
 use crate::plater::arrange_job::{
@@ -7,7 +7,7 @@ use crate::plater::arrange_job::{
 };
 use crate::plater::plate_list::{Towers, tower_seed_position};
 use crate::plater::{ArrangeSettings, PlaterEdits, PlaterSession};
-use crate::project::assembly::AssemblyListPlacement;
+use crate::project::assembly::{AssemblyArrangeOptions, AssemblyListPlacement};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{ConfigOverrides, PrinterStructure, Project, SliceError};
 
@@ -15,13 +15,14 @@ use crate::{ConfigOverrides, PrinterStructure, Project, SliceError};
 pub(crate) fn place_cli_assembly_list(
     mut project: Project,
     placement: &AssemblyListPlacement,
+    options: AssemblyArrangeOptions,
     preparation: (&PreparationContext, &ConfigOverrides),
 ) -> Result<Project, SliceError> {
     let fixed_position = fixed_tower_position(&project);
     project.place_fixed_assembly_plates(&placement.arranged);
     let mut session = PlaterSession::with_project(Vec::new(), project);
     let packing = (!placement.arranged.is_empty())
-        .then(|| ListPacking::prepare(&session, placement, preparation))
+        .then(|| ListPacking::prepare(&session, options, preparation))
         .transpose()?;
     let mut positions = session.tower_positions();
     let mut wrote_positions = false;
@@ -67,20 +68,10 @@ struct ListPacking {
 impl ListPacking {
     fn prepare(
         session: &PlaterSession,
-        placement: &AssemblyListPlacement,
+        options: AssemblyArrangeOptions,
         (preparation, overrides): (&PreparationContext, &ConfigOverrides),
     ) -> Result<Self, SliceError> {
-        let defaults = cli_settings(session);
-        let settings = ArrangeSettings {
-            enable_rotation: placement.allow_rotations,
-            align_to_y_axis: placement
-                .align_to_y_axis
-                .unwrap_or(defaults.align_to_y_axis),
-            allow_multi_materials_on_same_plate: placement
-                .allow_multicolor_oneplate
-                .unwrap_or(defaults.allow_multi_materials_on_same_plate),
-            ..defaults
-        };
+        let settings = cli_settings_with_options(session, options);
         let config = params::arrange_config(session.project.settings())?;
         // OrcaSlicer.cpp:3851–4023 rebuilds the purge matrix before the tower
         // footprint reads it during assembly-list arrangement (:5470).

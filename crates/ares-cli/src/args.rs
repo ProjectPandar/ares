@@ -274,20 +274,18 @@ pub(crate) struct SliceArgs {
     /// Retain assembly placement (0) or arrange positional STL parts (1, with --slice 0 and --outputdir).
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) arrange: Option<i32>,
-    /// Allow rotation when the assembly list requests arrangement.
+    /// Allow rotation when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
         default_value_t = false, action = clap::ArgAction::Set, overrides_with = "allow_rotations",
-        requires = "load_assemble_list", value_parser = action_bool)]
+        value_parser = action_bool)]
     pub(crate) allow_rotations: bool,
-    /// Override Y-axis alignment when the assembly list requests arrangement.
+    /// Override Y-axis alignment when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        action = clap::ArgAction::Set, overrides_with = "align_to_y_axis",
-        requires = "load_assemble_list", value_parser = action_bool)]
+        action = clap::ArgAction::Set, overrides_with = "align_to_y_axis", value_parser = action_bool)]
     pub(crate) align_to_y_axis: Option<bool>,
-    /// Allow different filament colors on one plate when arranging an assembly list.
+    /// Allow different filament colors on one plate when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate",
-        requires = "load_assemble_list", value_parser = action_bool)]
+        action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate", value_parser = action_bool)]
     pub(crate) allow_multicolor_oneplate: Option<bool>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) clone_objects: Vec<i32>,

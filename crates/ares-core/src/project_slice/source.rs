@@ -236,7 +236,7 @@ impl ProjectInput<'_> {
                 }
                 Ok((project, preparation.for_overrides(overrides)))
             }
-            Self::Assembly(assembly) => match &assembly.0 {
+            Self::Assembly(assembly) => match &assembly.source {
                 crate::project::assembly::AssemblySource::Archive(file) => {
                     let (mut project, preparation) =
                         crate::project::load_project_with_preparation(file.bytes, overrides)?;
@@ -252,11 +252,12 @@ impl ProjectInput<'_> {
                         (validate_post_process, skip_modified_gcodes, loaded),
                     )?;
                     if let crate::project::assembly::AssemblySource::List(_, arrangement) =
-                        &assembly.0
+                        &assembly.source
                     {
                         project = crate::plater::place_cli_assembly_list(
                             project,
                             arrangement,
+                            assembly.arrange_options,
                             (&preparation, overrides),
                         )?;
                     } else {

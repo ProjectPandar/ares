@@ -6,7 +6,8 @@
 
 mod cli;
 pub(crate) use cli::{
-    arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl, place_cli_assembly_list,
+    arrange_cli_assembly, arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
+    place_cli_assembly_list,
 };
 mod finalize;
 mod imex;

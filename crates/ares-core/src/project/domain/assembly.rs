@@ -15,6 +15,13 @@ use crate::{
 pub use list::AssemblyList;
 pub(crate) use list::AssemblyListPlacement;
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AssemblyArrangeOptions {
+    pub(crate) allow_rotations: bool,
+    pub(crate) align_to_y_axis: Option<bool>,
+    pub(crate) allow_multicolor_oneplate: Option<bool>,
+}
+
 #[derive(Debug)]
 pub enum AssemblyError {
     Invalid(String),
@@ -65,7 +72,10 @@ pub struct AssemblyFile<'a> {
 
 /// An assembly ready for profile application and plate slicing.
 #[derive(Debug)]
-pub struct Assembly<'a>(pub(crate) AssemblySource<'a>);
+pub struct Assembly<'a> {
+    pub(crate) source: AssemblySource<'a>,
+    pub(crate) arrange_options: AssemblyArrangeOptions,
+}
 
 #[derive(Debug)]
 pub(crate) enum AssemblySource<'a> {
@@ -76,13 +86,13 @@ pub(crate) enum AssemblySource<'a> {
 
 impl Assembly<'_> {
     pub fn archive(&self) -> Option<AssemblyFile<'_>> {
-        match self.0 {
+        match self.source {
             AssemblySource::Archive(file) => Some(file),
             AssemblySource::Model(_) | AssemblySource::List(..) => None,
         }
     }
 
-    /// Applies the CLI packing options when the assembly list requests arrangement.
+    /// Sets the CLI packing options for arranged assembly inputs.
     #[must_use]
     pub fn with_arrange_options(
         mut self,
@@ -90,11 +100,12 @@ impl Assembly<'_> {
         align_to_y_axis: Option<bool>,
         allow_multicolor_oneplate: Option<bool>,
     ) -> Self {
-        if let AssemblySource::List(_, arrangement) = &mut self.0 {
-            arrangement.allow_rotations = allow_rotations;
-            arrangement.align_to_y_axis = align_to_y_axis;
-            arrangement.allow_multicolor_oneplate = allow_multicolor_oneplate;
-        }
+        self.arrange_options = AssemblyArrangeOptions {
+            allow_rotations,
+            align_to_y_axis,
+            allow_multicolor_oneplate,
+        };
+
         self
     }
 }
@@ -129,7 +140,10 @@ impl<'a> Assembly<'a> {
                     "can not load 3mf when set loaded_filament_ids or clone_objects".into(),
                 ));
             }
-            return Ok(Self(AssemblySource::Archive(*file)));
+            return Ok(Self {
+                source: AssemblySource::Archive(*file),
+                arrange_options: AssemblyArrangeOptions::default(),
+            });
         }
         let volumes = files
             .iter()
@@ -149,11 +163,14 @@ impl<'a> Assembly<'a> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let object = object(1, "Assembly".to_owned(), volumes, Default::default());
-        Ok(Self(AssemblySource::Model(Box::new(model(
-            vec![object],
-            vec![PlateMetadata::new(1, vec![identity(1)])],
-            Vec::new(),
-        )))))
+        Ok(Self {
+            source: AssemblySource::Model(Box::new(model(
+                vec![object],
+                vec![PlateMetadata::new(1, vec![identity(1)])],
+                Vec::new(),
+            ))),
+            arrange_options: AssemblyArrangeOptions::default(),
+        })
     }
 
     pub fn from_list(
@@ -182,14 +199,16 @@ impl<'a> Assembly<'a> {
             names.push(plate.plate_name.clone());
         }
         let model = Box::new(model(objects, plate_models, names));
-        Ok(Self(AssemblySource::List(
-            model,
-            AssemblyListPlacement {
-                filament_counts: list.filament_counts(),
-                arranged: list.arranged_plate_indexes(),
-                ..Default::default()
-            },
-        )))
+        Ok(Self {
+            source: AssemblySource::List(
+                model,
+                AssemblyListPlacement {
+                    filament_counts: list.filament_counts(),
+                    arranged: list.arranged_plate_indexes(),
+                },
+            ),
+            arrange_options: AssemblyArrangeOptions::default(),
+        })
     }
 }
 

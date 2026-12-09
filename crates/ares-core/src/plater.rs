@@ -64,7 +64,8 @@ pub(crate) mod transformation;
 
 pub use arrange_job::{ArrangeScope, ArrangeSettings};
 pub(crate) use arrange_job::{
-    arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl, place_cli_assembly_list,
+    arrange_cli_assembly, arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
+    place_cli_assembly_list,
 };
 pub use edits::PlaterEdits;
 pub(crate) use initial_plate::initialize_slice_plates;

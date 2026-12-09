@@ -198,16 +198,15 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
         })
         .collect::<Vec<_>>();
     let assembly = match &list {
-        Some(list) => Assembly::from_list(list, &inputs).map(|assembly| {
-            assembly.with_arrange_options(
-                args.allow_rotations,
-                args.align_to_y_axis,
-                args.allow_multicolor_oneplate,
-            )
-        }),
+        Some(list) => Assembly::from_list(list, &inputs),
         None => Assembly::from_models(&inputs, &args.load_filament_ids),
     }
-    .map_err(failure)?;
+    .map_err(failure)?
+    .with_arrange_options(
+        args.allow_rotations,
+        args.align_to_y_axis,
+        args.allow_multicolor_oneplate,
+    );
     if let Some(archive) = assembly.archive() {
         crate::check_positional_project_version(
             archive.bytes,

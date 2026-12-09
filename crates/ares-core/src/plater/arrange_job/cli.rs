@@ -9,6 +9,7 @@ use crate::arrangement::{
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
 use crate::plater::{plate_list::Towers, session::Model};
+use crate::project::assembly::AssemblyArrangeOptions;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError};
 
@@ -19,35 +20,56 @@ fn cli_settings(session: &PlaterSession) -> ArrangeSettings {
     }
 }
 
+fn cli_settings_with_options(
+    session: &PlaterSession,
+    options: AssemblyArrangeOptions,
+) -> ArrangeSettings {
+    let defaults = cli_settings(session);
+    ArrangeSettings {
+        enable_rotation: options.allow_rotations,
+        align_to_y_axis: options.align_to_y_axis.unwrap_or(defaults.align_to_y_axis),
+        allow_multi_materials_on_same_plate: options
+            .allow_multicolor_oneplate
+            .unwrap_or(defaults.allow_multi_materials_on_same_plate),
+        ..defaults
+    }
+}
+
 /// Returns the project and whether the completed arrange ran without rotations.
 pub(crate) fn arrange_cli_stl(
     project: Project,
     allow_rotations: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(project, allow_rotations, align_to_y_axis, false)
+    arrange_cli_all(
+        project,
+        AssemblyArrangeOptions {
+            allow_rotations,
+            align_to_y_axis,
+            ..AssemblyArrangeOptions::default()
+        },
+        false,
+    )
+}
+
+pub(crate) fn arrange_cli_assembly(
+    project: Project,
+    options: AssemblyArrangeOptions,
+) -> Result<(Project, bool), SliceError> {
+    arrange_cli_all(project, options, false)
 }
 
 pub(crate) fn arrange_cli_saved_project(project: Project) -> Result<Project, SliceError> {
-    arrange_cli_all(project, false, None, true).map(|(project, _)| project)
+    arrange_cli_all(project, AssemblyArrangeOptions::default(), true).map(|(project, _)| project)
 }
 
 fn arrange_cli_all(
     project: Project,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    options: AssemblyArrangeOptions,
     recycle_empty: bool,
 ) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    let mut settings = ArrangeSettings {
-        enable_rotation: allow_rotations,
-        ..cli_settings(&session)
-    };
-    // OrcaSlicer.cpp:1600–1603,5978–5987: only an explicit option overrides
-    // the printer-structure default before running axis alignment.
-    if let Some(align) = align_to_y_axis {
-        settings.align_to_y_axis = align;
-    }
+    let settings = cli_settings_with_options(&session, options);
     session.arrange_job(ArrangeScope::All, settings, ArrangeOrigin::Cli)?;
     // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
     while recycle_empty
