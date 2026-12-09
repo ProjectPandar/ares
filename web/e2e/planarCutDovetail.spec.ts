@@ -217,6 +217,16 @@ const frameWitnesses: Witness[] = [
     geometry: groove,
     rotation: [tilt, 0, 0] as const,
   })),
+  ...[15, 45].map((tilt) => ({
+    label: `${tilt}° Y tilt`,
+    geometry: groove,
+    rotation: [0, tilt, 0] as const,
+  })),
+  {
+    label: "15° Y tilt followed by 15° X tilt",
+    geometry: groove,
+    rotation: [15, 15, 0] as const,
+  },
 ];
 const exclusionWitnesses: Witness[] = [0, 15, 45].map((tilt) => ({
   label: `${tilt}° Y tilt (exclusion outline)`,
@@ -337,12 +347,6 @@ test("rejects clearance above 30% of the submitted Dovetail width", async ({ pag
     { ...groove, width: 1, widthTolerance: 0.31 },
     "widthTolerance must be in [0, 0.3]",
   );
-});
-
-test("rejects a Dovetail Y tilt without editing the project", async ({ page }, info) => {
-  const c = Math.SQRT1_2;
-  const tilt = { center, rotation: [c, 0, -c, 0, 1, 0, c, 0, c] };
-  await expectRejection(page, info, groove, "a Dovetail cut requires", { frame: tilt });
 });
 
 test("rejects an off-center Dovetail without editing the project", async ({ page }, info) => {
