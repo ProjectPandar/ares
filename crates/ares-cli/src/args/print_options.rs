@@ -215,6 +215,8 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     }
 
     let json = serde_json::to_vec(&entries).expect("print option keys and values are strings");
-    ConfigOverrides::from_cli_json(&json)
-        .unwrap_or_else(|error| Error::raw(ErrorKind::ValueValidation, error.to_string()).exit())
+    let overrides = ConfigOverrides::from_cli_json(&json)
+        .unwrap_or_else(|error| Error::raw(ErrorKind::ValueValidation, error.to_string()).exit());
+    crate::failure::validate_cli_config(&overrides);
+    overrides
 }

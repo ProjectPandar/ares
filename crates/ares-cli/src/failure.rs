@@ -306,6 +306,14 @@ mod report;
 pub(crate) mod slicing;
 pub(super) use mapping::slice_error_to_failure;
 
+pub(crate) fn validate_cli_config(overrides: &ares_core::ConfigOverrides) {
+    // OrcaSlicer.cpp:8244–8248 returns to CLI::run, which exits -2 at :1329–1332.
+    if let Err(error) = overrides.validate_cli_config() {
+        eprintln!("Params in command line error: \n{error}\nsetup params error");
+        std::process::exit(-2);
+    }
+}
+
 /// The stderr lines of `cli_report_config_substitutions` (`OrcaSlicer.cpp:525-527`).
 pub(super) fn substitution_warnings(
     file: &str,

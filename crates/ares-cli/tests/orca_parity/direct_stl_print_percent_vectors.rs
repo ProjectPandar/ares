@@ -124,9 +124,9 @@ fn percent_vector_requires_an_operand() {
 
 #[test]
 fn signed_percent_vector_reaches_the_shared_range_gate() {
-    rejects_percent(
-        "--filament-shrink=100%,-1%",
-        Some("filament_shrink: 100%,-1% not in range [50, 150]"),
+    super::direct_stl_print_vectors::rejects_at_setup(
+        &["--filament-shrink=100%,-1%"],
+        &["filament_shrink: 100%,-1% not in range [50, 150]"],
     );
 }
 

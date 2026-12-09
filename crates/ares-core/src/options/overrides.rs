@@ -112,18 +112,14 @@ impl ConfigOverrides {
         })
     }
 
-    /// Parses explicit print options for the direct CLI slice.
+    /// Decodes direct print options for subsequent [`Self::validate_cli_config`] validation.
     pub fn from_cli_json(json: &[u8]) -> Result<Self, SliceError> {
         let mut overrides = Self::from_json(json)?;
-        overrides.validate_cli_config()?;
         overrides.cli_print_options = true;
         Ok(overrides)
     }
 
-    /// `OrcaSlicer.cpp:7197–7214` validates CLI config before loading input.
-    /// Defaults are in range. Check the explicit threshold options first
-    /// (`PrintConfig.cpp:10339–10358`), then the range loop (:10521–10559).
-    /// Keep the first error per key and serialize the errors in key order.
+    /// `OrcaSlicer.cpp:8230,8244–8248` checks CLI values before loading input.
     pub fn validate_cli_config(&self) -> Result<(), SliceError> {
         let mut errors: BTreeMap<String, String> = self
             .values
@@ -150,6 +146,7 @@ impl ConfigOverrides {
                 (key.clone(), raw_value)
             })
             .collect();
+        super::validation::collect_cli_enum_errors(&raw, &mut errors)?;
         super::validation::loaded::collect_range_errors(&raw, &mut errors)?;
         if errors.is_empty() {
             Ok(())

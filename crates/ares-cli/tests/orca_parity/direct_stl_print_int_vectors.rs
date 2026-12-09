@@ -117,9 +117,9 @@ fn missing_integer_vector_operand_creates_no_artifact() {
 
 #[test]
 fn signed_integer_vector_reaches_the_shared_range_gate() {
-    rejects_nozzle_operand(
-        "-1,220",
-        Some("nozzle_temperature: -1,220 not in range [0, 1500]"),
+    super::direct_stl_print_vectors::rejects_at_setup(
+        &["--nozzle-temperature=-1,220"],
+        &["nozzle_temperature: -1,220 not in range [0, 1500]"],
     );
 }
 
