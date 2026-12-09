@@ -6,6 +6,7 @@ import { presetValues } from "../state/presetSlice";
 import { presetSliceBlocker } from "../state/presets";
 import { type ModelFile, type PresetSelection, useApp } from "../state/store";
 import { decodeOptions } from "../state/typedSettings";
+import { ExtruderSwitch, useExtruderSwitch } from "./ExtruderSwitch";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { SettingsPages } from "./SettingsPages";
 import { PROCESS_PAGES } from "./processLayout";
@@ -114,6 +115,7 @@ export function ProcessSettings({
   const overrides = useApp((state) => (process ? state.processDraft : state.overrides));
   const editedCount = Object.keys(overrides).length;
   const [saving, setSaving] = useState(false);
+  const { tags, tag, slot, select } = useExtruderSwitch(values);
   return (
     <div className="process" data-testid="process-settings">
       {editedCount > 0 && (
@@ -132,7 +134,12 @@ export function ProcessSettings({
         </button>
       )}
       {process && saving && <SaveProcessDialog source={process} onClose={() => setSaving(false)} />}
-      <SettingsPages pages={PROCESS_PAGES} empty={empty} context={values && { values, overrides }} />
+      <SettingsPages
+        pages={PROCESS_PAGES}
+        empty={empty}
+        context={values && { values, overrides, variantSlot: slot }}
+        switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
+      />
     </div>
   );
 }

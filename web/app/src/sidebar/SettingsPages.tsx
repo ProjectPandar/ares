@@ -1,5 +1,5 @@
 import type { ConfigOptionDef, OptionMap, OptionValue } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { useApp, type ViewMode } from "../state/store";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
@@ -11,7 +11,38 @@ interface RowContext {
   overrides?: Record<string, OptionValue>;
   /** Vector slot shown for options without a fixed `get_option` index (filament slot). */
   slot?: number;
+  /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
+  variantSlot?: number;
 }
+
+/**
+ * The slot an option with `index` binds and the props of its control. An edit of a bound vector slot stores
+ * the whole vector with that slot replaced; the slot is modified when it differs from the original.
+ */
+function bound(context: RowContext, def: ConfigOptionDef, index?: number) {
+  const at = index === undefined ? undefined : (context.variantSlot ?? index);
+  const original = slotValue(context, def, at);
+  const values = context.values[def.key];
+  const edited = context.overrides?.[def.key];
+  if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  const element = Array.isArray(edited) ? edited[at] : undefined;
+  return {
+    index: at,
+    original,
+    edited: element === undefined || JSON.stringify(element) === JSON.stringify(original) ? undefined : element,
+    vector: { at, values: Array.isArray(edited) ? edited : values, original: values },
+  };
+}
+
+/** A page holding an option with an index shows the extruder switch (Tab.cpp:9264–9277). */
+const switched = (page: LayoutPage) =>
+  page.groups.some((group) =>
+    group.rows.some((row) =>
+      row.kind === "line"
+        ? row.options.some((option) => option.index !== undefined)
+        : row.kind !== "separator" && row.index !== undefined,
+    ),
+  );
 
 /**
  * Value of `key` at the slot a Tab.cpp `Option` binds (`get_option(key, idx)`): its index, the
@@ -50,14 +81,7 @@ function Row({
               return (
                 <span className="option-subfield" key={key}>
                   <span className="option-sublabel">{text}</span>
-                  <OptionControl
-                    def={def}
-                    index={index}
-                    label={text}
-                    original={slotValue(context, def, index)}
-                    edited={context.overrides?.[key]}
-                    readOnly={readOnly}
-                  />
+                  <OptionControl def={def} {...bound(context, def, index)} label={text} readOnly={readOnly} />
                 </span>
               );
             })}
@@ -70,10 +94,8 @@ function Row({
       return (
         <OptionField
           def={def}
-          index={row.index}
+          {...bound(context, def, row.index)}
           label={row.label ?? def.label ?? ""}
-          original={slotValue(context, def, row.index)}
-          edited={context.overrides?.[row.key]}
           readOnly={readOnly || row.kind === "widget"}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
@@ -116,10 +138,13 @@ export function SettingsPages({
   pages,
   context,
   empty,
+  switcher,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
   empty?: string;
+  /** The extruder switch, shown above a page with options bound to its slot. */
+  switcher?: ReactNode;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -143,6 +168,7 @@ export function SettingsPages({
         ))}
       </div>
       {!context && empty && <div className="side-empty">{empty}</div>}
+      {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => <Group key={index} group={group} context={context} mode={mode} />)}
     </>

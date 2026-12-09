@@ -81,7 +81,10 @@ use parsing::parse_numeric_vector;
 pub(crate) use part_cooling_fan::{
     InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig,
 };
-pub(crate) use project_variants::{MaterializedProjectVariants, materialize_project_variants};
+pub(crate) use project_variants::{
+    MaterializedProjectVariants, canonical_variant, get_index_for_extruder,
+    materialize_project_variants,
+};
 pub(crate) use project_variants::{
     NozzleInventory, ProcessNozzle, mapped_extruder_id, normalize_cli_filament_map,
     parse_nozzle_counts, process_nozzle_config_index, refresh_filament_map,

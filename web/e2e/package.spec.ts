@@ -25,6 +25,7 @@ const PACKED_FILES = [
   "dist/configDef.d.ts",
   "dist/configMethods.d.ts",
   "dist/cutProtocol.d.ts",
+  "dist/extruderSwitch.d.ts",
   "dist/index.d.ts",
   "dist/index.js",
   "dist/platerGrouping.d.ts",

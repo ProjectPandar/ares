@@ -46,14 +46,14 @@ const STATEMENTS = new RegExp([
   /std::vector<std::string>\s+(?<listName>\w+)\s*\{(?<listItems>[^}]*)\}/,
   /auto\s+(?<helper>\w+)\s*=\s*\[this,\s*(?<helperReceiver>\w+)\]/,
   /for\s*\(const std::string\s*&?\s*(?<loopVar>\w+)\s*:\s*(?<loopList>\w+|\{[^}]*\})\s*\)\s*\{?\s*(?<loopBody>[^;]*);/,
-  /(?<singleReceiver>\w+)->append_single_option_line\("(?<single>[a-z0-9_]+)"/,
+  /(?<singleReceiver>\w+)->append_single_option_line\("(?<single>[a-z0-9_]+)"(?:,\s*"[^"]*")?(?:,\s*(?<singleIndex>\d+))?/,
   /(?<singleVarReceiver>\w+)->append_single_option_line\((?<singleVar>\w+)[,)]/,
   /append_option_line\(optgroup,\s*"(?<indexed>[a-z0-9_]+)"/,
   /(?:Option\s+|auto\s+)?(?<optVar>\w+)\s*=\s*optgroup->get_option\("(?<optKey>[a-z0-9_]+)"/,
   /(?<labelVar>\w+)\.opt\.label\s*=\s*L\("(?<subLabel>[^"]*)"\)/,
   /(?<flagVar>\w+)\.opt\.(?<flag>full_width|is_code)\s*=\s*true/,
   /(?:Line\s+)?(?<lineVar>\w+)\s*=\s*(?:Line\s*)?\{\s*L\("(?<lineLabel>[^"]*)"\)/,
-  /(?<appendLine>\w+)\.append_option\(optgroup->get_option\("(?<appendKey>[a-z0-9_]+)"/,
+  /(?<appendLine>\w+)\.append_option\(optgroup->get_option\("(?<appendKey>[a-z0-9_]+)"(?:,\s*(?<appendIndex>\d+))?/,
   /(?<appendVarLine>\w+)\.append_option\((?<appendVar>\w+)\)/,
   /(?<lineReceiver>\w+)->append_line\((?<emitLine>\w+)\)/,
   /(?<separatorReceiver>\w+)->(?<separator>append_separator)\(\)/,
@@ -63,8 +63,12 @@ const STATEMENTS = new RegExp([
 
 const quoted = (text) => [...text.matchAll(/"([a-z0-9_]*)"/g)].map((match) => match[1]);
 
-/** Replays the layout calls of one Tab.cpp function body in source order. */
-function parsePages(source, pages = []) {
+/**
+ * Replays the layout calls of one Tab.cpp function body in source order. With `switched`, an explicit
+ * `get_option` index binds the option to the print tab's extruder switch (Tab::switch_excluder); the
+ * filament tab's indices bind its variant combo, which the web does not show.
+ */
+function parsePages(source, pages = [], switched = false) {
   const vars = {};
   const lines = {};
   const lists = {};
@@ -92,7 +96,10 @@ function parsePages(source, pages = []) {
       const receiver = call[1] ?? helpers[call[2]] ?? call[3];
       for (const item of items) group(receiver).rows.push({ kind: "option", key: prefix + item, index });
     }
-    else if (m.single) group(m.singleReceiver).rows.push({ kind: "option", key: m.single, index: extruderPage ? 0 : undefined });
+    else if (m.single) {
+      const index = switched && m.singleIndex !== undefined ? Number(m.singleIndex) : extruderPage ? 0 : undefined;
+      group(m.singleReceiver).rows.push({ kind: "option", key: m.single, index });
+    }
     else if (m.singleVar) {
       const option = vars[m.singleVar];
       if (option) group(m.singleVarReceiver).rows.push({ kind: "option", ...option });
@@ -102,7 +109,10 @@ function parsePages(source, pages = []) {
     else if (m.labelVar) vars[m.labelVar].label = m.subLabel;
     else if (m.flagVar) vars[m.flagVar][m.flag === "full_width" ? "full" : "code"] = true;
     else if (m.lineVar) lines[m.lineVar] = { kind: "line", label: m.lineLabel, options: [] };
-    else if (m.appendLine) lines[m.appendLine]?.options.push({ key: m.appendKey });
+    else if (m.appendLine) {
+      const index = switched && m.appendIndex !== undefined ? Number(m.appendIndex) : undefined;
+      lines[m.appendLine]?.options.push({ key: m.appendKey, index });
+    }
     else if (m.appendVarLine) {
       const option = vars[m.appendVar];
       if (option) lines[m.appendVarLine]?.options.push({ key: option.key, label: option.label });
@@ -127,7 +137,7 @@ const byTitle = (pages, title) => pages.find((page) => page.title === title);
 // Motion ability goes in after Machine G-code, Multimaterial and the extruder
 // pages in front of it.
 const tabs = {
-  process: parsePages(body("void TabPrint::build")),
+  process: parsePages(body("void TabPrint::build"), [], true),
   filament: parsePages(body("void TabFilament::build")),
   printer: [
     byTitle(fff, "Basic information"), byTitle(fff, "Machine G-code"),

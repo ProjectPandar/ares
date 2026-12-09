@@ -344,6 +344,7 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "top_solid_infill_flow_ratio",
+            index: 0,
           },
           {
             kind: "option",
@@ -810,14 +811,17 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "initial_layer_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_infill_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_travel_speed",
+            index: 0,
           },
           {
             kind: "option",
@@ -832,34 +836,42 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "outer_wall_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "inner_wall_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "small_perimeter_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "small_perimeter_threshold",
+            index: 0,
           },
           {
             kind: "option",
             key: "sparse_infill_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "internal_solid_infill_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "top_surface_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "gap_infill_speed",
+            index: 0,
           },
           {
             kind: "option",
@@ -868,18 +880,22 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "support_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "support_interface_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "small_support_perimeter_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "small_support_perimeter_threshold",
+            index: 0,
           },
         ],
       },
@@ -890,10 +906,12 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "enable_overhang_speed",
+            index: 0,
           },
           {
             kind: "option",
             key: "slowdown_for_curled_perimeters",
+            index: 0,
           },
           {
             kind: "line",
@@ -901,15 +919,19 @@ export const PROCESS_PAGES: LayoutPage[] = [
             options: [
               {
                 key: "overhang_1_4_speed",
+                index: 0,
               },
               {
                 key: "overhang_2_4_speed",
+                index: 0,
               },
               {
                 key: "overhang_3_4_speed",
+                index: 0,
               },
               {
                 key: "overhang_4_4_speed",
+                index: 0,
               },
             ],
           },
@@ -922,9 +944,11 @@ export const PROCESS_PAGES: LayoutPage[] = [
             options: [
               {
                 key: "bridge_speed",
+                index: 0,
               },
               {
                 key: "internal_bridge_speed",
+                index: 0,
               },
             ],
           },
@@ -937,6 +961,7 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "travel_speed",
+            index: 0,
           },
         ],
       },
@@ -947,42 +972,52 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "default_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "outer_wall_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "inner_wall_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "bridge_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "sparse_infill_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "internal_solid_infill_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_travel_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "top_surface_acceleration",
+            index: 0,
           },
           {
             kind: "option",
             key: "travel_acceleration",
+            index: 0,
           },
           {
             kind: "option",
@@ -1001,6 +1036,7 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "default_junction_deviation",
+            index: 0,
           },
         ],
       },
@@ -1011,34 +1047,42 @@ export const PROCESS_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "default_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "outer_wall_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "inner_wall_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "infill_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "top_surface_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "initial_layer_travel_jerk",
+            index: 0,
           },
           {
             kind: "option",
             key: "travel_jerk",
+            index: 0,
           },
         ],
       },

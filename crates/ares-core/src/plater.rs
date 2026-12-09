@@ -40,6 +40,7 @@ pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_
 pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
 pub(crate) use slot_colour::{SlotColour, SlotEdit};
 mod eigen;
+mod extruder_switch;
 mod initial_plate;
 mod instances;
 mod min_sphere;
@@ -48,6 +49,7 @@ mod object_support;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
+pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
 mod save;

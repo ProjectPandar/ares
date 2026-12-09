@@ -1,4 +1,4 @@
-import type { ConfigOptionDef, OptionValue } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, ConfigOptionType, OptionValue } from "@ares-slicer/wasm";
 import { memo, type ReactNode, useId, useState } from "react";
 import { setOverride, showFieldError } from "../state/actions";
 import { useApp } from "../state/store";
@@ -25,6 +25,34 @@ export interface FieldProps {
   readOnly?: boolean;
   /** Tab.cpp `opt.is_code`: multi-line G-code / script editor. */
   code?: boolean;
+  /** The vector whose slot `at` this control edits: its edited and original values. */
+  vector?: { at: number; values: readonly unknown[]; original: readonly unknown[] };
+}
+
+/** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
+const elementDef = (def: ConfigOptionDef): ConfigOptionDef => ({
+  ...def,
+  type: def.type.replace(/_nullable$/, "").replace(/s(_or_percent)s$|s$/, "$1") as ConfigOptionType,
+});
+
+/** A committed slot value in the decoded shape of the slot's original element. */
+function slotElement(value: OptionValue, original: unknown) {
+  if (typeof value !== "string") return value;
+  const number = Number(value.replace(/%$/, ""));
+  if (typeof original === "number") return number;
+  if (typeof original === "object" && original !== null) return { value: number, percent: value.endsWith("%") };
+  return value;
+}
+
+/** Stores `value`, or reverts it with `undefined`; a vector slot edit stores the vector. */
+function write({ def, original, vector }: FieldProps, value: OptionValue | undefined) {
+  if (!vector) {
+    setOverride(def.key, value, original);
+    return;
+  }
+  const { at, values, original: originals } = vector;
+  const element = value === undefined ? originals[at] : slotElement(value, originals[at]);
+  setOverride(def.key, values.map((item, index) => (index === at ? element : item)) as OptionValue, originals);
 }
 
 type Control = "choice" | "combo" | "spin" | "text" | "code" | "checkbox" | "point";
@@ -62,15 +90,8 @@ export const tooltipOf = (def: ConfigOptionDef, index?: number) =>
 const enumTexts = (def: ConfigOptionDef) => (def.enum_labels.length ? def.enum_labels : def.enum_values);
 
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
-export const OptionControl = memo(function OptionControl({
-  def,
-  index,
-  label,
-  original,
-  edited,
-  readOnly,
-  code,
-}: FieldProps) {
+export const OptionControl = memo(function OptionControl(props: FieldProps) {
+  const { def, index, label, original, edited, readOnly, code } = props;
   const value = edited ?? original;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
@@ -98,9 +119,10 @@ export const OptionControl = memo(function OptionControl({
       );
       return;
     }
-    const result = control === "combo" ? commitChoice(def, draft, label) : commitText(def, draft, label);
+    const option = props.vector ? elementDef(def) : def;
+    const result = control === "combo" ? commitChoice(option, draft, label) : commitText(option, draft, label);
     showFieldError(result.error ? { key: def.key, message: result.error } : null);
-    setOverride(def.key, result.value, original);
+    write(props, result.value);
   };
   const attributes = { "aria-label": def.key, "data-option": def.key, title: tooltipOf(def, index) };
   const editing = {
@@ -121,7 +143,7 @@ export const OptionControl = memo(function OptionControl({
           className="option-check"
           checked={value === true}
           disabled={readOnly}
-          onChange={(event) => setOverride(def.key, event.target.checked, original)}
+          onChange={(event) => write(props, event.target.checked)}
         />
       </label>
     );
@@ -143,7 +165,7 @@ export const OptionControl = memo(function OptionControl({
         className="option-select"
         value={value === null ? "" : shown}
         disabled={readOnly}
-        onChange={(event) => setOverride(def.key, event.target.value, original)}
+        onChange={(event) => write(props, event.target.value)}
       >
         {/* Choice::set_na_value (Field.cpp:1816-1820): a nullable nil selects nothing. */}
         {value === null && <option value="" hidden />}
@@ -199,7 +221,7 @@ export const OptionControl = memo(function OptionControl({
 
 /** One single-option `Line` of an OrcaSlicer optgroup; the label carries the field tooltip (OptionsGroup.cpp:597-599). */
 export const OptionField = memo(function OptionField({ full, ...field }: FieldProps & { full?: boolean }) {
-  const { def, index, label, original, edited, readOnly } = field;
+  const { def, index, label, edited, readOnly } = field;
   return (
     <div className={`option-row${edited === undefined ? "" : " edited"}${full ? " full" : ""}`}>
       <span className="option-label" title={tooltipOf(def, index)}>
@@ -210,7 +232,7 @@ export const OptionField = memo(function OptionField({ full, ...field }: FieldPr
           className="option-reset"
           title="Revert to original value"
           aria-label={`Revert ${def.key}`}
-          onClick={() => setOverride(def.key, undefined, original)}
+          onClick={() => write(field, undefined)}
         >
           ↺
         </button>

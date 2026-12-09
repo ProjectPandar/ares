@@ -1,4 +1,5 @@
 import type { PrintConfigDef } from "./configDef.js";
+import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { PurgeModeState } from "./purgeMode.js";
 import type { ConfigValue, OptionMap } from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
@@ -25,6 +26,11 @@ export class ConfigMethods extends ViewerMethods {
   /** Purge mode visibility for printer options without a plater session (Tab.cpp:6491–6510). */
   printerPurgeMode(printer: OptionMap): Promise<PurgeModeState> {
     return this.#client.call({ kind: "printerPurgeMode", printer: JSON.stringify(printer) });
+  }
+
+  /** The print tab's extruder switch tags and slots (Tab.cpp:8937–9097, 9279–9363). */
+  processExtruderSwitch(input: ProcessExtruderSwitchInput): Promise<ProcessExtruderSwitch> {
+    return this.#client.call({ kind: "processExtruderSwitch", config: JSON.stringify(input) });
   }
 
   /**

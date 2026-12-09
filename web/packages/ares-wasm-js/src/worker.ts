@@ -14,6 +14,7 @@ import init, {
   parsePresetBundle,
   placementScene,
   printConfigDef,
+  processExtruderSwitch,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -303,6 +304,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];
     }
+    case "processExtruderSwitch":
+      return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "platerPurgeMode":
     case "printerPurgeMode":
       return [handlePurgeMode(request, sessions), []];
