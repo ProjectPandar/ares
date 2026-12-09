@@ -1,6 +1,7 @@
 use super::super::super::{organic_support::project, rewrite_project};
 use super::{
-    ACROSS, Axis, OUTER_BRIM, fixture_on, tilted_floor::compare_combination, tree_project,
+    ACROSS, AUTO_BRIM, Axis, OUTER_BRIM, fixture_on, tilted_floor::compare_combination,
+    tree_project,
 };
 use std::fmt::Write as _;
 
@@ -63,6 +64,69 @@ async fn strong_with_plate_only_support() {
     .await;
 }
 
+#[tokio::test]
+async fn auto_normal_default_on_three_placements() {
+    compare_combination(
+        "auto-normal-default-3-model",
+        auto_normal_input("default", &[155, 65, 110]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_snug_on_one_placement() {
+    compare_combination(
+        "auto-normal-snug-1-model",
+        auto_normal_input("snug", &[110]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_tree_default_with_model_rest() {
+    compare_combination(
+        "auto-tree-default-2-model",
+        auto_tree_input("default", "0", &[155, 65]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_slim_on_one_placement() {
+    compare_combination(
+        "auto-tree-tree_slim-1-plate",
+        auto_tree_input("tree_slim", "1", &[110]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_organic_on_three_placements() {
+    compare_combination(
+        "auto-tree-organic-3-plate",
+        auto_tree_input("organic", "1", &[155, 65, 110]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_hybrid_with_model_rest() {
+    compare_combination(
+        "auto-tree-tree_hybrid-2-model",
+        auto_tree_input("tree_hybrid", "0", &[155, 65]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn auto_strong_with_plate_only_support() {
+    compare_combination(
+        "auto-tree-tree_strong-2-plate",
+        auto_tree_input("tree_strong", "1", &[155, 65]),
+    )
+    .await;
+}
+
 fn normal_input(style: &str, positions: &[i32]) -> Vec<u8> {
     let mut edits = OUTER_BRIM.to_vec();
     edits.extend([
@@ -84,6 +148,33 @@ fn tree_input(style: &str, plate_only: &str, positions: &[i32]) -> Vec<u8> {
         false,
     );
     at_positions(&input, positions, 146, 2)
+}
+
+fn auto_normal_input(style: &str, positions: &[i32]) -> Vec<u8> {
+    let mut edits = AUTO_BRIM.to_vec();
+    edits.extend([
+        ("support_style", style),
+        ("support_on_build_plate_only", "0"),
+    ]);
+    at_positions(
+        &fixture_on(ACROSS, Axis::X, "0", &edits),
+        positions,
+        100,
+        16,
+    )
+}
+
+fn auto_tree_input(style: &str, plate_only: &str, positions: &[i32]) -> Vec<u8> {
+    let input = tree_input(style, plate_only, positions);
+    rewrite_project(&input, |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&bytes).unwrap();
+        config.insert("brim_type".to_owned(), serde_json::json!("auto_brim"));
+        serde_json::to_vec(&config).unwrap()
+    })
 }
 
 fn at_positions(input: &[u8], positions: &[i32], y: i32, first_uuid: usize) -> Vec<u8> {

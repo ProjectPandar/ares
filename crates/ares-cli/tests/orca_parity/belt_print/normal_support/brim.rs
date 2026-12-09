@@ -11,6 +11,7 @@ pub(super) const ACROSS: &[u8] =
 const TREE_SHELF: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-tree-support/slim-shelf.3mf");
 pub(super) const OUTER_BRIM: &[(&str, &str)] = &[("brim_type", "outer_only"), ("brim_width", "4")];
+pub(super) const AUTO_BRIM: &[(&str, &str)] = &[("brim_type", "auto_brim"), ("brim_width", "4")];
 
 #[test]
 fn grid_support_clips_outer_brim_on_belt_copies() {

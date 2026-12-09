@@ -120,7 +120,6 @@ pub(super) fn admits_support_brim<'a>(
         && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
         && enabled(settings, options)
-        && options.brim_type == ProcessBrimType::OuterOnly
         && options.brim_width.0 > 0.0
         && options.enable_support.0
         && options.enforce_support_layers.0 == 0
