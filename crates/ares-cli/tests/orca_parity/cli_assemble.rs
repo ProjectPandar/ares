@@ -6,6 +6,8 @@ mod fixture;
 mod list_arrange;
 #[path = "cli_assemble/list_grouped_params.rs"]
 mod list_grouped_params;
+#[path = "cli_assemble/list_height_ranges.rs"]
+mod list_height_ranges;
 #[path = "cli_assemble/list_multiplate.rs"]
 mod list_multiplate;
 #[path = "cli_assemble/list_object_params.rs"]

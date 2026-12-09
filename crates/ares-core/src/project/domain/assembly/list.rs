@@ -9,7 +9,10 @@ use super::{
 use crate::{
     OrcaInt,
     options::{ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field},
-    project::domain::Point3d,
+    project::{
+        domain::Point3d,
+        layer_config_ranges::{LayerConfigRange, collect_decoded_ranges},
+    },
 };
 
 /// The byte representation of `assemble_plate_info_t` from `Format/AssembleList.hpp`.
@@ -48,7 +51,14 @@ struct AssembledParams {
     #[serde(default)]
     print_params: BTreeMap<String, String>,
     #[serde(default)]
-    height_ranges: Vec<serde_json::Value>,
+    height_ranges: Vec<HeightRange>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HeightRange {
+    min_z: f32,
+    max_z: f32,
+    range_params: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,7 +77,7 @@ pub(super) struct Object {
     #[serde(default)]
     print_params: BTreeMap<String, String>,
     #[serde(default)]
-    height_ranges: Vec<serde_json::Value>,
+    height_ranges: Vec<HeightRange>,
 }
 
 impl AssemblyList {
@@ -131,22 +141,6 @@ impl Plate {
             return Err(AssemblyError::Invalid(
                 "assembly list plate parameter overrides are unsupported".into(),
             ));
-        }
-        if self
-            .assembled_params
-            .iter()
-            .any(|params| !params.height_ranges.is_empty())
-        {
-            return Err(AssemblyError::Invalid(
-                "assembly list grouped object height ranges are unsupported".into(),
-            ));
-        }
-        for object in &self.objects {
-            if !object.height_ranges.is_empty() {
-                return Err(AssemblyError::Invalid(
-                    "assembly list object height ranges are unsupported".into(),
-                ));
-            }
         }
         Ok(())
     }
@@ -223,6 +217,7 @@ pub(super) fn append_plate_objects(
         let stem = basename(file.path).rsplit_once('.').unwrap().0;
         let source = read_stl(file, stem, *volume_id)?;
         let settings = object_settings(&entry.print_params, entry.filaments[0])?;
+        let ranges = decode_height_ranges(&entry.height_ranges)?;
         for copy in 0..entry.count as usize {
             let mut volume = source.clone();
             volume.id = *volume_id;
@@ -263,12 +258,11 @@ pub(super) fn append_plate_objects(
             if copy != 0 {
                 settings.1.extruder = Some(OrcaInt(filament));
             }
-            objects.push(object(
-                objects.len() as u32 + 1,
-                name,
-                vec![volume],
-                settings,
-            ));
+            let mut object = object(objects.len() as u32 + 1, name, vec![volume], settings);
+            if group <= 0 {
+                object.set_layer_config_ranges(ranges.clone());
+            }
+            objects.push(object);
         }
     }
     for params in &plate.assembled_params {
@@ -280,9 +274,24 @@ pub(super) fn append_plate_objects(
                 &mut object.object_overrides,
                 &mut object.region_overrides,
             )?;
+            object.set_layer_config_ranges(decode_height_ranges(&params.height_ranges)?);
         }
     }
     Ok(())
+}
+
+fn decode_height_ranges(source: &[HeightRange]) -> Result<Vec<LayerConfigRange>, AssemblyError> {
+    collect_decoded_ranges(source.iter().map(|range| {
+        LayerConfigRange::decode(
+            f64::from(range.min_z),
+            f64::from(range.max_z),
+            range
+                .range_params
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        )
+    }))
+    .map_err(|error| AssemblyError::Data(error.to_string()))
 }
 
 fn repeat(values: &[i32], copy: usize) -> Option<i32> {

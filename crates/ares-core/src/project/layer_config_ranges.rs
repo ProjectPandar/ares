@@ -4,7 +4,10 @@ use serde::Deserialize;
 
 use crate::{
     OrcaFloat, SliceError,
-    options::{ObjectOptionOverrides, RegionOptionOverrides},
+    options::{
+        ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field,
+        deserialize_region_model_field,
+    },
 };
 
 use super::{
@@ -25,6 +28,40 @@ pub struct LayerConfigRange {
 }
 
 impl LayerConfigRange {
+    pub(super) fn decode(
+        min_z: f64,
+        max_z: f64,
+        options: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, SliceError> {
+        if !min_z.is_finite() || !max_z.is_finite() {
+            return Err(SliceError::InvalidInput(
+                "range bounds must be finite".into(),
+            ));
+        }
+        let mut layer_height = None;
+        let mut region_overrides = RegionOptionOverrides::default();
+        for (key, value) in options {
+            if key == "layer_height" {
+                let mut object_overrides = ObjectOptionOverrides::default();
+                deserialize_object_model_field(
+                    key,
+                    value,
+                    &mut object_overrides,
+                    &mut region_overrides,
+                )?;
+                layer_height = object_overrides.layer_height;
+            } else {
+                deserialize_region_model_field(key, value, &mut region_overrides)?;
+            }
+        }
+        Ok(Self {
+            min_z,
+            max_z,
+            layer_height,
+            region_overrides,
+        })
+    }
+
     pub fn min_z(&self) -> f64 {
         self.min_z
     }
@@ -143,13 +180,10 @@ fn associate(
 }
 
 fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceError> {
-    let mut ranges = Vec::<LayerConfigRange>::with_capacity(source.len());
-    for range in source {
+    collect_decoded_ranges(source.into_iter().map(|range| {
         let min_z = parse_bound(&range.min_z, "min_z")?;
         let max_z = parse_bound(&range.max_z, "max_z")?;
-        let mut layer_height = None;
-        let mut region_overrides = RegionOptionOverrides::default();
-        for option in range.options {
+        let options = range.options.into_iter().map(|option| {
             let value = option
                 .contents
                 .into_iter()
@@ -158,34 +192,22 @@ fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceE
                     LayerOptionContent::Ignored => None,
                 })
                 .collect();
-            if option.key == "layer_height" {
-                let mut object_overrides = ObjectOptionOverrides::default();
-                super::super::options::deserialize_object_model_field(
-                    option.key,
-                    value,
-                    &mut object_overrides,
-                    &mut region_overrides,
-                )
-                .map_err(|error| invalid(bounded(&error.to_string(), 416)))?;
-                layer_height = object_overrides.layer_height;
-            } else {
-                super::super::options::deserialize_region_model_field(
-                    option.key,
-                    value,
-                    &mut region_overrides,
-                )
-                .map_err(|error| invalid(bounded(&error.to_string(), 416)))?;
-            }
-        }
-        let parsed = LayerConfigRange {
-            min_z,
-            max_z,
-            layer_height,
-            region_overrides,
-        };
+            (option.key, value)
+        });
+        LayerConfigRange::decode(min_z, max_z, options)
+            .map_err(|error| invalid(bounded(&error.to_string(), 416)))
+    }))
+}
+
+pub(super) fn collect_decoded_ranges(
+    source: impl IntoIterator<Item = Result<LayerConfigRange, SliceError>>,
+) -> Result<Vec<LayerConfigRange>, SliceError> {
+    let mut ranges = Vec::<LayerConfigRange>::new();
+    for parsed in source {
+        let parsed = parsed?;
         if let Some(index) = ranges
             .iter()
-            .position(|old| old.min_z == min_z && old.max_z == max_z)
+            .position(|old| old.min_z == parsed.min_z && old.max_z == parsed.max_z)
         {
             ranges[index] = parsed;
         } else {

@@ -1,6 +1,7 @@
 use super::super::direct_stl_slice::{inventory, normalized_report};
 use super::{
-    Command, OrcaRunner, Value, artifacts, fs, json, normalized_gcode, presets, square_stl, success,
+    Command, OrcaRunner, Path, Value, artifacts, fs, json, normalized_gcode, presets, square_stl,
+    success,
 };
 
 #[test]
@@ -37,7 +38,24 @@ fn compare(need_arrange: bool, override_walls: bool) {
     );
 }
 
-pub(super) fn compare_plate(mut plate: Value, need_arrange: bool, inner_walls: usize) {
+pub(super) fn compare_plate(plate: Value, need_arrange: bool, inner_walls: usize) {
+    compare_plate_with_check(plate, need_arrange, |gcode, root| {
+        assert_eq!(
+            gcode
+                .lines()
+                .filter(|&line| line == ";TYPE:Inner wall")
+                .count(),
+            inner_walls,
+            "{root:?}"
+        );
+    });
+}
+
+pub(super) fn compare_plate_with_check(
+    mut plate: Value,
+    need_arrange: bool,
+    check_native_gcode: impl FnOnce(&str, &Path),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -86,14 +104,7 @@ pub(super) fn compare_plate(mut plate: Value, need_arrange: bool, inner_walls: u
         gcode.lines().any(|line| line == ";TYPE:Outer wall"),
         "{root:?}"
     );
-    assert_eq!(
-        gcode
-            .lines()
-            .filter(|&line| line == ";TYPE:Inner wall")
-            .count(),
-        inner_walls,
-        "{root:?}"
-    );
+    check_native_gcode(&gcode, &root);
     run(
         Command::new(env!("CARGO_BIN_EXE_ares")).args([
             "slice",
