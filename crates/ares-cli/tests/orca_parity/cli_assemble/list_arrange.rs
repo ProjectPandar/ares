@@ -1,8 +1,9 @@
 use super::super::direct_stl_slice::{inventory, normalized_report};
+use super::list_overflow::compare_failure_reports;
 use super::{
     OrcaRunner, artifacts, fixture, fs, json, normalized_gcode, presets, square_stl, success,
 };
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 #[test]
 fn cli_assemble_list_fixed_single_filament() {
@@ -108,29 +109,135 @@ fn compare_list_placement(need_arrange: bool, small_center: [i32; 2]) {
 
 #[test]
 fn cli_assemble_list_keeps_mixed_filaments_fixed_with_tower_off() {
-    compare_mixed_filaments("fixed", false, "by object");
+    compare_filaments("fixed", false, "by object", 2, None);
 }
 
 #[test]
 fn cli_assemble_list_arranges_mixed_filaments_with_tower_off() {
-    compare_mixed_filaments("arranged", true, "by object");
+    compare_filaments("arranged", true, "by object", 2, None);
 }
 
 #[test]
 fn cli_assemble_list_arranges_mixed_filaments_by_layer_with_tower_off() {
-    compare_mixed_filaments("layered", true, "by layer");
+    compare_filaments("layered", true, "by layer", 2, None);
 }
 
-fn compare_mixed_filaments(case: &str, need_arrange: bool, print_sequence: &str) {
+#[test]
+fn allows_same_filament_when_color_policy_is_omitted() {
+    compare_filaments("same-default", true, "by layer", 1, None);
+}
+
+#[test]
+fn explicitly_allows_mixed_filaments() {
+    compare_filaments("allow", true, "by layer", 2, Some(true));
+}
+
+#[test]
+fn reports_mixed_filament_arrangement_spill_when_disabled() {
+    compare_filaments("spill", true, "by layer", 2, Some(false));
+}
+
+#[test]
+fn packs_same_filament_when_mixing_is_disabled() {
+    compare_filaments("same", true, "by layer", 1, Some(false));
+}
+
+#[test]
+fn keeps_fixed_mixed_filaments_when_mixing_is_disabled() {
+    compare_filaments("fixed-no-mix", false, "by object", 2, Some(false));
+}
+
+fn compare_filaments(
+    case: &str,
+    need_arrange: bool,
+    print_sequence: &str,
+    second_filament: u8,
+    color_policy: Option<bool>,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = tempfile::Builder::new()
-        .prefix(&format!("assembly-list-mixed-{case}-"))
+        .prefix(&format!("assembly-list-filaments-{case}-"))
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let (settings, filament) = presets(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let (settings, filaments) =
+        stage_filament_list(&root, need_arrange, print_sequence, second_filament);
+    let shared = [
+        "--load-assemble-list",
+        "list.json",
+        "--load-settings",
+        &settings,
+        "--load-filaments",
+        &filaments,
+    ];
+    let flag = color_policy.map(|allow| {
+        if allow {
+            "--allow-multicolor-oneplate=1"
+        } else {
+            "--allow-multicolor-oneplate=0"
+        }
+    });
+    let run = |command: &mut Command, dir: &str| {
+        fs::create_dir(root.join(dir)).unwrap();
+        let result = command
+            .current_dir(&root)
+            .args(shared)
+            .args(flag)
+            .output()
+            .unwrap();
+        fs::write(root.join(format!("{dir}.stdout")), &result.stdout).unwrap();
+        fs::write(root.join(format!("{dir}.stderr")), &result.stderr).unwrap();
+        fs::write(
+            root.join(format!("{dir}.exit")),
+            format!("{:?}\n", result.status.code()),
+        )
+        .unwrap();
+        result
+    };
+    let overflow = need_arrange && second_filament == 2 && color_policy == Some(false);
+    let native = run(
+        Command::new(runner.bin()).args(["--outputdir", "native", "--slice", "1", "--debug", "5"]),
+        "native",
+    );
+    assert_eq!(
+        native.status.code(),
+        Some(if overflow { 235 } else { 0 }),
+        "{root:?}: {native:?}"
+    );
+    assert_native_filament_arrangement(
+        &root,
+        need_arrange,
+        print_sequence,
+        second_filament,
+        overflow,
+    );
+    let actual = run(
+        Command::new(env!("CARGO_BIN_EXE_ares")).args([
+            "slice",
+            "--plate",
+            "1",
+            "-o",
+            "ares/plate_1.gcode",
+        ]),
+        "ares",
+    );
+    assert_eq!(
+        actual.status.code(),
+        native.status.code(),
+        "{root:?}: {actual:?}"
+    );
+    compare_filament_outputs(&root, overflow);
+}
+
+fn stage_filament_list(
+    root: &Path,
+    need_arrange: bool,
+    print_sequence: &str,
+    second_filament: u8,
+) -> (String, String) {
+    let (settings, filament) = presets(root, "Creality", "Creality Ender-3 0.4 nozzle");
     let (machine, process) = settings.split_once(';').unwrap();
     let process_path = root.join("process-tower-off.json");
     let mut process_config: serde_json::Value =
@@ -152,40 +259,26 @@ fn compare_mixed_filaments(case: &str, need_arrange: bool, print_sequence: &str)
         root.join("list.json"),
         json!({"plates":[{"plate_name":"mixed", "need_arrange":need_arrange, "objects":[
             {"path":"small.stl","count":1,"filaments":[1],"pos_x":[60],"pos_y":[70]},
-            {"path":"large.stl","count":1,"filaments":[2],"pos_x":[145],"pos_y":[125]}
+            {"path":"large.stl","count":1,"filaments":[second_filament],"pos_x":[145],"pos_y":[125]}
         ]}]})
         .to_string(),
     )
     .unwrap();
-    let shared = [
-        "--load-assemble-list",
-        "list.json",
-        "--load-settings",
-        &settings,
-        "--load-filaments",
-        &filaments,
-    ];
-    let run = |command: &mut Command, dir: &str| {
-        fs::create_dir(root.join(dir)).unwrap();
-        let result = command.current_dir(&root).args(shared).output().unwrap();
-        fs::write(root.join(format!("{dir}.stdout")), &result.stdout).unwrap();
-        fs::write(root.join(format!("{dir}.stderr")), &result.stderr).unwrap();
-        fs::write(
-            root.join(format!("{dir}.exit")),
-            format!("{:?}\n", result.status.code()),
-        )
-        .unwrap();
-        success(result, &root);
-    };
-    run(
-        Command::new(runner.bin()).args(["--outputdir", "native", "--slice", "1", "--debug", "5"]),
-        "native",
-    );
+    (settings, filaments)
+}
+
+fn assert_native_filament_arrangement(
+    root: &Path,
+    need_arrange: bool,
+    print_sequence: &str,
+    second_filament: u8,
+    overflow: bool,
+) {
     let diagnostic = fs::read_to_string(root.join("00000.log")).unwrap();
     assert!(
         diagnostic.contains(&format!(
-            "plate 1, need arrange {}, filaments_count 2",
-            u8::from(need_arrange)
+            "plate 1, need arrange {}, filaments_count {second_filament}",
+            u8::from(need_arrange),
         )),
         "{root:?}"
     );
@@ -203,35 +296,49 @@ fn compare_mixed_filaments(case: &str, need_arrange: bool, print_sequence: &str)
             "{root:?}"
         );
     }
-    let native_gcode = root.join("native/plate_1.gcode");
-    let native_text = fs::read_to_string(&native_gcode).unwrap();
-    for expected in ["T0", "T1", "; enable_prime_tower = 0"] {
+    if overflow {
         assert!(
-            native_text.lines().any(|line| line == expected),
-            "missing {expected} at {root:?}"
+            diagnostic.contains("arrange failed: ap.name large_1 ap.bed_idx 1, plate index 0"),
+            "{root:?}"
         );
+        return;
     }
-    run(
-        Command::new(env!("CARGO_BIN_EXE_ares")).args([
-            "slice",
-            "--plate",
-            "1",
-            "-o",
-            "ares/plate_1.gcode",
-        ]),
-        "ares",
-    );
-    let [native, ares] = [root.join("native"), root.join("ares")];
-    for dir in [&native, &ares] {
-        assert_eq!(inventory(dir), ["plate_1.gcode", "result.json"], "{dir:?}");
-    }
-    assert_eq!(
-        normalized_report(&ares),
-        normalized_report(&native),
+    let gcode = fs::read_to_string(root.join("native/plate_1.gcode")).unwrap();
+    assert!(
+        gcode.lines().any(|line| line == "; enable_prime_tower = 0"),
         "{root:?}"
     );
-    assert!(
-        normalized_gcode(&ares.join("plate_1.gcode")) == normalized_gcode(&native_gcode),
-        "G-code differs at {root:?}"
-    );
+    for (tool, present) in [("T0", true), ("T1", second_filament == 2)] {
+        assert_eq!(
+            gcode.lines().any(|line| line == tool),
+            present,
+            "{tool}: {root:?}"
+        );
+    }
+}
+
+fn compare_filament_outputs(root: &Path, overflow: bool) {
+    let [native, ares] = [root.join("native"), root.join("ares")];
+    let expected = if overflow {
+        &["result.json"][..]
+    } else {
+        &["plate_1.gcode", "result.json"][..]
+    };
+    for dir in [&native, &ares] {
+        assert_eq!(inventory(dir), expected, "{dir:?}");
+    }
+    if overflow {
+        compare_failure_reports(&native, &ares);
+    } else {
+        assert_eq!(
+            normalized_report(&ares),
+            normalized_report(&native),
+            "{root:?}"
+        );
+        assert!(
+            normalized_gcode(&ares.join("plate_1.gcode"))
+                == normalized_gcode(&native.join("plate_1.gcode")),
+            "G-code differs at {root:?}"
+        );
+    }
 }

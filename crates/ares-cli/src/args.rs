@@ -284,6 +284,11 @@ pub(crate) struct SliceArgs {
         action = clap::ArgAction::Set, overrides_with = "align_to_y_axis",
         requires = "load_assemble_list", value_parser = action_bool)]
     pub(crate) align_to_y_axis: Option<bool>,
+    /// Allow different filament colors on one plate when arranging an assembly list.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
+        action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate",
+        requires = "load_assemble_list", value_parser = action_bool)]
+    pub(crate) allow_multicolor_oneplate: Option<bool>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) clone_objects: Vec<i32>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]

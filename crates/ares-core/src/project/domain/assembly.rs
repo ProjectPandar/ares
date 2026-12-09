@@ -88,10 +88,12 @@ impl Assembly<'_> {
         mut self,
         allow_rotations: bool,
         align_to_y_axis: Option<bool>,
+        allow_multicolor_oneplate: Option<bool>,
     ) -> Self {
         if let AssemblySource::ArrangedList(_, arrangement) = &mut self.0 {
             arrangement.allow_rotations = allow_rotations;
             arrangement.align_to_y_axis = align_to_y_axis;
+            arrangement.allow_multicolor_oneplate = allow_multicolor_oneplate;
         }
         self
     }

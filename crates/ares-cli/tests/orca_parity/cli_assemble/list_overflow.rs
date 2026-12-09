@@ -102,30 +102,7 @@ fn compare_arrangement(overflow: bool) {
         assert_eq!(inventory(dir), expected_files, "{dir:?}");
     }
     if overflow {
-        let report = |dir: &std::path::Path| {
-            serde_json::from_slice::<Value>(&fs::read(dir.join("result.json")).unwrap())
-                .unwrap()
-                .as_object()
-                .unwrap()
-                .clone()
-        };
-        let (mut native, mut ares) = (report(&native), report(&ares));
-        assert_eq!(native["return_code"], -21);
-        assert_eq!(native["plate_index"], 0);
-        assert_eq!(
-            native["error_string"],
-            "An error occurred when auto-arranging object(s)."
-        );
-        // OrcaSlicer.cpp:258–259 leaves both timings uninitialized on this exit.
-        for field in ["prepare_time", "export_time"] {
-            assert_eq!(
-                ares.remove(field).and_then(|value| value.as_u64()),
-                Some(0),
-                "{field}: {root:?}"
-            );
-            let _ = native.remove(field);
-        }
-        assert_eq!(ares, native, "{root:?}");
+        compare_failure_reports(&native, &ares);
     } else {
         assert_eq!(
             normalized_report(&ares),
@@ -138,4 +115,32 @@ fn compare_arrangement(overflow: bool) {
             "G-code differs at {root:?}"
         );
     }
+}
+
+pub(super) fn compare_failure_reports(native: &std::path::Path, ares: &std::path::Path) {
+    let report = |dir: &std::path::Path| {
+        serde_json::from_slice::<Value>(&fs::read(dir.join("result.json")).unwrap())
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .clone()
+    };
+    let ares_dir = ares;
+    let (mut native, mut ares) = (report(native), report(ares));
+    assert_eq!(native["return_code"], -21);
+    assert_eq!(native["plate_index"], 0);
+    assert_eq!(
+        native["error_string"],
+        "An error occurred when auto-arranging object(s)."
+    );
+    // OrcaSlicer.cpp:258–259 leaves both timings uninitialized on this exit.
+    for field in ["prepare_time", "export_time"] {
+        assert_eq!(
+            ares.remove(field).and_then(|value| value.as_u64()),
+            Some(0),
+            "{field}: {ares_dir:?}"
+        );
+        let _ = native.remove(field);
+    }
+    assert_eq!(ares, native, "{ares_dir:?}");
 }

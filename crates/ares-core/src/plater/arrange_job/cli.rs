@@ -87,6 +87,9 @@ pub(crate) fn arrange_cli_assembly_plates(
         align_to_y_axis: arrangement
             .align_to_y_axis
             .unwrap_or(defaults.align_to_y_axis),
+        allow_multi_materials_on_same_plate: arrangement
+            .allow_multicolor_oneplate
+            .unwrap_or(defaults.allow_multi_materials_on_same_plate),
         ..defaults
     };
     let config = super::params::arrange_config(settings)?;

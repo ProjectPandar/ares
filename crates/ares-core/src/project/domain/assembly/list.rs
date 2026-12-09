@@ -28,6 +28,7 @@ pub(crate) struct AssemblyListArrangement {
     pub(crate) filament_counts: Vec<usize>,
     pub(crate) allow_rotations: bool,
     pub(crate) align_to_y_axis: Option<bool>,
+    pub(crate) allow_multicolor_oneplate: Option<bool>,
 }
 
 #[derive(Deserialize)]
