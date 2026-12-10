@@ -95,7 +95,7 @@ pub(super) fn admit(
     }
     let print = &settings.process.print;
     if print.print_sequence == ProcessPrintSequence::ByObject
-        && !sequential_admission::admits(resolved, marked_count)
+        && !sequential_admission::admits(marked_count)
     {
         return Err(unsupported("instances"));
     }

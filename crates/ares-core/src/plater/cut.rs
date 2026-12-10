@@ -7,7 +7,7 @@ use crate::project::{Point3d, Transform3d};
 mod dowel;
 mod groove;
 mod one_sided;
-pub use dowel::CutDowel;
+pub use dowel::{CutDowel, CutDowelShape};
 pub use groove::CutGroove;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};

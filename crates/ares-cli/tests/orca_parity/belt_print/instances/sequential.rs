@@ -20,6 +20,9 @@ const CANTILEVER: &[u8] =
 const STOCK: &str =
     include_str!("../../../../../../tests/parity/belt-placement/ir3-v2-sequential-settings.json");
 
+#[path = "sequential/multi_filament.rs"]
+mod multi_filament;
+
 #[test]
 fn prints_belt_copies_sequentially_at_their_own_layer_heights() {
     compare("belt-sequential-copies-", COPIES, false);

@@ -43,6 +43,8 @@ export type CutDowel = {
   depthPerSide: number;
   radiusTolerance: number;
   heightTolerance: number;
+  /** Prism profile. Defaults to "square" for compatibility with existing payloads. */
+  shape?: "square" | "circle" | "hexagon" | "triangle";
   /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
   zAngle?: number;
 };
@@ -71,7 +73,7 @@ export type CutSnap = OneSidedConnectorDimensions & {
 };
 export type CutOneSidedConnector = { kind: "plug"; value: CutPlug } | { kind: "snap"; value: CutSnap };
 export type CutConnectorEntry = CutOneSidedConnector | { kind: "dowel"; value: CutDowel };
-type OrientedDowelDimensions = Omit<CutDowel, "center"> & { center: [number, number, number] };
+type OrientedDowelDimensions = Omit<CutDowel, "center" | "shape"> & { center: [number, number, number] };
 type OrientedShapedDowel = {
   kind: "dowel";
   value: OrientedDowelDimensions & { shape: "circle" | "hexagon" | "triangle" };

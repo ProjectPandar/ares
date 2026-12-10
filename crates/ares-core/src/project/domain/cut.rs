@@ -198,8 +198,14 @@ impl ProjectObject {
                     let [upper, lower] = ids;
                     let [x, y] = dowel.center;
                     let center = Point3d::new(x - offset.x, y - offset.y, 0.0);
+                    let profile = match dowel.shape {
+                        crate::CutDowelShape::Square => dowel::DowelProfile::Square,
+                        crate::CutDowelShape::Circle => dowel::DowelProfile::Round,
+                        crate::CutDowelShape::Hexagon => dowel::DowelProfile::Hexagon,
+                        crate::CutDowelShape::Triangle => dowel::DowelProfile::Triangle,
+                    };
                     let (tools, pin) = self.dowel_volumes(
-                        (dowel, dowel::DowelProfile::Square),
+                        (dowel, profile),
                         (center, from_cut, None),
                         &name,
                         [upper, lower, pin_start + pin_index],
