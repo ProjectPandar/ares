@@ -36,6 +36,9 @@ pub struct PlaterSession {
     pub(super) current_plate: usize,
     /// By object id: its instance ids at load; every other instance is an "Add instance" copy.
     pub(super) loaded_instances: BTreeMap<u32, Vec<u32>>,
+    /// Object ids whose volumes `split_to_parts` replaced in place; slicing
+    /// reloads the input, so `edits` must carry these objects whole.
+    pub(super) split_objects: Vec<u32>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -172,6 +175,7 @@ impl PlaterSession {
             vendor_type: crate::profiles::VendorType::Unknown,
             current_plate: 0,
             loaded_instances,
+            split_objects: Vec::new(),
         }
     }
 

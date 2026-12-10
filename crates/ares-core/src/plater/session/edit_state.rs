@@ -50,7 +50,10 @@ impl PlaterSession {
                 .project
                 .objects()
                 .iter()
-                .filter(|object| !self.loaded_instances.contains_key(&object.id()))
+                .filter(|object| {
+                    !self.loaded_instances.contains_key(&object.id())
+                        || self.split_objects.contains(&object.id())
+                })
                 .cloned()
                 .collect(),
             layer_height_profiles: self.layer_height_profiles(),

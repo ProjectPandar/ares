@@ -49,6 +49,11 @@ impl PlaterSession {
 
     /// Appends each disconnected shell in a volume to its owning object.
     pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
-        self.project.split_volume(object, volume)
+        self.project.split_volume(object, volume)?;
+        let id = self.project.objects()[object].id();
+        if !self.split_objects.contains(&id) {
+            self.split_objects.push(id);
+        }
+        Ok(())
     }
 }

@@ -4,7 +4,7 @@ use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d,
 };
-use crate::{SliceError, mesh_slicer::index_mesh_edges};
+use crate::{SliceError, mesh_slicer::index_mesh_edges, options::OrcaInt};
 
 #[derive(Clone)]
 struct Component {
@@ -108,6 +108,9 @@ impl Project {
             ));
         }
         let source_volume = source_volume.clone();
+        // `ModelVolume::split` (`Model.cpp:3014`) sets every part's extruder
+        // to the source volume's extruder id.
+        let extruder = source_volume.effective_filament(source);
         let mut next_volume_id = self.next_volume_id();
         let volumes = components
             .into_iter()
@@ -116,6 +119,7 @@ impl Project {
                 let id = next_volume_id;
                 next_volume_id += 1;
                 let (mut volume, _) = split_volume_geometry(&source_volume, component, id, true);
+                volume.region_overrides.extruder = Some(OrcaInt(extruder));
                 volume.name = format!("{}_{}", source_volume.name, index + 1);
                 volume
             })
@@ -123,6 +127,10 @@ impl Project {
         self.objects[object]
             .volumes
             .splice(volume..=volume, volumes);
+        // `ModelVolume::split` (`Model.cpp:2962-3027`) resets each part's
+        // source to the live volume frame; the imported instance frame
+        // therefore follows the live instances after a split to parts.
+        self.objects[object].import_instances = self.objects[object].instances.clone();
         Ok(())
     }
 
