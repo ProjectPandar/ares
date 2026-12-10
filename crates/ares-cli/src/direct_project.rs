@@ -94,7 +94,8 @@ pub(super) async fn run(
     let context = args
         .project_actions
         .context(SlicerContext::new(0))
-        .with_cli_arrange_rotations(args.arrange.allow_rotations);
+        .with_cli_arrange_rotations(args.arrange.allow_rotations)
+        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate);
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
     if plate == 0 {

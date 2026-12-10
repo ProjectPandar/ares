@@ -69,11 +69,13 @@ pub(crate) fn arrange_cli_assembly(
 pub(crate) fn arrange_cli_saved_project(
     project: Project,
     allow_rotations: bool,
+    allow_multicolor_oneplate: Option<bool>,
 ) -> Result<Project, SliceError> {
     arrange_cli_all(
         project,
         AssemblyArrangeOptions {
             allow_rotations,
+            allow_multicolor_oneplate,
             ..AssemblyArrangeOptions::default()
         },
         true,
@@ -127,6 +129,7 @@ pub(crate) fn arrange_cli_project_plate(
     mut project: Project,
     plate: u32,
     allow_rotations: bool,
+    allow_multicolor_oneplate: Option<bool>,
 ) -> Result<Project, SliceError> {
     let index = project
         .plates()
@@ -135,7 +138,7 @@ pub(crate) fn arrange_cli_project_plate(
         .ok_or(SliceError::MissingProjectPlate(plate))?;
     project.prepare_import_scope(Some(plate));
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    session.arrange_saved_plate(index, allow_rotations)?;
+    session.arrange_saved_plate(index, allow_rotations, allow_multicolor_oneplate)?;
     Ok(session.project)
 }
 
@@ -146,13 +149,17 @@ impl PlaterSession {
         &mut self,
         plate: usize,
         allow_rotations: bool,
+        allow_multicolor_oneplate: Option<bool>,
     ) -> Result<(), SliceError> {
         self.plates.plates[plate].locked = false;
         let settings = self.project.settings();
         let sequence = super::prepare::real_print_sequence(&self.project, &self.plates, plate);
+        let defaults = cli_settings(self);
         let arrange_settings = ArrangeSettings {
             enable_rotation: allow_rotations,
-            ..cli_settings(self)
+            allow_multi_materials_on_same_plate: allow_multicolor_oneplate
+                .unwrap_or(defaults.allow_multi_materials_on_same_plate),
+            ..defaults
         };
         let mut params =
             super::params::arrange_params(settings, arrange_settings, 0.0, Some(sequence));
@@ -177,12 +184,8 @@ impl PlaterSession {
         fixed.extend(super::exclusion_items(settings, &full, plate as i32 + 1, 0));
         params.excluded_regions =
             super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
-        let bed =
-            pack_cli_plate(&mut items, &mut fixed, &config, &mut params).ok_or_else(|| {
-                SliceError::InvalidInput(
-                    "The arranged objects do not fit on the selected plate.".to_owned(),
-                )
-            })?;
+        let bed = pack_cli_plate(&mut items, &mut fixed, &config, &mut params)
+            .ok_or(SliceError::AssemblyArrangeFailed)?;
         prepared.selected = keys.into_iter().zip(items).collect();
         let (keys, mut unprintable): (Vec<_>, Vec<_>) = prepared.unprintable.into_iter().unzip();
         arrange(&mut unprintable, &[], &bed, &params);
