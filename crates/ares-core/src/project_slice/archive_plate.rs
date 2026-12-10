@@ -31,6 +31,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) label_object_enabled: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
+    pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) saved_logical_filament: Option<u32>,
     pub(crate) project_settings: ProjectSettingsRaw,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,

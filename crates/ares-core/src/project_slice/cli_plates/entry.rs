@@ -1,0 +1,99 @@
+use crate::{GenerationMetadata, SliceError, SlicedPlate, SlicerContext};
+
+use super::{CliPlateFailure, CliPlatesRequest, slice_project_plates_to_sink};
+
+/// Precheck every selected 3MF plate before publishing any G-code. The sink
+/// receives each completed plate in Native's order; an error stops the run.
+pub fn slice_cli_project_plates(
+    input: &[u8],
+    request: CliPlatesRequest<'_>,
+    metadata: GenerationMetadata,
+    context: SlicerContext<'_>,
+    mut publish: impl FnMut(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
+) -> Result<(), CliPlateFailure> {
+    slice_project_plates_to_sink(
+        (input, None),
+        request,
+        metadata,
+        context,
+        (
+            |_, _, _| Ok(Vec::new()),
+            |plate, gcode, report| publish(plate, &gcode, report),
+        ),
+    )
+}
+
+/// Streaming counterpart to [`slice_cli_project_plates`]: creates a sink per
+/// plate via the first callback, streams finalized G-code chunks directly into
+/// it, and hands the completed sink to the second callback.
+pub fn slice_cli_project_plates_to_sink<S: crate::GCodeSink>(
+    input: &[u8],
+    request: CliPlatesRequest<'_>,
+    metadata: GenerationMetadata,
+    context: SlicerContext<'_>,
+    (mut make_sink, on_complete): (
+        impl FnMut(u32, &SlicedPlate) -> Result<S, SliceError>,
+        impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
+    ),
+) -> Result<(), CliPlateFailure> {
+    slice_project_plates_to_sink(
+        (input, None),
+        request,
+        metadata,
+        context,
+        (|plate, _, report| make_sink(plate, report), on_complete),
+    )
+}
+
+impl crate::CliPresetProject<'_> {
+    pub fn slice_plates(
+        self,
+        request: CliPlatesRequest<'_>,
+        metadata: GenerationMetadata,
+        context: SlicerContext<'_>,
+        mut publish: impl FnMut(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
+    ) -> Result<(), CliPlateFailure> {
+        slice_project_plates_to_sink(
+            self.into_parts(),
+            request,
+            metadata,
+            context,
+            (
+                |_, _, _| Ok(Vec::new()),
+                |plate, gcode, report| publish(plate, &gcode, report),
+            ),
+        )
+    }
+
+    pub fn slice_plates_to_sink<S: crate::GCodeSink>(
+        self,
+        request: CliPlatesRequest<'_>,
+        metadata: GenerationMetadata,
+        context: SlicerContext<'_>,
+        (mut make_sink, on_complete): (
+            impl FnMut(u32, &SlicedPlate) -> Result<S, SliceError>,
+            impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
+        ),
+    ) -> Result<(), CliPlateFailure> {
+        self.slice_plates_to_sink_with_count(
+            request,
+            metadata,
+            context,
+            (|plate, _, report| make_sink(plate, report), on_complete),
+        )
+    }
+
+    /// Like `slice_plates_to_sink`, with the selected plate count at each sink creation.
+    pub fn slice_plates_to_sink_with_count<S: crate::GCodeSink>(
+        self,
+        request: CliPlatesRequest<'_>,
+        metadata: GenerationMetadata,
+        context: SlicerContext<'_>,
+        callbacks: (
+            impl FnMut(u32, usize, &SlicedPlate) -> Result<S, SliceError>,
+            impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
+        ),
+    ) -> Result<(), CliPlateFailure> {
+        slice_project_plates_to_sink(self.into_parts(), request, metadata, context, callbacks)
+    }
+}

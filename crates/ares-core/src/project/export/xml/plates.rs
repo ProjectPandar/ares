@@ -6,13 +6,17 @@ use super::super::{ObjectEntry, SlicedMembers};
 pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
-    sliced: Option<&[SlicedMembers]>,
+    (sliced, plate_count): (Option<&[SlicedMembers]>, Option<usize>),
     saved_instance_id: Option<u32>,
     skip_model: bool,
 ) {
-    let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
-    for (index, plate) in plates.into_iter().enumerate() {
-        let plate_id = index + 1;
+    let count = plate_count.unwrap_or_else(|| sliced.map_or(1, <[_]>::len));
+    for plate_id in 1..=count {
+        let plate = sliced.and_then(|members| {
+            members
+                .iter()
+                .find(|member| member.plate as usize == plate_id)
+        });
         let gcode_file = plate.map_or_else(String::new, |_| plate_gcode_name(plate_id as u32));
         writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>").unwrap();
         if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
