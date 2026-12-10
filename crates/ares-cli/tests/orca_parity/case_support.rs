@@ -146,6 +146,8 @@ mod cli_empty_layer_warning;
 mod cli_enable_timelapse;
 #[path = "cli_export_settings_stl.rs"]
 mod cli_export_settings_stl;
+#[path = "cli_info.rs"]
+mod cli_info;
 #[path = "cli_inspect_mesh.rs"]
 mod cli_inspect_mesh;
 #[path = "cli_load_custom_gcodes.rs"]
