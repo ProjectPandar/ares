@@ -266,7 +266,10 @@ pub(super) fn slice_info(
             catalog.bambu_filament_id(filament_id)
         });
     let last_layer = archive.layer_count.saturating_sub(1);
-    let filament_maps = filament_map
+    let filament_maps = archive
+        .saved_filament_maps
+        .as_deref()
+        .unwrap_or(filament_map)
         .iter()
         .map(i32::to_string)
         .collect::<Vec<_>>()

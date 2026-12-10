@@ -270,6 +270,7 @@ pub struct SlicedArchive {
     pub(crate) label_object_enabled: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
+    pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) saved_slot_projection: Option<SavedSlotProjection>,
 }
 
