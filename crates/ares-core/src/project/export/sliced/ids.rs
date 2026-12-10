@@ -35,6 +35,7 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
                     volume.volume_type(),
                     crate::ProjectVolumeType::ModelPart
                         | crate::ProjectVolumeType::ParameterModifier
+                        | crate::ProjectVolumeType::NegativeVolume
                 )
             })
         {
