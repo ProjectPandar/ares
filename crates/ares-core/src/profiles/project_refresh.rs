@@ -21,7 +21,7 @@ pub(super) use selection::selection;
 use super::{Placement, ProfileKind, catalog::Catalog, project_selection::LoadedCatalog};
 use crate::{
     ConfigOverrides, Project, ProjectSettings, SliceError,
-    project::raw_settings::ProjectSettingsRaw,
+    project::{CliRefreshBedChange, raw_settings::ProjectSettingsRaw},
 };
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
@@ -218,7 +218,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         (
             Project,
             crate::options::flush_matrix::PreparationContext,
-            bool,
+            CliRefreshBedChange,
         ),
         SliceError,
     > {
@@ -249,13 +249,13 @@ impl<'a> ProjectPresetRefresh<'a> {
         let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
-        let (project, bed_grew) = match saved_bed {
+        let (project, bed_change) = match saved_bed {
             Some((bed, plate, enable_timelapse)) => {
                 bed.recenter(project, plate, enable_timelapse)?
             }
-            None => (project, false),
+            None => (project, CliRefreshBedChange::Other),
         };
-        Ok((project, preparation, bed_grew))
+        Ok((project, preparation, bed_change))
     }
 
     pub(crate) fn apply_to_project(

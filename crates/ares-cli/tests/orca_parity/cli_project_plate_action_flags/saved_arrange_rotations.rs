@@ -109,6 +109,44 @@ fn rotation_forwards_through_all_plate_refresh() {
     );
 }
 
+#[test]
+fn equal_bed_refresh_forces_all_plate_arrangement() {
+    compare_equal_bed_refresh("force", &["--arrange", "1"], FIRST);
+}
+
+#[test]
+fn equal_bed_refresh_preserves_plates_when_disabled() {
+    compare_equal_bed_refresh("disabled", &["--arrange", "0"], ALL);
+}
+
+#[test]
+fn equal_bed_refresh_preserves_plates_by_default() {
+    compare_equal_bed_refresh("omitted", &[], ALL);
+}
+
+fn compare_equal_bed_refresh(label: &str, arrange: &[&str], names: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(&format!("saved-arrange-equal-bed-{label}-"));
+    fs::write(root.join("project.3mf"), TWO_PLATES).unwrap();
+    let (settings, filament) = write_route_presets(
+        &root,
+        TWO_PLATES,
+        ["0x0", "220x0", "220x220", "0x220"],
+        true,
+    );
+    let refresh = [
+        "--uptodate",
+        "--uptodate-settings",
+        &settings,
+        "--uptodate-filaments",
+        &filament,
+    ];
+    let flags = [refresh.as_slice(), arrange].concat();
+    paired(&runner, &root, (label, "0"), &flags, (0, names, None));
+}
+
 fn compare_embedded_all(label: &str, flags: &[&str], names: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -133,19 +171,15 @@ fn compare_route(label: &str, selection: &str, route: &[&str], area: [&str; 4]) 
         return;
     };
     let root = root(&format!("saved-arrange-rotation-route-{label}-"));
-    fs::write(root.join("project.3mf"), prism_project(true)).unwrap();
-    write_route_presets(&root, area, route.contains(&"--uptodate"));
-    let settings = format!(
-        "{};{}",
-        root.join("machine.json").display(),
-        root.join("process.json").display()
-    );
-    let filament = root.join("filament.json");
+    let project = prism_project(true);
+    fs::write(root.join("project.3mf"), &project).unwrap();
+    let (settings, filament) =
+        write_route_presets(&root, &project, area, route.contains(&"--uptodate"));
     let flags = ["--arrange", "1", "--allow-rotations"]
         .into_iter()
         .chain(route.iter().map(|&flag| match flag {
             "machine.json;process.json" => settings.as_str(),
-            "filament.json" => filament.to_str().unwrap(),
+            "filament.json" => filament.as_str(),
             _ => flag,
         }))
         .collect::<Vec<_>>();
@@ -175,13 +209,18 @@ fn prism_project(narrow: bool) -> Vec<u8> {
     })
 }
 
-fn write_route_presets(root: &Path, area: [&str; 4], refresh: bool) {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(ENDER_3)).unwrap();
+fn write_route_presets(
+    root: &Path,
+    project: &[u8],
+    area: [&str; 4],
+    refresh: bool,
+) -> (String, String) {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(project)).unwrap();
     let settings: Value = serde_json::from_reader(archive.by_name(SETTINGS).unwrap()).unwrap();
     let mut machine = json!({
         "type": "machine", "name": settings["printer_settings_id"],
         "from": "system", "instantiation": "true", "version": "2.5.0",
-        "printable_area": area, "printer_structure": "corexy",
+        "printable_area": area, "printer_structure": settings["printer_structure"],
         "default_bed_type": "", "default_nozzle_volume_type": ["Standard"],
         "extruder_variant_list": ["Direct Drive Standard"], "bbl_use_printhost": "0",
         "flashforge_serial_number": "", "group_algo_with_time": "0", "pellet_modded_printer": "0",
@@ -237,4 +276,15 @@ fn write_route_presets(root: &Path, area: [&str; 4], refresh: bool) {
         )
         .unwrap();
     }
+    (
+        format!(
+            "{};{}",
+            root.join("machine.json").display(),
+            root.join("process.json").display(),
+        ),
+        root.join("filament.json")
+            .into_os_string()
+            .into_string()
+            .unwrap(),
+    )
 }
