@@ -17,6 +17,7 @@ impl PlaterSession {
             .map(|plate| EditedPlate {
                 source: plate.source,
                 grouping: plate.grouping.clone(),
+                sequences: plate.sequences.clone(),
                 instances: plate
                     .instances
                     .iter()
@@ -63,6 +64,7 @@ impl PlaterSession {
             filament: self.filament_edits.clone(),
             slot_changes: self.slot_changes.clone(),
             purge_mode: self.purge_mode,
+            plate_custom_gcodes: Some(self.project.plates_custom_gcodes().clone()),
         }
     }
 }

@@ -2,6 +2,7 @@ export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
+export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export {
   type AmsNoticeCode,
@@ -19,6 +20,7 @@ export {
 export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
+export type * from "./layerTicks.js";
 export type * from "./types.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */

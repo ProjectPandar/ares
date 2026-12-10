@@ -1,6 +1,10 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { moveLayerThumb, setPreview, stepLayers } from "../state/actions";
-import type { PreviewView, Thumb } from "../state/store";
+import { activeFilamentNames } from "../state/filamentAssignment";
+import { deleteTick, loadPlateTicks } from "../state/layerTicks";
+import { type PreviewView, type Thumb, useApp } from "../state/store";
+import { tickMarkers } from "./layerTicks";
+import { hasTickMenu, LayerTickMenu } from "./LayerTickMenu";
 
 const STEP_KEYS: Record<string, (value: number, last: number) => number> = {
   ArrowUp: (value) => value + 1,
@@ -16,16 +20,35 @@ const STEP_KEYS: Record<string, (value: number, last: number) => number> = {
 /**
  * Vertical layer range slider (OrcaSlicer `IMSlider` in the preview): the
  * upper thumb picks the top visible layer, the lower one the bottom layer; in
- * one layer mode a single thumb picks the only visible layer.
+ * one layer mode a single thumb picks the only visible layer. The current
+ * plate's custom G-codes are its ticks, with the menu and delete icon of
+ * `draw_ticks` (IMSlider.cpp:728-827).
  */
 export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView }) {
   const root = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef<Thumb | null>(null);
+  const [menu, setMenu] = useState<[number, number] | null>(null);
+  const plater = useApp((state) => state.plater);
+  const scene = useApp((state) => state.scene);
+  const currentPlate = useApp((state) => state.currentPlate);
+  const ticks = useApp((state) => state.plateTicks?.ticks);
+  const selection = useApp((state) => state.presetSelection);
+  const filaments = activeFilamentNames(selection, scene).length;
   const { layers: value, oneLayer } = view;
   const last = zs.length - 1;
   const fraction = (layer: number) => (last === 0 ? 0 : layer / last);
   const thumbs: Thumb[] = oneLayer ? [1] : [1, 0];
+  // The selected thumb owns the menu and the delete icon (`GetSelection`, IMSlider.cpp:1501-1505).
+  const selected: Thumb = oneLayer ? 1 : view.selection;
+  const markers = useMemo(() => tickMarkers(ticks ?? [], zs), [ticks, zs]);
+  const markerAt = markers.find((marker) => marker.layer === value[selected]);
+
+  // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
+  // scene change can change the plate's filaments, and with them the mode.
+  useEffect(() => {
+    if (plater && scene) void loadPlateTicks(currentPlate);
+  }, [plater, scene, currentPlate]);
 
   // IMSlider::on_mouse_wheel: one layer per notch, x5 with Shift or Ctrl/Cmd.
   // Non-passive so Ctrl+wheel does not zoom the page.
@@ -46,6 +69,8 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     return ((rect.bottom - clientY) / rect.height) * last;
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    // Only the left button drags; the right one opens the menu of the selected thumb.
+    if (event.button !== 0) return;
     const layer = layerAt(event.clientY);
     const thumb: Thumb = oneLayer || Math.abs(layer - value[1]) <= Math.abs(layer - value[0]) ? 1 : 0;
     dragging.current = thumb;
@@ -60,6 +85,23 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     if (!step) return;
     event.preventDefault();
     moveLayerThumb(thumb, step(value[thumb], last));
+  };
+  /**
+   * A right click or the context-menu key on a thumb opens its layer's menu
+   * (`:1155-1158`, `:1222-1225`), for the ticks of that moment: the plate's set
+   * is read first where the slider has not been given it yet.
+   */
+  const onContextMenu = (thumb: Thumb) => (event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (thumb !== selected) setPreview({ selection: thumb });
+    const at: [number, number] = [event.clientX, event.clientY];
+    const open = () => {
+      const plate = useApp.getState().plateTicks?.ticks ?? [];
+      const marker = tickMarkers(plate, zs).find((candidate) => candidate.layer === value[thumb]);
+      if (hasTickMenu(filaments, marker)) setMenu(at);
+    };
+    if (useApp.getState().plateTicks) open();
+    else void loadPlateTicks(currentPlate).then(open);
   };
 
   return (
@@ -79,6 +121,30 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
           className="layer-slider-fill"
           style={{ bottom: `${fraction(value[0]) * 100}%`, top: `${(1 - fraction(value[1])) * 100}%` }}
         />
+        {markers.map(({ layer, label }) => (
+          <div
+            key={layer}
+            className="layer-slider-tick"
+            role="img"
+            aria-label={`${label} at layer ${layer + 1}`}
+            style={{ bottom: `${fraction(layer) * 100}%` }}
+          >
+            <span aria-hidden="true">{label}</span>
+          </div>
+        ))}
+        {markerAt && (
+          <button
+            type="button"
+            className="layer-slider-delete"
+            aria-label="Delete tick"
+            title="Delete tick"
+            style={{ bottom: `${fraction(markerAt.layer) * 100}%` }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => void deleteTick(zs, markerAt.layer)}
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        )}
         {thumbs.map((thumb) => (
           <div
             key={thumb}
@@ -94,6 +160,7 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
             style={{ bottom: `${fraction(value[thumb]) * 100}%` }}
             onFocus={() => setPreview({ selection: thumb })}
             onKeyDown={onKeyDown(thumb)}
+            onContextMenu={onContextMenu(thumb)}
           />
         ))}
       </div>
@@ -102,6 +169,15 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
           <span>{value[0] + 1}</span>
           <span className="layer-slider-z">{zs[value[0]].toFixed(2)}</span>
         </div>
+      )}
+      {menu && (
+        <LayerTickMenu
+          zs={zs}
+          layer={value[selected]}
+          marker={markerAt}
+          position={menu}
+          onClose={() => setMenu(null)}
+        />
       )}
     </div>
   );

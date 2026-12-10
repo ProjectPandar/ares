@@ -1,0 +1,62 @@
+/* IMSlider::draw_ticks: a tick's line across the groove with its label block (IMSlider.cpp:728-827). */
+.layer-slider-tick {
+  position: absolute;
+  right: calc(50% + 5px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  transform: translateY(50%);
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.layer-slider-tick::after {
+  content: "";
+  width: 9px;
+  border-top: 2px solid currentColor;
+}
+/* The delete icon beside the selected thumb's tick (`:818-825`). */
+.layer-slider-delete {
+  position: absolute;
+  left: calc(50% + 7px);
+  transform: translateY(50%);
+  padding: 0 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.layer-slider-delete:hover {
+  color: var(--text);
+}
+/* The tick menu's "Change Filament" row and its filament sub-menu. */
+.layer-tick-filaments {
+  display: flex;
+  flex-direction: column;
+}
+.layer-tick-filaments > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.layer-tick-filaments > button[aria-disabled="true"] {
+  color: var(--text-dim);
+  cursor: default;
+}
+.layer-tick-choices {
+  margin-inline-start: 8px;
+  border-inline-start: 1px solid currentColor;
+  max-height: min(16rem, 36vh);
+  overflow-y: auto;
+}
+.layer-tick-choices button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

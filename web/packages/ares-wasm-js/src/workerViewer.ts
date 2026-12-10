@@ -42,13 +42,22 @@ export function keepPlateViewer(sessionId: number, plate: number | undefined) {
   if (previous !== viewer) previous?.free();
 }
 
-/** A plate's grouping change invalidates its own slice result alone (`Plater.cpp:23322-23327`). */
-export function dropPlateViewer(sessionId: number, plate: number) {
+/**
+ * A plate's grouping change invalidates its own slice result alone
+ * (`Plater.cpp:23322-23327`). With `keepOnScreen` the plate keeps its vertices
+ * on screen, as it keeps its G-code result until it is sliced again, which is
+ * what a tick change does (`PartPlate::update_slice_result_valid_state`,
+ * Plater.cpp:8205-8210); `replaceViewer` frees them with the next result.
+ */
+export function dropPlateViewer(sessionId: number, plate: number, keepOnScreen = false) {
   const key = `${sessionId}:${plate}`;
   const plateViewer = plateViewers.get(key);
   if (!plateViewer) return;
   plateViewers.delete(key);
-  if (plateViewer === viewer) viewer = undefined;
+  if (plateViewer === viewer) {
+    if (keepOnScreen) return;
+    viewer = undefined;
+  }
   plateViewer.free();
 }
 

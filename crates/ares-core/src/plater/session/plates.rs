@@ -49,6 +49,7 @@ impl PlaterSession {
                 instances: plate.instances.iter().copied().collect(),
                 source: plate.source,
                 grouping: plate.grouping.clone(),
+                sequences: plate.sequences.clone(),
             })
             .collect()
     }

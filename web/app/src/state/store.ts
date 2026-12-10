@@ -10,6 +10,7 @@ import type {
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
+  PlateSliderTicks,
   Scene,
   SelectablePrinter,
   SlicingStatus,
@@ -175,6 +176,11 @@ export interface AppState {
   /** Installed system filaments, the visible ones of the filament combos (`Preset::is_visible`). */
   installedFilaments: ReadonlySet<string>;
   preview: PreviewView;
+  /**
+   * The current plate's ticks and the slider state for it, read when the Preview shows the plate
+   * (`IMSlider::SetTicksValues` after `Preview::update_layers_slider_mode`).
+   */
+  plateTicks: PlateSliderTicks | null;
   /** G-code window visibility (GUI_App `show_gcode_window`). */
   gcodeWindow: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
@@ -242,6 +248,7 @@ export const useApp = create<AppState>(() => ({
   compatible: null,
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
+  plateTicks: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,
   cloud:
