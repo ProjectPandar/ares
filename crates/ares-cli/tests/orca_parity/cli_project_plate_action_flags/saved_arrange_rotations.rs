@@ -125,6 +125,11 @@ fn equal_bed_refresh_preserves_plates_by_default() {
 }
 
 #[test]
+fn larger_bed_refresh_preserves_wipe_tower_vectors() {
+    compare_larger_bed_refresh();
+}
+
+#[test]
 fn other_refresh_height_change_forces_all_plate_arrangement() {
     compare_other_refresh("height", FIRST);
 }
@@ -137,6 +142,36 @@ fn other_refresh_origin_change_forces_all_plate_arrangement() {
 #[test]
 fn other_refresh_exclusion_change_forces_all_plate_arrangement() {
     compare_other_refresh("exclusion", FIRST);
+}
+
+fn compare_larger_bed_refresh() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root("saved-arrange-larger-bed-footer-");
+    fs::write(root.join("project.3mf"), TWO_PLATES).unwrap();
+    let (settings, filament) = write_route_presets(
+        &root,
+        TWO_PLATES,
+        ["0x0", "250x0", "250x240", "0x240"],
+        true,
+    );
+    let flags = [
+        "--uptodate",
+        "--uptodate-settings",
+        &settings,
+        "--uptodate-filaments",
+        &filament,
+        "--arrange",
+        "1",
+    ];
+    paired(
+        &runner,
+        &root,
+        ("larger-footer", "0"),
+        &flags,
+        (0, FIRST, None),
+    );
 }
 
 fn compare_other_refresh(label: &str, names: &[&str]) {

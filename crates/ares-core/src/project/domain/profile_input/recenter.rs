@@ -215,7 +215,7 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
         [new_x - old_x + center[0], new_y - old_y + center[1]]
     });
     translate_saved_plates(project, offsets);
-    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count), false);
+    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count), true);
 }
 
 fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f64; 2]>) {
