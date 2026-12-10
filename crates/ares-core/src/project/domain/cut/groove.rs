@@ -20,7 +20,6 @@ impl ProjectObject {
             .transform()
             .without_translation()
             .then(volume.transform);
-        let center = frame.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         for &point in volume.mesh.vertices() {
@@ -30,22 +29,6 @@ impl ProjectObject {
                 max[i] = max[i].max(coordinate);
             }
         }
-        let dx = center.x - (min[0] + max[0]) * 0.5;
-        let dy = center.y - (min[1] + max[1]) * 0.5;
-        // The frame supplies the final Z. Compare the XY displacement to projected local X.
-        let (axis_x, axis_y) = frame.first_xy_column();
-        let axis_length = axis_x.hypot(axis_y);
-        let off_axis = if axis_length > 0.0 {
-            (dx * (-axis_y / axis_length) + dy * (axis_x / axis_length)).abs()
-        } else {
-            dx.abs().max(dy.abs())
-        };
-        if off_axis > 1e-6 {
-            return Err(SliceError::InvalidInput(
-                "a Dovetail cut center may only shift along its local X axis in XY".into(),
-            ));
-        }
-
         let extent = std::array::from_fn(|i| max[i] - min[i]);
         groove.validate_geometry(extent)?;
         let source = Piece {

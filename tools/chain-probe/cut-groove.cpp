@@ -211,10 +211,12 @@ int main(int argc, char **argv)
         const Vec3d degrees(angles[0], angles[1], angles[2]);
         const Transform3d rotation = Geometry::rotation_transform(degrees * (PI / 180.));
         const double local_x_shift = request.value("local_x_shift", 0.);
-        if (!std::isfinite(local_x_shift))
-            throw std::runtime_error("local X shift must be finite");
+        const double normal_shift = request.value("normal_shift", 0.);
+        if (!std::isfinite(local_x_shift) || !std::isfinite(normal_shift))
+            throw std::runtime_error("cut shifts must be finite");
         const Vec3d center = Vec3d(offset.x(), offset.y(), bed_z) +
-            (rotation.linear() * Vec3d::UnitX()).normalized() * local_x_shift;
+            (rotation.linear() * Vec3d::UnitX()).normalized() * local_x_shift +
+            (rotation.linear() * Vec3d::UnitZ()).normalized() * normal_shift;
         const Transform3d frame = Geometry::translation_transform(center - offset) * rotation;
         const Vec3d normal = rotation.linear() * Vec3d::UnitZ();
         result["instance_offset"] = {offset.x(), offset.y(), offset.z()};
