@@ -52,6 +52,26 @@ pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
 ) -> Result<Vec<StlExport>, SliceError> {
+    export_stls_arranged_inner(inputs, presets, false)
+}
+
+/// Export a single STL with inferred unit conversion applied before the
+/// default arrange, in arranged model order. The unit is inferred once and
+/// applied to both the export mesh and the arrange model. Preset
+/// composition and bed inputs come from the loaded presets exactly as on
+/// the direct slice route.
+pub fn export_stls_arranged_with_unit_conversion<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    presets: LoadSettingsRequest<'a>,
+) -> Result<Vec<StlExport>, SliceError> {
+    export_stls_arranged_inner(inputs, presets, true)
+}
+
+fn export_stls_arranged_inner<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    presets: LoadSettingsRequest<'a>,
+    convert_unit: bool,
+) -> Result<Vec<StlExport>, SliceError> {
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     let mut objects = Vec::new();
     let mut models = Vec::with_capacity(inputs.len());
@@ -65,8 +85,17 @@ pub fn export_stls_arranged<'a>(
         {
             return Err(unsupported("arranged STL export requires STL input"));
         }
-        objects.extend(geometry::load(input, filename, false)?);
-        models.push(ImportedStl::read(input, filename)?);
+        let unit = if convert_unit {
+            geometry::infer_unit(input)?
+        } else {
+            None
+        };
+        objects.extend(geometry::load(input, filename, unit)?);
+        let mut model = ImportedStl::read(input, filename)?;
+        if let Some(unit) = unit {
+            model.convert_to_millimeters(unit);
+        }
+        models.push(model);
     }
     let mut sliced_plate = SlicedPlate::default();
     let overrides = ConfigOverrides::default();
@@ -126,7 +155,12 @@ fn export_models<'a>(
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
-        objects.extend(geometry::load(input, filename, convert_unit)?);
+        let unit = if convert_unit {
+            geometry::infer_unit(input)?
+        } else {
+            None
+        };
+        objects.extend(geometry::load(input, filename, unit)?);
     }
     objects
         .into_iter()

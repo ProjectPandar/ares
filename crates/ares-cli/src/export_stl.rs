@@ -150,7 +150,6 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
                 args.convert_unit && (plural || args.inputs.len() != 1),
                 "--convert-unit",
             ),
-            (arrange_default && args.convert_unit, "--convert-unit"),
             (
                 arrange_default && args.arrange.allow_rotations,
                 "--allow-rotations",
@@ -245,12 +244,21 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             settings: &settings,
             filaments: &filaments,
         };
-        ares_core::export_stls_arranged(
-            files
-                .iter()
-                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
-            presets,
-        )
+        if args.convert_unit {
+            ares_core::export_stls_arranged_with_unit_conversion(
+                files
+                    .iter()
+                    .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+                presets,
+            )
+        } else {
+            ares_core::export_stls_arranged(
+                files
+                    .iter()
+                    .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+                presets,
+            )
+        }
     } else if args.convert_unit {
         let (bytes, filename) = &files[0];
         ares_core::export_stl_with_unit_conversion(bytes, filename)
