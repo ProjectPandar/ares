@@ -1,0 +1,187 @@
+use std::fs;
+use std::io::{Cursor, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+use super::{archive_members, compare_archive_members};
+use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
+
+const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
+const EXTRUDER_ONE: &str = "key=\"extruder\" value=\"1\"";
+const ARGV: [&str; 5] = ["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"];
+
+#[test]
+fn unsliced_saved_two_object_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let generated = generated(
+        &runner,
+        &root.join("source-two"),
+        &["cube10.stl", "tetra.stl"],
+    );
+    let input = with_extruder(&generated, 2);
+    check(&runner, &root.join("two"), &input);
+}
+
+#[test]
+fn unsliced_saved_one_object_extruder_two_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let generated = generated(&runner, &root.join("source-one"), &["cube10.stl"]);
+    let input = with_extruder(&generated, 1);
+    check(&runner, &root.join("one"), &input);
+}
+
+/// Generate a saved project with live Native from shaped system presets and
+/// tracked STLs, the same generation the sliced-export tests use
+/// (`write_saved_input`), extended to two distinct meshes and two filaments.
+fn generated(runner: &OrcaRunner, dir: &Path, stls: &[&str]) -> Vec<u8> {
+    fs::create_dir_all(dir).unwrap();
+    write_presets(dir);
+    for stl in stls {
+        let source = if *stl == "cube10.stl" {
+            "tests/parity/cube10.stl"
+        } else {
+            "tests/parity/irregular-tetrahedron.stl"
+        };
+        fs::copy(repo_root().join(source), dir.join(stl)).unwrap();
+    }
+    let mut args = vec![
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "filament.json;filament.json",
+        "--export-3mf",
+        "saved.3mf",
+    ];
+    args.extend(stls.iter().copied());
+    let result = std::process::Command::new(runner.bin())
+        .current_dir(dir)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(&args)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Native generation failed in {dir:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fs::read(dir.join("saved.3mf")).unwrap()
+}
+
+fn write_presets(dir: &Path) {
+    let printer = "Bambu Lab X1 Carbon 0.4 nozzle";
+    let profiles =
+        VendorProfiles::load(&repo_root().join("OrcaSlicer/resources/profiles"), "BBL").unwrap();
+    let process = profiles.compatible_process(printer).unwrap();
+    let filament = profiles.compatible_filament(printer).unwrap();
+    for (kind, mut fields) in [
+        ("machine", profiles.machine(printer).unwrap()),
+        ("process", profiles.process(&process).unwrap()),
+        ("filament", profiles.filament(&filament).unwrap()),
+    ] {
+        fields.extend([
+            ("type".into(), json!(kind)),
+            ("from".into(), json!("system")),
+            ("instantiation".into(), json!("true")),
+        ]);
+        fs::write(
+            dir.join(format!("{kind}.json")),
+            serde_json::to_vec(&Value::Object(fields)).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+/// Rewrite the object extruder metadata of the `occurrence`-th object (one-based)
+/// to filament 2, the shape a GUI save writes for a second-object assignment.
+fn with_extruder(input: &[u8], occurrence: usize) -> Vec<u8> {
+    let mut source = ZipArchive::new(Cursor::new(input)).unwrap();
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut rewritten = false;
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
+        if name == MODEL_SETTINGS {
+            let text = String::from_utf8(bytes).unwrap();
+            let mut parts = text.splitn(occurrence + 1, EXTRUDER_ONE);
+            let head = parts.next().unwrap_or_default();
+            let rest: Vec<&str> = parts.collect();
+            assert_eq!(rest.len(), occurrence, "extruder metadata count");
+            let text = format!(
+                "{}key=\"extruder\" value=\"2\"{}",
+                head,
+                rest.join(EXTRUDER_ONE)
+            );
+            rewritten = true;
+            bytes = text.into_bytes();
+        }
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(&bytes).unwrap();
+    }
+    assert!(rewritten, "saved extruder metadata not rewritten");
+    archive.finish().unwrap().into_inner()
+}
+
+fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
+    let input_path: PathBuf = root.join("input.3mf");
+    fs::create_dir_all(root).unwrap();
+    fs::write(&input_path, input).unwrap();
+
+    // bbs_3mf.cpp:6218,8306: object records are pointer-ordered in Native, so
+    // compare_archive_members matches them unordered; every other member,
+    // member order included, is compared byte for byte.
+    let export = |bin: &Path, label: &str| {
+        let cwd = root.join(label);
+        fs::create_dir_all(&cwd).unwrap();
+        fs::copy(&input_path, cwd.join("input.3mf")).unwrap();
+        let result = std::process::Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(ARGV)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{bin:?} failed in {cwd:?}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        archive_members(&cwd.join("export.3mf"))
+    };
+
+    let native = sorted_object_block(export(runner.bin(), "native"));
+    let ares = sorted_object_block(export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares"));
+    compare_archive_members(&native, &ares, &root.join("ares/export.3mf"));
+}
+
+/// Split object members are written by a parallel loop upstream
+/// (`bbs_3mf.cpp:7472`), so their relative order varies between runs;
+/// sort only that block and keep every other member position strict.
+fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    let mut block: Vec<(String, Vec<u8>)> = members
+        .iter()
+        .filter(|(name, _)| name.starts_with("3D/Objects/"))
+        .cloned()
+        .collect();
+    block.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut block = block.into_iter();
+    for member in &mut members {
+        if member.0.starts_with("3D/Objects/") {
+            *member = block.next().expect("object member count");
+        }
+    }
+    members
+}
