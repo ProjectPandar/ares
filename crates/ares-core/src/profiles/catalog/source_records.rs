@@ -6,7 +6,10 @@ use super::{
     Catalog, ProfileDocument, Record, Scope, VendorInput, fold_inherited_from, invalid,
     last_wins_object,
 };
-use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    NativeRefreshFile, ProfileKind, SliceError, SourceIdentity,
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 /// Loaded collection configs and host identities, separate from external file inputs.
 /// Identities are never part of the vendor JSON transport.
@@ -204,6 +207,23 @@ impl LoadedPresetSources {
             .system_preset_renames(record.kind)
             .filter_map(Result::ok)
             .find_map(|(position, names)| names.iter().any(|old| old == name).then_some(position))
+    }
+
+    pub fn native_refresh_file(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        identity: &SourceIdentity,
+    ) -> Result<Option<NativeRefreshFile>, SliceError> {
+        self.loaded
+            .iter()
+            .find(|source| {
+                source.record.kind == kind
+                    && source.record.document.name == name
+                    && source.record.source_identity.as_ref() == Some(identity)
+            })
+            .map(|source| NativeRefreshFile::from_profile_document(&source.record.document))
+            .transpose()
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.

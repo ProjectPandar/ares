@@ -1,5 +1,6 @@
 use crate::{
     PresetCatalogHandle, ProfileKind, ProjectSettings, SliceError,
+    profiles::catalog::ProfileDocument,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -12,6 +13,14 @@ pub struct NativeRefreshFile {
 }
 
 impl NativeRefreshFile {
+    pub(in crate::profiles) fn from_profile_document(
+        document: &ProfileDocument,
+    ) -> Result<Self, SliceError> {
+        let bytes = serde_json::to_vec(&document.values())
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        Self::from_json(&bytes)
+    }
+
     pub fn from_json(bytes: &[u8]) -> Result<Self, SliceError> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
         let mut raw: ProjectSettingsRaw = serde_json::from_slice(bytes)
