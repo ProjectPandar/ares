@@ -83,7 +83,7 @@ pub(crate) enum Commands {
 
 #[derive(clap::Args)]
 #[command(group(ArgGroup::new("slice_destination").args(["outputdir", "export_3mf"]).multiple(true)))]
-#[command(group(ArgGroup::new("model_export").args(["export_3mf", "export_stl"])))]
+#[command(group(ArgGroup::new("model_export").args(["export_3mf", "export_stl", "export_stls"])))]
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
@@ -93,7 +93,7 @@ pub(crate) struct DirectSliceArgs {
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -119,8 +119,11 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_name = "3MF", conflicts_with = "export_settings")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export one positional STL as a binary STL without slicing.
-    #[arg(long, conflicts_with_all = ["selection", "export_settings"])]
+    #[arg(long, conflicts_with_all = ["selection", "export_settings", "export_stls"])]
     pub(crate) export_stl: bool,
+    /// Export each loaded object as a binary STL under the given directory.
+    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["selection", "export_settings"])]
+    pub(crate) export_stls: Option<PathBuf>,
     /// Load a saved 3MF whose producer version is newer than this CLI.
     #[arg(
         long,

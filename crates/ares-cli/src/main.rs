@@ -53,7 +53,9 @@ async fn main() {
             }
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
-        None if cli.direct.export_stl => export_stl::run_direct(&cli.direct),
+        None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
+            export_stl::run_direct(&cli.direct)
+        }
         None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None => {
             let export_3mf = cli.direct.export_3mf.clone();
