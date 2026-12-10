@@ -132,3 +132,37 @@ async fn lay_on_face_planes_preserve_upstream_candidate_order() {
             .all(|plane| plane.normal.iter().all(|value| value.is_finite()))
     );
 }
+
+#[tokio::test]
+async fn lay_on_face_plane_center_matches_block_inverse_rounding() {
+    let (catalog, selection) = catalog_parts();
+    let catalog_json = catalog.to_string();
+    let selection_json = selection.to_string();
+    let project = profile_placed_project(
+        include_bytes!("../../../tests/parity/irregular-tetrahedron.stl").to_vec(),
+        ProfileSliceRequest {
+            filename: "irregular-tetrahedron.stl",
+            catalog_json: &catalog_json,
+            selection_json: &selection_json,
+            plate: None,
+            overrides: &ares_core::ConfigOverrides::default(),
+            placement: Placement::None,
+        },
+    )
+    .await
+    .unwrap();
+    let object = &project.objects()[0];
+    // The rotated instance matrix under a 180x180 loaded bed: the
+    // align-to-Y rotation (quaternion form) with no offset, in 3MF order.
+    let instance = Transform3d::parse_3mf(
+        "-0.3264300351449396 0.9452213667471093 0 -0.9452213667471093 -0.3264300351449396 0 0 0 1 0 0 0",
+    )
+    .unwrap();
+    let planes = lay_on_face_planes(object, instance);
+    let plane = planes
+        .iter()
+        .find(|plane| (plane.normal[0] + 0.9906211495399475).abs() < 1e-15)
+        .expect("tetrahedron side plane");
+    // Native center z through Eigen's block-inverse normal matrix.
+    assert_eq!(plane.center.z.to_bits(), 0x4023555555555557);
+}
