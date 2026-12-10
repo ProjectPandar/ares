@@ -1,12 +1,12 @@
 use std::{
     fs,
-    io::{Cursor, Read},
+    io::{Cursor, Read, Write},
 };
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
 use regex::Regex;
 use serde_json::{Map, Value, json};
-use zip::ZipArchive;
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{ARGS, OrcaRunner, result_code, run_ares, stages, write_input};
 use crate::runner::native_api_cli::NativeCase;
@@ -78,6 +78,66 @@ fn prints_by_object_belt_models_with_spiral_mode() {
         return;
     };
     NativeCase::slice_live(&runner, &input, "belt-sequential-spiral-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
+fn prints_by_object_belt_models_with_pause_gcode() {
+    compare_custom_gcode("by object", "pause", "belt-sequential-pause-");
+}
+
+#[test]
+fn prints_by_object_belt_models_with_custom_gcode() {
+    compare_custom_gcode("by object", "custom", "belt-sequential-custom-");
+}
+
+#[test]
+fn prints_by_object_belt_models_with_color_change_gcode() {
+    compare_custom_gcode("by object", "color", "belt-sequential-color-");
+}
+
+#[test]
+fn prints_by_layer_belt_models_with_pause_gcode() {
+    compare_custom_gcode("by layer", "pause", "belt-layer-pause-");
+}
+
+#[test]
+fn prints_by_layer_belt_models_with_custom_gcode() {
+    compare_custom_gcode("by layer", "custom", "belt-layer-custom-");
+}
+
+#[test]
+fn prints_by_layer_belt_models_with_color_change_gcode() {
+    compare_custom_gcode("by layer", "color", "belt-layer-color-");
+}
+
+#[test]
+fn prints_by_object_belt_models_without_custom_gcode() {
+    let input = with_settings(DISTINCT, |config| {
+        config.insert("print_sequence".into(), json!("by object"));
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-object custom G-code control requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-sequential-no-custom-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
+fn prints_by_layer_belt_models_without_custom_gcode() {
+    let input = with_settings(DISTINCT, |config| {
+        config.insert("print_sequence".into(), json!("by layer"));
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-layer custom G-code control requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-layer-no-custom-")
         .compare(GenerationMetadata::default());
 }
 
@@ -170,6 +230,54 @@ fn reports_no_printable_placements_on_an_empty_belt_plate() {
     assert_eq!(cli.status.code(), expected_exit, "{work:?}");
     assert_eq!(result_code(&out), -50, "{work:?}");
     assert!(!out.join("plate_1.gcode").exists(), "{work:?}");
+}
+
+fn compare_custom_gcode(sequence: &str, kind: &str, prefix: &str) {
+    let input = custom_gcode_project(sequence, kind);
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt custom G-code printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, prefix).compare(GenerationMetadata::default());
+}
+
+fn custom_gcode_project(sequence: &str, kind: &str) -> Vec<u8> {
+    let input = with_settings(DISTINCT, |config| {
+        config.insert("print_sequence".into(), json!(sequence));
+    });
+    let event = match kind {
+        "pause" => r#"<layer top_z="103.116" type="1" extruder="1" color="" extra="GUI pause"/>"#,
+        "custom" => {
+            r#"<layer top_z="103.116" type="4" extruder="1" color="" extra="M117 GUI custom"/>"#
+        }
+        "color" => r##"<layer top_z="103.116" type="0" extruder="1" color="#00FF00" extra=""/>"##,
+        _ => panic!("unknown custom G-code kind: {kind}"),
+    };
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<custom_gcodes_per_layer><plate><plate_info id=\"1\"/>{event}<mode value=\"SingleExtruder\"/></plate></custom_gcodes_per_layer>"
+    );
+    let mut reader = ZipArchive::new(Cursor::new(input)).unwrap();
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..reader.len() {
+        let mut member = reader.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&bytes).unwrap();
+    }
+    writer
+        .start_file(
+            "Metadata/custom_gcode_per_layer.xml",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+    writer.write_all(xml.as_bytes()).unwrap();
+    writer.finish().unwrap().into_inner()
 }
 
 fn support_project(sequence: &str) -> Vec<u8> {
