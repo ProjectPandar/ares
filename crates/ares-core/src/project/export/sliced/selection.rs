@@ -1,0 +1,166 @@
+use std::collections::BTreeMap;
+
+use super::object_ids::{print_object_id_for_plates, validate_saved_objects};
+use super::{
+    CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
+    PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
+    SlicerContext, geometry, invalid, sliced_member, write_package,
+};
+use crate::{
+    CliUpwardMachine,
+    project_slice::{ProjectInput, ProjectSource, slice_saved_archive_plates},
+};
+
+mod custom_gcodes;
+
+impl CliSavedSlicedProject<'_> {
+    pub(super) fn export_selection(
+        mut self,
+        filename: &str,
+        selection: i32,
+        (catalog, refresh, upward): (
+            Option<&PresetCatalogHandle>,
+            Option<&NativeRefreshPresets>,
+            CliUpwardMachine<'_>,
+        ),
+        (context, completed): (SlicerContext<'_>, &mut Vec<(u32, SlicedPlate)>),
+    ) -> Result<Vec<u8>, SliceError> {
+        if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
+            return Err(invalid(
+                "export requires a source filename without a directory",
+            ));
+        }
+        let selected =
+            u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
+        let selected = (selected != 0).then_some(selected);
+        let cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
+        let full = self.loaded.project();
+        if let Some(id) = selected
+            && !full.plates().iter().any(|plate| plate.id() == id)
+        {
+            return Err(SliceError::MissingProjectPlate(id));
+        }
+        let mut scoped = full.copy_for_slice();
+        scoped.prepare_import_scope(selected);
+        let plate_count = full.plates().len();
+        let object_ids = scoped
+            .objects()
+            .iter()
+            .enumerate()
+            .map(|(index, object)| (object.id(), index))
+            .collect::<BTreeMap<_, _>>();
+        let missing = || invalid("sliced object is missing from the saved export scope");
+        let membership = full
+            .plates()
+            .iter()
+            .filter(|plate| selected.is_none_or(|id| id == plate.id()))
+            .map(|plate| {
+                let view = full.plate_view(plate.id(), selected.is_some())?;
+                let indices = view
+                    .objects()
+                    .iter()
+                    .map(|object| object_ids.get(&object.id()).copied().ok_or_else(missing))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok((plate.id(), indices))
+            })
+            .collect::<Result<BTreeMap<_, _>, SliceError>>()?;
+        let volumes = validate_saved_objects(&scoped).map_err(invalid)?;
+        // The importer has allocated the objects and instances before it filters
+        // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
+        let mut first_id =
+            print_object_id_for_plates(full.objects().len() as u32, volumes, plate_count as u32);
+        let mesh_resources = MeshResources::for_selection(&scoped);
+        // Same sliced-member gate as the single-plate export, per plate id:
+        // a plate whose sliced members are in the archive re-emits its
+        // applied map (`bbs_3mf.cpp:8512-8515`).
+        let sliced_paths: Vec<String> = self
+            .archive
+            .paths()
+            .map(|path| path.as_str().to_owned())
+            .collect();
+        let (model, mut extras) =
+            geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
+        let custom_gcodes = extras
+            .custom_gcodes
+            .then(|| custom_gcodes::write(full))
+            .flatten();
+        let is_bbl = self.loaded.is_bbl_family_3mf();
+        let refresh = refresh
+            .filter(|_| is_bbl)
+            .map(|presets| ProjectPresetRefresh::native(presets, false));
+        let overrides = ConfigOverrides::empty();
+        let mut members = Vec::new();
+        let mut settings = Vec::new();
+        slice_saved_archive_plates(
+            ProjectSource {
+                loaded: Some(Box::new(self.loaded)),
+                input: ProjectInput::SavedCliBytes {
+                    bytes: self.input,
+                    force_arrange: false,
+                    allow_rotations: false,
+                    allow_multicolor_oneplate: None,
+                    transforms: &[],
+                },
+                plate: selected,
+                overrides: &overrides,
+                refresh,
+                system_catalog: catalog.filter(|_| is_bbl && refresh.is_none()),
+                upward: Some(upward),
+                validate_print: true,
+                validate_post_process: true,
+                validate_config: true,
+                validate_loaded_config: true,
+                ..ProjectSource::from(self.input)
+            },
+            SavedArchiveConfig::CliRefreshed,
+            context,
+            |id, mut processed, report| {
+                let mut archive = processed
+                    .archive
+                    .take()
+                    .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
+                for object in &mut archive.objects {
+                    object.model_index = membership
+                        .get(&id)
+                        .and_then(|indices| indices.get(object.model_index))
+                        .copied()
+                        .ok_or_else(missing)?;
+                }
+                let count = archive.objects.len() as u32;
+                let (config, member) = sliced_member(
+                    processed,
+                    archive,
+                    (id, first_id),
+                    (
+                        true,
+                        sliced_paths.iter().any(|path| {
+                            super::super::saved_assets::is_saved_sliced_member(path, id)
+                        }),
+                        catalog,
+                    ),
+                    extras.previews.take(),
+                );
+                first_id += count;
+                settings = config;
+                members.push(member);
+                completed.push((id, report));
+                Ok(())
+            },
+        )?;
+        write_package(
+            &model.objects,
+            settings,
+            Some(Sliced {
+                members,
+                plate_count: Some(plate_count),
+                custom_gcodes,
+                cover_targets,
+                skip_model: false,
+                auxiliary: extras.auxiliary,
+                mesh_resources,
+            }),
+            (model.orca_version.as_deref(), None),
+            None,
+        )
+    }
+}

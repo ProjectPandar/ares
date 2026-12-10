@@ -4,6 +4,10 @@ use serde::Deserialize;
 
 use super::super::{
     PackagePath, ProjectArchive, cut_information,
+    relationships::{
+        COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
+        Relationships,
+    },
     xml::{XmlRole, deserialize_xml},
 };
 use super::deferred;
@@ -48,12 +52,30 @@ pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
 pub(super) struct SavedArchiveExtras {
     pub previews: Option<PlatePreviews>,
     pub auxiliary: Vec<(String, Vec<u8>)>,
+    pub custom_gcodes: bool,
 }
 
 pub(super) struct PlatePreviews {
     pub primary: Vec<u8>,
     pub small: Vec<u8>,
     pub secondary: [Vec<u8>; 3],
+}
+
+pub(super) fn cover_targets(
+    archive: &mut ProjectArchive<'_>,
+) -> Result<[Option<String>; 2], SliceError> {
+    // bbs_3mf.cpp:5163–5166,1969–1970: copy cover relationship targets into model metadata.
+    let root = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
+    let rels: Relationships = deserialize_xml(&root, XmlRole::Relationships)?;
+    Ok([
+        COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE,
+        COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
+    ]
+    .map(|kind| {
+        rels.relationships.iter().rev().find_map(|rel| {
+            (rel.relationship_type == kind && !rel.target.is_empty()).then(|| rel.target.clone())
+        })
+    }))
 }
 
 pub(super) fn load(
@@ -89,6 +111,7 @@ pub(super) fn load(
     let mut images = [const { None }; 4];
     let mut auxiliary = Vec::new();
     let mut group_order = [None; 3];
+    let mut custom_gcodes = false;
     for path in additional {
         let name = archive.entry_name(&path)?;
         if has_previews
@@ -97,6 +120,8 @@ pub(super) fn load(
                 .position(|(_, entry)| *entry == name)
         {
             images[index] = Some(read_nonempty(archive, &path)?);
+        } else if name == "Metadata/custom_gcode_per_layer.xml" {
+            custom_gcodes = true;
         } else if name == cut_information::PATH {
             validate_inert_cut(&archive.read(&path)?, project.objects().len())?;
         } else if let Some(group) = auxiliary_group(&name) {
@@ -125,6 +150,7 @@ pub(super) fn load(
     Ok(SavedArchiveExtras {
         previews,
         auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),
+        custom_gcodes,
     })
 }
 

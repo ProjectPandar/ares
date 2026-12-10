@@ -54,6 +54,9 @@ pub(crate) fn write_project_settings_raw(
 /// `Plater::send_gcode` (`Plater.cpp:21240`).
 struct Sliced {
     members: Vec<SlicedMembers>,
+    plate_count: Option<usize>,
+    custom_gcodes: Option<Vec<u8>>,
+    cover_targets: [Option<String>; 2],
     skip_model: bool,
     auxiliary: Vec<(String, Vec<u8>)>,
     mesh_resources: Option<MeshResources>,
@@ -175,6 +178,9 @@ pub fn export_arranged_sliced_3mf(
         archives[0].1.project_settings.clone(),
         Some(Sliced {
             members: sliced,
+            plate_count: None,
+            custom_gcodes: None,
+            cover_targets: Default::default(),
             skip_model: false,
             auxiliary: Vec::new(),
             mesh_resources: None,
@@ -196,13 +202,21 @@ fn write_package(
         .and_then(|sliced| sliced.mesh_resources.take());
     let objects = object_entries(objects, sharing.as_ref());
     let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
+    let plate_count = sliced.as_ref().and_then(|sliced| sliced.plate_count);
+    let custom_gcodes = sliced
+        .as_mut()
+        .and_then(|sliced| sliced.custom_gcodes.take());
+    let cover_targets = sliced
+        .as_mut()
+        .map(|sliced| std::mem::take(&mut sliced.cover_targets))
+        .unwrap_or_default();
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
         (Some(sliced.members), sliced.auxiliary)
     });
     let sliced_output = sliced.is_some();
     let model_settings = xml::model_settings(
         &objects,
-        sliced.as_deref(),
+        (sliced.as_deref(), plate_count),
         saved_instance_id,
         scene,
         skip_model,
@@ -240,7 +254,7 @@ fn write_package(
     let model_objects = if skip_model { &[][..] } else { &objects[..] };
     entries.push((
         MODEL.to_owned(),
-        xml::main_model(model_objects, orca_version).into_bytes(),
+        xml::main_model(model_objects, orca_version, &cover_targets).into_bytes(),
     ));
     if !skip_model {
         entries.push((
@@ -253,6 +267,9 @@ fn write_package(
             .iter()
             .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
     );
+    if let Some(custom_gcodes) = custom_gcodes {
+        entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
+    }
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());
@@ -260,7 +277,8 @@ fn write_package(
     }
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
         let slice_info = xml::slice_info_many(&sliced).into_bytes();
-        let filament_sequence = xml::filament_sequence(&sliced);
+        let filament_sequence =
+            xml::filament_sequence(&sliced, plate_count.unwrap_or(sliced.len()));
         // bbs_3mf.cpp:6789-6822 writes all checksums before any G-code.
         for member in &sliced {
             entries.push((

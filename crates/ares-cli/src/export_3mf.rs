@@ -69,8 +69,13 @@ pub(super) async fn run_direct(
     }
     let unsupported = [
         (
-            args.selection
-                .is_some_and(|plate| plate != 1 && !(stl && plate == 0)),
+            args.selection.is_some_and(|plate| {
+                if stl {
+                    plate != 0 && plate != 1
+                } else {
+                    plate < 0 || (plate != 1 && (args.min_save || args.load_settings.is_some()))
+                }
+            }),
             "--slice",
         ),
         (
@@ -142,6 +147,7 @@ pub(super) async fn run_direct(
     };
     let mut upward_report = Vec::new();
     let mut sliced_plate = ares_core::SlicedPlate::default();
+    let mut completed = Vec::new();
     let archive = if stl {
         let catalog = if sliced {
             let resources = crate::installed_resources::resolve(None)?;
@@ -203,7 +209,7 @@ pub(super) async fn run_direct(
             (&models[0].0, models[0].1),
             presets,
             (warnings, &version_report),
-            (&mut upward_report, &mut sliced_plate),
+            (&mut upward_report, &mut completed),
         )?
     }
     .map_err(|err| {
@@ -261,27 +267,22 @@ pub(super) async fn run_direct(
                 &warnings.take(),
             );
         }
+    } else if let Some(selection) = args.selection {
+        crate::result_json::write_plate_batch(
+            &version_report,
+            (selection as u32, args.strict),
+            warnings.take(),
+            (&upward_report, &[]),
+            &completed,
+        );
     } else {
-        if sliced {
-            crate::result_json::Success {
-                strict_mode: args.strict,
-                output: &version_report,
-                plate: 1,
-                plate_index: 1,
-                sliced_plate,
-                upward_machines: &upward_report,
-                downward_machines: &[],
-            }
-            .write(warnings.take());
-        } else {
-            crate::result_json::write_action_result(
-                &version_report,
-                (0, "Success."),
-                (0, args.strict),
-                &[],
-                &warnings.take(),
-            );
-        }
+        crate::result_json::write_action_result(
+            &version_report,
+            (0, "Success."),
+            (0, args.strict),
+            &[],
+            &warnings.take(),
+        );
     }
     Ok(())
 }

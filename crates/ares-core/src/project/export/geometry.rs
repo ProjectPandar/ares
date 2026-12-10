@@ -219,7 +219,8 @@ pub(crate) use ground::placed_stl_model;
 #[path = "saved.rs"]
 mod saved;
 pub(super) use saved::{
-    from_saved_project, from_saved_project_with_extras, load_saved, model_part,
+    from_saved_project, from_saved_project_with_extras, from_saved_selection, load_saved,
+    model_part,
 };
 
 #[path = "source_offsets.rs"]
@@ -228,7 +229,7 @@ mod source_offsets;
 mod build_transform;
 use build_transform::PlainBuildTransform;
 
-pub(super) fn load(input: &[u8], filename: &str) -> Result<Object, SliceError> {
+pub(crate) fn load(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
         return stl(input, filename);
     }
