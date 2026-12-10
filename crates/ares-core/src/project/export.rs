@@ -187,7 +187,12 @@ pub fn export_arranged_sliced_3mf(
             auxiliary: Vec::new(),
             mesh_resources: None,
         }),
-        (model.orca_version.as_deref(), None, &model.thumbnails),
+        (
+            model.orca_version.as_deref(),
+            None,
+            &model.thumbnails,
+            Vec::new(),
+        ),
         None,
     )
 }
@@ -196,10 +201,11 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_id, thumbnails): (
+    (orca_version, saved_instance_id, thumbnails, stored_members): (
         Option<&str>,
         Option<u32>,
         &[crate::project::model_settings::Metadata],
+        Vec<(String, Vec<u8>)>,
     ),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -265,6 +271,8 @@ fn write_package(
             .iter()
             .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
     );
+    // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
+    entries.extend(stored_members);
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());

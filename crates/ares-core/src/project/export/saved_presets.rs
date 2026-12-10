@@ -105,7 +105,13 @@ impl<'a> CliUnsliced3mf<'a> {
         }
         let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
-        write_package(&[object], settings, None, (None, None, &[]), None)
+        write_package(
+            &[object],
+            settings,
+            None,
+            (None, None, &[], Vec::new()),
+            None,
+        )
     }
 }
 
@@ -139,7 +145,15 @@ fn export_saved(
         &saved.objects,
         settings,
         None,
-        (saved.orca_version.as_deref(), Some(id), &saved.thumbnails),
+        (
+            saved.orca_version.as_deref(),
+            Some(id),
+            &saved.thumbnails,
+            crate::project::layer_height_profiles::write(project.objects())
+                .into_iter()
+                .chain(crate::project::brim_ear_points::write(project.objects()))
+                .collect(),
+        ),
         None,
     )
 }

@@ -63,6 +63,7 @@ pub fn export_sliced_3mf(
             catalog,
             mesh_resources: None,
             arranged: false,
+            stored_members: Vec::new(),
         },
         SavedArchiveExtras::default(),
     )
@@ -75,6 +76,7 @@ struct PackageOptions<'a> {
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
     arranged: bool,
+    stored_members: Vec<(String, Vec<u8>)>,
 }
 
 fn write_sliced_3mf_package(
@@ -88,6 +90,7 @@ fn write_sliced_3mf_package(
         catalog,
         mesh_resources,
         arranged,
+        stored_members,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -175,7 +178,12 @@ fn write_sliced_3mf_package(
             auxiliary: extras.auxiliary,
             mesh_resources,
         }),
-        (model.orca_version.as_deref(), None, &model.thumbnails),
+        (
+            model.orca_version.as_deref(),
+            None,
+            &model.thumbnails,
+            stored_members,
+        ),
         None,
     )
 }
@@ -340,6 +348,14 @@ impl<'a> CliSavedSlicedProject<'a> {
                 .then(|| MeshResources::for_project(loaded.project()))
                 .flatten(),
             arranged: context.cli_force_arrange,
+            stored_members: crate::project::layer_height_profiles::write(
+                loaded.project().objects(),
+            )
+            .into_iter()
+            .chain(crate::project::brim_ear_points::write(
+                loaded.project().objects(),
+            ))
+            .collect(),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,

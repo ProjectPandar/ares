@@ -78,7 +78,7 @@ pub fn export_imported_stl_3mf_with_overrides(
                 &model.objects,
                 settings,
                 None,
-                (None, identify_id, &[]),
+                (None, identify_id, &[], Vec::new()),
                 None,
             )
         },

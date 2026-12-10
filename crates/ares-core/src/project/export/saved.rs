@@ -95,6 +95,8 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                         | "Metadata/model_settings.config"
                         | "Metadata/slice_info.config"
                         | "Metadata/filament_sequence.json"
+                        | "Metadata/layer_heights_profile.txt"
+                        | "Metadata/brim_ear_points.txt"
                 )
                 && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
         });

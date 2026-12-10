@@ -3,6 +3,7 @@
 //! `Brim.cpp:354-412 make_brim_ears`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 use crate::SliceError;
 use crate::project::domain::Point3d;
@@ -17,6 +18,33 @@ const BRIM_EAR_POINTS_PATH: &str = "Metadata/brim_ear_points.txt";
 pub struct BrimPoint {
     pub position: [f32; 3],
     pub head_front_radius: f32,
+}
+
+/// `bbs_3mf.cpp:8053-8087` writes `%f` quadruples by one-based ordinal.
+pub(super) fn write(objects: &[ProjectObject]) -> Option<(String, Vec<u8>)> {
+    let mut text = String::from("brim_points_format_version=0\n");
+    for (index, object) in objects.iter().enumerate() {
+        if object.brim_points.is_empty() {
+            continue;
+        }
+        write!(text, "object_id={}|", index + 1).unwrap();
+        for (count, point) in object.brim_points.iter().enumerate() {
+            if count > 0 {
+                text.push(' ');
+            }
+            write!(
+                text,
+                "{:.6} {:.6} {:.6} {:.6}",
+                point.position[0], point.position[1], point.position[2], point.head_front_radius
+            )
+            .unwrap();
+        }
+        text.push('\n');
+    }
+    if text == "brim_points_format_version=0\n" {
+        return None;
+    }
+    Some((BRIM_EAR_POINTS_PATH.to_owned(), text.into_bytes()))
 }
 
 pub(super) fn load(
