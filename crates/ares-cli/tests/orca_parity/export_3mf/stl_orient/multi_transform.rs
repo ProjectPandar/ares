@@ -47,3 +47,45 @@ fn cli_export_3mf_unsliced_stl_rotate_then_scale_matches_native() {
 fn cli_export_3mf_unsliced_stl_scale_then_rotate_matches_native() {
     run_ordered_transform_case("scale-rotate", &["--scale", "1.5", "--rotate", "30"]);
 }
+
+#[test]
+fn cli_export_3mf_unsliced_stl_rotate_x_matches_native() {
+    run_ordered_transform_case("rotate-x", &["--rotate-x", "30"]);
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_rotate_y_matches_native() {
+    run_ordered_transform_case("rotate-y", &["--rotate-y", "30"]);
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_rotate_x_then_rotate_matches_native() {
+    run_ordered_transform_case(
+        "rotate-x-then-rotate",
+        &["--rotate-x", "30", "--rotate", "30"],
+    );
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_rotate_then_rotate_x_matches_native() {
+    run_ordered_transform_case(
+        "rotate-then-rotate-x",
+        &["--rotate", "30", "--rotate-x", "30"],
+    );
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_rotate_x_then_scale_matches_native() {
+    run_ordered_transform_case(
+        "rotate-x-then-scale",
+        &["--rotate-x", "30", "--scale", "1.5"],
+    );
+}
+
+#[test]
+fn cli_export_3mf_unsliced_stl_scale_then_rotate_x_matches_native() {
+    run_ordered_transform_case(
+        "scale-then-rotate-x",
+        &["--scale", "1.5", "--rotate-x", "30"],
+    );
+}

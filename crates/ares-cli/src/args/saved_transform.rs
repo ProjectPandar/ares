@@ -103,12 +103,22 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     }
     args.saved_transform.resolve_order(matches);
     let transforms = args.saved_transform.ordered();
+    let unsliced_stl_export = args.supports_unsliced_stl_export();
     let option = match transforms {
         [] => return,
         [Scale(_)] => "--scale",
         [RotateZ(_)] => "--rotate",
         [RotateX(_)] => "--rotate-x",
         [RotateY(_)] => "--rotate-y",
+        transforms
+            if unsliced_stl_export
+                && transforms.len() >= 2
+                && transforms.iter().all(|transform| {
+                    matches!(transform, Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_))
+                }) =>
+        {
+            "--rotate and --scale"
+        }
         transforms
             if transforms.len() >= 2
                 && transforms
@@ -152,6 +162,7 @@ impl DirectSliceArgs {
             && self.load_settings.is_some()
             && self.load_filaments.is_some()
             && self.arrange.disabled()
+            && !matches!(self.orient, Some(1))
             && !self.convert_unit
             && !self.ground.requested()
             && !self.uptodate
@@ -166,7 +177,10 @@ fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
         && args.saved_transform.ordered().iter().all(|transform| {
             matches!(
                 transform,
-                CliSavedProjectTransform::RotateZ(_) | CliSavedProjectTransform::Scale(_)
+                CliSavedProjectTransform::RotateX(_)
+                    | CliSavedProjectTransform::RotateY(_)
+                    | CliSavedProjectTransform::RotateZ(_)
+                    | CliSavedProjectTransform::Scale(_)
             )
         });
     (direct_stl_slice || unsliced_stl_export) && !args.convert_unit && !args.ground.requested()
