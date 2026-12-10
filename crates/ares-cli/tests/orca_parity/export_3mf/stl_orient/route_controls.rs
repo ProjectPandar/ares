@@ -12,7 +12,7 @@ use super::{
 };
 
 const TINY_STL: &[u8] = include_bytes!("../../../../../../tests/parity/stl-export-orient/tiny.stl");
-const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
+pub(super) const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
 
 #[test]
 fn cli_export_3mf_unsliced_stl_auto_orient_accepts_the_same_export_route() {
@@ -101,7 +101,7 @@ fn run_pair(
     })
 }
 
-fn member<'a>(members: &'a Members, name: &str) -> &'a [u8] {
+pub(super) fn member<'a>(members: &'a Members, name: &str) -> &'a [u8] {
     &members.iter().find(|(part, _)| part == name).unwrap().1
 }
 

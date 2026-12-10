@@ -15,6 +15,8 @@ const STL: &[u8] = include_bytes!("../../../../../tests/parity/stl-export-orient
 
 #[path = "stl_orient/ground.rs"]
 mod ground;
+#[path = "stl_orient/refresh.rs"]
+mod refresh;
 #[path = "stl_orient/route_controls.rs"]
 mod route_controls;
 #[path = "stl_orient/settings_overlay.rs"]
