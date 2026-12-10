@@ -21,7 +21,7 @@ pub(super) use selection::selection;
 use super::{Placement, ProfileKind, catalog::Catalog, project_selection::LoadedCatalog};
 use crate::{
     ConfigOverrides, Project, ProjectSettings, SliceError,
-    project::{CliRefreshBedChange, raw_settings::ProjectSettingsRaw},
+    project::raw_settings::ProjectSettingsRaw,
 };
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
@@ -214,14 +214,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         overrides: &ConfigOverrides,
         validate_post_process: bool,
         loaded: Option<Box<crate::project::LoadedProfileProject>>,
-    ) -> Result<
-        (
-            Project,
-            crate::options::flush_matrix::PreparationContext,
-            CliRefreshBedChange,
-        ),
-        SliceError,
-    > {
+    ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if crate::InputFormat::detect(input) != crate::InputFormat::ThreeMf {
             return Err(SliceError::InvalidInput(
                 "project-derived selection requires a 3MF project".to_owned(),
@@ -249,13 +242,13 @@ impl<'a> ProjectPresetRefresh<'a> {
         let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
-        let (project, bed_change) = match saved_bed {
+        let project = match saved_bed {
             Some((bed, plate, enable_timelapse)) => {
                 bed.recenter(project, plate, enable_timelapse)?
             }
-            None => (project, CliRefreshBedChange::Other),
+            None => project,
         };
-        Ok((project, preparation, bed_change))
+        Ok((project, preparation))
     }
 
     pub(crate) fn apply_to_project(

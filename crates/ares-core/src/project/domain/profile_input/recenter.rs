@@ -12,12 +12,6 @@ use crate::{
     plater::{cli_recenter_bounds, cli_shrink_tower_bounds, has_cli_recenter_inputs},
 };
 
-pub(crate) enum CliRefreshBedChange {
-    Grown,
-    Unchanged,
-    Other,
-}
-
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
     exclusion: Vec<(f64, f64)>,
@@ -58,12 +52,11 @@ impl SavedCliBed {
         mut project: Project,
         plate: Option<u32>,
         enable_timelapse: bool,
-    ) -> Result<(Project, CliRefreshBedChange), SliceError> {
-        use CliRefreshBedChange::{Grown, Other, Unchanged};
+    ) -> Result<Project, SliceError> {
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
         let Some([width, depth]) = rectangle_span(area) else {
-            return Ok((project, Other));
+            return Ok(project);
         };
         let dimensions = [
             width as i32,
@@ -71,7 +64,7 @@ impl SavedCliBed {
             printer.printable_height.0 as i32,
         ];
         if !printer.extruder_printable_area.0.is_empty() {
-            return Ok((project, Other));
+            return Ok(project);
         }
         let exclusion = &printer.bed_exclude_area.0;
         let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
@@ -83,7 +76,7 @@ impl SavedCliBed {
             let [old_width, old_depth, old_height] = self.size;
             let [width, depth, height] = dimensions;
             if !comparable || height != old_height {
-                return Ok((project, Other));
+                return Ok(project);
             }
             if width < old_width || depth < old_depth {
                 let exclude = match exclusion.as_slice() {
@@ -97,13 +90,13 @@ impl SavedCliBed {
                     exclude,
                     enable_timelapse,
                 )?;
-                return Ok((project, Other));
+                return Ok(project);
             }
             translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
-            return Ok((project, Grown));
+            return Ok(project);
         }
         if same_exclusion {
-            return Ok((project, if comparable { Unchanged } else { Other }));
+            return Ok(project);
         }
         let exclude = exclusion_span_or_zero(exclusion);
         let bed = [dimensions[0], dimensions[1]];
@@ -113,7 +106,7 @@ impl SavedCliBed {
                 let center = exclusion_center(bed, exclude, bounds);
                 translate_plate(&mut project, bed_center_offset(center, bounds));
             }
-            return Ok((project, Other));
+            return Ok(project);
         }
         let print = &project.settings().process.print;
         if self.rectangle_at_origin
@@ -127,7 +120,7 @@ impl SavedCliBed {
             project.prepare_import_scope(Some(plate));
             recenter_selected_exclusion(&mut project, bed, exclude);
         }
-        Ok((project, Other))
+        Ok(project)
     }
 }
 

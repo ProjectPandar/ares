@@ -3,7 +3,6 @@
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod recenter;
-pub(crate) use recenter::CliRefreshBedChange;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
