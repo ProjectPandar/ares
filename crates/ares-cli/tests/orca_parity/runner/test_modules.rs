@@ -48,6 +48,8 @@ mod compatible_regions;
 mod concentric_bottom_order;
 #[path = "concentric_ironing_order.rs"]
 mod concentric_ironing_order;
+#[path = "concentric_top_order.rs"]
+mod concentric_top_order;
 #[cfg(test)]
 #[path = "content_cache_tests.rs"]
 mod content_cache_tests;
