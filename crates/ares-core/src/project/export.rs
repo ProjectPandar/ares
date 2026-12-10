@@ -179,7 +179,7 @@ pub fn export_arranged_sliced_3mf(
             &orca_tag(model.orca_version.as_deref()),
             Vec::new(),
             None,
-            (None, None),
+            (None, None, None),
             Vec::new(),
             None,
         ),
@@ -194,7 +194,7 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
         .collect()
 }
 
-type PlateMaps = (Option<String>, Option<String>);
+type PlateMaps = (Option<String>, Option<String>, Option<String>);
 
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,

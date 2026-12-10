@@ -92,7 +92,15 @@ pub(super) fn write_package_plates(
         let gcode_file = plate
             .map(|_| format!("Metadata/plate_{plate_id}.gcode"))
             .unwrap_or_default();
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>").unwrap();
+        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>").unwrap();
+        if let Some(bed_type) = &plate_maps.2 {
+            metadata(out, "    ", "bed_type", bed_type);
+        }
+        writeln!(
+            out,
+            "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
+        )
+        .unwrap();
         if let Some(maps) = &plate_maps.0 {
             metadata(out, "    ", "filament_maps", maps);
         }

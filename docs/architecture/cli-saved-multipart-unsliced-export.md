@@ -56,6 +56,10 @@ admits multipart objects; this slice changes the unsliced route only.
   (`bbs_3mf.cpp:8364`) through the existing `model_part` composition, so the
   doubled-offset round-trip of a Native-written multipart archive is
   reproduced byte for byte.
+- Plate metadata follows the same loaded-carry rule: a present `bed_type`
+  key is stored as `curr_bed_type` at import (`bbs_3mf.cpp:4643-4646`,
+  Cool Plate when unparseable) and written back only where that option
+  exists (`:8446-8449`), before `filament_map_mode`.
 
 ## Deferred
 

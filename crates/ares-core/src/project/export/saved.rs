@@ -4,8 +4,9 @@ use super::super::super::{
     model_xml::ModelDocument,
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
+use super::saved_part::saved_part;
 use super::{Instance, MODEL, deferred, invalid, source_offsets};
-use super::{Mesh, Object, Part, SavedModel};
+use super::{Object, Part, SavedModel};
 use crate::SliceError;
 
 fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
@@ -341,60 +342,4 @@ fn largest_pivot(lu: &[[f64; 3]; 3], start: usize) -> (usize, usize, f64) {
         }
     }
     best
-}
-
-fn saved_part(
-    volume: &crate::ProjectVolume,
-    settings: &[PartSettings],
-    full_cli_slice: bool,
-    seed_source_offsets: bool,
-) -> Result<Part, SliceError> {
-    let part = settings
-        .iter()
-        .find(|entry| entry.id == volume.id())
-        .ok_or_else(|| deferred("expected saved part settings"))?;
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
-        return Err(deferred("expected ordinary model parts"));
-    }
-    let mut saved = model_part(volume);
-    let source = &part.source_provenance;
-    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
-        saved.mesh.source_offset = volume.local_mesh_center_shift();
-    }
-    saved.apply_loaded_source(source);
-    if full_cli_slice {
-        saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
-    }
-    Ok(saved)
-}
-
-pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
-    Part {
-        volume_type: volume.volume_type(),
-        mesh: Mesh {
-            name: volume.name().to_owned(),
-            vertices: volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect(),
-            triangles: volume
-                .mesh()
-                .triangles()
-                .iter()
-                .map(|tri| tri.map(|i| i as usize))
-                .collect(),
-            use_f32_vertices: true,
-            source_offset: [0.0; 3],
-        },
-        transform: volume.transform(),
-        matrix: volume.transform().then(volume.source_transform()),
-        source_file: String::new(),
-        source_object: -1,
-        source_volume: -1,
-        precise_source_offsets: false,
-        metadata: Vec::new(),
-        mesh_stat: None,
-    }
 }

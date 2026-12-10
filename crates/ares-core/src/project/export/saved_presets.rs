@@ -115,7 +115,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 &BTreeMap::new(),
                 Vec::new(),
                 None,
-                (None, None),
+                (None, None, None),
                 Vec::new(),
                 None,
             ),
@@ -136,10 +136,10 @@ fn export_saved(
         || objects.is_empty()
         || objects
             .iter()
-            .any(|object| object.instances().len() != 1 || object.volumes().len() != 1)
+            .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
     {
         return Err(deferred(
-            "expected one saved plate and one ordinary part per object",
+            "expected one saved plate and at least one ordinary part per object",
         ));
     }
     let (saved, extras) =
@@ -190,7 +190,7 @@ fn export_saved(
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
 /// when the matching plate metadata keys are present.
-fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
+fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>, Option<String>) {
     let metadata = &project.documents().model_settings.plates[0].metadata;
     let join = |values: Vec<i32>| {
         values
@@ -217,5 +217,19 @@ fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
             }
             _ => None,
         });
-    (maps.map(join), volumes.map(join))
+    // bbs_3mf.cpp:4643-4646 stores a present bed_type key as curr_bed_type
+    // (Cool Plate when unparseable); :8446-8449 writes it back only then.
+    let bed_type = metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "bed_type" => Some(
+                crate::project::plate_config::parse_bed_type(&item.value)
+                    .unwrap_or(crate::ProjectBedType::CoolPlate)
+                    .as_str()
+                    .to_owned(),
+            ),
+            _ => None,
+        });
+    (maps.map(join), volumes.map(join), bed_type)
 }

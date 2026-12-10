@@ -86,7 +86,7 @@ pub fn export_imported_stl_3mf_with_overrides(
                     &BTreeMap::new(),
                     saved_instance_ids,
                     None,
-                    (None, None),
+                    (None, None, None),
                     Vec::new(),
                     None,
                 ),
