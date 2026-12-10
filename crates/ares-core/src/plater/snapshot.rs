@@ -12,6 +12,7 @@ use crate::project::{ModelSnapshot, SlotOptionsSnapshot};
 pub struct PlaterSnapshot {
     model: ModelSnapshot,
     filament: super::FilamentEdits,
+    paint: super::PaintEdits,
     slot_changes: Vec<super::SlotEdit>,
     slot_options: SlotOptionsSnapshot,
     next_filament_colour: usize,
@@ -26,6 +27,7 @@ impl PlaterSession {
         PlaterSnapshot {
             model: self.project.model_snapshot(),
             filament: self.filament_edits.clone(),
+            paint: self.paint_edits.clone(),
             slot_changes: self.slot_changes.clone(),
             slot_options: self.project.slot_options_snapshot(),
             next_filament_colour: self.next_filament_colour,
@@ -40,6 +42,7 @@ impl PlaterSession {
         self.layer_height_brush = None;
         self.project.load_model_snapshot(&snapshot.model);
         self.filament_edits.clone_from(&snapshot.filament);
+        self.paint_edits.clone_from(&snapshot.paint);
         self.slot_changes.clone_from(&snapshot.slot_changes);
         self.project.restore_slot_options(&snapshot.slot_options);
         self.next_filament_colour = snapshot.next_filament_colour;

@@ -7,6 +7,7 @@ import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
+import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 
@@ -35,6 +36,7 @@ const MODES: Record<string, GizmoMode> = {
   Rotate: "rotate",
   Scale: "scale",
   "Lay on Face": "flatten",
+  "Color Painting": "mmuSegmentation",
 };
 
 function Item({
@@ -191,11 +193,10 @@ export function PlaterToolbar({
         <Bar name="Gizmos">
           {gizmos.map(([name, key, file]) => {
             const mode = MODES[name];
+            const transform = mode === "move" || mode === "rotate" || mode === "scale";
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
-              mode && mode !== "flatten" && index < 0
-                ? `${name}:\nPlease select at least one object. [${key}]`
-                : `${name} [${key}]`;
+              transform && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
             return (
@@ -205,7 +206,7 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0 && (mode !== "flatten" || canFlatten)}
+                enabled={!!mode && index >= 0 && (transform || canFlatten)}
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
@@ -218,6 +219,9 @@ export function PlaterToolbar({
         </Bar>
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
+      {gizmo === "mmuSegmentation" && index >= 0 && (
+        <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
+      )}
       {popup === "layerHeight" && canEditLayerHeight && (
         <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} controls={layerHeightControls} />
       )}

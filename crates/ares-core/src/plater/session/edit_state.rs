@@ -61,6 +61,7 @@ impl PlaterSession {
                 .map(|object| (object.id(), object.object_overrides().enable_support))
                 .collect(),
             filament: self.filament_edits.clone(),
+            paint: self.paint_edits.clone(),
             slot_changes: self.slot_changes.clone(),
             purge_mode: self.purge_mode,
         }

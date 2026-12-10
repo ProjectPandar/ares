@@ -383,6 +383,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
+            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
             use_f32_vertices: false,
             source_offset: [0.0; 3],
         },

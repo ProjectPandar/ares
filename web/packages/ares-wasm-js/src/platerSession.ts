@@ -384,6 +384,10 @@ export class PlaterSession extends PlaterGroupingMethods {
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.#edit({ op: "setFilamentCell", target, slot, count });
   }
+  /** Color Painting's Remap on scene object `object`: `targets[i]` is filament `i + 1`'s target. */
+  remapFilaments(object: number, targets: readonly number[]): Promise<PlaterLayout> {
+    return this.#edit({ op: "remapFilaments", object, targets });
+  }
   setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
     return this.#edit({ op: "setObjectSupport", object, enabled });
   }

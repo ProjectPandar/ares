@@ -7,12 +7,14 @@ use super::super::{
 };
 use super::{MODEL, deferred, invalid};
 use crate::SliceError;
+use crate::project::facets_annotation::FacetsAnnotation;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Mesh {
     pub name: String,
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[usize; 3]>,
+    pub paint_color: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -142,6 +144,7 @@ impl Object {
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
+            paint_color: FacetsAnnotation::default(),
             use_f32_vertices: true,
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
@@ -244,6 +247,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         name: filename.to_owned(),
         vertices: Vec::new(),
         triangles: Vec::with_capacity(model.triangles().len()),
+        paint_color: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -350,6 +354,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
             .iter()
             .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
             .collect(),
+        paint_color: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
