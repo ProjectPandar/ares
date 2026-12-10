@@ -68,15 +68,10 @@ pub(super) struct CoolingState {
 }
 
 impl CoolingState {
-    pub(super) fn reset_for_object(
-        &mut self,
-        writer: &super::motion::EmitState,
-        changed_tool: bool,
-    ) {
-        // GCode.cpp:4704–4706: the change is outside cooling's layer stream.
-        if changed_tool {
-            self.feedrate.reset_tool(writer);
-        }
+    pub(super) fn reset_for_object(&mut self, writer: &super::motion::EmitState) {
+        // GCode.cpp:4704–4706: every sequential object resets the cooling
+        // parser position, even when the next object keeps the same tool.
+        self.feedrate.reset_tool(writer);
         self.part_speed = None;
         self.additional_speed = None;
         self.current_part_speed = None;
