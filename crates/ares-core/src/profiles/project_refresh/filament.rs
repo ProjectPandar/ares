@@ -347,7 +347,7 @@ pub(crate) fn dev_key(key: &str) -> bool {
     DEV_KEYS.contains(&key)
 }
 
-const DEV_KEYS: &[&str] = &[
+pub(crate) const DEV_KEYS: &[&str] = &[
     "filament_dev_ams_drying_ams_limitations",
     "filament_dev_ams_drying_temperature",
     "filament_dev_ams_drying_time",

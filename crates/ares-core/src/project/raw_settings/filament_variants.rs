@@ -55,19 +55,200 @@ impl ProjectSettingsRaw {
             if self.0.contains_key(*key) {
                 continue;
             }
-            let Some(definition) =
-                crate::option_definition(key).filter(|definition| definition.full_config_default)
-            else {
+            if !crate::option_definition(key)
+                .is_some_and(|definition| definition.full_config_default)
+            {
                 continue;
-            };
-            let value = crate::options::json_deserialize::decode(
-                definition.kind,
-                definition.default_wire_value,
-            )
-            .map_err(SliceError::InvalidInput)?;
+            }
+            // PresetBundle.cpp:508-518 nils nullable filament override defaults.
+            let value = crate::profiles::filament_preset_default_value(key)?.ok_or_else(|| {
+                SliceError::InvalidInput(format!("missing preset default for {key}"))
+            })?;
             self.0.insert((*key).to_owned(), value);
         }
         self.normalize_filament_values_to_variants();
         Ok(())
     }
+
+    /// `Preset::normalize` (`Preset.cpp:568-592`) on the applied project config:
+    /// non-variant filament preset vectors the project does not author are
+    /// sized to the filament diameter count, extending with their first value
+    /// or the option default (`Config.hpp:687-716`). Authored project values
+    /// keep their stored size, as in the CLI keep-project refresh
+    /// (`OrcaSlicer.cpp:3815-3834`).
+    pub(crate) fn normalize_preset_filament_config(&mut self) -> Result<(), SliceError> {
+        let count = self.decoded_vector_len("filament_diameter");
+        if count == 0 || self.get("filament_diameter").is_none() {
+            return Ok(());
+        }
+        let authored: std::collections::BTreeSet<String> = self.0.keys().cloned().collect();
+        self.resize_refreshed_self_index(count);
+        for key in crate::profiles::preset_key_names(crate::ProfileKind::Filament) {
+            if matches!(key, "compatible_prints" | "compatible_printers")
+                || crate::filament_options_with_variant().contains(&key)
+                || crate::profiles::is_filament_dev_key(key)
+            {
+                continue;
+            }
+            let Some(definition) = crate::option_definition(key) else {
+                continue;
+            };
+            if !crate::options::json_deserialize::is_vector(definition.kind) {
+                continue;
+            }
+            if authored.contains(key) {
+                continue;
+            }
+            let Some(value) = crate::profiles::filament_preset_default_value(key)? else {
+                continue;
+            };
+            self.resize_preset_vector(key, value, count)?;
+        }
+        if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
+            let mut values = values;
+            values.resize(count, RawConfigValue::Text(String::new()));
+            self.insert(
+                "filament_settings_id".to_owned(),
+                RawConfigValue::List(values),
+            );
+        }
+        self.set_project_filament_dev_options(count, &authored)?;
+        if !authored.contains("compatible_process_expression_group") {
+            self.insert_strings(
+                "compatible_process_expression_group",
+                &vec![String::new(); count],
+            );
+        }
+        self.normalize_filament_values_to_variants();
+        Ok(())
+    }
+
+    /// `set_filament_dev_options` (`PrintConfig.cpp:11430-11443`) at the project
+    /// load boundary: development vectors hold one value per filament slot,
+    /// taken from the project value or the option default.
+    fn set_project_filament_dev_options(
+        &mut self,
+        count: usize,
+        authored: &std::collections::BTreeSet<String>,
+    ) -> Result<(), SliceError> {
+        for &key in crate::profiles::filament_dev_keys {
+            if authored.contains(key) {
+                continue;
+            }
+            let Some(value) = crate::profiles::filament_preset_default_value(key)? else {
+                continue;
+            };
+            self.resize_preset_vector(key, value, count)?;
+        }
+        Ok(())
+    }
+
+    /// `OrcaSlicer.cpp:3516-3548` regenerates an absent or out-of-range
+    /// `filament_self_index` at the composed filament count before the
+    /// variant mapping at `:3836-3847` rewrites a present one.
+    pub(crate) fn resize_refreshed_self_index(&mut self, count: usize) {
+        let (max_self_index, min_self_index, present) = self
+            .get("filament_self_index")
+            .map_or((0, 1, false), self_index_bounds);
+        let length = self
+            .get("filament_self_index")
+            .map_or(0, RawConfigValue::len);
+        let count_i64 = count as i64;
+        let regenerated = !present
+            || max_self_index > count_i64
+            || min_self_index < 1
+            || max_self_index < count_i64
+            || length < count;
+        if !regenerated {
+            return;
+        }
+        let indices = (1..=count)
+            .map(|index| index.to_string())
+            .collect::<Vec<_>>();
+        self.insert_strings("filament_self_index", &indices);
+    }
+
+    fn decoded_vector_len(&self, key: &str) -> usize {
+        let Some(value) = self.get(key) else {
+            return 0;
+        };
+        match value {
+            RawConfigValue::List(values) => values.len(),
+            RawConfigValue::Text(token) => {
+                let definition = crate::option_definition(key);
+                definition
+                    .and_then(|definition| {
+                        crate::options::json_deserialize::decode(definition.kind, token).ok()
+                    })
+                    .map_or(1, |decoded| decoded.len())
+            }
+            _ => value.len(),
+        }
+    }
+
+    fn as_preset_vector(
+        &self,
+        key: &str,
+        value: RawConfigValue,
+    ) -> Result<Vec<RawConfigValue>, SliceError> {
+        match value {
+            RawConfigValue::List(values) => Ok(values),
+            RawConfigValue::Text(token) => {
+                let definition = crate::option_definition(key).ok_or_else(|| {
+                    SliceError::InvalidInput(format!("missing option definition for {key}"))
+                })?;
+                let decoded = crate::options::json_deserialize::decode(definition.kind, &token)
+                    .map_err(SliceError::InvalidInput)?;
+                Ok(match decoded {
+                    RawConfigValue::List(values) => values,
+                    other => vec![other],
+                })
+            }
+            other => Ok(vec![other]),
+        }
+    }
+
+    fn resize_preset_vector(
+        &mut self,
+        key: &str,
+        value: RawConfigValue,
+        count: usize,
+    ) -> Result<(), SliceError> {
+        let mut values = self.as_preset_vector(key, value)?;
+        let fill = match values.first() {
+            Some(first) => first.clone(),
+            None => match crate::profiles::filament_preset_default_value(key)? {
+                Some(RawConfigValue::List(defaults)) => defaults
+                    .into_iter()
+                    .next()
+                    .unwrap_or(RawConfigValue::Text(String::new())),
+                _ => RawConfigValue::Text(String::new()),
+            },
+        };
+        values.resize(count, fill);
+        self.insert(key.to_owned(), RawConfigValue::List(values));
+        Ok(())
+    }
+}
+
+fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
+    let parsed = (0..value.len()).map(|index| {
+        value
+            .element(index)
+            .and_then(RawConfigValue::token)
+            .and_then(|token| token.parse::<i64>().ok())
+    });
+    let mut max_self_index = 0_i64;
+    let mut min_self_index = 1_i64;
+    let mut present = true;
+    for slot in parsed {
+        match slot {
+            Some(slot) => {
+                max_self_index = max_self_index.max(slot);
+                min_self_index = min_self_index.min(slot);
+            }
+            None => present = false,
+        }
+    }
+    (max_self_index, min_self_index, present)
 }

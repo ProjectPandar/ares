@@ -191,6 +191,8 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
+        merged.complete_filament_variant_defaults()?;
+        merged.normalize_preset_filament_config()?;
         // The typed build mirrors upstream's fully parsed `m_print_config`:
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),

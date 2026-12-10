@@ -161,10 +161,10 @@ pub(super) fn resolve(
         .map_err(|error| {
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
         })?;
-    let mut materialized_settings_raw = project_settings_raw.clone();
-    materialized_settings_raw.complete_filament_variant_defaults()?;
+    project_settings_raw.complete_filament_variant_defaults()?;
+    project_settings_raw.normalize_preset_filament_config()?;
     let settings = <crate::options::ProjectSettingsBuilder as serde::Deserialize>::deserialize(
-        materialized_settings_raw.into_object(),
+        project_settings_raw.clone().into_object(),
     )
     .map_err(|error| SliceError::InvalidInput(format!("invalid project settings JSON: {error}")))?
     .resolve();

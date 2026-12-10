@@ -74,8 +74,9 @@ impl Project {
     ) -> Result<(), SliceError> {
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
-        let mut materialized_raw = raw.clone();
-        materialized_raw.complete_filament_variant_defaults()?;
+        raw.complete_filament_variant_defaults()?;
+        raw.normalize_preset_filament_config()?;
+        let materialized_raw = raw.clone();
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let deserialize = if retained_thumbnails {
             deserialize_config_values
