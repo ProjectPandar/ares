@@ -36,3 +36,7 @@ This slice covers the shared no-activation materialization path needed for the t
 4. Make the no-activation branch use the same generic filament vector and self-index materialization.
 5. Run final Official and Seeded whole-G-code parity.
 6. Run formatting, Native Clippy, WASM, MSVC, hygiene, and the normal hook before filing the review request.
+
+## Single-filament config block
+
+A BBL-family project load overlays the full defaults and composes the selected filament presets (`PresetBundle.cpp` load and full-config construction; the CLI filament merge at `OrcaSlicer.cpp:3510` applies each loaded filament preset per slot). A project load without that composition keeps only its authored keys, with present vectors resized (`Preset.cpp:568-592`). Load-time normalization therefore resizes authored filament vectors at every filament count, and materializes an absent filament vector only from a composed filament preset, never from registry defaults alone; development vectors follow the same has-key condition (`PrintConfig.cpp:11430-11443`). Nullable variant completion takes the full-config default (`PresetBundle.cpp:508-518` nils only default-preset overrides). The single-filament belt config block carries `filament_retract_length_nc` and neither `pellet_flow_coefficient` nor `compatible_process_expression_group`; the two-slot cases keep the composed per-slot lines.
