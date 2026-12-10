@@ -26,6 +26,7 @@ impl ProjectObject {
             import_instances: instances.clone(),
             instances,
             brim_points: Vec::new(),
+            config_edits: Default::default(),
         }
     }
 

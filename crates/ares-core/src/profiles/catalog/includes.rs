@@ -15,6 +15,11 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
+/// Whether `key` is a process preset option (`Preset::print_options`, Preset.cpp:1152-1491).
+pub(crate) fn is_print_option(key: &str) -> bool {
+    defaults::contains(crate::profiles::ProfileKind::Process, key)
+}
+
 impl Catalog {
     pub(in crate::profiles) fn resolved_layers(
         &self,
