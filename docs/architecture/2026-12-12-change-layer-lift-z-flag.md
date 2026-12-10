@@ -86,11 +86,61 @@ matches upstream.
 
 Controls: the same project with `belt_printer` set to `"0"`, and the
 existing `change_layer_travel_restates_the_first_point_like_native` case,
-must keep their current output. Sloped and spiral-vase paths keep current
-Ares behavior; the new arm is guarded to those paths' existing handling.
+must keep their current output.
+
+## Restatement condition decomposition
+
+Upstream has the single condition `!slope_need_z_travel &&
+(_last_pos_undefined || m_need_change_layer_lift_z)`
+(`GCode.cpp:9377-9382`), where `slope_need_z_travel` defaults to false
+and is set to `m_writer.will_move_z(target_z)` only for a non-flat
+sloped path (`GCode.cpp:9352-9356`). There is no separate sloped or
+spiral-vase term upstream: a flat sloped path leaves
+`slope_need_z_travel` false, and spiral travel still passes through the
+shared `travel_to_xyz` branches that clear the flag — the spiral branch
+at `GCode.cpp:10640` is disabled with `if (false/*m_spiral_vase*/)` — so
+consumption, not a mode guard, bounds when the flag can be live. In
+spiral mode `change_layer` travels to the layer Z first
+(`GCode.cpp:8474-8479`) and only then sets the flag (`GCode.cpp:8481`),
+so the first spiral travel normally consumes it. Ares therefore keeps
+no `is_sloped` or `spiral_vase` term in the flag arm.
+
+Ares evaluates `(undefined_at_entry && restate_if_undefined) ||
+flag_restate`, where `flag_restate` is upstream's condition verbatim:
+`!slope_needs_z_travel && (undefined_at_entry ||
+need_change_layer_lift_z)`, with `undefined_at_entry` the
+`GCode.cpp:9363` snapshot and `need_change_layer_lift_z` the flag after
+approach consumption. `slope_needs_z_travel` is Ares'
+`travel_will_move_z` of the slope start Z, computed before the approach
+in `start_travel::emit`, matching the upstream assignment's writer-Z
+basis.
+
+The signal arm is main's pre-existing arm, retained bit-for-bit. It
+fires only when `undefined_at_entry` holds and the approach outcome
+signaled a restatement shape (`approach.rs`):
+
+- `combined_nominal_xyz`: the cancelled-lift arm emitted a combined XYZ
+  move to the nominal layer Z (`move_emit.rs`). That arm requires
+  `slope_start_z.is_none()`, so `slope_needs_z_travel` is false.
+- Move-level `restate_if_undefined` from the lifted-travel arms (XY-only
+  travel while lifted, or a raised destination) and the first-position
+  split arm, kept only when the travel did not set the layer Z
+  (`!travel_set_layer_z`). The split arm is unreachable with a slope
+  start (the slope arm precedes it and sets `travel_set_layer_z`), and
+  the lifted arm's no-Z-change sub-case already requires
+  `!travel_will_move_z` at the leg destination.
+
+In those shapes the writer Z after the travel either already equals
+nominal Z (combined move; the forced restate still emits,
+`GCodeWriter.cpp:1156-1173`) or the descent is still pending in the
+lift, and `slope_need_z_travel` is false, so the signal arm fires only
+where upstream's condition also holds. The flag arm covers the
+remaining undefined/flag-live shapes the signal arm misses — the belt
+witness, whose layer-change-while-retracted arm writes the combined
+XYZ and sets `travel_set_layer_z` while leaving both move signals
+false, with the position undefined at entry after the filament change.
 
 ## Deferred
 
-Contoured-path and sloped-path restatement beyond preserving current
-behavior, spiral-vase layer transitions, and unrelated config-block
-serialization differences are out of scope.
+Contoured-path restatement beyond preserving current behavior and
+unrelated config-block serialization differences are out of scope.
