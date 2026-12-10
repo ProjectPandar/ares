@@ -218,7 +218,7 @@ pub(super) fn admit(
     {
         return Err(unsupported("multi_placement_brim"));
     }
-    contour_admission::admit(project, objects)?;
+    contour_admission::admit(objects)?;
     let axis = printer.belt_slice_rotation;
     let angle = printer.belt_slice_rotation_angle.0;
     let unsupported_rotation = match axis {

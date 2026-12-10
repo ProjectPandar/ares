@@ -1,9 +1,8 @@
-use crate::{Project, SliceError, project::effective_config::types::ResolvedProjectObject};
+use crate::{SliceError, project::effective_config::types::ResolvedProjectObject};
 
-use super::{model_parts, unsupported};
+use super::unsupported;
 
 pub(super) fn admit<'a>(
-    project: &Project,
     mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
 ) -> Result<(), SliceError> {
     if objects
@@ -12,13 +11,7 @@ pub(super) fn admit<'a>(
         .any(|region| region.zaa_enabled.0)
     {
         let witnessed_topology = objects.clone().count() == 1
-            && objects.all(|object| {
-                let source = &project.objects()[object.source_object_index];
-                source.volumes().len() == 1
-                    && model_parts(source).count() == 1
-                    && object.all_regions.len() == 1
-                    && object.all_regions[0].zaa_enabled.0
-            });
+            && objects.all(|object| object.all_regions.iter().any(|region| region.zaa_enabled.0));
         if !witnessed_topology {
             return Err(unsupported("contoured_toolpaths"));
         }
