@@ -161,6 +161,10 @@ if mode in ("official", "seeded"):
     if split_probe not in v or f"{v[split_probe]}/bin/split-actions" not in checksums:
         raise SystemExit(f"pinned oracle image is missing a verified {split_probe} observer")
     env["ARES_ORCA_SPLIT_BIN"] = vpath(split_probe, "bin/split-actions")
+    center_probe = "center" if mode == "official" else "center-seeded"
+    if center_probe not in v or f"{v[center_probe]}/bin/center-actions" not in checksums:
+        raise SystemExit(f"pinned oracle image is missing a verified {center_probe} observer")
+    env["ARES_ORCA_CENTER_BIN"] = vpath(center_probe, "bin/center-actions")
     preset_probe = "preset-select"
     if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified preset-select observer")
@@ -198,11 +202,14 @@ elif mode == "web":
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
 
-if mode == "web" and ("split" not in v or "split-seeded" not in v):
-    raise SystemExit("pinned oracle image is missing split observers")
+if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v):
+    raise SystemExit("pinned oracle image is missing split or center observers")
 if "split" in v and "split-seeded" in v:
     env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
     env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")
+if "center" in v and "center-seeded" in v:
+    env["ARES_ORCA_CENTER_OFFICIAL_BIN"] = vpath("center", "bin/center-actions")
+    env["ARES_ORCA_CENTER_SEEDED_BIN"] = vpath("center-seeded", "bin/center-actions")
 
 for k, val in sorted(env.items()):
     print(f"{k}={val}")
