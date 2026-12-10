@@ -287,6 +287,11 @@ pub(crate) struct SliceArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
         action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate", value_parser = action_bool)]
     pub(crate) allow_multicolor_oneplate: Option<bool>,
+    /// Avoid the Bambu first-layer extrusion calibration region when arranging assembly lists.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
+        default_value_t = false, action = clap::ArgAction::Set,
+        overrides_with = "avoid_extrusion_cali_region", value_parser = action_bool)]
+    pub(crate) avoid_extrusion_cali_region: bool,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) clone_objects: Vec<i32>,
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]

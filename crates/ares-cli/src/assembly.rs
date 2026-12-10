@@ -206,6 +206,7 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
         args.allow_rotations,
         args.align_to_y_axis,
         args.allow_multicolor_oneplate,
+        args.avoid_extrusion_cali_region,
     );
     if let Some(archive) = assembly.archive() {
         crate::check_positional_project_version(
