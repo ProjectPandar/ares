@@ -42,6 +42,7 @@ pub struct ImportedStl {
     pub(super) cli_clone_count: u16,
     pub(super) cli_filament_slot: Option<crate::OrcaInt>,
     solid_volume: Option<f32>,
+    cli_source_offset: Option<[f32; 3]>,
     instance_transform: Transform3d,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
@@ -64,6 +65,7 @@ impl ImportedStl {
             cli_clone_count: 1,
             cli_filament_slot: None,
             solid_volume,
+            cli_source_offset: None,
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
@@ -72,6 +74,19 @@ impl ImportedStl {
 
     pub fn volume(&self) -> &ProjectVolume {
         &self.volume
+    }
+
+    pub fn source_offset(&self) -> [f32; 3] {
+        self.volume.stl_source_offset()
+    }
+
+    pub fn with_cli_source_offset(mut self, offset: [f32; 3]) -> Self {
+        self.cli_source_offset = Some(offset);
+        self
+    }
+
+    pub(crate) fn cli_source_offset(&self) -> Option<[f32; 3]> {
+        self.cli_source_offset
     }
 
     /// Set the number of objects from this input in a CLI STL model batch.

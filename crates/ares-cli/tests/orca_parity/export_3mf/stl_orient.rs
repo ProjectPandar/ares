@@ -17,8 +17,12 @@ const STL: &[u8] = include_bytes!("../../../../../tests/parity/stl-export-orient
 mod arranged_pose;
 #[path = "stl_orient/ground.rs"]
 mod ground;
+#[path = "stl_orient/rotation.rs"]
+mod rotation;
 #[path = "stl_orient/route_controls.rs"]
 mod route_controls;
+#[path = "stl_orient/scale.rs"]
+mod scale;
 #[path = "stl_orient/settings_overlay.rs"]
 mod settings_overlay;
 

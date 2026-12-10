@@ -2,23 +2,28 @@ use std::{fs, path::Path};
 
 use crate::direct_stl::arrange::DirectArrangeArgs;
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
-    LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
+    CliSavedProjectTransform, ConfigOverrides, GenerationMetadata, ImportedStl,
+    LoadSettingsRequest, LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
 };
 
 pub(super) fn import_models(
     inputs: Vec<(Vec<u8>, &str)>,
     convert: bool,
+    transforms: &[CliSavedProjectTransform],
 ) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
     inputs
         .into_iter()
         .map(|(bytes, name)| {
             let mut model = ImportedStl::read(&bytes, name)
                 .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
+            let source_offset = model.source_offset();
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
             }
-            Ok(model)
+            for &transform in transforms {
+                model.apply_cli_transform(transform)?;
+            }
+            Ok(model.with_cli_source_offset(source_offset))
         })
         .collect()
 }

@@ -161,7 +161,7 @@ pub(super) async fn run_direct(
                 None
             };
         let filename = models[0].1;
-        match stl::import_models(models, args.convert_unit) {
+        match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
             Ok(mut imported) => {
                 if let Some(face) = ground {
                     let outcome = imported[0].apply_ground_face(face);

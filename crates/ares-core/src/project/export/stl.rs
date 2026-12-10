@@ -71,7 +71,9 @@ pub fn export_imported_stl_3mf_with_arrange_options(
         sliced_plate: &mut Default::default(),
     };
     // Model.cpp:2793–2808 records the import centering offset separately from pose.
-    let source_offset = orient.then(|| model.volume().stl_source_offset());
+    let source_offset = model
+        .cli_source_offset()
+        .or_else(|| orient.then(|| model.volume().stl_source_offset()));
     with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
