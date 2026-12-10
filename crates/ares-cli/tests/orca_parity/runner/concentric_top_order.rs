@@ -15,6 +15,12 @@
 //! The concentric case changes only that saved value to `concentric`
 //! (Strength page, `Tab.cpp:3167`); the fill order keeps its saved
 //! default. The unchanged tracked project is the control.
+//!
+//! The wide-line case also sets `top_surface_line_width` to `0.9`. The
+//! wider line shrinks the offset top surface into many domains (two
+//! surfaces split into 20 and 21 domains), so the per-expolygon reorder
+//! in `FillBase.cpp:157-159` and `FillConcentric.cpp:193-194` runs over
+//! the accumulated output after every domain.
 
 use super::{
     OrcaRunner, native_api_cli::NativeCase, native_api_cli::sha,
@@ -45,6 +51,22 @@ fn concentric_top_surface_matches_native_public_slicing() {
         Some(settings.to_string())
     });
     compare(&project, "concentric-top-");
+}
+
+#[test]
+fn concentric_top_surface_wide_line_matches_native_public_slicing() {
+    assert_eq!(sha(PROJECT), PROJECT_SHA256);
+    let project = rewrite_archive(PROJECT, |member, text| {
+        if member != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut settings: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(settings["top_surface_pattern"], json!("monotonicline"));
+        settings["top_surface_pattern"] = json!("concentric");
+        settings["top_surface_line_width"] = json!("0.9");
+        Some(settings.to_string())
+    });
+    compare(&project, "concentric-top-wide-");
 }
 
 fn compare(project: &[u8], prefix: &str) {
