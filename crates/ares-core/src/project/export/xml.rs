@@ -7,9 +7,11 @@ use crate::project::model_settings::Metadata;
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive, Transform3d};
 
 mod plate;
+mod plates;
 mod relationships;
 
 pub(super) use plate::plate_json;
+pub(super) use plates::write_package_plates;
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
 
 const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
@@ -212,35 +214,6 @@ pub(super) fn model_settings(
     }
     out.push_str("</config>\n");
     out
-}
-
-fn write_package_plates(
-    out: &mut String,
-    objects: &[ObjectEntry<'_>],
-    sliced: Option<&[SlicedMembers]>,
-    saved_instance_id: Option<u32>,
-    skip_model: bool,
-) {
-    let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
-    for (index, plate) in plates.into_iter().enumerate() {
-        let plate_id = index + 1;
-        let gcode_file = plate
-            .map(|_| format!("Metadata/plate_{plate_id}.gcode"))
-            .unwrap_or_default();
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>\n    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>").unwrap();
-        if plate.is_some_and(|plate| plate.previews.is_some()) {
-            for (key, path) in PREVIEW_REFERENCES {
-                metadata(out, "    ", key, path);
-            }
-        }
-        let saved_object = saved_instance_id.map(|id| (0, id));
-        let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
-        for &(model_index, identify_id) in if skip_model { &[][..] } else { object_ids } {
-            let id = objects[model_index].id;
-            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
-        }
-        out.push_str("  </plate>\n");
-    }
 }
 
 fn write_assemble(out: &mut String, objects: &[ObjectEntry<'_>]) {

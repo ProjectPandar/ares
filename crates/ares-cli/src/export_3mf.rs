@@ -1,15 +1,15 @@
 use std::{fs, path::Path};
 
-use ares_core::{
-    ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
-    LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
-};
+use ares_core::LoadSettingsRequest;
 
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    preset_sources::{as_load_settings_files, read_preset_files},
+    preset_sources::{as_load_settings_files, read_preset_files, take_cli_config_overrides},
 };
+
+mod saved;
+mod stl;
 
 fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
     outputdir.map_or_else(
@@ -50,6 +50,18 @@ pub(super) async fn run_direct(
     } else {
         ares_core::Placement::Arrange
     };
+    let refresh_default_filament = args.uptodate
+        && args
+            .load_filaments
+            .as_deref()
+            .unwrap_or_default()
+            .is_empty();
+    let orient_stl = args.orient == Some(1)
+        && stl
+        && !sliced
+        && placement == ares_core::Placement::None
+        && !args.ground.requested()
+        && !refresh_default_filament;
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     if stl {
@@ -66,16 +78,15 @@ pub(super) async fn run_direct(
             "--outputdir",
         ),
         (
-            sliced && !stl && args.load_settings.is_some(),
-            "--load-settings",
-        ),
-        (
             sliced && !stl && args.load_filaments.is_some(),
             "--load-filaments",
         ),
         (!stl && !sliced && args.arrange.forced(), "--arrange"),
         (!stl && args.convert_unit, "--convert-unit"),
-        (args.orient.is_some_and(|value| value != 0), "--orient"),
+        (
+            args.orient.is_some_and(|value| value != 0) && !orient_stl,
+            "--orient",
+        ),
         (args.min_save && !supports_min_save, "--min-save"),
         (args.load_defaultfila, "--load-defaultfila"),
         (args.enable_timelapse, "--enable-timelapse"),
@@ -88,6 +99,11 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
+    let overrides = if !sliced {
+        take_cli_config_overrides(args)?
+    } else {
+        Default::default()
+    };
     let models = args
         .inputs
         .iter()
@@ -138,52 +154,56 @@ pub(super) async fn run_direct(
             .as_deref()
             .filter(|_| publish_stl_gcode)
             .map(|dir| dir.join("plate_1.gcode"));
-        export_stl(
-            models,
-            presets,
-            (args.selection, placement, args.convert_unit),
-            (&mut sliced_plate, loose_gcode.as_deref()),
-            (args.min_save, catalog.as_ref()),
-        )
-        .await
-    } else if let Some(project) = unsliced_project {
-        project.export(presets)
-    } else {
-        let (input, filename) = &models[0];
-        let admitted = ares_core::CliSavedSlicedProject::admit(input, args.allow_newer_file)
-            .and_then(|mut project| {
-                project.check_post_process()?;
-                warnings.record(&args.inputs[0], &version_report, project.substitutions());
-                Ok((project.take_upward_source()?, project))
-            });
-        match admitted {
-            Ok((source, project)) => {
-                let resources = crate::installed_resources::resolve(None)?;
-                let original =
-                    crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
-                let catalog =
-                    crate::project_presets::sliced_export_catalog(&resources, source.as_ref())?;
-                project.export_with_report(
-                    filename,
-                    args.min_save,
-                    (
-                        catalog.as_ref(),
-                        ares_core::CliUpwardMachine {
-                            source,
-                            input: ares_core::UpwardMachineInput::FetchOriginal(
-                                original.as_deref(),
-                            ),
-                            report: &mut upward_report,
-                        },
-                    ),
-                    (
-                        SlicerContext::new(0).with_cli_force_arrange(args.arrange.forced()),
-                        &mut sliced_plate,
-                    ),
+        let ground = if !sliced && placement == ares_core::Placement::None {
+            args.ground.selection(&version_report)?
+        } else {
+            None
+        };
+        let filename = models[0].1;
+        match stl::import_models(models, args.convert_unit) {
+            Ok(mut imported) => {
+                if let Some(face) = ground {
+                    let outcome = imported[0].apply_ground_face(face);
+                    crate::direct_stl::ground::admit_outcome(
+                        outcome == ares_core::GroundFaceOutcome::PointMiss,
+                        outcome == ares_core::GroundFaceOutcome::Laid,
+                        &version_report,
+                        Some(&mut args.diagnostics),
+                    )?;
+                }
+                stl::export_stl(
+                    (filename, imported),
+                    (presets, &overrides),
+                    (args.selection, placement, orient_stl),
+                    (&mut sliced_plate, loose_gcode.as_deref()),
+                    (args.min_save, catalog.as_ref()),
                 )
+                .await
             }
             Err(error) => Err(error),
         }
+    } else if let Some(project) = unsliced_project {
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            args,
+            &project,
+            &presets,
+            #[cfg(target_os = "linux")]
+            &version_report,
+        )?;
+        project.export_with_refresh_and_overrides(
+            (presets, &overrides),
+            refresh.as_ref(),
+            catalog.as_ref(),
+            (args.uptodate, args.project_actions.skip_modified_gcodes),
+        )
+    } else {
+        saved::export(
+            args,
+            (&models[0].0, models[0].1),
+            presets,
+            (warnings, &version_report),
+            (&mut upward_report, &mut sliced_plate),
+        )?
     }
     .map_err(|err| {
         use ares_core::SliceError;
@@ -263,100 +283,6 @@ pub(super) async fn run_direct(
         }
     }
     Ok(())
-}
-
-async fn export_stl(
-    inputs: Vec<(Vec<u8>, &str)>,
-    presets: LoadSettingsRequest<'_>,
-    (selection, placement, convert): (Option<i32>, ares_core::Placement, bool),
-    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
-    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
-) -> Result<Vec<u8>, ares_core::SliceError> {
-    let filename = inputs[0].1;
-    let models = inputs
-        .into_iter()
-        .map(|(bytes, name)| {
-            let mut model = ImportedStl::read(&bytes, name)
-                .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
-            if convert && let Some(unit) = model.infer_unit() {
-                model.convert_to_millimeters(unit);
-            }
-            Ok(model)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let [model] = models.as_slice() else {
-        let plates = ares_core::slice_stl_models_with_load_settings(
-            models,
-            stl_slice_request(
-                filename,
-                presets,
-                placement,
-                &mut SlicedPlate::default(),
-                &ConfigOverrides::default(),
-            ),
-            0,
-            SlicerContext::new(0),
-            false,
-        )
-        .map_err(|failure| *failure.error)?
-        .map(|plate| plate.map_err(|failure| *failure.error))
-        .collect::<Result<Vec<_>, _>>()?;
-        return ares_core::export_arranged_sliced_3mf(plates, catalog);
-    };
-    if selection.is_none() {
-        return ares_core::export_imported_stl_3mf(model, presets, placement);
-    }
-    let processed = ares_core::slice_stl_with_load_settings_for_export(
-        model,
-        stl_slice_request(
-            filename,
-            presets,
-            placement,
-            sliced_plate,
-            &ConfigOverrides::default(),
-        ),
-        GenerationMetadata::default(),
-        SlicerContext::new(0),
-    )
-    .await?;
-    if let Some(path) = loose_gcode {
-        fs::write(path, &processed.gcode).map_err(|error| ares_core::SliceError::Slicing {
-            message: format!("{}: {error}", path.display()),
-            plate_index: 1,
-            layer_height: sliced_plate.layer_height,
-            wall_loops: sliced_plate.wall_loops,
-            sparse_infill_density: sliced_plate.sparse_infill_density,
-        })?;
-    }
-    ares_core::export_sliced_3mf(
-        &[],
-        filename,
-        processed,
-        ares_core::print_object_id(1, 1, false),
-        (min_save, catalog),
-    )
-}
-
-fn stl_slice_request<'a>(
-    filename: &'a str,
-    presets: LoadSettingsRequest<'a>,
-    placement: ares_core::Placement,
-    sliced_plate: &'a mut SlicedPlate,
-    overrides: &'a ConfigOverrides,
-) -> LoadSettingsSliceRequest<'a> {
-    LoadSettingsSliceRequest {
-        filename,
-        catalog_json: None,
-        loaded_sources: presets.loaded_sources,
-        uptodate: false,
-        settings: presets.settings,
-        filaments: presets.filaments,
-        plate: None,
-        overrides,
-        placement,
-        orient: false,
-        sliced_plate,
-    }
 }
 
 fn reject_unsupported(output: &Path, unsupported: &[(bool, &str)]) -> Result<(), CliFailure> {

@@ -85,6 +85,11 @@ pub(super) fn export(
                 report: upward_report,
             },
         ),
-        (SlicerContext::new(0), sliced_plate),
+        (
+            SlicerContext::new(0)
+                .with_cli_force_arrange(args.arrange.forced())
+                .with_cli_arrange_rotations(args.arrange.allow_rotations),
+            sliced_plate,
+        ),
     ))
 }
