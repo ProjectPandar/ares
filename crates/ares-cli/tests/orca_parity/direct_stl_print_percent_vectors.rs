@@ -1,4 +1,4 @@
-use super::direct_stl_print_vectors::{compare, rejects};
+use super::direct_stl_print_vectors::{compare, rejects, rejects_at_setup};
 
 const FORWARD_MOVE: &[&str] = &["G1 X-1.191 Y-2.193"];
 const REVERSE_MOVE: &[&str] = &["G1 X-1.174 Y-2.198"];
@@ -98,8 +98,88 @@ fn repeated_boolean_vector_keeps_its_attached_value_grammar() {
 }
 
 #[test]
-fn malformed_percent_vector_prefix_is_rejected() {
-    rejects_percent("--filament-shrink=100%,99.5%junk", None);
+fn percent_vector_ignores_text_after_percent_sign() {
+    compare_shrink(
+        &["--filament-shrink=100%,99.5%junk", "--slice", "0"],
+        "100%,99.5%",
+        &[],
+    );
+}
+
+#[test]
+fn percent_vector_ignores_final_comma() {
+    compare_shrink(
+        &["--filament-shrink=101%,99.5%,", "--slice", "0"],
+        "101%,99.5%",
+        REVERSE_MOVE,
+    );
+}
+
+#[test]
+fn percent_vector_reads_numeric_prefix_before_unit_word() {
+    compare_shrink(
+        &["--filament-shrink", "101%,99.5 percent", "--slice", "0"],
+        "101%,99.5%",
+        REVERSE_MOVE,
+    );
+}
+
+#[test]
+fn repeated_percent_vector_appends_numeric_prefix() {
+    compare_shrink(
+        &[
+            "--filament-shrink=101%",
+            "--slice",
+            "0",
+            "--filament-shrink",
+            "99.5 percent",
+        ],
+        "101%,99.5%",
+        REVERSE_MOVE,
+    );
+}
+
+#[test]
+fn wipe_percent_vector_reads_numeric_prefix() {
+    compare(
+        &["--retract-before-wipe", "35 percent", "--slice", "0"],
+        "retract_before_wipe",
+        "35%",
+        ";;;retract_before_wipe",
+        &["G1 F1578"],
+    );
+}
+
+#[test]
+fn nullable_percent_vector_reads_numeric_prefix_and_final_comma() {
+    compare(
+        &["--filament-ironing-flow=35 percent,", "--slice", "0"],
+        "filament_ironing_flow",
+        "35%",
+        ";filament_ironing_flow;filament_ironing_flow;",
+        &[],
+    );
+}
+
+#[test]
+fn percent_vector_rejects_an_empty_interior_field() {
+    rejects_percent("--filament-shrink=101%,,99.5%", None);
+}
+
+#[test]
+fn percent_vector_numericless_element_reaches_range_gate() {
+    rejects_at_setup(
+        &["--filament-shrink=abc"],
+        &["filament_shrink: 0% not in range [50, 150]"],
+    );
+}
+
+#[test]
+fn percent_vector_percent_without_numeric_prefix_reaches_range_gate() {
+    rejects_at_setup(
+        &["--filament-shrink=x%"],
+        &["filament_shrink: 0% not in range [50, 150]"],
+    );
 }
 
 #[test]

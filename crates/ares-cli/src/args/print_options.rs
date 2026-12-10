@@ -49,9 +49,24 @@ pub(super) fn command() -> Command {
             continue;
         };
         let parser = match definition.kind {
-            OptionValueKind::Floats => ValueParser::new(parse_float_operand),
+            OptionValueKind::Floats
+            | OptionValueKind::FloatsNullable
+            | OptionValueKind::Percents
+            | OptionValueKind::PercentsNullable => {
+                let percent = matches!(
+                    definition.kind,
+                    OptionValueKind::Percents | OptionValueKind::PercentsNullable
+                );
+                let nullable = matches!(
+                    definition.kind,
+                    OptionValueKind::FloatsNullable | OptionValueKind::PercentsNullable
+                );
+                ValueParser::new(move |operand: &str| {
+                    ares_core::decode_numeric_vector(operand, percent, nullable)
+                        .map(|values| values.join(","))
+                })
+            }
             OptionValueKind::FloatsOrPercents => ValueParser::new(parse_float_or_percent_operand),
-            OptionValueKind::Percents => ValueParser::new(parse_percent_operand),
             OptionValueKind::Ints | OptionValueKind::IntsNullable => {
                 let nullable = definition.kind == OptionValueKind::IntsNullable;
                 ValueParser::new(move |operand: &str| parse_int_operand(operand, nullable))
@@ -86,34 +101,8 @@ pub(super) fn command() -> Command {
     command
 }
 
-fn parse_float_operand(operand: &str) -> Result<String, String> {
-    operand
-        .split(',')
-        .all(|token| token.trim().parse::<f64>().is_ok_and(f64::is_finite))
-        .then(|| operand.to_owned())
-        .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
-}
-
 fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
     ares_core::decode_float_or_percent_vector(operand).map(|values| values.join(","))
-}
-
-fn parse_percent_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1298–1329: an optional input suffix is always serialized as `%`.
-    operand
-        .split(',')
-        .map(|token| {
-            let token = token.trim();
-            let number = token.strip_suffix('%').unwrap_or(token).trim_end();
-            number
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite())?;
-            Some(format!("{number}%"))
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(|values| values.join(","))
-        .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
 }
 
 fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {

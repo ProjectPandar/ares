@@ -84,6 +84,35 @@ fn cost_float_vector_uses_the_same_intake() {
 }
 
 #[test]
+fn float_vector_reads_numeric_prefix_and_final_comma() {
+    compare_density(
+        &["--filament-density=1.23,1.31 grams,", "--slice", "0"],
+        "1.23,1.31",
+    );
+}
+
+#[test]
+fn nullable_float_vector_reads_numeric_prefix_and_final_comma() {
+    compare(
+        &["--filament-ironing-spacing=0.2 mm,", "--slice", "0"],
+        "filament_ironing_spacing",
+        "0.2",
+        ";filament_ironing_spacing;filament_ironing_spacing;",
+        &[],
+    );
+}
+
+#[test]
+fn float_vector_numericless_element_becomes_zero() {
+    compare_density(&["--filament-density=abc", "--slice", "0"], "0");
+}
+
+#[test]
+fn float_vector_percent_without_numeric_prefix_becomes_zero() {
+    compare_density(&["--filament-density=x%", "--slice", "0"], "0");
+}
+
+#[test]
 fn deferred_string_vector_is_rejected_before_input_io() {
     rejects(
         &[
@@ -98,17 +127,8 @@ fn deferred_string_vector_is_rejected_before_input_io() {
 }
 
 #[test]
-fn malformed_float_vector_is_rejected_before_input_io() {
-    rejects(
-        &[
-            "--slice",
-            "0",
-            "--filament-density",
-            "1.37,bad",
-            "missing.stl",
-        ],
-        None,
-    );
+fn float_vector_failed_element_becomes_zero() {
+    compare_density(&["--filament-density=1.37,bad", "--slice", "0"], "1.37,0");
 }
 
 #[test]
