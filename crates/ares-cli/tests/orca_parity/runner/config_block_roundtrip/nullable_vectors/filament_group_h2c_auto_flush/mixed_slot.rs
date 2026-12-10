@@ -97,6 +97,61 @@ fn active_gradient_without_sublayers_matches_native() {
     case.compare(GenerationMetadata::default());
 }
 
+#[test]
+fn tower_with_active_gradient_sublayers_matches_native() {
+    let case = native_tower_case("1", "1", "h2c-mixed-tower-gradient-split-");
+    let heights = gradient_split_heights(&case.native).collect::<Vec<_>>();
+    assert_eq!(heights.len(), 64);
+    assert!(heights.windows(2).any(|pair| pair[0] != pair[1]));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn tower_with_active_fixed_sublayers_matches_native() {
+    let case = native_tower_case("0", "1", "h2c-mixed-tower-fixed-split-");
+    assert_eq!(half_height_records(&case.native), 64);
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn tower_with_active_gradient_without_sublayers_matches_native() {
+    let case = native_tower_case("1", "0", "h2c-mixed-tower-gradient-whole-");
+    assert_eq!(gradient_split_heights(&case.native).count(), 0);
+    case.compare(GenerationMetadata::default());
+}
+
+fn native_tower_case(gradient: &str, sublayers: &str, label: &str) -> NativeCase {
+    let update = json!({
+        "enable_prime_tower": "1",
+        "prime_tower_skip_points": "1",
+        "enable_mixed_color_sublayer": sublayers,
+        "filament_mixed_gradient": ["0", "0", gradient],
+        "filament_mixed_gradient_range": ["", "", "0.9000,0.1000"],
+        "change_filament_gcode": concat!(
+            "T[next_extruder]\n",
+            "G1 X{wipe_tower_wait_pos_x} Y{wipe_tower_wait_pos_y} F12000 ; tower return XY\n"
+        ),
+    });
+    let project = settings_variant(ACTIVE, update.as_object().unwrap());
+    let case = native_case(&project, label);
+    assert!(case.native.contains("\n; FEATURE: Prime tower\n"));
+    let mut changes = case
+        .native
+        .split("\n; CP TOOLCHANGE START\n")
+        .skip(1)
+        .peekable();
+    assert!(changes.peek().is_some());
+    for change in changes {
+        let wipe = change.split_once("\n; CP_TOOLCHANGE_WIPE ").unwrap().0;
+        assert!(wipe.lines().any(|line| {
+            line.starts_with("G1 X") && line.contains(" Y") && line.ends_with(" ; tower return XY")
+        }));
+    }
+    assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_physical_mix_usage(&case.native);
+    case
+}
+
 fn native_gradient_case(sublayers: &str, label: &str) -> NativeCase {
     let update = json!({
         "enable_mixed_color_sublayer": sublayers,
