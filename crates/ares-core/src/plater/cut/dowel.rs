@@ -10,6 +10,8 @@ pub struct CutDowel<Center = [f64; 2]> {
     pub depth_per_side: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    #[serde(default)]
+    pub z_angle: f32,
 }
 
 impl<const N: usize> CutDowel<[f64; N]> {
@@ -28,9 +30,10 @@ impl<const N: usize> CutDowel<[f64; N]> {
                 .all(|value| value.is_finite() && value >= 0.0)
             || self.radius == 0.0
             || self.depth_per_side == 0.0
+            || !(0.0..=180.0).contains(&f64::from(self.z_angle))
         {
             return Err(SliceError::InvalidInput(
-                "the dowel needs a finite center, positive radius and depth, and nonnegative tolerances"
+                "the dowel needs a finite center, positive radius and depth, nonnegative tolerances, and zAngle in [0, 180] degrees"
                     .into(),
             ));
         }

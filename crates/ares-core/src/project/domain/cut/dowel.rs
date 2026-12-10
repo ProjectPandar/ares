@@ -3,7 +3,9 @@
 use super::{
     CutMesh, CutPart, Point3d, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d,
-    connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
+    connector::{
+        HOLE_OVERLAP, connector_rotation, connector_transform, point, radial_mesh, square_mesh,
+    },
     cut_mesh,
 };
 use crate::{
@@ -52,11 +54,13 @@ impl ProjectObject {
             DowelProfile::Hexagon => radial_mesh(1.0, 6),
             DowelProfile::Triangle => radial_mesh(1.0, 3),
         };
-        let hole_transform = connector_transform(
-            radius + f64::from(dowel.radius_tolerance),
-            height + f64::from(dowel.height_tolerance),
-            center,
-        );
+        let hole_transform = connector_rotation(dowel.z_angle)
+            .then(connector_transform(
+                radius + f64::from(dowel.radius_tolerance),
+                height + f64::from(dowel.height_tolerance),
+                Point3d::new(0.0, 0.0, 0.0),
+            ))
+            .pretranslated(center);
         let hole_transform = if let Some(to_cut) = to_cut {
             let rotated = from_cut
                 .without_translation()

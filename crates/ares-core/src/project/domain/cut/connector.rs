@@ -15,6 +15,17 @@ pub(super) fn connector_transform(radius: f64, height: f64, center: Point3d) -> 
     ])
 }
 
+pub(super) fn connector_rotation(z_angle_degrees: f32) -> Transform3d {
+    let angle = f64::from(std::f32::consts::PI * z_angle_degrees / 180.0);
+    let (sin, cos) = angle.sin_cos();
+    Transform3d::from_rows([
+        [cos, sin, 0.0, 0.0],
+        [-sin, cos, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+}
+
 pub(super) fn square_mesh(top_radius: f32) -> CutMesh {
     radial_mesh(top_radius, 4)
 }
