@@ -7,6 +7,9 @@ use serde_json::Value;
 use super::cli_no_check::{inventory, run};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
+#[path = "cli_inspect_mesh_loaded.rs"]
+mod loaded;
+
 const CUBE10: &[u8] = include_bytes!("../../../../tests/parity/cube10.stl");
 const CUBE08: &[u8] = include_bytes!("../../../../tests/parity/cube08.stl");
 const IRREGULAR_TETRAHEDRON: &[u8] =
