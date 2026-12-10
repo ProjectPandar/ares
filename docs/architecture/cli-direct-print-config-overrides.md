@@ -102,6 +102,74 @@ is not a change to footer formatting. Linux `result.json` reports numeric
 (`OrcaSlicer.cpp:535–574,6924–6932,8132–8136`). The result does not dump all
 print keys; `brim_type` and `nozzle_temperature` are not new result fields.
 
+## Saved-route print option admission
+
+The existing registry-driven intake owns option-kind admission, operand grammar,
+`ConfigOverrides` construction, and the shared numeric-vector decoder. This
+change does not add a parser, decoder, key-specific flag, or alter the existing
+direct-STL route. On the current main tree, widen only route admission and
+handoff for the existing saved-project consumers below.
+
+- Admit the already-supported shared print-option bag for a positional saved
+  3MF with ordinary `--slice 0` or positive `--slice N --outputdir out`, for
+  `--slice N --export-3mf exported.3mf` using the existing selectors, for
+  unsliced `--export-3mf exported.3mf`, and for `--export-settings=-` (or an
+  explicit settings destination) without a slice action. Preserve each
+  route's current action, selector, output, refresh, load, arrangement, and
+  `--min-save` restrictions. Do not widen STL, CAD, inspect, resident-session,
+  multi-model, output-directory, or new preset/replacement combinations.
+- Reuse `DirectSliceArgs.print_overrides` as the one validated bag. The saved
+  route must combine it with existing dedicated filament-map and
+  nozzle-volume arguments without a second parser or configuration store.
+  Apply the bag after the loaded project and existing preset/refresh
+  composition, before validation and slicing; for selected plates reapply the
+  same effective bag at the existing plate-local stage. Native's order is the
+  contract: `OrcaSlicer.cpp:4157–4225` applies CLI edits after loaded presets
+  and records generic dirty ownership, while `:6924–6932` reapplies the CLI
+  edit after plate-local settings. Existing action flags remain route
+  controls, not print keys.
+- Pass the same effective configuration through ordinary saved slicing,
+  sliced saved 3MF export, unsliced saved 3MF export, and effective-settings
+  export. It must drive G-code, reports, project-settings archives, and dirty
+  columns from one application. Do not patch an archive or report after
+  serialization. Existing sliced-export archive rules remain: strict member
+  count/order and headers, independent G-code MD5, complete normalized G-code
+  and report, original plate IDs, no loose G-code, and only the standing
+  complete-object
+  permutation allowance.
+- Preserve the existing parser diagnostics and unsupported-kind boundary on
+  these routes. A recognized option with a registry-admitted vector kind is
+  the primary witness; scalar kinds observed in the measured Native premise
+  are evidence only and are not added unless the existing parser already
+  admits them. Unknown, hidden, deferred-kind, malformed, and missing-operand
+  behavior remains unchanged. Validate before opening the positional project
+  or preset files.
+
+### Saved-route witnesses
+
+Use the measured premise's saved single-plate X1 Carbon fixture and
+`tests/parity/custom-gcode-overview/two-plates.3mf`; run identical argv
+Native-first in official and seeded lanes. Retain omission controls and
+rerun the existing direct-STL vector controls on every newly admitted saved
+consumer. The primary witness is `--filament-density 1.4`, a registry
+`Floats` vector, on:
+
+- `--debug 0 --slice 1 --outputdir out --filament-density 1.4 saved.3mf`,
+  with two-plate `0` and `2` selector controls;
+- `--debug 0 --slice 1 --export-3mf exported.3mf --filament-density 1.4 saved.3mf`,
+  retaining the existing selectors and archive assertions;
+- `--debug 0 --export-3mf exported.3mf --filament-density 1.4 saved.3mf`; and
+- `--debug 0 --export-settings=- --filament-density 1.4 saved.3mf`.
+
+Native changes effective filament density and its filament dirty column; the
+selected sliced routes change all selected plate payloads while retaining
+original IDs. Ares must produce the same settings, dirty columns, G-code,
+reports, and archive payloads under the existing comparators. Include a
+second already-admitted registry kind, such as `--nozzle-temperature 215`,
+and repeat the existing single, joined, repeated, reverse, and equal-value
+vector controls where that route consumes G-code. Do not claim scalar
+`--wall-loops` or `--layer-height` support from the premise alone.
+
 ## B85 slice 1: Float vectors on direct STL
 
 Admit only non-nullable `coFloats` definitions in the common/FFF registry with a Native CLI spelling. Scope: one STL with explicit preset lists, top-level `--slice 0 --arrange 0 --outputdir DIR`, and no export. Explicit filament-slot selection remains available. Both `--key value` and `--key=value` accept complete finite numeric tokens, comma-separated where needed. Clear the argv vector defaults on first occurrence; append in argv order without appending to the preset values.
