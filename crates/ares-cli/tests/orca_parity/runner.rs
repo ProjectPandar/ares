@@ -73,6 +73,8 @@ mod stock_project_native_stream;
 
 #[path = "runner/web_plate_filament_grouping.rs"]
 mod web_plate_filament_grouping;
+#[path = "runner/web_plate_filament_sequence.rs"]
+mod web_plate_filament_sequence;
 
 #[path = "runner/web_session_preset_refresh.rs"]
 mod web_session_preset_refresh;
