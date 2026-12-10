@@ -10,9 +10,4 @@ pub(super) fn admits(
         && marked_count == 0
         && !settings.process.print.spiral_mode.0
         && project.curr_plate_custom_gcodes().gcodes.is_empty()
-        && resolved
-            .objects
-            .iter()
-            .filter(|object| !object.print_objects.is_empty())
-            .all(|object| !object.object.enable_support.0)
 }
