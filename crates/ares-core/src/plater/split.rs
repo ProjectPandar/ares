@@ -28,12 +28,13 @@ impl PlaterSession {
         self.project.ensure_import_objects_on_bed();
         self.plates.notify_object_removed(object);
         for (index, assigned) in memberships.into_iter().enumerate() {
-            if assigned {
-                for result in 0..replacements.len() {
-                    self.plates.plates[index]
-                        .instances
-                        .insert((object + result, 0));
-                }
+            if !assigned {
+                continue;
+            }
+            for result in 0..replacements.len() {
+                self.plates.plates[index]
+                    .instances
+                    .insert((object + result, 0));
             }
         }
         if unprintable {
