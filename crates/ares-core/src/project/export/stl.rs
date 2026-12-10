@@ -80,7 +80,7 @@ pub fn export_imported_stl_3mf_with_overrides(
                 &model.objects,
                 settings,
                 None,
-                (None, saved_instance_ids, &[], Vec::new()),
+                (None, saved_instance_ids, &[], Vec::new(), None),
                 None,
             )
         },

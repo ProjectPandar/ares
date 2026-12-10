@@ -192,6 +192,7 @@ pub fn export_arranged_sliced_3mf(
             Vec::new(),
             &model.thumbnails,
             Vec::new(),
+            None,
         ),
         None,
     )
@@ -201,17 +202,19 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_ids, thumbnails, stored_members): (
+    (orca_version, saved_instance_ids, thumbnails, stored_members, saved_sharing): (
         Option<&str>,
         Vec<(usize, u32)>,
         &[crate::project::model_settings::Metadata],
         Vec<(String, Vec<u8>)>,
+        Option<MeshResources>,
     ),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
-        .and_then(|sliced| sliced.mesh_resources.take());
+        .and_then(|s| s.mesh_resources.take())
+        .or(saved_sharing);
     let objects = object_entries(objects, sharing.as_ref());
     let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {

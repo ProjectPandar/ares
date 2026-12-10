@@ -10,6 +10,8 @@ use super::deferred;
 use crate::{Project, SliceError};
 
 mod preview;
+mod unsliced;
+pub(super) use unsliced::drop_explained_empty_splits;
 
 pub(super) const PREVIEW_REFERENCES: [(&str, &str); 4] = [
     ("thumbnail_file", "Metadata/plate_1.png"),
