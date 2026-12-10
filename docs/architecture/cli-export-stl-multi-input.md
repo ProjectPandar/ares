@@ -55,7 +55,7 @@ against Native (`cli_export_stl_merges_two_stls_*` in
   -6), the unknown-format stderr line naming the input, and a
   `result.json` with return code -6.
 - A positional input whose format upstream loads but this route does not
-  port yet (`.obj`, `.amf`, `.3mf`, `.svg`, `.drc`, `.glb`, `.gltf`,
+  port yet (`.obj`, `.amf`, `.amf.xml` by full-filename suffix, `.3mf`, `.svg`, `.drc`, `.glb`, `.gltf`,
   `.fbx`, `.step`, `.stp`, `.oltp`, and the Apple-only set) is refused
   loudly as an Ares deferral naming the format — never dressed as the
   upstream unknown-format output, which upstream does not produce for

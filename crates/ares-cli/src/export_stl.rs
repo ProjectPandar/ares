@@ -85,6 +85,36 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
         })
     {
+        // Upstream dispatches by extension (Model.cpp read_from_file): the
+        // unknown-format error is only its final else. Formats it loads but
+        // this route does not port yet stay a loud deferral instead.
+        let extension = input
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        const DEFERRED: &[&str] = &[
+            "obj", "amf", "3mf", "svg", "drc", "glb", "gltf", "fbx", "step", "stp", "oltp", "usd",
+            "usda", "usdc", "usdz", "abc", "ply",
+        ];
+        let label = if input
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .ends_with(".amf.xml")
+        {
+            "amf.xml"
+        } else {
+            extension.as_str()
+        };
+        if label == "amf.xml" || DEFERRED.contains(&extension.as_str()) {
+            return Err(stl_failure(
+                &outputdir.join("result.stl"),
+                StlExportFailure::Unsupported,
+                format!("unsupported STL export input format .{label}: deferred"),
+            ));
+        }
         return Err(CliFailure::export_failure(
             #[cfg(target_os = "linux")]
             &outputdir.join("result.stl"),
