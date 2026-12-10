@@ -1,7 +1,17 @@
 use super::{CutConnectorEntry, PlaterSession};
 use crate::SliceError;
 
-/// A square prismatic Dowel at bed XY on a horizontal cut or bed XYZ on a cut frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutDowelShape {
+    #[default]
+    Square,
+    Circle,
+    Hexagon,
+    Triangle,
+}
+
+/// A prismatic Dowel at bed XY on a horizontal cut or bed XYZ on a cut frame.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CutDowel<Center = [f64; 2]> {
@@ -10,6 +20,8 @@ pub struct CutDowel<Center = [f64; 2]> {
     pub depth_per_side: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    #[serde(default)]
+    pub shape: CutDowelShape,
     #[serde(default)]
     pub z_angle: f32,
 }

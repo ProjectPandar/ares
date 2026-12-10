@@ -1,6 +1,6 @@
 use ares_core::{
-    CutConnectorEntry, CutDowel, CutFrame, CutGroove, CutOrientedConnector, CutPlacement, CutPlug,
-    CutSnap,
+    CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOrientedConnector,
+    CutPlacement, CutPlug, CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -88,6 +88,7 @@ fn dowel_center<const N: usize>(
         depth_per_side: dowel.depth_per_side,
         radius_tolerance: dowel.radius_tolerance,
         height_tolerance: dowel.height_tolerance,
+        shape: dowel.shape,
         z_angle: dowel.z_angle,
     })
 }
@@ -121,6 +122,7 @@ fn oriented_connector(entry: OrientedConnectorJson) -> Result<CutOrientedConnect
                 depth_per_side: entry.depth_per_side,
                 radius_tolerance: entry.radius_tolerance,
                 height_tolerance: entry.height_tolerance,
+                shape: CutDowelShape::Square,
                 z_angle: entry.z_angle,
             };
             Ok(match entry.shape {

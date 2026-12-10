@@ -103,7 +103,7 @@ pub use options::{
     decode_numeric_vector, encode_config_value, encode_config_value_by_key,
 };
 pub use plater::{
-    ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutFrame, CutGroove,
+    ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove,
     CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlug,
     CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit,
     FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes, LayOnFacePlane,
