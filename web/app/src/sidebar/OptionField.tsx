@@ -27,6 +27,8 @@ export interface FieldProps {
   code?: boolean;
   /** The vector whose slot `at` this control edits: its edited and original values. */
   vector?: { at: number; values: readonly unknown[]; original: readonly unknown[] };
+  /** Writes the committed value somewhere other than the tab overrides, such as an object's config. */
+  onWrite?: (value: OptionValue | undefined) => void;
 }
 
 /** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
@@ -45,7 +47,11 @@ function slotElement(value: OptionValue, original: unknown) {
 }
 
 /** Stores `value`, or reverts it with `undefined`; a vector slot edit stores the vector. */
-function write({ def, original, vector }: FieldProps, value: OptionValue | undefined) {
+function write({ def, original, vector, onWrite }: FieldProps, value: OptionValue | undefined) {
+  if (onWrite) {
+    onWrite(value);
+    return;
+  }
   if (!vector) {
     setOverride(def.key, value, original);
     return;
