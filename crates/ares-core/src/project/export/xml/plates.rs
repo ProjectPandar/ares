@@ -7,7 +7,7 @@ pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved_instance_id: Option<u32>,
+    saved_instance_ids: &[(usize, u32)],
     skip_model: bool,
 ) {
     let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
@@ -33,8 +33,11 @@ pub(crate) fn write_package_plates(
                 super::metadata(out, "    ", key, path);
             }
         }
-        let saved_object = saved_instance_id.map(|id| (0, 0, id));
-        let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
+        let saved: Vec<(usize, u32, u32)> = saved_instance_ids
+            .iter()
+            .map(|&(index, id)| (index, 0, id))
+            .collect();
+        let object_ids = plate.map_or(saved.as_slice(), |plate| plate.object_ids.as_slice());
         for &(model_index, instance_index, identify_id) in
             if skip_model { &[][..] } else { object_ids }
         {

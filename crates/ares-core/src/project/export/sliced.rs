@@ -180,7 +180,7 @@ fn write_sliced_3mf_package(
         }),
         (
             model.orca_version.as_deref(),
-            None,
+            Vec::new(),
             &model.thumbnails,
             stored_members,
         ),

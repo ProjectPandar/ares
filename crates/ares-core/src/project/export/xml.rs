@@ -177,7 +177,7 @@ fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved_instance_id: Option<u32>,
+    saved_instance_ids: &[(usize, u32)],
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {
@@ -218,7 +218,7 @@ pub(super) fn model_settings(
     if let Some(scene) = scene {
         scene.write_plates(&mut out, objects);
     } else {
-        write_package_plates(&mut out, objects, sliced, saved_instance_id, skip_model);
+        write_package_plates(&mut out, objects, sliced, saved_instance_ids, skip_model);
     }
     if !skip_model {
         write_assemble(&mut out, model_objects);

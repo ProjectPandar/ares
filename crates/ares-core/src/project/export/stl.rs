@@ -74,11 +74,13 @@ pub fn export_imported_stl_3mf_with_overrides(
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());
+            let saved_instance_ids: Vec<(usize, u32)> =
+                identify_id.map_or_else(Vec::new, |id| vec![(0, id)]);
             write_package(
                 &model.objects,
                 settings,
                 None,
-                (None, identify_id, &[], Vec::new()),
+                (None, saved_instance_ids, &[], Vec::new()),
                 None,
             )
         },

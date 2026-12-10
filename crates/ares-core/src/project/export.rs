@@ -189,7 +189,7 @@ pub fn export_arranged_sliced_3mf(
         }),
         (
             model.orca_version.as_deref(),
-            None,
+            Vec::new(),
             &model.thumbnails,
             Vec::new(),
         ),
@@ -201,9 +201,9 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_id, thumbnails, stored_members): (
+    (orca_version, saved_instance_ids, thumbnails, stored_members): (
         Option<&str>,
-        Option<u32>,
+        Vec<(usize, u32)>,
         &[crate::project::model_settings::Metadata],
         Vec<(String, Vec<u8>)>,
     ),
@@ -221,7 +221,7 @@ fn write_package(
     let model_settings = xml::model_settings(
         &objects,
         sliced.as_deref(),
-        saved_instance_id,
+        saved_instance_ids.as_slice(),
         scene,
         skip_model,
     )

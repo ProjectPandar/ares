@@ -109,7 +109,7 @@ impl<'a> CliUnsliced3mf<'a> {
             &[object],
             settings,
             None,
-            (None, None, &[], Vec::new()),
+            (None, Vec::new(), &[], Vec::new()),
             None,
         )
     }
@@ -122,32 +122,46 @@ fn export_saved(
 ) -> Result<Vec<u8>, SliceError> {
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
-    let [object] = project.objects() else {
-        return Err(deferred("expected one saved object"));
-    };
-    let [instance] = object.instances() else {
-        return Err(deferred("expected one saved instance"));
-    };
-    if project.plates().len() != 1 || object.volumes().len() != 1 {
-        return Err(deferred("expected one saved plate and ordinary part"));
+    let objects = project.objects();
+    if project.plates().len() != 1
+        || objects.is_empty()
+        || objects
+            .iter()
+            .any(|object| object.instances().len() != 1 || object.volumes().len() != 1)
+    {
+        return Err(deferred(
+            "expected one saved plate and one ordinary part per object",
+        ));
     }
     let saved = geometry::from_saved_project(archive, project, filename, true)?;
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
-    // (bbs_3mf.cpp:8596–8601). Two Models allocate two IDs each; the object
-    // allocates three before the instance (Model.hpp:582–588,1562–1567,1704–1753).
-    let id = instance
-        .saved_identify_id()
-        .filter(|&id| id > 0)
-        .unwrap_or(8);
+    // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
+    // assigns in build order (ObjectIdCounter::model_read starts at 4, each
+    // object adds 3, Model.hpp:582–588; the first instance allocates 8).
+    // `saved_identify_id` is absent only when the plate metadata carries no
+    // non-zero identify ID for the instance; the writer then emits the
+    // allocated label, as upstream does with UseLoadedId.
+    let saved_instance_ids: Vec<(usize, u32)> = objects
+        .iter()
+        .enumerate()
+        .map(|(index, object)| {
+            let instance = &object.instances()[0];
+            let id = instance
+                .saved_identify_id()
+                .filter(|&id| id > 0)
+                .unwrap_or_else(|| instance.labeled_id());
+            (index, id)
+        })
+        .collect();
     write_package(
         &saved.objects,
         settings,
         None,
         (
             saved.orca_version.as_deref(),
-            Some(id),
+            saved_instance_ids,
             &saved.thumbnails,
             crate::project::layer_height_profiles::write(project.objects())
                 .into_iter()
