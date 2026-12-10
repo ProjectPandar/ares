@@ -231,8 +231,9 @@ impl LoadedPresetSources {
     ) -> Result<(), SliceError> {
         let mut parsed = std::collections::BTreeMap::new();
         let mut owned_identities = Vec::new();
+        let names = manifest.index.preset_row_names();
         for (sub_path, bytes, identity) in files {
-            let document = ProfileDocument::from_vendor_json(bytes)
+            let document = ProfileDocument::from_vendor_json(bytes, names.get(sub_path).copied())
                 .map_err(|error| invalid(error.to_string()))?;
             let path = sub_path.to_owned();
             parsed.insert(path.clone(), document);

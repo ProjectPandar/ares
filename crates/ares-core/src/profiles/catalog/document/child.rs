@@ -1,0 +1,112 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Deserializer, de::Error};
+
+use crate::project::raw_settings::RawConfigValue;
+
+/// Original option values with a validated preset name.
+#[derive(Clone)]
+pub(in crate::profiles) struct ProfileDocument {
+    pub kind: String,
+    pub name: String,
+    pub inherits: Option<String>,
+    pub instantiation: Option<String>,
+    pub includes: Vec<String>,
+    pub preserve_default_thumbnails: bool,
+    pub fields: BTreeMap<String, RawConfigValue>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawProfileDocument {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default, deserialize_with = "present")]
+    name: Option<String>,
+    #[serde(default)]
+    inherits: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    instantiation: Option<Option<String>>,
+    #[serde(
+        rename = "include",
+        default,
+        deserialize_with = "super::deserialize_includes"
+    )]
+    includes: Vec<String>,
+    #[serde(flatten)]
+    fields: BTreeMap<String, RawConfigValue>,
+}
+
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+impl RawProfileDocument {
+    pub(super) fn bind<E: Error>(mut self, row_name: Option<&str>) -> Result<ProfileDocument, E> {
+        // PresetBundle.cpp:8439–8454 binds an unnamed include template to its row.
+        if let Some(row_name) = row_name
+            && self.nameless_template()
+        {
+            self.name = Some(row_name.to_owned());
+            self.instantiation = Some(Some("false".to_owned()));
+            self.fields.retain(|key, _| !template_metadata(key));
+        }
+        Ok(ProfileDocument {
+            kind: self.kind,
+            name: self.name.ok_or_else(|| E::missing_field("name"))?,
+            inherits: self.inherits,
+            instantiation: self.instantiation.flatten(),
+            includes: self.includes,
+            preserve_default_thumbnails: false,
+            fields: self.fields,
+        })
+    }
+
+    fn nameless_template(&self) -> bool {
+        self.name.as_deref().is_none_or(str::is_empty)
+            && matches!(
+                self.instantiation.as_ref().map(Option::as_deref),
+                None | Some(Some(""))
+            )
+            && self.fields.iter().all(|(key, value)| {
+                !template_metadata(key)
+                    || matches!(value, RawConfigValue::Text(text) if text.is_empty())
+            })
+    }
+}
+
+fn template_metadata(key: &str) -> bool {
+    key.eq_ignore_ascii_case("name") || key.eq_ignore_ascii_case("instantiation")
+}
+
+impl<'de> Deserialize<'de> for ProfileDocument {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        RawProfileDocument::deserialize(deserializer)?.bind(None)
+    }
+}
+
+impl ProfileDocument {
+    pub(in crate::profiles) fn from_catalog_vendor_file(
+        bytes: &[u8],
+        row_name: Option<&str>,
+    ) -> serde_json::Result<Self> {
+        serde_json::from_slice::<RawProfileDocument>(crate::profiles::without_utf8_bom(bytes))?
+            .bind(row_name)
+    }
+
+    pub(in crate::profiles) fn values(&self) -> BTreeMap<String, RawConfigValue> {
+        let mut values = self.fields.clone();
+        values.insert("type".to_owned(), RawConfigValue::Text(self.kind.clone()));
+        values.insert("name".to_owned(), RawConfigValue::Text(self.name.clone()));
+        for (key, value) in [
+            ("inherits", &self.inherits),
+            ("instantiation", &self.instantiation),
+        ] {
+            if let Some(value) = value {
+                values.insert(key.to_owned(), RawConfigValue::Text(value.clone()));
+            }
+        }
+        values
+    }
+}

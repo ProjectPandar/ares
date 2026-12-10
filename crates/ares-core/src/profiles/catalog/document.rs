@@ -1,3 +1,4 @@
+mod child;
 mod source;
 
 pub(in crate::profiles) use source::fold_inherited_from;
@@ -5,10 +6,11 @@ pub use source::{PresetInheritanceSource, preset_inheritance_source};
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, de::value::MapDeserializer};
+use serde::{Deserialize, Deserializer, de::value::MapDeserializer};
 use serde_json::Value;
 
-use crate::project::raw_settings::RawConfigValue;
+pub(in crate::profiles) use child::ProfileDocument;
+use child::RawProfileDocument;
 
 #[derive(Deserialize)]
 pub(in crate::profiles) struct CatalogInput {
@@ -16,13 +18,34 @@ pub(in crate::profiles) struct CatalogInput {
     pub imports: Vec<ImportedProfiles>,
 }
 
-#[derive(Deserialize)]
 pub(in crate::profiles) struct VendorInput {
     /// `VendorProfile::id`, the vendor index file stem that keys `PresetBundle::vendors`
     /// (`PresetBundle.cpp:7951-7962`).
     pub id: String,
     pub index: VendorIndex,
     pub files: BTreeMap<String, ProfileDocument>,
+}
+
+impl<'de> Deserialize<'de> for VendorInput {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Envelope {
+            id: String,
+            index: VendorIndex,
+            files: BTreeMap<String, RawProfileDocument>,
+        }
+
+        let Envelope { id, index, files } = Envelope::deserialize(deserializer)?;
+        let names = index.preset_row_names();
+        let files = files
+            .into_iter()
+            .map(|(path, document)| {
+                let name = names.get(path.as_str()).copied();
+                Ok((path, document.bind(name)?))
+            })
+            .collect::<Result<_, D::Error>>()?;
+        Ok(Self { id, index, files })
+    }
 }
 
 #[derive(Deserialize)]
@@ -43,6 +66,31 @@ pub(in crate::profiles) struct VendorIndex {
 #[derive(Deserialize)]
 pub(in crate::profiles) struct VendorEntry {
     pub sub_path: String,
+    #[serde(flatten)]
+    metadata: BTreeMap<String, Value>,
+}
+
+impl VendorEntry {
+    fn row_name(&self) -> Option<&str> {
+        self.metadata
+            .iter()
+            .rev()
+            .filter(|(key, _)| key.eq_ignore_ascii_case("name"))
+            .find_map(|(_, value)| value.as_str())
+            .filter(|name| !name.is_empty())
+    }
+}
+
+impl VendorIndex {
+    pub(super) fn preset_row_names(&self) -> BTreeMap<&str, &str> {
+        self.machine_list
+            .iter()
+            .chain(&self.process_list)
+            .chain(&self.filament_list)
+            .filter(|entry| !entry.sub_path.is_empty())
+            .filter_map(|entry| Some((entry.sub_path.as_str(), entry.row_name()?)))
+            .collect()
+    }
 }
 
 /// `machine_model_list` entry: `name` is the model id
@@ -56,26 +104,6 @@ pub(in crate::profiles) struct VendorModelEntry {
 #[derive(Deserialize)]
 pub(super) struct ImportedProfiles {
     pub profiles: Vec<ProfileDocument>,
-}
-
-/// Transport-only original option values. Typed option builders still own
-/// interpretation; retaining these values also supplies config-export key/nil
-/// provenance without introducing dynamic serde_json values in production.
-#[derive(Clone, Deserialize)]
-pub(in crate::profiles) struct ProfileDocument {
-    #[serde(rename = "type", default)]
-    pub kind: String,
-    pub name: String,
-    #[serde(default)]
-    pub inherits: Option<String>,
-    #[serde(default)]
-    pub instantiation: Option<String>,
-    #[serde(rename = "include", default, deserialize_with = "deserialize_includes")]
-    pub includes: Vec<String>,
-    #[serde(skip)]
-    pub preserve_default_thumbnails: bool,
-    #[serde(flatten)]
-    pub fields: BTreeMap<String, RawConfigValue>,
 }
 
 pub(in crate::profiles) fn last_wins_object(
@@ -242,7 +270,10 @@ impl VendorManifest {
 }
 
 impl ProfileDocument {
-    pub(super) fn from_vendor_json(bytes: &[u8]) -> serde_json::Result<Self> {
+    pub(super) fn from_vendor_json(
+        bytes: &[u8],
+        row_name: Option<&str>,
+    ) -> serde_json::Result<Self> {
         // Config.cpp:932–941 parses the object before folding metadata. Identical
         // keys take their last value, then bytewise order selects the first spelling.
         let mut fields: BTreeMap<String, serde_json::Value> =
@@ -264,22 +295,10 @@ impl ProfileDocument {
                 .zip(metadata)
                 .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value))),
         );
-        Self::deserialize(MapDeserializer::new(fields.into_iter()))
-    }
-
-    pub(in crate::profiles) fn values(&self) -> BTreeMap<String, RawConfigValue> {
-        let mut values = self.fields.clone();
-        values.insert("type".to_owned(), RawConfigValue::Text(self.kind.clone()));
-        values.insert("name".to_owned(), RawConfigValue::Text(self.name.clone()));
-        for (key, value) in [
-            ("inherits", &self.inherits),
-            ("instantiation", &self.instantiation),
-        ] {
-            if let Some(value) = value {
-                values.insert(key.to_owned(), RawConfigValue::Text(value.clone()));
-            }
-        }
-        values
+        RawProfileDocument::deserialize(MapDeserializer::<_, serde_json::Error>::new(
+            fields.into_iter(),
+        ))?
+        .bind(row_name)
     }
 }
 
