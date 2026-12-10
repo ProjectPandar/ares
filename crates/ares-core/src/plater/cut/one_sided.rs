@@ -43,6 +43,8 @@ pub struct CutSnap<Center = [f64; 2]> {
     pub depth: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    #[serde(default)]
+    pub z_angle: f32,
     #[serde(default = "default_space_proportion")]
     pub space_proportion: f32,
     #[serde(default = "default_bulge_proportion")]
@@ -209,6 +211,11 @@ impl<const N: usize> CutSnap<[f64; N]> {
         if !(0.05..=self.space_proportion).contains(&self.bulge_proportion) {
             return Err(SliceError::InvalidInput(
                 "snap bulge proportion must be in [0.05, space]".into(),
+            ));
+        }
+        if !(0.0..=180.0).contains(&f64::from(self.z_angle)) {
+            return Err(SliceError::InvalidInput(
+                "the snap zAngle must be in [0, 180] degrees".into(),
             ));
         }
         Ok(())

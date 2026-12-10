@@ -102,6 +102,7 @@ fn snap_center<const N: usize>(snap: CutSnap<Vec<f64>>) -> Result<CutSnap<[f64; 
         depth: snap.depth,
         radius_tolerance: snap.radius_tolerance,
         height_tolerance: snap.height_tolerance,
+        z_angle: snap.z_angle,
         space_proportion: snap.space_proportion,
         bulge_proportion: snap.bulge_proportion,
     })

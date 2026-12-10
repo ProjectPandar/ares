@@ -62,6 +62,8 @@ export type CutPlug = OneSidedConnectorDimensions & {
   zAngle?: number;
 };
 export type CutSnap = OneSidedConnectorDimensions & {
+  /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
+  zAngle?: number;
   /** Fraction in [0.10, 0.50]. Defaults to 0.30. */
   spaceProportion?: number;
   /** Fraction in [0.05, spaceProportion]. Defaults to 0.15. */

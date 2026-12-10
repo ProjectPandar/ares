@@ -54,6 +54,7 @@ pub fn export_sliced_3mf(
         PackageOptions {
             min_save,
             full_saved_cli_slice: false,
+            preserve_saved_plate_metadata: false,
             catalog,
             mesh_resources: None,
         },
@@ -64,6 +65,7 @@ pub fn export_sliced_3mf(
 struct PackageOptions<'a> {
     min_save: bool,
     full_saved_cli_slice: bool,
+    preserve_saved_plate_metadata: bool,
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
 }
@@ -75,6 +77,7 @@ fn write_sliced_3mf_package(
     PackageOptions {
         min_save,
         full_saved_cli_slice,
+        preserve_saved_plate_metadata,
         catalog,
         mesh_resources,
     }: PackageOptions<'_>,
@@ -121,6 +124,7 @@ fn write_sliced_3mf_package(
             .into_bytes(),
         filament_map: filament_map.to_vec(),
         logical_filament,
+        filament_maps: preserve_saved_plate_metadata.then(|| filament_map.to_vec()),
         gcode: processed.gcode,
         previews: extras.previews,
     };
@@ -278,12 +282,20 @@ impl<'a> CliSavedSlicedProject<'a> {
             loaded,
             archive_config,
         } = self;
+        let selected_plate = 1_u32;
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         let full_saved_cli_slice = upward.is_some() && !min_save;
+        // PartPlate.cpp:8480 carries the applied plate map into PlateData. The sliced archive
+        // captures the same config vector for the model-settings writer.
+        let preserve_saved_plate_metadata = full_saved_cli_slice
+            && archive.paths().any(|path| {
+                super::saved_assets::is_saved_sliced_member(path.as_str(), selected_plate)
+            });
         let options = PackageOptions {
             min_save,
             full_saved_cli_slice,
+            preserve_saved_plate_metadata,
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project()))
@@ -301,7 +313,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             (input, Box::new(loaded), archive_config),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
-                plate: Some(1),
+                plate: Some(selected_plate),
                 overrides: &ConfigOverrides::default(),
                 system_catalog,
             },
