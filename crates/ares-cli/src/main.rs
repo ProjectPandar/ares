@@ -1,5 +1,6 @@
 mod args;
 mod assembly;
+mod cli_info;
 mod compatible_machine;
 mod custom_gcodes;
 mod diagnostics;
@@ -35,7 +36,7 @@ use failure::{CliFailure, slice_error_to_failure, substitution_warnings};
 use positional_warnings::PositionalWarnings;
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let (mut cli, export_before_slice) = args::parse();
+    let (cli, export_before_slice, info_before_slice) = args::parse();
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();
@@ -53,16 +54,13 @@ async fn main() {
             }
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
-        None if cli.direct.export_stl => export_stl::run_direct(&cli.direct),
-        None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None => {
-            let export_3mf = cli.direct.export_3mf.clone();
-            match export_3mf.as_deref() {
-                Some(output) => {
-                    export_3mf::run_direct(&mut cli.direct, output, &mut warnings).await
-                }
-                None => direct_stl::run(cli.direct, export_before_slice, &mut warnings).await,
-            }
+            cli_info::dispatch_none(
+                cli.direct,
+                (export_before_slice, info_before_slice),
+                &mut warnings,
+            )
+            .await
         }
     };
     if let Err(failure) = result {

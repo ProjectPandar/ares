@@ -204,6 +204,7 @@ fn point(point: Point3d) -> [f64; 3] {
 fn incompatible_action(args: &DirectSliceArgs) -> Option<&'static str> {
     [
         (args.selection.is_some(), "slice"),
+        (args.info, "info"),
         (args.export_settings.is_some(), "export-settings"),
         (args.export_3mf.is_some(), "export-3mf"),
         (args.export_statistics, "export-statistics"),

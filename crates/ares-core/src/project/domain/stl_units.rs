@@ -74,6 +74,14 @@ impl ImportedStl {
         &self.volume
     }
 
+    /// `ModelObject::print_info` text for this imported STL volume.
+    pub fn print_info_text(&self) -> Result<String, SliceError> {
+        super::print_info::raw_mesh_print_info_text(
+            self.volume.source_model_path(),
+            &[&self.volume],
+        )
+    }
+
     /// Set the number of objects from this input in a CLI STL model batch.
     #[must_use]
     pub fn with_cli_clone_count(mut self, count: u16) -> Self {

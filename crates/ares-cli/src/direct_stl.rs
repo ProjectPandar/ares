@@ -30,6 +30,7 @@ pub(crate) use ground::DirectGroundArgs;
 pub(super) async fn run(
     mut args: DirectSliceArgs,
     export_before_slice: bool,
+    info_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
@@ -110,6 +111,20 @@ pub(super) async fn run(
     pipe.loading_finished();
     repetitions::admit(args.repetitions, &output)?;
     ground::admit_outcome(ground_point_missed, laid, &output, None)?;
+    let info_text = if args.info {
+        Some(info_text(
+            &output,
+            &models,
+            &imported,
+            &single_input,
+            filename,
+        )?)
+    } else {
+        None
+    };
+    if info_before_slice && let Some(text) = &info_text {
+        crate::cli_info::print_text(text)?;
+    }
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load_direct_stl(
         SlicerContext::new(0)
@@ -316,6 +331,9 @@ pub(super) async fn run(
             &mut completed,
         )?;
     }
+    if !info_before_slice && let Some(text) = &info_text {
+        crate::cli_info::print_text(text)?;
+    }
     if let Some((destination, json)) = export_after {
         settings_export::write(destination, &json?)?;
     }
@@ -324,4 +342,55 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     plates::write_result(&output, (selection, args.strict), &completed);
     Ok(())
+}
+
+fn info_text(
+    output: &Path,
+    models: &[ares_core::ImportedStl],
+    imported: &Option<ares_core::ImportedStl>,
+    single_input: &[u8],
+    filename: &str,
+) -> Result<String, CliFailure> {
+    if !models.is_empty() {
+        return models
+            .iter()
+            .rev()
+            .map(|model| model.print_info_text())
+            .collect::<Result<String, _>>()
+            .map_err(|error| {
+                crate::cli_info::info_failure(
+                    error,
+                    #[cfg(target_os = "linux")]
+                    output,
+                )
+            });
+    }
+    if let Some(imported) = imported {
+        return imported.print_info_text().map_err(|error| {
+            crate::cli_info::info_failure(
+                error,
+                #[cfg(target_os = "linux")]
+                output,
+            )
+        });
+    }
+    if single_input.is_empty() {
+        return Ok(String::new());
+    }
+    let mut project = ares_core::load_cli_stl_project(single_input, filename).map_err(|error| {
+        slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    })?;
+    project.add_default_instances();
+    project.print_info_text().map_err(|error| {
+        crate::cli_info::info_failure(
+            error,
+            #[cfg(target_os = "linux")]
+            output,
+        )
+    })
 }

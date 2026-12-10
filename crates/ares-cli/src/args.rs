@@ -11,7 +11,7 @@ pub(crate) use booleans::action_bool;
 use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
 
-pub(crate) fn parse() -> (Cli, bool) {
+pub(crate) fn parse() -> (Cli, bool, bool) {
     let matches = print_options::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if cli.command.is_none() {
@@ -23,7 +23,11 @@ pub(crate) fn parse() -> (Cli, bool) {
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
-    if cli.command.is_none() && !cli.direct.inspect_mesh && cli.direct.needs_slice_destination() {
+    if cli.command.is_none()
+        && !cli.direct.inspect_mesh
+        && !cli.direct.info
+        && cli.direct.needs_slice_destination()
+    {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         print_options::command()
             .mut_arg("selection", |arg| arg.requires("slice_destination"))
@@ -44,7 +48,11 @@ pub(crate) fn parse() -> (Cli, bool) {
         .index_of("export_settings")
         .zip(matches.index_of("selection"))
         .is_some_and(|(export, slice)| export < slice);
-    (cli, export_before_slice)
+    let info_before_slice = matches
+        .index_of("info")
+        .zip(matches.index_of("selection"))
+        .is_some_and(|(info, slice)| info < slice);
+    (cli, export_before_slice, info_before_slice)
 }
 
 pub(crate) fn require_single_input(inputs: &[PathBuf]) {
@@ -90,10 +98,13 @@ pub(crate) struct DirectSliceArgs {
     /// Inspect loaded mesh geometry and emit the upstream JSON summary.
     #[arg(long)]
     pub(crate) inspect_mesh: bool,
+    /// Output model info for loaded objects; later actions still run.
+    #[arg(long)]
+    pub(crate) info: bool,
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh", "info"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -222,7 +233,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
-    #[arg(required_unless_present = "inspect_mesh")]
+    #[arg(required_unless_present_any = ["inspect_mesh", "info"])]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
