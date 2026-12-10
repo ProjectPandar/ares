@@ -50,6 +50,8 @@ mod saved_mesh_stat;
 mod saved_part_extruder;
 #[path = "export_3mf_sliced/saved_part_provenance.rs"]
 mod saved_part_provenance;
+#[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
+mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/tray_info_idx.rs"]
 mod tray_info_idx;
 #[path = "export_3mf_sliced/two_slot_archive.rs"]
