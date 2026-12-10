@@ -60,6 +60,8 @@ mod uptodate;
 
 #[path = "export_3mf_sliced/replacement.rs"]
 mod replacement;
+#[path = "export_3mf_sliced/saved_routes.rs"]
+mod saved_routes;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;
