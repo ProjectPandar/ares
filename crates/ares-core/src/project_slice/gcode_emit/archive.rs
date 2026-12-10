@@ -60,6 +60,7 @@ pub(super) fn facts(
                     })
                     .collect(),
                 identify_ids: copies.iter().map(|copy| copy.label_id).collect(),
+                instance_indices: copies.iter().map(|copy| copy.source_instance).collect(),
                 bounds: footprint.bounds,
                 area: footprint.area,
                 layer_height: footprint.layer_height,

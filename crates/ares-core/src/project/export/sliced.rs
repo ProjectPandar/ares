@@ -6,6 +6,7 @@ use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 
 mod ids;
+mod records;
 
 use super::{
     DEFAULT_SLICED_FILAMENT_MAP, MeshResources, SavedModel, Sliced, SlicedMembers, deferred,
@@ -95,22 +96,15 @@ fn write_sliced_3mf_package(
         .archive
         .take()
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-    let mut identify_ids = vec![None; model.objects.len()];
     let mismatch = || invalid("captured plate does not match model objects");
-    for object in &archive.objects {
-        let id = identify_ids
-            .get_mut(object.model_index)
-            .ok_or_else(mismatch)?;
-        if id.replace(object.identify_ids.clone()).is_some() {
-            return Err(mismatch());
-        }
-    }
-    if identify_ids
-        .iter()
-        .any(|ids| ids.as_ref().is_none_or(Vec::is_empty))
-    {
-        return Err(mismatch());
-    }
+    let expected: Option<Vec<usize>> = full_saved_cli_slice.then(|| {
+        model
+            .objects
+            .iter()
+            .map(|object| object.instances.len())
+            .collect()
+    });
+    records::check_identify_ids(&archive.objects, model.objects.len(), expected.as_deref())?;
     let filament_map = if full_saved_cli_slice {
         archive
             .saved_single_nozzle_filament_map
@@ -126,10 +120,17 @@ fn write_sliced_3mf_package(
     if arranged {
         // The saved model was built from the pre-arrangement project; the
         // sliced archive carries the arranged instance transforms.
+        let mut seen = vec![false; model.objects.len()];
         for object in &archive.objects {
             if object.instance_transforms.is_empty() {
                 continue;
             }
+            // Arranged copy-back over several transformation groups of one
+            // object is not covered yet; keep refusing it as a mismatch.
+            if seen[object.model_index] {
+                return Err(mismatch());
+            }
+            seen[object.model_index] = true;
             if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
             {
                 return Err(mismatch());
@@ -143,29 +144,19 @@ fn write_sliced_3mf_package(
             }
         }
     }
-    let sliced =
-        SlicedMembers {
-            plate: 1,
-            object_ids: archive
-                .objects
-                .iter()
-                .flat_map(|object| {
-                    object.identify_ids.iter().enumerate().map(
-                        move |(instance_index, identify_id)| {
-                            (object.model_index, instance_index as u32, *identify_id)
-                        },
-                    )
-                })
-                .collect(),
-            plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
-            slice_info: xml::slice_info(&archive, &processed, 1, filament_map, (slot, catalog))
-                .into_bytes(),
-            filament_map: filament_map.to_vec(),
-            logical_filament,
-            filament_maps: preserve_saved_plate_metadata.then(|| filament_map.to_vec()),
-            gcode: processed.gcode,
-            previews: extras.previews,
-        };
+    let object_ids = records::sorted_object_ids(&archive.objects)?;
+    let sliced = SlicedMembers {
+        plate: 1,
+        object_ids,
+        plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
+        slice_info: xml::slice_info(&archive, &processed, 1, filament_map, (slot, catalog))
+            .into_bytes(),
+        filament_map: filament_map.to_vec(),
+        logical_filament,
+        filament_maps: preserve_saved_plate_metadata.then(|| filament_map.to_vec()),
+        gcode: processed.gcode,
+        previews: extras.previews,
+    };
     write_package(
         &model.objects,
         archive.project_settings,

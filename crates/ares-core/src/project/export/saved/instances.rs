@@ -5,10 +5,9 @@ use crate::SliceError;
 
 pub(super) fn saved_instance(
     instance: &crate::ProjectInstance,
-    (object, settings, count, full_cli_slice, full_bambu): (
+    (object, settings, full_cli_slice, full_bambu): (
         &crate::ProjectObject,
         &ObjectSettings,
-        usize,
         bool,
         bool,
     ),
@@ -19,8 +18,7 @@ pub(super) fn saved_instance(
         || !safe_name(object.name())
         || (!translation_only && !full_cli_slice)
         || (!translation_only
-            && (count > 1
-                || !instance.auto_drop()
+            && (!instance.auto_drop()
                 || !supports_build_transform(object, settings, transform, full_bambu)))
     {
         return Err(deferred("saved model metadata or transforms"));
