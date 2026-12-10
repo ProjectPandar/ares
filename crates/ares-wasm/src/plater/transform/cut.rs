@@ -47,6 +47,8 @@ struct OrientedDowelJson {
     depth_per_side: f32,
     radius_tolerance: f32,
     height_tolerance: f32,
+    #[serde(default)]
+    z_angle: f32,
     shape: Option<DowelShape>,
 }
 
@@ -86,6 +88,7 @@ fn dowel_center<const N: usize>(
         depth_per_side: dowel.depth_per_side,
         radius_tolerance: dowel.radius_tolerance,
         height_tolerance: dowel.height_tolerance,
+        z_angle: dowel.z_angle,
     })
 }
 
@@ -117,6 +120,7 @@ fn oriented_connector(entry: OrientedConnectorJson) -> Result<CutOrientedConnect
                 depth_per_side: entry.depth_per_side,
                 radius_tolerance: entry.radius_tolerance,
                 height_tolerance: entry.height_tolerance,
+                z_angle: entry.z_angle,
             };
             Ok(match entry.shape {
                 Some(DowelShape::Circle) => CutOrientedConnector::RoundDowel(dowel),

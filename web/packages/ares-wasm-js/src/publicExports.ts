@@ -43,6 +43,8 @@ export type CutDowel = {
   depthPerSide: number;
   radiusTolerance: number;
   heightTolerance: number;
+  /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
+  zAngle?: number;
 };
 
 type OneSidedConnectorDimensions = {

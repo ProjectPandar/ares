@@ -3,7 +3,9 @@
 use super::{
     CutMesh, Point3d, ProjectMesh, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
     centered_mesh,
-    connector::{HOLE_OVERLAP, connector_transform, point, radial_mesh, square_mesh},
+    connector::{
+        HOLE_OVERLAP, connector_rotation, connector_transform, point, radial_mesh, square_mesh,
+    },
     snap::snap_mesh,
 };
 use crate::{
@@ -28,7 +30,7 @@ impl ProjectObject {
                 Some(
                     from_cut
                         .without_translation()
-                        .then(plug_rotation(plug.z_angle)),
+                        .then(connector_rotation(plug.z_angle)),
                 ),
             ),
             (name, ids),
@@ -49,7 +51,7 @@ impl ProjectObject {
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),
             (
                 Point3d::new(x - offset.x, y - offset.y, z),
-                Some(plug_rotation(plug.z_angle)),
+                Some(connector_rotation(plug.z_angle)),
             ),
             (name, ids),
         )
@@ -176,17 +178,6 @@ impl ProjectObject {
             volume
         })
     }
-}
-
-fn plug_rotation(z_angle_degrees: f32) -> Transform3d {
-    let angle = f64::from(std::f32::consts::PI * z_angle_degrees / 180.0);
-    let (sin, cos) = angle.sin_cos();
-    Transform3d::from_rows([
-        [cos, sin, 0.0, 0.0],
-        [-sin, cos, 0.0, 0.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ])
 }
 
 fn plug_profile(shape: CutPlugShape, style: CutPlugStyle) -> ProjectMesh {
