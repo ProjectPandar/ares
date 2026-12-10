@@ -6,6 +6,7 @@ use support::check;
 const SLICE_ONE: &[&str] = &["--slice", "1", "--outputdir", "out"];
 const SLICE_TWO: &[&str] = &["--slice", "2", "--outputdir", "out"];
 const SLICE_THREE: &[&str] = &["--slice", "3", "--outputdir", "out"];
+const SLICE_NEGATIVE: &[&str] = &["--slice", "-1", "--outputdir", "out"];
 const SLICE_ALL: &[&str] = &["--slice", "0", "--outputdir", "out"];
 const SUBCOMMAND_ONE: &[&str] = &["slice", "--plate", "1", "-o", "out/plate_1.gcode"];
 const EXPORT_SLICED: &[&str] = &["--slice", "1", "--export-3mf", "exports/project.3mf"];
@@ -90,6 +91,17 @@ fn direct_selected_missing_plate() {
         Saved::Multi,
         SLICE_THREE,
         SLICE_THREE,
+        Outcome::Fail(254),
+    );
+}
+
+#[test]
+fn direct_negative_plate() {
+    check(
+        "direct-negative-plate",
+        Saved::Multi,
+        SLICE_NEGATIVE,
+        SLICE_NEGATIVE,
         Outcome::Fail(254),
     );
 }
