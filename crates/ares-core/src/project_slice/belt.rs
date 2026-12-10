@@ -1,4 +1,4 @@
-//! BeltTransformPipeline and the bounded belt print admission.
+//! BeltTransformPipeline and belt print admission.
 
 pub(super) mod back_transform;
 pub(super) mod kinematics;
@@ -17,7 +17,6 @@ pub(super) const EPSILON: f64 = 1e-4;
 mod active_purge;
 pub(super) mod brim;
 pub(super) use active_purge::align_active_purge_plans;
-mod contour_admission;
 mod filament_admission;
 use filament_admission::{admits_independent_heads, admits_multiple_filaments};
 pub(super) mod floor_context;
@@ -218,7 +217,6 @@ pub(super) fn admit(
     {
         return Err(unsupported("multi_placement_brim"));
     }
-    contour_admission::admit(objects)?;
     let axis = printer.belt_slice_rotation;
     let angle = printer.belt_slice_rotation_angle.0;
     let unsupported_rotation = match axis {

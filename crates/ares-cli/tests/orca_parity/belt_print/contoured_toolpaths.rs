@@ -13,6 +13,8 @@ const STOCK_CONTROL: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-contoured-toolpaths/stock-control.3mf");
 const STOCK_CONTOURED: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-contoured-toolpaths/stock-contoured.3mf");
+const TWO_OBJECTS: &[u8] =
+    include_bytes!("../../../../../tests/parity/belt-placement/by-object.3mf");
 
 #[test]
 fn matches_contoured_belt_toolpaths_and_changes_the_standard_motion_stream() {
@@ -42,6 +44,16 @@ async fn matches_multipart_contoured_belt_toolpaths_through_cli_and_api() {
 #[tokio::test]
 async fn matches_multipart_belt_toolpaths_control_through_cli_and_api() {
     compare_multipart("multipart-control", false).await;
+}
+
+#[tokio::test]
+async fn matches_two_object_contoured_belt_toolpaths_through_cli_and_api() {
+    compare_two_objects("two-objects-contour-both", false).await;
+}
+
+#[tokio::test]
+async fn matches_single_two_object_contoured_belt_toolpath_through_cli_and_api() {
+    compare_two_objects("two-objects-contour-one-object", true).await;
 }
 
 async fn compare_one_placement(label: &str, contoured: bool) {
@@ -111,6 +123,93 @@ fn one_placement_project(contoured: bool) -> Vec<u8> {
             config.insert(key.to_owned(), json!(value));
         }
         serde_json::to_vec(&config).unwrap()
+    })
+}
+
+async fn compare_two_objects(label: &str, one_object_override: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("two-object contour parity requires Native OrcaSlicer");
+        return;
+    };
+    let input = two_object_project(one_object_override);
+    let work = runner
+        .work_dir()
+        .join(format!("contoured-toolpaths-{label}"));
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), &input).unwrap();
+    stages::run(
+        runner.bin(),
+        ARGS.map(str::to_owned),
+        stages::Stage::Slice,
+        &work,
+    )
+    .unwrap();
+    fs::rename(&out, work.join("native")).unwrap();
+    let native = fs::read(work.join("native/plate_1.gcode")).unwrap();
+    fs::create_dir(&out).unwrap();
+    let result = run_ares(&work);
+    assert!(result.status.success(), "Ares exited in {work:?}");
+    let cli = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native, &cli)
+        .unwrap_or_else(|error| panic!("CLI: {error}; {work:?}"));
+    let api = crate::runner::application::slice_project_plate_validated(
+        &input,
+        GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
+        None,
+        &ConfigOverrides::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
+    golden::compare_ordered_bytes_generator_only(&native, &api)
+        .unwrap_or_else(|error| panic!("public API: {error}; {work:?}"));
+}
+
+fn two_object_project(one_object_override: bool) -> Vec<u8> {
+    super::rewrite_project(TWO_OBJECTS, |member, bytes| match member {
+        "Metadata/project_settings.config" => {
+            let mut config: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_slice(&bytes).unwrap();
+            for (key, value) in [
+                ("zaa_enabled", if one_object_override { "0" } else { "1" }),
+                ("zaa_minimize_perimeter_height", "0"),
+                ("zaa_min_z", "0.01"),
+                ("zaa_dont_alternate_fill_direction", "0"),
+                ("print_sequence", "by layer"),
+                ("wall_loops", "1"),
+                ("bottom_shell_layers", "2"),
+                ("top_shell_layers", "0"),
+                ("sparse_infill_density", "0%"),
+                ("enable_support", "0"),
+                ("enforce_support_layers", "0"),
+                ("detect_thin_wall", "0"),
+                ("overhang_reverse", "0"),
+                ("timelapse_type", "0"),
+                ("enable_wrapping_detection", "0"),
+                ("skirt_loops", "0"),
+                ("skirt_height", "0"),
+                ("enable_prime_tower", "0"),
+                ("enable_belt_purge_tower", "0"),
+                ("brim_type", "no_brim"),
+                ("brim_width", "0"),
+                ("leading_brim_length", "0"),
+                ("extra_brim_width", "0"),
+            ] {
+                config.insert(key.to_owned(), serde_json::json!(value));
+            }
+            serde_json::to_vec(&config).unwrap()
+        }
+        "Metadata/model_settings.config" if one_object_override => {
+            let xml = String::from_utf8(bytes).unwrap();
+            xml.replacen(
+                "  <object id=\"4\">",
+                "  <object id=\"4\">\n    <metadata key=\"zaa_enabled\" value=\"1\"/>",
+                1,
+            )
+            .into_bytes()
+        }
+        _ => bytes,
     })
 }
 
