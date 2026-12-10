@@ -204,20 +204,23 @@ export function guiConfigLines(
     captureReloaded = orcaReloaded(copy, leg);
   }
   const defs = nativeConfigDef(repositoryRoot);
-  const printed = (key: string, value: unknown) =>
-    `; ${key} = ${
-      typeof value === "string"
-        ? value
-            .replace(/[\\"]/g, (match) => `\\${match}`)
-            .replace(/\r/g, "\\r")
-            .replace(/\n/g, "\\n")
-        : defs.get(key)!.type === "strings"
-          ? cstyle(value as string[])
-          : (value as string[]).join(defs.get(key)!.type === "points_groups" ? "#" : ",")
-    }`;
   return Object.entries(capture)
     .filter(([key, value]) => key in captureReloaded && JSON.stringify(captureReloaded[key]) !== JSON.stringify(value))
-    .map(([key]) => [printed(key, reloaded[key]), printed(key, state[key])]);
+    .map(([key]) => [configLine(defs, key, reloaded[key]), configLine(defs, key, state[key])]);
+}
+
+/** The config line of `key` holding `value`, printed as ConfigOption::serialize does (Config.cpp:76-147). */
+export function configLine(defs: ReturnType<typeof nativeConfigDef>, key: string, value: unknown) {
+  return `; ${key} = ${
+    typeof value === "string"
+      ? value
+          .replace(/[\\"]/g, (match) => `\\${match}`)
+          .replace(/\r/g, "\\r")
+          .replace(/\n/g, "\\n")
+      : defs.get(key)!.type === "strings"
+        ? cstyle(value as string[])
+        : (value as string[]).join(defs.get(key)!.type === "points_groups" ? "#" : ",")
+  }`;
 }
 
 /**
