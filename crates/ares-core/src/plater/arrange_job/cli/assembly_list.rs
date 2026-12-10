@@ -5,7 +5,7 @@ use crate::plater::arrange_job::{
     TowerPositions, exclusion_items, finalize, params, polygon, prepare::real_print_sequence,
     set_at,
 };
-use crate::plater::plate_list::{Towers, tower_seed_position};
+use crate::plater::plate_list::{PlateList, Towers, tower_seed_position};
 use crate::plater::{ArrangeSettings, PlaterEdits, PlaterSession};
 use crate::project::assembly::{AssemblyArrangeOptions, AssemblyListPlacement};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
@@ -126,6 +126,9 @@ impl ListPacking {
             )?);
         }
         fixed.extend(exclusion_items(settings, &self.full, 1, 0));
+        if self.settings.avoid_extrusion_cali_region {
+            fixed.extend(PlateList::nonprefered_areas(1));
+        }
         params.excluded_regions =
             exclusion_items(settings, &self.full, 1, (1.0 / SCALING_FACTOR) as i64);
         pack_cli_plate(&mut items, &mut fixed, &self.config, &mut params)

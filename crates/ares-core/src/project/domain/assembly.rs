@@ -100,12 +100,13 @@ impl Assembly<'_> {
         allow_rotations: bool,
         align_to_y_axis: Option<bool>,
         allow_multicolor_oneplate: Option<bool>,
+        avoid_extrusion_cali_region: bool,
     ) -> Self {
         self.arrange_options = AssemblyArrangeOptions {
             allow_rotations,
             align_to_y_axis,
             allow_multicolor_oneplate,
-            avoid_extrusion_cali_region: false,
+            avoid_extrusion_cali_region,
         };
 
         self

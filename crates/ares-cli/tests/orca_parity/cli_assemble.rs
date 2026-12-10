@@ -4,6 +4,8 @@
 mod fixture;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
+#[path = "cli_assemble/list_calibration.rs"]
+mod list_calibration;
 #[path = "cli_assemble/list_fixed_tower.rs"]
 mod list_fixed_tower;
 #[path = "cli_assemble/list_grouped_params.rs"]
