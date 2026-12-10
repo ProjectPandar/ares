@@ -1,4 +1,7 @@
 #[cfg(test)]
+#[path = "active_tower_relocation.rs"]
+mod active_tower_relocation;
+#[cfg(test)]
 #[path = "adaptive_pa_activation_edits_hold_arachne_parity.rs"]
 mod adaptive_pa_activation_edits_hold_arachne_parity;
 #[cfg(test)]
