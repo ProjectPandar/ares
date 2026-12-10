@@ -137,10 +137,30 @@ impl DirectSliceArgs {
             && self.export_3mf.is_none()
             && self.export_settings.is_none()
     }
+
+    fn supports_unsliced_stl_export(&self) -> bool {
+        self.selection.is_none()
+            && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
+            && self.export_3mf.is_some()
+            && self.load_settings.is_some()
+            && self.load_filaments.is_some()
+            && self.arrange.disabled()
+            && !self.convert_unit
+            && !self.ground.requested()
+            && !self.uptodate
+            && self.export_settings.is_none()
+    }
 }
 
 fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
-    args.supports_single_loaded_stl_slice() && !args.convert_unit && !args.ground.requested()
+    let direct_stl_slice = args.supports_single_loaded_stl_slice();
+    let unsliced_shape = args.supports_unsliced_stl_export();
+    let unsliced_stl_export = unsliced_shape
+        && matches!(
+            args.saved_transform.ordered(),
+            [CliSavedProjectTransform::RotateZ(_) | CliSavedProjectTransform::Scale(_)]
+        );
+    (direct_stl_slice || unsliced_stl_export) && !args.convert_unit && !args.ground.requested()
 }
 
 pub(crate) fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
