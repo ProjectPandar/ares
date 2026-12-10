@@ -76,26 +76,33 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
         .flat_map(|object| object.volumes().iter().map(|part| part.source_model_path()))
         .collect();
 
-    let additional = archive.paths().filter(|path| {
-        !paths.contains(path.as_str())
-            && !matches!(
-                path.as_str(),
-                MODEL
-                    | "3D/_rels/3dmodel.model.rels"
-                    | "_rels/.rels"
-                    | "[Content_Types].xml"
-                    | "Metadata/project_settings.config"
-                    | "Metadata/model_settings.config"
-                    | "Metadata/slice_info.config"
-                    | "Metadata/filament_sequence.json"
-                    | "Metadata/layer_heights_profile.txt"
-                    | "Metadata/brim_ear_points.txt"
-            )
-    });
+    let additional = archive
+        .paths()
+        .filter(|path| {
+            !paths.contains(path.as_str())
+                && !matches!(
+                    path.as_str(),
+                    MODEL
+                        | "3D/_rels/3dmodel.model.rels"
+                        | "_rels/.rels"
+                        | "[Content_Types].xml"
+                        | "Metadata/project_settings.config"
+                        | "Metadata/model_settings.config"
+                        | "Metadata/slice_info.config"
+                        | "Metadata/filament_sequence.json"
+                        | "Metadata/layer_heights_profile.txt"
+                        | "Metadata/brim_ear_points.txt"
+                )
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    // bbs_3mf.cpp:7360-7362,7657-7659: drop a fully shared object's empty
+    // split member only when an imported reuse explains it.
+    let additional = saved_assets::drop_explained_empty_splits(&mut archive, project, additional)?;
     let additional = if full_cli_slice {
-        additional.cloned().collect::<Vec<_>>()
+        additional
     } else {
-        saved_assets::unsliced_admitted(additional)?
+        saved_assets::unsliced_admitted(additional.iter())?
     };
     let extras = if additional.is_empty() {
         SavedArchiveExtras::default()

@@ -181,12 +181,12 @@ pub fn export_arranged_sliced_3mf(
             None,
             (None, None),
             Vec::new(),
+            None,
         ),
         None,
     )
 }
 
-/// The one loaded item the CLI and sliced exports keep: the opened file's `OrcaSlicer` tag.
 fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
     version
         .map(|version| ("OrcaSlicer".to_owned(), version.to_owned()))
@@ -202,20 +202,23 @@ type PackageMetadata<'a> = (
     Option<PlatePreviews>,
     PlateMaps,
     Vec<(String, Vec<u8>)>,
+    Option<MeshResources>,
 );
 
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_ids, mut previews, plate_maps, stored_members): PackageMetadata<
-        '_,
-    >,
+    (
+        loaded_metadata, saved_instance_ids, mut previews, plate_maps, stored_members,
+        saved_sharing,
+    ): PackageMetadata<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
-        .and_then(|sliced| sliced.mesh_resources.take());
+        .and_then(|s| s.mesh_resources.take())
+        .or(saved_sharing);
     let objects = object_entries(objects, sharing.as_ref());
     let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {

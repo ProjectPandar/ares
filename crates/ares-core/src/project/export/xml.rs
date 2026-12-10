@@ -69,16 +69,11 @@ pub(super) fn main_model(
     metadata::write(&mut out, loaded_metadata);
     out.push_str(" <resources>\n");
     for object in objects {
-        let ObjectEntry {
-            id,
-            backup_id,
-            path,
-            ..
-        } = object;
-        let path = quick_xml::escape::escape(path);
+        let ObjectEntry { id, backup_id, .. } = object;
         let suffix = object.uuid_suffix();
         writeln!(out, "  <object id=\"{id}\" p:UUID=\"{backup_id:08x}{suffix}\" type=\"model\">\n   <components>").unwrap();
-        for (id, prefix, part) in object.parts() {
+        for (id, path, prefix, part) in object.parts() {
+            let path = quick_xml::escape::escape(path);
             // The model stream uses float::max_digits10 (bbs_3mf.cpp:7143–7151).
             let transform = transform_3mf(part.transform, 9);
             writeln!(out, "    <component p:path=\"/{path}\" objectid=\"{id}\" p:UUID=\"{prefix:08x}-b206-40ff-9872-83e8017abed1\" transform=\"{transform}\"/>").unwrap();
@@ -160,7 +155,7 @@ pub(super) fn model_settings(
         writeln!(out, "  <object id=\"{id}\" auto_drop=\"{auto_drop}\">").unwrap();
         metadata(&mut out, "    ", "name", &object.object.name);
         write_metadata(&mut out, "    ", &object.object.metadata);
-        for (id, _, part) in object.parts() {
+        for (id, _, _, part) in object.parts() {
             let name = quick_xml::escape::escape(&part.mesh.name);
             let filename = quick_xml::escape::escape(&part.source_file);
             // `_add_model_config_file_to_archive` uses double::max_digits10 (bbs_3mf.cpp:8301).

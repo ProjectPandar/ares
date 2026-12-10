@@ -1,71 +1,147 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::{
     MODEL,
     geometry::{Object, Part},
 };
+use crate::project::facets_annotation::FacetsAnnotation;
 use crate::{Project, ProjectVolume, ProjectVolumeType};
 
 #[derive(Clone, Copy)]
 struct Slot {
     offset: u32,
-    reuse: bool,
+    fresh: bool,
+    // Cross-object reuse: (owner object index, offset within that object).
+    owner: Option<(usize, u32)>,
+}
+
+struct Owner<'a> {
+    geometry: usize,
+    facets: [&'a FacetsAnnotation; 4],
+    object: usize,
+    offset: u32,
 }
 
 pub(super) struct MeshResources {
-    slots: Vec<Slot>,
-    count: u32,
+    objects: Vec<Vec<Slot>>,
 }
 
 impl MeshResources {
-    pub(super) fn for_project(project: &Project) -> Option<Self> {
-        let ([_], [object]) = (project.plates(), project.objects()) else {
-            return None;
-        };
-        let ([instance], volumes) = (object.instances(), object.volumes()) else {
-            return None;
-        };
-        if !instance.printable() || volumes.len() < 2 {
+    /// The project-wide sharing plan of bbs_3mf.cpp:7365-7400: a volume whose
+    /// imported sharing key was already seen with the same geometry and equal
+    /// facet annotations reuses the owner's resource; otherwise it allocates
+    /// a fresh one and becomes the key's owner (:7392). The sliced route
+    /// admits one object of at least two split parts; the saved route admits
+    /// one ordinary part per object over any number of objects.
+    pub(super) fn for_project(project: &Project, saved_route: bool) -> Option<Self> {
+        let objects = project.objects();
+        if project.plates().len() != 1 || objects.is_empty() {
             return None;
         }
-        let mut ids = BTreeSet::new();
-        let mut owners = BTreeMap::new();
-        let mut slots = Vec::with_capacity(volumes.len());
-        for volume in volumes {
-            if !is_unpainted_split_part(volume) || !ids.insert(volume.id()) {
+        if saved_route
+            && objects
+                .iter()
+                .any(|object| object.instances().len() != 1 || object.volumes().len() != 1)
+        {
+            return None;
+        }
+        let mut owners: BTreeMap<u32, Owner<'_>> = BTreeMap::new();
+        let mut plan = Vec::with_capacity(objects.len());
+        for (index, object) in objects.iter().enumerate() {
+            if !saved_route && !sliced_admits(object) {
                 return None;
             }
-            let key = volume.mesh_sharing_key();
-            let reuse = key != volume.id();
-            let geometry = volume.mesh().geometry_identity();
-            let offset = if reuse {
-                owners.get(&key).filter(|(owner, _)| *owner == geometry)?.1
-            } else {
-                let offset = owners.len() as u32;
-                owners.insert(key, (geometry, offset));
-                offset
-            };
-            slots.push(Slot { offset, reuse });
+            let mut slots = Vec::with_capacity(object.volumes().len());
+            for volume in object.volumes() {
+                let slot = slot_for(volume, index, &slots, &mut owners)?;
+                slots.push(slot);
+            }
+            plan.push(slots);
         }
-        (owners.len() < slots.len()).then_some(Self {
-            slots,
-            count: owners.len() as u32,
-        })
+        let any_reuse = plan.iter().flatten().any(|slot| !slot.fresh);
+        any_reuse.then_some(Self { objects: plan })
     }
 }
 
-fn is_unpainted_split_part(volume: &ProjectVolume) -> bool {
+fn sliced_admits(object: &crate::ProjectObject) -> bool {
+    let ([instance], volumes) = (object.instances(), object.volumes()) else {
+        return false;
+    };
+    instance.printable() && volumes.len() >= 2
+}
+
+fn slot_for<'a>(
+    volume: &'a ProjectVolume,
+    object_index: usize,
+    slots: &[Slot],
+    owners: &mut BTreeMap<u32, Owner<'a>>,
+) -> Option<Slot> {
+    if !is_unpainted_split_part(volume) {
+        return None;
+    }
+    let key = volume.mesh_sharing_key();
+    let facets = facets(volume);
+    let geometry = volume.mesh().geometry_identity();
+    if let Some(owner) = owners.get(&key) {
+        if owner.geometry != geometry {
+            return None;
+        }
+        if owner.facets == facets {
+            let shared = (owner.object != object_index).then_some((owner.object, owner.offset));
+            return Some(Slot {
+                offset: owner.offset,
+                fresh: false,
+                owner: shared,
+            });
+        }
+        // bbs_3mf.cpp:7379-7392: differing facets allocate a fresh resource
+        // and the first owner keeps the key.
+        let offset = slots.iter().filter(|slot| slot.fresh).count() as u32;
+        return Some(Slot {
+            offset,
+            fresh: true,
+            owner: None,
+        });
+    }
+    let offset = slots.iter().filter(|slot| slot.fresh).count() as u32;
+    owners.insert(
+        key,
+        Owner {
+            geometry,
+            facets,
+            object: object_index,
+            offset,
+        },
+    );
+    Some(Slot {
+        offset,
+        fresh: true,
+        owner: None,
+    })
+}
+
+fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
     let mesh = volume.mesh();
+    [
+        &mesh.supported_facets,
+        &mesh.seam_facets,
+        &mesh.mmu_segmentation_facets,
+        &mesh.fuzzy_skin_facets,
+    ]
+}
+
+fn is_unpainted_split_part(volume: &ProjectVolume) -> bool {
     volume.source_model_path() != MODEL
         && volume.volume_type() == ProjectVolumeType::ModelPart
-        && [
-            &mesh.supported_facets,
-            &mesh.seam_facets,
-            &mesh.mmu_segmentation_facets,
-            &mesh.fuzzy_skin_facets,
-        ]
-        .into_iter()
-        .all(|facets| facets.mapping.is_empty())
+        && facets(volume)
+            .into_iter()
+            .all(|annotation| annotation.mapping.is_empty())
+}
+
+struct Resource {
+    id: u32,
+    path: String,
+    defined: bool,
 }
 
 pub(super) struct ObjectEntry<'a> {
@@ -73,45 +149,46 @@ pub(super) struct ObjectEntry<'a> {
     pub(super) id: u32,
     pub(super) backup_id: u32,
     pub(super) path: String,
-    first_mesh_id: u32,
-    sharing: Option<&'a MeshResources>,
+    resources: Vec<Resource>,
 }
 
 impl ObjectEntry<'_> {
     pub(super) fn uuid_suffix(&self) -> &'static str {
-        // bbs_3mf.cpp:7532–7534 distinguishes component objects with reuse.
-        if self.sharing.is_some() {
+        // bbs_3mf.cpp:7532-7534 distinguishes component objects with reuse.
+        if self.resources.iter().any(|resource| !resource.defined) {
             "-71cb-4c03-9d28-80fed5dfa1dc"
         } else {
             "-61cb-4c03-9d28-80fed5dfa1dc"
         }
     }
 
-    fn slots(&self) -> impl Iterator<Item = (u32, u32, &Part, bool)> {
-        self.object.parts.iter().enumerate().map(|(index, part)| {
-            let slot = self.sharing.map_or(
-                Slot {
-                    offset: index as u32,
-                    reuse: false,
-                },
-                |plan| plan.slots[index],
-            );
-            (
-                self.first_mesh_id + slot.offset,
-                (self.backup_id << 16) + index as u32,
-                part,
-                slot.reuse,
-            )
-        })
-    }
-
-    pub(super) fn parts(&self) -> impl Iterator<Item = (u32, u32, &Part)> {
-        self.slots().map(|(id, uuid, part, _)| (id, uuid, part))
+    pub(super) fn parts(&self) -> impl Iterator<Item = (u32, &str, u32, &Part)> {
+        self.resources
+            .iter()
+            .zip(&self.object.parts)
+            .enumerate()
+            .map(|(index, (resource, part))| {
+                (
+                    resource.id,
+                    resource.path.as_str(),
+                    (self.backup_id << 16) + index as u32,
+                    part,
+                )
+            })
     }
 
     pub(super) fn meshes(&self) -> impl Iterator<Item = (u32, u32, &Part)> {
-        self.slots()
-            .filter_map(|(id, uuid, part, reuse)| (!reuse).then_some((id, uuid, part)))
+        self.resources
+            .iter()
+            .zip(&self.object.parts)
+            .enumerate()
+            .filter_map(|(index, (resource, part))| {
+                resource.defined.then_some((
+                    resource.id,
+                    (self.backup_id << 16) + index as u32,
+                    part,
+                ))
+            })
     }
 }
 
@@ -119,8 +196,14 @@ pub(super) fn object_entries<'a>(
     objects: &'a [Object],
     sharing: Option<&'a MeshResources>,
 ) -> Vec<ObjectEntry<'a>> {
-    let sharing = sharing
-        .filter(|plan| matches!(objects, [object] if object.parts.len() == plan.slots.len()));
+    let sharing = sharing.filter(|plan| {
+        plan.objects.len() == objects.len()
+            && plan
+                .objects
+                .iter()
+                .zip(objects)
+                .all(|(slots, object)| slots.len() == object.parts.len())
+    });
     let mut next_id = 1;
     let restored_id = |object: &Object| object.backup_id.map(i64::from);
     let mut next_backup_id = objects
@@ -130,25 +213,65 @@ pub(super) fn object_entries<'a>(
         .unwrap_or(0)
         .max(0)
         + 1;
+    // bbs_3mf.cpp:7365-7400: reuse consumes no resource ID; the parent follows the meshes.
+    let mut firsts: Vec<(u32, u32, String, u32)> = Vec::with_capacity(objects.len());
+    for (index, object) in objects.iter().enumerate() {
+        let first_mesh_id = next_id;
+        let fresh = sharing.map_or(object.parts.len() as u32, |plan| {
+            plan.objects[index].iter().filter(|slot| slot.fresh).count() as u32
+        });
+        let id = first_mesh_id + fresh;
+        next_id = id + 1;
+        let backup_id = restored_id(object).unwrap_or_else(|| {
+            let id = next_backup_id;
+            next_backup_id += 1;
+            id
+        });
+        firsts.push((
+            id,
+            backup_id as u32,
+            format!("3D/Objects/{}_{backup_id}.model", object.name),
+            first_mesh_id,
+        ));
+    }
     objects
         .iter()
-        .map(|object| {
-            // bbs_3mf.cpp:7365–7400: reuse consumes no resource ID; the parent follows the meshes.
-            let first_mesh_id = next_id;
-            let id = next_id + sharing.map_or(object.parts.len() as u32, |plan| plan.count);
-            next_id = id + 1;
-            let backup_id = restored_id(object).unwrap_or_else(|| {
-                let id = next_backup_id;
-                next_backup_id += 1;
-                id
-            });
+        .enumerate()
+        .map(|(index, object)| {
+            let (id, backup_id, path, first_mesh_id) = &firsts[index];
+            let resources = object
+                .parts
+                .iter()
+                .enumerate()
+                .map(|(part_index, _)| {
+                    match sharing.and_then(|plan| plan.objects[index].get(part_index)) {
+                        Some(slot) if slot.fresh => Resource {
+                            id: first_mesh_id + slot.offset,
+                            path: path.clone(),
+                            defined: true,
+                        },
+                        Some(slot) => {
+                            let (owner, offset) = slot.owner.unwrap_or((index, slot.offset));
+                            Resource {
+                                id: firsts[owner].3 + offset,
+                                path: firsts[owner].2.clone(),
+                                defined: false,
+                            }
+                        }
+                        None => Resource {
+                            id: first_mesh_id + part_index as u32,
+                            path: path.clone(),
+                            defined: true,
+                        },
+                    }
+                })
+                .collect();
             ObjectEntry {
                 object,
-                id,
-                backup_id: backup_id as u32,
-                path: format!("3D/Objects/{}_{backup_id}.model", object.name),
-                first_mesh_id,
-                sharing,
+                id: *id,
+                backup_id: *backup_id,
+                path: path.clone(),
+                resources,
             }
         })
         .collect()

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{deferred, geometry, invalid, project_settings, write_package};
+use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -111,7 +111,14 @@ impl<'a> CliUnsliced3mf<'a> {
             &[object],
             settings,
             None,
-            (&BTreeMap::new(), Vec::new(), None, (None, None), Vec::new()),
+            (
+                &BTreeMap::new(),
+                Vec::new(),
+                None,
+                (None, None),
+                Vec::new(),
+                None,
+            ),
             None,
         )
     }
@@ -175,6 +182,7 @@ fn export_saved(
                 .into_iter()
                 .chain(crate::project::brim_ear_points::write(project.objects()))
                 .collect(),
+            MeshResources::for_project(project, true),
         ),
         None,
     )

@@ -88,6 +88,7 @@ pub fn export_imported_stl_3mf_with_overrides(
                     None,
                     (None, None),
                     Vec::new(),
+                    None,
                 ),
                 None,
             )
