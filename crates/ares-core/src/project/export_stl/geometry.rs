@@ -63,17 +63,26 @@ impl Mesh {
         self.vertices.iter().map(|p| self.place_vertex(p)).collect()
     }
 
-    /// The unarranged instance offset in raw-vertex space. Project instance
-    /// translations are expressed against the raw source vertices, so the
-    /// arranged delta is measured from this offset, not the volume center.
-    pub(super) fn placement_offset(&self) -> [f64; 3] {
-        self.offset
-    }
-
-    pub(super) fn apply_placement_delta(&mut self, delta: [f64; 3]) {
-        for (offset, delta) in self.offset.iter_mut().zip(delta) {
-            *offset += delta;
-        }
+    /// Vertices under an arranged instance matrix. Mirrors upstream
+    /// `ModelInstance::transform_mesh` (`Model.cpp:3184`): one path for
+    /// every matrix, acting on the raw (center-restored) vertices in
+    /// double precision with a binary32 round-trip per transform, as
+    /// `its_transform` does.
+    pub(super) fn arranged_vertices(&self, matrix: [f64; 16]) -> Vec<Vertex> {
+        self.vertices
+            .iter()
+            .map(|point| {
+                let raw: [f64; 3] = std::array::from_fn(|i| {
+                    f64::from((f64::from(point[i]) + self.center[i]) as f32)
+                });
+                std::array::from_fn(|row| {
+                    (raw[0] * matrix[row]
+                        + raw[1] * matrix[4 + row]
+                        + raw[2] * matrix[8 + row]
+                        + matrix[12 + row]) as f32
+                })
+            })
+            .collect()
     }
 
     fn place_vertex(&self, p: &Vertex) -> Result<Vertex, SliceError> {
