@@ -75,7 +75,7 @@ impl Project {
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
         raw.complete_filament_variant_defaults()?;
-        raw.normalize_preset_filament_config()?;
+        raw.normalize_preset_filament_config(crate::project::raw_settings::SelfIndexRule::Refresh)?;
         let materialized_raw = raw.clone();
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let deserialize = if retained_thumbnails {

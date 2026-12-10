@@ -3,6 +3,15 @@
 use super::{ProjectSettingsRaw, RawConfigValue};
 use crate::SliceError;
 
+/// Which upstream self-index regeneration rule a load site ports.
+#[derive(Clone, Copy)]
+pub(crate) enum SelfIndexRule {
+    /// CLI refresh (`OrcaSlicer.cpp:3516-3548`): four range terms.
+    Refresh,
+    /// 3MF config load (`PresetBundle.cpp:6232-6237`): size only.
+    PresetBundleLoad,
+}
+
 impl ProjectSettingsRaw {
     /// A per-variant filament option stored once per filament, or once for all of them, is laid
     /// out one value per filament variant of `filament_self_index`.
@@ -70,19 +79,27 @@ impl ProjectSettingsRaw {
         Ok(())
     }
 
-    /// `Preset::normalize` (`Preset.cpp:568-592`) on the applied project config:
-    /// non-variant filament preset vectors the project does not author are
-    /// sized to the filament diameter count, extending with their first value
-    /// or the option default (`Config.hpp:687-716`). Authored project values
-    /// keep their stored size, as in the CLI keep-project refresh
-    /// (`OrcaSlicer.cpp:3815-3834`).
-    pub(crate) fn normalize_preset_filament_config(&mut self) -> Result<(), SliceError> {
+    /// Applied-config completion at the project load boundary. Non-variant
+    /// filament preset vectors the project does not author are sized to the
+    /// filament diameter count, extending with their first value or the
+    /// option default (`Config.hpp:687-716`). Authored values keep their
+    /// stored size: `load_from_json` stores them as authored and the defaults
+    /// apply at `OrcaSlicer.cpp:4250-4259` only fills absent keys, while the
+    /// CLI `set_at` growth at `:3665-3728` sizes only keys the project lacks.
+    /// The `filament_self_index` rule is per call site: see `SelfIndexRule`.
+    pub(crate) fn normalize_preset_filament_config(
+        &mut self,
+        self_index_rule: SelfIndexRule,
+    ) -> Result<(), SliceError> {
         let count = self.decoded_vector_len("filament_diameter");
         if count == 0 || self.get("filament_diameter").is_none() {
             return Ok(());
         }
         let authored: std::collections::BTreeSet<String> = self.0.keys().cloned().collect();
-        self.resize_refreshed_self_index(count);
+        match self_index_rule {
+            SelfIndexRule::Refresh => self.resize_refreshed_self_index(count),
+            SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),
+        }
         for key in crate::profiles::preset_key_names(crate::ProfileKind::Filament) {
             if matches!(key, "compatible_prints" | "compatible_printers")
                 || crate::filament_options_with_variant().contains(&key)
@@ -166,6 +183,19 @@ impl ProjectSettingsRaw {
             .map(|index| index.to_string())
             .collect::<Vec<_>>();
         self.insert_strings("filament_self_index", &indices);
+    }
+
+    /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
+    /// a config loaded over the full defaults has a one-entry index even when
+    /// the file has none; regenerate only when its size is below the filament
+    /// count, assigning `1..=num_filaments`.
+    fn resize_loaded_self_index(&mut self, count: usize) {
+        if self.decoded_vector_len("filament_self_index") < count {
+            let indices = (1..=count)
+                .map(|index| index.to_string())
+                .collect::<Vec<_>>();
+            self.insert_strings("filament_self_index", &indices);
+        }
     }
 
     fn decoded_vector_len(&self, key: &str) -> usize {

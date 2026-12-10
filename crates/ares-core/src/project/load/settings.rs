@@ -162,7 +162,9 @@ pub(super) fn resolve(
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
         })?;
     project_settings_raw.complete_filament_variant_defaults()?;
-    project_settings_raw.normalize_preset_filament_config()?;
+    project_settings_raw.normalize_preset_filament_config(
+        crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
+    )?;
     let settings = <crate::options::ProjectSettingsBuilder as serde::Deserialize>::deserialize(
         project_settings_raw.clone().into_object(),
     )
