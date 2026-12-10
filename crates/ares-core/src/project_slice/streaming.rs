@@ -152,6 +152,7 @@ pub(super) fn slice_cli_project_to_sink(
             bytes: input,
             force_arrange: context.cli_force_arrange,
             allow_rotations: context.cli_arrange_rotations,
+            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
             transforms: context.cli_saved_transforms,
         },
         // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
@@ -165,6 +166,7 @@ pub(super) fn slice_cli_project_to_sink(
                 bytes: input,
                 force_arrange: true,
                 allow_rotations: context.cli_arrange_rotations,
+                allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                 transforms: &[],
             }
         }

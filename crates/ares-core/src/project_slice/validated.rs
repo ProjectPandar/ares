@@ -323,6 +323,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             bytes: input,
             force_arrange: false,
             allow_rotations: false,
+            allow_multicolor_oneplate: None,
             transforms: &[],
         }
     } else {

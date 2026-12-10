@@ -181,6 +181,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let enable_timelapse = context.enable_timelapse;
     let force_arrange = selection == 0 && context.cli_force_arrange;
     let allow_rotations = context.cli_arrange_rotations;
+    let allow_multicolor_oneplate = context.cli_allow_multicolor_oneplate;
     let custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
     let hub_ams = context.hub_ams.take();
@@ -301,6 +302,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     bytes: input,
                     force_arrange,
                     allow_rotations,
+                    allow_multicolor_oneplate,
                     transforms,
                 },
                 max_triangle_count: 0,
@@ -314,6 +316,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     bytes: input,
                     force_arrange,
                     allow_rotations,
+                    allow_multicolor_oneplate,
                     transforms,
                 },
                 plate: selected,

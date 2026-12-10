@@ -8,6 +8,13 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    /// Overrides whether saved-project arrangement may mix material sets on one plate.
+    #[must_use]
+    pub fn with_cli_allow_multicolor_oneplate(mut self, allow: Option<bool>) -> Self {
+        self.cli_allow_multicolor_oneplate = allow;
+        self
+    }
+
     /// Overrides axis alignment for arranged direct STL batches.
     #[must_use]
     pub fn with_cli_align_to_y_axis(mut self, align_to_y_axis: Option<bool>) -> Self {

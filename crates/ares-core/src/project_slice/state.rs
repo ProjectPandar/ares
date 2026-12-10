@@ -10,10 +10,12 @@ use crate::{
 mod manual_filament;
 mod painted_fuzzy;
 mod print_volume;
+mod report;
 pub(crate) use print_volume::{
     BedShape, Circle, PrintVolume, global_bed_points, inside_triangle_count,
     instance_partly_outside,
 };
+use report::ReportConfig;
 
 use super::{
     looped_intersections::LoopedPrintObject,
@@ -139,31 +141,45 @@ pub(super) fn load_project_source(
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
-    if let ProjectInput::SavedCliBytes {
-        force_arrange: true,
-        allow_rotations,
-        ..
-    }
-    | ProjectInput::ReplacementCliBytes {
-        force_arrange: true,
-        allow_rotations,
-        ..
-    } = source.input
+    let arrange_options = match source.input {
+        ProjectInput::SavedCliBytes {
+            force_arrange: true,
+            allow_rotations,
+            allow_multicolor_oneplate,
+            ..
+        } => Some((allow_rotations, allow_multicolor_oneplate)),
+        ProjectInput::ReplacementCliBytes {
+            force_arrange: true,
+            allow_rotations,
+            ..
+        } => Some((allow_rotations, None)),
+        _ => None,
+    };
+    if let Some((allow_rotations, allow_multicolor_oneplate)) = arrange_options
         && project.documents().bbl_family_3mf
     {
         project = match source.plate.filter(|&plate| plate > 0) {
-            Some(plate) => {
-                crate::plater::arrange_cli_project_plate(project, plate, allow_rotations)?
-            }
+            Some(plate) => crate::plater::arrange_cli_project_plate(
+                project,
+                plate,
+                allow_rotations,
+                allow_multicolor_oneplate,
+            )?,
             // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
             // on the refreshed grid and rebuild membership before selecting plate views.
-            None if source.refresh.is_some() => {
-                crate::plater::arrange_cli_saved_project(project, allow_rotations)?
-            }
+            None if source.refresh.is_some() => crate::plater::arrange_cli_saved_project(
+                project,
+                allow_rotations,
+                allow_multicolor_oneplate,
+            )?,
             None if source.refresh.is_none()
                 && matches!(source.input, ProjectInput::SavedCliBytes { .. }) =>
             {
-                crate::plater::arrange_cli_saved_project(project, allow_rotations)?
+                crate::plater::arrange_cli_saved_project(
+                    project,
+                    allow_rotations,
+                    allow_multicolor_oneplate,
+                )?
             }
             None => project,
         };
@@ -362,30 +378,5 @@ impl AppliedPlate {
 impl ProjectSliceState {
     pub(super) fn report(&self, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
         self.report_config.write(&self.project, report)
-    }
-}
-
-// OrcaSlicer.cpp:6924–6932 reads these fields from the global print config.
-struct ReportConfig {
-    layer_height: f32,
-    wall_loops: i32,
-    sparse_infill_density: f32,
-}
-
-impl ReportConfig {
-    fn from_settings(settings: &crate::ProjectSettings) -> Self {
-        Self {
-            layer_height: settings.process.object.layer_height.0 as f32,
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: settings.process.region.sparse_infill_density.0 as f32,
-        }
-    }
-
-    fn write(&self, project: &Project, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
-        report.triangle_count = inside_triangle_count(project, 0)?;
-        report.layer_height = f64::from(self.layer_height);
-        report.wall_loops = self.wall_loops;
-        report.sparse_infill_density = f64::from(self.sparse_infill_density);
-        Ok(())
     }
 }
