@@ -46,6 +46,13 @@ const plater = {
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
   cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
+  splitToObjects: (object: number) =>
+    (session as unknown as { splitToObjects: (object: number) => Promise<unknown> }).splitToObjects(object),
+  splitToParts: (object: number, volume: number) =>
+    (session as unknown as { splitToParts: (object: number, volume: number) => Promise<unknown> }).splitToParts(
+      object,
+      volume,
+    ),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>

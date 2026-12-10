@@ -35,6 +35,10 @@ compute_tag() {
           tools/chain-probe/preset-select-flush.hpp \
           tools/chain-probe/three-mf-import.nix \
           tools/chain-probe/three-mf-import.cpp \
+          tools/chain-probe/split.nix \
+          tools/chain-probe/split.cpp \
+          tools/chain-probe/split.patch \
+          tools/chain-probe/split-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -115,7 +119,8 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "gdb", "patchelf", "glibcLocales"):
+            "segment-colors", "preset-select", "three-mf-import", "split", "split-seeded",
+            "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
 roots.extend(spec.get("official_libs", []))
@@ -145,7 +150,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select"):
+            "segment-colors", "preset-select", "split", "split-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -192,6 +197,16 @@ for key, store_path in sorted(spec["variants"].items()):
             raise SystemExit(f"3MF import observer source pin does not match {orca_ref}")
         checksums[f"{store_path}/bin/three-mf-import"] = sha256_file(probe)
         checksums[f"{store_path}/share/three-mf-import/source-pin"] = sha256_file(pin)
+    if key in ("split", "split-seeded"):
+        probe = base / "bin/split-actions"
+        support = base / "share/split-actions"
+        pin = support / "source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
+            raise SystemExit(f"incomplete split observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"split observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/split-actions"] = sha256_file(probe)
+        checksums[f"{store_path}/share/split-actions/source-pin"] = sha256_file(pin)
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
         candidate = base / rel
         if candidate.is_file() and not candidate.is_symlink():

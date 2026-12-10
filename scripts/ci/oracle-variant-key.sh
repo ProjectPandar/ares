@@ -3,7 +3,7 @@ set -euo pipefail
 
 variant="${1:-}"
 case "$variant" in
-  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import) ;;
+  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|split|split-seeded) ;;
   *) printf 'unknown oracle variant: %s\n' "$variant" >&2; exit 2 ;;
 esac
 
