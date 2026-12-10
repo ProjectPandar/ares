@@ -54,6 +54,9 @@ pub(super) fn run(
         )));
     }
     admitted.check_post_process(&context).map_err(map_err)?;
+    if args.repair {
+        admitted.repair_volumes().map_err(map_err)?;
+    }
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args

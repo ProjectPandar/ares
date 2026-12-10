@@ -98,8 +98,8 @@ pub(super) async fn run(
         || clone_objects::active(&args);
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
-        models,
-        imported,
+        mut models,
+        mut imported,
         laid,
         ground_point_missed,
         single_input,
@@ -109,6 +109,22 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     repetitions::admit(args.repetitions, &output)?;
+    if args.repair == Some(true) {
+        let repair_error = |error| {
+            slice_error_to_failure(
+                error,
+                &output,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        };
+        for model in &mut models {
+            model.repair_volume().map_err(repair_error)?;
+        }
+        if let Some(imported) = imported.as_mut() {
+            imported.repair_volume().map_err(repair_error)?;
+        }
+    }
     ground::admit_outcome(ground_point_missed, laid, &output, None)?;
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load_direct_stl(
@@ -136,6 +152,15 @@ pub(super) async fn run(
                     context,
                 )
                 .await
+            } else if args.repair == Some(true) {
+                return Err(slice_error_to_failure(
+                    SliceError::UnsupportedProjectFeature(
+                        "--repair requires an imported model on this route".into(),
+                    ),
+                    &output,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ));
             } else {
                 ares_core::slice_cli_stl_with_defaults_processed(
                     &single_input,
@@ -258,6 +283,17 @@ pub(super) async fn run(
                     args.export_statistics,
                 )
                 .await
+            } else if args.repair == Some(true) {
+                // CAD inputs never enter the import path above; refuse
+                // loudly instead of slicing the byte-reparsed model.
+                return Err(slice_error_to_failure(
+                    SliceError::UnsupportedProjectFeature(
+                        "--repair requires an imported model on this route".into(),
+                    ),
+                    &output,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ));
             } else {
                 ares_core::slice_with_load_settings_processed(
                     &single_input,

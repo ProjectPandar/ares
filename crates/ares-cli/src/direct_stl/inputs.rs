@@ -131,6 +131,7 @@ pub(super) fn load_models(
         || ensure_on_bed
         || !transforms.is_empty()
         || ground_face.is_some()
+        || args.repair == Some(true)
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
