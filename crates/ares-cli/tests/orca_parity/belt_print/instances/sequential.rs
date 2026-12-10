@@ -38,6 +38,24 @@ fn prints_by_object_belt_models_with_an_unused_configured_slot() {
 }
 
 #[test]
+fn prints_by_object_belt_models_with_an_active_brim() {
+    let input = with_settings(DISTINCT, |config| {
+        config.insert("print_sequence".into(), json!("by object"));
+        config.insert("brim_type".into(), json!("outer_only"));
+        config.insert("brim_width".into(), json!("2"));
+        config.insert("brim_object_gap".into(), json!("0"));
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-object active-brim printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-sequential-active-brim-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
 fn prints_stock_ir3_v2_copies_sequentially_without_a_redundant_lift() {
     compare("belt-sequential-stock-copies-", COPIES, true);
 }
