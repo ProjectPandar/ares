@@ -109,7 +109,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         [RotateZ(_)] => "--rotate",
         [RotateX(_)] => "--rotate-x",
         [RotateY(_)] => "--rotate-y",
-        [Scale(_), RotateZ(_)] | [RotateZ(_), Scale(_)] => "--scale and --rotate",
+        transforms
+            if transforms.len() >= 2
+                && transforms
+                    .iter()
+                    .all(|transform| matches!(transform, Scale(_) | RotateZ(_))) =>
+        {
+            "--rotate and --scale"
+        }
         _ => clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
             "--rotate-x and --rotate-y cannot be combined with another volume transform",
@@ -156,10 +163,12 @@ fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
     let direct_stl_slice = args.supports_single_loaded_stl_slice();
     let unsliced_shape = args.supports_unsliced_stl_export();
     let unsliced_stl_export = unsliced_shape
-        && matches!(
-            args.saved_transform.ordered(),
-            [CliSavedProjectTransform::RotateZ(_) | CliSavedProjectTransform::Scale(_)]
-        );
+        && args.saved_transform.ordered().iter().all(|transform| {
+            matches!(
+                transform,
+                CliSavedProjectTransform::RotateZ(_) | CliSavedProjectTransform::Scale(_)
+            )
+        });
     (direct_stl_slice || unsliced_stl_export) && !args.convert_unit && !args.ground.requested()
 }
 
