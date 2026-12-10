@@ -137,7 +137,12 @@ pub(crate) enum ProjectInput<'a> {
         transforms: &'a [CliSavedProjectTransform],
     },
     Model(&'a crate::Project),
-    ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),
+    /// The original model, its import decision and the presets the plater selected at open.
+    ImportedThreeMf(
+        &'a crate::Project,
+        crate::ThreeMfImportDecision,
+        Option<&'a crate::profiles::OpenedSelection>,
+    ),
     Assembly(&'a crate::Assembly<'a>),
     ImportedStl(&'a crate::ImportedStl),
 
@@ -270,7 +275,7 @@ impl ProjectInput<'_> {
             },
             Self::OptionStl { input, options } => super::option_stl::load_input(input, options),
             Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
-            Self::ImportedThreeMf(model, decision) => {
+            Self::ImportedThreeMf(model, decision, opened) => {
                 if let Some(refresh) = refresh
                     && decision == crate::ThreeMfImportDecision::Project
                 {
@@ -278,7 +283,7 @@ impl ProjectInput<'_> {
                         &model.documents().project_settings_raw,
                         overrides,
                     )?;
-                    refresh.apply_to_project(
+                    refresh.with_opened(opened).apply_to_project(
                         model.copy_for_slice(),
                         preparation,
                         overrides,

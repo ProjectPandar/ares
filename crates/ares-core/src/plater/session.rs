@@ -19,6 +19,8 @@ pub(super) use input::SessionInput;
 pub struct PlaterSession {
     input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
+    /// The presets selected when the project opened (`load_config_model`).
+    opened_selection: Option<crate::profiles::OpenedSelection>,
     pub(super) project: Project,
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
@@ -160,6 +162,7 @@ impl PlaterSession {
         Self {
             input,
             import_info: None,
+            opened_selection: None,
             project,
             layer_height_brush: None,
             plates,

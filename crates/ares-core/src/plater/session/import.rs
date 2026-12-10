@@ -16,13 +16,15 @@ impl PlaterSession {
         imported.model.initialize_import_plate();
         // Slice the original config with the actual request overrides and plater edits.
         let original = Box::new(imported.model.copy_for_slice());
-        crate::profiles::select_imported_project_presets(
+        let opened = crate::profiles::select_imported_project_presets(
             &mut imported.model,
             filename,
             catalog_json,
             &imported.info.file_version,
         )?;
-        Ok(Self::hold_import(imported, SessionInput::Model(original)))
+        let mut session = Self::hold_import(imported, SessionInput::Model(original));
+        session.opened_selection = Some(opened);
+        Ok(session)
     }
 
     pub fn from_import(mut imported: ThreeMfImport) -> Self {
