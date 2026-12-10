@@ -108,7 +108,7 @@ impl Project {
             ));
         }
         let source_volume = source_volume.clone();
-        // `ModelVolume::split` (`Model.cpp:3014`) sets every part's extruder
+        // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
         // to the source volume's extruder id.
         let extruder = source_volume.effective_filament(source);
         let mut next_volume_id = self.next_volume_id();
@@ -127,7 +127,7 @@ impl Project {
         self.objects[object]
             .volumes
             .splice(volume..=volume, volumes);
-        // `ModelVolume::split` (`Model.cpp:2962-3027`) resets each part's
+        // `ModelVolume::split` (`Model.cpp:2965-3027`) resets each part's
         // source to the live volume frame; the imported instance frame
         // therefore follows the live instances after a split to parts.
         self.objects[object].import_instances = self.objects[object].instances.clone();
