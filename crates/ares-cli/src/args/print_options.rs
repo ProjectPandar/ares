@@ -58,6 +58,7 @@ pub(super) fn command() -> Command {
                 let nullable = definition.kind == OptionValueKind::IntsNullable;
                 ValueParser::new(move |operand: &str| parse_int_operand(operand, nullable))
             }
+            OptionValueKind::Bool => ValueParser::new(parse_scalar_bool_operand),
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
             OptionValueKind::Enum => {
                 let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
@@ -74,9 +75,13 @@ pub(super) fn command() -> Command {
                 .hide(true)
                 .action(ArgAction::Append)
                 .value_parser(parser);
-            // Config.cpp:1843–1849,1876–1879: a bare coBools appends true
-            // without consuming the next token.
-            command = command.arg(if definition.kind == OptionValueKind::Bools {
+            // Config.cpp:1843–1849,1876–1879,1900–1905: a bare coBool/coBools
+            // flag is true without consuming the next token.
+            let bare_bool = matches!(
+                definition.kind,
+                OptionValueKind::Bool | OptionValueKind::Bools
+            );
+            command = command.arg(if bare_bool {
                 arg.num_args(0..=1)
                     .require_equals(true)
                     .default_missing_value("1")
@@ -104,6 +109,16 @@ fn parse_scalar_int_operand(operand: &str) -> Result<String, String> {
         .is_ok()
         .then(|| token.to_owned())
         .ok_or_else(|| "expected a single signed 32-bit integer".to_owned())
+}
+
+fn parse_scalar_bool_operand(operand: &str) -> Result<String, String> {
+    if operand.trim().is_empty() {
+        return Ok("1".to_owned());
+    }
+    // Config.cpp:1758–1777: normalize the single operand before deserializing.
+    native_bool(operand)
+        .map(|value| if value { "1" } else { "0" }.to_owned())
+        .map_err(str::to_owned)
 }
 
 fn parse_float_operand(operand: &str) -> Result<String, String> {
@@ -194,7 +209,10 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             let mut operands = matches.get_many::<String>(id.as_str())?;
             let values = if matches!(
                 option_definition(key).unwrap().kind,
-                OptionValueKind::Enum | OptionValueKind::Float | OptionValueKind::Int
+                OptionValueKind::Enum
+                    | OptionValueKind::Float
+                    | OptionValueKind::Int
+                    | OptionValueKind::Bool
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else {
