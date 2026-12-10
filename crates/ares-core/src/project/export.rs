@@ -180,7 +180,7 @@ pub fn export_arranged_sliced_3mf(
             None,
             None,
             (None, None),
-            None,
+            Vec::new(),
         ),
         None,
     )
@@ -201,14 +201,16 @@ type PackageMetadata<'a> = (
     Option<u32>,
     Option<PlatePreviews>,
     PlateMaps,
-    Option<(String, Vec<u8>)>,
+    Vec<(String, Vec<u8>)>,
 );
 
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id, mut previews, plate_maps, layer_height_profile): PackageMetadata<'_>,
+    (loaded_metadata, saved_instance_id, mut previews, plate_maps, stored_members): PackageMetadata<
+        '_,
+    >,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -292,8 +294,8 @@ fn write_package(
             .iter()
             .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
     );
-    // bbs_3mf.cpp:6690: the stored layer-height profiles precede the project settings.
-    entries.extend(layer_height_profile);
+    // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
+    entries.extend(stored_members);
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());

@@ -89,6 +89,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                     | "Metadata/slice_info.config"
                     | "Metadata/filament_sequence.json"
                     | "Metadata/layer_heights_profile.txt"
+                    | "Metadata/brim_ear_points.txt"
             )
     });
     let additional = if full_cli_slice {
