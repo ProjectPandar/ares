@@ -34,6 +34,16 @@ async fn matches_one_placement_belt_toolpaths_control_through_cli_and_api() {
     compare_one_placement("one-placement-control", false).await;
 }
 
+#[tokio::test]
+async fn matches_multipart_contoured_belt_toolpaths_through_cli_and_api() {
+    compare_multipart("multipart-contoured", true).await;
+}
+
+#[tokio::test]
+async fn matches_multipart_belt_toolpaths_control_through_cli_and_api() {
+    compare_multipart("multipart-control", false).await;
+}
+
 async fn compare_one_placement(label: &str, contoured: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped(
@@ -101,6 +111,82 @@ fn one_placement_project(contoured: bool) -> Vec<u8> {
             config.insert(key.to_owned(), json!(value));
         }
         serde_json::to_vec(&config).unwrap()
+    })
+}
+
+async fn compare_multipart(label: &str, contoured: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("multipart contour parity requires Native OrcaSlicer");
+        return;
+    };
+    let input = multipart_project(contoured);
+    let work = runner
+        .work_dir()
+        .join(format!("contoured-toolpaths-{label}"));
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), &input).unwrap();
+    stages::run(
+        runner.bin(),
+        ARGS.map(str::to_owned),
+        stages::Stage::Slice,
+        &work,
+    )
+    .unwrap();
+    fs::rename(&out, work.join("native")).unwrap();
+    let native = fs::read(work.join("native/plate_1.gcode")).unwrap();
+    fs::create_dir(&out).unwrap();
+    let result = run_ares(&work);
+    assert!(result.status.success(), "Ares exited in {work:?}");
+    let cli = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native, &cli)
+        .unwrap_or_else(|error| panic!("CLI: {error}; {work:?}"));
+    let api = crate::runner::application::slice_project_plate_validated(
+        &input,
+        GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
+        None,
+        &ConfigOverrides::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
+    golden::compare_ordered_bytes_generator_only(&native, &api)
+        .unwrap_or_else(|error| panic!("public API: {error}; {work:?}"));
+}
+
+fn multipart_project(contoured: bool) -> Vec<u8> {
+    const FIXTURE: &[u8] =
+        include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-multipart-two-slots.3mf");
+    super::rewrite_project(FIXTURE, |member, bytes| match member {
+        "Metadata/project_settings.config" => {
+            let mut config: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_slice(&bytes).unwrap();
+            for (key, value) in [
+                ("zaa_enabled", if contoured { "1" } else { "0" }),
+                ("zaa_minimize_perimeter_height", "0"),
+                ("zaa_min_z", "0.01"),
+                ("zaa_dont_alternate_fill_direction", "0"),
+                ("wall_loops", "1"),
+                ("bottom_shell_layers", "2"),
+                ("top_shell_layers", "0"),
+                ("sparse_infill_density", "0%"),
+                ("enable_support", "0"),
+                ("brim_type", "no_brim"),
+                ("brim_width", "0"),
+            ] {
+                config.insert(key.to_owned(), json!(value));
+            }
+            serde_json::to_vec(&config).unwrap()
+        }
+        "Metadata/model_settings.config" => String::from_utf8(bytes)
+            .unwrap()
+            .replacen(
+                "<part id=\"3\" subtype=\"normal_part\">",
+                "<part id=\"3\" subtype=\"normal_part\"><metadata key=\"wall_loops\" value=\"2\"/>",
+                1,
+            )
+            .into_bytes(),
+        _ => bytes,
     })
 }
 
