@@ -84,6 +84,11 @@ pub(super) fn emit(
     // `GCode.cpp:9363–9382` snapshots the generator position before travel,
     // independently of the writer's clarity flag.
     let undefined_at_entry = !state.last_position_defined;
+    // `GCode.cpp:9361`: the change-layer flag is read live at
+    // first-point-travel entry. Intervening travels clear it inside
+    // `travel_to_xyz` (`GCode.cpp:10650-10679`), which the approach
+    // reports back as consumption.
+    let need_change_layer_lift_z = state.layer_change_travel_pending;
     let layer_change_travel = state.layer_change_travel_pending && !first_position;
     let slope_start_z = properties
         .slope
@@ -115,7 +120,7 @@ pub(super) fn emit(
         || state.layer_change_travel_pending
         || slope_needs_z_travel;
     let travel_distance = (first_x - state.x).hypot(first_y - state.y);
-    let (travel_set_layer_z, restate_if_undefined) = if needs_travel {
+    let (travel_set_layer_z, restate_if_undefined, consumed_change_layer_flag) = if needs_travel {
         let comment = if state.options.gcode_comments {
             let bridge = if features::is_bridge_feature(properties.feature) {
                 " (bridge)"
@@ -153,14 +158,13 @@ pub(super) fn emit(
             },
         )?
     } else {
-        (false, false)
+        (false, false, false)
     };
     state.belt_travel_width = 0.;
     state.travel_feedrate = layer_travel_feedrate;
     if let Some(z) = slope_start_z {
         state.scarf_z = Some(z);
     }
-    state.layer_change_travel_pending = false;
     append_object_start(output, state);
     restate::restate(
         output,
@@ -169,9 +173,14 @@ pub(super) fn emit(
             is_sloped: properties.slope.is_some(),
             contour_z,
             undefined_at_entry,
+            need_change_layer_lift_z: need_change_layer_lift_z && !consumed_change_layer_flag,
+            slope_needs_z_travel,
             travel_set_layer_z,
             restate_if_undefined,
         },
     );
+    // `GCode.cpp:9383`: `_extrude_piece` clears the flag after the
+    // restatement check.
+    state.layer_change_travel_pending = false;
     Ok(())
 }
