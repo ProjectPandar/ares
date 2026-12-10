@@ -29,6 +29,27 @@ fn cli_top_level_export_stl_allow_rotations_matches_native() {
 }
 
 #[test]
+fn cli_top_level_export_stl_forced_arrange_allow_rotations_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = stage("forced-allow-rotations");
+    fs::write(
+        root.join("notched-90.stl"),
+        include_bytes!("../../../../../tests/parity/direct-stl-allow-rotations/notched-90.stl"),
+    )
+    .unwrap();
+    let presets = small_bed_presets(&root);
+    compare(
+        &runner,
+        &root,
+        &presets,
+        &root.join("notched-90.stl"),
+        &["--arrange", "1", "--allow-rotations"],
+    );
+}
+
+#[test]
 fn cli_top_level_export_stl_align_to_y_axis_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
