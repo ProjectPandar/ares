@@ -1,4 +1,4 @@
-import { PlaterGroupingMethods } from "./platerGrouping.js";
+import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, CutEdit, PlaterEdit } from "./protocol.js";
@@ -37,7 +37,7 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterGroupingMethods {
+export class PlaterSession extends PlaterObjectConfigMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -383,9 +383,6 @@ export class PlaterSession extends PlaterGroupingMethods {
   /** Changes one filament cell; an object choice clears all of its volume overrides. */
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.#edit({ op: "setFilamentCell", target, slot, count });
-  }
-  setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
-    return this.#edit({ op: "setObjectSupport", object, enabled });
   }
   #instanceQuery<T>(kind: worker.InstanceQuery, object: number, instance: number): Promise<T> {
     return this.request({ kind, sessionId: this.sessionId, object, instance }) as Promise<T>;

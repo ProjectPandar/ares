@@ -54,11 +54,12 @@ impl PlaterSession {
                 .cloned()
                 .collect(),
             layer_height_profiles: self.layer_height_profiles(),
-            object_support: self
+            object_config: self
                 .project
                 .objects()
                 .iter()
-                .map(|object| (object.id(), object.object_overrides().enable_support))
+                .filter(|object| !object.config_edits.is_empty())
+                .map(|object| (object.id(), object.config_edits.clone()))
                 .collect(),
             filament: self.filament_edits.clone(),
             slot_changes: self.slot_changes.clone(),

@@ -47,7 +47,8 @@ pub(crate) fn write(
     let objects = project
         .objects()
         .iter()
-        .map(|object| {
+        .enumerate()
+        .map(|(index, object)| {
             if object.name().contains(['/', '\\', '\0']) {
                 return Err(invalid("object name cannot be used as a 3MF member name"));
             }
@@ -65,15 +66,12 @@ pub(crate) fn write(
             if !object.module().is_empty() {
                 metadata.push(field("module", object.module()));
             }
-            if let Some(settings) = settings {
-                metadata.extend(
-                    settings
-                        .options
-                        .iter()
-                        .filter(|item| !matches!(item.key.as_str(), "enable_support" | "extruder"))
-                        .cloned(),
-                );
-            }
+            metadata.extend(
+                project
+                    .object_metadata(index)
+                    .into_iter()
+                    .filter(|item| !matches!(item.key.as_str(), "enable_support" | "extruder")),
+            );
             if let Some(enabled) = object.object_overrides().enable_support {
                 metadata.push(field("enable_support", u8::from(enabled.0).to_string()));
             }

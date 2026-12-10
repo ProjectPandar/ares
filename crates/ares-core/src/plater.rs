@@ -45,7 +45,7 @@ mod initial_plate;
 mod instances;
 mod min_sphere;
 mod mirror;
-mod object_support;
+mod object_config;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;

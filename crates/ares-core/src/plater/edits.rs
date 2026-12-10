@@ -47,8 +47,8 @@ pub struct PlaterEdits {
     pub(crate) added_objects: Vec<ProjectObject>,
     /// Current object profiles by model id, including empty profiles after Reset.
     pub(crate) layer_height_profiles: BTreeMap<u32, Vec<f64>>,
-    /// Object settings by model id. `None` restores inheritance.
-    pub(crate) object_support: BTreeMap<u32, Option<crate::OrcaBool>>,
+    /// The object tab's config edits by model id; `None` erases the key.
+    pub(crate) object_config: BTreeMap<u32, BTreeMap<String, Option<String>>>,
     pub(crate) filament: super::FilamentEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
     pub(crate) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
@@ -64,7 +64,7 @@ impl PlaterEdits {
         deleted_objects: Vec::new(),
         added_objects: Vec::new(),
         layer_height_profiles: BTreeMap::new(),
-        object_support: BTreeMap::new(),
+        object_config: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
         purge_mode: None,

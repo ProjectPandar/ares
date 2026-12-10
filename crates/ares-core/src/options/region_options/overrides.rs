@@ -94,6 +94,25 @@ macro_rules! declare_region_option_overrides {
                 }
             }
 
+            /// Erases `key` (`DynamicConfig::erase`); false when no field holds it.
+            pub(crate) fn erase_known_field(&mut self, key: &str) -> bool {
+                match key {
+                    $($key => self.$field = None),*,
+                    "top_surface_fill_order" => self.top_surface_fill_order = None,
+                    "bottom_surface_fill_order" => self.bottom_surface_fill_order = None,
+                    "center_of_surface_pattern" => self.center_of_surface_pattern = None,
+                    "separated_infills" => self.separated_infills = None,
+                    "adaptive_infill_mode" => self.adaptive_infill_mode = None,
+                    "adaptive_infill_interior_density" => {
+                        self.adaptive_infill_interior_density = None
+                    }
+                    "adaptive_infill_gradient" => self.adaptive_infill_gradient = None,
+                    "extruder" => self.extruder = None,
+                    _ => return false,
+                }
+                true
+            }
+
 
         }
     };

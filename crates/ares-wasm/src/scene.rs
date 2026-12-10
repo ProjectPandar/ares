@@ -1,6 +1,8 @@
 //! Scene data for the browser plater (`GLCanvas3D` volumes / `3DBed`):
 //! project or STL meshes as flat buffers plus JSON metadata.
 
+use std::collections::BTreeMap;
+
 use ares_core::{
     FilamentOptions, Model, Point3d, PrinterOptions, ProcessOptions, Project, ProjectInstance,
     ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
@@ -27,6 +29,8 @@ struct SceneObject<'a> {
     filament: Option<i32>,
     #[serde(rename = "enableSupport")]
     enable_support: Option<bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    options: BTreeMap<String, String>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
 }
@@ -196,7 +200,8 @@ fn pack_project_scene(
     let objects = project
         .objects()
         .iter()
-        .map(|object| {
+        .enumerate()
+        .map(|(index, object)| {
             let volumes =
                 object
                     .volumes()
@@ -231,6 +236,7 @@ fn pack_project_scene(
                     .object_overrides()
                     .enable_support
                     .map(|enabled| enabled.0),
+                options: project.object_options(index),
                 instances: scene_instances(object),
             }
         })
@@ -300,6 +306,7 @@ fn model_scene(model: &Model) -> SceneData {
             name: "model",
             filament: None,
             enable_support: None,
+            options: BTreeMap::new(),
             volumes: vec![SceneVolume {
                 id: 0,
                 name: "model",

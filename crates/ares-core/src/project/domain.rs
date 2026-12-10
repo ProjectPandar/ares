@@ -28,6 +28,7 @@ mod instance_copies;
 mod model_snapshot;
 pub(crate) use model_snapshot::ModelSnapshot;
 mod object;
+mod object_config;
 pub(super) mod object_id;
 mod plate_selection;
 mod plater_edits;
@@ -194,6 +195,8 @@ pub struct ProjectObject {
     instances: Vec<ProjectInstance>,
     import_instances: Vec<ProjectInstance>,
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
+    /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

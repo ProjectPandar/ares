@@ -25,6 +25,9 @@ struct LayoutObject {
     filament: Option<i32>,
     #[serde(rename = "enableSupport")]
     enable_support: Option<bool>,
+    /// The object tab's keys the object holds.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    options: std::collections::BTreeMap<String, String>,
     volumes: Vec<LayoutVolume>,
 }
 
@@ -37,6 +40,25 @@ struct LayoutVolume {
 
 #[wasm_bindgen]
 impl PlaterSession {
+    #[wasm_bindgen(js_name = setObjectOption)]
+    pub fn set_object_option(
+        &mut self,
+        object: usize,
+        key: &str,
+        value: Option<String>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .set_object_option(object, key, value.as_deref())
+            .map_err(super::js_error)
+    }
+
+    #[wasm_bindgen(js_name = resetObjectOptions)]
+    pub fn reset_object_options(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session
+            .reset_object_options(object)
+            .map_err(super::js_error)
+    }
+
     #[wasm_bindgen(js_name = setObjectSupport)]
     pub fn set_object_support(
         &mut self,
@@ -52,13 +74,13 @@ impl PlaterSession {
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
     pub fn layout(&self) -> String {
         let filament_slots = self.session.filament_slots();
+        let project = self.session.project();
         let layout = Layout {
-            objects: self
-                .session
-                .project()
+            objects: project
                 .objects()
                 .iter()
-                .map(|object| LayoutObject {
+                .enumerate()
+                .map(|(index, object)| LayoutObject {
                     id: object.id(),
                     instances: scene::scene_instances(object),
                     filament: object.filament(),
@@ -66,6 +88,7 @@ impl PlaterSession {
                         .object_overrides()
                         .enable_support
                         .map(|enabled| enabled.0),
+                    options: project.object_options(index),
                     volumes: object
                         .volumes()
                         .iter()

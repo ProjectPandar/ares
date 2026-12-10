@@ -36,6 +36,8 @@ export type PlaterEdit =
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
+  | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
+  | { op: "resetObjectOptions"; object: number }
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
