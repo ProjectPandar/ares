@@ -32,7 +32,10 @@ use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
-use saved_assets::{PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW};
+use saved_assets::{
+    PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW, plate_gcode_checksum_name, plate_gcode_name,
+    plate_json_name,
+};
 
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -64,6 +67,7 @@ struct SlicedMembers {
     slice_info: Vec<u8>,
     filament_map: Vec<i32>,
     logical_filament: u32,
+    filament_maps: Option<Vec<i32>>,
     previews: Option<PlatePreviews>,
 }
 
@@ -161,6 +165,7 @@ pub fn export_arranged_sliced_3mf(
             .into_bytes(),
             filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
             logical_filament: 0,
+            filament_maps: None,
             gcode: source.processed.gcode.clone(),
             previews: None,
         })
@@ -227,10 +232,7 @@ fn write_package(
                         .map(|((_, path), bytes)| (path.to_string(), bytes)),
                 );
             }
-            entries.push((
-                format!("Metadata/plate_{}.json", member.plate),
-                member.plate_json.clone(),
-            ));
+            entries.push((plate_json_name(member.plate), member.plate_json.clone()));
         }
     }
     // bbs_3mf.cpp:7404,7437,7465: SkipModel writes no object resources, build items, object
@@ -262,7 +264,7 @@ fn write_package(
         // bbs_3mf.cpp:6789-6822 writes all checksums before any G-code.
         for member in &sliced {
             entries.push((
-                format!("Metadata/plate_{}.gcode.md5", member.plate),
+                plate_gcode_checksum_name(member.plate),
                 format!("{:X}", Md5::digest(&member.gcode)).into_bytes(),
             ));
         }
@@ -270,7 +272,7 @@ fn write_package(
         // order in Ares so the archive doesn't depend on scheduling.
         let mut paths = Vec::with_capacity(sliced.len());
         for member in sliced {
-            let path = format!("Metadata/plate_{}.gcode", member.plate);
+            let path = plate_gcode_name(member.plate);
             paths.push(path.clone());
             entries.push((path, member.gcode));
         }

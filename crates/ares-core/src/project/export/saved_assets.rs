@@ -19,6 +19,31 @@ pub(super) const PREVIEW_REFERENCES: [(&str, &str); 4] = [
 ];
 pub(super) const SMALL_PREVIEW: &str = "Metadata/plate_1_small.png";
 
+// bbs_3mf.cpp:6658–6667,6789–6822,8536–8540,9030–9032 derive these names from plate_index.
+pub(super) fn plate_json_name(plate: u32) -> String {
+    format!("Metadata/plate_{plate}.json")
+}
+
+pub(super) fn plate_gcode_name(plate: u32) -> String {
+    format!("Metadata/plate_{plate}.gcode")
+}
+
+pub(super) fn plate_gcode_checksum_name(plate: u32) -> String {
+    format!("Metadata/plate_{plate}.gcode.md5")
+}
+
+// Native rewrites these saved sliced members while exporting the selected plate.
+pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
+    matches!(path, "Metadata/_rels/model_settings.config.rels")
+        || [
+            plate_json_name(plate),
+            plate_gcode_name(plate),
+            plate_gcode_checksum_name(plate),
+        ]
+        .iter()
+        .any(|name| name == path)
+}
+
 #[derive(Default)]
 pub(super) struct SavedArchiveExtras {
     pub previews: Option<PlatePreviews>,

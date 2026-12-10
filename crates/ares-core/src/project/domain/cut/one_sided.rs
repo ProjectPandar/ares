@@ -67,7 +67,14 @@ impl ProjectObject {
         self.snap_at(
             sizes,
             [snap.space_proportion, snap.bulge_proportion],
-            (center, Some(from_cut.without_translation())),
+            (
+                center,
+                Some(
+                    from_cut
+                        .without_translation()
+                        .then(connector_rotation(snap.z_angle)),
+                ),
+            ),
             (name, ids),
         )
     }
@@ -83,7 +90,10 @@ impl ProjectObject {
         self.snap_at(
             sizes,
             [snap.space_proportion, snap.bulge_proportion],
-            (Point3d::new(x - offset.x, y - offset.y, z), None),
+            (
+                Point3d::new(x - offset.x, y - offset.y, z),
+                Some(connector_rotation(snap.z_angle)),
+            ),
             (name, ids),
         )
     }
