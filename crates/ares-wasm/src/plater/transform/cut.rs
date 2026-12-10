@@ -72,6 +72,7 @@ fn plug_center<const N: usize>(plug: CutPlug<Vec<f64>>) -> Result<CutPlug<[f64; 
         depth: plug.depth,
         radius_tolerance: plug.radius_tolerance,
         height_tolerance: plug.height_tolerance,
+        z_angle: plug.z_angle,
     })
 }
 

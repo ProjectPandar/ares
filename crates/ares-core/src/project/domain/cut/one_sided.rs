@@ -23,7 +23,14 @@ impl ProjectObject {
         self.one_sided_volumes(
             sizes,
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),
-            (center, Some(from_cut.without_translation())),
+            (
+                center,
+                Some(
+                    from_cut
+                        .without_translation()
+                        .then(plug_rotation(plug.z_angle)),
+                ),
+            ),
             (name, ids),
         )
     }
@@ -40,7 +47,10 @@ impl ProjectObject {
         self.one_sided_volumes(
             sizes,
             (CutConnectorKind::Plug, [mesh.clone(), mesh]),
-            (Point3d::new(x - offset.x, y - offset.y, z), None),
+            (
+                Point3d::new(x - offset.x, y - offset.y, z),
+                Some(plug_rotation(plug.z_angle)),
+            ),
             (name, ids),
         )
     }
@@ -166,6 +176,17 @@ impl ProjectObject {
             volume
         })
     }
+}
+
+fn plug_rotation(z_angle_degrees: f32) -> Transform3d {
+    let angle = f64::from(std::f32::consts::PI * z_angle_degrees / 180.0);
+    let (sin, cos) = angle.sin_cos();
+    Transform3d::from_rows([
+        [cos, sin, 0.0, 0.0],
+        [-sin, cos, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
 }
 
 fn plug_profile(shape: CutPlugShape, style: CutPlugStyle) -> ProjectMesh {
