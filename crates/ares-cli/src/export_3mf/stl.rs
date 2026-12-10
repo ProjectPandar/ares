@@ -64,7 +64,12 @@ pub(super) async fn export_stl(
             model,
             (presets, overrides),
             (placement, orient),
-            (arrange.allow_rotations, arrange.align_to_y_axis),
+            (
+                arrange.allow_rotations,
+                arrange.align_to_y_axis,
+                arrange.avoid_extrusion_cali_region,
+                arrange.allow_multicolor_oneplate,
+            ),
         );
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(

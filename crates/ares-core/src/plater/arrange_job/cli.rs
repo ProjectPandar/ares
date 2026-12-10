@@ -31,6 +31,7 @@ fn cli_settings_with_options(
         allow_multi_materials_on_same_plate: options
             .allow_multicolor_oneplate
             .unwrap_or(defaults.allow_multi_materials_on_same_plate),
+        avoid_extrusion_cali_region: options.avoid_extrusion_cali_region,
         ..defaults
     }
 }
@@ -41,15 +42,21 @@ pub(crate) fn arrange_cli_stl(
     allow_rotations: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(
+    arrange_cli_stl_with_options(
         project,
         AssemblyArrangeOptions {
             allow_rotations,
             align_to_y_axis,
             ..AssemblyArrangeOptions::default()
         },
-        false,
     )
+}
+
+pub(crate) fn arrange_cli_stl_with_options(
+    project: Project,
+    options: AssemblyArrangeOptions,
+) -> Result<(Project, bool), SliceError> {
+    arrange_cli_all(project, options, false)
 }
 
 pub(crate) fn arrange_cli_assembly(
