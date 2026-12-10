@@ -39,6 +39,15 @@ pub(super) fn facts(
             })?;
             Ok(crate::SlicedArchiveObject {
                 model_index,
+                instance_transform: match source {
+                    ArchiveSource::Saved(_) => {
+                        match traversal.project.objects()[model_index].instances() {
+                            [instance] => Some(instance.transform()),
+                            _ => None,
+                        }
+                    }
+                    ArchiveSource::DirectStl => None,
+                },
                 name: traversal.project.objects()[model_index].name().to_owned(),
                 gcode_name: use_gcode_name.then(|| {
                     footprint::instance_name(

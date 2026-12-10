@@ -9,8 +9,8 @@ pub use chunked_moves::ChunkedMoves;
 pub(crate) use statistics::density;
 pub use statistics::{GCodeStatistics, ObjectMass};
 
-use crate::ExtrusionRole;
 pub use crate::project_slice::gcode_emit::processor::process_gcode;
+use crate::{ExtrusionRole, Transform3d};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -247,6 +247,7 @@ pub struct SlicedArchiveObject {
     pub bounds: [f64; 4],
     pub area: f32,
     pub layer_height: f32,
+    pub(crate) instance_transform: Option<Transform3d>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -323,6 +323,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             bytes: input,
             force_arrange: context.cli_force_arrange,
             allow_rotations: context.cli_arrange_rotations,
+            align_to_y_axis: context.cli_align_to_y_axis,
             transforms: context.cli_saved_transforms,
         }
     } else {
