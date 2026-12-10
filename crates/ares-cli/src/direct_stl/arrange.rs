@@ -59,6 +59,29 @@ pub(crate) struct DirectArrangeArgs {
         value_parser = crate::args::action_bool,
     )]
     pub(crate) align_to_y_axis: Option<bool>,
+    /// Avoid the extrusion calibration region when arranging.
+    #[arg(
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value_t = false,
+        overrides_with = "avoid_extrusion_cali_region",
+        value_parser = crate::args::action_bool,
+    )]
+    pub(crate) avoid_extrusion_cali_region: bool,
+    /// Allow different filament colors on one plate when arranging.
+    #[arg(
+        long,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        overrides_with = "allow_multicolor_oneplate",
+        value_parser = crate::args::action_bool,
+    )]
+    pub(crate) allow_multicolor_oneplate: Option<bool>,
 }
 
 impl DirectArrangeArgs {

@@ -20,6 +20,7 @@ pub(crate) struct AssemblyArrangeOptions {
     pub(crate) allow_rotations: bool,
     pub(crate) align_to_y_axis: Option<bool>,
     pub(crate) allow_multicolor_oneplate: Option<bool>,
+    pub(crate) avoid_extrusion_cali_region: bool,
 }
 
 #[derive(Debug)]
@@ -104,6 +105,7 @@ impl Assembly<'_> {
             allow_rotations,
             align_to_y_axis,
             allow_multicolor_oneplate,
+            avoid_extrusion_cali_region: false,
         };
 
         self

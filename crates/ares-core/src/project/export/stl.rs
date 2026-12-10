@@ -40,7 +40,7 @@ pub fn export_imported_stl_3mf_with_overrides(
         model,
         (presets, overrides),
         (placement, orient),
-        (false, None),
+        (false, None, false, None),
     )
 }
 
@@ -49,7 +49,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
     model: &ImportedStl,
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient): (Placement, bool),
-    arrange: (bool, Option<bool>),
+    arrange: (bool, Option<bool>, bool, Option<bool>),
 ) -> Result<Vec<u8>, SliceError> {
     let filename = model.volume().name();
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
