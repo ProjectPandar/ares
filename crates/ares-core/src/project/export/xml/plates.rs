@@ -1,20 +1,40 @@
 use std::fmt::Write;
 
+use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
 use super::super::{ObjectEntry, SlicedMembers};
+
+pub(in crate::project::export) fn write_metadata(
+    out: &mut String,
+    indent: &str,
+    records: &[Metadata],
+) {
+    for Metadata { key, value } in records {
+        super::metadata(out, indent, key, value);
+    }
+}
 
 pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved_instance_ids: &[(usize, u32)],
+    saved: (&[(usize, u32)], Option<&str>),
     skip_model: bool,
 ) {
+    let (saved_instance_ids, plate_bed_type) = saved;
     let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
     for (index, plate) in plates.into_iter().enumerate() {
         let plate_id = index + 1;
         let gcode_file = plate.map_or_else(String::new, |_| plate_gcode_name(plate_id as u32));
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>").unwrap();
+        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>").unwrap();
+        if let Some(bed_type) = plate_bed_type {
+            super::metadata(out, "    ", "bed_type", bed_type);
+        }
+        writeln!(
+            out,
+            "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
+        )
+        .unwrap();
         if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
             let values = filament_maps
                 .iter()

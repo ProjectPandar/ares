@@ -1,11 +1,17 @@
 use super::super::super::{
     ArchiveLimits, PackagePath, ProjectArchive,
-    model_settings::{Metadata, PartSettings},
+    model_settings::Metadata,
     model_xml::ModelDocument,
+    relationships::{
+        COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
+        Relationships,
+    },
+    xml::{XmlRole, deserialize_xml},
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
+use super::saved_part::saved_part;
 use super::{MODEL, deferred, invalid, source_offsets};
-use super::{Mesh, Object, Part, SavedModel};
+use super::{Object, Part, SavedModel};
 use crate::SliceError;
 
 #[path = "saved/instances.rs"]
@@ -194,6 +200,16 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
             })
         })
         .collect::<Result<_, SliceError>>()?;
+    let mut thumbnails: Vec<Metadata> = doc
+        .metadata
+        .iter()
+        .filter(|m| m.name.starts_with("Thumbnail_"))
+        .map(|m| Metadata {
+            key: m.name.clone(),
+            value: m.value.clone(),
+        })
+        .collect();
+    cover_thumbnails(&mut archive, &mut thumbnails)?;
     Ok((
         SavedModel {
             objects,
@@ -203,18 +219,44 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                 .rev()
                 .find(|m| m.name == "OrcaSlicer")
                 .map(|m| m.value.clone()),
-            thumbnails: doc
-                .metadata
-                .iter()
-                .filter(|m| m.name.starts_with("Thumbnail_"))
-                .map(|m| Metadata {
-                    key: m.name.clone(),
-                    value: m.value.clone(),
-                })
-                .collect(),
+            thumbnails,
         },
         extras,
     ))
+}
+
+/// bbs_3mf.cpp:5160-5165,1967-1970: the root relationships' last cover
+/// thumbnails fill the absent `Thumbnail_*` model metadata items.
+fn cover_thumbnails(
+    archive: &mut ProjectArchive<'_>,
+    thumbnails: &mut Vec<Metadata>,
+) -> Result<(), SliceError> {
+    let path = PackagePath::entry(b"_rels/.rels")?;
+    if !archive.paths().any(|candidate| candidate == &path) {
+        return Ok(());
+    }
+    let bytes = archive.read(&path)?;
+    let relationships: Relationships = deserialize_xml(&bytes, XmlRole::Relationships)?;
+    for (key, kind) in [
+        ("Thumbnail_Middle", COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE),
+        ("Thumbnail_Small", COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE),
+    ] {
+        if thumbnails.iter().any(|item| item.key == key) {
+            continue;
+        }
+        if let Some(cover) = relationships
+            .relationships
+            .iter()
+            .rfind(|relationship| relationship.relationship_type == kind)
+            && !cover.target.is_empty()
+        {
+            thumbnails.push(Metadata {
+                key: key.to_owned(),
+                value: cover.target.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn project_source_provenance(
@@ -237,78 +279,5 @@ fn project_source_provenance(
         }
     } else {
         part.strip_source_directory();
-    }
-}
-
-fn saved_part(
-    volume: &crate::ProjectVolume,
-    settings: &[PartSettings],
-    full_cli_slice: bool,
-    seed_source_offsets: bool,
-) -> Result<Part, SliceError> {
-    let part = settings
-        .iter()
-        .find(|entry| entry.id == volume.id())
-        .ok_or_else(|| deferred("expected saved part settings"))?;
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart
-        && !(full_cli_slice
-            && matches!(
-                volume.volume_type(),
-                crate::ProjectVolumeType::ParameterModifier
-                    | crate::ProjectVolumeType::NegativeVolume
-            ))
-    {
-        return Err(deferred("expected ordinary model parts"));
-    }
-    let mut saved = model_part(volume);
-    if matches!(
-        volume.volume_type(),
-        crate::ProjectVolumeType::ParameterModifier | crate::ProjectVolumeType::NegativeVolume
-    ) {
-        saved.metadata.extend(part.options.iter().cloned());
-        if full_cli_slice {
-            saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
-        }
-        return Ok(saved);
-    }
-    let source = &part.source_provenance;
-    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
-        saved.mesh.source_offset = volume.local_mesh_center_shift();
-    }
-    saved.apply_loaded_source(source);
-    if full_cli_slice {
-        saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
-    }
-    Ok(saved)
-}
-
-pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
-    Part {
-        volume_type: volume.volume_type(),
-        mesh: Mesh {
-            name: volume.name().to_owned(),
-            vertices: volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect(),
-            triangles: volume
-                .mesh()
-                .triangles()
-                .iter()
-                .map(|tri| tri.map(|i| i as usize))
-                .collect(),
-            use_f32_vertices: false,
-            source_offset: [0.0; 3],
-        },
-        transform: volume.transform(),
-        matrix: volume.transform().then(volume.source_transform()),
-        source_file: String::new(),
-        source_object: -1,
-        source_volume: -1,
-        precise_source_offsets: false,
-        metadata: Vec::new(),
-        mesh_stat: None,
     }
 }

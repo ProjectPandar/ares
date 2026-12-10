@@ -11,7 +11,7 @@ mod plates;
 mod relationships;
 
 pub(super) use plate::plate_json;
-pub(super) use plates::write_package_plates;
+pub(super) use plates::{write_metadata, write_package_plates};
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
 
 const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
@@ -163,16 +163,10 @@ pub(super) fn metadata(out: &mut String, indent: &str, key: &str, value: &str) {
     writeln!(out, "{indent}<metadata key=\"{key}\" value=\"{value}\"/>").unwrap();
 }
 
-fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
-    for Metadata { key, value } in records {
-        metadata(out, indent, key, value);
-    }
-}
-
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved_instance_ids: &[(usize, u32)],
+    saved: (&[(usize, u32)], Option<&str>),
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {
@@ -213,7 +207,7 @@ pub(super) fn model_settings(
     if let Some(scene) = scene {
         scene.write_plates(&mut out, objects);
     } else {
-        write_package_plates(&mut out, objects, sliced, saved_instance_ids, skip_model);
+        write_package_plates(&mut out, objects, sliced, saved, skip_model);
     }
     if !skip_model {
         write_assemble(&mut out, model_objects);

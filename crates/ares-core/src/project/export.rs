@@ -193,22 +193,27 @@ pub fn export_arranged_sliced_3mf(
             &model.thumbnails,
             Vec::new(),
             None,
+            None,
         ),
         None,
     )
 }
 
+/// The package-level writer inputs shared by the saved, sliced and scene routes.
+type PackageArgs<'a> = (
+    Option<&'a str>,
+    Vec<(usize, u32)>,
+    &'a [crate::project::model_settings::Metadata],
+    Vec<(String, Vec<u8>)>,
+    Option<MeshResources>,
+    Option<String>,
+);
+
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_ids, thumbnails, stored_members, saved_sharing): (
-        Option<&str>,
-        Vec<(usize, u32)>,
-        &[crate::project::model_settings::Metadata],
-        Vec<(String, Vec<u8>)>,
-        Option<MeshResources>,
-    ),
+    (orca_version, saved_instance_ids, thumbnails, stored_members, saved_sharing, plate_bed_type): PackageArgs<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -224,7 +229,7 @@ fn write_package(
     let model_settings = xml::model_settings(
         &objects,
         sliced.as_deref(),
-        saved_instance_ids.as_slice(),
+        (saved_instance_ids.as_slice(), plate_bed_type.as_deref()),
         scene,
         skip_model,
     )
