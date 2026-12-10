@@ -74,6 +74,36 @@ fn cli_export_3mf_unsliced_stl_auto_orient_matches_native_pose() {
     }
 }
 
+#[test]
+fn cli_export_3mf_unsliced_stl_ground_then_auto_orient_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = artifacts_dir();
+    let model = root.join("fresh.stl");
+    fs::write(&model, STL).unwrap();
+    let (settings, filament) = presets(&root);
+    let cases = [
+        ("ground-orient", ["--ground-largest-face", "--orient", "1"]),
+        ("orient-ground", ["--orient", "1", "--ground-largest-face"]),
+    ];
+    let native = cases.map(|(label, order)| {
+        let argv = composed_args(&order, &settings, &filament, &model);
+        run_success(runner.bin(), &root, &format!("native-{label}"), &argv)
+    });
+    compare_members(&native[0].0, &native[1].0, &root);
+    assert_eq!(native[0].1, native[1].1, "{root:?}");
+    assert_eq!(native[0].2, native[1].2, "{root:?}");
+
+    for ((label, order), (members, report, _stdout)) in cases.into_iter().zip(native) {
+        let argv = composed_args(&order, &settings, &filament, &model);
+        let run_name = format!("ares-{label}");
+        let (actual, ares_report, _ares_stdout) = run_success(ares_bin(), &root, &run_name, &argv);
+        compare_members(&members, &actual, &root.join(run_name));
+        assert_eq!(report, ares_report, "{root:?}");
+    }
+}
+
 fn assert_pose_change(before: &Success, after: &Success, root: &Path) {
     assert_eq!(before.0.len(), 9, "{root:?}");
     assert_eq!(after.0.len(), 9, "{root:?}");
@@ -139,16 +169,6 @@ fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
                     "--uptodate-filaments",
                     &filament,
                 ],
-                &[&model],
-            ),
-        ),
-        (
-            "ground",
-            args(
-                Some("1"),
-                Some("0"),
-                files,
-                &["--ground-largest-face"],
                 &[&model],
             ),
         ),
@@ -239,6 +259,38 @@ fn args(
         .map(OsString::from)
         .chain(models.iter().map(OsString::from))
         .collect()
+}
+
+fn composed_args(order: &[&str; 3], settings: &str, filament: &str, model: &Path) -> Vec<OsString> {
+    [
+        [
+            "--debug",
+            "3",
+            "--logfile",
+            "diagnostics.log",
+            "--arrange",
+            "0",
+        ]
+        .as_slice(),
+        order,
+        [
+            "--load-settings",
+            settings,
+            "--load-filaments",
+            filament,
+            "--outputdir",
+            "out",
+            "--export-3mf",
+            "project.3mf",
+        ]
+        .as_slice(),
+    ]
+    .into_iter()
+    .flatten()
+    .copied()
+    .map(OsString::from)
+    .chain([model.as_os_str().to_owned()])
+    .collect()
 }
 
 fn invoke(bin: &Path, root: &Path, case: &str, argv: &[OsString]) -> Output {
