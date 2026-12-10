@@ -130,13 +130,6 @@ fn write_sliced_3mf_package(
             if object.instance_transforms.is_empty() {
                 continue;
             }
-            if object.instance_transforms.len() > 1
-                || model.objects[object.model_index].instances.len() > 1
-            {
-                return Err(invalid(
-                    "arranged sliced export requires one saved instance per object",
-                ));
-            }
             if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
             {
                 return Err(mismatch());
