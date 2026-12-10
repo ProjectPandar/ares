@@ -1,9 +1,11 @@
 use std::path::Path;
 
-use super::{FIRST, OrcaRunner, SETTINGS, Value, fs, json, paired, root};
+use super::{ALL, FIRST, OrcaRunner, SETTINGS, Value, fs, json, paired, root};
 use crate::case_support::export_3mf_sliced_rejection::rewrite_project;
 
 const ENDER_3: &[u8] = include_bytes!("../../../../../tests/parity/orca_cli_ender3.3mf");
+const TWO_PLATES: &[u8] =
+    include_bytes!("../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
 
 #[test]
 fn rotation_fits_a_long_prism_on_the_narrow_saved_plate() {
@@ -43,6 +45,21 @@ fn rotation_uses_the_last_off_flag_on_a_fitting_saved_plate() {
 #[test]
 fn rotation_does_not_arrange_a_fixed_saved_plate() {
     compare("fits-fixed", false, "0", &["--allow-rotations"]);
+}
+
+#[test]
+fn embedded_all_plate_arrange_forces_saved_plate_rebuild() {
+    compare_embedded_all("embedded-arrange-on", &["--arrange", "1"], FIRST);
+}
+
+#[test]
+fn embedded_all_plate_arrange_off_preserves_saved_plates() {
+    compare_embedded_all("embedded-arrange-off", &["--arrange", "0"], ALL);
+}
+
+#[test]
+fn embedded_all_plate_arrange_omitted_preserves_saved_plates() {
+    compare_embedded_all("embedded-arrange-omitted", &[], ALL);
 }
 
 #[test]
@@ -90,6 +107,15 @@ fn rotation_forwards_through_all_plate_refresh() {
         ],
         ["0x0", "56x0", "56x96", "0x96"],
     );
+}
+
+fn compare_embedded_all(label: &str, flags: &[&str], names: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(&format!("saved-arrange-embedded-all-{label}-"));
+    fs::write(root.join("project.3mf"), TWO_PLATES).unwrap();
+    paired(&runner, &root, (label, "0"), flags, (0, names, None));
 }
 
 fn compare(label: &str, narrow: bool, arrange: &str, rotations: &[&str]) {
