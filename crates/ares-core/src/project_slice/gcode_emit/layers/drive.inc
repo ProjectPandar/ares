@@ -32,7 +32,7 @@
                     traversal.scale.factor(),
                 );
                 let direct_start = output.len();
-                let changed_tool = transition::emit(
+                transition::emit(
                     output,
                     state,
                     transition::Transition {
@@ -51,7 +51,7 @@
                     direct_start..output.len(),
                     fan_mover_handle.is_some() && !first_group,
                 );
-                cooling.reset_for_object(state, changed_tool);
+                cooling.reset_for_object(state);
                 second_layer_done = false;
             }
             // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.

@@ -63,6 +63,25 @@ fn prints_by_object_belt_models_with_an_active_brim() {
 }
 
 #[test]
+fn prints_by_object_belt_models_with_spiral_mode() {
+    let input = with_settings(DISTINCT, |config| {
+        config.insert("print_sequence".into(), json!("by object"));
+        config.insert("spiral_mode".into(), json!("1"));
+        config.insert("enable_support".into(), json!("0"));
+        config.insert("brim_type".into(), json!("no_brim"));
+        config.insert("brim_width".into(), json!("0"));
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-object spiral-mode printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-sequential-spiral-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
 fn prints_by_object_belt_models_with_generated_support() {
     let input = support_project("by object");
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
