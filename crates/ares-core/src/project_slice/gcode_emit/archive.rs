@@ -76,6 +76,32 @@ pub(super) fn facts(
             .map(|id| id.0)
             .collect()
     });
+    // bbs_3mf.cpp:8802-8806: slice_info carries the loaded plate filament_map,
+    // falling back to the config option only when the loaded plate had none;
+    // the resolved per-filament expansion is not the plate record.
+    let saved_filament_maps = matches!(source, ArchiveSource::Saved(_))
+        .then(|| {
+            let value = raw.get("filament_map")?;
+            (0..value.len())
+                .map(|index| value.element(index)?.token()?.parse::<i32>().ok())
+                .collect::<Option<Vec<i32>>>()
+        })
+        .flatten()
+        .filter(|values| !values.is_empty());
+    // OrcaSlicer.cpp:7117-7126 reads the resolved grouping back onto the
+    // plate after processing (`Print::get_filament_maps`, Print.cpp:4893);
+    // the runtime G-code view carries it after ToolOrdering.
+    let resolved_filament_map: Vec<i32> = traversal
+        .resolved
+        .views
+        .runtime_gcode
+        .filament_map
+        .0
+        .iter()
+        .map(|id| id.0)
+        .collect();
+    let filament_map_mode = settings.project.gcode.filament_map_mode;
+    let extruder_count = settings.project.print.nozzle_diameter.0.len();
     let saved_logical_filament = if saved_single_nozzle {
         single_layer_filament(schedule)
     } else {
@@ -104,6 +130,10 @@ pub(super) fn facts(
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
+        saved_filament_maps,
+        resolved_filament_map,
+        filament_map_mode,
+        extruder_count,
         saved_logical_filament,
         project_settings,
         stl_model,
@@ -170,6 +200,10 @@ pub(super) fn sliced_archive(
         label_object_enabled: facts.label_object_enabled,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
+        saved_filament_maps: facts.saved_filament_maps,
+        resolved_filament_map: facts.resolved_filament_map,
+        filament_map_mode: facts.filament_map_mode,
+        extruder_count: facts.extruder_count,
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),

@@ -1,6 +1,4 @@
-//! Single-plate sliced 3MF export: the CLI `--slice 1 --export-3mf` package (`OrcaSlicer.cpp:8383-8403`)
-//! of a direct STL or a saved project, optionally as the `--min-save` print-job file
-//! `Plater::send_gcode` also writes (`Plater.cpp:21240`).
+//! Sliced 3MF export (`OrcaSlicer.cpp:8383–8405`).
 
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
@@ -11,13 +9,10 @@ use super::{
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
     GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle,
-    ProcessedGCode, Project, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
+    ProcessedGCode, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
-
-mod object_ids;
-use object_ids::{forced_arrangement_original_model_ids, saved_print_object_id};
 
 pub fn export_sliced_3mf(
     input: &[u8],
@@ -65,9 +60,21 @@ pub fn export_sliced_3mf(
     )
 }
 
+mod object_ids;
+mod plate_maps;
+mod selection;
+
+use plate_maps::plate_maps;
+
+pub use object_ids::print_object_id;
+use object_ids::saved_print_object_id;
+
 struct PackageOptions<'a> {
     min_save: bool,
     full_saved_cli_slice: bool,
+    // The loaded archive already carries sliced plate members and Native
+    // re-emits the applied plate map for them (`bbs_3mf.cpp:8512-8515`);
+    // unsliced inputs stay silent. See `plate_maps`.
     preserve_saved_plate_metadata: bool,
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
@@ -103,6 +110,41 @@ fn write_sliced_3mf_package(
     if identify_ids.iter().any(Option::is_none) {
         return Err(mismatch());
     }
+    let (settings, sliced) = sliced_member(
+        processed,
+        archive,
+        (1, first_print_object_id),
+        (full_saved_cli_slice, preserve_saved_plate_metadata, catalog),
+        extras.previews,
+    );
+    write_package(
+        &model.objects,
+        settings,
+        Some(Sliced {
+            members: vec![sliced],
+            plate_count: None,
+            custom_gcodes: None,
+            cover_targets: Default::default(),
+            skip_model: min_save,
+            auxiliary: extras.auxiliary,
+            mesh_resources,
+        }),
+        (model.orca_version.as_deref(), None),
+        None,
+    )
+}
+
+fn sliced_member(
+    processed: ProcessedGCode,
+    archive: crate::SlicedArchive,
+    (plate, first_print_object_id): (u32, u32),
+    (full_saved_cli_slice, preserve_saved_plate_metadata, catalog): (
+        bool,
+        bool,
+        Option<&PresetCatalogHandle>,
+    ),
+    previews: Option<super::PlatePreviews>,
+) -> (Vec<u8>, SlicedMembers) {
     let filament_map = if full_saved_cli_slice {
         archive
             .saved_single_nozzle_filament_map
@@ -116,33 +158,22 @@ fn write_sliced_3mf_package(
         .filter(|_| full_saved_cli_slice);
     let logical_filament = slot.map_or(0, |slot| slot.logical_filament);
     let sliced = SlicedMembers {
-        plate: 1,
+        plate,
         object_ids: archive
             .objects
             .iter()
             .map(|object| (object.model_index, object.identify_id))
             .collect(),
         plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
-        slice_info: xml::slice_info(&archive, &processed, 1, filament_map, (slot, catalog))
+        slice_info: xml::slice_info(&archive, &processed, plate, filament_map, (slot, catalog))
             .into_bytes(),
         filament_map: filament_map.to_vec(),
         logical_filament,
-        filament_maps: preserve_saved_plate_metadata.then(|| filament_map.to_vec()),
+        filament_maps: plate_maps(preserve_saved_plate_metadata, filament_map, &archive),
         gcode: processed.gcode,
-        previews: extras.previews,
+        previews,
     };
-    write_package(
-        &model.objects,
-        archive.project_settings,
-        Some(Sliced {
-            members: vec![sliced],
-            skip_model: min_save,
-            auxiliary: extras.auxiliary,
-            mesh_resources,
-        }),
-        (model.orca_version.as_deref(), None),
-        None,
-    )
+    (archive.project_settings, sliced)
 }
 
 /// Single-open saved 3MF slice + export: opens the source archive once to validate
@@ -257,14 +288,28 @@ impl<'a> CliSavedSlicedProject<'a> {
             Option<SavedSlicedReplacement<'_>>,
             CliUpwardMachine<'_>,
         ),
-        (context, plate): (SlicerContext<'_>, &mut SlicedPlate),
+        (selection, context, completed): (i32, SlicerContext<'_>, &mut Vec<(u32, SlicedPlate)>),
     ) -> Result<Vec<u8>, SliceError> {
-        self.export_inner(
+        if !min_save
+            && replacement.is_none()
+            && (selection != 1 || self.loaded.project().plates().len() > 1)
+        {
+            return self.export_selection(
+                filename,
+                selection,
+                (system_catalog, refresh, upward),
+                (context, completed),
+            );
+        }
+        let mut plate = SlicedPlate::default();
+        let result = self.export_inner(
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
-            (context, Some(plate), None),
-        )
+            (context, Some(&mut plate), None),
+        )?;
+        completed.push((1, plate));
+        Ok(result)
     }
 
     fn export_inner(
@@ -285,17 +330,17 @@ impl<'a> CliSavedSlicedProject<'a> {
             loaded,
             archive_config,
         } = self;
-        let selected_plate = 1_u32;
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + forced_arrangement_original_model_ids(context.cli_force_arrange);
+            + u32::from(context.cli_force_arrange) * 2;
         let full_saved_cli_slice = upward.is_some() && !min_save;
-        // PartPlate.cpp:8480 carries the applied plate map into PlateData. The sliced archive
-        // captures the same config vector for the model-settings writer.
+        // PartPlate.cpp:8480 carries the applied plate map into PlateData;
+        // the sliced archive captures the same config vector for the
+        // model-settings writer (`bbs_3mf.cpp:8512-8515`).
         let preserve_saved_plate_metadata = full_saved_cli_slice
-            && archive.paths().any(|path| {
-                super::saved_assets::is_saved_sliced_member(path.as_str(), selected_plate)
-            });
+            && archive
+                .paths()
+                .any(|path| super::saved_assets::is_saved_sliced_member(path.as_str(), 1));
         let options = PackageOptions {
             min_save,
             full_saved_cli_slice,
@@ -317,7 +362,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             (input, Box::new(loaded), archive_config),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
-                plate: Some(selected_plate),
+                plate: Some(1),
                 overrides: &ConfigOverrides::default(),
                 system_catalog,
             },
