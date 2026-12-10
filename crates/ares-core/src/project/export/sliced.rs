@@ -16,6 +16,9 @@ use crate::{
     project_slice::SavedArchiveConfig,
 };
 
+mod object_ids;
+use object_ids::{forced_arrangement_original_model_ids, saved_print_object_id};
+
 pub fn export_sliced_3mf(
     input: &[u8],
     filename: &str,
@@ -284,7 +287,8 @@ impl<'a> CliSavedSlicedProject<'a> {
         } = self;
         let selected_plate = 1_u32;
         let first_id = saved_print_object_id(loaded.project())
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
+            + forced_arrangement_original_model_ids(context.cli_force_arrange);
         let full_saved_cli_slice = upward.is_some() && !min_save;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData. The sliced archive
         // captures the same config vector for the model-settings writer.
@@ -340,53 +344,4 @@ impl<'a> CliSavedSlicedProject<'a> {
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }
-}
-
-fn saved_print_object_id(project: &Project) -> Result<u32, &'static str> {
-    if project.plates().len() != 1 {
-        return Err("sliced export requires one saved plate");
-    }
-    let objects = project.objects();
-    let mut volumes = 0;
-    for object in objects {
-        let [instance] = object.instances() else {
-            return Err("sliced export requires one saved instance per object");
-        };
-        if !instance.printable()
-            || object
-                .volumes()
-                .iter()
-                .any(|volume| volume.volume_type() != crate::ProjectVolumeType::ModelPart)
-        {
-            return Err("sliced export requires printable instances of ordinary model parts");
-        }
-        volumes += object.volumes().len() as u32;
-    }
-
-    Ok(print_object_id(objects.len() as u32, volumes, true))
-}
-
-/// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
-pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
-    // The direct STL path uses one fresh model object and one volume. The saved
-    // path starts with the same ObjectBase allocation sequence.
-    let model = 2; // Model + ModelWipeTower (Model.hpp:1704,1753).
-    let config = 1; // ModelConfigObject (Model.hpp:86–104).
-    let object = 1 + config + 1; // ModelObject + config + LayerHeightProfile (582–588).
-    let instance = 1; // ModelInstance (1562–1567).
-    let volume = 1 + config + 4 + 8; // ModelVolume, config and FacetsAnnotations (904–935).
-    let input = 2 * model + (object + instance) * objects + volume * volumes;
-    // The reader's return and the CLI vector insertion each construct a tower
-    // but preserve the existing model ID (Model.cpp:489–516; OrcaSlicer.cpp:2008).
-    let model_moves = 2;
-    let print = 1 + model; // PrintBase and its private model (PrintBase.hpp:390,561).
-    let initial_list = 3 + print; // PartPlateList and two PartPlates (PartPlate.cpp:5966–5995).
-    let plate_preparation = if saved {
-        1 + print // Replacement plate + Print (PartPlate.cpp:6589–6605).
-    } else {
-        2 // Two more model allocations are avoided when no saved plate is restored.
-    };
-    let slice_copy = model; // Default construct before copying IDs (OrcaSlicer.cpp:6466–6470).
-    let print_object = 1; // Print::apply (PrintApply.cpp:1977).
-    input + model_moves + initial_list + plate_preparation + slice_copy + print_object
 }
