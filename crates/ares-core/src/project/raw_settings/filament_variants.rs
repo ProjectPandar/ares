@@ -58,8 +58,15 @@ impl ProjectSettingsRaw {
     }
 
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
-    /// defaults, then lays the per-variant filament options out again.
-    pub(crate) fn complete_filament_variant_defaults(&mut self) -> Result<(), SliceError> {
+    /// defaults, then lays the per-variant filament options out again. A composed
+    /// filament preset instead contributes its bundle defaults, whose nullable
+    /// override keys are nil (`PresetBundle.cpp:508-518`); absent vectors are
+    /// materialized only from such a composed preset, never from registry
+    /// defaults alone.
+    pub(crate) fn complete_filament_variant_defaults(
+        &mut self,
+        composed: bool,
+    ) -> Result<(), SliceError> {
         for key in crate::filament_options_with_variant() {
             if self.0.contains_key(*key) {
                 continue;
@@ -69,24 +76,31 @@ impl ProjectSettingsRaw {
             {
                 continue;
             }
-            // PresetBundle.cpp:508-518 nils nullable filament override defaults.
-            let value = crate::profiles::filament_preset_default_value(key)?.ok_or_else(|| {
-                SliceError::InvalidInput(format!("missing preset default for {key}"))
-            })?;
+            let value = if composed {
+                // PresetBundle.cpp:508-518 nils nullable filament override defaults.
+                crate::profiles::filament_preset_default_value(key)?.ok_or_else(|| {
+                    SliceError::InvalidInput(format!("missing preset default for {key}"))
+                })?
+            } else {
+                let Some(value) = crate::profiles::full_config_value(key)? else {
+                    continue;
+                };
+                value
+            };
             self.0.insert((*key).to_owned(), value);
         }
         self.normalize_filament_values_to_variants();
         Ok(())
     }
 
-    /// Applied-config completion at the project load boundary. Non-variant
-    /// filament preset vectors the project does not author are sized to the
-    /// filament diameter count, extending with their first value or the
-    /// option default (`Config.hpp:687-716`). Authored values keep their
-    /// stored size: `load_from_json` stores them as authored and the defaults
-    /// apply at `OrcaSlicer.cpp:4250-4259` only fills absent keys, while the
-    /// CLI `set_at` growth at `:3665-3728` sizes only keys the project lacks.
-    /// The `filament_self_index` rule is per call site: see `SelfIndexRule`.
+    /// Applied-config completion at the project load boundary. Present
+    /// vectors were sized when the defaults-loaded config was composed
+    /// (`Preset.cpp:568-592`); absent vectors are materialized only from
+    /// composed filament presets, never from registry defaults alone, and
+    /// arrive through the per-slot preset overlay, not at this boundary.
+    /// This boundary sizes the self index and the settings id list and
+    /// lays the per-variant values out. The `filament_self_index` rule is
+    /// per call site: see `SelfIndexRule`.
     pub(crate) fn normalize_preset_filament_config(
         &mut self,
         self_index_rule: SelfIndexRule,
@@ -95,31 +109,9 @@ impl ProjectSettingsRaw {
         if count == 0 || self.get("filament_diameter").is_none() {
             return Ok(());
         }
-        let authored: std::collections::BTreeSet<String> = self.0.keys().cloned().collect();
         match self_index_rule {
             SelfIndexRule::Refresh => self.resize_refreshed_self_index(count),
             SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),
-        }
-        for key in crate::profiles::preset_key_names(crate::ProfileKind::Filament) {
-            if matches!(key, "compatible_prints" | "compatible_printers")
-                || crate::filament_options_with_variant().contains(&key)
-                || crate::profiles::is_filament_dev_key(key)
-            {
-                continue;
-            }
-            let Some(definition) = crate::option_definition(key) else {
-                continue;
-            };
-            if !crate::options::json_deserialize::is_vector(definition.kind) {
-                continue;
-            }
-            if authored.contains(key) {
-                continue;
-            }
-            let Some(value) = crate::profiles::filament_preset_default_value(key)? else {
-                continue;
-            };
-            self.resize_preset_vector(key, value, count)?;
         }
         if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
             let mut values = values;
@@ -129,34 +121,7 @@ impl ProjectSettingsRaw {
                 RawConfigValue::List(values),
             );
         }
-        self.set_project_filament_dev_options(count, &authored)?;
-        if !authored.contains("compatible_process_expression_group") {
-            self.insert_strings(
-                "compatible_process_expression_group",
-                &vec![String::new(); count],
-            );
-        }
         self.normalize_filament_values_to_variants();
-        Ok(())
-    }
-
-    /// `set_filament_dev_options` (`PrintConfig.cpp:11430-11443`) at the project
-    /// load boundary: development vectors hold one value per filament slot,
-    /// taken from the project value or the option default.
-    fn set_project_filament_dev_options(
-        &mut self,
-        count: usize,
-        authored: &std::collections::BTreeSet<String>,
-    ) -> Result<(), SliceError> {
-        for &key in crate::profiles::filament_dev_keys {
-            if authored.contains(key) {
-                continue;
-            }
-            let Some(value) = crate::profiles::filament_preset_default_value(key)? else {
-                continue;
-            };
-            self.resize_preset_vector(key, value, count)?;
-        }
         Ok(())
     }
 
@@ -214,50 +179,6 @@ impl ProjectSettingsRaw {
             }
             _ => value.len(),
         }
-    }
-
-    fn as_preset_vector(
-        &self,
-        key: &str,
-        value: RawConfigValue,
-    ) -> Result<Vec<RawConfigValue>, SliceError> {
-        match value {
-            RawConfigValue::List(values) => Ok(values),
-            RawConfigValue::Text(token) => {
-                let definition = crate::option_definition(key).ok_or_else(|| {
-                    SliceError::InvalidInput(format!("missing option definition for {key}"))
-                })?;
-                let decoded = crate::options::json_deserialize::decode(definition.kind, &token)
-                    .map_err(SliceError::InvalidInput)?;
-                Ok(match decoded {
-                    RawConfigValue::List(values) => values,
-                    other => vec![other],
-                })
-            }
-            other => Ok(vec![other]),
-        }
-    }
-
-    fn resize_preset_vector(
-        &mut self,
-        key: &str,
-        value: RawConfigValue,
-        count: usize,
-    ) -> Result<(), SliceError> {
-        let mut values = self.as_preset_vector(key, value)?;
-        let fill = match values.first() {
-            Some(first) => first.clone(),
-            None => match crate::profiles::filament_preset_default_value(key)? {
-                Some(RawConfigValue::List(defaults)) => defaults
-                    .into_iter()
-                    .next()
-                    .unwrap_or(RawConfigValue::Text(String::new())),
-                _ => RawConfigValue::Text(String::new()),
-            },
-        };
-        values.resize(count, fill);
-        self.insert(key.to_owned(), RawConfigValue::List(values));
-        Ok(())
     }
 }
 

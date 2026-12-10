@@ -40,6 +40,7 @@ impl Project {
         let SelectedProfile {
             settings,
             profile_raw,
+            filament_raws,
             load_names,
             retained_refresh,
             full_fff_config,
@@ -191,7 +192,14 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
-        merged.complete_filament_variant_defaults()?;
+        // A resolved system preset's config carries pellet_flow_coefficient
+        // (created over the bundle defaults, `PresetBundle.cpp:508-518`); an
+        // unresolved name composes sparse and takes the full-config defaults.
+        merged.complete_filament_variant_defaults(
+            filament_raws
+                .iter()
+                .any(|raw| raw.get("pellet_flow_coefficient").is_some()),
+        )?;
         merged.normalize_preset_filament_config(
             crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
         )?;

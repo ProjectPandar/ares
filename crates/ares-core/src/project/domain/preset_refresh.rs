@@ -74,7 +74,11 @@ impl Project {
     ) -> Result<(), SliceError> {
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
-        raw.complete_filament_variant_defaults()?;
+        // A refreshed raw from a resolved system preset carries
+        // pellet_flow_coefficient (created over the bundle defaults,
+        // `PresetBundle.cpp:508-518`); an unresolved filament name refreshes
+        // sparse and takes the full-config defaults instead.
+        raw.complete_filament_variant_defaults(raw.get("pellet_flow_coefficient").is_some())?;
         raw.normalize_preset_filament_config(crate::project::raw_settings::SelfIndexRule::Refresh)?;
         let materialized_raw = raw.clone();
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
