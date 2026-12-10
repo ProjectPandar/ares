@@ -43,9 +43,9 @@ impl PlaterSession {
         overrides: &ConfigOverrides,
         work: impl FnOnce(&Project) -> Result<T, SliceError>,
     ) -> Result<T, SliceError> {
-        let (mut project, _, _) =
-            self.source()
-                .load(overrides, None, None, (false, false, None))?;
+        let (mut project, _) = self
+            .source()
+            .load(overrides, None, None, (false, false, None))?;
         project.apply_purge_mode(self.purge_mode);
         project.replay_slot_options(&self.slot_changes)?;
         work(&project)

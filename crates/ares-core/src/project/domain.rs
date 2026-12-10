@@ -51,7 +51,7 @@ use crate::{
     options::{ObjectOptionOverrides, RegionOptionOverrides},
 };
 
-pub(crate) use profile_input::SelectedProfile;
+pub(crate) use profile_input::{CliRefreshBedChange, SelectedProfile};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3d {
