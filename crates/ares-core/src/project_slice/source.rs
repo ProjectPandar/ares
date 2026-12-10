@@ -1,7 +1,6 @@
 use crate::{
-    CliSavedProjectTransform, ConfigOverrides,
-    profiles::RetainedConnectionFields,
-    project::{CliRefreshBedChange, raw_settings::ProjectSettingsRaw},
+    CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields,
+    project::raw_settings::ProjectSettingsRaw,
 };
 
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
@@ -187,11 +186,9 @@ impl ProjectInput<'_> {
         (
             crate::Project,
             crate::options::flush_matrix::PreparationContext,
-            CliRefreshBedChange,
         ),
         crate::SliceError,
     > {
-        let mut bed_change = CliRefreshBedChange::Other;
         let (project, preparation) = match self {
             Self::Bytes(bytes)
             | Self::ReplacementCliBytes { bytes, .. }
@@ -203,10 +200,7 @@ impl ProjectInput<'_> {
                 );
                 let (mut project, preparation) = match refresh {
                     Some(refresh) => {
-                        let (project, preparation, change) =
-                            refresh.load(bytes, overrides, validate_post_process, loaded)?;
-                        bed_change = change;
-                        (project, preparation)
+                        refresh.load(bytes, overrides, validate_post_process, loaded)?
                     }
                     None if saved_cli || system_catalog.is_some() => match loaded {
                         Some(project) => project.into_profile_project()?,
@@ -248,7 +242,7 @@ impl ProjectInput<'_> {
                 }
                 crate::project::assembly::AssemblySource::Model(model)
                 | crate::project::assembly::AssemblySource::List(model, _) => {
-                    let (mut project, preparation, _) = Self::Model(model).load(
+                    let (mut project, preparation) = Self::Model(model).load(
                         overrides,
                         refresh,
                         system_catalog,
@@ -311,7 +305,7 @@ impl ProjectInput<'_> {
                 Ok((project, preparation))
             }
         }?;
-        Ok((project, preparation, bed_change))
+        Ok((project, preparation))
     }
 }
 

@@ -124,6 +124,54 @@ fn equal_bed_refresh_preserves_plates_by_default() {
     compare_equal_bed_refresh("omitted", &[], ALL);
 }
 
+#[test]
+fn other_refresh_height_change_forces_all_plate_arrangement() {
+    compare_other_refresh("height", FIRST);
+}
+
+#[test]
+fn other_refresh_origin_change_forces_all_plate_arrangement() {
+    compare_other_refresh("origin", FIRST);
+}
+
+#[test]
+fn other_refresh_exclusion_change_forces_all_plate_arrangement() {
+    compare_other_refresh("exclusion", FIRST);
+}
+
+fn compare_other_refresh(label: &str, names: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(&format!("saved-arrange-other-refresh-{label}-"));
+    fs::write(root.join("project.3mf"), TWO_PLATES).unwrap();
+    let (settings, filament) = write_route_presets(
+        &root,
+        TWO_PLATES,
+        ["0x0", "220x0", "220x220", "0x220"],
+        true,
+    );
+    let machine_path = root.join("machine.json");
+    let mut machine: Value = serde_json::from_slice(&fs::read(&machine_path).unwrap()).unwrap();
+    match label {
+        "height" => machine["printable_height"] = json!("260"),
+        "origin" => machine["printable_area"] = json!(["10x10", "230x10", "230x230", "10x230"]),
+        "exclusion" => machine["bed_exclude_area"] = json!([]),
+        _ => unreachable!(),
+    }
+    fs::write(machine_path, serde_json::to_vec(&machine).unwrap()).unwrap();
+    let flags = [
+        "--uptodate",
+        "--uptodate-settings",
+        &settings,
+        "--uptodate-filaments",
+        &filament,
+        "--arrange",
+        "1",
+    ];
+    paired(&runner, &root, (label, "0"), &flags, (0, names, None));
+}
+
 fn compare_equal_bed_refresh(label: &str, arrange: &[&str], names: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

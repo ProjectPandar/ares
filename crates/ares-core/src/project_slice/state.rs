@@ -2,9 +2,8 @@ use crate::{
     Project, SliceError,
     geometry::CoordinateScale,
     options::write_config_block,
-    project::{
-        CliRefreshBedChange,
-        effective_config::{resolve_bounded_project_config, types::BoundedResolvedProjectConfig},
+    project::effective_config::{
+        resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
     },
 };
 
@@ -65,7 +64,7 @@ type Preparation = crate::options::flush_matrix::PreparationContext;
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<(Project, Preparation), SliceError> {
-    let (mut project, mut preparation, bed_change) = source.input.load(
+    let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
         source.system_catalog,
@@ -158,11 +157,7 @@ pub(super) fn load_project_source(
             }
             // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
             // on the refreshed grid and rebuild membership before selecting plate views.
-            None if matches!(
-                bed_change,
-                CliRefreshBedChange::Grown | CliRefreshBedChange::Unchanged
-            ) =>
-            {
+            None if source.refresh.is_some() => {
                 crate::plater::arrange_cli_saved_project(project, allow_rotations)?
             }
             None if source.refresh.is_none()
