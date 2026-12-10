@@ -23,6 +23,7 @@ type CutObjectReceipt = {
     transform: number[][];
     vertices: number;
     triangles: number;
+    open_edges?: number;
     mesh_sha1_f32le_indices_u32le: string;
     bed_bounds: number[][];
   }[];
@@ -65,6 +66,20 @@ export function meshSha1(scene: PublicScene, volume: Scene["objects"][number]["v
   return indexedMeshSha1(volumePositions(scene, volume), indices);
 }
 
+function openEdgeCount(indices: number[]) {
+  // Native pairs oppositely directed occurrences of the same indexed edge.
+  const balance = new Map<string, number>();
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let side = 0; side < 3; side++) {
+      const from = indices[i + side];
+      const to = indices[i + ((side + 1) % 3)];
+      const key = `${Math.min(from, to)}:${Math.max(from, to)}`;
+      balance.set(key, (balance.get(key) ?? 0) + (from < to ? 1 : -1));
+    }
+  }
+  return [...balance.values()].reduce((total, count) => total + Math.abs(count), 0);
+}
+
 const close = (values: number[]) => values.map((value) => expect.closeTo(value, 6));
 
 export function placedBounds(positions: number[], volume: readonly number[], instance: readonly number[]) {
@@ -98,10 +113,11 @@ export function expectCutScene(scene: PublicScene, objects: CutObjectReceipt[]) 
         indexCount: expected.triangles * 3,
       });
       expect(volume.matrix).toEqual(close(columnMajor(expected.transform)));
-      expect(meshSha1(scene, volume)).toBe(expected.mesh_sha1_f32le_indices_u32le);
-      expect(placedBounds(volumePositions(scene, volume), volume.matrix, instance.matrix)).toEqual(
-        expected.bed_bounds.map(close),
-      );
+      const indices = scene.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
+      const positions = volumePositions(scene, volume);
+      expect(indexedMeshSha1(positions, indices)).toBe(expected.mesh_sha1_f32le_indices_u32le);
+      if (expected.open_edges !== undefined) expect(openEdgeCount(indices)).toBe(expected.open_edges);
+      expect(placedBounds(positions, volume.matrix, instance.matrix)).toEqual(expected.bed_bounds.map(close));
     }
   }
   expect(scene.plates[0].instances).toEqual(scene.objects.map(({ instances }) => instances[0].id));
