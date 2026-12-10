@@ -3,7 +3,7 @@ use super::{
     write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
-use crate::project_slice::{ProjectInput, load_and_place};
+use crate::project_slice::{ProjectInput, load_and_place_with_arrange_options};
 use crate::{
     ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
     SliceError,
@@ -36,6 +36,21 @@ pub fn export_imported_stl_3mf_with_overrides(
     orient: bool,
     overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_3mf_with_arrange_options(
+        model,
+        (presets, overrides),
+        (placement, orient),
+        (false, None),
+    )
+}
+
+/// Export an STL with the CLI's placement, Auto Orient and arrangement options.
+pub fn export_imported_stl_3mf_with_arrange_options(
+    model: &ImportedStl,
+    (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
+    (placement, orient): (Placement, bool),
+    arrange: (bool, Option<bool>),
+) -> Result<Vec<u8>, SliceError> {
     let filename = model.volume().name();
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -63,13 +78,16 @@ pub fn export_imported_stl_3mf_with_overrides(
         None,
         false,
         |source| {
-            let project =
-                load_and_place(&source, source.profile.expect("loaded settings profile"))?;
+            let project = load_and_place_with_arrange_options(
+                &source,
+                source.profile.expect("loaded settings profile"),
+                arrange,
+            )?;
             // OrcaSlicer.cpp:4277–4283 validates composed settings before exporting.
             project
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-            let model = placed_stl_model(&project, source_offset, placement == Placement::None)?;
+            let model = placed_stl_model(&project, source_offset, placement != Placement::Center)?;
             let raw = unsliced_stl_settings(&project, source.overrides)?;
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)

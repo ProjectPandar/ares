@@ -154,11 +154,12 @@ pub(super) async fn run_direct(
             .as_deref()
             .filter(|_| publish_stl_gcode)
             .map(|dir| dir.join("plate_1.gcode"));
-        let ground = if !sliced && placement == ares_core::Placement::None {
-            args.ground.selection(&version_report)?
-        } else {
-            None
-        };
+        let ground =
+            if !sliced && (placement == ares_core::Placement::None || args.arrange.forced()) {
+                args.ground.selection(&version_report)?
+            } else {
+                None
+            };
         let filename = models[0].1;
         match stl::import_models(models, args.convert_unit) {
             Ok(mut imported) => {
@@ -174,7 +175,7 @@ pub(super) async fn run_direct(
                 stl::export_stl(
                     (filename, imported),
                     (presets, &overrides),
-                    (args.selection, placement, orient_stl),
+                    (args.selection, placement, orient_stl, &args.arrange),
                     (&mut sliced_plate, loose_gcode.as_deref()),
                     (args.min_save, catalog.as_ref()),
                 )

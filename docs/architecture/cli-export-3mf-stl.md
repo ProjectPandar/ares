@@ -44,7 +44,7 @@ Keep the accepted Auto Orient route and all existing exclusions unchanged. Groun
 
 Remaining options outside the grounding slice:
 
-- Arrangement modifiers `--allow-rotations` and `--align-to-y-axis` and grounding with arrangement are deferred to the pose slice. They are not part of the settings overlay.
+- Arrangement modifiers `--allow-rotations` and `--align-to-y-axis` and grounding with arrangement are a separate pose slice (below). They are not part of the settings overlay.
 - `--uptodate-settings` is inert with explicit preset loads on this fresh-STL route (see the settings overlay below). No new disposition for `--uptodate-filaments` or refresh without loaded filament presets is implied.
 - Slice or saved-project options `--mtcpp`, `--no-check`, `--allow-newer-file`, `--skip-modified-gcodes`, `--normative-check`, `--downward-check`, and `--downward-settings`. `--strict` is recorded in `result.json`, not ignored; no slices are produced to check for warnings. `saved_transform::resolve_route` rejects `--ensure-on-bed` and the explicit volume transforms here. No new runs or fixes for these options are part of this slice.
 
@@ -67,6 +67,14 @@ Reuse the saved-project slice route's CLI `ConfigOverrides` construction, includ
 The accepted Native-first premise on `ee284876824a6e920c4f11a27fb3882e35dfb391` covers both canonical Native lanes on the asymmetric STL with centered Ender-3 machine/process and PLA/PETG loads. At `--arrange 0`, the three explicit vectors (`1,1`, `1,1`, `0,0`) changed only their fields in `Metadata/project_settings.config` versus omission. `--nozzle-volume-type 'High Flow'` changed only that field; this fixture does not establish dataset changes for multi-head machines. Both lanes also measured `--uptodate --uptodate-settings` with a valid replacement process at `layer_height=0.26`: every uncompressed member matched `--uptodate` alone, and the loaded `0.2` remained. Native only loads those refresh files inside `is_bbl_3mf && up_config_to_date` (`OrcaSlicer.cpp:2539–2544`). Keep refresh inert in this case; the separate zero-loaded-filament branch at `:3510–3551` remains out of scope.
 
 Use the same two-filament fixture for separate map and nozzle-type parity witnesses, and for the omitted and refresh controls. Require exit 0, matching standard streams, the archive and `result.json` only, and equal elapsed-normalized reports. Compare all nine uncompressed member payloads and their order; verify that the Native setting changes are limited to the requested fields. The map and nozzle-type cases must first fail against the current Ares tip on `Metadata/project_settings.config`, not on unrelated members.
+
+## Arrange and ground before writing the unsliced pose
+
+On single-STL `--export-3mf` without `--slice`, forward `--allow-rotations` and `--align-to-y-axis` to the existing direct STL arranger when arrangement is enabled. Native reads the flags at `OrcaSlicer.cpp:1597–1603` and passes them to the arranger and axis-alignment step (`:5489–5506,5964–6012`, `libslic3r/Arrange.cpp:249–252`). Disabled arrangement still ignores both modifiers. Reuse the arranger the saved-rotation routes already call (`arrange_cli_saved_project` in `plater/arrange_job/cli.rs`); no new packing or axis-alignment algorithm.
+
+Admit `DirectGroundArgs::selection` with `--arrange 1` as well as the existing `--arrange 0` route. Native applies `lay_on_face` before arranging (`OrcaSlicer.cpp:5084–5132,5964–6012`), then saves the same model (`:8081–8086,8377–8405`). Reuse `ImportedStl::apply_ground_face` and `ground::admit_outcome`. Export the full arranged instance transform through `placed_stl_model` and the existing build-item writer rather than discarding rotation. Keep the mesh, volume transform, and import offsets distinct from the instance pose. Sliced and saved exports, combined grounding with forced Auto Orient, and unsliced multi-STL admission are unchanged.
+
+The Native-first premise uses the asymmetric tetrahedron and centered Ender-3 presets with PLA/PETG. The `--arrange 1` control has a nonidentity build rotation even without allowing packing rotations. `--allow-rotations --align-to-y-axis=0` and `--ground-largest-face` each change only `3D/3dmodel.model` versus that control, and grounding lowers the Z extent from 17 mm to about 6.11 mm. The modifier witness exercises the flags together; Native source establishes how both are forwarded. Compare these two cases and the control in both canonical lanes. Retain exact archive member order and uncompressed bytes, with no pose normalization, and compare output inventory, exit, stdout, stderr, and elapsed-normalized reports.
 
 ## Remove the temporary export spelling
 

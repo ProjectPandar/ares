@@ -19,8 +19,8 @@ pub use sliced::{
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
 };
 pub use stl::{
-    export_imported_stl_3mf, export_imported_stl_3mf_with_orientation,
-    export_imported_stl_3mf_with_overrides,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
 };
 
 use std::io::{Cursor, Seek, Write};

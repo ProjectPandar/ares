@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use crate::direct_stl::arrange::DirectArrangeArgs;
 use ares_core::{
     ConfigOverrides, GenerationMetadata, ImportedStl, LoadSettingsRequest,
     LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
@@ -25,7 +26,12 @@ pub(super) fn import_models(
 pub(super) async fn export_stl(
     (filename, models): (&str, Vec<ImportedStl>),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient): (Option<i32>, ares_core::Placement, bool),
+    (selection, placement, orient, arrange): (
+        Option<i32>,
+        ares_core::Placement,
+        bool,
+        &DirectArrangeArgs,
+    ),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
     (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
@@ -49,8 +55,11 @@ pub(super) async fn export_stl(
         return ares_core::export_arranged_sliced_3mf(plates, catalog);
     };
     if selection.is_none() {
-        return ares_core::export_imported_stl_3mf_with_overrides(
-            model, presets, placement, orient, overrides,
+        return ares_core::export_imported_stl_3mf_with_arrange_options(
+            model,
+            (presets, overrides),
+            (placement, orient),
+            (arrange.allow_rotations, arrange.align_to_y_axis),
         );
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(
