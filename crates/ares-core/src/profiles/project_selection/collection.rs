@@ -340,6 +340,15 @@ pub(super) fn load_config(
         let mut raw = ProjectSettingsRaw::default();
         raw.extend(layer.fields.clone());
         raw.handle_legacy();
+        if kind == ProfileKind::Machine {
+            // Config.cpp:1153 converts each preset file at load, before
+            // instantiation overlays it (PresetBundle.cpp:7828-7839): a bare
+            // authored `thumbnails` entry takes the layer's own
+            // `thumbnails_format`, or the PNG default when the layer carries
+            // none (PrintConfig.cpp:10046-10074).
+            raw.normalize_loaded_composites()
+                .map_err(SliceError::InvalidInput)?;
+        }
         for (key, value) in raw.entries() {
             if config.0.contains_key(key) {
                 config.0.insert(key.clone(), value.clone());
