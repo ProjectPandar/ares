@@ -79,12 +79,20 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let plural = args.export_stls.is_some();
     if !plural
-        && !matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("stl")))
+        && let Some(input) = args.inputs.iter().find(|input| {
+            !input
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+        })
     {
-        return Err(stl_failure(
+        return Err(CliFailure::export_failure(
+            #[cfg(target_os = "linux")]
             &outputdir.join("result.stl"),
-            StlExportFailure::Unsupported,
-            "standalone STL export requires exactly one positional STL".to_owned(),
+            (-6, "The input model file to the slicer can not be parsed."),
+            format!(
+                "{}: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.\n",
+                input.display()
+            ),
         ));
     }
     reject_unsupported(
@@ -103,7 +111,10 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
             (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
-            (args.convert_unit && plural, "--convert-unit"),
+            (
+                args.convert_unit && (plural || args.inputs.len() != 1),
+                "--convert-unit",
+            ),
         ],
     )?;
     export(ExportRequest {
