@@ -63,7 +63,9 @@ mod profile_entry;
 pub(crate) mod resident;
 mod validated;
 pub(crate) use profile_entry::validate_profile_source;
-pub(crate) use profile_entry::{bed_center, center_profile_project, load_and_place};
+pub(crate) use profile_entry::{
+    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
+};
 pub use resident::{ResidentProjectOutput, ResidentProjectSlice};
 
 pub use source::{CliUpwardMachine, SlicedPlate};

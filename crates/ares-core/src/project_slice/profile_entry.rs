@@ -159,7 +159,15 @@ pub(crate) fn load_and_place(
     project: &ProjectSource<'_>,
     profile: ProfileInput<'_>,
 ) -> Result<Project, SliceError> {
-    load_and_place_with_preparation(project, profile, None, None, project.orient)
+    load_and_place_with_arrange_options(project, profile, (false, None))
+}
+
+pub(crate) fn load_and_place_with_arrange_options(
+    project: &ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    arrange: (bool, Option<bool>),
+) -> Result<Project, SliceError> {
+    load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
         .map(|(loaded, _)| loaded)
 }
 
@@ -168,7 +176,7 @@ fn load_and_place_with_preparation(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
-    orient_before_placement: bool,
+    (orient_before_placement, (allow_rotations, align_to_y_axis)): (bool, (bool, Option<bool>)),
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let (mut loaded, preparation) =
         load_with_profile_preparation(project, profile, upward_report, loaded)?;
@@ -182,7 +190,7 @@ fn load_and_place_with_preparation(
     } else if profile.placement == Placement::Arrange
         && matches!(project.input, super::ProjectInput::ImportedStl(_))
     {
-        loaded = crate::plater::arrange_cli_stl(loaded, false, None)?.0;
+        loaded = crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?.0;
     }
     Ok((loaded, preparation))
 }
@@ -240,8 +248,13 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<LoadedProfileSlice, SliceError> {
     let imported = project.loaded.take();
-    let (mut loaded, mut preparation) =
-        load_and_place_with_preparation(project, profile, upward_report, imported, false)?;
+    let (mut loaded, mut preparation) = load_and_place_with_preparation(
+        project,
+        profile,
+        upward_report,
+        imported,
+        (false, (false, None)),
+    )?;
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }

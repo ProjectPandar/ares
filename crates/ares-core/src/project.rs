@@ -48,7 +48,8 @@ pub(crate) use domain::{InstancePvs, ModelSnapshot, SelectedProfile, SlotOptions
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     CliSavedSlicedProject, CliUnsliced3mf, SavedSlicedReplacement, export_3mf,
-    export_arranged_sliced_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_orientation,
+    export_arranged_sliced_3mf, export_imported_stl_3mf,
+    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_project_3mf, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
 };
