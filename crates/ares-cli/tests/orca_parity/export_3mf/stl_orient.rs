@@ -17,6 +17,8 @@ const STL: &[u8] = include_bytes!("../../../../../tests/parity/stl-export-orient
 mod arranged_pose;
 #[path = "stl_orient/ground.rs"]
 mod ground;
+#[path = "stl_orient/multi_transform.rs"]
+mod multi_transform;
 #[path = "stl_orient/rotation.rs"]
 mod rotation;
 #[path = "stl_orient/route_controls.rs"]
@@ -196,6 +198,12 @@ fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
     );
     let output = invoke(ares_bin(), &root, "rotate", &rotate);
     assert_eq!(output.status.code(), Some(2), "{root:?}: {output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(
+            "--rotate-x requires a saved 3MF with --slice and --outputdir, without preset replacement, refresh, or export, or one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection"
+        ),
+        "{root:?}: {output:?}"
+    );
     assert!(
         cli_inventory(&root.join("rotate/cwd/out")).is_empty(),
         "{root:?}"
