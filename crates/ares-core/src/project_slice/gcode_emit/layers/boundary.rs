@@ -380,8 +380,10 @@ pub(super) fn append<'a>(
         *second_layer_done = true;
         append_second_layer_transition(output, traversal, state, bed_cache, layer_tools);
     }
-    // GCode.cpp:6974, after the second-layer block.
-    if let Some(item) = &layer_tools.custom_gcode {
+    // GCode.cpp:6969–6972: skip per-Z custom G-code for sequential By-object.
+    let by_object = traversal.resolved.views.full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject;
+    if !by_object && let Some(item) = &layer_tools.custom_gcode {
         super::custom_gcode::append(output, state, item, &timelapse_context)?;
     }
     // `GCode.cpp:7413-7420`: only a target on the photo head defers the BBL snapshot.
