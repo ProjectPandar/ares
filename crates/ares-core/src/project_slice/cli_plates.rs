@@ -299,8 +299,8 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
-                    force_arrange: false,
-                    allow_rotations: false,
+                    force_arrange,
+                    allow_rotations,
                     transforms,
                 },
                 max_triangle_count: 0,

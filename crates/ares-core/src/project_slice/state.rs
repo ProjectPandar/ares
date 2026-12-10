@@ -158,6 +158,11 @@ pub(super) fn load_project_source(
             // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
             // on the refreshed grid and rebuild membership before selecting plate views.
             None if bed_grew => crate::plater::arrange_cli_saved_project(project, allow_rotations)?,
+            None if source.refresh.is_none()
+                && matches!(source.input, ProjectInput::SavedCliBytes { .. }) =>
+            {
+                crate::plater::arrange_cli_saved_project(project, allow_rotations)?
+            }
             None => project,
         };
     }
