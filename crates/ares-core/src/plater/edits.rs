@@ -16,6 +16,8 @@ pub(crate) struct EditedPlate {
     pub(crate) instances: Vec<[u32; 3]>,
     /// The grouping the plate's dialog set, written over the source plate's keys.
     pub(crate) grouping: Option<super::PlateGrouping>,
+    /// The filament sequences the plate's dialog set, written over the source plate's keys.
+    pub(crate) sequences: Option<super::PlateSequences>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded
@@ -54,6 +56,10 @@ pub struct PlaterEdits {
     pub(crate) paint: super::PaintEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
     pub(crate) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
+    /// `Model::plates_custom_gcodes` after the layer slider's commits
+    /// (`Plater.cpp:8195-8215`), by plate index: the session's whole map, which
+    /// replaces the loaded project's.
+    pub(crate) plate_custom_gcodes: Option<BTreeMap<i32, crate::CustomGCodeInfo>>,
 }
 
 impl PlaterEdits {
@@ -71,6 +77,7 @@ impl PlaterEdits {
         paint: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
         purge_mode: None,
+        plate_custom_gcodes: None,
     };
 
     pub(crate) fn transform(&self, object_id: u32, instance_id: u32) -> Option<Transform3d> {

@@ -16,7 +16,7 @@ mod object_skirt;
 mod params;
 pub(super) use params::shared_poly;
 mod polygon;
-mod prepare;
+pub(super) mod prepare;
 mod wipe_tower;
 
 pub(super) use prepare::plate_sequence;

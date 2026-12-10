@@ -14,6 +14,8 @@ mod arrange_settings;
 mod cad;
 mod center;
 mod current_plate;
+mod custom_gcodes;
+pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
     CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
@@ -55,6 +57,7 @@ mod plate_lock;
 pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
+mod plate_sequences;
 mod save;
 mod scale;
 mod scale_to_fit;
@@ -77,6 +80,7 @@ pub use edits::PlaterEdits;
 pub(crate) use initial_plate::initialize_slice_plates;
 pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
+pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use session::{PlaterPlate, PlaterSession};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};

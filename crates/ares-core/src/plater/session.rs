@@ -54,6 +54,8 @@ pub struct PlaterPlate {
     pub source: Option<usize>,
     /// The grouping its dialog set, over the source plate's keys.
     pub grouping: Option<super::PlateGrouping>,
+    /// The filament sequences its dialog set, over the source plate's keys.
+    pub sequences: Option<super::PlateSequences>,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);

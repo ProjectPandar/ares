@@ -234,6 +234,8 @@ fn write_package(
     }
     // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
     entries.extend(stored_members);
+    // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
+    entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());

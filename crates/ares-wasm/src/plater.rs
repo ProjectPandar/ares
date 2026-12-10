@@ -13,9 +13,11 @@ use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
+mod custom_gcodes;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod extruder_switch;
 mod import;
