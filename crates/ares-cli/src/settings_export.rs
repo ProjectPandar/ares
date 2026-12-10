@@ -1,6 +1,6 @@
 use std::{fs, io, io::Write, path::Path};
 
-use ares_core::{CliPresetProject, LoadSettingsRequest, SliceError};
+use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
 use crate::{
     args::DirectSliceArgs,
@@ -12,6 +12,7 @@ pub(super) fn run(
     input: &Path,
     destination: &Path,
     args: &DirectSliceArgs,
+    overrides: &ConfigOverrides,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     let report = args
@@ -64,12 +65,13 @@ pub(super) fn run(
                 filaments.as_deref().unwrap_or_default(),
             ),
             args,
+            overrides,
         )?
     } else {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
-            .export_settings_with_catalog(&catalog)
+            .export_settings_with_catalog(&catalog, overrides)
             .map_err(io::Error::other)?
     };
     write(destination, &json)?;
@@ -88,6 +90,7 @@ fn export_explicit(
     project: CliPresetProject<'_>,
     (settings, filaments): (&[&str], &[&str]),
     args: &DirectSliceArgs,
+    overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, CliFailure> {
     let settings_files = preset_sources::read_preset_files(settings)?;
     let filament_files = preset_sources::read_preset_files(filaments)?;
@@ -106,6 +109,7 @@ fn export_explicit(
                 filaments: &filaments,
             },
             args.enable_timelapse,
+            overrides,
         )
         .map_err(|error| match error {
             SliceError::ProcessNotCompatible if settings.is_empty() => {

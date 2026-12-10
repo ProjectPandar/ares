@@ -10,7 +10,7 @@ use clap::{
     error::ErrorKind,
 };
 
-use super::{Cli, booleans::native_bool, preset_lists};
+use super::{Cli, booleans::native_bool, preset_lists, saved_transform};
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -145,6 +145,17 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
         .map_err(str::to_owned)
 }
 
+fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
+    let saved_project = matches!(
+        args.inputs.as_slice(),
+        [input] if crate::input_extension(input).as_deref() == Some("3mf")
+    );
+    saved_project
+        && (saved_transform::supports_saved_slice(args)
+            || args.export_3mf.is_some()
+            || args.export_settings.is_some())
+}
+
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
@@ -153,6 +164,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         && !args.export_stl
         && !args.export_statistics
         && args.clone_objects.is_empty();
+    let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
     let mut entries: BTreeMap<&str, Vec<String>> = matches
@@ -195,10 +207,10 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .exit();
     }
 
-    if !direct_print {
+    if !admitted {
         Error::raw(
             ErrorKind::ArgumentConflict,
-            "print options require one STL with loaded presets, --slice 0, --arrange 0 and --outputdir, without export or cloning",
+            "print options require one STL with loaded presets, --slice 0, --arrange 0 and --outputdir, without export or cloning, or a saved 3MF print route",
         )
         .exit();
     }

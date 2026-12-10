@@ -185,7 +185,7 @@ pub async fn export_saved_sliced_3mf_with_gcode(
         filename,
         min_save,
         (None, None, None, None),
-        (context, None, gcode),
+        (context, None, gcode, &ConfigOverrides::default()),
     )
 }
 
@@ -260,7 +260,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, None, None, Some(upward)),
-            (context, None, None),
+            (context, None, None, &ConfigOverrides::default()),
         )
     }
 
@@ -274,7 +274,12 @@ impl<'a> CliSavedSlicedProject<'a> {
             Option<SavedSlicedReplacement<'_>>,
             CliUpwardMachine<'_>,
         ),
-        (selection, context, completed): (i32, SlicerContext<'_>, &mut Vec<(u32, SlicedPlate)>),
+        (selection, context, completed, overrides): (
+            i32,
+            SlicerContext<'_>,
+            &mut Vec<(u32, SlicedPlate)>,
+            &ConfigOverrides,
+        ),
     ) -> Result<Vec<u8>, SliceError> {
         if !min_save
             && replacement.is_none()
@@ -284,7 +289,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 filename,
                 selection,
                 (system_catalog, refresh, upward),
-                (context, completed),
+                (context, completed, overrides),
             );
         }
         let mut plate = SlicedPlate::default();
@@ -292,7 +297,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
-            (context, Some(&mut plate), None),
+            (context, Some(&mut plate), None, overrides),
         )?;
         completed.push((1, plate));
         Ok(result)
@@ -308,7 +313,12 @@ impl<'a> CliSavedSlicedProject<'a> {
             Option<SavedSlicedReplacement<'_>>,
             Option<CliUpwardMachine<'_>>,
         ),
-        (context, plate, gcode): (SlicerContext<'_>, Option<&mut SlicedPlate>, Option<&[u8]>),
+        (context, plate, gcode, overrides): (
+            SlicerContext<'_>,
+            Option<&mut SlicedPlate>,
+            Option<&[u8]>,
+            &ConfigOverrides,
+        ),
     ) -> Result<Vec<u8>, SliceError> {
         let Self {
             input,
@@ -340,7 +350,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
                 plate: Some(1),
-                overrides: &ConfigOverrides::default(),
+                overrides,
                 system_catalog,
             },
             (

@@ -36,6 +36,7 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
 }
 
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
+    let print = std::mem::take(&mut args.print_overrides);
     let maps = CliFilamentMaps {
         extruders: args.filament_map.take(),
         nozzles: args.filament_nozzle_map.take(),
@@ -46,12 +47,13 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
         Some(plate) => ConfigOverrides::for_cli_filament_maps(plate != 0, maps),
         None => ConfigOverrides::for_cli_map_overlay(&maps).map_err(invalid)?,
     };
-    match args.nozzle_volume_type.take() {
+    let overrides = match args.nozzle_volume_type.take() {
         Some(types) => overrides
             .with_cli_nozzle_volume_type(types)
-            .map_err(invalid),
-        None => Ok(overrides),
-    }
+            .map_err(invalid)?,
+        None => overrides,
+    };
+    Ok(overrides.with_cli_print_overrides(print))
 }
 
 pub(super) fn apply_default_filament(
