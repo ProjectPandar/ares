@@ -12,6 +12,7 @@ pub use auto_orient::{auto_orient_instance, auto_orient_object};
 mod arrange_job;
 mod arrange_settings;
 mod cad;
+mod center;
 mod current_plate;
 mod cut;
 pub use cut::{
