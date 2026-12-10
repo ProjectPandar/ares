@@ -58,7 +58,7 @@ type OneSidedConnectorDimensions = {
 };
 
 export type CutPlug = OneSidedConnectorDimensions & {
-  shape: "circle" | "square";
+  shape: "circle" | "square" | "hexagon" | "triangle";
   style: "prism" | "frustum";
   /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
   zAngle?: number;

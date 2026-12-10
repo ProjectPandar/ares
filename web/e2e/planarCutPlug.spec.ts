@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PlaterLayout } from "@ares-slicer/wasm";
-import { expect, type Page } from "@playwright/test";
+import type { CutPlug, PlaterLayout } from "@ares-slicer/wasm";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
@@ -14,6 +14,15 @@ import { orcaPlate, orcaPlateReference } from "./platerOracle";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const plug = { center: [136.75, 135], radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
+const hexagonPlug: CutPlug = {
+  center: [136.75, 135],
+  radius: 1.5,
+  depth: 1.5,
+  radiusTolerance: 0.25,
+  heightTolerance: 0.5,
+  shape: "hexagon",
+  style: "prism",
+};
 const members = ["upper", "lower"] as const;
 
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -32,6 +41,31 @@ function firstDifferentLine(actual: string, expected: string) {
   return null;
 }
 
+function hexagonPlugInput(info: TestInfo) {
+  const input = info.outputPath("horizontal-hexagon-plug.json");
+  writeFileSync(
+    input,
+    JSON.stringify({
+      name: "horizontal-hexagon-plug",
+      bed_z: 5,
+      connectors: [
+        {
+          type: "Plug",
+          style: "Prism",
+          shape: "Hexagon",
+          center: [136.75, 135],
+          radius: 1.5,
+          height: 1.5,
+          radius_tolerance: 0.25,
+          height_tolerance: 0.5,
+          z_angle: 0,
+        },
+      ],
+    }),
+  );
+  return input;
+}
+
 let server: PreviewServer;
 test.beforeAll(async () => {
   const outDir = join(test.info().project.outputDir, "planar-cut-plug-page");
@@ -43,6 +77,29 @@ test.beforeAll(async () => {
   server = await preview({ root, logLevel: "warn", build: { outDir }, preview: { host: "127.0.0.1", port: 0 } });
 });
 test.afterAll(async () => server?.close());
+
+test("Planar Cut accepts a typed horizontal Hexagon Prism Plug like Native", async ({ page }, info) => {
+  const probe = oraclePath(
+    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "Orca ordered connector-list cut probe",
+    "pinned Cut::perform_with_plane",
+  );
+  test.skip(probe === null, "The ordered connector-list probe is required");
+  test.skip(
+    lanes.some((lane) => orcaPlateReference(lane) === null),
+    "Both OrcaSlicer references are required",
+  );
+  const { receipt } = nativeCut(probe!, fixture, "horizontal-hexagon-plug", info, hexagonPlugInput(info));
+  expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 2, volume_count: 4 });
+
+  await page.goto(server.resolvedUrls!.local[0]);
+  await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+  await call(page, "load", [...readFileSync(fixture)], "cut-frustum.3mf");
+  const layout = await call<PlaterLayout>(page, "cut", 0, 0, 5, { plug: hexagonPlug });
+  const live = await call<PublicScene>(page, "scene");
+  expectFamilyScene(live, receipt.objects);
+  expect(layout.objects.map(({ id }) => id)).toEqual(live.objects.map(({ id }) => id));
+});
 
 for (const style of ["prism", "frustum"] as const) {
   test(`Planar Cut with a square ${style} plug slices both live members like Native`, async ({

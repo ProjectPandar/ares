@@ -39,7 +39,7 @@ const profiles = [
   ["Hexagon", "hexagonal"],
   ["Triangle", "triangular"],
 ] as const;
-type Dowel = CutDowel & { shape: (typeof profiles)[number][0] };
+type Dowel = Omit<CutDowel, "shape"> & { shape: (typeof profiles)[number][0] };
 const singleSquare = [{ ...dowel, shape: "Square" }] satisfies Dowel[];
 const firstDowel = { ...dowel, center: [136.75, 133], shape: "Square" } satisfies Dowel;
 const second = { ...dowel, center: [136.75, 139] } satisfies CutDowel;
