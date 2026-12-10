@@ -32,6 +32,8 @@ mod retained_refresh;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
+#[path = "export_3mf/unsliced_previews.rs"]
+mod unsliced_previews;
 
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {
