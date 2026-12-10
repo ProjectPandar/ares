@@ -24,6 +24,8 @@ The belt slice rotation angle range endpoints are −180° and 180° (`PrintConf
 
 `crates/ares-core/src/project_slice/belt.rs::admit` currently rejects every finite X/Y angle whose sine is within tolerance, which removes the half-turn endpoints the GUI can save. Admit all finite X/Y angles; keep the non-finite-angle rejection. Layer planning, transforms, and serialization are unchanged: the existing small-sine guards downstream already mirror the upstream machine-frame and floor-shear conditions.
 
+The half turn also exposes a near-zero first layer Z. On the ordinary layer-change path upstream writes the tags with `%g`: `GCode.cpp:6681` selects `; Z_HEIGHT: %g` for BBL printers and `;Z:%g` otherwise, and the HEIGHT writer at `GCode.cpp:6684–6685` writes `;%s%g` with the reserved height tag (the apron path at `GCode.cpp:6212` uses the same `%g`). The layer Z and HEIGHT tags therefore use the same six-significant-digit `%g` formatter as emitted motion (`motion::format::ostream`), which agrees with C `%g` over the tag value ranges (layer heights and cumulative Z, including near-zero negatives in exponent form).
+
 ## Observable behavior
 
 Slice the standard belt fixture with X at 180°, X at −180°, and Y at 180°. Each job must complete, keep its configured header axis and angle, and match Native's ordered G-code in both lanes. The existing zero-angle and 45° cases remain the controls.
