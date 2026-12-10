@@ -81,7 +81,7 @@ pub(super) async fn run_direct(
             sliced && !stl && args.load_filaments.is_some(),
             "--load-filaments",
         ),
-        (!stl && args.arrange.forced(), "--arrange"),
+        (!stl && !sliced && args.arrange.forced(), "--arrange"),
         (!stl && args.convert_unit, "--convert-unit"),
         (
             args.orient.is_some_and(|value| value != 0) && !orient_stl,
