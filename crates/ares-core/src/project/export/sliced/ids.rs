@@ -21,11 +21,15 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
     }
     let objects = project.objects();
     let mut volumes = 0;
+    let mut instances = 0;
     for object in objects {
-        let [instance] = object.instances() else {
+        if object.instances().is_empty() {
             return Err("sliced export requires one saved instance per object");
-        };
-        if !instance.printable()
+        }
+        if object
+            .instances()
+            .iter()
+            .any(|instance| !instance.printable())
             || object
                 .volumes()
                 .iter()
@@ -34,13 +38,19 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
             return Err("sliced export requires printable instances of ordinary model parts");
         }
         volumes += object.volumes().len() as u32;
+        instances += object.instances().len() as u32;
     }
 
-    Ok(print_object_id(objects.len() as u32, volumes, true))
+    Ok(print_object_id(
+        objects.len() as u32,
+        volumes,
+        instances,
+        true,
+    ))
 }
 
 /// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
-pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
+pub fn print_object_id(objects: u32, volumes: u32, instances: u32, saved: bool) -> u32 {
     // The direct STL path uses one fresh model object and one volume. The saved
     // path starts with the same ObjectBase allocation sequence.
     let model = 2; // Model + ModelWipeTower (Model.hpp:1704,1753).
@@ -48,7 +58,7 @@ pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
     let object = 1 + config + 1; // ModelObject + config + LayerHeightProfile (582–588).
     let instance = 1; // ModelInstance (1562–1567).
     let volume = 1 + config + 4 + 8; // ModelVolume, config and FacetsAnnotations (904–935).
-    let input = 2 * model + (object + instance) * objects + volume * volumes;
+    let input = 2 * model + object * objects + instance * instances + volume * volumes;
     // The reader's return and the CLI vector insertion each construct a tower
     // but preserve the existing model ID (Model.cpp:489–516; OrcaSlicer.cpp:2008).
     let model_moves = 2;

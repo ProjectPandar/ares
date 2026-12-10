@@ -4,9 +4,12 @@ use super::super::super::{
     model_xml::ModelDocument,
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
-use super::{Instance, MODEL, cli_object_metadata, deferred, invalid, source_offsets};
+use super::{MODEL, cli_object_metadata, deferred, invalid, source_offsets};
 use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
+
+#[path = "saved/instances.rs"]
+mod instances;
 
 fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
     use quick_xml::events::Event;
@@ -121,41 +124,33 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
         .iter()
         .enumerate()
         .map(|(object_index, object)| {
-            let [instance] = object.instances() else {
+            let instances = object.instances();
+            if instances.is_empty() || (instances.len() > 1 && !full_cli_slice) {
                 return Err(deferred("expected one saved instance per object"));
-            };
-            let transform = instance.transform();
-            let translation_only = transform.without_translation() == Transform3d::IDENTITY;
-            if !instance.printable()
-                || !safe_name(object.name())
-                || (!translation_only && !full_cli_slice)
-            {
-                return Err(deferred("saved model metadata or transforms"));
             }
             let settings = settings
                 .iter()
                 .find(|entry| entry.id == object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
-            let mut saved_instance = if translation_only {
-                let offset = transform.to_column_major();
-                Instance::at([offset[12], offset[13], offset[14]])
-            } else {
-                if !instance.auto_drop()
-                    || !supports_build_transform(object, settings, transform, full_bambu_cli_slice)
-                {
-                    return Err(deferred("saved model metadata or transforms"));
-                }
-                Instance {
-                    transform,
-                    printable: instance.printable(),
-                    assemble: None,
-                }
-            };
-            saved_instance.assemble = instance.assemble();
+            let saved_instances = instances
+                .iter()
+                .map(|instance| {
+                    instances::saved_instance(
+                        instance,
+                        (
+                            object,
+                            settings,
+                            instances.len(),
+                            full_cli_slice,
+                            full_bambu_cli_slice,
+                        ),
+                    )
+                })
+                .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(Object {
                 name: object.name().to_owned(),
                 backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
-                instances: vec![saved_instance],
+                instances: saved_instances,
                 metadata: if full_bambu_cli_slice {
                     vec![Metadata {
                         key: "extruder".into(),

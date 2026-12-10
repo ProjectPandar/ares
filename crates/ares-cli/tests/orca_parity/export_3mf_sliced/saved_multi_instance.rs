@@ -61,7 +61,7 @@ fn cli_saved_sliced_3mf_with_two_instances_matches_native_archive() {
         return;
     };
     let root = runner.work_dir();
-    let input = write_two_instance_input(&runner, &root);
+    let input = write_two_instance_input(&runner, root);
     let native_cwd = root.join("multi-native/cwd");
     let ares_cwd = root.join("multi-ares/cwd");
     for dir in [&native_cwd, &ares_cwd] {
@@ -127,7 +127,7 @@ fn cli_saved_sliced_3mf_with_two_instances_and_arrange_refuses() {
         return;
     };
     let root = runner.work_dir();
-    let input = write_two_instance_input(&runner, &root);
+    let input = write_two_instance_input(&runner, root);
     let native_cwd = root.join("arrange-native/cwd");
     let ares_cwd = root.join("arrange-ares/cwd");
     for dir in [&native_cwd, &ares_cwd] {

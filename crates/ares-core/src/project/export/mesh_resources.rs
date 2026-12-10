@@ -22,10 +22,14 @@ impl MeshResources {
         let ([_], [object]) = (project.plates(), project.objects()) else {
             return None;
         };
-        let ([instance], volumes) = (object.instances(), object.volumes()) else {
-            return None;
-        };
-        if !instance.printable() || volumes.len() < 2 {
+        let volumes = object.volumes();
+        if object.instances().is_empty()
+            || object
+                .instances()
+                .iter()
+                .any(|instance| !instance.printable())
+            || volumes.len() < 2
+        {
             return None;
         }
         let mut ids = BTreeSet::new();

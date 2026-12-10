@@ -79,7 +79,7 @@ pub(super) async fn export_stl(
         &[],
         filename,
         processed,
-        ares_core::print_object_id(1, 1, false),
+        ares_core::print_object_id(1, 1, 1, false),
         (min_save, catalog),
     )
 }
