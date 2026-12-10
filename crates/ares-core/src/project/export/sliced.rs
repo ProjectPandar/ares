@@ -182,7 +182,7 @@ fn write_sliced_3mf_package(
             auxiliary: extras.auxiliary,
             mesh_resources,
         }),
-        (model.orca_version.as_deref(), None),
+        (model.orca_version.as_deref(), None, &model.thumbnails),
         None,
     )
 }

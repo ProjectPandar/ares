@@ -62,7 +62,11 @@ pub(super) fn content_types() -> String {
     out
 }
 
-pub(super) fn main_model(objects: &[ObjectEntry<'_>], loaded_orca_version: Option<&str>) -> String {
+pub(super) fn main_model(
+    objects: &[ObjectEntry<'_>],
+    loaded_orca_version: Option<&str>,
+    thumbnails: &[Metadata],
+) -> String {
     let mut out = format!(
         "{DECL}{MODEL_OPEN} <metadata name=\"Application\">BambuStudio-{BAMBU_VERSION}</metadata>\n <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>\n{VERSION_METADATA}"
     );
@@ -85,6 +89,13 @@ pub(super) fn main_model(objects: &[ObjectEntry<'_>], loaded_orca_version: Optio
             writeln!(out, " <metadata name=\"OrcaSlicer\">{version}</metadata>").unwrap();
         }
         writeln!(out, " <metadata name=\"{name}\"></metadata>").unwrap();
+        if name == "Origin" {
+            for thumbnail in thumbnails {
+                let key = quick_xml::escape::escape(&thumbnail.key);
+                let value = quick_xml::escape::escape(&thumbnail.value);
+                writeln!(out, " <metadata name=\"{key}\">{value}</metadata>").unwrap();
+            }
+        }
     }
     out.push_str(" <resources>\n");
     for object in objects {

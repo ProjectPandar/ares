@@ -187,7 +187,7 @@ pub fn export_arranged_sliced_3mf(
             auxiliary: Vec::new(),
             mesh_resources: None,
         }),
-        (model.orca_version.as_deref(), None),
+        (model.orca_version.as_deref(), None, &model.thumbnails),
         None,
     )
 }
@@ -196,7 +196,11 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_id): (Option<&str>, Option<u32>),
+    (orca_version, saved_instance_id, thumbnails): (
+        Option<&str>,
+        Option<u32>,
+        &[crate::project::model_settings::Metadata],
+    ),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -248,7 +252,7 @@ fn write_package(
     let model_objects = if skip_model { &[][..] } else { &objects[..] };
     entries.push((
         MODEL.to_owned(),
-        xml::main_model(model_objects, orca_version).into_bytes(),
+        xml::main_model(model_objects, orca_version, thumbnails).into_bytes(),
     ));
     if !skip_model {
         entries.push((

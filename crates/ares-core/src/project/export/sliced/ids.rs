@@ -30,10 +30,13 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
             .instances()
             .iter()
             .any(|instance| !instance.printable())
-            || object
-                .volumes()
-                .iter()
-                .any(|volume| volume.volume_type() != crate::ProjectVolumeType::ModelPart)
+            || object.volumes().iter().any(|volume| {
+                !matches!(
+                    volume.volume_type(),
+                    crate::ProjectVolumeType::ModelPart
+                        | crate::ProjectVolumeType::ParameterModifier
+                )
+            })
         {
             return Err("sliced export requires printable instances of ordinary model parts");
         }
