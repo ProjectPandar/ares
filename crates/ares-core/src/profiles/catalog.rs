@@ -192,14 +192,16 @@ impl PresetCatalogHandle {
         files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     ) -> Result<(), SliceError> {
         let mut parsed = BTreeMap::new();
+        let names = manifest.index.preset_row_names();
         for (sub_path, bytes) in files {
-            let document: ProfileDocument = serde_json::from_slice(super::without_utf8_bom(bytes))
-                .map_err(|error| {
-                    invalid(format!(
-                        "invalid vendor {} profile JSON ({sub_path}): {error}",
-                        manifest.id
-                    ))
-                })?;
+            let document =
+                ProfileDocument::from_catalog_vendor_file(bytes, names.get(sub_path).copied())
+                    .map_err(|error| {
+                        invalid(format!(
+                            "invalid vendor {} profile JSON ({sub_path}): {error}",
+                            manifest.id
+                        ))
+                    })?;
             parsed.insert(sub_path.to_owned(), document);
         }
         self.catalog.push_vendor(VendorInput {

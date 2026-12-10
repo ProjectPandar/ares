@@ -56,6 +56,8 @@ mod vendor_inherits_key_case;
 mod vendor_instantiation_key_case;
 #[path = "load_settings_cli/vendor_name_key_case.rs"]
 mod vendor_name_key_case;
+#[path = "load_settings_cli/vendor_nameless_include.rs"]
+mod vendor_nameless_include;
 #[path = "load_settings_cli/vendor_preset_fixture.rs"]
 mod vendor_preset_fixture;
 #[path = "load_settings_cli/vendor_printer_admission.rs"]
