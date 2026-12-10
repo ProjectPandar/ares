@@ -242,15 +242,15 @@ export function withGuiConfig(gcode: string, selection: NativeSelection, exporte
 
 /**
  * The `guiConfigLines` of `saved`, a project the browser saved, as a JSON file for the parity runner
- * (ARES_GUI_CONFIG_LINES): the plater's capture is the preset-select probe opening `saved` with the Bambu Lab models
+ * (ARES_GUI_CONFIG_LINES): the plater's capture is the preset-select probe opening `saved` with the `vendor` models
  * installed, and it is the config the plater slices.
  */
-export function savedGuiConfigLines(saved: string) {
+export function savedGuiConfigLines(saved: string, vendor = "BBL") {
   const probe = presetSelectProbe();
   if (!probe)
     throw new Error("ARES_ORCA_PRESET_SELECT_BIN is unset: the saved project's comparison needs the plater's load");
   const base = saved.replace(/\.3mf$/, "");
-  const capture = JSON.parse(nativeSelection(probe, `${base}-gui/`, saved, ["BBL"]).full_fff_config);
+  const capture = JSON.parse(nativeSelection(probe, `${base}-gui/`, saved, [vendor]).full_fff_config);
   const path = `${base}-gui-lines.json`;
   writeFileSync(path, JSON.stringify(guiConfigLines(capture, capture, saved, "official")));
   return path;
