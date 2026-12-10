@@ -1,7 +1,12 @@
-use std::fs;
+use std::{
+    fs,
+    io::{Cursor, Read},
+};
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use regex::Regex;
 use serde_json::{Map, Value, json};
+use zip::ZipArchive;
 
 use super::{ARGS, OrcaRunner, result_code, run_ares, stages, write_input};
 use crate::runner::native_api_cli::NativeCase;
@@ -9,6 +14,8 @@ use crate::runner::native_api_cli::NativeCase;
 const COPIES: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 pub(super) const DISTINCT: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/by-object.3mf");
+const CANTILEVER: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-tree-support/hybrid-cantilever.3mf");
 // IdeaFormer IR3 V2 0.4 machine and 0.20 mm Standard process overrides.
 const STOCK: &str =
     include_str!("../../../../../../tests/parity/belt-placement/ir3-v2-sequential-settings.json");
@@ -52,6 +59,32 @@ fn prints_by_object_belt_models_with_an_active_brim() {
         return;
     };
     NativeCase::slice_live(&runner, &input, "belt-sequential-active-brim-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
+fn prints_by_object_belt_models_with_generated_support() {
+    let input = support_project("by object");
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-object support printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-sequential-support-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
+fn prints_by_layer_belt_models_with_generated_support() {
+    let input = support_project("by layer");
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-layer support printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-layer-support-")
         .compare(GenerationMetadata::default());
 }
 
@@ -118,6 +151,48 @@ fn reports_no_printable_placements_on_an_empty_belt_plate() {
     assert_eq!(cli.status.code(), expected_exit, "{work:?}");
     assert_eq!(result_code(&out), -50, "{work:?}");
     assert!(!out.join("plate_1.gcode").exists(), "{work:?}");
+}
+
+fn support_project(sequence: &str) -> Vec<u8> {
+    let first_mesh = support_mesh(1);
+    let second_mesh = support_mesh(3);
+    let input = super::super::rewrite_project(DISTINCT, |member, bytes| match member {
+        "3D/Objects/cube10.stl_1.model" => first_mesh.clone(),
+        "3D/Objects/block.stl_2.model" => second_mesh.clone(),
+        _ => bytes,
+    });
+    with_settings(&input, |config| {
+        config.insert("print_sequence".into(), json!(sequence));
+        config.insert("enable_support".into(), json!("1"));
+        config.insert("support_type".into(), json!("normal(auto)"));
+        config.insert("support_style".into(), json!("grid"));
+        config.insert("support_on_build_plate_only".into(), json!("0"));
+        config.insert("brim_type".into(), json!("no_brim"));
+        config.insert("brim_width".into(), json!("0"));
+    })
+}
+
+fn support_mesh(object_id: usize) -> Vec<u8> {
+    let mut archive = ZipArchive::new(Cursor::new(CANTILEVER)).unwrap();
+    let mut bytes = Vec::new();
+    archive
+        .by_name("3D/Objects/cube10.stl_1.model")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let mesh = String::from_utf8(bytes).unwrap();
+    let mesh = Regex::new(r#"z="(-?\d+(?:\.\d+)?)""#)
+        .unwrap()
+        .replace_all(&mesh, |captures: &regex::Captures<'_>| {
+            format!("z=\"{:.6}\"", captures[1].parse::<f64>().unwrap() * 0.4)
+        })
+        .into_owned();
+    mesh.replacen(
+        "<object id=\"1\"",
+        &format!("<object id=\"{object_id}\""),
+        1,
+    )
+    .into_bytes()
 }
 
 fn compare(label: &str, input: &[u8], stock: bool) {
