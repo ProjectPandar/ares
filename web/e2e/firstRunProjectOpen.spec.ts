@@ -104,7 +104,7 @@ for (const [name, printer] of [
     expect(ours.held, "the filament config lines are the GUI's full_fff_config").toEqual(expected);
 
     for (const leg of ["official", "seeded"] as const) {
-      const native = orcaPlate(opened, 1, leg, opened);
+      const native = orcaPlate(opened, 1, leg, opened, "custom");
       test.skip(native === null, `${leg} OrcaSlicer unavailable`);
       writeFileSync(info.outputPath(`native-${leg}.normalized.gcode`), native!);
       const theirs = split(native!, held);

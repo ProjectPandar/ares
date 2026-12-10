@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { customOnlyLane } from "./customOnlyOracle";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { withoutCliGroups } from "./platerExport";
@@ -163,8 +164,14 @@ export function orcaPlateReference(leg: "official" | "seeded") {
       );
 }
 
-export function runOrcaPlate(project: string, plate: number, leg: "official" | "seeded", work: string) {
-  runOrca(["--slice", String(plate), "--outputdir", work, project], leg, work);
+export function runOrcaPlate(
+  project: string,
+  plate: number,
+  leg: "official" | "seeded",
+  work: string,
+  lane: Record<string, string> = {},
+) {
+  runOrca(["--slice", String(plate), "--outputdir", work, project], leg, work, lane);
 }
 
 /**
@@ -259,14 +266,14 @@ export function savedGuiConfigLines(saved: string) {
   return path;
 }
 
-function runOrca(args: string[], leg: "official" | "seeded", work: string) {
+function runOrca(args: string[], leg: "official" | "seeded", work: string, lane: Record<string, string> = {}) {
   // The replay stays on this run's first allowed CPU.
   const cpu = /^Cpus_allowed_list:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))![1];
   const script = leg === "official" ? "orca-parity.sh" : "orca-seeded-parity.sh";
   execFileSync(`${repositoryRoot}scripts/${script}`, args, {
     cwd: work,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
+    env: { ...process.env, ...lane, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
   });
 }
 
@@ -274,9 +281,16 @@ function runOrca(args: string[], leg: "official" | "seeded", work: string) {
  * Orca slicing plate `plate` of `project`: official, or the seeded replay with seed 0 as the browser slices. With
  * `opened`, the 3MF the app opened, slice with its GUI project options and project the selected preset lines:
  * the plater's export of these first-run projects names project-local presets, which the Native CLI rejects with
- * -17 (OrcaSlicer.cpp:2575-2620).
+ * -17 (OrcaSlicer.cpp:2575-2620). With `installed` "custom", OrcaSlicer has only the vendors a first-run GUI has
+ * (customOnlyLane).
  */
-export function orcaPlate(project: string, plate: number, leg: "official" | "seeded", opened?: string): string | null {
+export function orcaPlate(
+  project: string,
+  plate: number,
+  leg: "official" | "seeded",
+  opened?: string,
+  installed: "all" | "custom" = "all",
+): string | null {
   const official = orcaPlateReference("official");
   const replay = orcaPlateReference("seeded");
   if (!(leg === "official" ? official : replay)) return null;
@@ -290,7 +304,13 @@ export function orcaPlate(project: string, plate: number, leg: "official" | "see
     );
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-plater-${leg}-`)}/`;
   const input = selection ? withGuiProjectOptions(project, selection, work) : project;
-  runOrcaPlate(input, plate, leg, work);
+  runOrcaPlate(
+    input,
+    plate,
+    leg,
+    work,
+    installed === "custom" ? customOnlyLane(leg, (leg === "official" ? official : replay)!) : {},
+  );
   const gcode = readFileSync(`${work}plate_${plate}.gcode`, "utf8");
   writeFileSync(oracleGcode(project, plate, leg), gcode);
   const native = normalize(gcode, "OrcaSlicer");
