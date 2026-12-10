@@ -1,10 +1,14 @@
-import type { OptionValue, ProjectSettings } from "@ares-slicer/wasm";
+import type { OptionMap, OptionValue, PlaterLayout, ProjectSettings } from "@ares-slicer/wasm";
 import { useState } from "react";
 import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { takeSnapshot } from "../state/undoRedo";
+import { OptionField } from "./OptionField";
 import { usePresetValues } from "./ProcessSettings";
+
+/** The object tab's Frequent page fields before Enable support (Tab.cpp:3778-3780). */
+const FREQUENT = ["layer_height", "sparse_infill_density", "wall_loops"];
 
 export function useProcessObject() {
   const scene = useApp((state) => state.scene);
@@ -23,56 +27,98 @@ export function ObjectSupportSettings({
 }) {
   const typed = useApp((state) => state.typedSettings);
   const overrides = useApp((state) => (selection ? state.processDraft : state.overrides));
-  if (selection) return <PresetObjectSupport selection={selection} override={overrides.enable_support} />;
+  if (selection) return <PresetObjectSupport selection={selection} overrides={overrides} />;
   const values = settings && typed ? tabValues(settings, typed, "process") : null;
-  return <SupportControl global={overrides.enable_support ?? values?.enable_support} />;
+  return <SupportControl values={values} overrides={overrides} />;
 }
 
-function PresetObjectSupport({ selection, override }: { selection: PresetSelection; override?: OptionValue }) {
+function PresetObjectSupport({
+  selection,
+  overrides,
+}: {
+  selection: PresetSelection;
+  overrides: Record<string, OptionValue>;
+}) {
   const { values } = usePresetValues(selection);
-  return <SupportControl global={override ?? values?.enable_support} />;
+  return <SupportControl values={values} overrides={overrides} />;
 }
 
-function SupportControl({ global }: { global: unknown }) {
+function SupportControl({ values, overrides }: { values: OptionMap | null; overrides: Record<string, OptionValue> }) {
   const object = useProcessObject();
+  const defs = useApp((state) => state.configDefs);
   const busy = useApp(({ arranging, slice }) => arranging || slice.status === "slicing");
   const [pending, setPending] = useState(false);
   if (!object) return null;
-  const inherited = object.enableSupport == null;
-  const edit = async (enabled: boolean | undefined) => {
+  const global = (key: string) => overrides[key] ?? values?.[key];
+  const options = object.options ?? {};
+  const edit = async (snapshot: string, change: (index: number) => Promise<PlaterLayout>) => {
     const { plater, currentPlate, scene } = useApp.getState();
     const index = scene!.objects.findIndex(({ id }) => id === object.id);
-    if (!plater || index === -1 || (object.enableSupport ?? undefined) === enabled) return;
+    if (!plater || index === -1) return;
     setPending(true);
     try {
-      takeSnapshot("Change Option enable_support");
-      const layout = await plater.setObjectSupport(index, enabled);
+      takeSnapshot(snapshot);
+      const layout = await change(index);
       if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
     } finally {
       setPending(false);
     }
   };
+  // TabPrintModel::on_value_change (Tab.cpp:3977-4055): a field sets its key on the object, its revert erases it.
+  const setOption = (key: string, value: OptionValue | undefined) =>
+    void edit(`Change Option ${key}`, (index) =>
+      useApp.getState().plater!.setObjectOption(index, key, value === undefined ? undefined : String(value)),
+    );
+  const setSupport = (enabled: boolean | undefined) => {
+    if ((object.enableSupport ?? undefined) === enabled) return;
+    void edit("Change Option enable_support", (index) => useApp.getState().plater!.setObjectSupport(index, enabled));
+  };
+  const supportGlobal = global("enable_support");
+  const supportInherited = object.enableSupport == null;
+  const inherited = Object.keys(options).length === 0;
   return (
     <div className="process" data-testid="object-process-settings">
       <div className="process-edited">
         <span>{object.name}</span>
         <span>{inherited ? "Inherited" : "Overridden"}</span>
+        {/* The ObjectList editing column's reset (GUI_ObjectList.cpp:6829-6836, Tab.cpp:3927-3940). */}
+        <button
+          className="link-button"
+          disabled={busy || pending || inherited}
+          onClick={() => void edit("Reset Options", (index) => useApp.getState().plater!.resetObjectOptions(index))}
+        >
+          Reset Options
+        </button>
       </div>
+      {FREQUENT.filter((key) => defs.has(key) && global(key) !== undefined).map((key) => {
+        const def = defs.get(key)!;
+        return (
+          <OptionField
+            key={key}
+            def={def}
+            label={def.label ?? key}
+            original={global(key)}
+            edited={options[key]}
+            readOnly={busy || pending}
+            onWrite={(value) => setOption(key, value)}
+          />
+        );
+      })}
       <div className="process-edited">
         <label>
           <input
             type="checkbox"
-            checked={object.enableSupport ?? (global === true || global === "1")}
-            disabled={busy || pending || (inherited && global === undefined)}
-            onChange={(event) => void edit(event.currentTarget.checked)}
+            checked={object.enableSupport ?? (supportGlobal === true || supportGlobal === "1")}
+            disabled={busy || pending || (supportInherited && supportGlobal === undefined)}
+            onChange={(event) => setSupport(event.currentTarget.checked)}
           />{" "}
           Enable support
         </label>
         <button
           className="link-button"
           aria-label="Reset Enable support"
-          disabled={busy || pending || inherited}
-          onClick={() => void edit(undefined)}
+          disabled={busy || pending || supportInherited}
+          onClick={() => setSupport(undefined)}
         >
           Reset
         </button>
