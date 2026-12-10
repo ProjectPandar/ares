@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{
     invalid, placed_stl_model, project_settings::unsliced_stl_settings, write_package,
     write_project_settings_raw,
@@ -74,7 +76,13 @@ pub fn export_imported_stl_3mf_with_overrides(
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());
-            write_package(&model.objects, settings, None, (None, identify_id), None)
+            write_package(
+                &model.objects,
+                settings,
+                None,
+                (&BTreeMap::new(), identify_id),
+                None,
+            )
         },
     )
 }

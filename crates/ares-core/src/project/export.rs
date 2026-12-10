@@ -23,6 +23,7 @@ pub use stl::{
     export_imported_stl_3mf_with_overrides,
 };
 
+use std::collections::BTreeMap;
 use std::io::{Cursor, Seek, Write};
 
 use md5::{Digest, Md5};
@@ -174,16 +175,24 @@ pub fn export_arranged_sliced_3mf(
             auxiliary: Vec::new(),
             mesh_resources: None,
         }),
-        (model.orca_version.as_deref(), None),
+        (&orca_tag(model.orca_version.as_deref()), None),
         None,
     )
+}
+
+/// The one loaded item the CLI and sliced exports keep: the opened file's `OrcaSlicer` tag.
+fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
+    version
+        .map(|version| ("OrcaSlicer".to_owned(), version.to_owned()))
+        .into_iter()
+        .collect()
 }
 
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (orca_version, saved_instance_id): (Option<&str>, Option<u32>),
+    (loaded_metadata, saved_instance_id): (&BTreeMap<String, String>, Option<u32>),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -238,7 +247,7 @@ fn write_package(
     let model_objects = if skip_model { &[][..] } else { &objects[..] };
     entries.push((
         MODEL.to_owned(),
-        xml::main_model(model_objects, orca_version).into_bytes(),
+        xml::main_model(model_objects, loaded_metadata).into_bytes(),
     ));
     if !skip_model {
         entries.push((

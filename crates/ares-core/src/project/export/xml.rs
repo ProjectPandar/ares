@@ -7,6 +7,7 @@ use crate::gcode_processor::SavedSlotProjection;
 use crate::project::model_settings::Metadata;
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive, Transform3d};
 
+mod metadata;
 mod plate;
 mod relationships;
 
@@ -61,30 +62,12 @@ pub(super) fn content_types() -> String {
     out
 }
 
-pub(super) fn main_model(objects: &[ObjectEntry<'_>], loaded_orca_version: Option<&str>) -> String {
-    let mut out = format!(
-        "{DECL}{MODEL_OPEN} <metadata name=\"Application\">BambuStudio-{BAMBU_VERSION}</metadata>\n <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>\n{VERSION_METADATA}"
-    );
-    for name in [
-        "Copyright",
-        "CreationDate",
-        "Description",
-        "Designer",
-        "DesignerCover",
-        "DesignerUserId",
-        "License",
-        "ModificationDate",
-        "Origin",
-        "Title",
-    ] {
-        if name == "Origin"
-            && let Some(version) = loaded_orca_version
-        {
-            let version = quick_xml::escape::escape(version);
-            writeln!(out, " <metadata name=\"OrcaSlicer\">{version}</metadata>").unwrap();
-        }
-        writeln!(out, " <metadata name=\"{name}\"></metadata>").unwrap();
-    }
+pub(super) fn main_model(
+    objects: &[ObjectEntry<'_>],
+    loaded_metadata: &std::collections::BTreeMap<String, String>,
+) -> String {
+    let mut out = format!("{DECL}{MODEL_OPEN}");
+    metadata::write(&mut out, loaded_metadata);
     out.push_str(" <resources>\n");
     for object in objects {
         let ObjectEntry {

@@ -156,6 +156,10 @@ pub(in crate::project) fn import_archive(
         }),
         bbl_family_3mf: matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
         preset_file_version: None,
+        model_metadata: match info.effective_strategy {
+            ThreeMfImportDecision::Project => graph.model_info(&relationships),
+            ThreeMfImportDecision::Geometry => Default::default(),
+        },
         preset_selection: None,
         config_composer: ConfigComposer::CliRun,
     };

@@ -289,6 +289,7 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
             has_painted_layer_height_profile: false,
             bbl_family_3mf: false,
             preset_file_version: None,
+            model_metadata: Default::default(),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
         },

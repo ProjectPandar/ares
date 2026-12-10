@@ -287,6 +287,7 @@ fn load_project_from_archive(
             has_painted_layer_height_profile,
             bbl_family_3mf,
             preset_file_version,
+            model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
         },

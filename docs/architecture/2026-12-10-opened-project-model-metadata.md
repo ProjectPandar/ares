@@ -26,9 +26,10 @@ In the Official and Seeded lanes, `3D/3dmodel.model` is the only member that dif
 `_BBS_3MF_Importer::_handle_end_metadata` (bbs_3mf.cpp:4160-4261) runs for every model file it
 parses. The sub-models are parsed first (1881-1905) and the root model last (1945-1950).
 
-- **Every item is stored.** For any item with a non-empty name, the unescaped text goes into
+- **Every item is stored.** For any item with a non-empty name, the text goes into
   `model_info.metadata_items[name]` (4256-4258). A later item with the same name replaces an
-  earlier one.
+  earlier one. The parser has already unescaped the text, and `xml_unescape` (utils.cpp:1686-1720)
+  unescapes `&lt;`, `&gt;` and `&amp;` once more.
 - **Some names are also read into fields.** This is in addition to the map, not instead of it:
 
   | Name | Field |

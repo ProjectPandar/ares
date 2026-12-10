@@ -6,7 +6,7 @@ use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 use super::{
     DEFAULT_SLICED_FILAMENT_MAP, MeshResources, SavedModel, Sliced, SlicedMembers, deferred,
-    geometry, invalid, write_package, xml,
+    geometry, invalid, orca_tag, write_package, xml,
 };
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
@@ -133,7 +133,7 @@ fn write_sliced_3mf_package(
             auxiliary: extras.auxiliary,
             mesh_resources,
         }),
-        (model.orca_version.as_deref(), None),
+        (&orca_tag(model.orca_version.as_deref()), None),
         None,
     )
 }

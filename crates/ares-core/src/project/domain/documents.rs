@@ -50,6 +50,9 @@ pub(crate) struct ProjectDocuments {
     /// `OrcaSlicer-`.
     pub bbl_family_3mf: bool,
     pub preset_file_version: Option<String>,
+    /// The opened file's `ModelInfo::metadata_items` (bbs_3mf.cpp:1967-1970), which Open Project
+    /// keeps (Plater.cpp:9488-9496) and Save Project seeds its model metadata from.
+    pub model_metadata: std::collections::BTreeMap<String, String>,
     pub preset_selection: Option<std::sync::Arc<crate::profiles::PresetSelection>>,
     pub config_composer: ConfigComposer,
 }
@@ -75,6 +78,7 @@ impl ProjectDocuments {
             has_painted_layer_height_profile: self.has_painted_layer_height_profile,
             bbl_family_3mf: self.bbl_family_3mf,
             preset_file_version: self.preset_file_version.clone(),
+            model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),
             config_composer: self.config_composer,
         }
