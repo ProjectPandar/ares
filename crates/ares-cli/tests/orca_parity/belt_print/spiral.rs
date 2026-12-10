@@ -1,4 +1,193 @@
+use crate::{OrcaRunner, golden, runner::stages};
+use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::json;
+use std::fs;
+
+#[tokio::test]
+async fn belt_spiral_vase_with_unused_second_slot_matches_native() {
+    compare_multi_slot(
+        "belt-spiral-two-slot1-vase",
+        multi_slot_project("two-slot1", true),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn belt_spiral_vase_with_selected_second_slot_matches_native() {
+    compare_multi_slot(
+        "belt-spiral-two-slot2-vase",
+        multi_slot_project("two-slot2", true),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn belt_spiral_vase_with_selected_third_slot_matches_native() {
+    compare_multi_slot(
+        "belt-spiral-three-slot3-vase",
+        multi_slot_project("three-slot3", true),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn belt_spiral_vase_with_unused_slots_and_selected_first_matches_native() {
+    compare_multi_slot(
+        "belt-spiral-four-slot1-vase",
+        multi_slot_project("four-slot1", true),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn belt_spiral_vase_with_selected_fourth_slot_matches_native() {
+    compare_multi_slot(
+        "belt-spiral-four-slot4-vase",
+        multi_slot_project("four-slot4", true),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn multi_slot_spiral_disabled_controls_match_native() {
+    for (name, fixture) in [
+        ("two-slot1", "belt-spiral-two-slot1-control"),
+        ("two-slot2", "belt-spiral-two-slot2-control"),
+        ("three-slot3", "belt-spiral-three-slot3-control"),
+        ("four-slot1", "belt-spiral-four-slot1-control"),
+        ("four-slot4", "belt-spiral-four-slot4-control"),
+    ] {
+        compare_multi_slot(fixture, multi_slot_project(name, false)).await;
+    }
+}
+
+async fn compare_multi_slot(name: &str, input: Vec<u8>) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt spiral multi-slot parity requires Native OrcaSlicer",
+        );
+        return;
+    };
+    let work = runner.work_dir().join(name);
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), &input).unwrap();
+    stages::run(
+        runner.bin(),
+        super::ARGS.map(str::to_owned),
+        stages::Stage::Slice,
+        &work,
+    )
+    .unwrap();
+    fs::rename(&out, work.join("native")).unwrap();
+    let native = fs::read(work.join("native/plate_1.gcode")).unwrap();
+    fs::create_dir(&out).unwrap();
+    let result = super::run_ares(&work);
+    assert!(
+        result.status.success(),
+        "Ares exited {} in {work:?}: {}",
+        result.status,
+        String::from_utf8_lossy(&result.stderr),
+    );
+    let cli = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native, &cli)
+        .unwrap_or_else(|error| panic!("CLI: {error}; {work:?}"));
+    let api = crate::runner::application::slice_project_plate_validated(
+        &input,
+        GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
+        None,
+        &ConfigOverrides::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
+    golden::compare_ordered_bytes_generator_only(&native, &api)
+        .unwrap_or_else(|error| panic!("public API: {error}; {work:?}"));
+}
+
+fn multi_slot_project(name: &str, spiral: bool) -> Vec<u8> {
+    const FIXTURES: &[(&str, &[u8])] = &[
+        (
+            "two-slot1",
+            include_bytes!(
+                "../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf"
+            ),
+        ),
+        (
+            "two-slot2",
+            include_bytes!(
+                "../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots-slot2.3mf"
+            ),
+        ),
+        (
+            "three-slot3",
+            include_bytes!(
+                "../../../../../tests/parity/belt-placement/ir3-v2-single-part-three-slots-slot3.3mf"
+            ),
+        ),
+        (
+            "four-slot1",
+            include_bytes!(
+                "../../../../../tests/parity/belt-placement/ir3-v2-single-part-four-slots-slot1.3mf"
+            ),
+        ),
+        (
+            "four-slot4",
+            include_bytes!(
+                "../../../../../tests/parity/belt-placement/ir3-v2-single-part-four-slots-slot4.3mf"
+            ),
+        ),
+    ];
+    let (_, fixture) = FIXTURES.iter().find(|(key, _)| *key == name).unwrap();
+    super::rewrite_project(fixture, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config = String::from_utf8(bytes).unwrap();
+        for (key, value) in [
+            ("spiral_mode", if spiral { "1" } else { "0" }),
+            ("wall_loops", "1"),
+            ("bottom_shell_layers", "2"),
+            ("top_shell_layers", "0"),
+            ("sparse_infill_density", "0%"),
+            ("enable_support", "0"),
+            ("enforce_support_layers", "0"),
+            ("detect_thin_wall", "0"),
+            ("overhang_reverse", "0"),
+            ("timelapse_type", "0"),
+            ("enable_wrapping_detection", "0"),
+            ("skirt_loops", "0"),
+            ("skirt_height", "0"),
+            ("enable_prime_tower", "0"),
+            ("enable_belt_purge_tower", "0"),
+            ("brim_type", "no_brim"),
+            ("brim_width", "0"),
+            ("leading_brim_length", "0"),
+            ("extra_brim_width", "0"),
+        ] {
+            config = replace_setting(&config, key, value);
+        }
+        config.into_bytes()
+    })
+}
+
+fn replace_setting(config: &str, key: &str, value: &str) -> String {
+    let marker = format!("\"{key}\":");
+    let Some(marker_start) = config.find(&marker) else {
+        let end = config.rfind('}').unwrap();
+        return format!("{},\"{key}\":\"{value}\"{}", &config[..end], &config[end..]);
+    };
+    let start = marker_start + marker.len();
+    let value_start = start + config[start..].len() - config[start..].trim_start().len();
+    assert_eq!(&config[value_start..value_start + 1], "\"");
+    let value_end = config[value_start + 1..].find('\"').unwrap() + value_start + 1;
+    format!(
+        "{}\"{}\"{}",
+        &config[..value_start],
+        value,
+        &config[value_end + 1..]
+    )
+}
 
 fn settings(angle: &str, skirt_height: &str) -> Vec<(&'static str, serde_json::Value)> {
     vec![
