@@ -18,6 +18,7 @@ mod sharing;
 mod slot_colour;
 mod slot_options;
 mod slot_references;
+mod split;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::materialize_meshes;
 pub(crate) use slot_options::SlotOptionsSnapshot;

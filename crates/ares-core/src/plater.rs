@@ -60,6 +60,7 @@ mod session;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
+mod split;
 mod stl_files;
 pub use stl_files::{StlFile, StlImportOptions};
 pub(crate) mod transformation;
