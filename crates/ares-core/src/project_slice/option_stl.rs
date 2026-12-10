@@ -30,6 +30,24 @@ pub fn load_cli_stl_project(input: &[u8], filename: &str) -> Result<Project, Sli
     crate::plater::arrange_cli_stl(project, false, None).map(|(project, _)| project)
 }
 
+/// Loads several direct STLs, merges them into one model
+/// (`OrcaSlicer.cpp:4040–4055`), and arranges the merged model for CLI
+/// inspection without slicing it.
+pub fn load_cli_stl_projects(inputs: &[(&[u8], &str)]) -> Result<Project, SliceError> {
+    if inputs.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    let (settings, raw, _) =
+        default_settings_with_overrides(&SliceOptions::default(), &ConfigOverrides::default())?;
+    let mut models = Vec::with_capacity(inputs.len());
+    for (input, filename) in inputs {
+        models.push(crate::ImportedStl::read(input, filename)?);
+    }
+    let project = Project::from_cli_stl_models(models).with_settings_raw(settings, raw);
+    // OrcaSlicer.cpp:5619–6270 arranges direct STL inputs before emitting the report.
+    crate::plater::arrange_cli_stl(project, false, None).map(|(project, _)| project)
+}
+
 pub(crate) fn default_settings_with_overrides(
     options: &SliceOptions,
     overrides: &ConfigOverrides,
