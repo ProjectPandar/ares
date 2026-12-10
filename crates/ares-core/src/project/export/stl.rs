@@ -25,15 +25,30 @@ pub fn export_imported_stl_3mf_with_orientation(
     placement: Placement,
     orient: bool,
 ) -> Result<Vec<u8>, SliceError> {
-    export_imported_stl_3mf_with_overrides(model, presets, placement, orient, &Default::default())
+    export_imported_stl_3mf_with_refresh(model, presets, placement, orient, false)
+}
+
+/// Export an imported STL with the CLI refresh flag applied at composition.
+pub fn export_imported_stl_3mf_with_refresh(
+    model: &ImportedStl,
+    presets: LoadSettingsRequest<'_>,
+    placement: Placement,
+    orient: bool,
+    uptodate: bool,
+) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_3mf_with_overrides(
+        model,
+        presets,
+        (placement, orient, uptodate),
+        &Default::default(),
+    )
 }
 
 /// Export an imported STL with CLI settings applied on top of the loaded presets.
 pub fn export_imported_stl_3mf_with_overrides(
     model: &ImportedStl,
     presets: LoadSettingsRequest<'_>,
-    placement: Placement,
-    orient: bool,
+    (placement, orient, uptodate): (Placement, bool, bool),
     overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
     let filename = model.volume().name();
@@ -46,7 +61,7 @@ pub fn export_imported_stl_3mf_with_overrides(
         filename,
         catalog_json: None,
         loaded_sources: presets.loaded_sources,
-        uptodate: false,
+        uptodate,
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
@@ -70,7 +85,7 @@ pub fn export_imported_stl_3mf_with_overrides(
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             let model = placed_stl_model(&project, source_offset, placement == Placement::None)?;
-            let raw = unsliced_stl_settings(&project, source.overrides)?;
+            let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());

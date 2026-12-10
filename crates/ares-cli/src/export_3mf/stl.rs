@@ -25,7 +25,7 @@ pub(super) fn import_models(
 pub(super) async fn export_stl(
     (filename, models): (&str, Vec<ImportedStl>),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient): (Option<i32>, ares_core::Placement, bool),
+    (selection, placement, orient, uptodate): (Option<i32>, ares_core::Placement, bool, bool),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
     (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
@@ -50,7 +50,10 @@ pub(super) async fn export_stl(
     };
     if selection.is_none() {
         return ares_core::export_imported_stl_3mf_with_overrides(
-            model, presets, placement, orient, overrides,
+            model,
+            presets,
+            (placement, orient, uptodate),
+            overrides,
         );
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(

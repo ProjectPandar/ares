@@ -169,8 +169,9 @@ pub use project::{
     ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
     export_3mf, export_arranged_sliced_3mf, export_imported_stl_3mf,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
-    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_sliced_3mf, export_stl,
+    export_imported_stl_3mf_with_refresh, export_project_3mf, export_project_settings,
+    export_project_settings_with_catalog, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, export_stl,
     export_stl_with_unit_conversion, export_stls, import_three_mf, load_project, print_object_id,
     project_config_substitutions, validate_project_version,
 };
