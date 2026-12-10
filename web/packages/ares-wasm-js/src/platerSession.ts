@@ -243,6 +243,7 @@ export class PlaterSession extends PlaterGroupingMethods {
   splitToObjects = (object: number): Promise<PlaterLayout> => this.#edit({ op: "splitToObjects", object });
   splitToParts = (object: number, volume: number): Promise<PlaterLayout> =>
     this.#edit({ op: "splitToParts", object, volume });
+  centerObject = (object: number): Promise<PlaterLayout> => this.#edit({ op: "centerObject", object });
 
   /** "Delete" of one instance (`Plater::remove_selected`); a lone instance deletes its object. */
   deleteInstance(object: number, instance: number): Promise<PlaterLayout> {

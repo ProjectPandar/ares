@@ -58,6 +58,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.splitToObjects(edit.object);
     case "splitToParts":
       return session.splitToParts(edit.object, edit.volume);
+    case "centerObject":
+      return session.centerObject(edit.object);
     case "deleteInstance":
       return session.deleteInstance(edit.object, edit.instance);
     case "deleteAllObjects":
