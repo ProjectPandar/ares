@@ -321,15 +321,12 @@ fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[Lay
     {
         return true;
     }
-    let defer_tower_sublayers = print.enable_prime_tower.0 && print.enable_mixed_color_sublayer.0;
     // ToolOrdering.cpp:2903–2908 groups the physical tools after mixed resolution.
     layers.iter().any(|layer| {
         layer
             .extruders
             .iter()
             .any(|&id| flags.get(id) == Some(&true))
-            || (defer_tower_sublayers
-                && (!layer.mixed_resolution.is_empty() || !layer.mixed_sublayers.is_empty()))
     })
 }
 
