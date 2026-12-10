@@ -45,6 +45,8 @@ mod saved_archive_assets;
 mod saved_build_transforms;
 #[path = "export_3mf_sliced/saved_mesh_stat.rs"]
 mod saved_mesh_stat;
+#[path = "export_3mf_sliced/saved_multi_instance.rs"]
+mod saved_multi_instance;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_part_extruder.rs"]
 mod saved_part_extruder;
