@@ -62,7 +62,7 @@ fn unsliced_cli_export_preserves_loaded_plate_previews() {
     };
     let root = runner.work_dir();
     let input = root.join("input.3mf");
-    fs::write(&input, generated_input(runner.bin(), &root)).unwrap();
+    fs::write(&input, generated_input(runner.bin(), root)).unwrap();
 
     let export = |bin: &Path, label: &str| {
         let cwd = root.join(label);
@@ -118,7 +118,7 @@ fn unsliced_cli_export_without_previews_stays_unchanged() {
         return;
     };
     let root = runner.work_dir();
-    let source = generated_input(runner.bin(), &root);
+    let source = generated_input(runner.bin(), root);
     let mut zip = ZipWriter::new(fs::File::create(root.join("input.3mf")).unwrap());
     for (name, mut bytes) in archive_members_local(&source) {
         if PREVIEWS.contains(&name.as_str()) {

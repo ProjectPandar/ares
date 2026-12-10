@@ -1,6 +1,5 @@
 use std::fmt::Write;
 
-use super::saved_assets::PREVIEW_REFERENCES;
 use super::{BAMBU_VERSION, ObjectEntry, SlicedMembers, scene::SceneLayout};
 use crate::ORCA_SLICER_COMPATIBILITY_VERSION as ORCA_VERSION;
 use crate::gcode_processor::SavedSlotProjection;
@@ -148,7 +147,7 @@ fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved_instance_id: Option<u32>,
+    saved: (Option<u32>, bool, &super::PlateMaps),
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {
@@ -189,42 +188,13 @@ pub(super) fn model_settings(
     if let Some(scene) = scene {
         scene.write_plates(&mut out, objects);
     } else {
-        write_package_plates(&mut out, objects, sliced, saved_instance_id, skip_model);
+        plate::write_package_plates(&mut out, objects, sliced, saved, skip_model);
     }
     if !skip_model {
         write_assemble(&mut out, model_objects);
     }
     out.push_str("</config>\n");
     out
-}
-
-fn write_package_plates(
-    out: &mut String,
-    objects: &[ObjectEntry<'_>],
-    sliced: Option<&[SlicedMembers]>,
-    saved_instance_id: Option<u32>,
-    skip_model: bool,
-) {
-    let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
-    for (index, plate) in plates.into_iter().enumerate() {
-        let plate_id = index + 1;
-        let gcode_file = plate
-            .map(|_| format!("Metadata/plate_{plate_id}.gcode"))
-            .unwrap_or_default();
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>\n    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>").unwrap();
-        if plate.is_some_and(|plate| plate.previews.is_some()) {
-            for (key, path) in PREVIEW_REFERENCES {
-                metadata(out, "    ", key, path);
-            }
-        }
-        let saved_object = saved_instance_id.map(|id| (0, id));
-        let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
-        for &(model_index, identify_id) in if skip_model { &[][..] } else { object_ids } {
-            let id = objects[model_index].id;
-            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
-        }
-        out.push_str("  </plate>\n");
-    }
 }
 
 fn write_assemble(out: &mut String, objects: &[ObjectEntry<'_>]) {
@@ -368,6 +338,7 @@ fn stream_number(value: f64, digits: usize) -> String {
 }
 
 fn f32_number(value: f32) -> String {
+    // bbs_3mf.cpp:7147-7151 streams float coordinates at max_digits10 (9).
     crate::options::format_number_precision(f64::from(value), 9)
 }
 

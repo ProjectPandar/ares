@@ -1,5 +1,10 @@
 use serde::Serialize;
+use std::fmt::Write;
 
+use super::super::ObjectEntry;
+use super::super::SlicedMembers;
+use super::super::saved_assets::PREVIEW_REFERENCES;
+use super::metadata;
 use crate::SlicedArchive;
 
 pub(in crate::project::export) fn plate_json(
@@ -72,4 +77,44 @@ pub(in crate::project::export) fn plate_json(
     ))
     .expect("plate metadata is serializable");
     bytes
+}
+
+pub(super) fn write_package_plates(
+    out: &mut String,
+    objects: &[ObjectEntry<'_>],
+    sliced: Option<&[SlicedMembers]>,
+    (saved_instance_id, previews, plate_maps): (Option<u32>, bool, &super::super::PlateMaps),
+    skip_model: bool,
+) {
+    let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
+    for (index, plate) in plates.into_iter().enumerate() {
+        let plate_id = index + 1;
+        let gcode_file = plate
+            .map(|_| format!("Metadata/plate_{plate_id}.gcode"))
+            .unwrap_or_default();
+        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>").unwrap();
+        if let Some(maps) = &plate_maps.0 {
+            metadata(out, "    ", "filament_maps", maps);
+        }
+        if let Some(maps) = &plate_maps.1 {
+            metadata(out, "    ", "filament_volume_maps", maps);
+        }
+        writeln!(
+            out,
+            "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
+        )
+        .unwrap();
+        if previews || plate.is_some_and(|plate| plate.previews.is_some()) {
+            for (key, path) in PREVIEW_REFERENCES {
+                metadata(out, "    ", key, path);
+            }
+        }
+        let saved_object = saved_instance_id.map(|id| (0, id));
+        let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
+        for &(model_index, identify_id) in if skip_model { &[][..] } else { object_ids } {
+            let id = objects[model_index].id;
+            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
+        }
+        out.push_str("  </plate>\n");
+    }
 }

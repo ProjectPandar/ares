@@ -76,28 +76,24 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
         .flat_map(|object| object.volumes().iter().map(|part| part.source_model_path()))
         .collect();
 
-    let additional = {
-        let mut additional = archive.paths().filter(|path| {
-            !paths.contains(path.as_str())
-                && !matches!(
-                    path.as_str(),
-                    MODEL
-                        | "3D/_rels/3dmodel.model.rels"
-                        | "_rels/.rels"
-                        | "[Content_Types].xml"
-                        | "Metadata/project_settings.config"
-                        | "Metadata/model_settings.config"
-                        | "Metadata/slice_info.config"
-                        | "Metadata/filament_sequence.json"
-                )
-        });
-        if full_cli_slice {
-            additional.cloned().collect::<Vec<_>>()
-        } else if additional.next().is_some() {
-            return Err(deferred("additional saved archive members"));
-        } else {
-            Vec::new()
-        }
+    let additional = archive.paths().filter(|path| {
+        !paths.contains(path.as_str())
+            && !matches!(
+                path.as_str(),
+                MODEL
+                    | "3D/_rels/3dmodel.model.rels"
+                    | "_rels/.rels"
+                    | "[Content_Types].xml"
+                    | "Metadata/project_settings.config"
+                    | "Metadata/model_settings.config"
+                    | "Metadata/slice_info.config"
+                    | "Metadata/filament_sequence.json"
+            )
+    });
+    let additional = if full_cli_slice {
+        additional.cloned().collect::<Vec<_>>()
+    } else {
+        saved_assets::unsliced_admitted(additional)?
     };
     let extras = if additional.is_empty() {
         SavedArchiveExtras::default()
@@ -383,7 +379,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
-            use_f32_vertices: false,
+            use_f32_vertices: true,
             source_offset: [0.0; 3],
         },
         transform: volume.transform(),

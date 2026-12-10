@@ -175,7 +175,12 @@ pub fn export_arranged_sliced_3mf(
             auxiliary: Vec::new(),
             mesh_resources: None,
         }),
-        (&orca_tag(model.orca_version.as_deref()), None),
+        (
+            &orca_tag(model.orca_version.as_deref()),
+            None,
+            None,
+            (None, None),
+        ),
         None,
     )
 }
@@ -188,11 +193,18 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
         .collect()
 }
 
+type PlateMaps = (Option<String>, Option<String>);
+
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id): (&BTreeMap<String, String>, Option<u32>),
+    (loaded_metadata, saved_instance_id, mut previews, plate_maps): (
+        &BTreeMap<String, String>,
+        Option<u32>,
+        Option<PlatePreviews>,
+        PlateMaps,
+    ),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -207,14 +219,15 @@ fn write_package(
     let model_settings = xml::model_settings(
         &objects,
         sliced.as_deref(),
-        saved_instance_id,
+        (saved_instance_id, previews.is_some(), &plate_maps),
         scene,
         skip_model,
     )
     .into_bytes();
-    let has_previews = sliced
-        .as_ref()
-        .is_some_and(|members| members.iter().any(|member| member.previews.is_some()));
+    let has_previews = previews.is_some()
+        || sliced
+            .as_ref()
+            .is_some_and(|members| members.iter().any(|member| member.previews.is_some()));
     let mut entries = vec![(
         "[Content_Types].xml".to_owned(),
         xml::content_types().into_bytes(),
@@ -241,6 +254,21 @@ fn write_package(
                 member.plate_json.clone(),
             ));
         }
+    }
+    if let Some(PlatePreviews {
+        primary,
+        small,
+        secondary,
+    }) = previews.take()
+    {
+        entries.push((PREVIEW_REFERENCES[0].1.to_owned(), primary));
+        entries.push((SMALL_PREVIEW.to_owned(), small));
+        entries.extend(
+            PREVIEW_REFERENCES[1..]
+                .iter()
+                .zip(secondary)
+                .map(|((_, path), bytes)| (path.to_string(), bytes)),
+        );
     }
     // bbs_3mf.cpp:7404,7437,7465: SkipModel writes no object resources, build items, object
     // files or their relationships.
@@ -311,7 +339,7 @@ fn write_package(
     entries.extend(auxiliary);
     entries.push((
         "_rels/.rels".to_owned(),
-        xml::root_relationships(has_previews).into_bytes(),
+        xml::root_relationships(has_previews, sliced_output).into_bytes(),
     ));
     if sliced_output {
         let stream = write_members(ZipWriter::new_stream(Vec::new()), entries)?;

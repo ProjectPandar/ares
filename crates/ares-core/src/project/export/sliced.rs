@@ -133,7 +133,12 @@ fn write_sliced_3mf_package(
             auxiliary: extras.auxiliary,
             mesh_resources,
         }),
-        (&orca_tag(model.orca_version.as_deref()), None),
+        (
+            &orca_tag(model.orca_version.as_deref()),
+            None,
+            None,
+            (None, None),
+        ),
         None,
     )
 }
