@@ -68,6 +68,27 @@ vector emitted `F9000` in both Native lanes, but that is not a parity contract.
 Ares rejects a wholly empty override before model or preset I/O and tests
 that rejection without invoking Native.
 
+## Shared concrete float and percent vectors
+
+The same `double value; iss >> value; values.push_back(value);` sequence at
+`Config.hpp:951–954` is used by `coFloats`, `coFloatsNullable`, `coPercents`,
+and `coPercentsNullable` at `:932–958,1015–1016,1281–1335`. A non-empty
+field with no numeric prefix is defined stream behavior: `num_get` writes zero
+and the vector stores it. Direct-STL `abc` and `x%` therefore become `0` for
+coFloats and `0%` for coPercents. The latter reaches the normal
+`filament_shrink` range gate (`PrintConfig.cpp:3295–3306`) and exits with the
+same setup diagnostic rather than failing CLI lexical intake.
+
+An empty interior field is different. Extraction fails before `num_get`; the
+uninitialized local is still pushed. Native-first official and seeded runs
+for `101%,,99%` and `1.23,,1.31` accepted the input but produced the prior
+numeric value (`101%,101%,99%` and `1.23,1.23,1.31`), demonstrating that this
+is not a stable zero contract. Leading and interior empty fields for these
+four concrete vector kinds are excluded from parity fixtures. Ares keeps a
+typed `empty numeric vector element` refusal and does not emulate the
+uninitialized read. A final comma remains defined because `split_terminator`
+produces no trailing field.
+
 ## Consequences
 
 The CLI reuses the element decoder in `options/model_config_deserialize/wire.rs`.

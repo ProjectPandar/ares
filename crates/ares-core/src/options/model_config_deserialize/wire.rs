@@ -27,26 +27,21 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
             value.split_terminator(',').map(str::to_owned).collect(),
         )),
         OptionValueKind::PointsGroups => Ok(WireValue::Sequence(split_groups(value))),
-        OptionValueKind::Floats | OptionValueKind::FloatsNullable if value.is_empty() => {
-            Ok(WireValue::Sequence(vec!["0".to_owned()]))
-        }
-        // Config.hpp:932-958: coFloats stores the stream value without testing failbit.
-        OptionValueKind::FloatsNullable => Ok(WireValue::Sequence(
-            value
-                .split_terminator(',')
-                .map(|item| {
-                    let item = item.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
-                    if item.is_empty() || item == "nil" {
-                        item.to_owned()
-                    } else {
-                        super::super::decode::cxx_float_prefix_untrimmed(item)
-                            .0
-                            .clamp(-f64::MAX, f64::MAX)
-                            .to_string()
-                    }
-                })
-                .collect(),
-        )),
+        OptionValueKind::Floats
+        | OptionValueKind::FloatsNullable
+        | OptionValueKind::Percents
+        | OptionValueKind::PercentsNullable => decode_numeric_vector(
+            value,
+            matches!(
+                kind,
+                OptionValueKind::Percents | OptionValueKind::PercentsNullable
+            ),
+            matches!(
+                kind,
+                OptionValueKind::FloatsNullable | OptionValueKind::PercentsNullable
+            ),
+        )
+        .map(WireValue::Sequence),
         OptionValueKind::Ints | OptionValueKind::IntsNullable => value
             .split_terminator(',')
             .map(|item| {
@@ -57,9 +52,6 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
             })
             .collect::<Result<_, _>>()
             .map(WireValue::Sequence),
-        OptionValueKind::Percents | OptionValueKind::PercentsNullable | OptionValueKind::Floats => {
-            Ok(WireValue::Sequence(split_numeric_flat(value)))
-        }
         OptionValueKind::FloatsOrPercents => {
             decode_float_or_percent_vector(value).map(WireValue::Sequence)
         }
@@ -102,11 +94,42 @@ fn float_or_percent_vector_element(value: &str) -> Result<String, String> {
     Ok(element)
 }
 
-fn split_numeric_flat(value: &str) -> Vec<String> {
+/// Decodes the shared `ConfigOptionFloatsTempl` intake used by concrete
+/// float and percent vector kinds. `Config.hpp:932-958` extracts a numeric
+/// prefix and ignores trailing text; percent vectors canonicalize every
+/// concrete element with `%` in their serializer.
+pub fn decode_numeric_vector(
+    value: &str,
+    percent: bool,
+    nullable: bool,
+) -> Result<Vec<String>, String> {
+    if value.is_empty() {
+        return Ok(vec!["0".to_owned()]);
+    }
     value
         .split_terminator(',')
-        .map(trim_c_locale_whitespace)
-        .map(|element| saturate_vector_element(element).unwrap_or_else(|| element.to_owned()))
+        .map(|element| {
+            let element = trim_c_locale_whitespace(element);
+            if element == "nil" {
+                return nullable
+                    .then(|| element.to_owned())
+                    .ok_or_else(|| "nil value for non-nullable vector".to_owned());
+            }
+            if element.is_empty() {
+                return Err("empty numeric vector element".to_owned());
+            }
+            let number = match cxx_float_prefix_c_locale(element) {
+                // Config.hpp:951–954: a nonempty failed extraction stores
+                // num_get's zero result; only empty fields are rejected above.
+                (number, Err(FloatPrefixError::Malformed)) => number,
+                (number, _) => number,
+            };
+            let mut normalized = number.to_string();
+            if percent {
+                normalized.push('%');
+            }
+            Ok(normalized)
+        })
         .collect()
 }
 
