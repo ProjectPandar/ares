@@ -74,7 +74,10 @@ pub use cli_plates::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     slice_cli_project_plates, slice_cli_project_plates_to_sink,
 };
-pub use cli_stl::{SlicedStlPlate, StlPlateFailure, slice_stl_models_with_load_settings};
+pub use cli_stl::{
+    SlicedStlPlate, StlPlateFailure, arranged_instance_placements,
+    slice_stl_models_with_load_settings,
+};
 pub use streaming::{
     slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_project_plate_processed_to_sink,

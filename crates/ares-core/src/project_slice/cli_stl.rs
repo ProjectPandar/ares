@@ -191,3 +191,64 @@ fn precheck(
         })
         .collect()
 }
+
+/// Arranged instance translations for direct STL models, in arranged plate
+/// order. The request must carry `Placement::Arrange`; rotation is refused
+/// because the STL export writer bakes translations only.
+pub fn arranged_instance_placements(
+    models: Vec<ImportedStl>,
+    request: LoadSettingsSliceRequest<'_>,
+) -> Result<Vec<(String, [f64; 3])>, SliceError> {
+    let model = Project::from_cli_stl_models(models);
+    with_load_settings_source(
+        (ProjectInput::Model(&model), &[], None),
+        request,
+        None,
+        true,
+        |mut source| {
+            let profile = source.profile.expect("loaded settings supply a profile");
+            let loaded = profile_entry::load_profile_slice(
+                &mut source,
+                profile,
+                None,
+                (false, None, false),
+            )?;
+            let project = &loaded.project;
+            let mut placements = Vec::new();
+            for plate in project.plates() {
+                for identity in plate.instances() {
+                    placements.push(placed_instance(project, identity)?);
+                }
+            }
+            Ok(placements)
+        },
+    )
+}
+
+fn placed_instance(
+    project: &Project,
+    identity: &[u32; 3],
+) -> Result<(String, [f64; 3]), SliceError> {
+    let refuse = |reason: &str| SliceError::UnsupportedProjectFeature(reason.to_owned());
+    let object = project
+        .objects()
+        .iter()
+        .find(|object| object.id() == identity[0])
+        .ok_or_else(|| refuse("arranged STL export placement"))?;
+    let instance = object
+        .instances()
+        .iter()
+        .find(|instance| instance.instance_id() == identity[1])
+        .ok_or_else(|| refuse("arranged STL export placement"))?;
+    let m = instance.transform().to_column_major();
+    let rotated = m[0] != 1.0
+        || m[5] != 1.0
+        || m[10] != 1.0
+        || [m[1], m[2], m[4], m[6], m[8], m[9]]
+            .iter()
+            .any(|v| *v != 0.0);
+    if rotated {
+        return Err(refuse("rotated arranged STL export placement"));
+    }
+    Ok((object.name().to_owned(), [m[12], m[13], m[14]]))
+}
