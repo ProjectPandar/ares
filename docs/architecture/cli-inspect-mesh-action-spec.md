@@ -36,6 +36,14 @@ The complete contract includes field presence, insertion order, number rounding,
 
 Verify inspect-mesh, ground-face, and lay-on-face/orient consumers in both parity lanes because they share these plane values.
 
+## Block-form inverse in the normal matrix
+
+Two upstream sites take the inverse through a runtime-sized block expression on the 4x4 instance matrix, `matrix().block(0, 0, 3, 3).inverse()`: the plane listing (`src/libslic3r/LayOnFace.cpp:93`) and the lay-on-face rotation (`src/libslic3r/LayOnFace.cpp:219`). A runtime-sized `Block<Matrix4d, -1, -1>` has compile-time size `Dynamic`, so Eigen 5.0.1 (`deps/build/OrcaSlicer_dep/usr/local/include/eigen3/Eigen/Version`, 5.0.1-dev) does not select the fixed-size cofactor specialization: `Assignment<Dst, Inverse<Xpr>>` (`Eigen/src/LU/InverseImpl.h:236–257`) keeps the block by reference (`nested_eval` for `Block<Matrix4d, 3, 3, false>`) and `compute_inverse` falls to the general case (`Eigen/src/LU/InverseImpl.h:26–29`), `matrix.partialPivLu().inverse()`. That is an unblocked partial-pivot LU (`Eigen/src/LU/PartialPivLU.h`, `partial_lu_impl::unblocked_lu` for size 3 after evaluation to the plain 3x3, then `Solve` via permutation, unit-lower solve, and upper solve in `_solve_impl`).
+
+Measured on the bundled headers, this path's inverse entries differ by 1 ulp from the fixed-size cofactor reciprocal form on some rotations (determinant and cofactors themselves are bit-identical; the triangular solves round differently), which propagates into `planes[].center`. The plain-matrix cofactor form remains correct where upstream inverts an already-materialized `Matrix3d` (for example `Transform::inverse()` through `linear().inverse()`, `Eigen/src/Geometry/Transform.h:1178–1180`, used for the center back-transforms at `LayOnFace.cpp:153`).
+
+Accordingly, Ares keeps both forms and maps them per call site: the normal-matrix sites above use a block-inverse port (partial-pivot LU plus triangular solves in Eigen's operation order), while the center back-transforms keep the existing plain reciprocal inverse. No other call site changes. The end-to-end witness (loaded two-STL `--inspect-mesh`) lands with the loaded-presets slice that depends on this port; this slice's witness is the core plane-center rounding case.
+
 ## Rust destination boundary
 
 The JSON producer belongs in `ares-cli`: the upstream producer is under `src/slic3r/Utils`, a CLI-adapter utility boundary, rather than a `libslic3r` core concept. The CLI action owns argument parsing, action ordering, input loading, stdout serialization, result reporting, and process-facing exit behavior.
