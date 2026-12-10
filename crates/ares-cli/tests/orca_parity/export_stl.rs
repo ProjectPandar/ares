@@ -8,6 +8,8 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
+#[path = "export_stl/default_placement.rs"]
+mod default_placement;
 #[path = "export_stl/nearby_edges.rs"]
 mod nearby_edges;
 
