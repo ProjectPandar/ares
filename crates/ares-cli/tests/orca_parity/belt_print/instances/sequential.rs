@@ -24,6 +24,20 @@ fn prints_distinct_belt_models_sequentially() {
 }
 
 #[test]
+fn prints_by_object_belt_models_with_an_unused_configured_slot() {
+    let input = with_settings(DISTINCT, |config| {
+        super::super::multi_filament::configure_filaments(config, 2);
+        config.insert("print_sequence".into(), json!("by object"));
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("belt sequential printing requires Native OrcaSlicer");
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, "belt-sequential-unused-slot-")
+        .compare(GenerationMetadata::default());
+}
+
+#[test]
 fn prints_stock_ir3_v2_copies_sequentially_without_a_redundant_lift() {
     compare("belt-sequential-stock-copies-", COPIES, true);
 }
