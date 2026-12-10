@@ -160,7 +160,11 @@ pub(super) fn append_configured(
         .map_err(geometry_error)?;
         let forced_order = params.fill_order != ProcessSurfaceFillOrder::Default;
         let loop_clipping = params.loop_clipping as f64;
-        let mut generated = Vec::new();
+        // `FillBase.cpp:152-160` calls `_fill_surface_single` once per
+        // offset expolygon, accumulating into one output: rotation seeds
+        // reset per expolygon (`FillConcentric.cpp:167`), and the default
+        // order reorders the accumulated output once
+        // (`FillConcentric.cpp:193-194`).
         let mut polylines = Vec::new();
         for domain in generation_domains {
             let walls = generate_standard_thick_polylines(
@@ -170,14 +174,10 @@ pub(super) fn append_configured(
                 minimum_nozzle_diameter,
                 (scale, params.fill_order),
             )?;
-            if forced_order {
-                polylines.extend(finalize_standard_polylines(walls, loop_clipping, true));
-            } else {
-                generated.extend(walls);
-            }
+            polylines.extend(finalize_standard_polylines(walls, loop_clipping, false));
         }
         if !forced_order {
-            polylines = finalize_standard_polylines(generated, loop_clipping, false);
+            reorder_thick_polylines(&mut polylines);
         }
         let materialized_role = match params.extrusion_role {
             crate::ExtrusionRole::TopSolidInfill => MaterializedRole::TopSolidInfill,
