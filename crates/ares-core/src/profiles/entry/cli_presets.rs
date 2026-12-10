@@ -60,6 +60,16 @@ impl<'a> CliPresetProject<'a> {
         self.loaded.as_deref().map(LoadedProfileProject::project)
     }
 
+    /// Validate a signed saved-project plate selector (`OrcaSlicer.cpp:5291-5299`):
+    /// 0 selects all plates, 1..=plate count selects one plate.
+    pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
+        let total = self.project().map_or(0, |project| project.plates().len());
+        if selection < 0 || selection as usize > total {
+            return Err(SliceError::InvalidPlateSelection { selection, total });
+        }
+        Ok(selection as u32)
+    }
+
     /// Embedded project-settings substitutions captured during the single 3MF load.
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
         self.loaded

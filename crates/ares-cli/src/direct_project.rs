@@ -32,16 +32,11 @@ pub(super) async fn run(
     let selection = args
         .selection
         .expect("--slice is required without a subcommand");
-    let plate = u32::try_from(selection).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "select a project plate with --slice <n>",
-        )
-    })?;
+    let progress_plate = u32::try_from(selection.max(0)).unwrap_or(0);
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let overrides = take_cli_config_overrides(&mut args)?;
-    if plate == 0
+    if selection == 0
         && let Some((_, flag)) = [
             (args.strict, "--strict"),
             (args.export_statistics, "--export-statistics"),
@@ -59,7 +54,7 @@ pub(super) async fn run(
     let directory = args.outputdir.as_deref();
     let output = directory
         .unwrap_or_else(|| Path::new(""))
-        .join(format!("plate_{}.gcode", plate.max(1)));
+        .join(format!("plate_{}.gcode", selection.max(1)));
     apply_default_filament(&mut args.load_filaments, args.load_defaultfila, &output)?;
     let files = (
         args.load_settings.as_deref(),
@@ -97,7 +92,7 @@ pub(super) async fn run(
         .with_cli_arrange_rotations(args.arrange.allow_rotations);
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
-    if plate == 0 {
+    if selection == 0 {
         return slice_plates::run(
             PlateOptions {
                 input,
@@ -143,7 +138,7 @@ pub(super) async fn run(
             error,
             &output,
             #[cfg(target_os = "linux")]
-            plate,
+            progress_plate,
         )
     };
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
@@ -152,6 +147,16 @@ pub(super) async fn run(
     let orient = args.saved_orientation(&project).map_err(map_err)?;
     project.check_post_process(&context).map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
+    let plate = project
+        .validate_plate_selection(selection)
+        .map_err(|error| {
+            slice_error_to_failure(
+                error,
+                &output,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
     let presets = presets::load(
         &mut project,
         &args,
