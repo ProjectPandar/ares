@@ -53,7 +53,12 @@ type OneSidedConnectorDimensions = {
   heightTolerance: number;
 };
 
-export type CutPlug = OneSidedConnectorDimensions & { shape: "circle" | "square"; style: "prism" | "frustum" };
+export type CutPlug = OneSidedConnectorDimensions & {
+  shape: "circle" | "square";
+  style: "prism" | "frustum";
+  /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
+  zAngle?: number;
+};
 export type CutSnap = OneSidedConnectorDimensions & {
   /** Fraction in [0.10, 0.50]. Defaults to 0.30. */
   spaceProportion?: number;
@@ -74,6 +79,8 @@ export type CutOrientedEntry =
         center: [number, number, number];
         shape: "circle" | "square" | "hexagon" | "triangle";
         style: "prism" | "frustum";
+        /** Rotation around the connector's local Z axis in degrees. Defaults to 0. */
+        zAngle?: number;
       };
     }
   | { kind: "dowel"; value: OrientedDowelDimensions & { shape?: never } }

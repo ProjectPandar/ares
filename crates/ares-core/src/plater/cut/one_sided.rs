@@ -30,6 +30,8 @@ pub struct CutPlug<Center = [f64; 2]> {
     pub depth: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    #[serde(default)]
+    pub z_angle: f32,
 }
 
 /// One round Snap with dimensions in bed millimetres and fractional jaw proportions.
@@ -80,7 +82,7 @@ impl PlaterSession {
         }
         for connector in connectors {
             match *connector {
-                CutConnectorEntry::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
+                CutConnectorEntry::Plug(plug) => plug.validate()?,
                 CutConnectorEntry::Dowel(dowel) => dowel.validate()?,
                 CutConnectorEntry::Snap(snap) => snap.validate()?,
             }
@@ -106,7 +108,7 @@ impl PlaterSession {
         }
         for connector in connectors {
             match *connector {
-                CutOrientedConnector::Plug(plug) => validate_one_sided("plug", plug.dimensions())?,
+                CutOrientedConnector::Plug(plug) => plug.validate()?,
                 CutOrientedConnector::Dowel(dowel)
                 | CutOrientedConnector::RoundDowel(dowel)
                 | CutOrientedConnector::HexagonalDowel(dowel)
@@ -168,6 +170,18 @@ pub enum CutConnectorEntry<Center = [f64; 2]> {
     Plug(CutPlug<Center>),
     Dowel(CutDowel<Center>),
     Snap(CutSnap<Center>),
+}
+
+impl<const N: usize> CutPlug<[f64; N]> {
+    pub(crate) fn validate(self) -> Result<(), SliceError> {
+        validate_one_sided("plug", self.dimensions())?;
+        if !(0.0..=180.0).contains(&f64::from(self.z_angle)) {
+            return Err(SliceError::InvalidInput(
+                "the plug zAngle must be in [0, 180] degrees".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl<Center> CutPlug<Center> {
