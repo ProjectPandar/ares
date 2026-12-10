@@ -76,16 +76,8 @@ impl ProjectSettingsRaw {
             {
                 continue;
             }
-            let value = if composed {
-                // PresetBundle.cpp:508-518 nils nullable filament override defaults.
-                crate::profiles::filament_preset_default_value(key)?.ok_or_else(|| {
-                    SliceError::InvalidInput(format!("missing preset default for {key}"))
-                })?
-            } else {
-                let Some(value) = crate::profiles::full_config_value(key)? else {
-                    continue;
-                };
-                value
+            let Some(value) = completion_value(key, composed)? else {
+                continue;
             };
             self.0.insert((*key).to_owned(), value);
         }
@@ -180,6 +172,19 @@ impl ProjectSettingsRaw {
             _ => value.len(),
         }
     }
+}
+
+/// The value an absent variant vector is completed with: the composed
+/// preset's bundle default, or the full-config default when no filament
+/// preset was composed.
+fn completion_value(key: &str, composed: bool) -> Result<Option<RawConfigValue>, SliceError> {
+    if composed {
+        // PresetBundle.cpp:508-518 nils nullable filament override defaults.
+        let value = crate::profiles::filament_preset_default_value(key)?
+            .ok_or_else(|| SliceError::InvalidInput(format!("missing preset default for {key}")))?;
+        return Ok(Some(value));
+    }
+    crate::profiles::full_config_value(key)
 }
 
 fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
