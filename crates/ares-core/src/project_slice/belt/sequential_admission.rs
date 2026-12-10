@@ -14,7 +14,5 @@ pub(super) fn admits(
             .objects
             .iter()
             .filter(|object| !object.print_objects.is_empty())
-            .all(|object| {
-                !object.object.enable_support.0 && !super::brim::enabled(settings, &object.object)
-            })
+            .all(|object| !object.object.enable_support.0)
 }
