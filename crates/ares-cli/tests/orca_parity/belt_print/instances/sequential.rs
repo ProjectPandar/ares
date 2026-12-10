@@ -9,6 +9,9 @@ use crate::runner::native_api_cli::NativeCase;
 const COPIES: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 pub(super) const DISTINCT: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/by-object.3mf");
+const SINGLE_TWO_SLOTS: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf"
+);
 // IdeaFormer IR3 V2 0.4 machine and 0.20 mm Standard process overrides.
 const STOCK: &str =
     include_str!("../../../../../../tests/parity/belt-placement/ir3-v2-sequential-settings.json");
@@ -31,6 +34,25 @@ fn prints_stock_ir3_v2_copies_sequentially_without_a_redundant_lift() {
 #[test]
 fn prints_distinct_models_sequentially_on_stock_ir3_v2() {
     compare("belt-sequential-stock-distinct-", DISTINCT, true);
+}
+
+#[test]
+fn restates_first_point_after_belt_filament_change() {
+    compare_motion_prefix(
+        one_object_two_filaments_layer_project(true),
+        "belt-layer-restates-first-point-",
+    );
+}
+
+#[test]
+fn belt_off_control_omits_belt_first_point_duplicate() {
+    native_only(
+        one_object_two_filaments_layer_project(false),
+        "cartesian-layer-restates-first-point-",
+        |native| {
+            assert!(!native.contains("G1 X93.948 Y1.152 Z101.96\nG1 X93.948 Y1.152 Z101.96"));
+        },
+    );
 }
 
 #[test]
@@ -133,5 +155,37 @@ pub(super) fn with_settings(input: &[u8], edit: impl Fn(&mut Map<String, Value>)
         let mut config = serde_json::from_slice(&bytes).unwrap();
         edit(&mut config);
         serde_json::to_vec(&config).unwrap()
+    })
+}
+
+fn compare_motion_prefix(input: Vec<u8>, prefix: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt multi-filament printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    NativeCase::slice_live(&runner, &input, prefix)
+        .compare_prefix_and_maps(GenerationMetadata::default());
+}
+
+fn native_only(input: Vec<u8>, prefix: &str, check: impl FnOnce(&str)) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt multi-filament printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    let native = NativeCase::slice_live(&runner, &input, prefix);
+    check(&native.native);
+}
+
+fn one_object_two_filaments_layer_project(belt: bool) -> Vec<u8> {
+    with_settings(SINGLE_TWO_SLOTS, |config| {
+        config.insert("print_sequence".into(), json!("by layer"));
+        config.insert("internal_solid_filament_id".into(), json!("2"));
+        if !belt {
+            config.insert("belt_printer".into(), json!("0"));
+        }
     })
 }
