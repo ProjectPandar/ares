@@ -68,6 +68,47 @@ engine runs the final export. The test copies the same Native-produced bytes
 to the Ares working directory. This keeps the parity target within the
 ordinary saved-project route and avoids hand-edited archives.
 
+## Arrangement modifiers on the saved sliced route
+
+Native reads `allow_rotations` at `src/OrcaSlicer.cpp:1597-1599`; only an
+explicitly given `--align-to-y-axis` overrides the printer-structure default
+at `:1600-1603`. In the saved arrangement branch, Native copies
+`allow_rotations` into `arrange_cfg.allow_rotations` at `:5964`, sets
+`arrange_cfg.align_to_y_axis` from the explicit value or the
+`printer_structure == psI3` default at `:5978-5982`, updates the arrangement
+parameters and selected-item axis alignment at `:5984-5987`, then arranges
+at `:6011-6013`.
+
+Ares threads the explicit align value through the saved sliced route only:
+`crates/ares-cli/src/export_3mf/saved.rs` sets
+`SlicerContext::with_cli_align_to_y_axis` alongside the forced-arrange and
+rotation flags; `SavedCliBytes` in
+`crates/ares-core/src/project_slice/source.rs` carries
+`align_to_y_axis: Option<bool>`; and
+`arrange_cli_project_plate` in `crates/ares-core/src/plater/arrange_job/cli.rs`
+feeds it into `ArrangeSettings.align_to_y_axis`, where an explicit value
+wins and the existing printer-structure default applies otherwise. The
+`--allow-rotations` value already reaches the same arrangement path and
+stays a regression control.
+
+Included: the one-plate saved sliced route with `--arrange 1` and explicit
+`--align-to-y-axis`, plus the both-flags arrangement and arrange-off
+controls, each compared as a whole archive against Native. Deferred:
+multi-plate saved sliced export, `--slice 0`, fit-error mapping in
+arrangement, and align threading on other saved routes.
+
+Objects with more than one instance stay outside this slice: the saved
+sliced export refuses them before arrangement, at
+`crates/ares-core/src/project/export/sliced/ids.rs` (`saved_print_object_id`,
+"sliced export requires one saved instance per object") and again in
+`crates/ares-core/src/project/export/saved.rs`
+(`from_saved_project_with_extras`, "expected one saved instance per
+object"). Native arranges every instance of such an object (measured
+2026-12-10 on a Native-produced two-instance saved project, both lanes:
+both items rotated to Y at neighbouring translations); carrying every
+instance's arranged transform is deferred with multi-instance saved sliced
+export.
+
 ## Verification
 
 Run the Native input-generation command first in the official and seeded
@@ -82,5 +123,8 @@ The failing-first arrange-on test must fail on the current Ares implementation
 at `crates/ares-cli/src/export_3mf.rs:76–84` because the saved sliced archive
 is rejected before the saved-project arrangement path. After implementation,
 both lanes must complete with success and the strict whole-output comparison
-must pass for the arrange-on case and the arrange-off control. The frozen
+must pass for the arrange-on case and the arrange-off control. The align-only
+case must likewise differ before this slice because the explicit align value
+never reaches `arrange_cli_project_plate`, while its both-flags and
+arrange-off controls already match. The frozen
 parity root remains unchanged.
