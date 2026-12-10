@@ -1,12 +1,14 @@
 // A first-run browser, only Custom installed, opens a Bambu Lab project as the GUI does with the same install state:
 // no system preset refreshes it (Preset.cpp:1095-1105, 3053-3061). See
 // docs/architecture/web-first-run-custom-only-reference.md.
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
-import { test } from "./failureDiagnostics";
+import { expect, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { seedFirstRun, test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { configLine, orcaPlate } from "./platerOracle";
+import { PROJECT_CONFIG } from "./presetSelectOracle";
 import { openedSelection } from "./selectedPresetLines";
 import { nativeConfigDef } from "./settingsOracle";
 
@@ -62,30 +64,52 @@ function split(gcode: string, held: Set<string>) {
 
 const keyOf = (line: string) => line.slice(2, line.indexOf(" = "));
 
-for (const [name, printer] of [
-  ["two-categories.3mf", "X1C"],
-  ["h2c-0.8-right-tpu.3mf", "two-nozzle H2C"],
+/**
+ * Fixture `name` at `out` with `options` in its project config, as Save project stores them: the Filament Track
+ * Switch flags come from live device sync (Plater.cpp:2509-2514) and are saved with the project config
+ * (Plater.cpp:20493, 20638; bbs_3mf.cpp:8199-8204).
+ */
+function savedWith(name: string, out: string, options: Record<string, string>) {
+  const entries = unzipSync(readFileSync(fixture(name)));
+  const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
+  Object.assign(config, options);
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
+  writeFileSync(out, zipSync(entries));
+  return out;
+}
+
+/** The normalized G-code the browser exports after opening `project` and slicing its plate, saved under `out`. */
+async function sliceOpened(page: Page, project: string, out: string) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  await download.saveAs(`${out}browser.gcode`);
+  const gcode = normalize(readFileSync(`${out}browser.gcode`, "utf8"), "Ares");
+  writeFileSync(`${out}browser.normalized.gcode`, gcode);
+  return gcode;
+}
+
+for (const [name, printer, saved] of [
+  ["two-categories.3mf", "X1C", undefined],
+  ["h2c-0.8-right-tpu.3mf", "two-nozzle H2C", undefined],
+  ["h2c-0.8-right-tpu.3mf", "two-nozzle H2C saved with a ready filament track switch", { has_filament_switcher: "1" }],
 ] as const) {
   test(`a first-run browser slices an opened ${printer} project like OrcaSlicer with only Custom installed`, async ({
     page,
   }, info) => {
     test.setTimeout(600_000);
     const opened = info.outputPath(name);
-    copyFileSync(fixture(name), opened);
+    if (saved) savedWith(name, opened, saved);
+    else copyFileSync(fixture(name), opened);
 
-    await page.goto("/");
-    await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-    await page.getByTestId("import-input").setInputFiles(opened);
-    await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-    await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-    await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
-    ]);
-    await download.saveAs(info.outputPath("browser.gcode"));
-    const browser = normalize(readFileSync(info.outputPath("browser.gcode"), "utf8"), "Ares");
-    writeFileSync(info.outputPath("browser.normalized.gcode"), browser);
+    const browser = await sliceOpened(page, opened, `${info.outputPath("")}/`);
 
     const selection = openedSelection(opened, `${info.outputPath("gui")}/`);
     test.skip(selection === null, "OrcaSlicer preset selection probe unavailable");
@@ -113,5 +137,39 @@ for (const [name, printer] of [
         true,
       );
     }
+  });
+}
+
+// Opening a project clears its saved Filament Track Switch flags (Plater.cpp:8952-8958), so the GUI's opened state is
+// the one of the same project saved with them off. See docs/architecture/2026-12-10-loaded-project-filament-switch-flags.md.
+for (const option of ["has_filament_switcher", "enable_filament_dynamic_map"]) {
+  test(`a first-run browser slices a two-head H2C project saved with ${option} on like the project saved with it off`, async ({
+    browser,
+  }, info) => {
+    test.setTimeout(900_000);
+    const name = "h2c-0.6-two-heads.3mf";
+    const off = { has_filament_switcher: "0", enable_filament_dynamic_map: "0" };
+    const slices: string[] = [];
+    for (const [state, options] of [
+      ["off", off],
+      ["on", { ...off, [option]: "1" }],
+    ] as const) {
+      const out = `${info.outputPath(state)}/`;
+      mkdirSync(out, { recursive: true });
+      const project = savedWith(name, `${out}${name}`, options);
+      const context = await browser.newContext();
+      await seedFirstRun(context);
+      slices.push(await sliceOpened(await context.newPage(), project, out));
+      await context.close();
+    }
+    expect(slices[1] === slices[0], `the slice with ${option} on equals the slice with it off`).toBe(true);
+
+    const selection = openedSelection(`${info.outputPath("on")}/${name}`, `${info.outputPath("gui")}/`);
+    test.skip(selection === null, "OrcaSlicer preset selection probe unavailable");
+    const gui = JSON.parse(selection!.full_fff_config) as Record<string, unknown>;
+    expect(
+      [gui.has_filament_switcher, gui.enable_filament_dynamic_map],
+      "the GUI opens the project with both flags off",
+    ).toEqual(["0", "0"]);
   });
 }
