@@ -43,6 +43,8 @@ mod saved_affine_source_provenance;
 mod saved_archive_assets;
 #[path = "export_3mf_sliced/saved_build_transforms.rs"]
 mod saved_build_transforms;
+#[path = "export_3mf_sliced/saved_layer_height_profile.rs"]
+mod saved_layer_height_profile;
 #[path = "export_3mf_sliced/saved_mesh_stat.rs"]
 mod saved_mesh_stat;
 #[cfg(target_os = "linux")]
