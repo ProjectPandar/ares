@@ -228,5 +228,10 @@ pub(super) fn refresh(
         }
     }
     result.insert_strings("filament_multi_colour", &multi);
+    // The same sync clears the saved Filament Track Switch flags, which only live device sync sets
+    // (Plater.cpp:8952-8958).
+    for key in ["has_filament_switcher", "enable_filament_dynamic_map"] {
+        result.insert(key.to_owned(), RawConfigValue::Text("0".to_owned()));
+    }
     Ok((result, selection, retained_thumbnails))
 }
