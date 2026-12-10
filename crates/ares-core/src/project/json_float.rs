@@ -24,7 +24,7 @@ use std::io::{self, Write};
 
 use serde_json::ser::Formatter;
 
-pub(super) struct PlateJsonFormatter;
+pub(crate) struct PlateJsonFormatter;
 
 impl Formatter for PlateJsonFormatter {
     fn write_f32<W: Write + ?Sized>(&mut self, writer: &mut W, value: f32) -> io::Result<()> {

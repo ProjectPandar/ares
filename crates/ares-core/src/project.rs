@@ -12,6 +12,7 @@ pub(crate) mod facets_annotation;
 mod filament_sequence;
 mod import;
 mod indexed_winding;
+pub(crate) mod json_float;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
@@ -20,6 +21,7 @@ mod model_settings;
 pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
+mod paint_summary;
 mod plate;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;
@@ -62,6 +64,7 @@ pub use load::{ConfigSubstitution, load_project, load_project_with, project_conf
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
 };
+pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};
 pub use preset_version::validate_project_version;
 pub use transform::Transform3d;
