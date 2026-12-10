@@ -21,6 +21,13 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
   extension.`, and a `result.json` with return code -6. With no inputs the
   export arm still succeeds: exit 0, a success `result.json`, and no STL
   files.
+- `Model::read_from_file` (`Model.cpp:353-486`) dispatches by extension:
+  `.stl`/`.oltp` to the STL loader, `.obj` to `load_obj`, `.glb`/`.gltf`/
+  `.fbx` to the textured assimp loader, `.svg`, `.drc`, `.amf`, and `.3mf`
+  to their loaders (plus Apple-only `.usd*`/`.abc`/`.ply` under
+  `__APPLE__`); STEP loads through the separate `read_from_step` loader
+  (`Model.cpp:240`). The unknown-format throw above is only the final
+  `else` of that dispatch.
 
 ## Ares destination
 
@@ -43,9 +50,16 @@ against Native (`cli_export_stl_merges_two_stls_*` in
   shape.
 - Zero positional inputs succeed like upstream: exit 0, success
   `result.json`, no STL files.
-- A non-STL positional input is refused like upstream model loading: exit
-  250 (return code -6), the unknown-format stderr line naming the input,
-  and a `result.json` with return code -6.
+- A positional input with an extension upstream does not dispatch to any
+  loader is refused like upstream model loading: exit 250 (return code
+  -6), the unknown-format stderr line naming the input, and a
+  `result.json` with return code -6.
+- A positional input whose format upstream loads but this route does not
+  port yet (`.obj`, `.amf`, `.3mf`, `.svg`, `.drc`, `.glb`, `.gltf`,
+  `.fbx`, `.step`, `.stp`, `.oltp`, and the Apple-only set) is refused
+  loudly as an Ares deferral naming the format — never dressed as the
+  upstream unknown-format output, which upstream does not produce for
+  these inputs.
 - The Linux `result.json` is compared with its two wall-clock fields masked,
   as in the existing multi-input export tests. The `slice` subcommand route
   and the top-level `--export-stls` arm are unchanged.
@@ -63,8 +77,10 @@ against Native (`cli_export_stl_merges_two_stls_*` in
 
 ## Deferred behavior
 
-- 3MF and mixed STL+3MF inputs on the top-level singular arm (the `slice`
-  route already merges them; top-level admission is separate).
+- Top-level admission of the deferred formats above, including `.obj`
+  (the core export route loads only STL and plain 3MF today) and mixed
+  STL+3MF inputs on the singular arm (the `slice` route already merges
+  them; top-level admission is separate).
 - Default-placement export bytes without `--arrange 0 --orient 0`: upstream
   bakes import placement into the exported vertices
   (`OrcaSlicer.cpp:6272-6280`); Ares writes raw mesh vertices. This gap
