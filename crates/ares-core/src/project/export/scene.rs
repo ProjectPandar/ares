@@ -154,7 +154,7 @@ pub(crate) fn write(
         None,
         (
             &project.documents().model_metadata,
-            None,
+            Vec::new(),
             None,
             (None, None),
             Vec::new(),

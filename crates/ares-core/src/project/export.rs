@@ -177,7 +177,7 @@ pub fn export_arranged_sliced_3mf(
         }),
         (
             &orca_tag(model.orca_version.as_deref()),
-            None,
+            Vec::new(),
             None,
             (None, None),
             Vec::new(),
@@ -198,7 +198,7 @@ type PlateMaps = (Option<String>, Option<String>);
 
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
-    Option<u32>,
+    Vec<(usize, u32)>,
     Option<PlatePreviews>,
     PlateMaps,
     Vec<(String, Vec<u8>)>,
@@ -208,7 +208,7 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id, mut previews, plate_maps, stored_members): PackageMetadata<
+    (loaded_metadata, saved_instance_ids, mut previews, plate_maps, stored_members): PackageMetadata<
         '_,
     >,
     scene: Option<&scene::SceneLayout<'_>>,
@@ -225,7 +225,11 @@ fn write_package(
     let model_settings = xml::model_settings(
         &objects,
         sliced.as_deref(),
-        (saved_instance_id, previews.is_some(), &plate_maps),
+        (
+            saved_instance_ids.as_slice(),
+            previews.is_some(),
+            &plate_maps,
+        ),
         scene,
         skip_model,
     )

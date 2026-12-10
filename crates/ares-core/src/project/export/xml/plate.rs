@@ -83,7 +83,7 @@ pub(super) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    (saved_instance_id, previews, plate_maps): (Option<u32>, bool, &super::super::PlateMaps),
+    (saved_instance_ids, previews, plate_maps): (&[(usize, u32)], bool, &super::super::PlateMaps),
     skip_model: bool,
 ) {
     let plates = sliced.map_or_else(|| vec![None], |plates| plates.iter().map(Some).collect());
@@ -109,8 +109,7 @@ pub(super) fn write_package_plates(
                 metadata(out, "    ", key, path);
             }
         }
-        let saved_object = saved_instance_id.map(|id| (0, id));
-        let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
+        let object_ids = plate.map_or(saved_instance_ids, |plate| plate.object_ids.as_slice());
         for &(model_index, identify_id) in if skip_model { &[][..] } else { object_ids } {
             let id = objects[model_index].id;
             writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();

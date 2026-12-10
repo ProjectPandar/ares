@@ -4,7 +4,7 @@ use super::super::super::{
     model_xml::ModelDocument,
 };
 use super::super::saved_assets::{self, SavedArchiveExtras};
-use super::{Instance, MODEL, cli_object_metadata, deferred, invalid, source_offsets};
+use super::{Instance, MODEL, deferred, invalid, source_offsets};
 use super::{Mesh, Object, Part, SavedModel};
 use crate::SliceError;
 
@@ -153,18 +153,15 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
                 name: object.name().to_owned(),
                 backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
                 instances: vec![saved_instance],
-                metadata: if full_bambu_cli_slice {
-                    vec![Metadata {
-                        key: "extruder".into(),
-                        value: object
-                            .region_overrides()
-                            .extruder
-                            .map_or(1, |selector| selector.0)
-                            .to_string(),
-                    }]
-                } else {
-                    cli_object_metadata()
-                },
+                // bbs_3mf.cpp:8328-8340 writes each object's own config keys.
+                metadata: vec![Metadata {
+                    key: "extruder".into(),
+                    value: object
+                        .region_overrides()
+                        .extruder
+                        .map_or(1, |selector| selector.0)
+                        .to_string(),
+                }],
                 auto_drop: true,
                 parts: object
                     .volumes()
