@@ -3,6 +3,7 @@ mod arranged;
 mod geometry;
 mod members;
 mod mesh_resources;
+mod package;
 mod project_settings;
 mod saved_assets;
 mod saved_presets;
@@ -101,7 +102,7 @@ type PlateMaps = (Option<String>, Option<String>);
 
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
-    Vec<(usize, u32)>,
+    Vec<SavedPlate>,
     Option<PlatePreviews>,
     PlateMaps,
     Vec<(String, Vec<u8>)>,
@@ -115,7 +116,7 @@ fn write_package(
     mut sliced: Option<Sliced>,
     (
         loaded_metadata,
-        saved_instance_ids,
+        saved_plates,
         mut previews,
         plate_maps,
         stored_members,
@@ -150,7 +151,7 @@ fn write_package(
         &objects,
         sliced.as_deref(),
         (
-            saved_instance_ids.as_slice(),
+            saved_plates.as_slice(),
             previews.is_some(),
             &plate_maps,
             plate_count,
@@ -267,10 +268,16 @@ fn write_package(
             scene.filament_sequence(),
         )
     } else {
+        let entries: Vec<String> = (1..=saved_plates.len().max(1))
+            .map(|plate| {
+                format!(
+                    "\"plate_{plate}\":{{\"nozzle_sequence\":[],\"optimal_assignment\":[],\"sequence\":[]}}"
+                )
+            })
+            .collect();
         (
             xml::slice_info_header().into_bytes(),
-            b"{\"plate_1\":{\"nozzle_sequence\":[],\"optimal_assignment\":[],\"sequence\":[]}}"
-                .to_vec(),
+            format!("{{{}}}", entries.join(",")).into_bytes(),
         )
     };
     entries.extend([

@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use super::{BAMBU_VERSION, ObjectEntry, SlicedMembers, scene::SceneLayout};
+use super::{BAMBU_VERSION, ObjectEntry, SavedPlate, SlicedMembers, scene::SceneLayout};
 use crate::ORCA_SLICER_COMPATIBILITY_VERSION as ORCA_VERSION;
 use crate::Transform3d;
 
@@ -124,7 +124,7 @@ pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
     saved: (
-        &[(usize, u32)],
+        &[SavedPlate],
         bool,
         &super::PlateMaps,
         Option<usize>,
