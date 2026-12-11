@@ -51,6 +51,10 @@ compute_tag() {
           tools/chain-probe/center-multi.cpp \
           tools/chain-probe/center-multi.patch \
           tools/chain-probe/center-multi-fixture.py \
+          tools/chain-probe/align-front.nix \
+          tools/chain-probe/align-front.cpp \
+          tools/chain-probe/align-front.patch \
+          tools/chain-probe/align-front-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -133,6 +137,7 @@ roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
             "segment-colors", "preset-select", "three-mf-import", "split", "split-seeded", "center",
             "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded",
+            "align-front", "align-front-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -164,7 +169,8 @@ seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
             "segment-colors", "preset-select", "split", "split-seeded", "center", "center-seeded",
-            "drop", "drop-seeded", "center-multi", "center-multi-seeded"):
+            "drop", "drop-seeded", "center-multi", "center-multi-seeded",
+            "align-front", "align-front-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -201,56 +207,26 @@ def sha256_file(path: Path) -> str:
 checksums = {}
 for key, store_path in sorted(spec["variants"].items()):
     base = out_root / store_path.lstrip("/")
-    if key == "three-mf-import":
-        probe = base / "bin/three-mf-import"
-        support = base / "share/three-mf-import"
+    observers = (
+        (("three-mf-import",), "three-mf-import", "3MF import"),
+        (("split", "split-seeded"), "split-actions", "split"),
+        (("center", "center-seeded"), "center-actions", "center"),
+        (("drop", "drop-seeded"), "drop-actions", "drop"),
+        (("center-multi", "center-multi-seeded"), "center-multi-actions", "center-multi"),
+        (("align-front", "align-front-seeded"), "align-front-actions", "align-front"),
+    )
+    for keys, dirname, label in observers:
+        if key not in keys:
+            continue
+        probe = base / "bin" / dirname
+        support = base / "share" / dirname
         pin = support / "source-pin"
         if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete 3MF import observer package: {base}")
+            raise SystemExit(f"incomplete {label} observer package: {base}")
         if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"3MF import observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/three-mf-import"] = sha256_file(probe)
-        checksums[f"{store_path}/share/three-mf-import/source-pin"] = sha256_file(pin)
-    if key in ("split", "split-seeded"):
-        probe = base / "bin/split-actions"
-        support = base / "share/split-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete split observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"split observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/split-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/split-actions/source-pin"] = sha256_file(pin)
-    if key in ("center", "center-seeded"):
-        probe = base / "bin/center-actions"
-        support = base / "share/center-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete center observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"center observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/center-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/center-actions/source-pin"] = sha256_file(pin)
-    if key in ("drop", "drop-seeded"):
-        probe = base / "bin/drop-actions"
-        support = base / "share/drop-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete drop observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"drop observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/drop-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/drop-actions/source-pin"] = sha256_file(pin)
-    if key in ("center-multi", "center-multi-seeded"):
-        probe = base / "bin/center-multi-actions"
-        support = base / "share/center-multi-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete center-multi observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"center-multi observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/center-multi-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/center-multi-actions/source-pin"] = sha256_file(pin)
+            raise SystemExit(f"{label} observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/{dirname}"] = sha256_file(probe)
+        checksums[f"{store_path}/share/{dirname}/source-pin"] = sha256_file(pin)
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
         candidate = base / rel
         if candidate.is_file() and not candidate.is_symlink():

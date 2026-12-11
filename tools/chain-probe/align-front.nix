@@ -1,0 +1,96 @@
+let
+  nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
+  pkgs = import nixpkgs {};
+  pin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+  cpus = builtins.getEnv "ORCA_BUILD_TASKSET";
+  seeded = builtins.getEnv "ORCA_ALIGN_FRONT_SEEDED";
+  affinity = pkgs.lib.optionalAttrs (cpus != "") {
+    realBuilder = "${pkgs.util-linux}/bin/taskset";
+    args = [ "-c" cpus "${pkgs.bash}/bin/bash" "-e"
+      "${pkgs.path}/pkgs/stdenv/generic/source-stdenv.sh"
+      "${pkgs.path}/pkgs/stdenv/generic/default-builder.sh" ];
+  };
+  source = pkgs.fetchzip {
+    name = pin;
+    url = "https://codeload.github.com/SoftFever/OrcaSlicer/tar.gz/${pin}";
+    extension = "tar.gz";
+    hash = "sha256-WL3tXUkj/XIltcUSSnHGbOXWWLuYZ/hEeZ6L94w72c0=";
+  };
+  python = pkgs.stdenv.mkDerivation ({
+    pname = "python-align-front-actions";
+    version = "3.12.13";
+    src = pkgs.fetchurl {
+      url = "https://www.python.org/ftp/python/3.12.13/Python-3.12.13.tar.xz";
+      hash = "sha256-wIvGWoGXHB3VeDGCgmUDNpRmx+ZzdNFkZRmt8FIHtoQ=";
+    };
+    configureFlags = [ "--enable-shared" "--without-ensurepip" ];
+    buildInputs = [ pkgs.zlib pkgs.libffi pkgs.openssl ];
+  } // affinity);
+  slvs = pkgs.stdenv.mkDerivation ({
+    pname = "libslvs-align-front-actions";
+    version = "4d870452";
+    src = pkgs.fetchurl {
+      url = "https://github.com/JacobStoren/SolveSpaceLib/archive/4d8704523e4bf212fadf5189f92484244f670fea.zip";
+      hash = "sha256-HEvd6cPG7yDqS1C3NgHeVnafLrExs2kn18ZInxAubDA=";
+    };
+    nativeBuildInputs = [ pkgs.cmake pkgs.unzip ];
+    postPatch = "cp ${source}/deps/SLVS/CMakeLists.txt.in CMakeLists.txt";
+  } // affinity);
+  ilmBase = pkgs.writeTextDir "lib/cmake/IlmBase/IlmBaseConfig.cmake" ''
+    if(NOT TARGET IlmBase::Half)
+      add_library(IlmBase::Half INTERFACE IMPORTED)
+    endif()
+    set(IlmBase_FOUND TRUE)
+  '';
+  injection = pkgs.writeText "align-front-actions.cmake" ''
+    if(PROJECT_NAME STREQUAL "libslic3r")
+      function(orcaslicer_copy_sos target config postfix output_sos)
+        set(''${output_sos} "" PARENT_SCOPE)
+      endfunction()
+    endif()
+  '';
+in
+assert nixpkgs != "";
+assert cpus == "16-19";
+pkgs.orca-slicer.overrideAttrs (old: {
+  pname = "orca-align-front-actions";
+  version = pin;
+  src = source;
+  patches = (if seeded == "1" then [ ./seed.patch ] else []) ++ [ ./align-front.patch ];
+  prePatch = ''
+    substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
+  '';
+  postPatch = ''cp ${./align-front.cpp} align-front.cpp'';
+  buildInputs = (builtins.filter
+    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" ]))
+    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt pkgs.assimp pkgs.libdatachannel slvs python ];
+  nativeBuildInputs = old.nativeBuildInputs ++ [ python ];
+  cmakeFlags = old.cmakeFlags ++ [
+    "-DSLIC3R_GUI=OFF" "-DSLIC3R_CAD=OFF" "-DSLIC3R_PCH=OFF"
+    "-DORCA_BUILD_PYTHON_STUBGEN_MODULE=OFF"
+    "-DPython3_ROOT_DIR=${python}"
+    "-DORCA_BUNDLED_UV_EXECUTABLE=${pkgs.uv}/bin/uv"
+    "-DCMAKE_PROJECT_INCLUDE=${injection}"
+    "-DIlmBase_DIR=${ilmBase}/lib/cmake/IlmBase"
+    "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON"
+  ];
+  buildPhase = ''
+    runHook preBuild
+    cmake --build . --target align-front.cpp.o
+    cmake --build . --target align-front-actions --parallel "$NIX_BUILD_CORES"
+    runHook postBuild
+  '';
+  postBuild = "";
+  doCheck = false;
+  installPhase = ''
+    mkdir -p $out/bin $out/share/align-front-actions
+    install -m755 align-front-actions $out/bin/align-front-actions
+    cp -r ../resources $out/share/align-front-actions/resources
+    printf '%s\n' '${pin}' > $out/share/align-front-actions/source-pin
+  '';
+  postInstall = "";
+  preFixup = "";
+  dontWrapGApps = true;
+  dontStrip = true;
+  separateDebugInfo = false;
+} // affinity)
