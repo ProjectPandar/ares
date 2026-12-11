@@ -17,6 +17,7 @@ struct ExportRequest<'a> {
     repair: bool,
     convert_unit: bool,
     arrange_default: bool,
+    arrange_options: (bool, Option<bool>),
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
     load_filaments: Vec<&'a str>,
@@ -63,6 +64,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
         arrange_default: false,
+        arrange_options: (false, None),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -150,14 +152,6 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
                 args.convert_unit && (plural || args.inputs.len() != 1),
                 "--convert-unit",
             ),
-            (
-                arrange_default && args.arrange.allow_rotations,
-                "--allow-rotations",
-            ),
-            (
-                arrange_default && args.arrange.align_to_y_axis.is_some(),
-                "--align-to-y-axis",
-            ),
         ],
     )?;
     export(ExportRequest {
@@ -167,6 +161,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
         arrange_default,
+        arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -250,6 +245,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                     .iter()
                     .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
                 presets,
+                args.arrange_options,
             )
         } else {
             ares_core::export_stls_arranged(
@@ -257,6 +253,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                     .iter()
                     .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
                 presets,
+                args.arrange_options,
             )
         }
     } else if args.convert_unit {
