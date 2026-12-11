@@ -13,3 +13,19 @@ This change does not modify layer planning, forward/back transforms, machine-fra
 ## Observable behavior
 
 For each of the existing standard belt project and its IdeaFormer IR3 V2 stock-profile counterpart, slice identical synthetic cuboid placements with X at 0°, Y at 0°, and X at 45°. The zero-angle jobs must complete, keep their configured header axes and angles, and match Native's ordered G-code. The X45 result must remain equal to Native on the unchanged tilted path. The saved-project CLI is the public boundary under test. Run against official and seeded Native with installed profile resources and the existing generator/timestamp normalization only.
+
+# Half-turn belt slice rotation
+
+## Upstream boundary
+
+The belt slice rotation angle range endpoints are −180° and 180° (`PrintConfig.cpp:7735–7746`), also the endpoints of the GUI Advanced range. At a half turn the machine-frame tilt is inactive because the sine vanishes (`GCode/MachineFrameTransform.cpp:35–39`), while the belt transform still applies the rotation with cosine −1; its floor shear term vanishes only when the cosine vanishes (`BeltTransform.cpp:99–105`). Native slices the half-turn placements on both saved axes.
+
+## Rust boundary
+
+`crates/ares-core/src/project_slice/belt.rs::admit` currently rejects every finite X/Y angle whose sine is within tolerance, which removes the half-turn endpoints the GUI can save. Admit all finite X/Y angles; keep the non-finite-angle rejection. Layer planning, transforms, and serialization are unchanged: the existing small-sine guards downstream already mirror the upstream machine-frame and floor-shear conditions.
+
+The half turn also exposes a near-zero first layer Z. On the ordinary layer-change path upstream writes the tags with `%g`: `GCode.cpp:6681` selects `; Z_HEIGHT: %g` for BBL printers and `;Z:%g` otherwise, and the HEIGHT writer at `GCode.cpp:6684–6685` writes `;%s%g` with the reserved height tag (the apron path at `GCode.cpp:6212` uses the same `%g`). The layer Z and HEIGHT tags therefore use the same six-significant-digit `%g` formatter as emitted motion (`motion::format::ostream`), which agrees with C `%g` over the tag value ranges (layer heights and cumulative Z, including near-zero negatives in exponent form).
+
+## Observable behavior
+
+Slice the standard belt fixture with X at 180°, X at −180°, and Y at 180°. Each job must complete, keep its configured header axis and angle, and match Native's ordered G-code in both lanes. The existing zero-angle and 45° cases remain the controls.
