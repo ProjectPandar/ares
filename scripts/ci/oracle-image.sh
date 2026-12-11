@@ -64,6 +64,10 @@ compute_tag() {
           tools/chain-probe/align-center.nix \
           tools/chain-probe/align-center.cpp \
           tools/chain-probe/align-center.patch \
+          tools/chain-probe/distribute.nix \
+          tools/chain-probe/distribute.cpp \
+          tools/chain-probe/distribute.patch \
+          tools/chain-probe/distribute-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -147,7 +151,7 @@ for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move
             "segment-colors", "preset-select", "three-mf-import", "split", "split-seeded", "center",
             "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded",
             "align-front", "align-front-seeded", "align-back", "align-back-seeded",
-            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded",
+            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -181,7 +185,7 @@ for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move
             "segment-colors", "preset-select", "split", "split-seeded", "center", "center-seeded",
             "drop", "drop-seeded", "center-multi", "center-multi-seeded",
             "align-front", "align-front-seeded", "align-back", "align-back-seeded",
-            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded"):
+            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -228,6 +232,7 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-back", "align-back-seeded"), "align-back-actions", "align-back"),
         (("align-left-right", "align-left-right-seeded"), "align-left-right-actions", "align-left-right"),
         (("align-center", "align-center-seeded"), "align-center-actions", "align-center"),
+        (("distribute", "distribute-seeded"), "distribute-actions", "distribute"),
     )
     for keys, dirname, label in observers:
         if key not in keys:

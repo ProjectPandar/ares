@@ -322,3 +322,30 @@ Build with the pinned toolchain using `align-center.nix` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary
 accepts:
 `align-center-actions control|align-center-x|align-center-y input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## distribute.cpp — source-level Distribute left-right/front-back oracle
+
+`distribute.cpp` loads a Bambu 3MF through `Model::read_from_archive`,
+enumerates every object's instance bounding box (the model-part boxes
+`GLGizmoAlignment::get_selected_objects_info` collects,
+`GLGizmoAlignment.cpp:594-619` over `instance_box_in_frame` at `:33-44`),
+sorts the instances by bbox center on the mode's axis
+(`distribute_objects_generic` `:508-511`: `obj.center.x()` for X at
+`:258-266`, `.y()` for Y at `:249-257`), and moves only the interior
+instances to their equally spaced targets
+(`min_coord + i * interval`, `interval = (max_coord - min_coord) / (n - 1)`
+at `:513-518`) when the offset exceeds `1e-6` (`:522`) — the endpoints
+never move — via `ModelObject::translate_instance`
+(`Model.cpp:1930-1935`), the write-back `Selection::translate`
+(`Selection.cpp:1758-1772`) ends in via `GLCanvas3D::do_move`. It
+stores the result with `store_bbs_3mf`, reloads that archive, and slices
+the whole model through `Print`. It uses the committed three-object
+distribute fixture. A `control` mode stores and slices without the
+action. Snapshot, selection and notification work is GUI-only and
+skipped.
+
+Build with the pinned toolchain using `distribute.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_DISTRIBUTE_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary
+accepts:
+`distribute-actions control|distribute-x|distribute-y input.3mf resources data-dir output.3mf output.gcode output.json`.

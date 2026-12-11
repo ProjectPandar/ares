@@ -9,6 +9,7 @@ let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
 type AlignTypeName = "front" | "back" | "left" | "right" | "centerX" | "centerY";
+type DistributeTypeName = "x" | "y";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
 type CutPlane = number | { center: number[]; rotation: number[] };
 type Dowel = {
@@ -88,6 +89,18 @@ const plater = {
       "centerY",
       objects,
     ),
+  distributeX: (objects: number[]) =>
+    (
+      session as unknown as {
+        distribute: (distributeType: DistributeTypeName, objects: number[]) => Promise<unknown>;
+      }
+    ).distribute("x", objects),
+  distributeY: (objects: number[]) =>
+    (
+      session as unknown as {
+        distribute: (distributeType: DistributeTypeName, objects: number[]) => Promise<unknown>;
+      }
+    ).distribute("y", objects),
   dropObject: (object: number) =>
     (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
