@@ -30,17 +30,17 @@ pub(crate) fn check_positional_project_version(
     Ok(())
 }
 
-pub(crate) pub(crate) fn input_extension(path: &Path) -> Option<String> {
+pub(crate) fn input_extension(path: &Path) -> Option<String> {
     path.extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase)
 }
 
-pub(crate) pub(crate) fn is_cad_extension(extension: &str) -> bool {
+pub(crate) fn is_cad_extension(extension: &str) -> bool {
     matches!(extension, "step" | "stp")
 }
 
-pub(crate) pub(crate) fn ensure_cad_bytes_match(
+pub(crate) fn ensure_cad_bytes_match(
     extension: &str,
     bytes: &[u8],
     path: &Path,

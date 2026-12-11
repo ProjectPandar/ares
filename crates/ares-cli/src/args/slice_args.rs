@@ -1,9 +1,9 @@
 use clap::{ArgGroup, Parser};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use super::ProjectActionArgs;
 use super::action_bool;
 use super::booleans::native_bool;
-use super::{ProjectActionArgs, booleans};
 
 #[derive(Parser)]
 #[command(group(
