@@ -54,6 +54,21 @@ fn preserves_stock_belt_slicing_at_forty_five_degrees() {
 }
 
 #[test]
+fn slices_standard_belt_at_half_turn_about_x() {
+    compare("standard-x-half-turn", STANDARD, "x", "180");
+}
+
+#[test]
+fn slices_standard_belt_at_negative_half_turn_about_x() {
+    compare("standard-x-negative-half-turn", STANDARD, "x", "-180");
+}
+
+#[test]
+fn slices_standard_belt_at_half_turn_about_y() {
+    compare("standard-y-half-turn", STANDARD, "y", "180");
+}
+
+#[test]
 fn belt_single_filament_config_block_matches_native() {
     let input = super::rewrite_project(STANDARD, |member, bytes| {
         if member != "Metadata/project_settings.config" {

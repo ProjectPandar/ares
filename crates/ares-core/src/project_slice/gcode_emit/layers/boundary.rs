@@ -4,9 +4,9 @@
 pub(super) mod belt;
 
 use super::super::{
-    GenerationMetadata, PreparedPostClassicTraversal, SliceError, footprint,
-    format_processor_float, layer_gcode, machine::append_second_layer_transition, motion,
-    spiral_vase, timelapse, tool_ordering::LayerTools,
+    GenerationMetadata, PreparedPostClassicTraversal, SliceError, footprint, layer_gcode,
+    machine::append_second_layer_transition, motion, spiral_vase, timelapse,
+    tool_ordering::LayerTools,
 };
 
 pub(super) struct Boundary<'a> {
@@ -122,7 +122,7 @@ pub(super) fn append<'a>(
     // `m_max_layer_z = max(...)` update BEFORE the
     // before-layer-change/timelapse templates render (`GCode.cpp:4636`).
     state.max_layer_z = state.max_layer_z.max(layer_z as f32);
-    let z = format_processor_float(layer_z);
+    let z = motion::format::ostream(layer_z);
     let header = format!(
         "{}\n{}\n",
         if belt_prologue {
@@ -130,7 +130,7 @@ pub(super) fn append<'a>(
         } else {
             tags.z(&z)
         },
-        tags.height(&format_processor_float(layer_height)),
+        tags.height(&motion::format::ostream(layer_height)),
     );
     output.extend_from_slice(header.as_bytes());
     let timelapse_context = timelapse::Context {
