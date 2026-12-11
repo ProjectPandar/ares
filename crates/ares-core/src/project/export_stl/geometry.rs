@@ -7,10 +7,7 @@ use super::super::{
     model_xml::{ModelDocument, ModelObjectType, ModelUnit},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
-use super::{
-    Face, SliceError, Vertex, coordinate_key, cross, dot, invalid, leaf_name, minus, normalized,
-    unsupported,
-};
+use super::{Face, SliceError, Vertex, coordinate_key, invalid, leaf_name, unsupported};
 
 const MODEL: &str = "3D/3dmodel.model";
 
@@ -132,17 +129,30 @@ pub(super) fn load(
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl")) {
         return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
-    if unit.is_none() && extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
-        return plain(input);
+    if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+        return plain(input, unit);
     }
     Err(unsupported(if unit.is_some() {
-        "STL unit conversion requires STL input"
+        "STL unit conversion requires STL or plain 3MF input"
     } else {
         "STL export expects STL or plain 3MF input"
     }))
 }
 
-pub(super) fn solid_volume(input: &[u8]) -> Result<f32, SliceError> {
+pub(super) fn solid_volume(input: &[u8], filename: &str) -> Result<f32, SliceError> {
+    let is_3mf = filename
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
+    if is_3mf {
+        let mut meshes = plain(input, None)?;
+        if meshes.len() != 1 {
+            return Err(unsupported(
+                "STL unit conversion requires a single plain 3MF object",
+            ));
+        }
+        let mesh = meshes.pop().expect("one mesh checked above");
+        return Ok(signed_volume(&mesh.vertices, &mesh.faces).abs() as f32);
+    }
     Ok(crate::stl::load_closed(input)?.1)
 }
 
@@ -188,7 +198,7 @@ pub(super) fn mesh_from_model(
     Ok(mesh)
 }
 
-fn plain(input: &[u8]) -> Result<Vec<Mesh>, SliceError> {
+fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     if archive
         .paths()
@@ -222,6 +232,11 @@ fn plain(input: &[u8]) -> Result<Vec<Mesh>, SliceError> {
         ));
     }
     let count = doc.resources.objects.len();
+    if unit.is_some() && count != 1 {
+        return Err(unsupported(
+            "STL unit conversion requires a single plain 3MF object",
+        ));
+    }
     let mut objects = doc
         .resources
         .objects
@@ -259,26 +274,37 @@ fn plain(input: &[u8]) -> Result<Vec<Mesh>, SliceError> {
         let mut faces = geometry.triangles.triangles.into_iter().map(|f| [f.v1 as usize, f.v2 as usize, f.v3 as usize]).collect::<Vec<_>>();
         orient_imported_mesh(&vertices, &mut faces);
         let m = item.transform.to_column_major();
-        Mesh::imported(name, vertices, faces, [m[12], m[13], m[14]])
+        let mut mesh = Mesh::imported(name, vertices, faces, [m[12], m[13], m[14]])?;
+        if let Some(unit) = unit {
+            // scale_mesh_after_creation (Model.cpp:1991-1998) scales the
+            // geometry; a plain volume carries no offset at center
+            // scale, so its center stays unscaled (measured Native).
+            let scale = unit.millimeter_scale();
+            for point in &mut mesh.vertices {
+                *point = point.map(|value| value * scale);
+            }
+            mesh.unit_converted = true;
+        }
+        Ok(mesh)
     }).collect()
 }
 
 // bbs_3mf.cpp:5343, TriangleMesh.cpp:1479 (native volume test before centering).
 fn orient_imported_mesh(vertices: &[Vertex], faces: &mut [Face]) {
-    let Some(&origin) = vertices.first() else {
-        return;
-    };
-    let volume = faces.iter().fold(0.0, |sum, &face| {
-        let [a, b, c] = face.map(|i| vertices[i]);
-        let v = cross(minus(b, a), minus(c, a));
-        let area = 0.5 * dot(v, v).sqrt();
-        sum + area * dot(normalized(v), minus(a, origin)) / 3.0
-    });
-    if volume < 0.0 {
+    if signed_volume(vertices, faces) < 0.0 {
         for face in faces {
             face.swap(1, 2);
         }
     }
+}
+
+fn signed_volume(vertices: &[Vertex], faces: &[Face]) -> f64 {
+    faces.iter().fold(0.0, |sum, &face| {
+        let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
+        sum + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0]))
+            / 6.0
+    })
 }
 
 // Do not silently drop attributes or resources unknown to the shared 3MF reader.
