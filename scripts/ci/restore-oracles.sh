@@ -162,6 +162,10 @@ if mode in ("official", "seeded"):
     if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified 3MF import observer")
     env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = vpath(probe, f"bin/{probe}")
+    split_probe = "split" if mode == "official" else "split-seeded"
+    if split_probe not in v or f"{v[split_probe]}/bin/split-actions" not in checksums:
+        raise SystemExit(f"pinned oracle image is missing a verified {split_probe} observer")
+    env["ARES_ORCA_SPLIT_BIN"] = vpath(split_probe, "bin/split-actions")
     preset_probe = "preset-select"
     if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified preset-select observer")
@@ -198,6 +202,12 @@ elif mode == "web":
         env["ARES_ORCA_NATIVE_BIN"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
+
+if mode == "web" and ("split" not in v or "split-seeded" not in v):
+    raise SystemExit("pinned oracle image is missing split observers")
+if "split" in v and "split-seeded" in v:
+    env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
+    env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")
 
 for k, val in sorted(env.items()):
     print(f"{k}={val}")

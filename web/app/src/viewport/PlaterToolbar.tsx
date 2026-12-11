@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
-import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
+import { addPlate, autoOrient, changeInstances, MAX_PLATES, splitToObjects, splitToParts } from "../state/plates";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
@@ -97,6 +97,10 @@ export function PlaterToolbar({
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const splitReady = useApp(
+    ({ plater, loadingFile, arranging, orienting, slice }) =>
+      !!plater && !loadingFile && !arranging && !orienting && slice.status !== "slicing",
+  );
   const canAutoOrient = useApp(
     ({ plater, scene: currentScene, loadingFile, arranging, orienting, slice }) =>
       !!plater &&
@@ -114,7 +118,10 @@ export function PlaterToolbar({
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
   const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
-  const edits = instanceEdits(scene?.objects[index]);
+  const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
+  const splitVolume = selectedObject?.volumes.findIndex(({ type }) => type === "ModelPart") ?? -1;
+  const canSplit = splitReady && !!selectedObject && selectedObject.instances.length === 1;
+  const edits = instanceEdits(selectedObject);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
     filamentNames(scene?.settings ?? null).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
@@ -175,8 +182,22 @@ export function PlaterToolbar({
             enabled={!slicing && edits.remove}
             onClick={() => void changeInstances(index, false)}
           />
-          <Item name="Split to objects" title="Split to objects" icon="split_objects" themePair enabled={false} />
-          <Item name="Split to parts" title="Split to parts" icon="split_parts" themePair enabled={false} />
+          <Item
+            name="Split to objects"
+            title="Split to objects"
+            icon="split_objects"
+            themePair
+            enabled={canSplit && selectedObject!.volumes.some(({ type }) => type === "ModelPart")}
+            onClick={() => void splitToObjects(index)}
+          />
+          <Item
+            name="Split to parts"
+            title="Split to parts"
+            icon="split_parts"
+            themePair
+            enabled={canSplit && splitVolume >= 0}
+            onClick={() => void splitToParts(index, splitVolume)}
+          />
           <Item
             name="Variable layer height"
             title="Variable layer height"

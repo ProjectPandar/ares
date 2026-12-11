@@ -54,6 +54,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.decreaseInstances(edit.object, edit.num);
     case "deleteObject":
       return session.deleteObject(edit.object);
+    case "splitToObjects":
+      return session.splitToObjects(edit.object);
+    case "splitToParts":
+      return session.splitToParts(edit.object, edit.volume);
     case "deleteInstance":
       return session.deleteInstance(edit.object, edit.instance);
     case "deleteAllObjects":
