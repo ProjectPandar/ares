@@ -46,9 +46,18 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
         Some(plate) => ConfigOverrides::for_cli_filament_maps(plate != 0, maps),
         None => ConfigOverrides::for_cli_map_overlay(&maps).map_err(invalid)?,
     };
-    match args.nozzle_volume_type.take() {
+    let overrides = match args.nozzle_volume_type.take() {
         Some(types) => overrides
             .with_cli_nozzle_volume_type(types)
+            .map_err(invalid)?,
+        None => overrides,
+    };
+    // OrcaSlicer.cpp:1344-1350: a saved-project slice (--slice 0 or a
+    // selected plate) runs with the filament switch flags off unless
+    // they were given explicitly.
+    match args.selection {
+        Some(_) => overrides
+            .with_saved_switcher_flags_cleared()
             .map_err(invalid),
         None => Ok(overrides),
     }

@@ -133,6 +133,9 @@ mod type1_tower_departure_wipe;
 #[path = "type1_petg_switcher.rs"]
 mod type1_petg_switcher;
 
+#[path = "cli_switcher_flags.rs"]
+mod cli_switcher_flags;
+
 #[path = "xl_curl_segmentation.rs"]
 mod xl_curl_segmentation;
 

@@ -65,4 +65,18 @@ impl ConfigOverrides {
             .insert(key.to_owned(), validate_entry(key, vec![wire])?);
         Ok(self)
     }
+
+    /// Defaults the filament switch flags off, as the Native CLI does at
+    /// project load (`OrcaSlicer.cpp:1344-1350`): the flags are live-device
+    /// state, so a saved `1` must not reach slicing. A key already present
+    /// in the override set was given explicitly and is kept.
+    pub fn with_saved_switcher_flags_cleared(mut self) -> Result<Self, SliceError> {
+        for key in ["has_filament_switcher", "enable_filament_dynamic_map"] {
+            if !self.values.contains_key(key) {
+                self.values
+                    .insert(key.to_owned(), validate_entry(key, vec!["0".to_owned()])?);
+            }
+        }
+        Ok(self)
+    }
 }
