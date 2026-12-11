@@ -37,6 +37,7 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
                         | crate::ProjectVolumeType::ParameterModifier
                         | crate::ProjectVolumeType::NegativeVolume
                         | crate::ProjectVolumeType::SupportEnforcer
+                        | crate::ProjectVolumeType::SupportBlocker
                 )
             })
         {
