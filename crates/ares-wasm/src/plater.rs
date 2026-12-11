@@ -21,6 +21,7 @@ mod extruder_switch;
 mod import;
 mod layer_height;
 mod layout;
+mod paint;
 pub use extruder_switch::process_extruder_switch;
 mod purge_mode;
 pub use purge_mode::printer_purge_mode;

@@ -1,4 +1,5 @@
 import type { CutEdit } from "./cutProtocol.js";
+import type { PaintPress } from "./platerPaint.js";
 import type {
   FilamentSlotEdit,
   FilamentTarget,
@@ -38,6 +39,8 @@ export type PlaterEdit =
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
+  | { op: "paintFacets"; object: number; volume: number; press: PaintPress }
+  | { op: "erasePaint"; object: number }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
@@ -247,6 +250,7 @@ export type WorkerRequest =
       settings: { overrides: string } | { catalog: number; selection: string; options: string };
     }
   | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
+  | { id: number; kind: "platerPaintedFacets"; sessionId: number; object: number; volume: number }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerScaleAndSize"; sessionId: number; object: number; instance: number }

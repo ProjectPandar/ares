@@ -1,4 +1,4 @@
-import { PlaterGroupingMethods } from "./platerGrouping.js";
+import { PlaterPaintMethods } from "./platerPaint.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { CutArgs, CutEdit, PlaterEdit } from "./protocol.js";
@@ -37,7 +37,7 @@ type Axis = 0 | 1 | 2;
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterGroupingMethods {
+export class PlaterSession extends PlaterPaintMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);

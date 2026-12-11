@@ -31,6 +31,9 @@ struct SceneObject<'a> {
     instances: Vec<SceneInstance>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
+    /// `ModelObject::is_mm_painted`: a model part has Color Painting.
+    #[serde(rename = "mmPainted")]
+    mm_painted: bool,
 }
 
 #[derive(Serialize)]
@@ -54,6 +57,8 @@ struct SceneVolume<'a> {
 pub(crate) struct SceneVolumeFilaments {
     pub(crate) filament: Option<i32>,
     pub(crate) effective_filament: i32,
+    /// The Color Painting's timestamp, to redraw changed paint (`GLVolume::simple_render`).
+    pub(crate) paint_timestamp: u64,
 }
 
 /// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
@@ -68,6 +73,7 @@ pub(crate) fn volume_filaments(
     SceneVolumeFilaments {
         filament: volume.filament(),
         effective_filament: volume.effective_filament(object),
+        paint_timestamp: volume.mmu_segmentation_timestamp(),
     }
 }
 
@@ -240,6 +246,7 @@ fn pack_project_scene(
                     .map(|enabled| enabled.0),
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
+                mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
             }
         })
         .collect();
@@ -315,6 +322,7 @@ fn model_scene(model: &Model) -> SceneData {
                 filaments: SceneVolumeFilaments {
                     filament: None,
                     effective_filament: 1,
+                    paint_timestamp: 0,
                 },
                 matrix: identity,
                 vertex_offset: 0,
@@ -328,6 +336,7 @@ fn model_scene(model: &Model) -> SceneData {
                 matrix: identity,
             }],
             used_filaments: vec![1],
+            mm_painted: false,
         }],
         plates: Vec::new(),
         settings: None,

@@ -57,6 +57,8 @@ export interface SceneVolume {
   vertexCount: number;
   indexOffset: number;
   indexCount: number;
+  /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
+  paintTimestamp: number;
 }
 
 export interface SceneInstance {
@@ -75,6 +77,8 @@ export interface SceneObject {
   instances: SceneInstance[];
   /** Color Painting's used filaments: model part base filaments and painted ones (`update_used_filaments`). */
   usedFilaments: number[];
+  /** `ModelObject::is_mm_painted`: a model part has Color Painting. */
+  mmPainted: boolean;
 }
 
 export interface ScenePlate {
@@ -94,8 +98,8 @@ export interface PlaterLayout {
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
-  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport" | "usedFilaments"> & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament">[];
+  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted"> & {
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
