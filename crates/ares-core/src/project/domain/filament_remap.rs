@@ -1,0 +1,118 @@
+//! Color Painting's "Remap filaments" on the model (`GLGizmoMmuSegmentation.cpp` at v2.5.0 `40ecc66f7`):
+//! `update_used_filaments` (`:978-1004`) and `remap_filament_assignments` (`:1097-1184`).
+
+use super::{Project, ProjectObject, ProjectVolumeType};
+use crate::{
+    FilamentTarget, OrcaInt,
+    plater::{FilamentEdits, PaintEdits},
+};
+
+/// `EnforcerBlockerType::ExtruderMax`: the painted states a remap table reaches.
+const EXTRUDER_MAX: usize = 16;
+
+impl ProjectObject {
+    /// `update_used_filaments`: each model part's base filament (`extruder_id`, 0 read as 1) and its painted
+    /// filaments, those below `count`, in order.
+    pub fn used_filaments(&self, count: usize) -> Vec<i32> {
+        let mut used = vec![false; count];
+        let filaments = self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+            .flat_map(|volume| {
+                let base =
+                    usize::try_from(volume.effective_filament(self)).map_or(1, |base| base.max(1));
+                let painted = volume.mesh.mmu_segmentation_facets.used_states();
+                std::iter::once(base).chain((1..painted.len()).filter(move |&state| painted[state]))
+            });
+        for filament in filaments {
+            if let Some(used) = used.get_mut(filament - 1) {
+                *used = true;
+            }
+        }
+        (1..=count as i32)
+            .filter(|&filament| used[filament as usize - 1])
+            .collect()
+    }
+}
+
+impl Project {
+    /// `remap_filament_assignments` on object `id`, where `targets[i]` is filament `i + 1`'s target. An identity
+    /// table changes nothing. Each model part's painting and changed base filament are recorded in the edits a
+    /// reload replays.
+    pub(crate) fn remap_filaments(
+        &mut self,
+        id: u32,
+        targets: &[i32],
+        (filament_edits, paint_edits): (&mut FilamentEdits, &mut PaintEdits),
+    ) {
+        let identity = |index: usize| index as i32 + 1;
+        if targets
+            .iter()
+            .enumerate()
+            .all(|(index, &target)| target == identity(index))
+        {
+            return;
+        }
+        let Some(object) = self.objects.iter_mut().find(|object| object.id == id) else {
+            return;
+        };
+        let states = &targets[..targets.len().min(EXTRUDER_MAX)];
+        let remap = |state: u8| {
+            states
+                .get(usize::from(state).wrapping_sub(1))
+                .map_or(state, |&target| target as u8)
+        };
+        for volume in object
+            .volumes
+            .iter_mut()
+            .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+        {
+            let paint = &mut volume.mesh.mmu_segmentation_facets;
+            paint.remap_states(remap);
+            paint_edits.insert((id, volume.id), paint.clone());
+            // `extruder_id` reads the object's value as this loop leaves it (`:1141-1156`).
+            let own = volume.filament().filter(|&slot| slot != 0);
+            let current = own
+                .or(object.region_overrides.extruder.map(|slot| slot.0))
+                .unwrap_or(1);
+            let index = usize::try_from(current - 1).unwrap_or(0);
+            let Some(&target) = targets
+                .get(index)
+                .filter(|&&target| target != identity(index))
+            else {
+                continue;
+            };
+            let (config, edit) = match own {
+                Some(_) => (&mut volume.region_overrides, Some(volume.id)),
+                None => (&mut object.region_overrides, None),
+            };
+            config.extruder = Some(OrcaInt(target));
+            filament_edits.insert(
+                FilamentTarget {
+                    object: id,
+                    volume: edit,
+                },
+                Some(target),
+            );
+        }
+    }
+
+    pub(super) fn replay_paint_edits(&mut self, edits: &PaintEdits) {
+        for (&(object, volume), paint) in edits {
+            if let Some(volume) = self
+                .objects
+                .iter_mut()
+                .find(|candidate| candidate.id == object)
+                .and_then(|object| {
+                    object
+                        .volumes
+                        .iter_mut()
+                        .find(|candidate| candidate.id == volume)
+                })
+            {
+                volume.mesh.mmu_segmentation_facets.clone_from(paint);
+            }
+        }
+    }
+}
