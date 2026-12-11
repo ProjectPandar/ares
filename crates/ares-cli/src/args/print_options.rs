@@ -74,6 +74,10 @@ pub(super) fn command() -> Command {
                 let keys = enum_keys(definition, metadata);
                 ValueParser::new(move |operand: &str| parse_enum_nullable_operand(operand, keys))
             }
+            OptionValueKind::Enums => {
+                let keys = enum_keys(definition, metadata);
+                ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
+            }
             _ => continue,
         };
         let mut names =
@@ -239,7 +243,7 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
 fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {
     // Config.cpp:1754–1782 normalizes each element before deserializing;
     // Config.hpp:2026-2028 additionally accepts the `nil` sentinel.
-    parse_nullable_vector_operand(operand, |item| {
+    parse_nullable_vector_operand(operand, true, |item| {
         native_bool(item)
             .map(|value| if value { "1" } else { "0" }.to_owned())
             .map_err(str::to_owned)
@@ -251,15 +255,26 @@ fn parse_enum_nullable_operand(
     keys: &'static [&'static str],
 ) -> Result<String, String> {
     // Config.hpp:2267-2289: each element must be `nil` or an exact key-map entry.
-    parse_nullable_vector_operand(operand, |item| {
+    parse_nullable_vector_operand(operand, true, |item| {
         keys.contains(&item)
             .then(|| item.to_owned())
             .ok_or_else(|| "expected a comma-separated list of enum keys or nil".to_owned())
     })
 }
 
+fn parse_enum_operand(operand: &str, keys: &'static [&'static str]) -> Result<String, String> {
+    // Config.hpp:2275-2279: `nil` into a non-nullable enum vector is an
+    // invalid value, so only exact key-map entries are accepted.
+    parse_nullable_vector_operand(operand, false, |item| {
+        keys.contains(&item)
+            .then(|| item.to_owned())
+            .ok_or_else(|| "expected a comma-separated list of enum keys".to_owned())
+    })
+}
+
 fn parse_nullable_vector_operand(
     operand: &str,
+    nullable: bool,
     element: impl Fn(&str) -> Result<String, String>,
 ) -> Result<String, String> {
     // Config.hpp:2273: the comma split emits no trailing empty item, which
@@ -271,7 +286,7 @@ fn parse_nullable_vector_operand(
     items
         .iter()
         .map(|item| {
-            if *item == "nil" {
+            if nullable && *item == "nil" {
                 Ok("nil".to_owned())
             } else {
                 element(item)
