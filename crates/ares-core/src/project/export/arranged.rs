@@ -7,6 +7,7 @@ use crate::{PresetCatalogHandle, SliceError};
 pub fn export_arranged_sliced_3mf(
     mut plates: Vec<crate::SlicedStlPlate>,
     catalog: Option<&PresetCatalogHandle>,
+    model_metadata: &[(String, String)],
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
@@ -109,6 +110,7 @@ pub fn export_arranged_sliced_3mf(
             plate_count: None,
             custom_gcodes: None,
             cover_targets: Default::default(),
+            model_metadata: model_metadata.to_vec(),
             skip_model: false,
             auxiliary: Vec::new(),
             mesh_resources: None,

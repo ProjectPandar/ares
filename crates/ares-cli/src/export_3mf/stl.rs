@@ -39,7 +39,11 @@ pub(super) async fn export_stl(
         bool,
     ),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
-    (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
+    (min_save, catalog, model_metadata): (
+        bool,
+        Option<&ares_core::PresetCatalogHandle>,
+        &[(String, String)],
+    ),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
     let [model] = models.as_slice() else {
         let plates = ares_core::slice_stl_models_with_load_settings(
@@ -58,7 +62,7 @@ pub(super) async fn export_stl(
         .map_err(|failure| *failure.error)?
         .map(|plate| plate.map_err(|failure| *failure.error))
         .collect::<Result<Vec<_>, _>>()?;
-        return ares_core::export_arranged_sliced_3mf(plates, catalog);
+        return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata);
     };
     if selection.is_none() {
         return ares_core::export_imported_stl_3mf_with_arrange_options(
@@ -100,7 +104,7 @@ pub(super) async fn export_stl(
         filename,
         processed,
         ares_core::print_object_id(1, 1, false),
-        (min_save, catalog),
+        (min_save, catalog, model_metadata),
     )
 }
 
