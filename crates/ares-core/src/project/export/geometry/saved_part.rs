@@ -1,0 +1,84 @@
+use super::super::super::model_settings::{Metadata, PartSettings};
+use super::{Mesh, Part, deferred};
+use crate::SliceError;
+
+pub(in crate::project::export) fn saved_part(
+    volume: &crate::ProjectVolume,
+    settings: &[PartSettings],
+    full_cli_slice: bool,
+    seed_source_offsets: bool,
+) -> Result<Part, SliceError> {
+    let part = settings
+        .iter()
+        .find(|entry| entry.id == volume.id())
+        .ok_or_else(|| deferred("expected saved part settings"))?;
+    if volume.volume_type() != crate::ProjectVolumeType::ModelPart
+        && !(full_cli_slice
+            && matches!(
+                volume.volume_type(),
+                crate::ProjectVolumeType::ParameterModifier
+                    | crate::ProjectVolumeType::NegativeVolume
+            ))
+    {
+        return Err(deferred("expected ordinary model parts"));
+    }
+    let mut saved = model_part(volume);
+    if matches!(
+        volume.volume_type(),
+        crate::ProjectVolumeType::ParameterModifier | crate::ProjectVolumeType::NegativeVolume
+    ) {
+        saved.metadata.extend(part.options.iter().cloned());
+        if full_cli_slice {
+            saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+        }
+        return Ok(saved);
+    }
+    let source = &part.source_provenance;
+    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
+        saved.mesh.source_offset = volume.local_mesh_center_shift();
+    }
+    saved.apply_loaded_source(source);
+    // bbs_3mf.cpp:8395-8400 writes each volume's own config keys; emit the
+    // loaded extruder override only where the volume carries one.
+    if let Some(extruder) = volume.region_overrides().extruder {
+        saved.metadata.push(Metadata {
+            key: "extruder".into(),
+            value: extruder.0.to_string(),
+        });
+    }
+    if full_cli_slice {
+        saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+    }
+    Ok(saved)
+}
+
+pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
+    Part {
+        volume_type: volume.volume_type(),
+        mesh: Mesh {
+            name: volume.name().to_owned(),
+            vertices: volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect(),
+            triangles: volume
+                .mesh()
+                .triangles()
+                .iter()
+                .map(|tri| tri.map(|i| i as usize))
+                .collect(),
+            use_f32_vertices: true,
+            source_offset: [0.0; 3],
+        },
+        transform: volume.transform(),
+        matrix: volume.transform().then(volume.source_transform()),
+        source_file: String::new(),
+        source_object: -1,
+        source_volume: -1,
+        precise_source_offsets: false,
+        metadata: Vec::new(),
+        mesh_stat: None,
+    }
+}

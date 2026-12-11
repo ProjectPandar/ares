@@ -109,6 +109,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                     (None, None),
                     Vec::new(),
                     None,
+                    None,
                 ),
                 None,
             )

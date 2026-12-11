@@ -211,6 +211,38 @@ fn unsliced_saved_shared_seed_export_matches_native() {
     check(&runner, &runner.work_dir().join("shared-seed"), SHARED_SEED);
 }
 
+const MULTIPART_SEED: &[u8] =
+    include_bytes!("../../../../../tests/parity/bed-type-selection/empty.3mf");
+
+/// One object with two ordinary parts (a GUI multipart merge shape:
+/// `GUI_ObjectList.cpp:3132` copies each selected volume into one object;
+/// the writer allocates one resource per volume, `bbs_3mf.cpp:7365-7400`).
+#[test]
+fn unsliced_saved_multipart_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let input = native_generated_input(
+        &runner,
+        &root.join("source-multipart"),
+        "tests/parity/bed-type-selection/empty.3mf",
+    );
+    check(&runner, &root.join("multipart"), &input);
+}
+
+#[test]
+fn unsliced_saved_multipart_seed_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    check(
+        &runner,
+        &runner.work_dir().join("multipart-seed"),
+        MULTIPART_SEED,
+    );
+}
+
 /// Write the shared input with live Native at test time; the bytes under test
 /// are Native-written, never a committed Native output.
 fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
@@ -222,6 +254,26 @@ fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
         .env_remove("WAYLAND_DISPLAY")
         .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
         .arg(&seed)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Native generation failed in {dir:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fs::read(dir.join("saved.3mf")).unwrap()
+}
+
+/// Round-trip a tracked seed with live Native at test time; the bytes under
+/// test are Native-written, never a committed Native output.
+fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8> {
+    fs::create_dir_all(dir).unwrap();
+    let result = std::process::Command::new(runner.bin())
+        .current_dir(dir)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
+        .arg(repo_root().join(seed))
         .output()
         .unwrap();
     assert!(

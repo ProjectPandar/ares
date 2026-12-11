@@ -32,8 +32,8 @@ impl MeshResources {
     /// facet annotations reuses the owner's resource; otherwise it allocates
     /// a fresh one and becomes the key's owner (:7392). The sliced route
     /// admits one object of at least two split parts over any number of
-    /// printable instances; the saved route admits one ordinary part per
-    /// object over any number of objects.
+    /// printable instances; the saved route admits any number of ordinary
+    /// parts per object over any number of objects.
     pub(super) fn for_project(project: &Project, saved_route: bool) -> Option<Self> {
         let objects = project.objects();
         if project.plates().len() != 1 || objects.is_empty() {
@@ -45,7 +45,7 @@ impl MeshResources {
         if saved_route
             && objects
                 .iter()
-                .any(|object| object.instances().len() != 1 || object.volumes().len() != 1)
+                .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
         {
             return None;
         }
