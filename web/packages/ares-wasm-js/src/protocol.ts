@@ -1,7 +1,7 @@
+import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type {
-  FilamentSlotEdit,
   FilamentTarget,
   ArrangeSettings,
   ConfigValue,

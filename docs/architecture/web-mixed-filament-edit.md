@@ -72,8 +72,10 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 - **Merge with, Delete, and the title row's remove-last and delete-all.** These are `change_filament`,
   `delete_filament` and `remove_all_mixed_filaments` (`:5345-5378`, `:5839-5895`). They remap the model's assignments
   and paint.
-- **Gradient and three-component slots.** Their rows open no dialog until the gradient and three-component dialog
-  slices. The upstream dialog shows its gradient and triangle controls for them.
+- **Gradient slots, and slots without exactly two components.** Their rows open no dialog until the gradient and
+  three-component dialog slices. The upstream dialog shows its gradient and triangle controls for them, and starts a
+  slot with fewer than two components at 1 + 2.
+- **The row menu's icon.** The web shows "⋯" with the upstream tooltip in place of `menu_filament.svg`.
 - **The list refresh's recolour of every mixed slot** (`update_mixed_filament_list`, `:4495-4506`), as in the add
   spec. The edited slot gets its own blend above.
 - **The dialog's extras.** The recommendations, the preview and the type-mismatch gate, as in the add spec.

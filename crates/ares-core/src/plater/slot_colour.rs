@@ -12,6 +12,7 @@ const MAX_GRADIENT_COLOURS: usize = 7;
 pub(crate) enum SlotEdit {
     Slots(SlotChange),
     Colour(SlotColour),
+    Mixed(super::MixedEdit),
     Flush(super::FlushEdit),
     /// A recalculation after a preset change, of a 0-based slot or of every slot.
     Recalculate(Option<usize>),

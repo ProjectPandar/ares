@@ -15,6 +15,10 @@ impl Project {
             .documents
             .project_settings_raw
             .get("filament_mixed_sublayer_ratios");
+        let gradients = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient");
         settings
             .filament
             .gcode
@@ -23,10 +27,13 @@ impl Project {
             .iter()
             .enumerate()
             .map(|(index, colour)| {
-                let is_mixed = flags
-                    .and_then(|flags| flags.element(index))
-                    .and_then(RawConfigValue::token)
-                    .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"));
+                let flag = |flags: Option<&RawConfigValue>| {
+                    flags
+                        .and_then(|flags| flags.element(index))
+                        .and_then(RawConfigValue::token)
+                        .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+                };
+                let is_mixed = flag(flags);
                 let (colours, gradient) = self.slot_colours(index, colour);
                 FilamentSlot {
                     preset: names.get(index).cloned().unwrap_or_default(),
@@ -34,6 +41,7 @@ impl Project {
                     colours,
                     gradient,
                     is_mixed,
+                    mixed_gradient: is_mixed && flag(gradients),
                     components: components
                         .filter(|_| is_mixed)
                         .and_then(|values| values.element(index))

@@ -1,3 +1,4 @@
+import type { FilamentSlotEdit } from "./filamentSlots.js";
 import { PlaterSequenceMethods } from "./platerSequences.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -7,7 +8,6 @@ import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
   ArrangeSettingsModel,
-  FilamentSlotEdit,
   LayOnFacePlane,
   OptionMap,
   ParsedPresetBundle,
