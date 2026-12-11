@@ -119,7 +119,13 @@ impl ProjectSettingsRaw {
         };
         if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
             let mut values = values;
-            values.resize(names_count, RawConfigValue::Text(String::new()));
+            // A loaded project config with no filament selection keeps its
+            // empty list: the CLI filament count starts at the archive
+            // selection size (`OrcaSlicer.cpp:2528-2529`), so padding it to
+            // the colour count would invent an embedded filament.
+            if !values.is_empty() || matches!(self_index_rule, SelfIndexRule::Refresh) {
+                values.resize(names_count, RawConfigValue::Text(String::new()));
+            }
             self.insert(
                 "filament_settings_id".to_owned(),
                 RawConfigValue::List(values),
