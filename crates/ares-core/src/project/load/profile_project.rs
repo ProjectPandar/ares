@@ -67,6 +67,10 @@ impl LoadedProfileProject {
         &self.project
     }
 
+    pub(crate) fn project_mut(&mut self) -> &mut Project {
+        &mut self.project
+    }
+
     pub(crate) fn substitutions(&self) -> &[ConfigSubstitution] {
         self.project.config_substitutions()
     }

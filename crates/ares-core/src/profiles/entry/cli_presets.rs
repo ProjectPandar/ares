@@ -51,6 +51,16 @@ impl<'a> CliPresetProject<'a> {
         Ok(())
     }
 
+    /// Repair every loaded volume in transform position
+    /// (`OrcaSlicer.cpp:5246-5261`). Non-3MF inputs have no loaded
+    /// volumes here; the direct STL route repairs its own imports.
+    pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
+        match self.loaded.as_deref_mut() {
+            Some(loaded) => loaded.project_mut().repair_volumes(),
+            None => Ok(()),
+        }
+    }
+
     pub fn input(&self) -> &'a [u8] {
         self.input
     }

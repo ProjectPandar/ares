@@ -115,6 +115,7 @@ pub(super) async fn run(
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
                 replacement_refresh_settings,
                 orient: args.orient == Some(1),
+                repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
                 strict: args.strict,
@@ -152,6 +153,9 @@ pub(super) async fn run(
     pipe.require_saved_project(&project)?;
     let orient = args.saved_orientation(&project).map_err(map_err)?;
     project.check_post_process(&context).map_err(map_err)?;
+    if args.repair == Some(true) {
+        project.repair_volumes().map_err(map_err)?;
+    }
     warnings.record(input, &output, project.substitutions());
     let presets = presets::load(
         &mut project,

@@ -190,6 +190,9 @@ pub(crate) struct DirectSliceArgs {
         value_parser = action_bool
     )]
     pub(crate) enable_timelapse: bool,
+    /// Repair meshes in the transform phase before slicing.
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
     pub(crate) load_settings: Option<Vec<String>>,

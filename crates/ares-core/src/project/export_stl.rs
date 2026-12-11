@@ -83,6 +83,17 @@ fn unsupported(reason: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(reason.to_owned())
 }
 
+/// Exact cleanup of one indexed shell (`MeshRepair.cpp::repair_its`
+/// single-shell exact branch), shared with the sliced-route repair.
+/// Vertices are only read for coincidence and convexity classification;
+/// `faces` is rewritten in place when cleanup changes it.
+pub(crate) fn exact_cleanup_indexed(
+    vertices: &[[f32; 3]],
+    faces: &mut Vec<[usize; 3]>,
+) -> Result<(), SliceError> {
+    repair::exact_cleanup(vertices, faces)
+}
+
 fn invalid(reason: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(reason.into())
 }

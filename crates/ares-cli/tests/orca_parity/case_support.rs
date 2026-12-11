@@ -168,6 +168,8 @@ mod cli_non_bbl_3mf;
 mod cli_ordered_slicing_warnings;
 #[path = "cli_path_conflict.rs"]
 mod cli_path_conflict;
+#[path = "cli_repair_sliced.rs"]
+mod cli_repair_sliced;
 #[path = "cli_saved_load_settings_remap.rs"]
 mod cli_saved_load_settings_remap;
 #[path = "cli_saved_project_family.rs"]

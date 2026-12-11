@@ -9,6 +9,19 @@ pub(super) struct MeshGeometry {
     repair_statistics: MeshStatistics,
 }
 
+impl MeshGeometry {
+    /// Same vertices and repair statistics, replacement triangles, and no
+    /// per-source-triangle properties (their index alignment is gone).
+    pub(super) fn with_triangles(&self, triangles: Vec<[u32; 3]>) -> Self {
+        Self {
+            vertices: self.vertices.clone(),
+            triangles,
+            face_properties: Vec::new(),
+            repair_statistics: self.repair_statistics.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectMesh {
     pub(super) geometry: Arc<MeshGeometry>,
