@@ -121,3 +121,36 @@ fn misspelled_nullable_bool_vector_is_rejected_before_input_io() {
         None,
     );
 }
+
+#[test]
+fn bare_filament_nullable_bool_vector_matches_native() {
+    compare(
+        &["--filament-wipe", "--slice", "0"],
+        "filament_wipe",
+        "1",
+        ";filament_wipe;filament_wipe;",
+        &[],
+    );
+}
+
+#[test]
+fn bare_enable_overhang_speed_vector_matches_native() {
+    compare(
+        &["--enable-overhang-speed", "--slice", "0"],
+        "enable_overhang_speed",
+        "1",
+        "enable_overhang_speed;;;",
+        &[],
+    );
+}
+
+#[test]
+fn bare_then_nil_filament_nullable_bool_vector_appends_matches_native() {
+    compare(
+        &["--filament-wipe", "--slice", "0", "--filament-wipe=nil"],
+        "filament_wipe",
+        "1,nil",
+        ";filament_wipe;filament_wipe;",
+        &[],
+    );
+}

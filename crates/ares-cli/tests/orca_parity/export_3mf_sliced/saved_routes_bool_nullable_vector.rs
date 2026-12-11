@@ -71,3 +71,21 @@ fn saved_slice_nullable_bool_vector_omission_matches_native() {
     let pair = run_saved_slice(&[]);
     assert_saved_slice(&pair, "; enable_overhang_speed = 1");
 }
+
+#[test]
+fn saved_slice_bare_filament_nullable_bool_vector_matches_native() {
+    let pair = run_saved_slice(&["--filament-wipe"]);
+    assert_saved_slice(&pair, "; filament_wipe = 1");
+}
+
+#[test]
+fn saved_slice_bare_enable_overhang_speed_vector_matches_native() {
+    let pair = run_saved_slice(&["--enable-overhang-speed"]);
+    assert_saved_slice(&pair, "; enable_overhang_speed = 1");
+}
+
+#[test]
+fn saved_slice_bare_then_nil_filament_nullable_bool_vector_matches_native() {
+    let pair = run_saved_slice(&["--filament-wipe", "--filament-wipe=nil"]);
+    assert_saved_slice(&pair, "; filament_wipe = 1,nil");
+}
