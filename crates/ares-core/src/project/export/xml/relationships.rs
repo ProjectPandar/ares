@@ -9,7 +9,10 @@ use crate::project::{
     relationships::MODEL_RELATIONSHIP_TYPE,
 };
 
-pub(in crate::project::export) fn root_relationships(has_previews: bool) -> String {
+pub(in crate::project::export) fn root_relationships(
+    has_previews: bool,
+    sliced_output: bool,
+) -> String {
     let primary = PREVIEW_REFERENCES[0].1;
     let previews = [
         (
@@ -28,10 +31,19 @@ pub(in crate::project::export) fn root_relationships(has_previews: bool) -> Stri
             "http://schemas.bambulab.com/package/2021/cover-thumbnail-small",
         ),
     ];
-    relationship(
+    let mut out = relationship(
         std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE))
             .chain(previews.into_iter().filter(|_| has_previews)),
-    )
+    );
+    // bbs_3mf.cpp:7095 streams the rel-5 line without its leading space on the
+    // unsliced route (the sliced route at :7110-7115 keeps it).
+    if has_previews && !sliced_output {
+        out = out.replace(
+            "\n <Relationship Target=\"/Metadata/plate_1_small.png\"",
+            "\n<Relationship Target=\"/Metadata/plate_1_small.png\"",
+        );
+    }
+    out
 }
 
 pub(in crate::project::export) fn relationships<'a>(

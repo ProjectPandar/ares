@@ -154,8 +154,8 @@ fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
 
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
-    sliced: (Option<&[SlicedMembers]>, Option<usize>),
-    saved_instance_id: Option<u32>,
+    sliced: Option<&[SlicedMembers]>,
+    saved: (Option<u32>, bool, &super::PlateMaps, Option<usize>),
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {
@@ -196,7 +196,7 @@ pub(super) fn model_settings(
     if let Some(scene) = scene {
         scene.write_plates(&mut out, objects);
     } else {
-        write_package_plates(&mut out, objects, sliced, saved_instance_id, skip_model);
+        plates::write_package_plates(&mut out, objects, sliced, saved, skip_model);
     }
     if !skip_model {
         write_assemble(&mut out, model_objects);
@@ -287,6 +287,7 @@ fn stream_number(value: f64, digits: usize) -> String {
 }
 
 fn f32_number(value: f32) -> String {
+    // bbs_3mf.cpp:7147-7151 streams float coordinates at max_digits10 (9).
     crate::options::format_number_precision(f64::from(value), 9)
 }
 
