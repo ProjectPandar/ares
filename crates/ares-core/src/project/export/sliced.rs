@@ -115,7 +115,18 @@ fn write_sliced_3mf_package(
             members: vec![sliced],
             plate_count: None,
             custom_gcodes: None,
-            cover_targets: Default::default(),
+            cover_targets: [
+                model
+                    .thumbnails
+                    .iter()
+                    .find(|thumbnail| thumbnail.key == "Thumbnail_Middle")
+                    .map(|thumbnail| thumbnail.value.clone()),
+                model
+                    .thumbnails
+                    .iter()
+                    .find(|thumbnail| thumbnail.key == "Thumbnail_Small")
+                    .map(|thumbnail| thumbnail.value.clone()),
+            ],
             skip_model: min_save,
             auxiliary: extras.auxiliary,
             mesh_resources,
