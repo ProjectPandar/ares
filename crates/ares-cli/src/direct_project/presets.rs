@@ -32,13 +32,15 @@ pub(super) fn load<'a>(
                     .as_ref()
                     .map(|source| {
                         native_refresh::load_for_project(
-                            args.datadir.as_deref(),
-                            None,
-                            args.uptodate_settings.as_deref(),
-                            args.uptodate_filaments.as_deref(),
+                            native_refresh::RefreshInputs {
+                                datadir: args.datadir.as_deref(),
+                                resources_dir: None,
+                                settings: args.uptodate_settings.as_deref(),
+                                filaments: args.uptodate_filaments.as_deref(),
+                                #[cfg(target_os = "linux")]
+                                output,
+                            },
                             source,
-                            #[cfg(target_os = "linux")]
-                            output,
                         )
                     })
                     .transpose()?
