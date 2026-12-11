@@ -201,6 +201,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/imports/cut-groove
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['cut-groove'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: ${{ runner.temp }}/imports/split
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split'] }}
           fail-on-cache-miss: true
