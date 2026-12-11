@@ -50,6 +50,7 @@ pub(super) fn command() -> Command {
         };
         let parser = match definition.kind {
             OptionValueKind::Float => ValueParser::new(parse_scalar_float_operand),
+            OptionValueKind::Int => ValueParser::new(parse_scalar_int_operand),
             OptionValueKind::Floats
             | OptionValueKind::FloatsNullable
             | OptionValueKind::Percents
@@ -109,6 +110,15 @@ fn parse_scalar_float_operand(operand: &str) -> Result<String, String> {
         .is_ok_and(f64::is_finite)
         .then(|| token.to_owned())
         .ok_or_else(|| "expected a single finite number".to_owned())
+}
+
+fn parse_scalar_int_operand(operand: &str) -> Result<String, String> {
+    let token = operand.trim();
+    token
+        .parse::<i32>()
+        .is_ok()
+        .then(|| token.to_owned())
+        .ok_or_else(|| "expected a single signed 32-bit integer".to_owned())
 }
 
 fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
@@ -173,7 +183,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             let mut operands = matches.get_many::<String>(id.as_str())?;
             let values = if matches!(
                 option_definition(key).unwrap().kind,
-                OptionValueKind::Enum | OptionValueKind::Float
+                OptionValueKind::Enum | OptionValueKind::Float | OptionValueKind::Int
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else {
