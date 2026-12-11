@@ -53,6 +53,8 @@ const plater = {
       object,
       volume,
     ),
+  centerObject: (object: number) =>
+    (session as unknown as { centerObject: (object: number) => Promise<unknown> }).centerObject(object),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
