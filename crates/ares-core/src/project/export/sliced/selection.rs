@@ -4,7 +4,7 @@ use super::object_ids::{print_object_id_for_plates, validate_saved_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
-    SlicerContext, geometry, invalid, sliced_member, write_package,
+    SlicerContext, geometry, invalid, orca_tag, sliced_member, write_package,
 };
 use crate::{
     CliUpwardMachine,
@@ -159,7 +159,13 @@ impl CliSavedSlicedProject<'_> {
                 auxiliary: extras.auxiliary,
                 mesh_resources,
             }),
-            (model.orca_version.as_deref(), None),
+            (
+                &orca_tag(model.orca_version.as_deref()),
+                None,
+                None,
+                (None, None),
+                None,
+            ),
             None,
         )
     }

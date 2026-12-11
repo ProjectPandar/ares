@@ -219,8 +219,7 @@ pub(crate) use ground::placed_stl_model;
 #[path = "saved.rs"]
 mod saved;
 pub(super) use saved::{
-    from_saved_project, from_saved_project_with_extras, from_saved_selection, load_saved,
-    model_part,
+    from_saved_project_with_extras, from_saved_selection, load_saved, model_part,
 };
 
 #[path = "source_offsets.rs"]

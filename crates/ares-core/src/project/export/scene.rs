@@ -157,6 +157,7 @@ pub(crate) fn write(
             None,
             None,
             (None, None),
+            None,
         ),
         Some(&scene),
     )

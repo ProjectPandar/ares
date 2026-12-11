@@ -192,6 +192,7 @@ pub fn export_arranged_sliced_3mf(
             None,
             None,
             (None, None),
+            None,
         ),
         None,
     )
@@ -207,16 +208,19 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
 
 type PlateMaps = (Option<String>, Option<String>);
 
+type PackageMetadata<'a> = (
+    &'a BTreeMap<String, String>,
+    Option<u32>,
+    Option<PlatePreviews>,
+    PlateMaps,
+    Option<(String, Vec<u8>)>,
+);
+
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id, mut previews, plate_maps): (
-        &BTreeMap<String, String>,
-        Option<u32>,
-        Option<PlatePreviews>,
-        PlateMaps,
-    ),
+    (loaded_metadata, saved_instance_id, mut previews, plate_maps, layer_height_profile): PackageMetadata<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -313,6 +317,8 @@ fn write_package(
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }
+    // bbs_3mf.cpp:6690: the stored layer-height profiles precede the project settings.
+    entries.extend(layer_height_profile);
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());
@@ -373,7 +379,8 @@ fn write_package(
         zip_records::write_native_fields(&mut bytes)?;
         Ok(bytes)
     } else {
-        write_members(ZipWriter::new(Cursor::new(Vec::new())), entries).map(Cursor::into_inner)
+        members::write_members(ZipWriter::new(Cursor::new(Vec::new())), entries)
+            .map(Cursor::into_inner)
     }
 }
 
