@@ -101,11 +101,6 @@ pub(crate) fn write_package_plates(
         return;
     }
     for (index, plate) in saved_plates.iter().enumerate() {
-        let instances: Vec<(usize, u32, u32)> = plate
-            .instances
-            .iter()
-            .map(|&(model_index, identify_id)| (model_index, 0, identify_id))
-            .collect();
         write_plate(
             out,
             objects,
@@ -115,7 +110,7 @@ pub(crate) fn write_package_plates(
                 locked: plate.locked,
                 bed_type: plate.bed_type.as_deref(),
                 plate: None,
-                instances: &instances,
+                instances: &plate.instances,
                 previews: previews && index == 0,
                 plate_maps: (index == 0).then_some(plate_maps),
             },

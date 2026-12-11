@@ -111,8 +111,10 @@ pub fn export_imported_stl_3mf_with_arrange_options(
             let settings = write_project_settings_raw(&raw, false)?;
             let identify_id = (placement != Placement::None)
                 .then(|| project.objects()[0].instances()[0].labeled_id());
-            let saved_instance_ids: Vec<(usize, u32)> =
-                identify_id.map_or_else(Vec::new, |id| vec![(0, id)]);
+            let saved_instance_ids: Vec<(usize, u32, u32)> = identify_id
+                .map_or_else(Vec::new, |id| {
+                    vec![(0, project.objects()[0].instances()[0].instance_id(), id)]
+                });
             let saved_plates =
                 (!saved_instance_ids.is_empty()).then(|| SavedPlate::plain(saved_instance_ids));
             write_package(
