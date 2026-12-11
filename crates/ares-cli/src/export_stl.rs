@@ -16,6 +16,7 @@ struct ExportRequest<'a> {
     export_stls: Option<&'a Path>,
     repair: bool,
     convert_unit: bool,
+    orient: bool,
     arrange_default: bool,
     arrange_options: (bool, Option<bool>),
     allow_newer_file: bool,
@@ -63,6 +64,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         export_stls: args.export_stls.as_deref(),
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
+        orient: false,
         arrange_default: false,
         arrange_options: (false, None),
         allow_newer_file: args.allow_newer_file,
@@ -136,7 +138,11 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         outputdir,
         &[
             (args.arrange.forced() && plural, "--arrange"),
-            (args.orient.is_some_and(|value| value != 0), "--orient"),
+            (
+                args.orient.is_some_and(|value| value != 0)
+                    && (!arrange_default || args.convert_unit),
+                "--orient",
+            ),
             (args.export_statistics, "--export-statistics"),
             (args.mtcpp.is_some(), "--mtcpp"),
             (args.enable_timelapse, "--enable-timelapse"),
@@ -160,6 +166,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         export_stls: args.export_stls.as_deref(),
         repair: false,
         convert_unit: args.convert_unit,
+        orient: args.orient == Some(1),
         arrange_default,
         arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
         allow_newer_file: args.allow_newer_file,
@@ -245,6 +252,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                     .iter()
                     .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
                 presets,
+                args.orient,
                 args.arrange_options,
             )
         } else {
@@ -253,6 +261,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                     .iter()
                     .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
                 presets,
+                args.orient,
                 args.arrange_options,
             )
         }
