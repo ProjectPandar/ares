@@ -25,6 +25,15 @@ pub(super) fn write(objects: &[ProjectObject]) -> Option<(String, Vec<u8>)> {
     (!text.is_empty()).then(|| (PROFILE_PATH.to_owned(), text.into_bytes()))
 }
 
+/// The stored text members written before the project settings
+/// (`bbs_3mf.cpp:6690,6716`): layer-height profiles, then brim ear points.
+pub(super) fn stored_members(objects: &[ProjectObject]) -> Vec<(String, Vec<u8>)> {
+    write(objects)
+        .into_iter()
+        .chain(super::brim_ear_points::write(objects))
+        .collect()
+}
+
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
     paths: &BTreeSet<PackagePath>,
