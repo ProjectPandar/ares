@@ -135,7 +135,7 @@ pub(crate) struct DirectSliceArgs {
     /// Export a 3MF project, including completed plates when --slice is used.
     #[arg(long, value_name = "3MF", conflicts_with = "export_settings")]
     pub(crate) export_3mf: Option<PathBuf>,
-    /// Export one positional STL as a binary STL without slicing.
+    /// Export positional STLs as binary STLs without slicing.
     #[arg(long, conflicts_with_all = ["selection", "export_settings", "export_stls"])]
     pub(crate) export_stl: bool,
     /// Export each loaded object as a binary STL under the given directory.
@@ -245,6 +245,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
-    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls"])]
     pub(crate) inputs: Vec<PathBuf>,
 }
