@@ -10,7 +10,7 @@ use clap::{
     error::ErrorKind,
 };
 
-use super::{Cli, booleans::native_bool, preset_lists, saved_transform};
+use super::{Cli, booleans::native_bool, points_groups, preset_lists, saved_transform};
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -79,6 +79,7 @@ pub(super) fn command() -> Command {
                 ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
             }
             OptionValueKind::Points => ValueParser::new(parse_points_operand),
+            OptionValueKind::PointsGroups => ValueParser::new(points_groups::parse_operand),
             _ => continue,
         };
         let mut names =
@@ -348,6 +349,8 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     | OptionValueKind::String
             ) {
                 operands.next_back().cloned().into_iter().collect()
+            } else if option_definition(key).unwrap().kind == OptionValueKind::PointsGroups {
+                vec![points_groups::join_operands(operands)]
             } else {
                 operands
                     .flat_map(|operand| operand.split_terminator(',').map(str::trim))
