@@ -6,7 +6,7 @@ mod process_last;
 use crate::project::raw_settings::RawConfigValue;
 use crate::{OptionValueKind, ProfileKind, SliceError, option_definition};
 
-pub(in crate::profiles) fn names(kind: ProfileKind) -> impl Iterator<Item = &'static str> {
+pub(crate) fn names(kind: ProfileKind) -> impl Iterator<Item = &'static str> {
     let (first, last) = match kind {
         ProfileKind::Process => (process_first::KEYS, process_last::KEYS),
         ProfileKind::Machine => (machine::KEYS, &[][..]),
@@ -39,9 +39,7 @@ pub(crate) fn default_value(key: &str) -> Result<Option<RawConfigValue>, SliceEr
 }
 
 /// The value `FullPrintConfig::defaults()` holds for `key`, the option default; None outside it.
-pub(in crate::profiles) fn full_config_value(
-    key: &str,
-) -> Result<Option<RawConfigValue>, SliceError> {
+pub(crate) fn full_config_value(key: &str) -> Result<Option<RawConfigValue>, SliceError> {
     option_definition(key)
         .filter(|definition| definition.full_config_default)
         .map(|definition| parsed(key, definition.kind, definition.default_wire_value))

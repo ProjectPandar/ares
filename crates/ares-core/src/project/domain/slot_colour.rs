@@ -76,7 +76,7 @@ impl Project {
         raw: &ProjectSettingsRaw,
     ) -> Result<(), SliceError> {
         let mut typed = raw.clone();
-        typed.complete_filament_variant_defaults()?;
+        typed.complete_filament_variant_defaults(true)?;
         self.settings =
             crate::options::json_deserialize::deserialize_refreshed_config(typed.into_object())
                 .map_err(|error| {
