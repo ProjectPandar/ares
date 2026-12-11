@@ -42,6 +42,7 @@ pub(super) fn export(
         .filter(|_| args.uptodate)
         .map(|source| {
             crate::native_refresh::load_for_project(
+                args.datadir.as_deref(),
                 Some(&resources),
                 args.uptodate_settings.as_deref(),
                 args.uptodate_filaments.as_deref(),

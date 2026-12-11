@@ -81,6 +81,7 @@ pub(super) fn run(
                 .then_some(args.uptodate_settings.unwrap_or_default())
         });
         replacement_refresh = native_refresh::load_for_replacement(
+            args.datadir.as_deref(),
             args.resources_dir,
             refresh_settings,
             &admitted,
@@ -120,6 +121,7 @@ pub(super) fn run(
             && let Some(source) = source
         {
             refresh = native_refresh::load_for_project(
+                args.datadir.as_deref(),
                 args.resources_dir,
                 args.uptodate_settings,
                 args.uptodate_filaments,

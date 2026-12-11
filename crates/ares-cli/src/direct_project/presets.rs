@@ -32,6 +32,7 @@ pub(super) fn load<'a>(
                     .as_ref()
                     .map(|source| {
                         native_refresh::load_for_project(
+                            args.datadir.as_deref(),
                             None,
                             args.uptodate_settings.as_deref(),
                             args.uptodate_filaments.as_deref(),
