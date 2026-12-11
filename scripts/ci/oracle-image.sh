@@ -47,6 +47,10 @@ compute_tag() {
           tools/chain-probe/drop.cpp \
           tools/chain-probe/drop.patch \
           tools/chain-probe/drop-fixture.py \
+          tools/chain-probe/center-multi.nix \
+          tools/chain-probe/center-multi.cpp \
+          tools/chain-probe/center-multi.patch \
+          tools/chain-probe/center-multi-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -128,7 +132,7 @@ spec = json.loads(Path(variants_path).read_text())
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
             "segment-colors", "preset-select", "three-mf-import", "split", "split-seeded", "center",
-            "center-seeded", "drop", "drop-seeded",
+            "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -160,7 +164,7 @@ seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
             "segment-colors", "preset-select", "split", "split-seeded", "center", "center-seeded",
-            "drop", "drop-seeded"):
+            "drop", "drop-seeded", "center-multi", "center-multi-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -237,6 +241,16 @@ for key, store_path in sorted(spec["variants"].items()):
             raise SystemExit(f"drop observer source pin does not match {orca_ref}")
         checksums[f"{store_path}/bin/drop-actions"] = sha256_file(probe)
         checksums[f"{store_path}/share/drop-actions/source-pin"] = sha256_file(pin)
+    if key in ("center-multi", "center-multi-seeded"):
+        probe = base / "bin/center-multi-actions"
+        support = base / "share/center-multi-actions"
+        pin = support / "source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
+            raise SystemExit(f"incomplete center-multi observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"center-multi observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/center-multi-actions"] = sha256_file(probe)
+        checksums[f"{store_path}/share/center-multi-actions/source-pin"] = sha256_file(pin)
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
         candidate = base / rel
         if candidate.is_file() and not candidate.is_symlink():

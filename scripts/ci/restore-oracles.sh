@@ -169,6 +169,10 @@ if mode in ("official", "seeded"):
     if drop_probe not in v or f"{v[drop_probe]}/bin/drop-actions" not in checksums:
         raise SystemExit(f"pinned oracle image is missing a verified {drop_probe} observer")
     env["ARES_ORCA_DROP_BIN"] = vpath(drop_probe, "bin/drop-actions")
+    center_multi_probe = "center-multi" if mode == "official" else "center-multi-seeded"
+    if center_multi_probe not in v or f"{v[center_multi_probe]}/bin/center-multi-actions" not in checksums:
+        raise SystemExit(f"pinned oracle image is missing a verified {center_multi_probe} observer")
+    env["ARES_ORCA_CENTER_MULTI_BIN"] = vpath(center_multi_probe, "bin/center-multi-actions")
     preset_probe = "preset-select"
     if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified preset-select observer")
@@ -206,8 +210,8 @@ elif mode == "web":
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
 
-if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v):
-    raise SystemExit("pinned oracle image is missing split, center or drop observers")
+if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v):
+    raise SystemExit("pinned oracle image is missing split, center, drop or center-multi observers")
 if "split" in v and "split-seeded" in v:
     env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
     env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")
@@ -217,6 +221,9 @@ if "center" in v and "center-seeded" in v:
 if "drop" in v and "drop-seeded" in v:
     env["ARES_ORCA_DROP_OFFICIAL_BIN"] = vpath("drop", "bin/drop-actions")
     env["ARES_ORCA_DROP_SEEDED_BIN"] = vpath("drop-seeded", "bin/drop-actions")
+if "center-multi" in v and "center-multi-seeded" in v:
+    env["ARES_ORCA_CENTER_MULTI_OFFICIAL_BIN"] = vpath("center-multi", "bin/center-multi-actions")
+    env["ARES_ORCA_CENTER_MULTI_SEEDED_BIN"] = vpath("center-multi-seeded", "bin/center-multi-actions")
 
 for k, val in sorted(env.items()):
     print(f"{k}={val}")
