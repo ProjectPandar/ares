@@ -1,7 +1,10 @@
 mod geometry;
 mod repair;
 
-use crate::SliceError;
+use crate::{
+    ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
+    SliceError, SlicedPlate,
+};
 
 /// One object produced by the Native CLI's binary STL action.
 #[derive(Debug)]
@@ -39,6 +42,77 @@ pub fn export_stl_with_unit_conversion(
     filename: &str,
 ) -> Result<Vec<StlExport>, SliceError> {
     export_models([(input, filename)], false, true)
+}
+
+/// Export STL inputs with the default arranged placement applied, in
+/// arranged model order. Preset composition and bed inputs come from the
+/// loaded presets exactly as on the direct slice route. Only STL inputs
+/// are arranged; anything else stays on the caller's raw route.
+pub fn export_stls_arranged<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    presets: LoadSettingsRequest<'a>,
+) -> Result<Vec<StlExport>, SliceError> {
+    let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
+    let mut objects = Vec::new();
+    let mut models = Vec::with_capacity(inputs.len());
+    for (input, filename) in &inputs {
+        if !leaf_name(filename) {
+            return Err(unsupported("STL export requires a safe source filename"));
+        }
+        if !filename
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("stl"))
+        {
+            return Err(unsupported("arranged STL export requires STL input"));
+        }
+        objects.extend(geometry::load(input, filename, false)?);
+        models.push(ImportedStl::read(input, filename)?);
+    }
+    let mut sliced_plate = SlicedPlate::default();
+    let overrides = ConfigOverrides::default();
+    let request = LoadSettingsSliceRequest {
+        filename: inputs.first().map_or("", |(_, name)| name),
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate: false,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::Arrange,
+        orient: false,
+        sliced_plate: &mut sliced_plate,
+    };
+    let placements = crate::project_slice::arranged_instance_placements(models, request)?;
+    if placements.len() != objects.len() {
+        return Err(unsupported("arranged STL export placement"));
+    }
+    let mut pool: Vec<Option<geometry::Mesh>> = objects.into_iter().map(Some).collect();
+    let mut artifacts = Vec::with_capacity(placements.len());
+    for (index, (name, translation)) in placements.into_iter().enumerate() {
+        let mesh_index = pool
+            .iter()
+            .position(|mesh| {
+                mesh.as_ref().is_some_and(|mesh| {
+                    mesh.name
+                        .strip_suffix(".stl")
+                        .unwrap_or(&mesh.name)
+                        .eq_ignore_ascii_case(&name)
+                        || mesh.name.eq_ignore_ascii_case(&name)
+                })
+            })
+            .ok_or_else(|| unsupported("arranged STL export placement"))?;
+        let mut mesh = pool[mesh_index].take().expect("position checked above");
+        let ground = mesh.placement_offset();
+        mesh.apply_placement_delta(std::array::from_fn(|i| translation[i] - ground[i]));
+        let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
+        if !filename.ends_with(".stl") {
+            filename.push_str(".stl");
+        }
+        let bytes = write_binary(&mesh.placed_vertices()?, &mesh.faces)?;
+        artifacts.push(StlExport { filename, bytes });
+    }
+    Ok(artifacts)
 }
 
 fn export_models<'a>(
