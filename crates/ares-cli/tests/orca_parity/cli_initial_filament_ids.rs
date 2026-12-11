@@ -221,9 +221,7 @@ fn layer_change_initial_ids_distinguish_non_support_on_support_first_project() {
     // The first filament is marked as a support filament in the
     // project settings (a GUI-reachable saved value), so the
     // initial filament is the support filament while the first
-    // non-support filament is the second one. This project has
-    // unrelated whole-file divergence at its first layer-change
-    // render, so this witness asserts the marker line only.
+    // non-support filament is the second one.
     check(
         "initial-ids-support-first-",
         &project(
@@ -234,5 +232,41 @@ fn layer_change_initial_ids_distinguish_non_support_on_support_first_project() {
         ),
         ";LCX i=0 ns=1",
         false,
+    );
+}
+
+#[test]
+fn bbl_reselection_support_first_project() {
+    // The initial filament is the support filament (slot 0) while
+    // the BBL filament-start render selects the first non-support
+    // filament (slot 1). The start sequence re-selects the initial
+    // filament before the spaghetti-detector open and the first
+    // layer (`GCode.cpp:4516-4520`), so the writer is on it at the
+    // first layer-change render and the whole file matches.
+    check(
+        "bbl-reselection-support-first-",
+        &project(
+            X2D_FIXTURE,
+            ";LCX cf=[current_filament_id] ce=[current_extruder_id] ie=[initial_extruder] nse=[initial_no_support_extruder] pn=[plate_number]\n",
+            Some(json!(["1", "0", "0"])),
+            false,
+        ),
+        ";LCX cf=0 ce=0 ie=0 nse=1 pn=01",
+        true,
+    );
+}
+
+#[test]
+fn bbl_reselection_stock_control_project() {
+    check(
+        "bbl-reselection-stock-control-",
+        &project(
+            X2D_FIXTURE,
+            ";LCX cf=[current_filament_id] ce=[current_extruder_id] ie=[initial_extruder] nse=[initial_no_support_extruder] pn=[plate_number]\n",
+            None,
+            false,
+        ),
+        ";LCX cf=0 ce=0 ie=0 nse=0 pn=01",
+        true,
     );
 }
