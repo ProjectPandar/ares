@@ -64,6 +64,7 @@ pub(super) fn command() -> Command {
             }
             OptionValueKind::Bool => ValueParser::new(parse_scalar_bool_operand),
             OptionValueKind::String => ValueParser::new(parse_scalar_string_operand),
+            OptionValueKind::Point => ValueParser::new(parse_scalar_point_operand),
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
             OptionValueKind::Enum => {
                 let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
@@ -166,6 +167,20 @@ fn parse_scalar_string_operand(operand: &str) -> Result<String, String> {
     Ok(operand.to_owned())
 }
 
+fn parse_scalar_point_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1557-1568: exactly two coordinates, comma- or x-joined.
+    let token = operand.trim();
+    let separator = if token.contains(',') { ',' } else { 'x' };
+    let coordinates: Vec<&str> = token.split(separator).collect();
+    let valid = coordinates.len() == 2
+        && coordinates
+            .iter()
+            .all(|coordinate| coordinate.trim().parse::<f64>().is_ok_and(f64::is_finite));
+    valid
+        .then(|| token.to_owned())
+        .ok_or_else(|| "expected a point as two finite coordinates joined by ',' or 'x'".to_owned())
+}
+
 fn parse_float_operand(operand: &str) -> Result<String, String> {
     operand
         .split(',')
@@ -261,6 +276,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     | OptionValueKind::FloatOrPercent
                     | OptionValueKind::Bool
                     | OptionValueKind::String
+                    | OptionValueKind::Point
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else {
