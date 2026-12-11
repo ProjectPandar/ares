@@ -83,7 +83,6 @@ pub fn export_sliced_3mf(
             preserve_saved_plate_metadata: false,
             catalog,
             mesh_resources: None,
-            layer_height_profile: None,
             arranged: false,
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),

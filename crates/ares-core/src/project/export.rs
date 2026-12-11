@@ -4,6 +4,7 @@ mod geometry;
 mod members;
 mod mesh_resources;
 mod package;
+use package::SavedPlate;
 mod project_settings;
 mod saved_assets;
 mod saved_presets;
@@ -33,7 +34,7 @@ use std::io::Cursor;
 use md5::{Digest, Md5};
 use zip::ZipWriter;
 
-use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
+use crate::{LoadSettingsRequest, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
