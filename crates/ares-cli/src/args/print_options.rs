@@ -52,6 +52,9 @@ pub(super) fn command() -> Command {
             OptionValueKind::Float => ValueParser::new(parse_scalar_float_operand),
             OptionValueKind::Int => ValueParser::new(parse_scalar_int_operand),
             OptionValueKind::Percent => ValueParser::new(parse_scalar_percent_operand),
+            OptionValueKind::FloatOrPercent => {
+                ValueParser::new(parse_scalar_float_or_percent_operand)
+            }
             OptionValueKind::Floats => ValueParser::new(parse_float_operand),
             OptionValueKind::FloatsOrPercents => ValueParser::new(parse_float_or_percent_operand),
             OptionValueKind::Percents => ValueParser::new(parse_percent_operand),
@@ -123,6 +126,28 @@ fn parse_scalar_percent_operand(operand: &str) -> Result<String, String> {
         .filter(|value| value.is_finite())
         .map(|_| format!("{number}%"))
         .ok_or_else(|| "expected a single finite percentage".to_owned())
+}
+
+fn parse_scalar_float_or_percent_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1371-1392: serialize appends `%` only for percent values;
+    // deserialize streams the number and flags percent from a trailing `%`.
+    let token = operand.trim();
+    let (number, percent) = match token.strip_suffix('%') {
+        Some(number) => (number.trim_end(), true),
+        None => (token, false),
+    };
+    number
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|_| {
+            if percent {
+                format!("{number}%")
+            } else {
+                number.to_owned()
+            }
+        })
+        .ok_or_else(|| "expected a single finite number or percentage".to_owned())
 }
 
 fn parse_scalar_bool_operand(operand: &str) -> Result<String, String> {
@@ -233,6 +258,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     | OptionValueKind::Float
                     | OptionValueKind::Int
                     | OptionValueKind::Percent
+                    | OptionValueKind::FloatOrPercent
                     | OptionValueKind::Bool
                     | OptionValueKind::String
             ) {
