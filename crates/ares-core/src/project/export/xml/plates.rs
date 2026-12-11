@@ -48,11 +48,13 @@ pub(crate) fn write_package_plates(
                 super::metadata(out, "    ", key, path);
             }
         }
-        let saved_object = saved_instance_id.map(|id| (0, id));
+        let saved_object = saved_instance_id.map(|id| (0, 0, id));
         let object_ids = plate.map_or(saved_object.as_slice(), |plate| plate.object_ids.as_slice());
-        for &(model_index, identify_id) in if skip_model { &[][..] } else { object_ids } {
+        for &(model_index, instance_index, identify_id) in
+            if skip_model { &[][..] } else { object_ids }
+        {
             let id = objects[model_index].id;
-            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"0\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
+            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"{instance_index}\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
         }
         out.push_str("  </plate>\n");
     }

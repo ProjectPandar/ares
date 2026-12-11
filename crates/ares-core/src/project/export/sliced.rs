@@ -16,53 +16,7 @@ use crate::{
     project_slice::SavedArchiveConfig,
 };
 
-pub fn export_sliced_3mf(
-    input: &[u8],
-    filename: &str,
-    mut processed: ProcessedGCode,
-    first_print_object_id: u32,
-    (min_save, catalog): (bool, Option<&PresetCatalogHandle>),
-) -> Result<Vec<u8>, SliceError> {
-    if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
-        return Err(invalid(
-            "export requires a source filename without a directory",
-        ));
-    }
-    let model = if let Some(archive) = processed.archive.as_mut()
-        && let Some(model) = archive.stl_model.take()
-    {
-        if archive.filament_color.is_empty()
-            && let Some(color) = processed.result.extruder_colors.first()
-        {
-            archive.filament_color.clone_from(color);
-        }
-        model
-    } else if processed.archive.is_none() {
-        return Err(invalid("sliced export requires captured plate data"));
-    } else {
-        if !filename.to_ascii_lowercase().ends_with(".3mf") {
-            return Err(deferred(
-                "sliced export requires a saved 3MF or a captured STL model",
-            ));
-        }
-        geometry::load_saved(input, filename)?
-    };
-    write_sliced_3mf_package(
-        model,
-        processed,
-        first_print_object_id,
-        PackageOptions {
-            min_save,
-            full_saved_cli_slice: false,
-            preserve_saved_plate_metadata: false,
-            catalog,
-            mesh_resources: None,
-            layer_height_profile: None,
-            arranged: false,
-        },
-        SavedArchiveExtras::default(),
-    )
-}
+pub use member::export_sliced_3mf;
 
 mod member;
 mod object_ids;
@@ -110,21 +64,40 @@ fn write_sliced_3mf_package(
         let id = identify_ids
             .get_mut(object.model_index)
             .ok_or_else(mismatch)?;
-        if id.replace(object.identify_id).is_some() {
+        if id.replace(object.identify_ids.clone()).is_some() {
             return Err(mismatch());
         }
     }
-    if identify_ids.iter().any(Option::is_none) {
+    if identify_ids
+        .iter()
+        .any(|ids| ids.as_ref().is_none_or(Vec::is_empty))
+    {
         return Err(mismatch());
     }
     if arranged {
         // The saved model was built from the pre-arrangement project; the
         // sliced archive carries the arranged instance transforms.
         for object in &archive.objects {
-            if let Some(transform) = object.instance_transform
-                && let [instance] = model.objects[object.model_index].instances.as_mut_slice()
+            if object.instance_transforms.is_empty() {
+                continue;
+            }
+            if object.instance_transforms.len() > 1
+                || model.objects[object.model_index].instances.len() > 1
             {
-                instance.transform = transform;
+                return Err(invalid(
+                    "arranged sliced export requires one saved instance per object",
+                ));
+            }
+            if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
+            {
+                return Err(mismatch());
+            }
+            for (instance, transform) in model.objects[object.model_index]
+                .instances
+                .iter_mut()
+                .zip(&object.instance_transforms)
+            {
+                instance.transform = *transform;
             }
         }
     }

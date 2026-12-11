@@ -34,29 +34,32 @@ pub(super) fn facts(
             )
             .ok_or_else(|| {
                 SliceError::InvalidInput(
-                    "sliced 3MF requires one printable instance per object".into(),
+                    "sliced 3MF requires printable instances per object".into(),
                 )
             })?;
+            let projected = &traversal.project.objects()[model_index];
+            let copies = &schedule.instances[index];
             Ok(crate::SlicedArchiveObject {
                 model_index,
-                instance_transform: match source {
-                    ArchiveSource::Saved(_) => {
-                        match traversal.project.objects()[model_index].instances() {
-                            [instance] => Some(instance.transform()),
-                            _ => None,
-                        }
-                    }
-                    ArchiveSource::DirectStl => None,
+                instance_transforms: match source {
+                    ArchiveSource::Saved(_) => projected
+                        .instances()
+                        .iter()
+                        .map(|instance| instance.transform())
+                        .collect(),
+                    ArchiveSource::DirectStl => Vec::new(),
                 },
-                name: traversal.project.objects()[model_index].name().to_owned(),
-                gcode_name: use_gcode_name.then(|| {
-                    footprint::instance_name(
-                        traversal.project.objects()[model_index].name(),
-                        index as u32,
-                        0,
-                    )
-                }),
-                identify_id: schedule.instances[index][0].label_id,
+                name: projected.name().to_owned(),
+                gcode_names: copies
+                    .iter()
+                    .enumerate()
+                    .map(|(ordinal, _)| {
+                        use_gcode_name.then(|| {
+                            footprint::instance_name(projected.name(), index as u32, ordinal as u32)
+                        })
+                    })
+                    .collect(),
+                identify_ids: copies.iter().map(|copy| copy.label_id).collect(),
                 bounds: footprint.bounds,
                 area: footprint.area,
                 layer_height: footprint.layer_height,

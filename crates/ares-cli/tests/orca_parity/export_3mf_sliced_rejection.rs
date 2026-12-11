@@ -1,80 +1,6 @@
-use std::fs;
 use std::io::{Cursor, Read, Write};
-use std::path::Path;
 
-use serde_json::{Value, json};
 use zip::ZipArchive;
-
-use super::export_3mf_sliced::{invoke, write_saved_input};
-use crate::OrcaRunner;
-
-#[test]
-fn cli_sliced_3mf_rejects_multiple_instances_of_one_object() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let source = runner.work_dir().join("source/cwd");
-    let cwd = runner.work_dir().join("ares/cwd");
-    fs::create_dir_all(&source).unwrap();
-    fs::create_dir_all(cwd.join("out")).unwrap();
-    write_saved_input(&runner, &source);
-    let input = rewrite_project(
-        &fs::read(source.join("saved.3mf")).unwrap(),
-        |name, xml| match name {
-            "3D/3dmodel.model" => {
-                let item = xml.lines().find(|line| line.contains("<item ")).unwrap();
-                let copy = item
-                    .replace("00000002-", "00000003-")
-                    .replace(" 128 128 5\"", " 176 128 5\"");
-                xml.replace(item, &format!("{item}\n{copy}"))
-            }
-            "Metadata/model_settings.config" => {
-                let instance = xml_element(xml, "model_instance", ">");
-                let copy = instance.replace(
-                    "key=\"instance_id\" value=\"0\"",
-                    "key=\"instance_id\" value=\"1\"",
-                );
-                xml.replace(instance, &format!("{instance}\n{copy}"))
-            }
-            _ => xml.to_owned(),
-        },
-    );
-    let project = ares_core::load_project(&input).unwrap();
-    let [object] = project.objects() else {
-        panic!("one object expected")
-    };
-    assert_eq!(object.instances().len(), 2);
-    assert_eq!(project.plates().len(), 1);
-    fs::write(cwd.join("saved.3mf"), &input).unwrap();
-
-    let argv = ["--slice", "1", "--export-3mf", "export.3mf", "saved.3mf"];
-    assert_eq!(
-        invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &cwd, &argv),
-        Some(243)
-    );
-    let stderr = fs::read_to_string(cwd.parent().unwrap().join("stderr.log")).unwrap();
-    assert!(
-        stderr.starts_with("Project export to export.3mf failed\nFailed exporting 3mf files. ")
-    );
-    assert!(stderr.ends_with("sliced export requires one saved instance per object\n"));
-    let mut expected = vec!["out", "saved.3mf"];
-    if cfg!(target_os = "linux") {
-        let report: Value =
-            serde_json::from_slice(&fs::read(cwd.join("result.json")).unwrap()).unwrap();
-        assert_eq!(report["return_code"], -13);
-        assert_eq!(report["error_string"], "Failed exporting 3mf files.");
-        assert_eq!(report["plate_index"], 0);
-        assert_eq!(report["warnings"], json!([]));
-        expected.insert(1, "result.json");
-    }
-    let mut names: Vec<_> = fs::read_dir(&cwd)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
-    names.sort_unstable();
-    assert_eq!(names, expected);
-    assert_eq!(fs::read_dir(cwd.join("out")).unwrap().count(), 0);
-}
 
 pub(super) fn multiobject_project(input: &[u8], additional_part: bool) -> Vec<u8> {
     rewrite_project(input, |name, xml| {
@@ -166,7 +92,7 @@ pub(super) fn rewrite_project(input: &[u8], rewrite: impl Fn(&str, &str) -> Stri
     out.finish().unwrap().into_inner()
 }
 
-fn xml_element<'a>(xml: &'a str, tag: &str, after_tag: &str) -> &'a str {
+pub(super) fn xml_element<'a>(xml: &'a str, tag: &str, after_tag: &str) -> &'a str {
     let start = xml.find(&format!("<{tag}{after_tag}")).unwrap();
     let close = format!("</{tag}>");
     let end = xml[start..].find(&close).unwrap() + start + close.len();
