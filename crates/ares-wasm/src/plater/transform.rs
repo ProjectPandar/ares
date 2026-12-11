@@ -207,6 +207,15 @@ impl PlaterSession {
         self.session.center_objects(&objects).map_err(js_error)
     }
 
+    /// The multi-selection menu's "Align front" (-Y) item
+    /// (`MenuFactory::append_menu_item_align_distribute`, `GUI_Factories.cpp:2453`):
+    /// every selected instance shifts in Y to the selection's smallest front
+    /// (`GLGizmoAlignment::align_to_y_min`, `GLGizmoAlignment.cpp:106-114`).
+    #[wasm_bindgen(js_name = alignFront)]
+    pub fn align_front(&mut self, objects: Vec<usize>) -> Result<(), JsValue> {
+        self.session.align_front(&objects).map_err(js_error)
+    }
+
     /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).
     #[wasm_bindgen(js_name = dropObject)]
     pub fn drop_object(&mut self, object: usize) -> Result<(), JsValue> {

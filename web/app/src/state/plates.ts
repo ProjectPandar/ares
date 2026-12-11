@@ -200,6 +200,13 @@ export async function centerObjects(objects: readonly number[]) {
   applyLayout(await plater!.centerObjects(objects), currentPlate);
 }
 
+/** The multi-selection menu's "Align front" (-Y): every selected instance shifts in Y to the selection's smallest front. */
+export async function alignFront(objects: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot();
+  applyLayout(await plater!.alignFront(objects), currentPlate);
+}
+
 /** The object menu's "Drop" (Plater::drop_selection). */
 export async function dropObject(object: number) {
   const { plater, currentPlate } = useApp.getState();

@@ -1,4 +1,5 @@
-import type { RequestBody } from "./protocol.js";
+import type { PlaterEdit, RequestBody } from "./protocol.js";
+import type { InstanceQuery } from "./workerClient.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
 
 type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
@@ -20,6 +21,14 @@ export class PlaterSessionHandle {
 
   protected request(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<unknown> {
     return this.#call(body, onStatus);
+  }
+
+  protected instanceQuery<T>(kind: InstanceQuery, object: number, instance: number): Promise<T> {
+    return this.request({ kind, sessionId: this.sessionId, object, instance }) as Promise<T>;
+  }
+
+  protected async edit(edit: PlaterEdit): Promise<PlaterLayout> {
+    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 
   /** Takes a snapshot of the worker's current model and plates and returns its id. */

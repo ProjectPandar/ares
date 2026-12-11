@@ -48,6 +48,7 @@ export type PlaterEdit =
   | { op: "splitToParts"; object: number; volume: number }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
+  | { op: "alignFront"; objects: readonly number[] }
   | { op: "dropObject"; object: number }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }
