@@ -23,7 +23,11 @@ pub(crate) fn parse() -> (Cli, bool) {
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
-    if cli.command.is_none() && !cli.direct.inspect_mesh && cli.direct.needs_slice_destination() {
+    if cli.command.is_none()
+        && !cli.direct.inspect_mesh
+        && cli.direct.inspect_paint.is_none()
+        && cli.direct.needs_slice_destination()
+    {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
         print_options::command()
             .mut_arg("selection", |arg| arg.requires("slice_destination"))
@@ -90,10 +94,13 @@ pub(crate) struct DirectSliceArgs {
     /// Inspect loaded mesh geometry and emit the upstream JSON summary.
     #[arg(long)]
     pub(crate) inspect_mesh: bool,
+    /// Inspect stored facet paint and emit the upstream JSON summary.
+    #[arg(long = "inspect-paint", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    pub(crate) inspect_paint: Option<bool>,
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "inspect_mesh", "inspect_paint"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -163,7 +170,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) outputdir: Option<PathBuf>,
     /// Write slice progress as newline-delimited JSON to a Linux FIFO.
     #[cfg(target_os = "linux")]
-    #[arg(long, requires = "selection", conflicts_with_all = ["inspect_mesh", "export_3mf", "export_settings", "export_stl"])]
+    #[arg(long, requires = "selection", conflicts_with_all = ["inspect_mesh", "inspect_paint", "export_3mf", "export_settings", "export_stl"])]
     pub(crate) pipe: Option<PathBuf>,
     /// Write a statistics JSON sidecar for each sliced plate.
     #[arg(long)]
@@ -225,7 +232,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
-    #[arg(required_unless_present = "inspect_mesh")]
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint"])]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
