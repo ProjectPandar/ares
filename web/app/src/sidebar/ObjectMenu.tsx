@@ -2,6 +2,7 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import {
   centerObject,
+  centerObjects,
   changeInstances,
   deleteInstance,
   deleteObject,
@@ -40,7 +41,8 @@ const INSTANCE_ITEMS = [
 /**
  * The object list's right-click menu, as far as ported: "Delete", the instance items, "Center", "Drop", the
  * transform submenu's "Mirror" items and "Scale to build volume" of the object menu (GUI_Factories.cpp:1765). Mirror and scale act on the object's first instance, as the object
- * panel does; Center and Drop act on the whole object. Closes on a pick, Escape or a click elsewhere.
+ * panel does; Center and Drop act on the whole object, and Center also heads the multi-object
+ * selection menu (GUI_Factories.cpp:2224). Closes on a pick, Escape or a click elsewhere.
  */
 export function ObjectMenu({
   objectId,
@@ -64,6 +66,22 @@ export function ObjectMenu({
   const target = { object: objectId, volume, instance };
   const targets = selected.some((item) => sameTarget(item, target)) ? selected : [target];
   const object = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === objectId) ?? -1);
+  const sceneObjects = useApp((state) => state.scene?.objects);
+  // Whole-object multi-selection, as object indices, for the multi-selection
+  // menu's Center (GUI_Factories.cpp:2224); volume/instance targets keep the
+  // single-target menu only (deferred volume mode).
+  const multiObjects =
+    volume === undefined &&
+    targets.length > 1 &&
+    targets.every(({ volume: v, instance: i }) => v === undefined && i === undefined)
+      ? [
+          ...new Set(
+            targets
+              .map(({ object: id }) => sceneObjects?.findIndex(({ id: sceneId }) => sceneId === id) ?? -1)
+              .filter((index) => index >= 0),
+          ),
+        ]
+      : [];
   const edits = instanceEdits(useApp((state) => state.scene?.objects.find(({ id }) => id === objectId)));
   const slicing = useApp((state) => state.slice.status === "slicing");
   useEffect(() => {
@@ -188,6 +206,23 @@ export function ObjectMenu({
             }}
           >
             Scale to build volume
+          </button>
+        </>
+      )}
+      {multiObjects.length > 1 && (
+        <>
+          {/* MenuFactory::append_menu_item_center in multi_selection_menu (GUI_Factories.cpp:2224). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Center the selected objects on their plate"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void centerObjects(multiObjects);
+            }}
+          >
+            Center
           </button>
         </>
       )}

@@ -193,6 +193,13 @@ export async function centerObject(object: number) {
   applyLayout(await plater!.centerObject(object), currentPlate);
 }
 
+/** The multi-selection menu's "Center" (Plater::center_selection): one shared displacement over the selected objects. */
+export async function centerObjects(objects: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot();
+  applyLayout(await plater!.centerObjects(objects), currentPlate);
+}
+
 /** The object menu's "Drop" (Plater::drop_selection). */
 export async function dropObject(object: number) {
   const { plater, currentPlate } = useApp.getState();
