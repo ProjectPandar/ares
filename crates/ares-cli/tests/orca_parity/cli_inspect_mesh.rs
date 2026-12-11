@@ -8,6 +8,7 @@ use super::cli_no_check::{inventory, run};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 const CUBE10: &[u8] = include_bytes!("../../../../tests/parity/cube10.stl");
+const CUBE08: &[u8] = include_bytes!("../../../../tests/parity/cube08.stl");
 const IRREGULAR_TETRAHEDRON: &[u8] =
     include_bytes!("../../../../tests/parity/irregular-tetrahedron.stl");
 const NON_SYMMETRIC_WEDGE: &[u8] =
@@ -67,6 +68,99 @@ fn cli_inspect_mesh_rejects_missing_input() {
         &["--inspect-mesh"],
         "--inspect-mesh needs an input file or --load-assemble-list\n",
     );
+}
+
+#[test]
+fn cli_inspect_mesh_reports_two_stl_inputs() {
+    compare_multi_summary(
+        "two-stl-inputs",
+        &[
+            ("cube10.stl", CUBE10),
+            ("irregular-tetrahedron.stl", IRREGULAR_TETRAHEDRON),
+        ],
+        &["irregular-tetrahedron.stl", "cube10.stl"],
+    );
+}
+
+#[test]
+fn cli_inspect_mesh_two_stl_inputs_reversed_argv() {
+    compare_multi_summary(
+        "two-stl-inputs-reversed",
+        &[
+            ("irregular-tetrahedron.stl", IRREGULAR_TETRAHEDRON),
+            ("cube10.stl", CUBE10),
+        ],
+        &["irregular-tetrahedron.stl", "cube10.stl"],
+    );
+}
+
+#[test]
+fn cli_inspect_mesh_reports_three_stl_inputs() {
+    compare_multi_summary(
+        "three-stl-inputs",
+        &[
+            ("cube10.stl", CUBE10),
+            ("cube08.stl", CUBE08),
+            ("irregular-tetrahedron.stl", IRREGULAR_TETRAHEDRON),
+        ],
+        &["irregular-tetrahedron.stl", "cube10.stl", "cube08.stl"],
+    );
+}
+
+fn compare_multi_summary(name: &str, inputs: &[(&str, &[u8])], object_names: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(name);
+    let mut args: Vec<OsString> = vec!["--inspect-mesh".into()];
+    for (filename, input) in inputs {
+        let input_path = root.join(filename);
+        fs::write(&input_path, input).unwrap();
+        args.push(input_path.into_os_string());
+    }
+    let native = run(runner.bin(), &root, "native", &args);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &args);
+
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(inventory(&root.join("native/cwd")), ["out/", "result.json"]);
+    assert_multi_summary(&native.stdout, inputs, object_names, &root);
+    assert_eq!(native.stderr, b"", "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "inspect JSON differs: {root:?}");
+    assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
+    assert_eq!(
+        inventory(&root.join("ares/cwd")),
+        ["out/", "result.json"],
+        "{root:?}"
+    );
+    assert_eq!(
+        result_comparison_bytes(&fs::read(root.join("ares/cwd/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(root.join("native/cwd/result.json")).unwrap()),
+        "result.json differs: {root:?}"
+    );
+}
+
+fn assert_multi_summary(
+    stdout: &[u8],
+    inputs: &[(&str, &[u8])],
+    object_names: &[&str],
+    root: &Path,
+) {
+    assert!(stdout.ends_with(b"\n"), "{root:?}");
+    let summary: Value = serde_json::from_slice(stdout).unwrap();
+    let sources = summary["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), inputs.len(), "{root:?}");
+    for (source, (filename, _)) in sources.iter().zip(inputs) {
+        assert!(source.as_str().unwrap().ends_with(filename), "{root:?}");
+    }
+    let objects = summary["objects"].as_array().unwrap();
+    assert_eq!(objects.len(), object_names.len(), "{root:?}");
+    for (object, name) in objects.iter().zip(object_names) {
+        assert_eq!(object["name"], *name, "{root:?}");
+        assert!(object["instance_count"].as_u64().unwrap() > 0, "{root:?}");
+        assert_box(&object["bbox_object"], root);
+        assert_box(&object["bbox_world"], root);
+    }
 }
 
 fn compare_summary(
