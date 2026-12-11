@@ -1,4 +1,5 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
+mod arranged;
 mod geometry;
 mod members;
 mod mesh_resources;
@@ -11,6 +12,7 @@ mod stl;
 mod xml;
 mod zip_records;
 
+pub use arranged::export_arranged_sliced_3mf;
 pub use saved_presets::CliUnsliced3mf;
 pub use scene::export_project_3mf;
 pub(crate) use scene::write as write_plater_project;
@@ -85,126 +87,6 @@ pub fn export_3mf(
     CliUnsliced3mf::admit(input, filename)?.export(presets)
 }
 
-pub fn export_arranged_sliced_3mf(
-    mut plates: Vec<crate::SlicedStlPlate>,
-    catalog: Option<&PresetCatalogHandle>,
-) -> Result<Vec<u8>, SliceError> {
-    let mut archives = Vec::with_capacity(plates.len());
-    let mut model: Option<SavedModel> = None;
-    for plate in &mut plates {
-        let mut archive = plate
-            .processed
-            .archive
-            .take()
-            .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-        if archive.filament_color.is_empty()
-            && let Some(color) = plate.processed.result.extruder_colors.first()
-        {
-            archive.filament_color.clone_from(color);
-        }
-        if let Some(plate_model) = archive.stl_model.take() {
-            if let Some(model) = &mut model {
-                model.objects.extend(plate_model.objects);
-            } else {
-                model = Some(plate_model);
-            }
-        }
-        archives.push((plate.id, archive));
-    }
-    let model = model.ok_or_else(|| invalid("sliced export requires captured STL model"))?;
-    let mut identify_ids = vec![None; model.objects.len()];
-    for (_, archive) in &archives {
-        for object in &archive.objects {
-            let model_index = model
-                .objects
-                .iter()
-                .position(|candidate| candidate.name == object.name)
-                .ok_or_else(|| invalid("captured plate does not match model objects"))?;
-            let id = identify_ids
-                .get_mut(model_index)
-                .ok_or_else(|| invalid("captured plate does not match model objects"))?;
-            if id.replace(object.identify_ids.clone()).is_some() {
-                return Err(invalid("captured plate does not match model objects"));
-            }
-        }
-    }
-    if identify_ids
-        .iter()
-        .any(|ids| ids.as_ref().is_none_or(Vec::is_empty))
-    {
-        return Err(invalid("captured plate does not match model objects"));
-    }
-    // PartPlate.cpp:8422 allocates PrintObject IDs after the final arranged
-    // ModelInstance; the copied STL object contributes object/config/volume/
-    // instance/profile IDs before the first PrintObject.
-    let first_print_object_id = identify_ids
-        .iter()
-        .flatten()
-        .flat_map(|ids| ids.iter())
-        .max()
-        .copied()
-        .expect("arranged archive has model instances")
-        + 19;
-    let sliced = archives
-        .iter()
-        .zip(&plates)
-        .map(|((plate, archive), source)| SlicedMembers {
-            plate: *plate,
-            object_ids: archive
-                .objects
-                .iter()
-                .flat_map(|object| {
-                    let model_index = model
-                        .objects
-                        .iter()
-                        .position(|candidate| candidate.name == object.name)
-                        .expect("captured plate object has a model geometry");
-                    object.identify_ids.iter().enumerate().map(
-                        move |(instance_index, identify_id)| {
-                            (model_index, instance_index as u32, *identify_id)
-                        },
-                    )
-                })
-                .collect(),
-            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0),
-            slice_info: xml::slice_info(
-                archive,
-                &source.processed,
-                *plate,
-                DEFAULT_SLICED_FILAMENT_MAP,
-                (None, catalog),
-            )
-            .into_bytes(),
-            filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
-            logical_filament: 0,
-            filament_maps: None,
-            gcode: source.processed.gcode.clone(),
-            previews: None,
-        })
-        .collect();
-    write_package(
-        &model.objects,
-        archives[0].1.project_settings.clone(),
-        Some(Sliced {
-            members: sliced,
-            plate_count: None,
-            custom_gcodes: None,
-            cover_targets: Default::default(),
-            skip_model: false,
-            auxiliary: Vec::new(),
-            mesh_resources: None,
-        }),
-        (
-            &orca_tag(model.orca_version.as_deref()),
-            None,
-            None,
-            (None, None),
-            None,
-        ),
-        None,
-    )
-}
-
 /// The one loaded item the CLI and sliced exports keep: the opened file's `OrcaSlicer` tag.
 fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
     version
@@ -220,14 +102,16 @@ type PackageMetadata<'a> = (
     Option<u32>,
     Option<PlatePreviews>,
     PlateMaps,
-    Option<(String, Vec<u8>)>,
+    Vec<(String, Vec<u8>)>,
 );
 
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id, mut previews, plate_maps, layer_height_profile): PackageMetadata<'_>,
+    (loaded_metadata, saved_instance_id, mut previews, plate_maps, stored_members): PackageMetadata<
+        '_,
+    >,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -324,8 +208,8 @@ fn write_package(
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }
-    // bbs_3mf.cpp:6690: the stored layer-height profiles precede the project settings.
-    entries.extend(layer_height_profile);
+    // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
+    entries.extend(stored_members);
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
         entries.extend(scene.layer_height_profiles());

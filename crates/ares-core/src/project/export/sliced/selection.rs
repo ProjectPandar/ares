@@ -167,7 +167,7 @@ impl CliSavedSlicedProject<'_> {
                 None,
                 None,
                 (None, None),
-                None,
+                Vec::new(),
             ),
             None,
         )
