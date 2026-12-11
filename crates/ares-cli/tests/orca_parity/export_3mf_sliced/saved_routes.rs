@@ -132,6 +132,89 @@ fn saved_unsliced_export_float_vector_matches_native() {
 }
 
 #[test]
+fn saved_slice_scalar_float_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--layer-height",
+        "0.3",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, true);
+    compare_gcode(
+        &pair.native.join("out/plate_1.gcode"),
+        &pair.ares.join("out/plate_1.gcode"),
+        "; layer_height = 0.3",
+    );
+}
+
+#[test]
+fn saved_slice_scalar_float_attached_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--layer-height=0.3",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, true);
+    compare_gcode(
+        &pair.native.join("out/plate_1.gcode"),
+        &pair.ares.join("out/plate_1.gcode"),
+        "; layer_height = 0.3",
+    );
+}
+
+#[test]
+fn saved_slice_scalar_float_repeated_last_wins_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--layer-height",
+        "0.25",
+        "--layer-height",
+        "0.3",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, true);
+    compare_gcode(
+        &pair.native.join("out/plate_1.gcode"),
+        &pair.ares.join("out/plate_1.gcode"),
+        "; layer_height = 0.3",
+    );
+}
+
+#[test]
+fn saved_slice_scalar_float_omission_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, true);
+    compare_gcode(
+        &pair.native.join("out/plate_1.gcode"),
+        &pair.ares.join("out/plate_1.gcode"),
+        "; layer_height = 0.2",
+    );
+}
+
+#[test]
 fn saved_settings_export_float_vector_matches_native() {
     let pair = run_pair(&[
         "--debug",
