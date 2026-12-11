@@ -5,18 +5,12 @@ use crate::SliceError;
 
 pub(super) fn saved_instance(
     instance: &crate::ProjectInstance,
-    (object, settings, full_cli_slice, full_bambu): (
-        &crate::ProjectObject,
-        &ObjectSettings,
-        bool,
-        bool,
-    ),
+    (object, settings, full_bambu): (&crate::ProjectObject, &ObjectSettings, bool),
 ) -> Result<Instance, SliceError> {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
     if !instance.printable()
         || !safe_name(object.name())
-        || (!translation_only && !full_cli_slice)
         || (!translation_only
             && (!instance.auto_drop()
                 || !supports_build_transform(object, settings, transform, full_bambu)))
