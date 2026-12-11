@@ -82,8 +82,56 @@ fn cli_export_stls_rejects_missing_and_wrong_type_presets_before_writing_meshes(
             "../Zed.stl",
             "../Scene.3mf",
         ];
-        compare(&runner, case, &args, (Some(code), stderr), &[]);
+        compare(&runner, case, &args, (Some(code), stderr), (&[], true));
     }
+}
+
+#[test]
+fn cli_top_level_export_stls_single_stl_matches_native() {
+    compare_top(false, false);
+}
+
+#[test]
+fn cli_top_level_export_stls_single_stl_with_presets_matches_native() {
+    compare_top(false, true);
+}
+
+#[test]
+fn cli_top_level_export_stls_two_stls_with_presets_matches_native() {
+    compare_top(true, true);
+}
+
+fn compare_top(two_inputs: bool, presets: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    write_inputs(runner.work_dir());
+    let mut args = vec!["--export-stls", "custom/deep"];
+    if presets {
+        args.extend([
+            "--load-settings",
+            "../machine.json;../process.json",
+            "--load-filaments",
+            "../filament.json",
+        ]);
+    }
+    args.push("../Zed.stl");
+    let mut names = vec!["obj_1_Zed.stl"];
+    if two_inputs {
+        args.push("../Aye.stl");
+        names.push("obj_2_Aye.stl");
+    }
+    let expected = names
+        .iter()
+        .map(|name| Path::new("custom/deep").join(name))
+        .collect::<Vec<_>>();
+    compare(
+        &runner,
+        "export-top",
+        &args,
+        (Some(0), b""),
+        (&expected, false),
+    );
 }
 
 fn compare_exports(plural: bool, mixed: bool, presets: bool) {
@@ -116,7 +164,7 @@ fn compare_exports(plural: bool, mixed: bool, presets: bool) {
         .iter()
         .map(|name| Path::new(destination).join(name))
         .collect::<Vec<_>>();
-    compare(&runner, "export", &args, (Some(0), b""), &expected);
+    compare(&runner, "export", &args, (Some(0), b""), (&expected, true));
 }
 
 fn write_inputs(dir: &Path) {
@@ -140,7 +188,7 @@ fn compare(
     case: &str,
     args: &[&str],
     (code, stderr): (Option<i32>, &[u8]),
-    stls: &[PathBuf],
+    (stls, slice_route): (&[PathBuf], bool),
 ) {
     let root = runner.work_dir();
     let run = |side: &str, mut command: Command| {
@@ -180,7 +228,9 @@ fn compare(
     assert_eq!(expected_files, expected, "Native inventory");
 
     let mut cli = Command::new(env!("CARGO_BIN_EXE_ares"));
-    cli.arg("slice");
+    if slice_route {
+        cli.arg("slice");
+    }
     let (ares, actual_files, actual_stderr) = run("ares", cli);
     assert_eq!(actual_stderr, expected_stderr, "stderr");
     assert_eq!(actual_files, expected_files, "complete file inventory");

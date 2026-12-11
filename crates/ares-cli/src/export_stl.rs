@@ -77,7 +77,9 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
 
 pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
-    if !matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("stl")))
+    let plural = args.export_stls.is_some();
+    if !plural
+        && !matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("stl")))
     {
         return Err(stl_failure(
             &outputdir.join("result.stl"),
@@ -101,15 +103,16 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
             (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
+            (args.convert_unit && plural, "--convert-unit"),
         ],
     )?;
     export(ExportRequest {
         inputs: &args.inputs,
         outputdir,
-        export_stls: None,
+        export_stls: args.export_stls.as_deref(),
         repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
-        allow_newer_file: false,
+        allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
             .as_deref()

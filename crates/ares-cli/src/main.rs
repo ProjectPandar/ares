@@ -23,6 +23,7 @@ mod positional_warnings;
 mod preset_sources;
 #[cfg(target_os = "linux")]
 mod progress_pipe;
+mod project_checks;
 mod project_presets;
 mod resident_slice;
 #[cfg(target_os = "linux")]
@@ -30,11 +31,16 @@ mod result_json;
 mod settings_export;
 mod slice_plates;
 mod statistics;
-use std::{fs, io, path::Path};
+use std::{fs, io};
 
 use args::{Commands, SliceArgs, require_single_input};
 use failure::{CliFailure, slice_error_to_failure, substitution_warnings};
 use positional_warnings::PositionalWarnings;
+
+pub(crate) use project_checks::{
+    check_positional_project_version, ensure_cad_bytes_match, ensure_supported_input,
+    input_extension, is_cad_extension, split_native_list, substitutions,
+};
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let (cli, export_before_slice, info_before_slice) = args::parse();
@@ -55,7 +61,9 @@ async fn main() {
             }
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
-        None if cli.direct.export_stl => export_stl::run_direct(&cli.direct),
+        None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
+            export_stl::run_direct(&cli.direct)
+        }
         None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),
         None => {
@@ -328,72 +336,4 @@ fn report_success(
     eprint!("{}", substitution_warnings(file, &substitutions));
     #[cfg(target_os = "linux")]
     result.write(result_json::substitution_records(file, substitutions).collect());
-}
-
-fn substitutions(input: &[u8]) -> Vec<ares_core::ConfigSubstitution> {
-    ares_core::project_config_substitutions(input).unwrap_or_default()
-}
-
-/// Splits one native coStrings CLI value (`"a;b;c"`, `PrintConfig.cpp:10890-10901`).
-fn split_native_list(value: &str) -> Vec<&str> {
-    value.split(';').collect()
-}
-
-fn check_positional_project_version(
-    input: &[u8],
-    allow_newer_file: bool,
-    report_path: &Path,
-) -> Result<(), CliFailure> {
-    // For routes without a shared project load, leave archive errors to the action's importer.
-    if let Err(error @ ares_core::SliceError::FileVersionNotSupported) =
-        ares_core::validate_project_version(input, allow_newer_file)
-    {
-        return Err(slice_error_to_failure(
-            error,
-            report_path,
-            #[cfg(target_os = "linux")]
-            0,
-        ));
-    }
-    Ok(())
-}
-
-pub(crate) fn input_extension(path: &Path) -> Option<String> {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase)
-}
-
-pub(crate) fn is_cad_extension(extension: &str) -> bool {
-    matches!(extension, "step" | "stp")
-}
-
-pub(crate) fn ensure_cad_bytes_match(
-    extension: &str,
-    bytes: &[u8],
-    path: &Path,
-    #[cfg(target_os = "linux")] output: &Path,
-) -> Result<(), CliFailure> {
-    let expected = match extension {
-        "step" | "stp" => ares_core::InputFormat::Step,
-        _ => return Ok(()),
-    };
-    if ares_core::InputFormat::detect(bytes) != expected {
-        return Err(CliFailure::invalid_stl_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        ));
-    }
-    Ok(())
-}
-
-fn ensure_supported_input(path: &Path) -> Result<(), io::Error> {
-    match input_extension(path).as_deref() {
-        Some("3mf" | "stl" | "step" | "stp") => Ok(()),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "unsupported input extension: expected .3mf, .stl, .step, or .stp",
-        )),
-    }
 }
