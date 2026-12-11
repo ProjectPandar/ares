@@ -3,6 +3,15 @@
 use super::{ProjectSettingsRaw, RawConfigValue};
 use crate::SliceError;
 
+/// Which upstream self-index regeneration rule a load site ports.
+#[derive(Clone, Copy)]
+pub(crate) enum SelfIndexRule {
+    /// CLI refresh (`OrcaSlicer.cpp:3516-3548`): four range terms.
+    Refresh,
+    /// 3MF config load (`PresetBundle.cpp:6232-6237`): size only.
+    PresetBundleLoad,
+}
+
 impl ProjectSettingsRaw {
     /// A per-variant filament option stored once per filament, or once for all of them, is laid
     /// out one value per filament variant of `filament_self_index`.
@@ -49,25 +58,165 @@ impl ProjectSettingsRaw {
     }
 
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
-    /// defaults, then lays the per-variant filament options out again.
-    pub(crate) fn complete_filament_variant_defaults(&mut self) -> Result<(), SliceError> {
+    /// defaults, then lays the per-variant filament options out again. A composed
+    /// filament preset instead contributes its bundle defaults, whose nullable
+    /// override keys are nil (`PresetBundle.cpp:508-518`); absent vectors are
+    /// materialized only from such a composed preset, never from registry
+    /// defaults alone.
+    pub(crate) fn complete_filament_variant_defaults(
+        &mut self,
+        composed: bool,
+    ) -> Result<(), SliceError> {
         for key in crate::filament_options_with_variant() {
             if self.0.contains_key(*key) {
                 continue;
             }
-            let Some(definition) =
-                crate::option_definition(key).filter(|definition| definition.full_config_default)
-            else {
+            if !crate::option_definition(key)
+                .is_some_and(|definition| definition.full_config_default)
+            {
+                continue;
+            }
+            let Some(value) = completion_value(key, composed)? else {
                 continue;
             };
-            let value = crate::options::json_deserialize::decode(
-                definition.kind,
-                definition.default_wire_value,
-            )
-            .map_err(SliceError::InvalidInput)?;
             self.0.insert((*key).to_owned(), value);
         }
         self.normalize_filament_values_to_variants();
         Ok(())
     }
+
+    /// Applied-config completion at the project load boundary. Present
+    /// vectors were sized when the defaults-loaded config was composed
+    /// (`Preset.cpp:568-592`); absent vectors are materialized only from
+    /// composed filament presets, never from registry defaults alone, and
+    /// arrive through the per-slot preset overlay, not at this boundary.
+    /// This boundary sizes the self index and the settings id list and
+    /// lays the per-variant values out. The `filament_self_index` rule is
+    /// per call site: see `SelfIndexRule`.
+    pub(crate) fn normalize_preset_filament_config(
+        &mut self,
+        self_index_rule: SelfIndexRule,
+    ) -> Result<(), SliceError> {
+        let count = self.decoded_vector_len("filament_diameter");
+        if count == 0 || self.get("filament_diameter").is_none() {
+            return Ok(());
+        }
+        match self_index_rule {
+            SelfIndexRule::Refresh => self.resize_refreshed_self_index(count),
+            SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),
+        }
+        // `Preset::normalize` sizes a preset's own settings-id list to its
+        // diameter count (`Preset.cpp:592-598`); a loaded project config sizes
+        // its list to the filament (colour) count instead
+        // (`PresetBundle.cpp:6331-6333`), never truncating authored slot names
+        // when the composed diameter vector is shorter than the slot list.
+        let names_count = match self_index_rule {
+            SelfIndexRule::Refresh => count,
+            SelfIndexRule::PresetBundleLoad => {
+                let colours = self.decoded_vector_len("filament_colour");
+                if colours > 0 { colours } else { count }
+            }
+        };
+        if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
+            let mut values = values;
+            values.resize(names_count, RawConfigValue::Text(String::new()));
+            self.insert(
+                "filament_settings_id".to_owned(),
+                RawConfigValue::List(values),
+            );
+        }
+        self.normalize_filament_values_to_variants();
+        Ok(())
+    }
+
+    /// `OrcaSlicer.cpp:3516-3548` regenerates an absent or out-of-range
+    /// `filament_self_index` at the composed filament count before the
+    /// variant mapping at `:3836-3847` rewrites a present one.
+    pub(crate) fn resize_refreshed_self_index(&mut self, count: usize) {
+        let (max_self_index, min_self_index, present) = self
+            .get("filament_self_index")
+            .map_or((0, 1, false), self_index_bounds);
+        let length = self
+            .get("filament_self_index")
+            .map_or(0, RawConfigValue::len);
+        let count_i64 = count as i64;
+        let regenerated = !present
+            || max_self_index > count_i64
+            || min_self_index < 1
+            || max_self_index < count_i64
+            || length < count;
+        if !regenerated {
+            return;
+        }
+        let indices = (1..=count)
+            .map(|index| index.to_string())
+            .collect::<Vec<_>>();
+        self.insert_strings("filament_self_index", &indices);
+    }
+
+    /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
+    /// a config loaded over the full defaults has a one-entry index even when
+    /// the file has none; regenerate only when its size is below the filament
+    /// count, assigning `1..=num_filaments`.
+    fn resize_loaded_self_index(&mut self, count: usize) {
+        if self.decoded_vector_len("filament_self_index") < count {
+            let indices = (1..=count)
+                .map(|index| index.to_string())
+                .collect::<Vec<_>>();
+            self.insert_strings("filament_self_index", &indices);
+        }
+    }
+
+    fn decoded_vector_len(&self, key: &str) -> usize {
+        let Some(value) = self.get(key) else {
+            return 0;
+        };
+        match value {
+            RawConfigValue::List(values) => values.len(),
+            RawConfigValue::Text(token) => {
+                let definition = crate::option_definition(key);
+                definition
+                    .and_then(|definition| {
+                        crate::options::json_deserialize::decode(definition.kind, token).ok()
+                    })
+                    .map_or(1, |decoded| decoded.len())
+            }
+            _ => value.len(),
+        }
+    }
+}
+
+/// The value an absent variant vector is completed with: the composed
+/// preset's bundle default, or the full-config default when no filament
+/// preset was composed.
+fn completion_value(key: &str, composed: bool) -> Result<Option<RawConfigValue>, SliceError> {
+    if composed {
+        // PresetBundle.cpp:508-518 nils nullable filament override defaults.
+        let value = crate::profiles::filament_preset_default_value(key)?
+            .ok_or_else(|| SliceError::InvalidInput(format!("missing preset default for {key}")))?;
+        return Ok(Some(value));
+    }
+    crate::profiles::full_config_value(key)
+}
+
+fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
+    let parsed = (0..value.len()).map(|index| {
+        value
+            .element(index)
+            .and_then(RawConfigValue::token)
+            .and_then(|token| token.parse::<i64>().ok())
+    });
+    let mut max_self_index = 0_i64;
+    let mut min_self_index = 1_i64;
+    let mut present = true;
+    for slot in parsed {
+        match slot {
+            Some(slot) => {
+                max_self_index = max_self_index.max(slot);
+                min_self_index = min_self_index.min(slot);
+            }
+            None => present = false,
+        }
+    }
+    (max_self_index, min_self_index, present)
 }

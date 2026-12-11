@@ -74,8 +74,21 @@ impl Project {
     ) -> Result<(), SliceError> {
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
+        let composed = raw.get("pellet_flow_coefficient").is_some();
+        // The refresh regeneration (`OrcaSlicer.cpp:3516-3548`) runs only
+        // inside the preset-merge block; without a composed filament preset
+        // the load rule applies instead (`PresetBundle.cpp:6230-6237`).
+        raw.normalize_preset_filament_config(if composed {
+            crate::project::raw_settings::SelfIndexRule::Refresh
+        } else {
+            crate::project::raw_settings::SelfIndexRule::PresetBundleLoad
+        })?;
+        // The typed config completes absent variant vectors from the full
+        // print config defaults (`OrcaSlicer.cpp:4250-4259`): a composed
+        // preset's bundle nils stay absent here and inherit at slice time,
+        // so the stored raw keeps them absent too.
         let mut materialized_raw = raw.clone();
-        materialized_raw.complete_filament_variant_defaults()?;
+        materialized_raw.complete_filament_variant_defaults(false)?;
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let deserialize = if retained_thumbnails {
             deserialize_config_values
