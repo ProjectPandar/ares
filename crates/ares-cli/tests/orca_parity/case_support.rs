@@ -148,6 +148,8 @@ mod cli_enable_timelapse;
 mod cli_export_settings_stl;
 #[path = "cli_inspect_mesh.rs"]
 mod cli_inspect_mesh;
+#[path = "cli_inspect_paint.rs"]
+mod cli_inspect_paint;
 #[path = "cli_load_custom_gcodes.rs"]
 mod cli_load_custom_gcodes;
 #[path = "cli_load_defaultfila.rs"]
