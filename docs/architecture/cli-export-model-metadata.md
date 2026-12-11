@@ -105,26 +105,23 @@ the earlier spec-only holdings are retired.
 | `src/OrcaSlicer.cpp:1641-1647` | `CLI::run` reads both values into locals before loading. |
 | `src/OrcaSlicer.cpp:8062-8067` | In the sliced export branch, immediately before `export_project`, `model.mk_name` and `model.mk_version` are assigned **only when `makerlab_name` is non-empty**; a version supplied alone assigns nothing. |
 | `src/libslic3r/Model.hpp:1721-1722` | `Model::mk_name` / `mk_version` hold the pair. |
-| `src/libslic3r/Format/bbs_3mf.cpp:200-201,7285-7291,7301-7306` | The writer inserts `MakerLab` / `MakerLabVersion` into the sorted `metadata_item_map`, each only when non-empty and escaped at insertion, before the metadata-pair merge at `:7293-7299` (so a metadata pair naming `MakerLab` would override it), then escapes again at serialization. Measured placement: after `License`, before `ModificationDate`; measured double escape: `A & B` writes as `A &amp;amp; B`. |
+| `src/libslic3r/Format/bbs_3mf.cpp:200-201,7285-7291,7301-7306` | The writer inserts `MakerLab` / `MakerLabVersion` into the sorted `metadata_item_map`, each only when non-empty and escaped at insertion, before the metadata-pair merge at `:7293-7299` (so a metadata pair naming `MakerLab` would override it), then escapes again at serialization. These inserts sit outside the `!sub_model` seed block in `_add_model_file_to_archive` (`bbs_3mf.cpp:7159`), so every object sub-model file carries the same entries as the main model file (measured). Measured placement: after `License`, before `ModificationDate`; measured double escape: `A & B` writes as `A &amp;amp; B`. |
 
 Destination boundary, mirroring the metadata pairs:
 
 - `crates/ares-cli/src/args.rs` (`DirectSliceArgs`): two scalar string
   fields for the top-level route only; repeated occurrences are last-wins
   (measured upstream). The Ares-only `slice` subcommand is not extended.
-- `crates/ares-core/src/slicer_context.rs`: the pair rides the
-  context builder pattern from this file's metadata slice, applying the
-  `OrcaSlicer.cpp:8062` non-empty-name condition where the pair is handed to
-  the export seam.
-- `crates/ares-core/src/project/export.rs` (`Sliced`, `write_package`):
-  the pair forwards to `main_model` beside `model_metadata`; the arranged
-  direct-STL entry (`export_arranged_sliced_3mf`) and the single-plate
-  sliced entry (`export_sliced_3mf`) accept the pair explicitly, as they
-  do the metadata pairs.
-- `crates/ares-core/src/project/export/xml.rs` (`main_model`): inserts
-  `MakerLab` / `MakerLabVersion` (only when non-empty, metadata-origin
-  two-stage escape) before the metadata-pair merge, at their sorted
-  positions, so a same-named metadata pair still overrides them.
+- `crates/ares-cli/src/args/saved_transform.rs` (`model_metadata`):
+  under the `OrcaSlicer.cpp:8062` non-empty-name condition, the gated
+  `MakerLab` pair (and `MakerLabVersion` when non-empty) heads the
+  metadata pair list handed to the existing context/export seam. The
+  context and `Sliced` keep their metadata-slice shape; the writer
+  merges then replicate the upstream order exactly (makerlab inserts
+  before the metadata pairs merge, sorted placement, two-stage
+  escape), so a same-named metadata pair still overrides it. The mesh
+  writer (`project/export/xml/mesh_model.rs`) merges the same pair list
+  beside the version marker for each object sub-model file.
 
 Included behavior is the sliced `--export-3mf` routes (saved-project
 selection and direct-STL sliced/arranged export sharing those seams):
