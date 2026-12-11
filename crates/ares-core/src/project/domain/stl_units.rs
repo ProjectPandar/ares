@@ -40,6 +40,17 @@ impl StlUnit {
         }
     }
 
+    /// Whether `convert_from_meters`/`convert_from_imperial_units(true)`
+    /// scale an object of this volume: only objects below the mode's
+    /// threshold (Model.cpp:1003-1013/:1030-1041, thresholds at
+    /// :976/:1016 as encoded by `infer_from_solid_volume`).
+    pub(in crate::project) fn scales_volume(self, solid_volume: f32) -> bool {
+        match self {
+            Self::Meters => Self::infer_from_solid_volume(solid_volume) == Some(Self::Meters),
+            Self::Inches => Self::infer_from_solid_volume(solid_volume).is_some(),
+        }
+    }
+
     pub(in crate::project) fn millimeter_scale(self) -> f32 {
         match self {
             Self::Meters => 1000.0,
