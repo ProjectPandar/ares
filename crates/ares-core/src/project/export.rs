@@ -1,6 +1,7 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
 mod geometry;
 mod json_float;
+mod members;
 mod mesh_resources;
 mod project_settings;
 mod saved_assets;
@@ -24,10 +25,10 @@ pub use stl::{
 };
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Seek, Write};
+use std::io::Cursor;
 
 use md5::{Digest, Md5};
-use zip::{ZipWriter, write::SimpleFileOptions};
+use zip::ZipWriter;
 
 use crate::{LoadSettingsRequest, PresetCatalogHandle, SliceError};
 pub(crate) use geometry::{SavedModel, placed_stl_model};
@@ -186,7 +187,12 @@ pub fn export_arranged_sliced_3mf(
             auxiliary: Vec::new(),
             mesh_resources: None,
         }),
-        (&orca_tag(model.orca_version.as_deref()), None),
+        (
+            &orca_tag(model.orca_version.as_deref()),
+            None,
+            None,
+            (None, None),
+        ),
         None,
     )
 }
@@ -199,11 +205,18 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
         .collect()
 }
 
+type PlateMaps = (Option<String>, Option<String>);
+
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id): (&BTreeMap<String, String>, Option<u32>),
+    (loaded_metadata, saved_instance_id, mut previews, plate_maps): (
+        &BTreeMap<String, String>,
+        Option<u32>,
+        Option<PlatePreviews>,
+        PlateMaps,
+    ),
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -225,15 +238,21 @@ fn write_package(
     let sliced_output = sliced.is_some();
     let model_settings = xml::model_settings(
         &objects,
-        (sliced.as_deref(), plate_count),
-        saved_instance_id,
+        sliced.as_deref(),
+        (
+            saved_instance_id,
+            previews.is_some(),
+            &plate_maps,
+            plate_count,
+        ),
         scene,
         skip_model,
     )
     .into_bytes();
-    let has_previews = sliced
-        .as_ref()
-        .is_some_and(|members| members.iter().any(|member| member.previews.is_some()));
+    let has_previews = previews.is_some()
+        || sliced
+            .as_ref()
+            .is_some_and(|members| members.iter().any(|member| member.previews.is_some()));
     let mut entries = vec![(
         "[Content_Types].xml".to_owned(),
         xml::content_types().into_bytes(),
@@ -257,6 +276,21 @@ fn write_package(
             }
             entries.push((plate_json_name(member.plate), member.plate_json.clone()));
         }
+    }
+    if let Some(PlatePreviews {
+        primary,
+        small,
+        secondary,
+    }) = previews.take()
+    {
+        entries.push((PREVIEW_REFERENCES[0].1.to_owned(), primary));
+        entries.push((SMALL_PREVIEW.to_owned(), small));
+        entries.extend(
+            PREVIEW_REFERENCES[1..]
+                .iter()
+                .zip(secondary)
+                .map(|((_, path), bytes)| (path.to_string(), bytes)),
+        );
     }
     // bbs_3mf.cpp:7404,7437,7465: SkipModel writes no object resources, build items, object
     // files or their relationships.
@@ -331,10 +365,10 @@ fn write_package(
     entries.extend(auxiliary);
     entries.push((
         "_rels/.rels".to_owned(),
-        xml::root_relationships(has_previews).into_bytes(),
+        xml::root_relationships(has_previews, sliced_output).into_bytes(),
     ));
     if sliced_output {
-        let stream = write_members(ZipWriter::new_stream(Vec::new()), entries)?;
+        let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
         let mut bytes = stream.into_inner();
         zip_records::write_native_fields(&mut bytes)?;
         Ok(bytes)
@@ -343,32 +377,7 @@ fn write_package(
     }
 }
 
-fn write_members<W: Write + Seek>(
-    mut writer: ZipWriter<W>,
-    entries: Vec<(String, Vec<u8>)>,
-) -> Result<W, SliceError> {
-    // Native miniz supplies local wall time when absent; the ZIP epoch keeps
-    // the envelope repeatable without changing a member payload.
-    let options = SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
-    for (name, bytes) in entries {
-        // bbs_3mf.cpp:6912–6919, 6959–7024: PNGs are stored, including
-        // generated plate previews. File-backed WebP pictures use Deflate.
-        let method = if name.ends_with(".png") {
-            zip::CompressionMethod::Stored
-        } else {
-            zip::CompressionMethod::Deflated
-        };
-        writer
-            .start_file(name, options.compression_method(method))
-            .map_err(|err| invalid(err.to_string()))?;
-        writer
-            .write_all(&bytes)
-            .map_err(|err| invalid(err.to_string()))?;
-    }
-    writer.finish().map_err(|err| invalid(err.to_string()))
-}
-
-fn invalid(reason: impl Into<String>) -> SliceError {
+pub(super) fn invalid(reason: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(reason.into())
 }
 

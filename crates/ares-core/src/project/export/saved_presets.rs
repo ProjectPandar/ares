@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{deferred, geometry, invalid, orca_tag, project_settings, write_package};
+use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -107,7 +107,13 @@ impl<'a> CliUnsliced3mf<'a> {
         }
         let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
-        write_package(&[object], settings, None, (&BTreeMap::new(), None), None)
+        write_package(
+            &[object],
+            settings,
+            None,
+            (&BTreeMap::new(), None, None, (None, None)),
+            None,
+        )
     }
 }
 
@@ -127,7 +133,11 @@ fn export_saved(
     if project.plates().len() != 1 || object.volumes().len() != 1 {
         return Err(deferred("expected one saved plate and ordinary part"));
     }
-    let saved = geometry::from_saved_project(archive, project, filename, true)?;
+    let (saved, extras) =
+        geometry::from_saved_project_with_extras(archive, project, filename, false, true)?;
+    if !extras.auxiliary.is_empty() {
+        return Err(deferred("additional saved archive members"));
+    }
     project_settings::require_single_nozzle(raw)?;
     let settings = project_settings::write_raw(raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
@@ -137,11 +147,49 @@ fn export_saved(
         .saved_identify_id()
         .filter(|&id| id > 0)
         .unwrap_or(8);
+    let plate_maps = plate_maps(project);
     write_package(
         &saved.objects,
         settings,
         None,
-        (&orca_tag(saved.orca_version.as_deref()), Some(id)),
+        (
+            &project.documents().model_metadata,
+            Some(id),
+            extras.previews,
+            plate_maps,
+        ),
         None,
     )
+}
+
+/// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
+/// when the matching plate metadata keys are present.
+fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
+    let metadata = &project.documents().model_settings.plates[0].metadata;
+    let join = |values: Vec<i32>| {
+        values
+            .iter()
+            .map(i32::to_string)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let maps = metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "filament_maps" | "filament_map" => {
+                crate::project::plate_config::parse_plate_filament_map(&item.value)
+            }
+            _ => None,
+        });
+    let volumes = metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "filament_volume_maps" => {
+                crate::project::plate_config::parse_plate_volume_map(&item.value)
+            }
+            _ => None,
+        });
+    (maps.map(join), volumes.map(join))
 }

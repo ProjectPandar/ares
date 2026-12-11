@@ -1,5 +1,10 @@
 use serde::Serialize;
+use std::fmt::Write;
 
+use super::super::ObjectEntry;
+use super::super::SlicedMembers;
+use super::super::saved_assets::PREVIEW_REFERENCES;
+use super::metadata;
 use crate::SlicedArchive;
 
 pub(in crate::project::export) fn plate_json(

@@ -1,13 +1,18 @@
 use std::fmt::Write;
 
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
-use super::super::{ObjectEntry, SlicedMembers};
+use super::super::{ObjectEntry, PlateMaps, SlicedMembers};
 
 pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
-    (sliced, plate_count): (Option<&[SlicedMembers]>, Option<usize>),
-    saved_instance_id: Option<u32>,
+    sliced: Option<&[SlicedMembers]>,
+    (saved_instance_id, previews, plate_maps, plate_count): (
+        Option<u32>,
+        bool,
+        &PlateMaps,
+        Option<usize>,
+    ),
     skip_model: bool,
 ) {
     let count = plate_count.unwrap_or_else(|| sliced.map_or(1, <[_]>::len));
@@ -27,12 +32,18 @@ pub(crate) fn write_package_plates(
                 .join(" ");
             super::metadata(out, "    ", "filament_maps", &values);
         }
+        if let Some(maps) = &plate_maps.0 {
+            super::metadata(out, "    ", "filament_maps", maps);
+        }
+        if let Some(maps) = &plate_maps.1 {
+            super::metadata(out, "    ", "filament_volume_maps", maps);
+        }
         writeln!(
             out,
             "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
         )
         .unwrap();
-        if plate.is_some_and(|plate| plate.previews.is_some()) {
+        if previews || plate.is_some_and(|plate| plate.previews.is_some()) {
             for (key, path) in PREVIEW_REFERENCES {
                 super::metadata(out, "    ", key, path);
             }

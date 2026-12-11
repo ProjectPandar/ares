@@ -152,7 +152,12 @@ pub(crate) fn write(
         &objects,
         settings,
         None,
-        (&project.documents().model_metadata, None),
+        (
+            &project.documents().model_metadata,
+            None,
+            None,
+            (None, None),
+        ),
         Some(&scene),
     )
 }
