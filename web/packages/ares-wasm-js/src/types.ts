@@ -57,6 +57,8 @@ export interface SceneVolume {
   vertexCount: number;
   indexOffset: number;
   indexCount: number;
+  /** `ModelVolume::is_splittable`: the mesh holds a second disconnected patch. */
+  splittable: boolean;
 }
 
 export interface SceneInstance {

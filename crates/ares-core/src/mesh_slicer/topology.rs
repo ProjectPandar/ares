@@ -90,6 +90,43 @@ pub(crate) fn index_mesh_edges(triangles: &[[u32; 3]]) -> Result<MeshTopology, S
     })
 }
 
+/// `its_is_splittable` (MeshSplitImpl.hpp:203): some face is not reachable
+/// from face 0 across shared edges. Edge ids stay `usize` here, so unlike
+/// `index_mesh_edges` this check has no range-error path.
+pub(crate) fn has_second_patch<T: Copy + Eq + Ord + std::hash::Hash>(triangles: &[[T; 3]]) -> bool {
+    if triangles.len() <= 1 {
+        return false;
+    }
+    let mut first_face: std::collections::HashMap<(T, T), usize> = std::collections::HashMap::new();
+    let mut neighbors = vec![Vec::new(); triangles.len()];
+    for (face, triangle) in triangles.iter().enumerate() {
+        for local_edge in 0..3 {
+            let start = triangle[local_edge];
+            let end = triangle[(local_edge + 1) % 3];
+            let key = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            if let Some(other) = first_face.insert(key, face) {
+                neighbors[face].push(other);
+                neighbors[other].push(face);
+            }
+        }
+    }
+    let mut visited = vec![false; triangles.len()];
+    let mut stack = vec![0];
+    visited[0] = true;
+    while let Some(face) = stack.pop() {
+        for neighbor in &neighbors[face] {
+            if !std::mem::replace(&mut visited[*neighbor], true) {
+                stack.push(*neighbor);
+            }
+        }
+    }
+    visited.contains(&false)
+}
+
 pub(super) fn sorted_edge_uses(triangles: &[[u32; 3]]) -> Vec<EdgeUse> {
     let mut uses = Vec::with_capacity(triangles.len() * 3);
     for (face, triangle) in triangles.iter().enumerate() {

@@ -47,6 +47,8 @@ struct SceneVolume<'a> {
     vertex_count: usize,
     index_offset: usize,
     index_count: usize,
+    /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
+    splittable: bool,
 }
 
 #[derive(Serialize)]
@@ -226,6 +228,7 @@ fn pack_project_scene(
                             vertex_count: mesh.vertices().len(),
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
+                            splittable: volume.is_splittable(),
                         }
                     })
                     .collect();
@@ -321,6 +324,7 @@ fn model_scene(model: &Model) -> SceneData {
                 vertex_count,
                 index_offset: 0,
                 index_count: vertex_count,
+                splittable: model.is_splittable(),
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
