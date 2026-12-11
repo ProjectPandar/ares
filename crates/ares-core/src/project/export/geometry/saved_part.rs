@@ -69,6 +69,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
+            paint_color: Default::default(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
         },

@@ -50,6 +50,8 @@ pub struct PlaterEdits {
     /// Object settings by model id. `None` restores inheritance.
     pub(crate) object_support: BTreeMap<u32, Option<crate::OrcaBool>>,
     pub(crate) filament: super::FilamentEdits,
+    /// The painting of each model part a Color Painting remap changed, by object and part id.
+    pub(crate) paint: super::PaintEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
     pub(crate) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
 }
@@ -66,6 +68,7 @@ impl PlaterEdits {
         layer_height_profiles: BTreeMap::new(),
         object_support: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
+        paint: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
         purge_mode: None,
     };

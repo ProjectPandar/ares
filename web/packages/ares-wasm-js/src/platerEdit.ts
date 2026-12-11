@@ -38,6 +38,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.setObjectSupport(edit.object, edit.enabled);
     case "setFilamentCell":
       return session.setFilamentCell(JSON.stringify(edit.target), edit.slot, edit.count);
+    case "remapFilaments":
+      return session.remapFilaments(edit.object, new Int32Array(edit.targets));
     case "editFilamentSlots":
       return session.editFilamentSlots(JSON.stringify(edit.edit));
     case "addPlate":
