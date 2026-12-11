@@ -158,6 +158,7 @@ pub(crate) fn write(
             None,
             (None, None),
             Vec::new(),
+            None,
         ),
         Some(&scene),
     )
