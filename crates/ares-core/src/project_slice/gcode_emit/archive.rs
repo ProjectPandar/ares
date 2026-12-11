@@ -118,6 +118,14 @@ pub(super) fn facts(
             (raw, Some(model))
         }
     };
+    // PrintApply.cpp:1389-1392,2273: the plate record is support-used when
+    // the full config or any object config enables support.
+    let support_used = settings.process.object.enable_support.0
+        || traversal
+            .resolved
+            .objects
+            .iter()
+            .any(|resolved| resolved.object.enable_support.0);
     Ok(ArchivePlate {
         source,
         objects,
@@ -127,6 +135,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        support_used,
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
         saved_filament_maps,
@@ -194,6 +203,7 @@ pub(super) fn sliced_archive(
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
+        support_used: facts.support_used,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         saved_filament_maps: facts.saved_filament_maps,

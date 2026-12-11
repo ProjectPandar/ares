@@ -246,6 +246,7 @@ fn saved_part(
                 volume.volume_type(),
                 crate::ProjectVolumeType::ParameterModifier
                     | crate::ProjectVolumeType::NegativeVolume
+                    | crate::ProjectVolumeType::SupportEnforcer
             ))
     {
         return Err(deferred("expected ordinary model parts"));
@@ -253,7 +254,9 @@ fn saved_part(
     let mut saved = model_part(volume);
     if matches!(
         volume.volume_type(),
-        crate::ProjectVolumeType::ParameterModifier | crate::ProjectVolumeType::NegativeVolume
+        crate::ProjectVolumeType::ParameterModifier
+            | crate::ProjectVolumeType::NegativeVolume
+            | crate::ProjectVolumeType::SupportEnforcer
     ) {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {

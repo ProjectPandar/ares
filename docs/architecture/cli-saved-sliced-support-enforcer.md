@@ -96,6 +96,24 @@ lookup finds an entry for the enforcer volume id is part of the audit, and
 the lookup stays as-is unless the witness proves otherwise (the negative
 audit found the entry present).
 
+## Slice-info support flags (support-enabled witness audit)
+
+The support-enabled witness also exposes two hardcoded `slice_info.config`
+values on this route (`project/export/xml.rs`): `support_used` and the
+filament `used_for_support` were both literal `false`, while Native writes
+`true` whenever support is enabled or filament support volume is used.
+Upstream derives them independently (`bbs_3mf.cpp:8786`, `:8927`):
+`plate_data->is_support_used` comes from `Print::is_support_used()`
+(`PartPlate.cpp:8490`), set in `PrintApply.cpp:1389-1392` from the full
+config `enable_support` and OR-ed per object at `:2273`; a filament's
+`used_for_support` is `support_volumes_per_extruder[id] > EPSILON`
+(`bbs_3mf.cpp:782-783`, `EPSILON` = 1e-4 at `libslic3r.h:57`). The sliced
+archive therefore carries `support_used` (full resolved object options
+OR any resolved object option, computed where the archive facts are built
+from the same resolved views) and the writer emits both flags from the
+archive and the processor statistics' first support volume. Support-off
+archives keep the previous literal `false` bytes.
+
 ## Included
 
 - Admit `SupportEnforcer` volumes at the `ids.rs` and `saved.rs` refusal
