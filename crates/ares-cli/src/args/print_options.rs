@@ -78,6 +78,7 @@ pub(super) fn command() -> Command {
                 let keys = enum_keys(definition, metadata);
                 ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
             }
+            OptionValueKind::Points => ValueParser::new(parse_points_operand),
             _ => continue,
         };
         let mut names =
@@ -268,6 +269,17 @@ fn parse_enum_operand(operand: &str, keys: &'static [&'static str]) -> Result<St
             .then(|| item.to_owned())
             .ok_or_else(|| "expected a comma-separated list of enum keys".to_owned())
     })
+}
+
+fn parse_points_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1623-1625: extended exclusion-volume syntax (`|`, `;` or
+    // `..`) is rejected; every other operand passes verbatim to the lenient
+    // core decode, which reads missing or non-numeric coordinates as zero.
+    if operand.contains('|') || operand.contains(';') || operand.contains("..") {
+        Err("expected comma-separated x/y points without extended syntax".to_owned())
+    } else {
+        Ok(operand.to_owned())
+    }
 }
 
 fn parse_nullable_vector_operand(
