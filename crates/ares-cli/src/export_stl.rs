@@ -155,7 +155,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         &[
             (args.arrange.forced() && !arrange_default, "--arrange"),
             (
-                args.orient.is_some_and(|value| value != 0) && !all_stl,
+                args.orient.is_some_and(|value| value != 0) && !all_stl && !arrange_default,
                 "--orient",
             ),
             (args.export_statistics, "--export-statistics"),
