@@ -84,13 +84,16 @@ pub(super) fn run(
                 .then_some(args.uptodate_settings.unwrap_or_default())
         });
         replacement_refresh = native_refresh::load_for_replacement(
-            args.datadir.as_deref(),
-            args.resources_dir,
-            refresh_settings,
+            native_refresh::RefreshInputs {
+                datadir: args.datadir,
+                resources_dir: args.resources_dir,
+                settings: refresh_settings,
+                filaments: None,
+                #[cfg(target_os = "linux")]
+                output: &result_path,
+            },
             &admitted,
             &filaments,
-            #[cfg(target_os = "linux")]
-            &result_path,
         )?;
         (
             CliPlatesSettings::Files {
@@ -124,13 +127,15 @@ pub(super) fn run(
             && let Some(source) = source
         {
             refresh = native_refresh::load_for_project(
-                args.datadir.as_deref(),
-                args.resources_dir,
-                args.uptodate_settings,
-                args.uptodate_filaments,
+                native_refresh::RefreshInputs {
+                    datadir: args.datadir,
+                    resources_dir: args.resources_dir,
+                    settings: args.uptodate_settings,
+                    filaments: args.uptodate_filaments,
+                    #[cfg(target_os = "linux")]
+                    output: &result_path,
+                },
                 &source,
-                #[cfg(target_os = "linux")]
-                &result_path,
             )?;
             (
                 CliPlatesSettings::RetainedRefresh(&refresh),

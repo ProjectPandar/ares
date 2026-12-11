@@ -1,14 +1,11 @@
-use std::{
-    fs,
-    io::{Cursor, Read, Write},
-};
+use std::io::{Cursor, Read, Write};
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use ares_core::GenerationMetadata;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use super::super::{ARGS, OrcaRunner, result_code, run_ares, stages, write_input};
+use super::super::OrcaRunner;
 use super::{CANTILEVER, DISTINCT, STOCK, with_settings};
 use crate::runner::native_api_cli::NativeCase;
 
@@ -63,7 +60,7 @@ pub(super) fn custom_gcode_project(sequence: &str, kind: &str) -> Vec<u8> {
 pub(super) fn support_project(sequence: &str) -> Vec<u8> {
     let first_mesh = support_mesh(1);
     let second_mesh = support_mesh(3);
-    let input = super::super::rewrite_project(DISTINCT, |member, bytes| match member {
+    let input = super::super::super::rewrite_project(DISTINCT, |member, bytes| match member {
         "3D/Objects/cube10.stl_1.model" => first_mesh.clone(),
         "3D/Objects/block.stl_2.model" => second_mesh.clone(),
         _ => bytes,
