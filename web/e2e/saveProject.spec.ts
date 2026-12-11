@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
@@ -273,26 +273,26 @@ test("saving a project with an unsupported negative volume explains why it canno
 
 // Opening a project sizes its filament maps to the filament count (Plater.cpp:8911-8926), and Save Project writes
 // them (Plater.cpp:20493). See docs/architecture/2026-12-10-loaded-project-filament-maps.md.
-test("Save Project writes the filament maps an opened project resized to its filament count", async ({
-  page,
-}, info) => {
+/**
+ * Opens `tests/parity/<directory>/<name>` with the Bambu Lab printers installed and saves it. Every member of the
+ * Native re-export, in both lanes, must equal that of the GUI's save: the archive with its project config replaced by
+ * the GUI probe's opened `full_fff_config`, which Save Project writes (Plater.cpp:20493). `basis` checks the stored
+ * and GUI configs first.
+ */
+async function expectGuiSave(
+  page: Page,
+  info: TestInfo,
+  [directory, name]: [string, string],
+  basis: (stored: Record<string, unknown>, gui: Record<string, unknown>) => void,
+) {
   const probe = presetSelectProbe();
   test.skip(probe === null, "Requires the OrcaSlicer preset-select probe");
-  const name = "h2d-stock.3mf";
   const opened = info.outputPath("opened", name);
   mkdirSync(resolve(opened, ".."), { recursive: true });
-  copyFileSync(join(root, "tests", "parity", "non-tower-retraction", name), opened);
-  const maps = (config: Record<string, unknown>) =>
-    ["filament_map", "filament_nozzle_map", "filament_volume_map"].map((key) => config[key]);
+  copyFileSync(join(root, "tests", "parity", directory, name), opened);
   const stored = JSON.parse(strFromU8(unzipSync(readFileSync(opened))[projectConfig])) as Record<string, unknown>;
-  expect(maps(stored), "the stored maps are shorter than the two filaments").toEqual([["1", "2"], ["1"], ["0"]]);
-
   const { full_fff_config: config } = nativeSelection(probe!, `${info.outputPath("native-opened")}/`, opened, ["BBL"]);
-  expect(maps(JSON.parse(config) as Record<string, unknown>), "the GUI's opened maps").toEqual([
-    ["1", "2"],
-    ["1", "0"],
-    ["0", "0"],
-  ]);
+  basis(stored, JSON.parse(config) as Record<string, unknown>);
   await installPrinters(page, "All Bambu Lab models");
   await openProject(page, opened);
   const downloaded = info.outputPath("saved", name);
@@ -310,4 +310,33 @@ test("Save Project writes the filament maps an opened project resized to its fil
     nativeExport(reference, fromReference, leg);
     expect(comparedMembers(fromWeb), `${leg} OrcaSlicer re-export`).toEqual(comparedMembers(fromReference));
   }
+}
+
+test("Save Project writes the filament maps an opened project resized to its filament count", async ({
+  page,
+}, info) => {
+  const maps = (config: Record<string, unknown>) =>
+    ["filament_map", "filament_nozzle_map", "filament_volume_map"].map((key) => config[key]);
+  await expectGuiSave(page, info, ["non-tower-retraction", "h2d-stock.3mf"], (stored, gui) => {
+    expect(maps(stored), "the stored maps are shorter than the two filaments").toEqual([["1", "2"], ["1"], ["0"]]);
+    expect(maps(gui), "the GUI's opened maps").toEqual([
+      ["1", "2"],
+      ["1", "0"],
+      ["0", "0"],
+    ]);
+  });
+});
+
+test("Save Project writes the defaults of stored keys that no preset or project option loads", async ({
+  page,
+}, info) => {
+  await expectGuiSave(
+    page,
+    info,
+    ["filament-group-flush-mechanisms", "h2c_auto_flush_h2c_two_defined_xy.3mf"],
+    (stored, gui) => {
+      expect(stored.filament_map_2, "the stored engine-derived map").toEqual(["1", "1"]);
+      expect(gui.filament_map_2, "the GUI's default").toEqual(["1"]);
+    },
+  );
 });

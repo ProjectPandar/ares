@@ -35,7 +35,7 @@ pub(in crate::profiles) struct Selected<'a> {
 
 /// PresetBundle.cpp:124-172 `s_project_options`: full_fff_config takes these from the project config
 /// over the presets (5542).
-const PROJECT_OPTIONS: [&str; 25] = [
+pub(super) const PROJECT_OPTIONS: [&str; 25] = [
     "flush_volumes_vector",
     "flush_volumes_matrix",
     "filament_colour",

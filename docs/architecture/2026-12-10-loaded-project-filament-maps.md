@@ -48,7 +48,8 @@ registered default. The colour-type fill (8939-8949) is already in
   (PrintConfig.cpp:3100-3109) is in no preset option list and not in `s_project_options`, so
   a GUI save writes its default. On
   `filament-group-flush-mechanisms/h2c_auto_flush_h2c_two_defined_xy` the browser saves the
-  stored `["1","1"]` and the GUI saves `["1"]`. This needs its own premise.
+  stored `["1","1"]` and the GUI saves `["1"]`. See
+  `2026-12-10-loaded-project-unlisted-keys.md`.
 - **Two H2C fixtures that differ in more than the maps.** On
   `filament-group-flush-mechanisms/h2c_manual_multi_nozzle` and
   `h2c-nozzle-carryover/nonzero-load-unload`, the Native re-exports of a browser save and of
