@@ -107,11 +107,15 @@ impl Project {
             self.set_instance_transform(object, instance, transform);
         }
         for object in &edits.added_objects {
-            if !self
+            if let Some(existing) = self
                 .objects
                 .iter()
-                .any(|current| current.id() == object.id())
+                .position(|current| current.id() == object.id())
             {
+                // An object split to parts keeps its loaded id; the edited
+                // object (already in its current state) replaces the reload.
+                self.objects[existing] = object.clone();
+            } else {
                 self.objects.push(object.clone());
             }
         }

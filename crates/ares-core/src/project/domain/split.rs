@@ -4,7 +4,7 @@ use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d,
 };
-use crate::{SliceError, mesh_slicer::index_mesh_edges};
+use crate::{SliceError, mesh_slicer::index_mesh_edges, options::OrcaInt};
 
 #[derive(Clone)]
 struct Component {
@@ -55,11 +55,7 @@ impl Project {
                 next_volume_id += 1;
                 let object_id = next_object_id;
                 next_object_id += 1;
-                let name = if one_component {
-                    volume.name.clone()
-                } else {
-                    format!("{}_{}", source.name, object_counter)
-                };
+                let name = split_object_name(one_component, volume, source, object_counter);
                 object_counter += 1;
                 let (new_volume, shift) =
                     split_volume_geometry(volume, component, volume_id, false);
@@ -108,6 +104,9 @@ impl Project {
             ));
         }
         let source_volume = source_volume.clone();
+        // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
+        // to the source volume's extruder id.
+        let extruder = source_volume.effective_filament(source);
         let mut next_volume_id = self.next_volume_id();
         let volumes = components
             .into_iter()
@@ -116,6 +115,7 @@ impl Project {
                 let id = next_volume_id;
                 next_volume_id += 1;
                 let (mut volume, _) = split_volume_geometry(&source_volume, component, id, true);
+                volume.region_overrides.extruder = Some(OrcaInt(extruder));
                 volume.name = format!("{}_{}", source_volume.name, index + 1);
                 volume
             })
@@ -123,6 +123,10 @@ impl Project {
         self.objects[object]
             .volumes
             .splice(volume..=volume, volumes);
+        // `ModelVolume::split` (`Model.cpp:2965-3027`) resets each part's
+        // source to the live volume frame; the imported instance frame
+        // therefore follows the live instances after a split to parts.
+        self.objects[object].import_instances = self.objects[object].instances.clone();
         Ok(())
     }
 
@@ -193,23 +197,33 @@ fn split_mesh(mesh: &ProjectMesh) -> Result<Vec<Component>, SliceError> {
         if visited[first] {
             continue;
         }
-        let mut faces = vec![first];
-        visited[first] = true;
-        let mut stack = vec![first];
-        while let Some(face) = stack.pop() {
-            for neighbor in neighbors[face].into_iter().flatten() {
-                if !std::mem::replace(&mut visited[neighbor], true) {
-                    faces.push(neighbor);
-                    stack.push(neighbor);
-                }
-            }
-        }
+        let faces = collect_component_faces(first, &neighbors, &mut visited);
         if faces.len() < 3 {
             continue;
         }
         components.push(component(mesh, &faces));
     }
     Ok(components)
+}
+
+fn collect_component_faces(
+    first: usize,
+    neighbors: &[[Option<usize>; 3]],
+    visited: &mut [bool],
+) -> Vec<usize> {
+    let mut faces = vec![first];
+    visited[first] = true;
+    let mut stack = vec![first];
+    while let Some(face) = stack.pop() {
+        for neighbor in neighbors[face].into_iter().flatten() {
+            if std::mem::replace(&mut visited[neighbor], true) {
+                continue;
+            }
+            faces.push(neighbor);
+            stack.push(neighbor);
+        }
+    }
+    faces
 }
 
 fn component(mesh: &ProjectMesh, faces: &[usize]) -> Component {
@@ -253,7 +267,7 @@ fn component(mesh: &ProjectMesh, faces: &[usize]) -> Component {
     let signed_volume: f64 = triangles
         .iter()
         .map(|&[a, b, c]| {
-            let p = |i: u32| vertices[i as usize].clone();
+            let p = |i: u32| vertices[i as usize];
             let (p0, p1, p2) = (p(a), p(b), p(c));
             (p0.x * (p1.y * p2.z - p1.z * p2.y) - p0.y * (p1.x * p2.z - p1.z * p2.x)
                 + p0.z * (p1.x * p2.y - p1.y * p2.x))
@@ -269,6 +283,18 @@ fn component(mesh: &ProjectMesh, faces: &[usize]) -> Component {
         mesh: ProjectMesh::new(vertices, triangles, face_properties),
         center,
     }
+}
+
+fn split_object_name(
+    one_component: bool,
+    volume: &ProjectVolume,
+    source: &ProjectObject,
+    object_counter: usize,
+) -> String {
+    if one_component {
+        return volume.name.clone();
+    }
+    format!("{}_{}", source.name, object_counter)
 }
 
 fn split_volume_geometry(
