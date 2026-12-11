@@ -149,16 +149,6 @@ fn assert_refuses(runner: &OrcaRunner, root: &Path, label: &str, fixture: &[u8])
 }
 
 #[test]
-fn cli_saved_sliced_3mf_with_one_negative_volume_refuses() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let fixture =
-        include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf");
-    assert_refuses(&runner, runner.work_dir(), "negative", fixture);
-}
-
-#[test]
 fn cli_saved_sliced_3mf_with_one_support_enforcer_volume_refuses() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

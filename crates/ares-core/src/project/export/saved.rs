@@ -237,12 +237,20 @@ fn saved_part(
         .find(|entry| entry.id == volume.id())
         .ok_or_else(|| deferred("expected saved part settings"))?;
     if volume.volume_type() != crate::ProjectVolumeType::ModelPart
-        && !(full_cli_slice && volume.volume_type() == crate::ProjectVolumeType::ParameterModifier)
+        && !(full_cli_slice
+            && matches!(
+                volume.volume_type(),
+                crate::ProjectVolumeType::ParameterModifier
+                    | crate::ProjectVolumeType::NegativeVolume
+            ))
     {
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    if volume.volume_type() == crate::ProjectVolumeType::ParameterModifier {
+    if matches!(
+        volume.volume_type(),
+        crate::ProjectVolumeType::ParameterModifier | crate::ProjectVolumeType::NegativeVolume
+    ) {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {
             saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
