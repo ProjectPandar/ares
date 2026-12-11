@@ -60,7 +60,6 @@ pub(super) async fn run_direct(
         && stl
         && !sliced
         && placement == ares_core::Placement::None
-        && !args.ground.requested()
         && !refresh_default_filament;
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
