@@ -36,8 +36,8 @@ struct PackageOptions<'a> {
     preserve_saved_plate_metadata: bool,
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
-    layer_height_profile: Option<(String, Vec<u8>)>,
     arranged: bool,
+    stored_members: Vec<(String, Vec<u8>)>,
 }
 
 fn write_sliced_3mf_package(
@@ -50,8 +50,8 @@ fn write_sliced_3mf_package(
         preserve_saved_plate_metadata,
         catalog,
         mesh_resources,
-        layer_height_profile,
         arranged,
+        stored_members,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -125,7 +125,7 @@ fn write_sliced_3mf_package(
             None,
             None,
             (None, None),
-            layer_height_profile,
+            stored_members,
         ),
         None,
     )
@@ -314,10 +314,15 @@ impl<'a> CliSavedSlicedProject<'a> {
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project()))
                 .flatten(),
-            layer_height_profile: crate::project::layer_height_profiles::write(
-                loaded.project().objects(),
-            ),
             arranged: context.cli_force_arrange,
+            stored_members: crate::project::layer_height_profiles::write(
+                loaded.project().objects(),
+            )
+            .into_iter()
+            .chain(crate::project::brim_ear_points::write(
+                loaded.project().objects(),
+            ))
+            .collect(),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,

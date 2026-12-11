@@ -100,7 +100,13 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                 &model.objects,
                 settings,
                 None,
-                (&BTreeMap::new(), identify_id, None, (None, None), None),
+                (
+                    &BTreeMap::new(),
+                    identify_id,
+                    None,
+                    (None, None),
+                    Vec::new(),
+                ),
                 None,
             )
         },
