@@ -128,6 +128,38 @@ fn excluded_domains_preserve_all_original_facets() {
     }
 }
 
+#[test]
+fn repeated_corner_only_mesh_fails_to_load() {
+    // Every facet collapsed to a repeated corner: removal leaves no remainder.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/parity/cube10.stl");
+    let mut input = fs::read(path).unwrap();
+    let count = u32::from_le_bytes(input[80..84].try_into().unwrap()) as usize;
+    for facet in 0..count {
+        let base = 84 + facet * 50;
+        let second = input[base + 24..base + 36].to_vec();
+        input[base + 36..base + 48].copy_from_slice(&second);
+    }
+    let error = load_model(&input).unwrap_err();
+    assert!(error.to_string().contains("degenerate"), "{error}");
+}
+
+#[test]
+fn repeated_corner_with_unrepairable_remainder_fails_to_load() {
+    // The excluded-degenerate remainder plus one repeated-corner facet.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/stl-closed-import-repair/excluded-degenerate.stl");
+    let mut input = fs::read(path).unwrap();
+    let count = u32::from_le_bytes(input[80..84].try_into().unwrap()) + 1;
+    input[80..84].copy_from_slice(&count.to_le_bytes());
+    input.extend_from_slice(&[0u8; 12]);
+    for coordinate in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0] {
+        input.extend_from_slice(&coordinate.to_le_bytes());
+    }
+    input.extend_from_slice(&[0u8; 2]);
+    let error = load_model(&input).unwrap_err();
+    assert!(error.to_string().contains("degenerate"), "{error}");
+}
+
 fn compare_import(case: &str) {
     let Some(native) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
