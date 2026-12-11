@@ -47,7 +47,11 @@ pub(super) fn append(
         start.metadata,
         (start.first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (start.layer_count, state.writer_temperatures),
+        (
+            start.layer_count,
+            state.writer_temperatures,
+            state.initial_filaments.non_support(),
+        ),
     )?;
     motion::refresh_writer_state(&mut config, state);
     let rendered = template::render_for_filament(
