@@ -146,16 +146,17 @@ pub(super) fn load_project_source(
             force_arrange: true,
             allow_rotations,
             allow_multicolor_oneplate,
+            align_to_y_axis,
             ..
-        } => Some((allow_rotations, allow_multicolor_oneplate)),
+        } => Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)),
         ProjectInput::ReplacementCliBytes {
             force_arrange: true,
             allow_rotations,
             ..
-        } => Some((allow_rotations, None)),
+        } => Some((allow_rotations, None, None)),
         _ => None,
     };
-    if let Some((allow_rotations, allow_multicolor_oneplate)) = arrange_options
+    if let Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) = arrange_options
         && project.documents().bbl_family_3mf
     {
         project = match source.plate.filter(|&plate| plate > 0) {
@@ -164,6 +165,7 @@ pub(super) fn load_project_source(
                 plate,
                 allow_rotations,
                 allow_multicolor_oneplate,
+                align_to_y_axis,
             )?,
             // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
             // on the refreshed grid and rebuild membership before selecting plate views.
