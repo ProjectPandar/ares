@@ -3,12 +3,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::{LoadSettingsFile, LoadSettingsRequest, SliceError};
+use ares_core::{LoadSettingsRequest, SliceError};
 
 use crate::{
     CliFailure, SliceArgs, args::DirectSliceArgs, failure::StlExportFailure,
     preset_sources::borrow_preset_labels,
 };
+
+mod validate;
 
 struct ExportRequest<'a> {
     inputs: &'a [PathBuf],
@@ -88,7 +90,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     let blocked = |input: &PathBuf| {
         let ext = input.extension();
         !ext.is_some_and(|e| e.eq_ignore_ascii_case("stl"))
-            && !(raw && ext.is_some_and(|e| e.eq_ignore_ascii_case("3mf")))
+            && !ext.is_some_and(|e| e.eq_ignore_ascii_case("3mf"))
     };
     if !plural && let Some(input) = args.inputs.iter().find(|input| blocked(input)) {
         // Upstream dispatches by extension (Model.cpp read_from_file): the
@@ -134,13 +136,18 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
     // the default arrange; omitted/auto values keep it armed. The
     // singular and plural actions share the pipeline (`:6398-6412`), so
-    // the arranged route also serves plural STL inputs.
+    // the arranged route also serves plural STL and plain 3MF inputs.
     let all_stl = args.inputs.iter().all(|input| {
         input
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
     });
-    let arrange_default = !args.arrange.disabled() && all_stl;
+    let all_stl_or_plain = args.inputs.iter().all(|input| {
+        input
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
+    });
+    let arrange_default = !args.arrange.disabled() && all_stl_or_plain;
     let plain_raw_convert =
         !plural && raw && args.inputs.len() == 1 && !all_stl && !blocked(&args.inputs[0]);
     reject_unsupported(
@@ -148,7 +155,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         &[
             (args.arrange.forced() && !arrange_default, "--arrange"),
             (
-                args.orient.is_some_and(|value| value != 0) && !arrange_default && !all_stl,
+                args.orient.is_some_and(|value| value != 0) && !all_stl,
                 "--orient",
             ),
             (args.export_statistics, "--export-statistics"),
@@ -163,7 +170,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
             (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
             (
-                args.convert_unit && !arrange_default && !all_stl && !plain_raw_convert,
+                args.convert_unit && !all_stl && !plain_raw_convert,
                 "--convert-unit",
             ),
         ],
@@ -244,7 +251,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
     }
     let artifacts = if args.arrange_default && !files.is_empty() {
-        validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+        validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
         let settings_files = crate::preset_sources::read_preset_files(&args.load_settings)?;
         let filament_files = crate::preset_sources::read_preset_files(&args.load_filaments)?;
         let settings = crate::preset_sources::as_load_settings_files(&settings_files);
@@ -297,7 +304,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
     if !(args.arrange_default && !files.is_empty()) {
-        validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+        validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
     }
     let dir = args
         .export_stls
@@ -330,71 +337,4 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     }
     .write(&report_path);
     Ok(())
-}
-
-fn validate_presets(
-    settings: &[&str],
-    filaments: &[&str],
-    report: &Path,
-) -> Result<(), CliFailure> {
-    let preset_error = |code, message, stderr| {
-        CliFailure::export_failure(
-            #[cfg(target_os = "linux")]
-            report,
-            (code, message),
-            stderr,
-        )
-    };
-    #[cfg(not(target_os = "linux"))]
-    let _ = report;
-    let invalid = |stderr| {
-        preset_error(
-            -5,
-            "The input preset file is invalid and can not be parsed.",
-            stderr,
-        )
-    };
-    let read = |label: &str| {
-        fs::read_to_string(label).map_err(|err| match err.kind() {
-            std::io::ErrorKind::NotFound => preset_error(
-                -3,
-                "The input files to the slicer are not found.",
-                format!("operator(): can not find setting file: {label}\n"),
-            ),
-            _ => invalid(String::new()),
-        })
-    };
-
-    let filaments = filaments.iter().copied().filter(|label| !label.is_empty());
-    let settings = settings
-        .iter()
-        .copied()
-        .map(|label| read(label).map(|json| (label, json)))
-        .collect::<Result<Vec<_>, _>>()?;
-    let filaments = filaments
-        .map(|label| read(label).map(|json| (label, json)))
-        .collect::<Result<Vec<_>, _>>()?;
-    fn preset_files<'a>(files: &'a [(&str, String)]) -> Vec<LoadSettingsFile<'a>> {
-        files
-            .iter()
-            .map(|(label, json)| LoadSettingsFile {
-                label,
-                json,
-                source_identity: None,
-            })
-            .collect()
-    }
-    ares_core::validate_stl_export_presets(&LoadSettingsRequest {
-        loaded_sources: None,
-        settings: &preset_files(&settings),
-        filaments: &preset_files(&filaments),
-    })
-    .map_err(|err| {
-        invalid(match err {
-            SliceError::InvalidInput(detail) if detail.starts_with("duplicate ") => {
-                format!("{detail}\n")
-            }
-            _ => String::new(),
-        })
-    })
 }
