@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use quick_xml::{Reader, events::Event};
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, StlUnit, Transform3d,
+    ArchiveLimits, PackagePath, Point3d, ProjectArchive, StlUnit, Transform3d,
     model_xml::{ModelDocument, ModelObjectType, ModelUnit},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
@@ -181,6 +181,29 @@ pub(super) fn arranged_model(mesh: &Mesh) -> crate::ImportedStl {
         .collect();
     let model = crate::Model::new(crate::InputFormat::ThreeMf, triangles);
     crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
+}
+
+/// Orientation model for one plain mesh, with the plain
+/// decomposition (`bbs_3mf.cpp:2337-2358`): the model is built from
+/// the already-centered vertices, so `from_model` re-centers it to
+/// a ≈zero volume offset, and the instance carries the world
+/// offset (bbox center plus build-item offset) instead of the
+/// STL grounding default.
+pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
+    let triangles = mesh
+        .faces
+        .iter()
+        .map(|face| {
+            crate::Triangle::new((*face).map(|index| {
+                let vertex = mesh.vertices[index];
+                crate::Point3::new(vertex[0], vertex[1], vertex[2])
+            }))
+        })
+        .collect();
+    let model = crate::Model::new(crate::InputFormat::ThreeMf, triangles);
+    let offset: [f64; 3] = std::array::from_fn(|i| mesh.center[i] + mesh.offset[i]);
+    crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
+        .with_plain_instance_offset(Point3d::new(offset[0], offset[1], offset[2]))
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {

@@ -148,14 +148,18 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
     });
     let arrange_default = !args.arrange.disabled() && all_stl_or_plain;
-    let plain_raw_convert =
-        !plural && raw && args.inputs.len() == 1 && !all_stl && !blocked(&args.inputs[0]);
+    let plain_raw_convert = !plural
+        && raw
+        && args.inputs.len() == 1
+        && !all_stl
+        && !blocked(&args.inputs[0])
+        && args.orient != Some(1);
     reject_unsupported(
         outputdir,
         &[
             (args.arrange.forced() && !arrange_default, "--arrange"),
             (
-                args.orient.is_some_and(|value| value != 0) && !all_stl && !arrange_default,
+                args.orient.is_some_and(|value| value != 0) && !all_stl_or_plain,
                 "--orient",
             ),
             (args.export_statistics, "--export-statistics"),

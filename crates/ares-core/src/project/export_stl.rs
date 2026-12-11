@@ -243,14 +243,9 @@ fn export_models<'a>(
             }
             _ => None,
         };
-        if orient
-            && !filename
-                .rsplit_once('.')
-                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("stl"))
-        {
-            return Err(unsupported("STL export orientation requires STL input"));
-        }
-        if orient {
+        let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
+        let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
+        if orient && is_stl {
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
             let (model, solid_volume) = geometry::load_closed_model(input)?;
@@ -260,6 +255,22 @@ fn export_models<'a>(
                 imported.convert_to_millimeters(unit);
             }
             models.push(imported);
+        } else if orient {
+            if !extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+                return Err(unsupported(
+                    "STL export orientation requires STL or plain 3MF input",
+                ));
+            }
+            if unit.is_some() {
+                return Err(unsupported(
+                    "plain 3MF STL export orientation with unit conversion",
+                ));
+            }
+            // One plain parse feeds both the export meshes and the
+            // plain-decomposition orientation models.
+            let meshes = geometry::load(input, filename, None)?;
+            models.extend(meshes.iter().map(geometry::orientation_model));
+            objects.extend(meshes);
         } else {
             objects.extend(geometry::load(input, filename, unit)?);
         }
