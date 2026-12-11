@@ -253,6 +253,7 @@ fn incompatible_action(args: &DirectSliceArgs) -> Option<&'static str> {
     [
         (args.selection.is_some(), "slice"),
         (args.inspect_paint.is_some(), "inspect-paint"),
+        (args.info, "info"),
         (args.export_settings.is_some(), "export-settings"),
         (args.export_3mf.is_some(), "export-3mf"),
         (args.export_statistics, "export-statistics"),
