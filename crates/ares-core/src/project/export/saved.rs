@@ -91,10 +91,14 @@ pub(in crate::project::export) fn from_saved_selection(
             )
             && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
     });
+    let additional: Vec<_> = additional.cloned().collect();
+    // bbs_3mf.cpp:7360-7362,7657-7659: drop a fully shared object's empty
+    // split member only when an imported reuse explains it.
+    let additional = saved_assets::drop_explained_empty_splits(&mut archive, project, additional)?;
     let additional = if full_cli_slice {
-        additional.cloned().collect::<Vec<_>>()
+        additional
     } else {
-        saved_assets::unsliced_admitted(additional)?
+        saved_assets::unsliced_admitted(additional.iter())?
     };
 
     let extras = if additional.is_empty() {

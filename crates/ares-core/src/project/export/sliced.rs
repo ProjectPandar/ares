@@ -126,6 +126,7 @@ fn write_sliced_3mf_package(
             None,
             (None, None),
             stored_members,
+            None,
         ),
         None,
     )
@@ -312,7 +313,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             preserve_saved_plate_metadata,
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
-                .then(|| MeshResources::for_project(loaded.project()))
+                .then(|| MeshResources::for_project(loaded.project(), false))
                 .flatten(),
             arranged: context.cli_force_arrange,
             stored_members: crate::project::layer_height_profiles::write(
