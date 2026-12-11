@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove; do
+          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded; do
             key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
             args+=(--arg "$variant" "$key")
           done
@@ -90,6 +90,8 @@ jobs:
           - preset-select
           - three-mf-import
           - cut-groove
+          - split
+          - split-seeded
     steps:
       - name: Free disk space for OrcaSlicer build
         run: |
@@ -118,7 +120,7 @@ jobs:
           printf '%s\n' "$out" > "$export_dir/store-path.txt"
           # Split runtime closure into upstream cache.nixos.org paths vs custom oracle paths.
           nix path-info -r "$out" > "$export_dir/all-paths.txt"
-          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane'
+          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane|split-actions'
           grep -E "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/custom-paths.txt"
           grep -vE "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/upstream-paths.txt"
           xargs -a "$export_dir/custom-paths.txt" nix-store --export | zstd -3 -T0 -o "$export_dir/custom.nar.zst"
@@ -195,6 +197,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/imports/cut-groove
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['cut-groove'] }}
+          path: ${{ runner.temp }}/imports/split
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/imports/split-seeded
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split-seeded'] }}
           fail-on-cache-miss: true
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
@@ -202,7 +211,7 @@ jobs:
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
           sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
-          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove; do
+          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded; do
             zstd -d -c "$RUNNER_TEMP/imports/$v/custom.nar.zst" | nix-store --import >/dev/null
           done
           export ORACLE_SUBSTITUTE_ONLY=1
@@ -221,7 +230,8 @@ jobs:
               "glibcLocales": locales,
           }
           for name in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-                       "segment-colors", "preset-select", "three-mf-import", "cut-groove"):
+                       "segment-colors", "preset-select", "three-mf-import", "cut-groove",
+                       "split", "split-seeded"):
               variants[name] = (Path(imports) / name / "store-path.txt").read_text().strip()
           print(json.dumps({"variants": variants, "official_libs": libs}, indent=2))
           PYEOF

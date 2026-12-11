@@ -186,6 +186,20 @@ impl PlaterSession {
         self.session.delete_object(object).map_err(js_error)
     }
 
+    /// Splits one object into its disconnected model components.
+    #[wasm_bindgen(js_name = splitToObjects)]
+    pub fn split_to_objects(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session.split_to_objects(object).map_err(js_error)
+    }
+
+    /// Splits one model-part volume into disconnected parts in its owning object.
+    #[wasm_bindgen(js_name = splitToParts)]
+    pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), JsValue> {
+        self.session
+            .split_to_parts(object, volume)
+            .map_err(js_error)
+    }
+
     /// The Edit menu's "Delete All" (`Plater::priv::delete_all_objects_from_model`): every object
     /// leaves the model; the plates stay.
     #[wasm_bindgen(js_name = deletePlateObjects)]

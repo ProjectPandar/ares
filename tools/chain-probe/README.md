@@ -125,3 +125,28 @@ contains:
 
 Tests run it as `ARES_PRINT_STATISTICS_BIN` through `OrcaRunner`, pinned to
 one CPU; see `tests/parity/summary/README.md`.
+
+## split.cpp — source-level split oracle
+
+`split.cpp` loads a Bambu 3MF through `Model::read_from_archive`, reproduces
+Native Split to Objects and Split to Parts model mutations, stores the result
+with `store_bbs_3mf`, reloads that archive, and slices it through `Print`.
+`split-fixture.py` copies the source shell twice along X so one model volume
+contains three disconnected shells.
+
+The object path follows `Plater.cpp:10992-11035`, including the clone,
+`ModelObject::split`, source removal, batch reload, and
+`load_model_objects`' `ensure_on_bed(false)` path at `Plater.cpp:10382-10390`.
+The split implementation carries naming, config, instance copies, instance
+offsets, assembly transforms, and source resets from `Model.cpp:2286-2343`.
+
+The parts path follows `Plater.cpp:11047-11049` into
+`GUI_ObjectList.cpp:3082-3095` and `Model.cpp:2962-3027`. Tree rebuilding,
+selection, busy-cursor, snapshot, expansion, and notification calls are GUI
+operations. The probe keeps the model-data `input_file.clear()` operation and
+skips those GUI operations.
+
+Build with the pinned toolchain using `split.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_SPLIT_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
+`split-actions objects|parts input.3mf resources data-dir output.3mf output.gcode output.json`.
