@@ -135,7 +135,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     reject_unsupported(
         outputdir,
         &[
-            (args.arrange.forced(), "--arrange"),
+            (args.arrange.forced() && plural, "--arrange"),
             (args.orient.is_some_and(|value| value != 0), "--orient"),
             (args.export_statistics, "--export-statistics"),
             (args.mtcpp.is_some(), "--mtcpp"),
