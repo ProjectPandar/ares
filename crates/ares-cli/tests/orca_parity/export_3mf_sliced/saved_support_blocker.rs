@@ -20,6 +20,7 @@ const SLICED_ARGV: [&str; 7] = [
 ];
 
 const BLOCKER_MESH: &str = include_str!("saved_support_blocker_mesh.xml");
+const BRIDGE_BLOCKER_MESH: &str = include_str!("saved_support_blocker_bridge_mesh.xml");
 
 // Canonicalize a tracked GUI-saved fixture through an unsliced Native
 // re-export so the measured input is Native-written, exactly like the
@@ -32,7 +33,7 @@ fn write_resaved_input(runner: &OrcaRunner, root: &Path, label: &str, fixture: &
         invoke(
             runner.bin(),
             &resave,
-            &["--export-3mf", "saved.3mf", "fixture.3mf"],
+            &["--arrange", "0", "--export-3mf", "saved.3mf", "fixture.3mf"],
         ),
         Some(0),
         "{label} resave failed"
@@ -45,7 +46,7 @@ fn write_resaved_input(runner: &OrcaRunner, root: &Path, label: &str, fixture: &
 // Add one support blocker volume (component, split mesh, part record) —
 // the archive-level image of "Add support blocker" in the GUI. The
 // result is re-saved through Native before it is measured.
-fn add_support_blocker(fixture: &[u8]) -> Vec<u8> {
+fn add_support_blocker(fixture: &[u8], blocker_mesh: &str) -> Vec<u8> {
     let mut reader = ZipArchive::new(Cursor::new(fixture)).unwrap();
     let mut members = Vec::new();
     for index in 0..reader.len() {
@@ -96,8 +97,54 @@ fn add_support_blocker(fixture: &[u8]) -> Vec<u8> {
     writer
         .start_file("3D/Objects/blocker.model", SimpleFileOptions::default())
         .unwrap();
-    writer.write_all(BLOCKER_MESH.as_bytes()).unwrap();
+    writer.write_all(blocker_mesh.as_bytes()).unwrap();
     writer.finish().unwrap().into_inner()
+}
+
+// Export the synthetic bridge STL through Native with support enabled
+// (tree(auto)), the unsliced archive a GUI save of that state loads back.
+// Returns the Native-written control bytes.
+fn write_bridge_input(runner: &OrcaRunner, root: &Path, label: &str) -> Vec<u8> {
+    let src = root.join(format!("{label}-src/cwd"));
+    fs::create_dir_all(src.join("out")).unwrap();
+    fs::write(
+        src.join("bridge.stl"),
+        include_bytes!("../../../../../tests/parity/support-blocker-sliced/bridge.stl"),
+    )
+    .unwrap();
+    fs::write(
+        src.join("machine.json"),
+        include_bytes!("../../../../../tests/parity/support-blocker-sliced/bridge-machine.json"),
+    )
+    .unwrap();
+    fs::write(
+        src.join("process.json"),
+        include_bytes!("../../../../../tests/parity/support-blocker-sliced/bridge-process.json"),
+    )
+    .unwrap();
+    fs::write(
+        src.join("filament.json"),
+        include_bytes!("../../../../../tests/parity/support-blocker-sliced/bridge-filament.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        invoke(
+            runner.bin(),
+            &src,
+            &[
+                "--load-settings",
+                "machine.json;process.json",
+                "--load-filaments",
+                "filament.json",
+                "--export-3mf",
+                "saved.3mf",
+                "bridge.stl",
+            ],
+        ),
+        Some(0),
+        "{label} STL export failed"
+    );
+    fs::read(src.join("saved.3mf")).unwrap()
 }
 
 fn assert_sliced_match(runner: &OrcaRunner, root: &Path, label: &str, input: &[u8]) {
@@ -164,7 +211,7 @@ fn cli_saved_sliced_3mf_with_one_support_blocker_volume_matches_native_archive()
     let fixture = include_bytes!(
         "../../../../../tests/parity/support-blocker-sliced/x1c-porch-support-enabled.3mf"
     );
-    let seeded = add_support_blocker(fixture);
+    let seeded = add_support_blocker(fixture, BLOCKER_MESH);
     let input = write_resaved_input(&runner, root, "blocker", &seeded);
     let project = ares_core::load_project(&input).unwrap();
     let [object] = project.objects() else {
@@ -206,4 +253,53 @@ fn cli_saved_sliced_3mf_without_support_blocker_volume_matches_native_archive() 
     assert_eq!(object.instances().len(), 1);
     assert_eq!(project.plates().len(), 1);
     assert_sliced_match(&runner, root, "blocker-control", &input);
+}
+
+#[test]
+fn cli_saved_sliced_3mf_bridge_with_one_support_blocker_volume_matches_native_archive() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let control = write_bridge_input(&runner, root, "bridge-blocker");
+    let seeded = add_support_blocker(&control, BRIDGE_BLOCKER_MESH);
+    let input = write_resaved_input(&runner, root, "bridge-blocker", &seeded);
+    let project = ares_core::load_project(&input).unwrap();
+    let [object] = project.objects() else {
+        panic!("one object expected")
+    };
+    assert_eq!(
+        object
+            .volumes()
+            .iter()
+            .filter(|volume| volume.volume_type() == ares_core::ProjectVolumeType::SupportBlocker)
+            .count(),
+        1
+    );
+    assert_eq!(object.instances().len(), 1);
+    assert_eq!(project.plates().len(), 1);
+    assert_sliced_match(&runner, root, "bridge-blocker", &input);
+}
+
+#[test]
+fn cli_saved_sliced_3mf_bridge_without_support_blocker_volume_matches_native_archive() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let control = write_bridge_input(&runner, root, "bridge-blocker-control");
+    let input = write_resaved_input(&runner, root, "bridge-blocker-control", &control);
+    let project = ares_core::load_project(&input).unwrap();
+    let [object] = project.objects() else {
+        panic!("one object expected")
+    };
+    assert!(
+        !object
+            .volumes()
+            .iter()
+            .any(|volume| volume.volume_type() == ares_core::ProjectVolumeType::SupportBlocker)
+    );
+    assert_eq!(object.instances().len(), 1);
+    assert_eq!(project.plates().len(), 1);
+    assert_sliced_match(&runner, root, "bridge-blocker-control", &input);
 }
