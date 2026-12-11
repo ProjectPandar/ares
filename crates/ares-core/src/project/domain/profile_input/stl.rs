@@ -18,6 +18,16 @@ impl Project {
         Ok((project, preparation))
     }
 
+    pub(crate) fn with_settings_raw(
+        mut self,
+        settings: crate::ProjectSettings,
+        raw: crate::project::raw_settings::ProjectSettingsRaw,
+    ) -> Self {
+        self.settings = settings;
+        self.documents.project_settings_raw = raw;
+        self
+    }
+
     pub(crate) fn from_stl_with_profiles(
         input: &[u8],
         filename: &str,

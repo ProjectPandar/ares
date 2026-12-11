@@ -56,9 +56,17 @@ Add a core API only when one of those existing boundaries cannot expose a concep
 4. Keep stdout JSON-only on a successful inspection. Do not route successful inspection through the ordinary slicing completion message.
 5. Compare Native and Ares in the official and seeded lanes for every focused witness. Successful stdout is compared byte-for-byte and repeated successful runs must be deterministic.
 
+## Multiple input files
+
+The admission boundary above (`OrcaSlicer.cpp:1404–1424`) rejects only incompatible actions and the no-input case; it imposes no single-input limit. Every positional input is loaded (`OrcaSlicer.cpp:1724`), and when more than one model was loaded they are merged into one model before transforms and arrange run (`OrcaSlicer.cpp:4040–4055`): a fresh model copies each source model's objects in order and gains default instances. The action then reports that one merged model with `sources` set to the full input list in argument order (`OrcaSlicer.cpp:6341–6363`, `MeshInspect.cpp:53–60`).
+
+The `objects` order in the merged model is therefore not argument order. The arrange that runs before the action assigns each packed item a sequential id in packing order: the selection sorts items with the arrange sort function (`Arrange.cpp:981–994`, reached through `Arrange.cpp:467–481` and `:1312–1337`; in the non-sequential case, priority, then bed temperature, then extruder, then footprint area descending) and numbers each successful pack in that order (`libnest2d/selections/firstfit.hpp:85,159`). The write-back carries the new id to each arrange polygon (`Arrange.cpp:1335`), applying it sets the instance arrange order (`ModelArrange.cpp:115–122`, `ModelArrange.hpp:87–91`), and the plate rebuild sorts the model's objects by their first instance's arrange order (`PartPlate.cpp:8380–8381`). The merged-model merge and the arrange-order sort are both `libslic3r`/plater concepts, so the merge belongs in `ares-core` as a platform-neutral API (the `OrcaSlicer.cpp:4040–4055` port); `ares-cli` only reads the input files, calls the merge, arranges through the existing core arrange, and serializes. Ares already ports the arrange-order rebuild (`crates/ares-core/src/plater/arrange_job/finalize.rs`, `rebuild_plates_after_arrangement`), so the merged project's object order after arrange must match without adapter-side sorting.
+
+This slice covers multiple `.stl` inputs. Mixed input kinds and multiple saved projects keep the existing single-input diagnostics until Native witnesses define their merged behavior.
+
 ## Deferred behavior
 
-`--inspect-paint` is a separate action and remains deferred. The `--load-assemble-list` input route remains deferred; the no-input rejection is included, but this slice does not add assembly-list loading. Slicing, exporting, model repair policy, new lay-on-face geometry, and unrelated action compatibility are unchanged.
+`--inspect-paint` is a separate action and remains deferred. The `--load-assemble-list` input route remains deferred; the no-input rejection is included, but this slice does not add assembly-list loading. Mixed-kind and multiple saved-project `--inspect-mesh` invocations remain deferred as above. Slicing, exporting, model repair policy, new lay-on-face geometry, and unrelated action compatibility are unchanged.
 
 ## Witnesses and verification
 
@@ -67,6 +75,9 @@ Use these repository inputs without committing Native output:
 - `tests/parity/cube10.stl`: one-object STL success, including the complete JSON field and number contract.
 - `tests/parity/classic-layer-id/m-later-owner.3mf`: one-object saved-3MF success and source-path preservation.
 - `tests/parity/sequential-incoming-tool-prime/two-boxes.3mf`: multi-object saved-3MF success, object ordering, per-object bounds, and per-object candidate lists.
+- `tests/parity/cube10.stl` with `tests/parity/irregular-tetrahedron.stl`: two-input STL success — one merged JSON document, `sources` in argument order, objects in arrange order, per-object bounds and candidate lists.
+- The same two inputs in reverse argument order: `sources` follows the argument order while `objects` keeps the arrange order.
+- `tests/parity/cube10.stl`, `tests/parity/cube08.stl`, and `tests/parity/irregular-tetrahedron.stl`: three-input success confirming the arrange-order rule across three distinct footprint areas.
 - `cube10.stl` with `--inspect-mesh --slice 1`: incompatible-action rejection.
 - `--inspect-mesh` without an input file: missing-input rejection and the explicit `--load-assemble-list` diagnostic.
 

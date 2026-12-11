@@ -32,6 +32,14 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
             "--inspect-mesh needs an input file or --load-assemble-list\n".to_owned(),
         ));
     }
+    if args.inputs.len() > 1
+        && args
+            .inputs
+            .iter()
+            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+    {
+        return write_multi_stl_summary(&args, output);
+    }
     if args.inputs.len() != 1 {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
@@ -82,6 +90,43 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         )
         .into());
     }
+    #[cfg(target_os = "linux")]
+    crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
+    Ok(())
+}
+
+fn write_multi_stl_summary(args: &DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
+    let mut inputs: Vec<(Vec<u8>, String)> = Vec::with_capacity(args.inputs.len());
+    let mut sources: Vec<String> = Vec::with_capacity(args.inputs.len());
+    for input_path in &args.inputs {
+        let input = fs::read(input_path).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                CliFailure::missing_input(input_path, &output.join("plate_1.gcode"))
+            } else {
+                error.into()
+            }
+        })?;
+        let filename = input_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("input.stl")
+            .to_owned();
+        inputs.push((input, filename));
+        sources.push(input_path.to_string_lossy().into_owned());
+    }
+    let refs: Vec<(&[u8], &str)> = inputs
+        .iter()
+        .map(|(input, filename)| (input.as_slice(), filename.as_str()))
+        .collect();
+    let project = ares_core::load_cli_stl_projects(&refs).map_err(|error| {
+        slice_error_to_failure(
+            error,
+            &output.join("plate_1.gcode"),
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    })?;
+    write_project_summary(&project, &sources)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
     Ok(())
