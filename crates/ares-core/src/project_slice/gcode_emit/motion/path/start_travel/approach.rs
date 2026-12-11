@@ -27,12 +27,13 @@ pub(super) struct Approach<'a> {
     pub(super) travel_distance: f64,
 }
 
-/// Returns `(travel_set_layer_z, restate_if_undefined)`.
+/// Returns `(travel_set_layer_z, restate_if_undefined,
+/// consumed_change_layer_flag)`.
 pub(super) fn emit_needs_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     approach: Approach<'_>,
-) -> Result<(bool, bool), crate::SliceError> {
+) -> Result<(bool, bool, bool), crate::SliceError> {
     let Approach {
         first_scaled,
         first_x,
@@ -307,7 +308,17 @@ pub(super) fn emit_needs_travel(
     // (`GCodeWriter.cpp:1156–1199`).
     let restate_if_undefined = move_outcome.combined_nominal_xyz
         || (move_outcome.restate_if_undefined && !travel_set_layer_z);
-    Ok((travel_set_layer_z, restate_if_undefined))
+    // `GCode.cpp:10650-10679` clears `m_need_change_layer_lift_z` inside
+    // `travel_to` only when the routed travel has at least two points;
+    // `Polyline::append` collapses a coincident destination
+    // (`Polyline.hpp:65-70`), so a travel starting at its destination
+    // with no detour waypoint leaves the flag live.
+    let consumed_change_layer_flag = route.len() > 1 || cursor != destination;
+    Ok((
+        travel_set_layer_z,
+        restate_if_undefined,
+        consumed_change_layer_flag,
+    ))
 }
 
 /// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted
