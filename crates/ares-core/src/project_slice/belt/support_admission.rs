@@ -25,8 +25,7 @@ pub(super) fn tree_support_layouts(
             && owner.print_objects.len() == placements
             && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
     };
-    let hybrid_single_landing =
-        placements == 1 && (slots == 1 || (slots == 2 && uses_first_filament));
+    let hybrid_single_landing = placements == 1 && (slots == 1 || slots == 2);
     let hybrid_landing = hybrid_single_landing
         || (options.support_style == ProcessSupportStyle::TreeHybrid
             && !options.support_on_build_plate_only.0
