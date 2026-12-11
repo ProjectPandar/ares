@@ -132,6 +132,7 @@ impl ConfigOverrides {
             })
             .collect();
         super::validation::collect_cli_enum_errors(&raw, &mut errors)?;
+        super::validation::collect_cli_spiral_errors(&raw, &mut errors)?;
         super::validation::loaded::collect_range_errors(&raw, &mut errors)?;
         if errors.is_empty() {
             Ok(())
