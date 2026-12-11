@@ -200,8 +200,11 @@ export async function centerObjects(objects: readonly number[]) {
   applyLayout(await plater!.centerObjects(objects), currentPlate);
 }
 
-/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum of the align type. */
-async function alignObjects(alignType: "front" | "back" | "left" | "right", objects: readonly number[]) {
+/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum (or, for the center types, the selection bbox center) of the align type. */
+async function alignObjects(
+  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY",
+  objects: readonly number[],
+) {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
   applyLayout(await plater!.align(alignType, objects), currentPlate);
@@ -212,6 +215,11 @@ export async function alignLeft(objects: readonly number[]) {
   await alignObjects("left", objects);
 }
 
+/** The menu's "Align left-right center" (X): every instance's bbox center moves to the selection bbox center on X. */
+export async function alignCenterX(objects: readonly number[]) {
+  await alignObjects("centerX", objects);
+}
+
 /** The menu's "Align right" (+X): the largest right over the selection. */
 export async function alignRight(objects: readonly number[]) {
   await alignObjects("right", objects);
@@ -220,6 +228,11 @@ export async function alignRight(objects: readonly number[]) {
 /** The menu's "Align front" (-Y): the smallest front over the selection. */
 export async function alignFront(objects: readonly number[]) {
   await alignObjects("front", objects);
+}
+
+/** The menu's "Align front-back center" (Y): every instance's bbox center moves to the selection bbox center on Y. */
+export async function alignCenterY(objects: readonly number[]) {
+  await alignObjects("centerY", objects);
 }
 
 /** The menu's "Align back" (+Y): the largest back over the selection. */

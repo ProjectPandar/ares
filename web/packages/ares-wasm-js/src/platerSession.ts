@@ -143,8 +143,10 @@ export class PlaterSession extends PlaterGeometryMethods {
     this.edit({ op: "splitToParts", object, volume });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
-  align = (alignType: "front" | "back" | "left" | "right", objects: readonly number[]): Promise<PlaterLayout> =>
-    this.edit({ op: "align", alignType, objects });
+  align = (
+    alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY",
+    objects: readonly number[],
+  ): Promise<PlaterLayout> => this.edit({ op: "align", alignType, objects });
   dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
 
   /** "Delete" of one instance (`Plater::remove_selected`); a lone instance deletes its object. */
