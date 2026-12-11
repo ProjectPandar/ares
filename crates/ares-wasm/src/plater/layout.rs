@@ -26,6 +26,8 @@ struct LayoutObject {
     #[serde(rename = "enableSupport")]
     enable_support: Option<bool>,
     volumes: Vec<LayoutVolume>,
+    #[serde(rename = "usedFilaments")]
+    used_filaments: Vec<i32>,
 }
 
 #[derive(Serialize)]
@@ -74,6 +76,7 @@ impl PlaterSession {
                             filaments: scene::volume_filaments(object, volume),
                         })
                         .collect(),
+                    used_filaments: scene::used_filaments(self.session.project(), object),
                 })
                 .collect(),
             plates: self.plates(),

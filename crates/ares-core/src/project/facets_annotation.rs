@@ -111,6 +111,29 @@ impl FacetsAnnotation {
         self.codes = codes;
     }
 
+    /// Model.cpp:4112-4134 `FacetsAnnotation::get_triangle_as_string`: the code nibbles in hexadecimal, last first.
+    pub(crate) fn triangle_as_string(&self, triangle: usize) -> Option<String> {
+        let index = self
+            .mapping
+            .binary_search_by_key(&triangle, |entry| entry.0)
+            .ok()?;
+        let end = self
+            .mapping
+            .get(index + 1)
+            .map_or(self.codes.len(), |entry| entry.1);
+        Some(
+            self.codes[self.mapping[index].1..end]
+                .iter()
+                .rev()
+                .map(|&code| {
+                    char::from_digit(u32::from(code), 16)
+                        .unwrap()
+                        .to_ascii_uppercase()
+                })
+                .collect(),
+        )
+    }
+
     pub(crate) fn used_states(&self) -> [bool; 17] {
         let mut states = [false; 17];
         let mut cursor = 0;

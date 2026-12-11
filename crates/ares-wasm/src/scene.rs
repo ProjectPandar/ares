@@ -29,6 +29,8 @@ struct SceneObject<'a> {
     enable_support: Option<bool>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
+    #[serde(rename = "usedFilaments")]
+    used_filaments: Vec<i32>,
 }
 
 #[derive(Serialize)]
@@ -52,6 +54,11 @@ struct SceneVolume<'a> {
 pub(crate) struct SceneVolumeFilaments {
     pub(crate) filament: Option<i32>,
     pub(crate) effective_filament: i32,
+}
+
+/// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
+pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
+    object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
 }
 
 pub(crate) fn volume_filaments(
@@ -232,6 +239,7 @@ fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 instances: scene_instances(object),
+                used_filaments: used_filaments(project, object),
             }
         })
         .collect();
@@ -319,6 +327,7 @@ fn model_scene(model: &Model) -> SceneData {
                 printable: true,
                 matrix: identity,
             }],
+            used_filaments: vec![1],
         }],
         plates: Vec::new(),
         settings: None,

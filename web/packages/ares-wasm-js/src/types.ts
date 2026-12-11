@@ -73,6 +73,8 @@ export interface SceneObject {
   name: string;
   volumes: SceneVolume[];
   instances: SceneInstance[];
+  /** Color Painting's used filaments: model part base filaments and painted ones (`update_used_filaments`). */
+  usedFilaments: number[];
 }
 
 export interface ScenePlate {
@@ -92,7 +94,7 @@ export interface PlaterLayout {
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
-  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport"> & {
+  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport" | "usedFilaments"> & {
     volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament">[];
   })[];
   plates: ScenePlate[];
