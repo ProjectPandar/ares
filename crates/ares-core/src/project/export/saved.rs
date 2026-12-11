@@ -1,6 +1,6 @@
 use super::super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
-    model_settings::{Metadata, ObjectSettings, PartSettings},
+    ArchiveLimits, PackagePath, ProjectArchive,
+    model_settings::{Metadata, PartSettings},
     model_xml::ModelDocument,
 };
 
@@ -15,6 +15,8 @@ mod inspection;
 mod instances;
 use inspection::has_painted_triangles;
 
+#[path = "saved/transform.rs"]
+mod transform;
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let project = crate::load_project(input)?;
     from_saved_project(
@@ -183,9 +185,19 @@ pub(in crate::project::export) fn from_saved_selection(
             objects,
             orca_version: doc
                 .metadata
-                .into_iter()
+                .iter()
+                .rev()
                 .find(|m| m.name == "OrcaSlicer")
-                .map(|m| m.value),
+                .map(|m| m.value.clone()),
+            thumbnails: doc
+                .metadata
+                .iter()
+                .filter(|m| m.name.starts_with("Thumbnail_"))
+                .map(|m| Metadata {
+                    key: m.name.clone(),
+                    value: m.value.clone(),
+                })
+                .collect(),
         },
         extras,
     ))
@@ -197,6 +209,9 @@ fn project_source_provenance(
     object_index: usize,
     volume_index: usize,
 ) {
+    if part.volume_type != crate::ProjectVolumeType::ModelPart {
+        return;
+    }
     // bbs_3mf.cpp:2360–2374 fills only unset indices on fallback.
     if part.source_file.is_empty() {
         part.source_file = filename.to_owned();
@@ -211,123 +226,6 @@ fn project_source_provenance(
     }
 }
 
-fn safe_name(name: &str) -> bool {
-    !name.contains(['/', '\\', '\0'])
-}
-
-fn supports_build_transform(
-    object: &crate::ProjectObject,
-    settings: &ObjectSettings,
-    transform: Transform3d,
-    full_bambu_cli_slice: bool,
-) -> bool {
-    let ([volume], [part]) = (object.volumes(), settings.parts.as_slice()) else {
-        return false;
-    };
-    let supported_options = settings
-        .options
-        .iter()
-        .all(|entry| entry.key == "extruder" && entry.value == "1")
-        || (full_bambu_cli_slice
-            && matches!(settings.options.as_slice(), [entry] if entry.key == "extruder")
-            && object
-                .region_overrides()
-                .extruder
-                .is_some_and(|selector| selector.0 > 0));
-    // A nonzero volume offset can be folded into the build matrix by the importer
-    // (bbs_3mf.cpp:2337–2358). Keep that case out of this projection.
-    volume.transform() == Transform3d::IDENTITY
-        && volume.source_transform() == Transform3d::IDENTITY
-        && settings
-            .auto_drop
-            .as_deref()
-            .is_none_or(|value| value == "1")
-        && settings.module.is_empty()
-        && supported_options
-        && safe_name(volume.name())
-        && part.id == volume.id()
-        && part.options.is_empty()
-        && !part.has_parametric_shape
-        && supported_provenance(part)
-        && native_invertible_affine(transform)
-}
-
-fn supported_provenance(part: &PartSettings) -> bool {
-    let mut filename = None;
-    let [mut object, mut volume, mut x, mut y, mut z] = [false; 5];
-    for entry in &part.retained_metadata {
-        let value = entry.value.as_str();
-        let (seen, valid) = match entry.key.as_str() {
-            "name" | "matrix" => continue,
-            "source_file" => {
-                if filename.replace(value).is_some() {
-                    return false;
-                }
-                continue;
-            }
-            "source_object_id" => (&mut object, value.parse::<i32>().is_ok()),
-            "source_volume_id" => (&mut volume, value.parse::<i32>().is_ok()),
-            "source_offset_x" => (&mut x, value.parse::<f32>().is_ok_and(f32::is_finite)),
-            "source_offset_y" => (&mut y, value.parse::<f32>().is_ok_and(f32::is_finite)),
-            "source_offset_z" => (&mut z, value.parse::<f32>().is_ok_and(f32::is_finite)),
-            _ => return false,
-        };
-        if *seen || !valid {
-            return false;
-        }
-        *seen = true;
-    }
-    filename.is_none_or(str::is_empty) || (object && volume && x && y && z)
-}
-
-// bbs_3mf.cpp:4464–4472, Eigen FullPivLU.h:321–342,489–539.
-fn native_invertible_affine(transform: Transform3d) -> bool {
-    let matrix = transform.as_matrix();
-    if !matrix.iter().flatten().all(|value| value.is_finite()) {
-        return false;
-    }
-    let mut lu: [[f64; 3]; 3] = [0, 1, 2].map(|col| [0, 1, 2].map(|row| matrix[row][col]));
-    let mut pivots = [0.0; 3];
-    for (k, magnitude) in pivots.iter_mut().enumerate() {
-        let (row, col, score) = largest_pivot(&lu, k);
-        *magnitude = score;
-        if score == 0.0 || !score.is_finite() {
-            return false;
-        }
-        for column in &mut lu {
-            column.swap(k, row);
-        }
-        lu.swap(k, col);
-        let (pivot_column, trailing) = lu[k..].split_first_mut().unwrap();
-        let pivot = pivot_column[k];
-        for value in &mut pivot_column[k + 1..] {
-            *value /= pivot;
-        }
-        for column in trailing {
-            let factor = column[k];
-            for (value, multiplier) in column[k + 1..].iter_mut().zip(&pivot_column[k + 1..]) {
-                *value -= multiplier * factor;
-            }
-        }
-    }
-    let cutoff = pivots.into_iter().reduce(f64::max).unwrap() * (3.0 * f64::EPSILON);
-    pivots.into_iter().all(|pivot| pivot > cutoff)
-}
-
-fn largest_pivot(lu: &[[f64; 3]; 3], start: usize) -> (usize, usize, f64) {
-    // Eigen visits each remaining corner in column-major order, keeping the first tie.
-    let mut best = (start, start, lu[start][start].abs());
-    for (col, column) in lu.iter().enumerate().skip(start) {
-        for (row, coefficient) in column.iter().enumerate().skip(start) {
-            let score = coefficient.abs();
-            if score > best.2 {
-                best = (row, col, score);
-            }
-        }
-    }
-    best
-}
-
 fn saved_part(
     volume: &crate::ProjectVolume,
     settings: &[PartSettings],
@@ -338,10 +236,19 @@ fn saved_part(
         .iter()
         .find(|entry| entry.id == volume.id())
         .ok_or_else(|| deferred("expected saved part settings"))?;
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+    if volume.volume_type() != crate::ProjectVolumeType::ModelPart
+        && !(full_cli_slice && volume.volume_type() == crate::ProjectVolumeType::ParameterModifier)
+    {
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
+    if volume.volume_type() == crate::ProjectVolumeType::ParameterModifier {
+        saved.metadata.extend(part.options.iter().cloned());
+        if full_cli_slice {
+            saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+        }
+        return Ok(saved);
+    }
     let source = &part.source_provenance;
     if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
         saved.mesh.source_offset = volume.local_mesh_center_shift();

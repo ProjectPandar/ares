@@ -1,6 +1,6 @@
 use super::super::super::super::{Transform3d, model_settings::ObjectSettings};
 use super::super::{Instance, deferred};
-use super::{safe_name, supports_build_transform};
+use super::transform::{safe_name, supports_build_transform};
 use crate::SliceError;
 
 pub(super) fn saved_instance(
