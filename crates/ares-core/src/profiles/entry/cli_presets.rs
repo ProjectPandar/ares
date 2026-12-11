@@ -103,11 +103,12 @@ impl<'a> CliPresetProject<'a> {
     pub fn export_settings_with_catalog(
         self,
         catalog: &PresetCatalogHandle,
+        overrides: &ConfigOverrides,
     ) -> Result<Vec<u8>, SliceError> {
         let Some(loaded) = self.loaded else {
             return crate::project::export_project_settings_with_catalog(self.input, catalog);
         };
-        let (project, preparation) = loaded.into_direct_project(&ConfigOverrides::default())?;
+        let (project, preparation) = loaded.into_direct_project(overrides)?;
         export_loaded_project_settings(project, preparation, Some(catalog))
     }
 
@@ -116,6 +117,7 @@ impl<'a> CliPresetProject<'a> {
         self,
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
+        overrides: &ConfigOverrides,
     ) -> Result<Vec<u8>, SliceError> {
         if !self.is_bbl_family_3mf() {
             return Err(SliceError::InvalidInput(
@@ -141,11 +143,10 @@ impl<'a> CliPresetProject<'a> {
             retained_refresh: None,
             full_fff_config: None,
         };
-        let overrides = ConfigOverrides::default();
         let (project, preparation) = Project::from_3mf_with_profiles(
             self.into_parts(),
             profile,
-            &overrides,
+            overrides,
             (None, &crate::plater::NO_EDITS),
             None,
         )?;
@@ -158,7 +159,7 @@ impl<'a> CliPresetProject<'a> {
             &project,
             raw,
             &preparation,
-            &overrides,
+            overrides,
             project.cli_filament_count(),
         )
     }

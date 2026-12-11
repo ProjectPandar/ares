@@ -36,6 +36,7 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
 }
 
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
+    let print = std::mem::take(&mut args.print_overrides);
     let maps = CliFilamentMaps {
         extruders: args.filament_map.take(),
         nozzles: args.filament_nozzle_map.take(),
@@ -55,12 +56,13 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
     // OrcaSlicer.cpp:1344-1350: a saved-project slice (--slice 0 or a
     // selected plate) runs with the filament switch flags off unless
     // they were given explicitly.
-    match args.selection {
+    let overrides = match args.selection {
         Some(_) => overrides
             .with_saved_switcher_flags_cleared()
-            .map_err(invalid),
-        None => Ok(overrides),
-    }
+            .map_err(invalid)?,
+        None => overrides,
+    };
+    Ok(overrides.with_cli_print_overrides(print))
 }
 
 pub(super) fn apply_default_filament(

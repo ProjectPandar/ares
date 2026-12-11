@@ -23,13 +23,12 @@ impl CliSavedSlicedProject<'_> {
             Option<&NativeRefreshPresets>,
             CliUpwardMachine<'_>,
         ),
-        (context, completed): (SlicerContext<'_>, &mut Vec<(u32, SlicedPlate)>),
+        (context, completed, overrides): (
+            SlicerContext<'_>,
+            &mut Vec<(u32, SlicedPlate)>,
+            &ConfigOverrides,
+        ),
     ) -> Result<Vec<u8>, SliceError> {
-        if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
-            return Err(invalid(
-                "export requires a source filename without a directory",
-            ));
-        }
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
         let selected = (selected != 0).then_some(selected);
@@ -88,7 +87,6 @@ impl CliSavedSlicedProject<'_> {
         let refresh = refresh
             .filter(|_| is_bbl)
             .map(|presets| ProjectPresetRefresh::native(presets, false));
-        let overrides = ConfigOverrides::empty();
         let mut members = Vec::new();
         let mut settings = Vec::new();
         slice_saved_archive_plates(
@@ -102,7 +100,7 @@ impl CliSavedSlicedProject<'_> {
                     transforms: &[],
                 },
                 plate: selected,
-                overrides: &overrides,
+                overrides,
                 refresh,
                 system_catalog: catalog.filter(|_| is_bbl && refresh.is_none()),
                 upward: Some(upward),

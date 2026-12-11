@@ -38,6 +38,13 @@ impl CliFilamentMaps {
 }
 
 impl ConfigOverrides {
+    /// Adds the generic registry-driven print options to an existing CLI bag.
+    pub fn with_cli_print_overrides(mut self, print: Self) -> Self {
+        self.values.extend(print.values);
+        self.cli_print_options |= print.cli_print_options;
+        self
+    }
+
     /// Supplies argument provenance for `--slice`; `selected` is false for `--slice 0`.
     pub fn for_cli_filament_maps(selected: bool, maps: CliFilamentMaps) -> Self {
         Self {

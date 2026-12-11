@@ -103,10 +103,10 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
-    let overrides = if !sliced {
-        take_cli_config_overrides(args)?
-    } else {
+    let overrides = if sliced && stl {
         Default::default()
+    } else {
+        take_cli_config_overrides(args)?
     };
     let models = args
         .inputs
@@ -126,11 +126,24 @@ pub(super) async fn run_direct(
     {
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
+    let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
         let project = ares_core::CliUnsliced3mf::admit(input, filename)
             .map_err(|error| failed(error.to_string()))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
+        if let Some(source) = project
+            .upward_source()
+            .map_err(|error| failed(error.to_string()))?
+        {
+            let resources = crate::installed_resources::resolve(None)?;
+            let machine = crate::compatible_machine::read_machine_full(Some(source), &resources)?;
+            upward_report = source
+                .select(ares_core::UpwardMachineInput::FetchOriginal(
+                    machine.as_deref(),
+                ))
+                .map_err(|error| failed(error.to_string()))?;
+        }
         Some(project)
     } else {
         None
@@ -144,7 +157,6 @@ pub(super) async fn run_direct(
         settings: &settings,
         filaments: &filaments,
     };
-    let mut upward_report = Vec::new();
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if stl {
@@ -208,7 +220,7 @@ pub(super) async fn run_direct(
             (&models[0].0, models[0].1),
             presets,
             (warnings, &version_report),
-            (&mut upward_report, &mut completed),
+            (&mut upward_report, &mut completed, &overrides),
         )?
     }
     .map_err(|err| {
@@ -275,13 +287,23 @@ pub(super) async fn run_direct(
             &completed,
         );
     } else {
-        crate::result_json::write_action_result(
-            &version_report,
-            (0, "Success."),
-            (0, args.strict),
-            &[],
-            &warnings.take(),
-        );
+        if let Some(selection) = args.selection {
+            crate::result_json::write_plate_batch(
+                &version_report,
+                (selection as u32, args.strict),
+                warnings.take(),
+                (&upward_report, &[]),
+                &completed,
+            );
+        } else {
+            crate::result_json::write_action_result(
+                &version_report,
+                (0, "Success."),
+                (0, args.strict),
+                &upward_report,
+                &warnings.take(),
+            );
+        }
     }
     Ok(())
 }
