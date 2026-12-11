@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{
-    invalid, placed_stl_model, project_settings::unsliced_stl_settings, write_package,
+    SavedPlate, invalid, placed_stl_model, project_settings::unsliced_stl_settings, write_package,
     write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
@@ -113,13 +113,15 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                 .then(|| project.objects()[0].instances()[0].labeled_id());
             let saved_instance_ids: Vec<(usize, u32)> =
                 identify_id.map_or_else(Vec::new, |id| vec![(0, id)]);
+            let saved_plates =
+                (!saved_instance_ids.is_empty()).then(|| SavedPlate::plain(saved_instance_ids));
             write_package(
                 &model.objects,
                 settings,
                 None,
                 (
                     &BTreeMap::new(),
-                    saved_instance_ids,
+                    saved_plates.into_iter().collect(),
                     None,
                     (None, None),
                     Vec::new(),

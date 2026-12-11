@@ -283,3 +283,37 @@ fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8
     );
     fs::read(dir.join("saved.3mf")).unwrap()
 }
+
+const MULTIPLATE_SEED: &[u8] =
+    include_bytes!("../../../../../tests/parity/shared-mesh-centering/plate-local.3mf");
+
+/// Two plates with one ordinary part each, the second object a shared-mesh
+/// reuse of the first across the plate boundary (a GUI multi-plate save
+/// shape: `PartPlateList::store_to_3mf_structure` writes every plate,
+/// `PartPlate.cpp:8422`, and the writer's shared-mesh map has no plate
+/// barrier, `bbs_3mf.cpp:7371-7392`).
+#[test]
+fn unsliced_saved_multiplate_cross_plate_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let input = native_generated_input(
+        &runner,
+        &root.join("source-multiplate"),
+        "tests/parity/shared-mesh-centering/plate-local.3mf",
+    );
+    check(&runner, &root.join("multiplate"), &input);
+}
+
+#[test]
+fn unsliced_saved_multiplate_seed_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    check(
+        &runner,
+        &runner.work_dir().join("multiplate-seed"),
+        MULTIPLATE_SEED,
+    );
+}
