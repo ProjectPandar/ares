@@ -1,5 +1,3 @@
-use std::fmt::Write;
-
 use super::{BAMBU_VERSION, DECL, ORCA_VERSION};
 use crate::gcode_processor::SavedSlotProjection;
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive};
@@ -50,23 +48,7 @@ pub(in crate::project::export) fn slice_info(
         .join(" ");
     let mut objects = archive.objects.iter().collect::<Vec<_>>();
     objects.sort_by_key(|object| object.model_index);
-    let mut object_entries = String::new();
-    for object in objects {
-        for (ordinal, identify_id) in object.identify_ids.iter().enumerate() {
-            let name = quick_xml::escape::escape(
-                object
-                    .gcode_names
-                    .get(ordinal)
-                    .and_then(Option::as_deref)
-                    .unwrap_or(&object.name),
-            );
-            writeln!(
-                object_entries,
-                "    <object identify_id=\"{identify_id}\" name=\"{name}\" skipped=\"false\" />"
-            )
-            .unwrap();
-        }
-    }
+    let object_entries = super::plates::object_entries(&objects);
     let warning = if processed.result.bed_temperature_too_high {
         "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n"
     } else {

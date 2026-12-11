@@ -245,6 +245,7 @@ pub struct SlicedArchiveObject {
     pub name: String,
     pub(crate) gcode_names: Vec<Option<String>>,
     pub identify_ids: Vec<u32>,
+    pub(crate) instance_indices: Vec<usize>,
     pub bounds: [f64; 4],
     pub area: f32,
     pub layer_height: f32,
