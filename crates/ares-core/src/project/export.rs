@@ -267,11 +267,12 @@ fn write_package(
             xml::relationships(objects.iter().map(|object| object.path.as_str())).into_bytes(),
         ));
     }
-    entries.extend(
-        model_objects
-            .iter()
-            .map(|object| (object.path.clone(), xml::mesh_model(object).into_bytes())),
-    );
+    entries.extend(model_objects.iter().map(|object| {
+        (
+            object.path.clone(),
+            xml::mesh_model(object, &model_metadata).into_bytes(),
+        )
+    }));
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }

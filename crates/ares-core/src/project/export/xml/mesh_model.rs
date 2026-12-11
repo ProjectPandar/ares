@@ -1,0 +1,59 @@
+use std::fmt::Write;
+
+use super::super::ObjectEntry;
+use super::{DECL, MODEL_OPEN, f32_number};
+
+pub(in crate::project::export) fn mesh_model(
+    object: &ObjectEntry<'_>,
+    metadata: &[(String, String)],
+) -> String {
+    // bbs_3mf.cpp:7234-7306 (sub-model files): the version marker plus the
+    // MakerLab and metadata pairs merge into the same sorted map; standard
+    // tags are seeded only for the main model file.
+    let mut entries: Vec<(String, String, bool)> =
+        vec![("BambuStudio:3mfVersion".to_owned(), "1".to_owned(), false)];
+    for (name, value) in metadata {
+        let value = quick_xml::escape::escape(value).into_owned();
+        match entries.iter().position(|(key, _, _)| key == name) {
+            Some(index) => entries[index] = (name.clone(), value, true),
+            None => {
+                let index = entries.partition_point(|(key, _, _)| key < name);
+                entries.insert(index, (name.clone(), value, true));
+            }
+        }
+    }
+    let mut out = format!("{DECL}{MODEL_OPEN}");
+    for (key, value, from_metadata) in &entries {
+        let value = if *from_metadata {
+            quick_xml::escape::escape(value).into_owned()
+        } else {
+            value.clone()
+        };
+        writeln!(out, " <metadata name=\"{key}\">{value}</metadata>").unwrap();
+    }
+    out.push_str(" <resources>\n");
+    for (id, prefix, part) in object.meshes() {
+        writeln!(out, "  <object id=\"{id}\" p:UUID=\"{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <mesh>\n    <vertices>").unwrap();
+        for [x, y, z] in &part.mesh.vertices {
+            if part.mesh.use_f32_vertices {
+                writeln!(
+                    out,
+                    "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+                    f32_number(*x),
+                    f32_number(*y),
+                    f32_number(*z)
+                )
+                .unwrap();
+            } else {
+                writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
+            }
+        }
+        out.push_str("    </vertices>\n    <triangles>\n");
+        for [a, b, c] in &part.mesh.triangles {
+            writeln!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>").unwrap();
+        }
+        out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+    }
+    out.push_str(" </resources>\n <build/>\n</model>\n");
+    out
+}
