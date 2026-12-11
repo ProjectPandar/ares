@@ -163,19 +163,3 @@ fn cli_saved_sliced_3mf_with_one_support_enforcer_volume_refuses() {
         "Failed exporting 3mf files. sliced 3MF requires printable instances per object",
     );
 }
-
-#[test]
-fn cli_saved_sliced_3mf_with_one_support_blocker_volume_refuses() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let fixture =
-        include_bytes!("../../../../../tests/parity/seam-paint-volumes/x1c-residual-plain.3mf");
-    assert_refuses(
-        &runner,
-        runner.work_dir(),
-        "blocker",
-        fixture,
-        "Failed exporting 3mf files. sliced export requires printable instances of ordinary model parts",
-    );
-}

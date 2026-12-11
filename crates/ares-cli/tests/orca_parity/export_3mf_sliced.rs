@@ -58,6 +58,8 @@ mod saved_part_extruder;
 mod saved_part_provenance;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
+#[path = "export_3mf_sliced/saved_support_blocker.rs"]
+mod saved_support_blocker;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
 mod saved_support_enforcer;
 #[path = "export_3mf_sliced/tray_info_idx.rs"]
