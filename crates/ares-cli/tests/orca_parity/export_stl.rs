@@ -14,6 +14,8 @@ mod default_placement;
 mod nearby_edges;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_multi_convert_unit.rs"]
+mod plain_multi_convert_unit;
 #[path = "export_stl/plain_raw.rs"]
 mod plain_raw;
 #[path = "export_stl/raw_convert_unit.rs"]

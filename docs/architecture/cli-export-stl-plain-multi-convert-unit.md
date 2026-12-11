@@ -101,7 +101,7 @@ Witnesses are byte-compared against Native in both lanes
 inventory, and `report/result.json` modulo time fields.
 Packages are generated in-test in the same minimal plain
 3MF form as the existing single-object witnesses
-(`plain_convert_unit.rs`), now with two objects (names,
+(`plain_multi_convert_unit.rs`), now with two objects (names,
 sizes, and where needed translation-only build items):
 
 - `alpha` 0.1^3 (vol 0.001) + `beta` 20^3: meters mode;
