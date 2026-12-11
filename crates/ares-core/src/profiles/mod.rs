@@ -21,9 +21,9 @@ mod project_refresh;
 mod project_selection;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
-    apply_retained_preset_defaults, is_connection_option, is_filament_dev_key,
-    loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
-    set_filament_dev_options,
+    apply_retained_preset_defaults, filament_preset_default_value, full_config_value,
+    is_connection_option, is_filament_dev_key, loaded_filament_ordinary_values, preset_owns_option,
+    select_imported_project_presets, set_filament_dev_options,
 };
 pub(crate) use project_selection::FullFffGroups;
 pub use project_selection::{

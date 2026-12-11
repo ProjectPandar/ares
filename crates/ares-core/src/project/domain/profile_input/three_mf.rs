@@ -191,6 +191,13 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
+        // Absent variant vectors take the full-config defaults here
+        // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
+        // stay absent and inherit at slice time.
+        merged.complete_filament_variant_defaults(false)?;
+        merged.normalize_preset_filament_config(
+            crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
+        )?;
         // The typed build mirrors upstream's fully parsed `m_print_config`:
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
