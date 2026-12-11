@@ -169,7 +169,7 @@ impl CliSavedSlicedProject<'_> {
             }),
             (
                 &orca_tag(model.orca_version.as_deref()),
-                None,
+                Vec::new(),
                 None,
                 (None, None),
                 Vec::new(),
