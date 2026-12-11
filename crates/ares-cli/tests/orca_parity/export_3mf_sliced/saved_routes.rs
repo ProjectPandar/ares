@@ -255,6 +255,30 @@ fn saved_slice_scalar_int_omission_matches_native() {
 }
 
 #[test]
+fn saved_slice_scalar_bool_matches_native() {
+    let pair = run_saved_slice(&["--gcode-comments"]);
+    assert_saved_slice(&pair, "; gcode_comments = 1");
+}
+
+#[test]
+fn saved_slice_scalar_bool_attached_true_matches_native() {
+    let pair = run_saved_slice(&["--gcode-comments=true"]);
+    assert_saved_slice(&pair, "; gcode_comments = 1");
+}
+
+#[test]
+fn saved_slice_scalar_bool_repeated_last_wins_matches_native() {
+    let pair = run_saved_slice(&["--gcode-comments=0", "--gcode-comments=1"]);
+    assert_saved_slice(&pair, "; gcode_comments = 1");
+}
+
+#[test]
+fn saved_slice_scalar_bool_omission_matches_native() {
+    let pair = run_saved_slice(&[]);
+    assert_saved_slice(&pair, "; gcode_comments = 0");
+}
+
+#[test]
 fn saved_settings_export_float_vector_matches_native() {
     let pair = run_pair(&[
         "--debug",
