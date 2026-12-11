@@ -1,0 +1,55 @@
+use crate::{
+    ExtrusionRole, ProcessInfillPattern,
+    project_slice::{group_fills::SurfaceFillParams, perimeters::types::Flow},
+};
+
+use super::configured;
+
+pub(in crate::project_slice::group_fills) fn source_defaults() -> SurfaceFillParams {
+    SurfaceFillParams {
+        extruder: 0,
+        pattern: configured(ProcessInfillPattern::Monotonic),
+        fill_order: crate::ProcessSurfaceFillOrder::Default,
+        center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern::EachSurface,
+        separated_infills: false,
+        spacing: 0.0,
+        overlap: 0.0,
+        angle: 0.0,
+        fixed_angle: false,
+        bridge: false,
+        bridge_angle: 0.0,
+        density: 0.0,
+        multiline: 1,
+        adaptive_line_spacing: 0.0,
+        anchor_length: 1000.0,
+        anchor_length_max: 1000.0,
+        flow: Flow {
+            width: 0.0,
+            height: 0.0,
+            spacing: 0.0,
+            nozzle_diameter: 0.0,
+            bridge: false,
+            mm3_per_mm: 0.0,
+        },
+        flow_ratio: 1.0,
+        extrusion_role: ExtrusionRole::None,
+        loop_clipping: 0,
+        role_speed: 0.0,
+        lateral_lattice_angle_1: 0.0,
+        lateral_lattice_angle_2: 0.0,
+        infill_lock_depth: 0.0,
+        skin_infill_depth: 0.0,
+        symmetric_infill_y_axis: false,
+        horiz_move: 0.0,
+        infill_overhang_angle: 60.0,
+        gyroid_optimized: false,
+        adaptive_infill_mode: crate::ProcessAdaptiveInfillMode::Disabled,
+        adaptive_infill_interior_density: 0.0,
+        adaptive_infill_gradient: crate::ProcessAdaptiveInfillGradient::Linear,
+        infill_complete_top: false,
+        smooth_factor: 0.0,
+        resolution: 0.0,
+        filter_out_gap_fill: 0.0,
+        gap_fill_target: crate::ProcessGapFillTarget::Nowhere,
+    }
+}
