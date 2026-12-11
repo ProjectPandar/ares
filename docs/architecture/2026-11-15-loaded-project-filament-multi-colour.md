@@ -99,8 +99,9 @@ or wizard path left before.
   project's colour: the plater keeps it; the browser has no app config colours and writes the
   single colour.
 - The other keys `sync_loaded_project_filament_config` touches (`filament_map`,
-  `filament_nozzle_map`, `filament_volume_map`, `filament_colour_type`,
-  `has_filament_switcher`, `enable_filament_dynamic_map`).
+  `filament_nozzle_map`, `filament_volume_map`, `filament_colour_type`).
+  `has_filament_switcher` and `enable_filament_dynamic_map` are covered by
+  `2026-12-10-loaded-project-filament-switch-flags.md`.
 - The group composition of `full_fff_config` (PresetBundle.cpp:5571-5594, 5620-5712,
   5776-5787, 5826-5838): the browser still prints the CLI's `inherits_group` and
   `different_settings_to_system` (OrcaSlicer.cpp:3202-3205) on every route, so the CLI-route and
