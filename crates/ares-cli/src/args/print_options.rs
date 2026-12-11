@@ -51,6 +51,7 @@ pub(super) fn command() -> Command {
         let parser = match definition.kind {
             OptionValueKind::Float => ValueParser::new(parse_scalar_float_operand),
             OptionValueKind::Int => ValueParser::new(parse_scalar_int_operand),
+            OptionValueKind::Percent => ValueParser::new(parse_scalar_percent_operand),
             OptionValueKind::Floats
             | OptionValueKind::FloatsNullable
             | OptionValueKind::Percents
@@ -121,6 +122,18 @@ fn parse_scalar_int_operand(operand: &str) -> Result<String, String> {
         .ok_or_else(|| "expected a single signed 32-bit integer".to_owned())
 }
 
+fn parse_scalar_percent_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1253,1262-1273: an optional input suffix is always serialized as `%`.
+    let token = operand.trim();
+    let number = token.strip_suffix('%').unwrap_or(token).trim_end();
+    number
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|_| format!("{number}%"))
+        .ok_or_else(|| "expected a single finite percentage".to_owned())
+}
+
 fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
     ares_core::decode_float_or_percent_vector(operand).map(|values| values.join(","))
 }
@@ -183,7 +196,10 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             let mut operands = matches.get_many::<String>(id.as_str())?;
             let values = if matches!(
                 option_definition(key).unwrap().kind,
-                OptionValueKind::Enum | OptionValueKind::Float | OptionValueKind::Int
+                OptionValueKind::Enum
+                    | OptionValueKind::Float
+                    | OptionValueKind::Int
+                    | OptionValueKind::Percent
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else {
