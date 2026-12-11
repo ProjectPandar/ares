@@ -134,6 +134,78 @@ fn compare_top(two_inputs: bool, presets: bool) {
     );
 }
 
+#[test]
+fn cli_top_level_export_stl_single_stl_with_presets_matches_native() {
+    compare_single(&["Zed"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_two_stls_with_presets_matches_native() {
+    compare_single(&["Zed", "Aye"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_two_stls_reversed_with_presets_matches_native() {
+    compare_single(&["Aye", "Zed"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_zero_inputs_matches_native() {
+    compare_single(&[]);
+}
+
+fn compare_single(inputs: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    write_inputs(runner.work_dir());
+    let mut args = vec![
+        "--export-stl",
+        "--load-settings",
+        "../machine.json;../process.json",
+        "--load-filaments",
+        "../filament.json",
+    ];
+    let mut expected = Vec::new();
+    for (index, name) in inputs.iter().enumerate() {
+        args.push(if *name == "Zed" {
+            "../Zed.stl"
+        } else {
+            "../Aye.stl"
+        });
+        expected.push(Path::new("report/stl").join(format!("obj_{}_{name}.stl", index + 1)));
+    }
+    compare(
+        &runner,
+        "export-single-top",
+        &args,
+        (Some(0), b""),
+        (&expected, false),
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_top_level_export_stl_non_stl_input_matches_native_refusal() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    write_inputs(runner.work_dir());
+    let input = runner.work_dir().join("machine.json");
+    let stderr = format!(
+        "{}: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.\n",
+        input.display()
+    );
+    let input = input.to_str().unwrap();
+    compare(
+        &runner,
+        "export-non-stl-top",
+        &["--export-stl", input],
+        (Some(250), stderr.as_bytes()),
+        (&[], false),
+    );
+}
+
 fn compare_exports(plural: bool, mixed: bool, presets: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
