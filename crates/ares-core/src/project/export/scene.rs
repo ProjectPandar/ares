@@ -148,7 +148,13 @@ pub(crate) fn write(
         .collect::<Result<Vec<_>, SliceError>>()?;
     let scene = SceneLayout::new(project, plates);
     let settings = project_settings::write_secure(raw)?;
-    write_package(&objects, settings, None, (None, None), Some(&scene))
+    write_package(
+        &objects,
+        settings,
+        None,
+        (&project.documents().model_metadata, None),
+        Some(&scene),
+    )
 }
 
 fn retain_part_settings(

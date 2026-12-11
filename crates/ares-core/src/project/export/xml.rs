@@ -5,6 +5,7 @@ use crate::ORCA_SLICER_COMPATIBILITY_VERSION as ORCA_VERSION;
 use crate::Transform3d;
 use crate::project::model_settings::Metadata;
 
+mod metadata;
 mod plate;
 mod plates;
 mod relationships;
@@ -65,41 +66,21 @@ pub(super) fn content_types() -> String {
 
 pub(super) fn main_model(
     objects: &[ObjectEntry<'_>],
-    loaded_orca_version: Option<&str>,
+    loaded_metadata: &std::collections::BTreeMap<String, String>,
     cover_targets: &[Option<String>; 2],
 ) -> String {
-    let mut out = format!(
-        "{DECL}{MODEL_OPEN} <metadata name=\"Application\">BambuStudio-{BAMBU_VERSION}</metadata>\n <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>\n{VERSION_METADATA}"
-    );
-    for name in [
-        "Copyright",
-        "CreationDate",
-        "Description",
-        "Designer",
-        "DesignerCover",
-        "DesignerUserId",
-        "License",
-        "ModificationDate",
-        "Origin",
-    ] {
-        if name == "Origin"
-            && let Some(version) = loaded_orca_version
-        {
-            let version = quick_xml::escape::escape(version);
-            writeln!(out, " <metadata name=\"OrcaSlicer\">{version}</metadata>").unwrap();
-        }
-        writeln!(out, " <metadata name=\"{name}\"></metadata>").unwrap();
-    }
+    let mut out = format!("{DECL}{MODEL_OPEN}");
+    metadata::write(&mut out, loaded_metadata);
     for (key, target) in ["Thumbnail_Middle", "Thumbnail_Small"]
         .into_iter()
         .zip(cover_targets)
     {
         if let Some(target) = target {
             let target = quick_xml::escape::escape(target);
-            writeln!(out, " <metadata name=\"{key}\">{target}</metadata>").unwrap();
+            writeln!(out, " <metadata name="{key}">{target}</metadata>").unwrap();
         }
     }
-    out.push_str(" <metadata name=\"Title\"></metadata>\n <resources>\n");
+    out.push_str(" <resources>\n");
     for object in objects {
         let ObjectEntry { id, backup_id, .. } = object;
         let suffix = object.uuid_suffix();

@@ -27,6 +27,41 @@ impl ModelGraph {
         &self.models[0]
     }
 
+    /// The loaded `ModelInfo::metadata_items`: `_handle_end_metadata` stores every item once more
+    /// unescaped (bbs_3mf.cpp:4255-4258), sub-models before the root (1881-1950), and the root
+    /// relationships' last cover thumbnails (5160-5165) fill the absent `Thumbnail_*` items
+    /// (1967-1970).
+    pub fn model_info(&self, root_relationships: &Relationships) -> BTreeMap<String, String> {
+        let mut items: BTreeMap<_, _> = self.models[1..]
+            .iter()
+            .chain([self.root()])
+            .flat_map(|model| &model.document.metadata)
+            .filter(|item| !item.name.is_empty())
+            .map(|item| (item.name.clone(), xml_unescape(&item.value)))
+            .collect();
+        for (name, kind) in [
+            ("Thumbnail_Small", "cover-thumbnail-small"),
+            ("Thumbnail_Middle", "cover-thumbnail-middle"),
+        ] {
+            if let Some(cover) = root_relationships
+                .relationships
+                .iter()
+                .rfind(|relationship| {
+                    relationship
+                        .relationship_type
+                        .starts_with("http://schemas.bambulab.com/")
+                        && relationship.relationship_type.ends_with(kind)
+                })
+                && !cover.target.is_empty()
+            {
+                items
+                    .entry(name.to_owned())
+                    .or_insert_with(|| cover.target.clone());
+            }
+        }
+        items
+    }
+
     pub fn object(
         &self,
         path: &PackagePath,
@@ -277,4 +312,22 @@ fn relationship_owner(path: &PackagePath) -> Result<PackagePath, SliceError> {
             )
             .as_bytes(),
     )
+}
+
+/// `xml_unescape` (utils.cpp:1686-1720): only `&lt;`, `&gt;` and `&amp;`.
+fn xml_unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (replacement, length) = [("&lt;", '<'), ("&gt;", '>'), ("&amp;", '&')]
+            .into_iter()
+            .find(|(entity, _)| rest.starts_with(entity))
+            .map_or(('&', 1), |(entity, character)| (character, entity.len()));
+        out.push(replacement);
+        rest = &rest[length..];
+    }
+    out.push_str(rest);
+    out
 }

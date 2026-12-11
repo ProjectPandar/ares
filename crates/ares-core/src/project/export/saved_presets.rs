@@ -1,4 +1,6 @@
-use super::{deferred, geometry, invalid, project_settings, write_package};
+use std::collections::BTreeMap;
+
+use super::{deferred, geometry, invalid, orca_tag, project_settings, write_package};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -105,7 +107,7 @@ impl<'a> CliUnsliced3mf<'a> {
         }
         let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
-        write_package(&[object], settings, None, (None, None), None)
+        write_package(&[object], settings, None, (&BTreeMap::new(), None), None)
     }
 }
 
@@ -139,7 +141,7 @@ fn export_saved(
         &saved.objects,
         settings,
         None,
-        (saved.orca_version.as_deref(), Some(id)),
+        (&orca_tag(saved.orca_version.as_deref()), Some(id)),
         None,
     )
 }
