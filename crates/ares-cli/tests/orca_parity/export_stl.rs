@@ -14,6 +14,8 @@ mod default_placement;
 mod nearby_edges;
 #[path = "export_stl/plain_arranged.rs"]
 mod plain_arranged;
+#[path = "export_stl/plain_arranged_orient.rs"]
+mod plain_arranged_orient;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
