@@ -6,6 +6,7 @@ pub(in crate::project::export) fn plate_json(
     archive: &SlicedArchive,
     first_print_object_id: u32,
     logical_filament: u32,
+    plate_setting: Option<&super::super::package::EffectivePlate>,
 ) -> Vec<u8> {
     #[derive(Serialize)]
     struct Object<'a> {
@@ -19,10 +20,10 @@ pub(in crate::project::export) fn plate_json(
     struct Plate<'a> {
         bbox_all: [f64; 4],
         bbox_objects: Vec<Object<'a>>,
-        bed_type: &'static str,
+        bed_type: &'a str,
         filament_colors: [String; 1],
         filament_ids: [u32; 1],
-        first_extruder: u32,
+        first_extruder: i32,
         first_layer_time: f32,
         is_seq_print: bool,
         nozzle_diameter: f64,
@@ -54,15 +55,23 @@ pub(in crate::project::export) fn plate_json(
         })
         .collect();
     let mut bytes = Vec::new();
+    // OrcaSlicer.cpp:7982-8005: the plate's effective bed type and
+    // sequential state; a sequential plate has no single first
+    // extruder (ToolOrdering.cpp:1247).
+    let is_seq_print = plate_setting.is_some_and(|plate| plate.is_seq_print);
     Plate {
         bbox_all,
         bbox_objects,
-        bed_type: "cool_plate",
+        bed_type: plate_setting.map_or("cool_plate", |plate| plate.json_bed_type),
         filament_colors: [archive.filament_color.clone()],
         filament_ids: [0],
-        first_extruder: logical_filament,
+        first_extruder: if is_seq_print {
+            -1
+        } else {
+            logical_filament as i32
+        },
         first_layer_time: 0.0,
-        is_seq_print: false,
+        is_seq_print,
         nozzle_diameter: f64::from(archive.nozzle_diameter),
         version: 2,
     }

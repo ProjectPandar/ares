@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
-use super::super::{ObjectEntry, PlateMaps, SavedPlate, SlicedMembers};
+use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlate, SlicedMembers};
 use crate::SlicedArchiveObject;
 
 // Copies are written in source instance order (bbs_3mf.cpp:8828-8845), not
@@ -54,16 +54,27 @@ pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved: (&[SavedPlate], bool, &PlateMaps, Option<usize>, Option<&str>),
+    saved: (
+        &[SavedPlate],
+        bool,
+        &PlateMaps,
+        Option<usize>,
+        Option<&str>,
+        &[EffectivePlate],
+    ),
     skip_model: bool,
 ) {
-    let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type) = saved;
+    let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type, plate_settings) =
+        saved;
     if let Some(plates) = sliced {
         let count = plate_count.unwrap_or(plates.len());
         for plate_id in 1..=count {
             let plate = plates
                 .iter()
                 .find(|member| member.plate as usize == plate_id);
+            // bbs_3mf.cpp:8446-8454: each plate block carries its own
+            // loaded bed type and print sequence, selected or not.
+            let record = EffectivePlate::find(plate_settings, plate_id as u32);
             write_plate(
                 out,
                 objects,
@@ -71,7 +82,8 @@ pub(crate) fn write_package_plates(
                     plate_id,
                     plater_name: "",
                     locked: false,
-                    bed_type: fallback_bed_type,
+                    bed_type: record.map_or(fallback_bed_type, |record| record.bed_type.as_deref()),
+                    print_sequence: record.and_then(|record| record.print_sequence.as_deref()),
                     plate,
                     instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
                     previews,
@@ -91,6 +103,7 @@ pub(crate) fn write_package_plates(
                 plater_name: "",
                 locked: false,
                 bed_type: fallback_bed_type,
+                print_sequence: None,
                 plate: None,
                 instances: &[],
                 previews,
@@ -114,6 +127,7 @@ pub(crate) fn write_package_plates(
                 plater_name: &plate.name,
                 locked: plate.locked,
                 bed_type: plate.bed_type.as_deref(),
+                print_sequence: None,
                 plate: None,
                 instances: &instances,
                 previews: previews && index == 0,
@@ -129,6 +143,7 @@ struct PlateBlock<'a> {
     plater_name: &'a str,
     locked: bool,
     bed_type: Option<&'a str>,
+    print_sequence: Option<&'a str>,
     plate: Option<&'a SlicedMembers>,
     instances: &'a [(usize, u32, u32)],
     previews: bool,
@@ -149,6 +164,9 @@ fn write_plate(
     writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"{name}\"/>\n    <metadata key=\"locked\" value=\"{locked}\"/>").unwrap();
     if let Some(bed_type) = block.bed_type {
         super::metadata(out, "    ", "bed_type", bed_type);
+    }
+    if let Some(print_sequence) = block.print_sequence {
+        super::metadata(out, "    ", "print_sequence", print_sequence);
     }
     writeln!(
         out,

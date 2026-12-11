@@ -18,3 +18,113 @@ impl SavedPlate {
         }
     }
 }
+
+/// One loaded plate's effective settings for the sliced writers,
+/// computed once from the loaded plate records keyed by `plater_id`
+/// (the lookup `saved_presets.rs` uses for the unsliced route) with
+/// the project values as fallbacks.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EffectivePlate {
+    pub(super) plate_id: u32,
+    /// Wire `bed_type`, present only when the plate record carries the key.
+    pub(super) bed_type: Option<String>,
+    /// Wire `print_sequence`, present only when the plate record carries the key.
+    pub(super) print_sequence: Option<String>,
+    /// `plate_N.json` bed type: the plate value resolved against the
+    /// project `curr_bed_type` (`OrcaSlicer.cpp:7994-8005`).
+    pub(super) json_bed_type: &'static str,
+    /// Plate sequence by-object, or no plate sequence and a by-object
+    /// global (`OrcaSlicer.cpp:7982-7992`).
+    pub(super) is_seq_print: bool,
+}
+
+impl EffectivePlate {
+    pub(super) fn for_project(project: &crate::Project) -> Vec<Self> {
+        let settings = project.settings();
+        let global_bed = settings.project.print.curr_bed_type;
+        let global_seq = settings.process.print.print_sequence;
+        let records = &project.documents().model_settings.plates;
+        project
+            .plates()
+            .iter()
+            .map(|plate| {
+                let metadata = records.iter().find(|candidate| {
+                    candidate.metadata.iter().any(|item| {
+                        item.key == "plater_id"
+                            && item.value.trim().parse::<u32>() == Ok(plate.id())
+                    })
+                });
+                let own_bed = metadata.and_then(|record| own_bed_type(&record.metadata));
+                let own_seq = metadata.and_then(|record| own_print_sequence(&record.metadata));
+                EffectivePlate {
+                    plate_id: plate.id(),
+                    bed_type: own_bed.map(|bed| bed.as_str().to_owned()),
+                    print_sequence: own_seq.map(|sequence| {
+                        match sequence {
+                            crate::ProcessPrintSequence::ByObject => "by object",
+                            crate::ProcessPrintSequence::ByLayer => "by layer",
+                        }
+                        .to_owned()
+                    }),
+                    json_bed_type: json_bed_type(own_bed.unwrap_or(global_bed).resolve(global_bed)),
+                    is_seq_print: own_seq == Some(crate::ProcessPrintSequence::ByObject)
+                        || (own_seq.is_none()
+                            && global_seq == crate::ProcessPrintSequence::ByObject),
+                }
+            })
+            .collect()
+    }
+
+    pub(super) fn find(plates: &[Self], plate_id: u32) -> Option<&Self> {
+        plates.iter().find(|plate| plate.plate_id == plate_id)
+    }
+}
+
+/// A present plate `bed_type` key resolves through the loader defaults
+/// (`bbs_3mf.cpp:4643-4646`): unparseable values read as Cool Plate.
+fn own_bed_type(
+    metadata: &[crate::project::model_settings::Metadata],
+) -> Option<crate::ProjectBedType> {
+    metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "bed_type" => Some(
+                crate::project::plate_config::parse_bed_type(&item.value)
+                    .unwrap_or(crate::ProjectBedType::CoolPlate),
+            ),
+            _ => None,
+        })
+}
+
+/// A present plate `print_sequence` key resolves through the loader
+/// defaults (`bbs_3mf.cpp:4650-4652`): anything but `by object`
+/// reads as by layer.
+fn own_print_sequence(
+    metadata: &[crate::project::model_settings::Metadata],
+) -> Option<crate::ProcessPrintSequence> {
+    metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "print_sequence" => Some(if item.value.trim() == "by object" {
+                crate::ProcessPrintSequence::ByObject
+            } else {
+                crate::ProcessPrintSequence::ByLayer
+            }),
+            _ => None,
+        })
+}
+
+/// `bed_type_to_gcode_string` (`PrintConfig.hpp:702-730`).
+fn json_bed_type(bed_type: crate::ProjectBedType) -> &'static str {
+    match bed_type {
+        crate::ProjectBedType::SupertackPlate => "supertack_plate",
+        crate::ProjectBedType::CoolPlate => "cool_plate",
+        crate::ProjectBedType::TexturedCoolPlate => "textured_cool_plate",
+        crate::ProjectBedType::EngineeringPlate => "eng_plate",
+        crate::ProjectBedType::HighTempPlate => "hot_plate",
+        crate::ProjectBedType::TexturedPeiPlate => "textured_plate",
+        crate::ProjectBedType::DefaultPlate => "unknown",
+    }
+}
