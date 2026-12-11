@@ -67,9 +67,10 @@ pub(super) fn main_model(
     objects: &[ObjectEntry<'_>],
     loaded_metadata: &std::collections::BTreeMap<String, String>,
     cover_targets: &[Option<String>; 2],
+    metadata: &[(String, String)],
 ) -> String {
     let mut out = format!("{DECL}{MODEL_OPEN}");
-    metadata::write(&mut out, loaded_metadata);
+    metadata::write(&mut out, loaded_metadata, metadata);
     for (key, target) in ["Thumbnail_Middle", "Thumbnail_Small"]
         .into_iter()
         .zip(cover_targets)

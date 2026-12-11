@@ -11,7 +11,11 @@ use crate::ORCA_SLICER_COMPATIBILITY_VERSION as ORCA_VERSION;
 /// file's items with the design, date and slicer keys overwritten, written in key order with a
 /// fresh `OrcaSlicer` line after `Application`. The design keys are escaped when set and again
 /// when written.
-pub(super) fn write(out: &mut String, loaded: &BTreeMap<String, String>) {
+pub(super) fn write(
+    out: &mut String,
+    loaded: &BTreeMap<String, String>,
+    metadata: &[(String, String)],
+) {
     let loaded_value = |name: &str| loaded.get(name).map_or("", String::as_str);
     let mut items: BTreeMap<&str, Cow<'_, str>> = loaded
         .iter()
@@ -38,6 +42,9 @@ pub(super) fn write(out: &mut String, loaded: &BTreeMap<String, String>) {
     }
     for name in ["DesignerUserId", "CreationDate", "ModificationDate"] {
         items.insert(name, Cow::Borrowed(""));
+    }
+    for (name, value) in metadata {
+        items.insert(name.as_str(), Cow::Owned(escape(value).into_owned()));
     }
     items.insert(
         "Application",
