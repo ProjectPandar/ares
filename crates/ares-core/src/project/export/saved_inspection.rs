@@ -1,9 +1,6 @@
 use super::{SliceError, invalid};
 
-pub(super) fn has_painted_triangles(
-    model: &[u8],
-    admit_paint_color: bool,
-) -> Result<bool, SliceError> {
+pub(super) fn has_painted_triangles(model: &[u8], admit_painted: bool) -> Result<bool, SliceError> {
     use quick_xml::events::Event;
 
     let mut reader = quick_xml::Reader::from_reader(model);
@@ -19,15 +16,17 @@ pub(super) fn has_painted_triangles(
         if element.local_name().as_ref() != b"triangle" {
             continue;
         }
-        // bbs_3mf.cpp:355-363,7781-7807: upstream writes every paint_*
-        // attribute. Ares ports only paint_color on the unsliced route;
-        // the other kinds and the slice route stay deferred.
+        // bbs_3mf.cpp:355-363,7763-7807: upstream writes every paint_*
+        // attribute. Ares ports paint_color and paint_seam on the
+        // unsliced route; the other kinds and the slice route stay
+        // deferred.
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
             let name = attribute.key.local_name();
             if name.as_ref().starts_with(b"paint_")
                 && !attribute.value.is_empty()
-                && !(admit_paint_color && name.as_ref() == b"paint_color")
+                && !(admit_painted
+                    && (name.as_ref() == b"paint_color" || name.as_ref() == b"paint_seam"))
             {
                 return Ok(true);
             }

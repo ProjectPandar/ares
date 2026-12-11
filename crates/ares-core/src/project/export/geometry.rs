@@ -15,6 +15,7 @@ pub(super) struct Mesh {
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[usize; 3]>,
     pub paint_color: FacetsAnnotation,
+    pub paint_seam: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -97,7 +98,6 @@ impl Part {
             self.source_file.replace_range(..=separator, "");
         }
     }
-
     pub(super) fn subtype(&self) -> &'static str {
         use crate::ProjectVolumeType::*;
         match self.volume_type {
@@ -146,6 +146,7 @@ impl Object {
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
             paint_color: FacetsAnnotation::default(),
+            paint_seam: FacetsAnnotation::default(),
             use_f32_vertices: true,
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
@@ -250,6 +251,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         vertices: Vec::new(),
         triangles: Vec::with_capacity(model.triangles().len()),
         paint_color: FacetsAnnotation::default(),
+        paint_seam: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -357,6 +359,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
             .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
             .collect(),
         paint_color: FacetsAnnotation::default(),
+        paint_seam: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
