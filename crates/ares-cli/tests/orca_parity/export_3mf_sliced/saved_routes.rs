@@ -214,14 +214,14 @@ fn saved_slice_scalar_float_omission_matches_native() {
     );
 }
 
-fn run_saved_slice(extra: &[&str]) -> Pair {
+pub(super) fn run_saved_slice(extra: &[&str]) -> Pair {
     let mut argv = vec!["--debug", "0", "--slice", "1", "--outputdir", "out"];
     argv.extend_from_slice(extra);
     argv.push("saved.3mf");
     run_pair(&argv)
 }
 
-fn assert_saved_slice(pair: &Pair, expected: &str) {
+pub(super) fn assert_saved_slice(pair: &Pair, expected: &str) {
     compare_report(&pair.native, &pair.ares, true);
     compare_gcode(
         &pair.native.join("out/plate_1.gcode"),
@@ -275,9 +275,9 @@ fn saved_settings_export_float_vector_matches_native() {
     assert_eq!(native["filament_density"], json!(["1.4"]));
 }
 
-struct Pair {
-    native: PathBuf,
-    ares: PathBuf,
+pub(super) struct Pair {
+    pub(super) native: PathBuf,
+    pub(super) ares: PathBuf,
 }
 
 fn run_pair(argv: &[&str]) -> Pair {
