@@ -340,3 +340,17 @@ test("Save Project writes the defaults of stored keys that no preset or project 
     },
   );
 });
+
+test("Save Project keeps the model metadata of the project it opened", async ({ page }, info) => {
+  await expectGuiSave(page, info, ["master-extruder-id", "stock-right-only.3mf"], () => {
+    const archive = unzipSync(
+      readFileSync(join(root, "tests", "parity", "master-extruder-id", "stock-right-only.3mf")),
+    );
+    expect(strFromU8(archive["3D/3dmodel.model"]), "the file was saved by 2.4.2").toContain(
+      '<metadata name="OrcaSlicer">2.4.2</metadata>',
+    );
+    const relationships = strFromU8(archive["_rels/.rels"]);
+    for (const cover of ["cover-thumbnail-middle", "cover-thumbnail-small"])
+      expect(relationships, `the file names its ${cover}`).toContain(cover);
+  });
+});
