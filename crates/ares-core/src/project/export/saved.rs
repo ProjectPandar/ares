@@ -14,7 +14,7 @@ mod instances;
 #[path = "saved/transform.rs"]
 mod transform;
 
-fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
+fn has_painted_triangles(model: &[u8], full_cli_slice: bool) -> Result<bool, SliceError> {
     use quick_xml::events::Event;
 
     let mut reader = quick_xml::Reader::from_reader(model);
@@ -30,12 +30,16 @@ fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
         if element.local_name().as_ref() != b"triangle" {
             continue;
         }
-        // bbs_3mf.cpp:355–363: the writer does not preserve paint attributes.
+        // bbs_3mf.cpp:355-363 names the paint attributes. Support paint
+        // is carried through the sliced package; other paint stays refused.
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
-            if attribute.key.local_name().as_ref().starts_with(b"paint_")
-                && !attribute.value.is_empty()
-            {
+            let local = attribute.key.local_name();
+            let name: &[u8] = local.as_ref();
+            if name == b"paint_supports" && full_cli_slice {
+                continue;
+            }
+            if name.starts_with(b"paint_") && !attribute.value.is_empty() {
                 return Ok(true);
             }
         }
@@ -113,7 +117,7 @@ pub(in crate::project::export) fn from_saved_project_with_extras(
     };
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
-        if has_painted_triangles(&bytes)? {
+        if has_painted_triangles(&bytes, full_cli_slice)? {
             return Err(deferred("painted saved mesh"));
         }
     }
@@ -293,6 +297,18 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .triangles()
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
+                .collect(),
+            paint_supports: volume
+                .mesh()
+                .supported_facets
+                .mapping
+                .iter()
+                .map(|&(triangle, _)| {
+                    (
+                        triangle,
+                        volume.mesh().supported_facets.triangle_as_string(triangle),
+                    )
+                })
                 .collect(),
             use_f32_vertices: false,
             source_offset: [0.0; 3],

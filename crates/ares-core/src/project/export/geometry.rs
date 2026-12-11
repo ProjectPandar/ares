@@ -13,6 +13,7 @@ pub(super) struct Mesh {
     pub name: String,
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[usize; 3]>,
+    pub paint_supports: Vec<(usize, Box<str>)>,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -144,6 +145,7 @@ impl Object {
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
             use_f32_vertices: true,
+            paint_supports: Vec::new(),
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
                 .map(f64::from),
@@ -245,6 +247,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         name: filename.to_owned(),
         vertices: Vec::new(),
         triangles: Vec::with_capacity(model.triangles().len()),
+        paint_supports: Vec::new(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -351,6 +354,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
             .iter()
             .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
             .collect(),
+        paint_supports: Vec::new(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };

@@ -6,10 +6,12 @@ use crate::gcode_processor::SavedSlotProjection;
 use crate::project::model_settings::Metadata;
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive, Transform3d};
 
+mod mesh_model;
 mod plate;
 mod plates;
 mod relationships;
 
+pub(super) use mesh_model::mesh_model;
 pub(super) use plate::plate_json;
 pub(super) use plates::write_package_plates;
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
@@ -131,34 +133,6 @@ pub(super) fn main_model(
         }
     }
     out.push_str(" </build>\n</model>\n");
-    out
-}
-
-pub(super) fn mesh_model(object: &ObjectEntry<'_>) -> String {
-    let mut out = format!("{DECL}{MODEL_OPEN}{VERSION_METADATA} <resources>\n");
-    for (id, prefix, part) in object.meshes() {
-        writeln!(out, "  <object id=\"{id}\" p:UUID=\"{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <mesh>\n    <vertices>").unwrap();
-        for [x, y, z] in &part.mesh.vertices {
-            if part.mesh.use_f32_vertices {
-                writeln!(
-                    out,
-                    "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-                    f32_number(*x),
-                    f32_number(*y),
-                    f32_number(*z)
-                )
-                .unwrap();
-            } else {
-                writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
-            }
-        }
-        out.push_str("    </vertices>\n    <triangles>\n");
-        for [a, b, c] in &part.mesh.triangles {
-            writeln!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>").unwrap();
-        }
-        out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
-    }
-    out.push_str(" </resources>\n <build/>\n</model>\n");
     out
 }
 
@@ -376,7 +350,7 @@ fn stream_number(value: f64, digits: usize) -> String {
     format!("{sign}{word}")
 }
 
-fn f32_number(value: f32) -> String {
+pub(super) fn f32_number(value: f32) -> String {
     crate::options::format_number_precision(f64::from(value), 9)
 }
 

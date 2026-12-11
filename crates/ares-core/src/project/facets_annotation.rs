@@ -127,6 +127,30 @@ impl FacetsAnnotation {
         states
     }
 
+    // Model.cpp:4112-4133 (FacetsAnnotation::get_triangle_as_string): hex
+    // digits of the triangle's bitstream nibbles, last nibble first.
+    pub(crate) fn triangle_as_string(&self, triangle: usize) -> Box<str> {
+        let entry = self.mapping.partition_point(|&(idx, _)| idx < triangle);
+        let Some(&(idx, start)) = self.mapping.get(entry) else {
+            return Default::default();
+        };
+        if idx != triangle {
+            return Default::default();
+        }
+        let end = self
+            .mapping
+            .get(entry + 1)
+            .map_or(self.codes.len(), |&(_, next)| next);
+        self.codes[start..end]
+            .iter()
+            .rev()
+            .map(|&nibble| match nibble {
+                0..=9 => char::from(b'0' + nibble),
+                _ => char::from(b'A' + nibble - 10),
+            })
+            .collect()
+    }
+
     pub(crate) fn from_triangles<'a, const MAX_STATE: u8>(
         triangles: impl Iterator<Item = &'a TriangleCodes<MAX_STATE>>,
     ) -> Self {
