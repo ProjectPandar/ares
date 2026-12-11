@@ -10,9 +10,10 @@ pub(super) fn seeds(project: &Project, full_cli_slice: bool, seed_unsliced: bool
     let ([_], [object]) = (project.plates(), project.objects()) else {
         return BTreeSet::new();
     };
-    let ([_], volumes) = (object.instances(), object.volumes()) else {
+    if object.instances().is_empty() {
         return BTreeSet::new();
-    };
+    }
+    let volumes = object.volumes();
     if volumes
         .iter()
         .any(|volume| volume.source_model_path() == MODEL)

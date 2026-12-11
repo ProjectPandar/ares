@@ -63,11 +63,15 @@ impl CliSavedSlicedProject<'_> {
                 Ok((plate.id(), indices))
             })
             .collect::<Result<BTreeMap<_, _>, SliceError>>()?;
-        let volumes = validate_saved_objects(&scoped).map_err(invalid)?;
+        let (volumes, instances) = validate_saved_objects(&scoped).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
-        let mut first_id =
-            print_object_id_for_plates(full.objects().len() as u32, volumes, plate_count as u32);
+        let mut first_id = print_object_id_for_plates(
+            full.objects().len() as u32,
+            volumes,
+            instances,
+            plate_count as u32,
+        );
         let mesh_resources = MeshResources::for_selection(&scoped);
         // Same sliced-member gate as the single-plate export, per plate id:
         // a plate whose sliced members are in the archive re-emits its

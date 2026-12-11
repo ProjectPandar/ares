@@ -4,21 +4,26 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
     if project.plates().len() != 1 {
         return Err("sliced export requires one saved plate");
     }
-    let volumes = validate_saved_objects(project)?;
-    Ok(print_object_id(
+    let (volumes, instances) = validate_saved_objects(project)?;
+    Ok(print_object_id_for_plates(
         project.objects().len() as u32,
         volumes,
-        true,
+        instances,
+        1,
     ))
 }
 
-pub(super) fn validate_saved_objects(project: &Project) -> Result<u32, &'static str> {
-    let mut volumes = 0;
+pub(super) fn validate_saved_objects(project: &Project) -> Result<(u32, u32), &'static str> {
+    let mut volumes = 0u32;
+    let mut instances = 0u32;
     for object in project.objects() {
-        let [instance] = object.instances() else {
+        if object.instances().is_empty() {
             return Err("sliced export requires one saved instance per object");
-        };
-        if !instance.printable()
+        }
+        if object
+            .instances()
+            .iter()
+            .any(|instance| !instance.printable())
             || object
                 .volumes()
                 .iter()
@@ -27,17 +32,23 @@ pub(super) fn validate_saved_objects(project: &Project) -> Result<u32, &'static 
             return Err("sliced export requires printable instances of ordinary model parts");
         }
         volumes += object.volumes().len() as u32;
+        instances += object.instances().len() as u32;
     }
-
-    Ok(volumes)
+    Ok((volumes, instances))
 }
 
 /// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
 pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
-    print_object_id_for_plates(objects, volumes, u32::from(saved))
+    // Direct paths carry one instance per object.
+    print_object_id_for_plates(objects, volumes, objects, u32::from(saved))
 }
 
-pub(super) fn print_object_id_for_plates(objects: u32, volumes: u32, saved_plates: u32) -> u32 {
+pub(super) fn print_object_id_for_plates(
+    objects: u32,
+    volumes: u32,
+    instances: u32,
+    saved_plates: u32,
+) -> u32 {
     // The direct STL path uses one fresh model object and one volume. The saved
     // path starts with the same ObjectBase allocation sequence.
     let model = 2; // Model + ModelWipeTower (Model.hpp:1704,1753).
@@ -45,7 +56,7 @@ pub(super) fn print_object_id_for_plates(objects: u32, volumes: u32, saved_plate
     let object = 1 + config + 1; // ModelObject + config + LayerHeightProfile (582–588).
     let instance = 1; // ModelInstance (1562–1567).
     let volume = 1 + config + 4 + 8; // ModelVolume, config and FacetsAnnotations (904–935).
-    let input = 2 * model + (object + instance) * objects + volume * volumes;
+    let input = 2 * model + object * objects + instance * instances + volume * volumes;
     // The reader's return and the CLI vector insertion each construct a tower
     // but preserve the existing model ID (Model.cpp:489–516; OrcaSlicer.cpp:2008).
     let model_moves = 2;

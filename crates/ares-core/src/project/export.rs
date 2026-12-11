@@ -65,7 +65,7 @@ struct Sliced {
 
 struct SlicedMembers {
     plate: u32,
-    object_ids: Vec<(usize, u32)>,
+    object_ids: Vec<(usize, u32, u32)>,
     plate_json: Vec<u8>,
     gcode: Vec<u8>,
     slice_info: Vec<u8>,
@@ -123,12 +123,15 @@ pub fn export_arranged_sliced_3mf(
             let id = identify_ids
                 .get_mut(model_index)
                 .ok_or_else(|| invalid("captured plate does not match model objects"))?;
-            if id.replace(object.identify_id).is_some() {
+            if id.replace(object.identify_ids.clone()).is_some() {
                 return Err(invalid("captured plate does not match model objects"));
             }
         }
     }
-    if identify_ids.iter().any(Option::is_none) {
+    if identify_ids
+        .iter()
+        .any(|ids| ids.as_ref().is_none_or(Vec::is_empty))
+    {
         return Err(invalid("captured plate does not match model objects"));
     }
     // PartPlate.cpp:8422 allocates PrintObject IDs after the final arranged
@@ -137,6 +140,7 @@ pub fn export_arranged_sliced_3mf(
     let first_print_object_id = identify_ids
         .iter()
         .flatten()
+        .flat_map(|ids| ids.iter())
         .max()
         .copied()
         .expect("arranged archive has model instances")
@@ -149,13 +153,17 @@ pub fn export_arranged_sliced_3mf(
             object_ids: archive
                 .objects
                 .iter()
-                .map(|object| {
+                .flat_map(|object| {
                     let model_index = model
                         .objects
                         .iter()
                         .position(|candidate| candidate.name == object.name)
                         .expect("captured plate object has a model geometry");
-                    (model_index, object.identify_id)
+                    object.identify_ids.iter().enumerate().map(
+                        move |(instance_index, identify_id)| {
+                            (model_index, instance_index as u32, *identify_id)
+                        },
+                    )
                 })
                 .collect(),
             plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0),
