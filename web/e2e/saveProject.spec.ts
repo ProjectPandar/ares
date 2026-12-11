@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
@@ -43,12 +43,12 @@ async function openProject(page: Page, project: string | Buffer) {
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
-async function downloadProject(page: Page, label: string, destination: string) {
+async function downloadProject(page: Page, label: string, destination: string, filename = "Brackets.3mf") {
   await fileMenu(page).click();
   const save = saveItem(page, label);
   await expect(save).toBeEnabled({ timeout: 5_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
-  expect(download.suggestedFilename()).toBe("Brackets.3mf");
+  expect(download.suggestedFilename()).toBe(filename);
   await download.saveAs(destination);
 }
 
@@ -99,13 +99,13 @@ function nativeExport(project: string, destination: string, leg: "official" | "s
   return true;
 }
 
-async function installX1Carbon(page: Page) {
+async function installPrinters(page: Page, checkbox = "Bambu Lab X1 Carbon") {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const printers = page.getByRole("dialog", { name: "Printer Selection" });
-  await printers.getByRole("checkbox", { name: "Bambu Lab X1 Carbon", exact: true }).check();
+  await printers.getByRole("checkbox", { name: checkbox, exact: true }).check();
   await printers.getByRole("button", { name: "Confirm" }).click();
   await expect(printers).toHaveCount(0, { timeout: 60_000 });
 }
@@ -116,7 +116,7 @@ test("Save Project downloads edited objects, plate assignments and settings that
 }, info) => {
   // The headless executable checks compatibility against system presets; the GUI
   // also accepts project-local presets when this vendor is missing.
-  await installX1Carbon(page);
+  await installPrinters(page);
   const opened = info.outputPath("opened", "Brackets.3mf");
   mkdirSync(resolve(opened, ".."), { recursive: true });
   const probe = presetSelectProbe();
@@ -236,7 +236,7 @@ for (const staleTables of [true, false]) {
     expect(expected.filament_colour_type).toEqual([staleTables ? "1" : "0"]);
     expect(expected.flush_volumes_matrix).toHaveLength(1);
     expect(expected.flush_volumes_vector).toHaveLength(staleTables ? 2 : 8);
-    await installX1Carbon(page);
+    await installPrinters(page);
     await openProject(page, opened);
     const downloaded = info.outputPath("saved", "Brackets.3mf");
     await downloadProject(page, "Save Project", downloaded);
@@ -269,4 +269,45 @@ test("saving a project with an unsupported negative volume explains why it canno
   await save.click();
   await expect(status(page)).toContainText(/save.*negative (part|volume)/i);
   expect(downloads).toEqual([]);
+});
+
+// Opening a project sizes its filament maps to the filament count (Plater.cpp:8911-8926), and Save Project writes
+// them (Plater.cpp:20493). See docs/architecture/2026-12-10-loaded-project-filament-maps.md.
+test("Save Project writes the filament maps an opened project resized to its filament count", async ({
+  page,
+}, info) => {
+  const probe = presetSelectProbe();
+  test.skip(probe === null, "Requires the OrcaSlicer preset-select probe");
+  const name = "h2d-stock.3mf";
+  const opened = info.outputPath("opened", name);
+  mkdirSync(resolve(opened, ".."), { recursive: true });
+  copyFileSync(join(root, "tests", "parity", "non-tower-retraction", name), opened);
+  const maps = (config: Record<string, unknown>) =>
+    ["filament_map", "filament_nozzle_map", "filament_volume_map"].map((key) => config[key]);
+  const stored = JSON.parse(strFromU8(unzipSync(readFileSync(opened))[projectConfig])) as Record<string, unknown>;
+  expect(maps(stored), "the stored maps are shorter than the two filaments").toEqual([["1", "2"], ["1"], ["0"]]);
+
+  const { full_fff_config: config } = nativeSelection(probe!, `${info.outputPath("native-opened")}/`, opened, ["BBL"]);
+  expect(maps(JSON.parse(config) as Record<string, unknown>), "the GUI's opened maps").toEqual([
+    ["1", "2"],
+    ["1", "0"],
+    ["0", "0"],
+  ]);
+  await installPrinters(page, "All Bambu Lab models");
+  await openProject(page, opened);
+  const downloaded = info.outputPath("saved", name);
+  await downloadProject(page, "Save Project", downloaded, name);
+
+  const reference = info.outputPath("reference", name);
+  mkdirSync(resolve(reference, ".."), { recursive: true });
+  const archive = unzipSync(readFileSync(opened));
+  archive[projectConfig] = strToU8(config);
+  writeFileSync(reference, zipSync(archive));
+  for (const leg of ["official", "seeded"] as const) {
+    const fromWeb = info.outputPath(leg, "download", "exported.3mf");
+    const fromReference = info.outputPath(leg, "reference", "exported.3mf");
+    if (!nativeExport(downloaded, fromWeb, leg)) continue;
+    nativeExport(reference, fromReference, leg);
+    expect(comparedMembers(fromWeb), `${leg} OrcaSlicer re-export`).toEqual(comparedMembers(fromReference));
+  }
 });
