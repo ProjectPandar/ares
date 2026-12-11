@@ -127,6 +127,7 @@ fn write_sliced_3mf_package(
             (None, None),
             stored_members,
             None,
+            None,
         ),
         None,
     )
@@ -316,14 +317,9 @@ impl<'a> CliSavedSlicedProject<'a> {
                 .then(|| MeshResources::for_project(loaded.project(), false))
                 .flatten(),
             arranged: context.cli_force_arrange,
-            stored_members: crate::project::layer_height_profiles::write(
+            stored_members: crate::project::layer_height_profiles::stored_members(
                 loaded.project().objects(),
-            )
-            .into_iter()
-            .chain(crate::project::brim_ear_points::write(
-                loaded.project().objects(),
-            ))
-            .collect(),
+            ),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,

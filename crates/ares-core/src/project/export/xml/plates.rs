@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
 use super::super::{ObjectEntry, PlateMaps, SlicedMembers};
 use crate::SlicedArchiveObject;
@@ -39,15 +40,26 @@ pub(super) fn object_entries(objects: &[&SlicedArchiveObject]) -> String {
     object_entries
 }
 
+pub(in crate::project::export) fn write_metadata(
+    out: &mut String,
+    indent: &str,
+    records: &[Metadata],
+) {
+    for Metadata { key, value } in records {
+        super::metadata(out, indent, key, value);
+    }
+}
+
 pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    (saved_instance_ids, previews, plate_maps, plate_count): (
+    (saved_instance_ids, previews, plate_maps, plate_count, plate_bed_type): (
         &[(usize, u32)],
         bool,
         &PlateMaps,
         Option<usize>,
+        Option<&str>,
     ),
     skip_model: bool,
 ) {
@@ -59,7 +71,15 @@ pub(crate) fn write_package_plates(
                 .find(|member| member.plate as usize == plate_id)
         });
         let gcode_file = plate.map_or_else(String::new, |_| plate_gcode_name(plate_id as u32));
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>\n    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>").unwrap();
+        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>").unwrap();
+        if let Some(bed_type) = plate_bed_type {
+            super::metadata(out, "    ", "bed_type", bed_type);
+        }
+        writeln!(
+            out,
+            "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
+        )
+        .unwrap();
         if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
             let values = filament_maps
                 .iter()

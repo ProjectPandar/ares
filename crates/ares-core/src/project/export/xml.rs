@@ -3,7 +3,6 @@ use std::fmt::Write;
 use super::{BAMBU_VERSION, ObjectEntry, SlicedMembers, scene::SceneLayout};
 use crate::ORCA_SLICER_COMPATIBILITY_VERSION as ORCA_VERSION;
 use crate::Transform3d;
-use crate::project::model_settings::Metadata;
 
 mod metadata;
 mod plate;
@@ -12,6 +11,7 @@ mod relationships;
 mod slice_info;
 
 pub(super) use plate::plate_json;
+pub(super) use plates::write_metadata;
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
 pub(super) use slice_info::slice_info;
 
@@ -145,16 +145,16 @@ pub(super) fn metadata(out: &mut String, indent: &str, key: &str, value: &str) {
     writeln!(out, "{indent}<metadata key=\"{key}\" value=\"{value}\"/>").unwrap();
 }
 
-fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
-    for Metadata { key, value } in records {
-        metadata(out, indent, key, value);
-    }
-}
-
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved: (&[(usize, u32)], bool, &super::PlateMaps, Option<usize>),
+    saved: (
+        &[(usize, u32)],
+        bool,
+        &super::PlateMaps,
+        Option<usize>,
+        Option<&str>,
+    ),
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {

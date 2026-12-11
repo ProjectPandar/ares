@@ -104,15 +104,22 @@ type PackageMetadata<'a> = (
     PlateMaps,
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
+    Option<String>,
 );
 
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_ids, mut previews, plate_maps, stored_members, saved_sharing): PackageMetadata<
-        '_,
-    >,
+    (
+        loaded_metadata,
+        saved_instance_ids,
+        mut previews,
+        plate_maps,
+        stored_members,
+        saved_sharing,
+        plate_bed_type,
+    ): PackageMetadata<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
@@ -141,6 +148,7 @@ fn write_package(
             previews.is_some(),
             &plate_maps,
             plate_count,
+            plate_bed_type.as_deref(),
         ),
         scene,
         skip_model,

@@ -118,6 +118,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 (None, None),
                 Vec::new(),
                 None,
+                None,
             ),
             None,
         )
@@ -136,10 +137,10 @@ fn export_saved(
         || objects.is_empty()
         || objects
             .iter()
-            .any(|object| object.instances().len() != 1 || object.volumes().len() != 1)
+            .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
     {
         return Err(deferred(
-            "expected one saved plate and one ordinary part per object",
+            "expected one saved plate and at least one ordinary part per object",
         ));
     }
     let (saved, extras) =
@@ -178,11 +179,9 @@ fn export_saved(
             saved_instance_ids,
             extras.previews,
             plate_maps,
-            crate::project::layer_height_profiles::write(project.objects())
-                .into_iter()
-                .chain(crate::project::brim_ear_points::write(project.objects()))
-                .collect(),
+            crate::project::layer_height_profiles::stored_members(project.objects()),
             MeshResources::for_project(project, true),
+            plate_bed_type(project),
         ),
         None,
     )
@@ -218,4 +217,23 @@ fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
             _ => None,
         });
     (maps.map(join), volumes.map(join))
+}
+
+/// A present plate `bed_type` key is stored as `curr_bed_type` at import
+/// (bbs_3mf.cpp:4643-4646, Cool Plate when unparseable) and written back
+/// only where that option exists (:8446-8449).
+fn plate_bed_type(project: &crate::Project) -> Option<String> {
+    let metadata = &project.documents().model_settings.plates.first()?.metadata;
+    metadata
+        .iter()
+        .rev()
+        .find_map(|item| match item.key.as_str() {
+            "bed_type" => Some(
+                crate::project::plate_config::parse_bed_type(&item.value)
+                    .unwrap_or(crate::ProjectBedType::CoolPlate)
+                    .as_str()
+                    .to_owned(),
+            ),
+            _ => None,
+        })
 }

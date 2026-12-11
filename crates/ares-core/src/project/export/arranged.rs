@@ -120,6 +120,7 @@ pub fn export_arranged_sliced_3mf(
             (None, None),
             Vec::new(),
             None,
+            None,
         ),
         None,
     )
