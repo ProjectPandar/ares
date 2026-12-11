@@ -185,3 +185,49 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
     }
     members
 }
+
+const SHARED_SEED: &[u8] =
+    include_bytes!("../../../../../tests/parity/crosshatch-ordering/control.3mf");
+
+/// The two objects of the seed reference one split mesh (a GUI clone shape:
+/// `Selection.cpp:3322` shares the mesh pointer, `bbs_3mf.cpp:7365-7400`
+/// reuses the owner's resource). Native re-emits that shape with an empty
+/// split file for the fully shared object (`:7657-7659`).
+#[test]
+fn unsliced_saved_shared_mesh_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let input = native_shared_input(&runner, &root.join("source-shared"));
+    check(&runner, &root.join("shared"), &input);
+}
+
+#[test]
+fn unsliced_saved_shared_seed_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    check(&runner, &runner.work_dir().join("shared-seed"), SHARED_SEED);
+}
+
+/// Write the shared input with live Native at test time; the bytes under test
+/// are Native-written, never a committed Native output.
+fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
+    fs::create_dir_all(dir).unwrap();
+    let seed = repo_root().join("tests/parity/crosshatch-ordering/control.3mf");
+    let result = std::process::Command::new(runner.bin())
+        .current_dir(dir)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
+        .arg(&seed)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Native generation failed in {dir:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fs::read(dir.join("saved.3mf")).unwrap()
+}
