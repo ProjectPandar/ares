@@ -18,7 +18,9 @@ pub(crate) mod clone_objects;
 mod export_settings;
 pub(crate) mod filament_ids;
 pub(crate) mod ground;
+mod info;
 mod inputs;
+use info::info_text;
 pub(crate) mod orient;
 mod plates;
 pub(crate) mod repetitions;
@@ -30,6 +32,7 @@ pub(crate) use ground::DirectGroundArgs;
 pub(super) async fn run(
     mut args: DirectSliceArgs,
     export_before_slice: bool,
+    info_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
@@ -128,6 +131,20 @@ pub(super) async fn run(
         }
     }
     ground::admit_outcome(ground_point_missed, laid, &output, None)?;
+    let info_text = if args.info {
+        Some(info_text(
+            &output,
+            &models,
+            &imported,
+            &single_input,
+            filename,
+        )?)
+    } else {
+        None
+    };
+    if info_before_slice && let Some(text) = &info_text {
+        crate::cli_info::print_text(text)?;
+    }
     let mut sliced_plate = SlicedPlate::default();
     let context = crate::custom_gcodes::load_direct_stl(
         SlicerContext::new(0)
@@ -353,6 +370,9 @@ pub(super) async fn run(
             (args.export_statistics, timer),
             &mut completed,
         )?;
+    }
+    if !info_before_slice && let Some(text) = &info_text {
+        crate::cli_info::print_text(text)?;
     }
     if let Some((destination, json)) = export_after {
         settings_export::write(destination, &json?)?;

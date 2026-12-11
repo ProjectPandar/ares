@@ -74,14 +74,15 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         })?;
         write_summary(project, &sources, output)?;
     } else if extension.as_deref() == Some("stl") {
-        let project = ares_core::load_cli_stl_project(&input, filename).map_err(|error| {
-            slice_error_to_failure(
-                error,
-                &output.join("plate_1.gcode"),
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
+        let project = ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[])
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &output.join("plate_1.gcode"),
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
         write_summary(&project, &sources, output)?;
     } else {
         return Err(io::Error::new(
