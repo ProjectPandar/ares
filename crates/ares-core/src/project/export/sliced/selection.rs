@@ -142,7 +142,7 @@ impl CliSavedSlicedProject<'_> {
                         catalog,
                     ),
                     extras.previews.take(),
-                );
+                )?;
                 first_id += count;
                 settings = config;
                 members.push(member);

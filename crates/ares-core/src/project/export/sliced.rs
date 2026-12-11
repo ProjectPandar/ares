@@ -5,6 +5,7 @@ use member::sliced_member;
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 
+mod records;
 use super::{
     MeshResources, SavedModel, Sliced, deferred, geometry, invalid, orca_tag, write_package,
 };
@@ -58,29 +59,29 @@ fn write_sliced_3mf_package(
         .archive
         .take()
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-    let mut identify_ids = vec![None; model.objects.len()];
     let mismatch = || invalid("captured plate does not match model objects");
-    for object in &archive.objects {
-        let id = identify_ids
-            .get_mut(object.model_index)
-            .ok_or_else(mismatch)?;
-        if id.replace(object.identify_ids.clone()).is_some() {
-            return Err(mismatch());
-        }
-    }
-    if identify_ids
-        .iter()
-        .any(|ids| ids.as_ref().is_none_or(Vec::is_empty))
-    {
-        return Err(mismatch());
-    }
+    let expected: Option<Vec<usize>> = full_saved_cli_slice.then(|| {
+        model
+            .objects
+            .iter()
+            .map(|object| object.instances.len())
+            .collect()
+    });
+    records::check_identify_ids(&archive.objects, model.objects.len(), expected.as_deref())?;
     if arranged {
         // The saved model was built from the pre-arrangement project; the
         // sliced archive carries the arranged instance transforms.
+        let mut seen = vec![false; model.objects.len()];
         for object in &archive.objects {
             if object.instance_transforms.is_empty() {
                 continue;
             }
+            // Arranged copy-back over several transformation groups of one
+            // object is not covered yet; keep refusing it as a mismatch.
+            if seen[object.model_index] {
+                return Err(mismatch());
+            }
+            seen[object.model_index] = true;
             if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
             {
                 return Err(mismatch());
@@ -100,7 +101,7 @@ fn write_sliced_3mf_package(
         (1, first_print_object_id),
         (full_saved_cli_slice, preserve_saved_plate_metadata, catalog),
         extras.previews,
-    );
+    )?;
     write_package(
         &model.objects,
         settings,
