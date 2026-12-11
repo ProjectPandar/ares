@@ -214,6 +214,46 @@ fn saved_slice_scalar_float_omission_matches_native() {
     );
 }
 
+fn run_saved_slice(extra: &[&str]) -> Pair {
+    let mut argv = vec!["--debug", "0", "--slice", "1", "--outputdir", "out"];
+    argv.extend_from_slice(extra);
+    argv.push("saved.3mf");
+    run_pair(&argv)
+}
+
+fn assert_saved_slice(pair: &Pair, expected: &str) {
+    compare_report(&pair.native, &pair.ares, true);
+    compare_gcode(
+        &pair.native.join("out/plate_1.gcode"),
+        &pair.ares.join("out/plate_1.gcode"),
+        expected,
+    );
+}
+
+#[test]
+fn saved_slice_scalar_int_matches_native() {
+    let pair = run_saved_slice(&["--wall-loops", "3"]);
+    assert_saved_slice(&pair, "; wall_loops = 3");
+}
+
+#[test]
+fn saved_slice_scalar_int_attached_matches_native() {
+    let pair = run_saved_slice(&["--wall-loops=3"]);
+    assert_saved_slice(&pair, "; wall_loops = 3");
+}
+
+#[test]
+fn saved_slice_scalar_int_repeated_last_wins_matches_native() {
+    let pair = run_saved_slice(&["--wall-loops", "1", "--wall-loops", "3"]);
+    assert_saved_slice(&pair, "; wall_loops = 3");
+}
+
+#[test]
+fn saved_slice_scalar_int_omission_matches_native() {
+    let pair = run_saved_slice(&[]);
+    assert_saved_slice(&pair, "; wall_loops = 2");
+}
+
 #[test]
 fn saved_settings_export_float_vector_matches_native() {
     let pair = run_pair(&[

@@ -41,6 +41,8 @@ mod direct_stl_print_int_vectors;
 mod direct_stl_print_percent_vectors;
 #[path = "direct_stl_print_scalar_floats.rs"]
 mod direct_stl_print_scalar_floats;
+#[path = "direct_stl_print_scalar_ints.rs"]
+mod direct_stl_print_scalar_ints;
 #[path = "direct_stl_print_vectors.rs"]
 mod direct_stl_print_vectors;
 #[path = "direct_stl_repeated_load_filaments.rs"]
