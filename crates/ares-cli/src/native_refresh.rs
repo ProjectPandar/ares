@@ -64,33 +64,18 @@ pub(super) fn load_admitted(
 }
 
 pub(super) fn load_for_project(
-    datadir: Option<&Path>,
-    resources_dir: Option<&Path>,
-    settings: Option<&str>,
-    filaments: Option<&str>,
+    inputs: RefreshInputs<'_>,
     source: &UpwardMachineSource,
-    #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<NativeRefreshPresets, CliFailure> {
-    let inputs = RefreshInputs {
-        datadir,
-        resources_dir,
-        settings,
-        filaments,
-        #[cfg(target_os = "linux")]
-        output,
-    };
     load(&inputs, source, &[])
 }
 
 pub(super) fn load_for_replacement(
-    datadir: Option<&Path>,
-    resources_dir: Option<&Path>,
-    settings: Option<&str>,
+    mut inputs: RefreshInputs<'_>,
     admitted: &CliPresetProject<'_>,
     filaments: &[LoadSettingsFile<'_>],
-    #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
-    if settings.is_none() {
+    if inputs.settings.is_none() {
         return Ok(None);
     }
     let Some(source) = admitted
@@ -99,19 +84,8 @@ pub(super) fn load_for_replacement(
     else {
         return Ok(None);
     };
-    load(
-        &RefreshInputs {
-            datadir,
-            resources_dir,
-            settings,
-            filaments: None,
-            #[cfg(target_os = "linux")]
-            output,
-        },
-        source,
-        &replacement_mask(filaments),
-    )
-    .map(Some)
+    inputs.filaments = None;
+    load(&inputs, source, &replacement_mask(filaments)).map(Some)
 }
 
 pub(super) fn load_for_saved_export(
