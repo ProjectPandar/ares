@@ -308,12 +308,18 @@ pub(super) fn emit_needs_travel(
     // (`GCodeWriter.cpp:1156–1199`).
     let restate_if_undefined = move_outcome.combined_nominal_xyz
         || (move_outcome.restate_if_undefined && !travel_set_layer_z);
-    // `GCode.cpp:10650-10679` clears `m_need_change_layer_lift_z` inside
-    // `travel_to` only when the routed travel has at least two points;
-    // `Polyline::append` collapses a coincident destination
-    // (`Polyline.hpp:65-70`), so a travel starting at its destination
-    // with no detour waypoint leaves the flag live.
-    let consumed_change_layer_flag = route.len() > 1 || cursor != destination;
+    // `GCode.cpp:10650-10679` clears `m_need_change_layer_lift_z` on the
+    // first `travel_to_xyz` leg whenever the routed travel reaches that
+    // call. The upstream polyline is built with the two-point constructor
+    // `Polyline(travel_start, point)` (`GCode.cpp:10449`,
+    // `Polyline.hpp:33-38`), which stores both points unconditionally, so
+    // the routed travel always has at least two points here and the flag
+    // is consumed. (Only an avoidance reroute that shrinks the polyline
+    // below two points could leave it live upstream; the routed result
+    // here starts at the cursor and ends at the destination, and a
+    // single-point route is the coincident case the constructor still
+    // counts as two upstream.)
+    let consumed_change_layer_flag = true;
     Ok((
         travel_set_layer_z,
         restate_if_undefined,
