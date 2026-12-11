@@ -41,6 +41,8 @@ mod direct_stl_print_int_vectors;
 mod direct_stl_print_percent_vectors;
 #[path = "direct_stl_print_scalar_bools.rs"]
 mod direct_stl_print_scalar_bools;
+#[path = "direct_stl_print_scalar_float_or_percents.rs"]
+mod direct_stl_print_scalar_float_or_percents;
 #[path = "direct_stl_print_scalar_floats.rs"]
 mod direct_stl_print_scalar_floats;
 #[path = "direct_stl_print_scalar_ints.rs"]
