@@ -60,6 +60,7 @@ pub(super) fn command() -> Command {
                 ValueParser::new(move |operand: &str| parse_int_operand(operand, nullable))
             }
             OptionValueKind::Bool => ValueParser::new(parse_scalar_bool_operand),
+            OptionValueKind::String => ValueParser::new(parse_scalar_string_operand),
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
             OptionValueKind::Enum => {
                 let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
@@ -132,6 +133,12 @@ fn parse_scalar_bool_operand(operand: &str) -> Result<String, String> {
     native_bool(operand)
         .map(|value| if value { "1" } else { "0" }.to_owned())
         .map_err(str::to_owned)
+}
+
+fn parse_scalar_string_operand(operand: &str) -> Result<String, String> {
+    // Config.cpp:1907-1910: a coString operand is stored verbatim, with
+    // no unescaping and no comma splitting.
+    Ok(operand.to_owned())
 }
 
 fn parse_float_operand(operand: &str) -> Result<String, String> {
@@ -227,6 +234,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     | OptionValueKind::Int
                     | OptionValueKind::Percent
                     | OptionValueKind::Bool
+                    | OptionValueKind::String
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else {
