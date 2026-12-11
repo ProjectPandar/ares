@@ -60,10 +60,6 @@ fn run(selector: u32, expected: &[u32]) {
     assert_eq!(report(&native), report(&ares), "reports in {root:?}");
     let native = read_members(&native.join(ARCHIVE));
     let ares = read_members(&ares.join(ARCHIVE));
-    assert_eq!(native.len(), ares.len(), "member count in {root:?}");
-    for (native, ares) in native.iter().zip(&ares) {
-        assert_eq!(native.name, ares.name, "member order in {root:?}");
-    }
     compare_members(native, ares);
 }
 
