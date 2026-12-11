@@ -90,7 +90,17 @@ fn saved_sliced_archive_preserves_rotated_second_instance() {
     };
     let root = runner.work_dir();
     let input = write_rotated_input(&runner, root, "rotated-second", true);
-    sliced_archive_matches(&runner, root, "rotated-second", &input);
+    sliced_archive_matches(&runner, root, "rotated-second", &input, "0");
+}
+
+#[test]
+fn saved_sliced_archive_arranges_rotated_second_instance() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let input = write_rotated_input(&runner, root, "rotated-second-arranged", true);
+    sliced_archive_matches(&runner, root, "rotated-second-arranged", &input, "1");
 }
 
 #[test]
@@ -100,7 +110,7 @@ fn saved_sliced_archive_preserves_rotated_single_instance() {
     };
     let root = runner.work_dir();
     let input = write_rotated_input(&runner, root, "rotated-single", false);
-    sliced_archive_matches(&runner, root, "rotated-single", &input);
+    sliced_archive_matches(&runner, root, "rotated-single", &input, "0");
 }
 
 fn format_transform(values: &[f64]) -> String {
@@ -217,7 +227,13 @@ fn write_rotated_input(runner: &OrcaRunner, root: &Path, label: &str, second: bo
     input
 }
 
-fn sliced_archive_matches(runner: &OrcaRunner, root: &Path, label: &str, input: &[u8]) {
+fn sliced_archive_matches(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    input: &[u8],
+    arrange: &str,
+) {
     let native_cwd = root.join(format!("{label}-native/cwd"));
     let ares_cwd = root.join(format!("{label}-ares/cwd"));
     for dir in [&native_cwd, &ares_cwd] {
@@ -228,7 +244,7 @@ fn sliced_archive_matches(runner: &OrcaRunner, root: &Path, label: &str, input: 
         "--slice",
         "1",
         "--arrange",
-        "0",
+        arrange,
         "--export-3mf",
         EXPORT,
         "input.3mf",
