@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use ares_core::{
-    ConfigOverrides, OptionValueKind, option_cli_spellings, option_definition,
-    option_metadata_table,
+    ConfigOverrides, OptionDefinition, OptionMetadata, OptionValueKind, option_cli_spellings,
+    option_definition, option_metadata_table,
 };
 use clap::{
     Arg, ArgAction, ArgMatches, Command, Error,
@@ -67,8 +67,12 @@ pub(super) fn command() -> Command {
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
             OptionValueKind::BoolsNullable => ValueParser::new(parse_bool_nullable_operand),
             OptionValueKind::Enum => {
-                let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
+                let keys = enum_keys(definition, metadata);
                 PossibleValuesParser::new(keys.iter().copied()).into()
+            }
+            OptionValueKind::EnumsNullable => {
+                let keys = enum_keys(definition, metadata);
+                ValueParser::new(move |operand: &str| parse_enum_nullable_operand(operand, keys))
             }
             _ => continue,
         };
@@ -235,20 +239,50 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
 fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {
     // Config.cpp:1754–1782 normalizes each element before deserializing;
     // Config.hpp:2026-2028 additionally accepts the `nil` sentinel.
-    operand
-        .split(',')
+    parse_nullable_vector_operand(operand, |item| {
+        native_bool(item)
+            .map(|value| if value { "1" } else { "0" }.to_owned())
+            .map_err(str::to_owned)
+    })
+}
+
+fn parse_enum_nullable_operand(
+    operand: &str,
+    keys: &'static [&'static str],
+) -> Result<String, String> {
+    // Config.hpp:2267-2289: each element must be `nil` or an exact key-map entry.
+    parse_nullable_vector_operand(operand, |item| {
+        keys.contains(&item)
+            .then(|| item.to_owned())
+            .ok_or_else(|| "expected a comma-separated list of enum keys or nil".to_owned())
+    })
+}
+
+fn parse_nullable_vector_operand(
+    operand: &str,
+    element: impl Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    // Config.hpp:2273: the comma split emits no trailing empty item, which
+    // `split_terminator` mirrors, matching `resolve()` below.
+    let items: Vec<&str> = operand.split_terminator(',').map(str::trim).collect();
+    if items.is_empty() {
+        return Err("expected a comma-separated list with at least one element".to_owned());
+    }
+    items
+        .iter()
         .map(|item| {
-            let item = item.trim();
-            if item == "nil" {
+            if *item == "nil" {
                 Ok("nil".to_owned())
             } else {
-                native_bool(item)
-                    .map(|value| if value { "1" } else { "0" }.to_owned())
-                    .map_err(str::to_owned)
+                element(item)
             }
         })
         .collect::<Result<Vec<_>, _>>()
         .map(|values| values.join(","))
+}
+
+fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'static [&'static str] {
+    definition.enum_type_keys.unwrap_or(metadata.enum_values)
 }
 
 fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
