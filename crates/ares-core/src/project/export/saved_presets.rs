@@ -1,4 +1,8 @@
-use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
+use std::collections::BTreeMap;
+
+use super::{
+    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
+};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -109,7 +113,7 @@ impl<'a> CliUnsliced3mf<'a> {
             &[object],
             settings,
             None,
-            (None, Vec::new(), &[], Vec::new(), None, None),
+            (None, Vec::new(), &[], Vec::new(), None),
             None,
         )
     }
@@ -123,15 +127,15 @@ fn export_saved(
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
     let objects = project.objects();
-    if project.plates().len() != 1
+    let refuse =
+        || deferred("expected at least one saved plate and at least one ordinary part per object");
+    if project.plates().is_empty()
         || objects.is_empty()
         || objects
             .iter()
             .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
     {
-        return Err(deferred(
-            "expected one saved plate and at least one ordinary part per object",
-        ));
+        return Err(refuse());
     }
     let saved = geometry::from_saved_project(archive, project, filename, true)?;
     project_settings::require_single_nozzle(raw)?;
@@ -143,39 +147,164 @@ fn export_saved(
     // `saved_identify_id` is absent only when the plate metadata carries no
     // non-zero identify ID for the instance; the writer then emits the
     // allocated label, as upstream does with UseLoadedId.
-    let saved_instance_ids: Vec<(usize, u32)> = objects
-        .iter()
-        .enumerate()
-        .map(|(index, object)| {
-            let instance = &object.instances()[0];
-            let id = instance
-                .saved_identify_id()
-                .filter(|&id| id > 0)
-                .unwrap_or_else(|| instance.labeled_id());
-            (index, id)
-        })
-        .collect();
+    let saved_plates = saved_plates(project).ok_or_else(refuse)?;
     write_package(
         &saved.objects,
         settings,
         None,
         (
             saved.orca_version.as_deref(),
-            saved_instance_ids,
+            saved_plates,
             &saved.thumbnails,
             crate::project::layer_height_profiles::stored_members(project.objects()),
             MeshResources::for_project(project, true),
-            plate_bed_type(project),
         ),
         None,
     )
 }
 
+/// Group the loaded instance records by their plate, in plate order,
+/// paired with the plate's name, locked state and bed type as written by
+/// the per-plate store (`PartPlate.cpp:8428-8441`, `bbs_3mf.cpp:8438-8449`).
+/// Objects the plate records do not list are placed geometrically (see
+/// `assign_unlisted`). A tuple naming an unknown or repeated instance is
+/// refused.
+fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
+    let objects = project.objects();
+    let mut by_identity: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+    for (index, object) in objects.iter().enumerate() {
+        let instance = &object.instances()[0];
+        if by_identity
+            .insert((instance.object_id(), instance.instance_id()), index)
+            .is_some()
+        {
+            return None;
+        }
+    }
+    let settings_plates = &project.documents().model_settings.plates;
+    let mut seen = vec![false; objects.len()];
+    let mut plates = Vec::with_capacity(project.plates().len());
+    for plate in project.plates() {
+        let metadata = settings_plates.iter().find(|candidate| {
+            candidate.metadata.iter().any(|item| {
+                item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate.id())
+            })
+        });
+        let mut instances = Vec::with_capacity(plate.instances().len());
+        for [object_id, instance_id, _identify_id] in plate.instances() {
+            let index = *by_identity.get(&(*object_id, *instance_id))?;
+            if seen[index] {
+                return None;
+            }
+            seen[index] = true;
+            let instance = &objects[index].instances()[0];
+            let id = instance
+                .saved_identify_id()
+                .filter(|&id| id > 0)
+                .unwrap_or_else(|| instance.labeled_id());
+            instances.push((index, id));
+        }
+        plates.push(SavedPlate {
+            instances,
+            bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
+            name: metadata
+                .and_then(|plate| {
+                    plate
+                        .metadata
+                        .iter()
+                        .rev()
+                        .find(|item| item.key == "plater_name")
+                        .map(|item| item.value.clone())
+                })
+                .unwrap_or_default(),
+            locked: metadata
+                .is_some_and(|plate| crate::project::plate_config::own_locked(&plate.metadata)),
+        });
+    }
+    assign_unlisted(project, &mut plates, &seen);
+    Some(plates)
+}
+
+/// Place objects no plate record lists as the CLI load places them:
+/// `load_from_3mf_structure` creates the plates and rebuilds membership
+/// geometrically (`PartPlate.cpp:8537-8690` at `:8690`,
+/// `OrcaSlicer.cpp:4701`), assigning each instance to the first plate
+/// whose build volume intersects its convex-hull box
+/// (`reload_all_objects`, `PartPlate.cpp:7490-7544`;
+/// `PartPlate::intersect_instance`, `:4619-4638`). An instance outside
+/// every plate stays unassigned, as on the unprintable plate.
+fn assign_unlisted(project: &crate::Project, plates: &mut [SavedPlate], seen: &[bool]) {
+    let settings = project.settings();
+    let (width, depth) = super::super::plate_dimensions(settings);
+    let cols = super::super::compute_colum_count(plates.len());
+    let height = settings.printer.remaining.printable_height.0;
+    for (index, placed) in seen.iter().enumerate() {
+        if *placed {
+            continue;
+        }
+        let object = &project.objects()[index];
+        let Some((min, max)) = instance_bbox(object) else {
+            continue;
+        };
+        let target = (0..plates.len()).find(|&plate_index| {
+            let (x, y) = super::super::plate_origin_at(plate_index, cols, (width, depth));
+            min[0] <= x + f64::from(width)
+                && max[0] >= x
+                && min[1] <= y + f64::from(depth)
+                && max[1] >= y
+                && min[2] <= height
+                && max[2] >= 0.0
+        });
+        if let Some(plate_index) = target {
+            let instance = &object.instances()[0];
+            let id = instance
+                .saved_identify_id()
+                .filter(|&id| id > 0)
+                .unwrap_or_else(|| instance.labeled_id());
+            plates[plate_index].instances.push((index, id));
+        }
+    }
+}
+
+/// The instance's model-space box over its model-part volumes' vertices
+/// (`ModelObject::instance_convex_hull_bounding_box` merges only
+/// `is_model_part()` volumes, `Model.cpp:1803-1813`; the transformed
+/// vertex box equals the transformed hull box).
+fn instance_bbox(object: &crate::ProjectObject) -> Option<([f64; 3], [f64; 3])> {
+    let instance = object.instances()[0].transform();
+    let mut bounds: Option<([f64; 3], [f64; 3])> = None;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+    {
+        for vertex in volume.mesh().vertices() {
+            let point = instance.transform_point(volume.transform().transform_point(*vertex));
+            let point = [point.x, point.y, point.z];
+            bounds = Some(match bounds {
+                Some((min, max)) => (
+                    [
+                        min[0].min(point[0]),
+                        min[1].min(point[1]),
+                        min[2].min(point[2]),
+                    ],
+                    [
+                        max[0].max(point[0]),
+                        max[1].max(point[1]),
+                        max[2].max(point[2]),
+                    ],
+                ),
+                None => (point, point),
+            });
+        }
+    }
+    bounds
+}
+
 /// A present plate `bed_type` key is stored as `curr_bed_type` at import
 /// (bbs_3mf.cpp:4643-4646, Cool Plate when unparseable) and written back
 /// only where that option exists (:8446-8449).
-fn plate_bed_type(project: &crate::Project) -> Option<String> {
-    let metadata = &project.documents().model_settings.plates.first()?.metadata;
+fn plate_bed_type(metadata: &[crate::project::model_settings::Metadata]) -> Option<String> {
     metadata
         .iter()
         .rev()

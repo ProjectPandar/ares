@@ -33,10 +33,11 @@ impl MeshResources {
     /// a fresh one and becomes the key's owner (:7392). The sliced route
     /// admits one object of at least two split parts over any number of
     /// printable instances; the saved route admits any number of ordinary
-    /// parts per object over any number of objects.
+    /// parts per object over any number of objects on any number of plates;
+    /// the map has no plate barrier (`bbs_3mf.cpp:7371-7392`).
     pub(super) fn for_project(project: &Project, saved_route: bool) -> Option<Self> {
         let objects = project.objects();
-        if project.plates().len() != 1 || objects.is_empty() {
+        if objects.is_empty() || (!saved_route && project.plates().len() != 1) {
             return None;
         }
         if !saved_route && objects.len() != 1 {

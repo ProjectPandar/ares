@@ -43,6 +43,13 @@ at the admission check. The sliced route is unchanged by this slice.
 - Saved instance records are grouped by their loaded plate, in plate order,
   with the loaded identify ID (or the allocated label where none was saved,
   as today), mirroring the per-plate instance loop (`bbs_3mf.cpp:8575-8605`).
+  An object no plate record lists is placed as the CLI load places it:
+  `load_from_3mf_structure` rebuilds membership geometrically
+  (`PartPlate.cpp:8537-8690`, `OrcaSlicer.cpp:4701`) — the first plate
+  whose build volume intersects the instance hull box
+  (`PartPlate.cpp:7490-7544`, `:4619-4638`); outside every plate it
+  stays unassigned. A Native-written project can carry such objects
+  (a plate block without instance records).
 - One plate block per loaded plate in `model_settings.config`: plater_name
   and locked are carried from the loaded plate metadata, `bed_type` is
   written per plate only where that plate carried the key (Cool Plate when
@@ -58,8 +65,8 @@ at the admission check. The sliced route is unchanged by this slice.
 
 ## Deferred
 
-- Multiple instances per object on any plate, plates with no instances, and
-  per-plate thumbnails or previews beyond the existing first-plate handling.
+- Multiple instances per object on any plate, and per-plate thumbnails or
+  previews beyond the existing first-plate handling.
 - Non-ordinary volumes on the unsliced route, painted facets, parametric
   shapes, per-part options beyond the extruder override and source
   provenance, multipart objects with non-translation instance transforms,
