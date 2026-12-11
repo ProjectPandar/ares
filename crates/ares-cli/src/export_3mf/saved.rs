@@ -68,6 +68,7 @@ pub(super) fn export(
     let catalog = catalog
         .as_ref()
         .or_else(|| catalog_refresh.as_ref()?.system_catalog.as_ref());
+    let metadata = args.model_metadata();
     Ok(project.export_with_report(
         filename,
         args.min_save,
@@ -92,7 +93,7 @@ pub(super) fn export(
         ),
         (
             args.selection.unwrap(),
-            SlicerContext::new(0),
+            SlicerContext::new(0).with_model_metadata(&metadata),
             completed,
             overrides,
         ),

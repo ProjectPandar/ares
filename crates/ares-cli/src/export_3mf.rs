@@ -178,6 +178,7 @@ pub(super) async fn run_direct(
             None
         };
         let filename = models[0].1;
+        let metadata = args.model_metadata();
         match stl::import_models(models, args.convert_unit) {
             Ok(mut imported) => {
                 if let Some(face) = ground {
@@ -194,7 +195,7 @@ pub(super) async fn run_direct(
                     (presets, &overrides),
                     (args.selection, placement, orient_stl),
                     (&mut sliced_plate, loose_gcode.as_deref()),
-                    (args.min_save, catalog.as_ref()),
+                    (args.min_save, catalog.as_ref(), &metadata),
                 )
                 .await
             }

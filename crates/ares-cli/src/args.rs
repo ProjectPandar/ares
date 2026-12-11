@@ -19,6 +19,9 @@ pub(crate) fn parse() -> (Cli, bool) {
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
     saved_transform::resolve_route(&mut cli, &matches);
+    if cli.command.is_none() {
+        cli.direct.reject_metadata_mismatch();
+    }
     crate::direct_stl::repetitions::resolve_route(&cli.direct);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
@@ -216,6 +219,12 @@ pub(crate) struct DirectSliceArgs {
     /// Fill empty --load-filaments entries with the first specified preset for STL slicing.
     #[arg(long)]
     pub(crate) load_defaultfila: bool,
+    /// Model metadata names added into the exported 3MF (`OrcaSlicer.cpp:8070-8079`).
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    pub(crate) metadata_name: Vec<String>,
+    /// Model metadata values added into the exported 3MF, paired with `--metadata-name`.
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    pub(crate) metadata_value: Vec<String>,
     #[command(flatten)]
     pub(crate) arrange: crate::direct_stl::arrange::DirectArrangeArgs,
     #[command(flatten)]

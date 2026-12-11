@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use ares_core::{CliPresetProject, CliSavedProjectTransform, SliceError};
 use clap::ArgMatches;
 
@@ -65,6 +67,32 @@ impl DirectSliceArgs {
 }
 
 impl DirectSliceArgs {
+    pub(crate) fn model_metadata(&self) -> Vec<(String, String)> {
+        self.metadata_name
+            .iter()
+            .cloned()
+            .zip(self.metadata_value.iter().cloned())
+            .collect()
+    }
+
+    pub(crate) fn reject_metadata_mismatch(&self) {
+        if self.metadata_name.len() == self.metadata_value.len() {
+            return;
+        }
+        let output = self.outputdir.as_deref().unwrap_or(Path::new("."));
+        #[cfg(not(target_os = "linux"))]
+        let _ = output;
+        crate::failure::CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            String::new(),
+        )
+        .report(
+            #[cfg(target_os = "linux")]
+            self.strict,
+        );
+    }
+
     pub(crate) fn saved_orientation(
         &self,
         project: &CliPresetProject<'_>,

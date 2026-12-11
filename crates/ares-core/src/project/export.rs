@@ -54,6 +54,7 @@ struct Sliced {
     plate_count: Option<usize>,
     custom_gcodes: Option<Vec<u8>>,
     cover_targets: [Option<String>; 2],
+    model_metadata: Vec<(String, String)>,
     skip_model: bool,
     auxiliary: Vec<(String, Vec<u8>)>,
     mesh_resources: Option<MeshResources>,
@@ -83,6 +84,7 @@ pub fn export_3mf(
 pub fn export_arranged_sliced_3mf(
     mut plates: Vec<crate::SlicedStlPlate>,
     catalog: Option<&PresetCatalogHandle>,
+    model_metadata: &[(String, String)],
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
@@ -176,6 +178,7 @@ pub fn export_arranged_sliced_3mf(
             plate_count: None,
             custom_gcodes: None,
             cover_targets: Default::default(),
+            model_metadata: model_metadata.to_vec(),
             skip_model: false,
             auxiliary: Vec::new(),
             mesh_resources: None,
@@ -204,6 +207,10 @@ fn write_package(
     let cover_targets = sliced
         .as_mut()
         .map(|sliced| std::mem::take(&mut sliced.cover_targets))
+        .unwrap_or_default();
+    let model_metadata = sliced
+        .as_mut()
+        .map(|sliced| std::mem::take(&mut sliced.model_metadata))
         .unwrap_or_default();
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
         (Some(sliced.members), sliced.auxiliary)
@@ -252,7 +259,7 @@ fn write_package(
     let model_objects = if skip_model { &[][..] } else { &objects[..] };
     entries.push((
         MODEL.to_owned(),
-        xml::main_model(model_objects, orca_version, &cover_targets).into_bytes(),
+        xml::main_model(model_objects, orca_version, &cover_targets, &model_metadata).into_bytes(),
     ));
     if !skip_model {
         entries.push((

@@ -66,10 +66,18 @@ pub(super) fn main_model(
     objects: &[ObjectEntry<'_>],
     loaded_orca_version: Option<&str>,
     cover_targets: &[Option<String>; 2],
+    metadata: &[(String, String)],
 ) -> String {
-    let mut out = format!(
-        "{DECL}{MODEL_OPEN} <metadata name=\"Application\">BambuStudio-{BAMBU_VERSION}</metadata>\n <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>\n{VERSION_METADATA}"
-    );
+    // bbs_3mf.cpp:7234-7299: standard tags in ascending key order, then each
+    // metadata pair replaces or inserts at its sorted position.
+    let mut entries: Vec<(String, String, bool)> = vec![
+        (
+            "Application".to_owned(),
+            format!("BambuStudio-{BAMBU_VERSION}"),
+            false,
+        ),
+        ("BambuStudio:3mfVersion".to_owned(), "1".to_owned(), false),
+    ];
     for name in [
         "Copyright",
         "CreationDate",
@@ -84,21 +92,55 @@ pub(super) fn main_model(
         if name == "Origin"
             && let Some(version) = loaded_orca_version
         {
-            let version = quick_xml::escape::escape(version);
-            writeln!(out, " <metadata name=\"OrcaSlicer\">{version}</metadata>").unwrap();
+            entries.push((
+                "OrcaSlicer".to_owned(),
+                quick_xml::escape::escape(version).into_owned(),
+                false,
+            ));
         }
-        writeln!(out, " <metadata name=\"{name}\"></metadata>").unwrap();
+        entries.push((name.to_owned(), String::new(), false));
     }
     for (key, target) in ["Thumbnail_Middle", "Thumbnail_Small"]
         .into_iter()
         .zip(cover_targets)
     {
         if let Some(target) = target {
-            let target = quick_xml::escape::escape(target);
-            writeln!(out, " <metadata name=\"{key}\">{target}</metadata>").unwrap();
+            entries.push((
+                key.to_owned(),
+                quick_xml::escape::escape(target).into_owned(),
+                false,
+            ));
         }
     }
-    out.push_str(" <metadata name=\"Title\"></metadata>\n <resources>\n");
+    entries.push(("Title".to_owned(), String::new(), false));
+    for (name, value) in metadata {
+        let value = quick_xml::escape::escape(value).into_owned();
+        match entries.iter().position(|(key, _, _)| key == name) {
+            Some(index) => entries[index] = (name.clone(), value, true),
+            None => {
+                let index = entries.partition_point(|(key, _, _)| key < name);
+                entries.insert(index, (name.clone(), value, true));
+            }
+        }
+    }
+    let mut out = format!("{DECL}{MODEL_OPEN}");
+    for (key, value, from_metadata) in &entries {
+        // bbs_3mf.cpp:7297,7304-7306: metadata values escape again at write.
+        let value = if *from_metadata {
+            quick_xml::escape::escape(value).into_owned()
+        } else {
+            value.clone()
+        };
+        writeln!(out, " <metadata name=\"{key}\">{value}</metadata>").unwrap();
+        if key == "Application" {
+            writeln!(
+                out,
+                " <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>"
+            )
+            .unwrap();
+        }
+    }
+    out.push_str(" <resources>\n");
     for object in objects {
         let ObjectEntry { id, backup_id, .. } = object;
         let suffix = object.uuid_suffix();

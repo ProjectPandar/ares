@@ -19,7 +19,7 @@ pub fn export_sliced_3mf(
     filename: &str,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    (min_save, catalog): (bool, Option<&PresetCatalogHandle>),
+    (min_save, catalog, model_metadata): (bool, Option<&PresetCatalogHandle>, &[(String, String)]),
 ) -> Result<Vec<u8>, SliceError> {
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -54,6 +54,7 @@ pub fn export_sliced_3mf(
             full_saved_cli_slice: false,
             catalog,
             mesh_resources: None,
+            model_metadata: model_metadata.to_vec(),
         },
         SavedArchiveExtras::default(),
     )
@@ -70,6 +71,7 @@ struct PackageOptions<'a> {
     full_saved_cli_slice: bool,
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
+    model_metadata: Vec<(String, String)>,
 }
 
 fn write_sliced_3mf_package(
@@ -81,6 +83,7 @@ fn write_sliced_3mf_package(
         full_saved_cli_slice,
         catalog,
         mesh_resources,
+        model_metadata,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -116,6 +119,7 @@ fn write_sliced_3mf_package(
             plate_count: None,
             custom_gcodes: None,
             cover_targets: Default::default(),
+            model_metadata,
             skip_model: min_save,
             auxiliary: extras.auxiliary,
             mesh_resources,
@@ -332,6 +336,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         let options = PackageOptions {
             min_save,
             full_saved_cli_slice,
+            model_metadata: context.model_metadata().to_vec(),
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project()))
