@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
-use super::super::{ObjectEntry, PlateMaps, SlicedMembers};
+use super::super::{ObjectEntry, PlateMaps, SavedPlate, SlicedMembers};
 use crate::SlicedArchiveObject;
 
 // Copies are written in source instance order (bbs_3mf.cpp:8828-8845), not
@@ -54,67 +54,138 @@ pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    (saved_instance_ids, previews, plate_maps, plate_count, plate_bed_type): (
-        &[(usize, u32)],
-        bool,
-        &PlateMaps,
-        Option<usize>,
-        Option<&str>,
-    ),
+    saved: (&[SavedPlate], bool, &PlateMaps, Option<usize>, Option<&str>),
     skip_model: bool,
 ) {
-    let count = plate_count.unwrap_or_else(|| sliced.map_or(1, <[_]>::len));
-    for plate_id in 1..=count {
-        let plate = sliced.and_then(|members| {
-            members
+    let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type) = saved;
+    if let Some(plates) = sliced {
+        let count = plate_count.unwrap_or_else(|| plates.len());
+        for plate_id in 1..=count {
+            let plate = plates
                 .iter()
-                .find(|member| member.plate as usize == plate_id)
-        });
-        let gcode_file = plate.map_or_else(String::new, |_| plate_gcode_name(plate_id as u32));
-        writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>").unwrap();
-        if let Some(bed_type) = plate_bed_type {
-            super::metadata(out, "    ", "bed_type", bed_type);
+                .find(|member| member.plate as usize == plate_id);
+            write_plate(
+                out,
+                objects,
+                PlateBlock {
+                    plate_id,
+                    plater_name: "",
+                    locked: false,
+                    bed_type: fallback_bed_type,
+                    plate,
+                    instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
+                    previews,
+                    plate_maps: None,
+                },
+                skip_model,
+            );
         }
-        writeln!(
-            out,
-            "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
-        )
-        .unwrap();
-        if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
-            let values = filament_maps
-                .iter()
-                .map(i32::to_string)
-                .collect::<Vec<_>>()
-                .join(" ");
-            super::metadata(out, "    ", "filament_maps", &values);
-        }
-        if let Some(maps) = &plate_maps.0 {
-            super::metadata(out, "    ", "filament_maps", maps);
-        }
-        if let Some(maps) = &plate_maps.1 {
-            super::metadata(out, "    ", "filament_volume_maps", maps);
-        }
-        writeln!(
-            out,
-            "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
-        )
-        .unwrap();
-        if previews || plate.is_some_and(|plate| plate.previews.is_some()) {
-            for (key, path) in PREVIEW_REFERENCES {
-                super::metadata(out, "    ", key, path);
-            }
-        }
-        let saved: Vec<(usize, u32, u32)> = saved_instance_ids
-            .iter()
-            .map(|&(index, id)| (index, 0, id))
-            .collect();
-        let object_ids = plate.map_or(saved.as_slice(), |plate| plate.object_ids.as_slice());
-        for &(model_index, instance_index, identify_id) in
-            if skip_model { &[][..] } else { object_ids }
-        {
-            let id = objects[model_index].id;
-            writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"{instance_index}\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
-        }
-        out.push_str("  </plate>\n");
+        return;
     }
+    if saved_plates.is_empty() {
+        write_plate(
+            out,
+            objects,
+            PlateBlock {
+                plate_id: 1,
+                plater_name: "",
+                locked: false,
+                bed_type: fallback_bed_type,
+                plate: None,
+                instances: &[],
+                previews,
+                plate_maps: Some(plate_maps),
+            },
+            skip_model,
+        );
+        return;
+    }
+    for (index, plate) in saved_plates.iter().enumerate() {
+        let instances: Vec<(usize, u32, u32)> = plate
+            .instances
+            .iter()
+            .map(|&(model_index, identify_id)| (model_index, 0, identify_id))
+            .collect();
+        write_plate(
+            out,
+            objects,
+            PlateBlock {
+                plate_id: index + 1,
+                plater_name: &plate.name,
+                locked: plate.locked,
+                bed_type: plate.bed_type.as_deref(),
+                plate: None,
+                instances: &instances,
+                previews: previews && index == 0,
+                plate_maps: (index == 0).then_some(plate_maps),
+            },
+            skip_model,
+        );
+    }
+}
+
+struct PlateBlock<'a> {
+    plate_id: usize,
+    plater_name: &'a str,
+    locked: bool,
+    bed_type: Option<&'a str>,
+    plate: Option<&'a SlicedMembers>,
+    instances: &'a [(usize, u32, u32)],
+    previews: bool,
+    plate_maps: Option<&'a PlateMaps>,
+}
+
+fn write_plate(
+    out: &mut String,
+    objects: &[ObjectEntry<'_>],
+    block: PlateBlock<'_>,
+    skip_model: bool,
+) {
+    let plate_id = block.plate_id as u32;
+    let plate = block.plate;
+    let gcode_file = plate.map_or_else(String::new, |_| plate_gcode_name(plate_id));
+    let name = quick_xml::escape::escape(block.plater_name);
+    let locked = if block.locked { "true" } else { "false" };
+    writeln!(out, "  <plate>\n    <metadata key=\"plater_id\" value=\"{plate_id}\"/>\n    <metadata key=\"plater_name\" value=\"{name}\"/>\n    <metadata key=\"locked\" value=\"{locked}\"/>").unwrap();
+    if let Some(bed_type) = block.bed_type {
+        super::metadata(out, "    ", "bed_type", bed_type);
+    }
+    writeln!(
+        out,
+        "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
+    )
+    .unwrap();
+    if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
+        let values = filament_maps
+            .iter()
+            .map(i32::to_string)
+            .collect::<Vec<_>>()
+            .join(" ");
+        super::metadata(out, "    ", "filament_maps", &values);
+    }
+    if let Some(maps) = block.plate_maps {
+        if let Some(value) = &maps.0 {
+            super::metadata(out, "    ", "filament_maps", value);
+        }
+        if let Some(value) = &maps.1 {
+            super::metadata(out, "    ", "filament_volume_maps", value);
+        }
+    }
+    writeln!(
+        out,
+        "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
+    )
+    .unwrap();
+    if block.previews || plate.is_some_and(|plate| plate.previews.is_some()) {
+        for (key, path) in PREVIEW_REFERENCES {
+            super::metadata(out, "    ", key, path);
+        }
+    }
+    for &(model_index, instance_index, identify_id) in
+        if skip_model { &[][..] } else { block.instances }
+    {
+        let id = objects[model_index].id;
+        writeln!(out, "    <model_instance>\n      <metadata key=\"object_id\" value=\"{id}\"/>\n      <metadata key=\"instance_id\" value=\"{instance_index}\"/>\n      <metadata key=\"identify_id\" value=\"{identify_id}\"/>\n    </model_instance>").unwrap();
+    }
+    out.push_str("  </plate>\n");
 }
