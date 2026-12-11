@@ -309,6 +309,7 @@ pub(crate) fn with_edited_profile_source<T>(
                 policy,
                 filename,
                 placement,
+                opened: None,
             }),
             system_catalog: None,
             overrides,

@@ -319,6 +319,7 @@ pub(crate) fn with_load_settings_source<T>(
                         policy: ProjectPresetPolicy::Cli { uptodate },
                         filename,
                         placement,
+                        opened: None,
                     })
             }),
             placement,

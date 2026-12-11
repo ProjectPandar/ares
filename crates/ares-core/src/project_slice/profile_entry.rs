@@ -91,7 +91,7 @@ fn load_with_profile_preparation(
         super::ProjectInput::OptionStl { .. } => {
             unreachable!("not a selected-profile input")
         }
-        super::ProjectInput::ImportedThreeMf(model, _) => Project::with_3mf_profiles(
+        super::ProjectInput::ImportedThreeMf(model, ..) => Project::with_3mf_profiles(
             model.prepare_import_slice(&crate::ConfigOverrides::default())?,
             selected,
             project.overrides,
