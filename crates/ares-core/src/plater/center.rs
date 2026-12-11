@@ -56,6 +56,18 @@ impl PlaterSession {
     /// GUI's selection cache, and every selected instance must sit on the
     /// one (selected) plate; cross-plate selections are deferred.
     pub fn center_objects(&mut self, objects: &[usize]) -> Result<(), SliceError> {
+        let instances = self.selected_instances(objects)?;
+        let plate = self.selection_plate(&instances)?;
+        self.center_on_plate(&instances, plate)
+    }
+
+    /// A whole-object selection as instance keys: duplicates collapse,
+    /// every listed object must exist and have instances (the GUI's
+    /// instance-mode selection cache behind both Center and Align).
+    pub(super) fn selected_instances(
+        &self,
+        objects: &[usize],
+    ) -> Result<Vec<(usize, usize)>, SliceError> {
         if objects.is_empty() {
             return Err(SliceError::InvalidInput("no objects selected".to_string()));
         }
@@ -81,6 +93,15 @@ impl PlaterSession {
             }
             instances.extend((0..count).map(|i| (object, i)));
         }
+        Ok(instances)
+    }
+
+    /// The one plate holding every selected instance; a selection split
+    /// across plates (or off every plate) is rejected.
+    pub(super) fn selection_plate(
+        &self,
+        instances: &[(usize, usize)],
+    ) -> Result<usize, SliceError> {
         let Some(plate) = self.plate_of_instance(instances[0]) else {
             return Err(SliceError::InvalidInput(
                 "selected objects are not on a plate".to_string(),
@@ -102,7 +123,7 @@ impl PlaterSession {
                 "selected objects are not on the same plate".to_string(),
             ));
         }
-        self.center_on_plate(&instances, plate)
+        Ok(plate)
     }
 
     fn plate_of_instance(&self, instance: (usize, usize)) -> Option<usize> {
