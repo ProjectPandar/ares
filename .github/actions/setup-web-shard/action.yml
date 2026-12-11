@@ -79,3 +79,9 @@ runs:
           echo "ORCA_REPLAY_CPU=0"
           echo "ARES_PARITY_ARTIFACT_ROOT=$RUNNER_TEMP/parity-artifacts"
         } >> "$GITHUB_ENV"
+    # The first-run comparison mounts Custom-only profiles over the seeded oracle's compiled-in resources in an
+    # unprivileged user and mount namespace (web/e2e/customOnlyOracle.ts), which Ubuntu 24.04's AppArmor blocks.
+    # Allowed on this ephemeral runner only.
+    - name: Allow unprivileged user namespaces for the Custom-only OrcaSlicer lane
+      shell: bash
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
