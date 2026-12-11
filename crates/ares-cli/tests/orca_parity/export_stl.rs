@@ -12,6 +12,8 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod default_placement;
 #[path = "export_stl/nearby_edges.rs"]
 mod nearby_edges;
+#[path = "export_stl/plain_arranged.rs"]
+mod plain_arranged;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
