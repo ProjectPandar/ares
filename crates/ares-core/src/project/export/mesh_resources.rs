@@ -63,7 +63,7 @@ impl MeshResources {
                 // on the saved route that keeps the plan for the remaining
                 // volumes, while the sliced route keeps aborting to no plan.
                 let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
-                let slot = match slot_for(volume, index, &slots, &mut owners) {
+                let slot = match slot_for(volume, index, &slots, &mut owners, saved_route) {
                     Some(slot) => slot,
                     None if saved_route && non_ordinary => Slot {
                         offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
@@ -91,11 +91,12 @@ impl MeshResources {
         for (index, object) in project.objects().iter().enumerate() {
             let mut slots = Vec::with_capacity(object.volumes().len());
             for volume in object.volumes() {
-                let slot = slot_for(volume, index, &slots, &mut owners).unwrap_or_else(|| Slot {
-                    offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
-                    fresh: true,
-                    owner: None,
-                });
+                let slot =
+                    slot_for(volume, index, &slots, &mut owners, false).unwrap_or_else(|| Slot {
+                        offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
+                        fresh: true,
+                        owner: None,
+                    });
                 slots.push(slot);
             }
             plan.push(slots);
@@ -117,8 +118,9 @@ fn slot_for<'a>(
     object_index: usize,
     slots: &[Slot],
     owners: &mut BTreeMap<u32, Owner<'a>>,
+    admit_painted: bool,
 ) -> Option<Slot> {
-    if !is_unpainted_split_part(volume) {
+    if !is_shareable_part(volume, admit_painted) {
         return None;
     }
     let key = volume.mesh_sharing_key();
@@ -172,12 +174,13 @@ fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
     ]
 }
 
-fn is_unpainted_split_part(volume: &ProjectVolume) -> bool {
+fn is_shareable_part(volume: &ProjectVolume, admit_painted: bool) -> bool {
     volume.source_model_path() != MODEL
         && volume.volume_type() == ProjectVolumeType::ModelPart
-        && facets(volume)
-            .into_iter()
-            .all(|annotation| annotation.mapping.is_empty())
+        && (admit_painted
+            || facets(volume)
+                .into_iter()
+                .all(|annotation| annotation.mapping.is_empty()))
 }
 
 struct Resource {
