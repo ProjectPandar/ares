@@ -73,11 +73,15 @@ pub(crate) fn direct_stl_settings(
 
 pub(super) fn unsliced_stl_settings(
     project: &crate::Project,
+    uptodate: bool,
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.documents().project_settings_raw.clone();
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
+    if uptodate {
+        resize_refreshed_self_index(&mut raw, count);
+    }
     if count == 0 {
         return Ok(raw);
     }
@@ -106,6 +110,47 @@ pub(super) fn unsliced_stl_settings(
         raw.insert_strings("flush_volumes_matrix", &matrix);
     }
     Ok(raw)
+}
+
+/// `OrcaSlicer.cpp:3516–3548` regenerates an absent or out-of-range
+/// `filament_self_index` at the composed filament count before the
+/// variant mapping at `:3836–3847` rewrites a present one.
+fn resize_refreshed_self_index(raw: &mut ProjectSettingsRaw, count: usize) {
+    let stored = raw.get("filament_self_index");
+    // OrcaSlicer.cpp:3525–3537 walks the stored vector with max starting
+    // at 0 and min at 1; any of the four range terms regenerates it.
+    let mut max_self_index = 0_i64;
+    let mut min_self_index = 1_i64;
+    let mut present = stored.is_some();
+    if let Some(value) = stored {
+        for index in 0..value.len() {
+            match value
+                .element(index)
+                .and_then(RawConfigValue::token)
+                .and_then(|token| token.parse::<i64>().ok())
+            {
+                Some(slot) => {
+                    max_self_index = max_self_index.max(slot);
+                    min_self_index = min_self_index.min(slot);
+                }
+                None => present = false,
+            }
+        }
+    }
+    let length = stored.map_or(0, RawConfigValue::len);
+    let count = count as i64;
+    let regenerated = !present
+        || max_self_index > count
+        || min_self_index < 1
+        || max_self_index < count
+        || length < count as usize;
+    if !regenerated {
+        return;
+    }
+    let indices = (1..=count)
+        .map(|index| index.to_string())
+        .collect::<Vec<_>>();
+    raw.insert_strings("filament_self_index", &indices);
 }
 
 fn complete_preset_groups(

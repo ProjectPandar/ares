@@ -21,6 +21,8 @@ mod arranged_pose;
 mod ground;
 #[path = "stl_orient/multi_transform.rs"]
 mod multi_transform;
+#[path = "stl_orient/refresh.rs"]
+mod refresh;
 #[path = "stl_orient/rotation.rs"]
 mod rotation;
 #[path = "stl_orient/route_controls.rs"]
