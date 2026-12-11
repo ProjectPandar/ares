@@ -107,7 +107,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         inputs: &args.inputs,
         outputdir,
         export_stls: None,
-        repair: false,
+        repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
         allow_newer_file: false,
         load_settings: args

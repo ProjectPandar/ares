@@ -19,6 +19,10 @@ impl MeshPreparation {
             key,
         }
     }
+
+    pub(super) fn set_geometry(&mut self, geometry: Arc<MeshGeometry>) {
+        self.geometry = geometry;
+    }
 }
 
 impl ProjectVolume {
