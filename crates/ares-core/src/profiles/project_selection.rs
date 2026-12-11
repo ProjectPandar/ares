@@ -189,6 +189,24 @@ pub(super) fn refresh(
         filament: filament_states[0].clone(),
     };
     let mut result = raw.clone();
+    // full_fff_config starts from FullPrintConfig::defaults() (PresetBundle.cpp:5535-5536): a stored key
+    // that neither a preset collection (Preset.cpp:1090-1105; PresetBundle.cpp:485-489) nor the project
+    // config (6436) loads keeps only its default. The AMS counts come back from the project (6273-6276, 5842).
+    for (key, _) in raw.entries() {
+        if key != "extruder_ams_count"
+            && !groups::PROJECT_OPTIONS.contains(&key.as_str())
+            && ![
+                ProfileKind::Process,
+                ProfileKind::Machine,
+                ProfileKind::Filament,
+            ]
+            .into_iter()
+            .any(|kind| super::preset_owns_option(kind, key))
+            && let Some(value) = super::project_refresh::keys::default_value(key)?
+        {
+            result.insert(key.clone(), value);
+        }
+    }
     super::full_fff_config::full_fff_config(
         &mut result,
         &selection.process,
