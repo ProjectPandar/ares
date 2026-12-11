@@ -68,6 +68,7 @@ pub(crate) fn volume_filaments(
 pub(crate) struct SceneInstance {
     id: [u32; 3],
     printable: bool,
+    auto_drop: bool,
     matrix: [f64; 16],
 }
 
@@ -268,6 +269,7 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
         .map(|instance| SceneInstance {
             id: instance_identity(instance),
             printable: instance.printable(),
+            auto_drop: instance.auto_drop(),
             matrix: column_major(instance.transform()),
         })
         .collect()
@@ -317,6 +319,7 @@ fn model_scene(model: &Model) -> SceneData {
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
                 printable: true,
+                auto_drop: true,
                 matrix: identity,
             }],
         }],
