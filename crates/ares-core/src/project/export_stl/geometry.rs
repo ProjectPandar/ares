@@ -7,7 +7,10 @@ use super::super::{
     model_xml::{ModelDocument, ModelObjectType, ModelUnit},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
-use super::{Face, SliceError, Vertex, coordinate_key, invalid, leaf_name, unsupported};
+use super::{
+    Face, SliceError, Vertex, coordinate_key, cross, dot, invalid, leaf_name, minus, normalized,
+    unsupported,
+};
 
 const MODEL: &str = "3D/3dmodel.model";
 
@@ -151,7 +154,7 @@ pub(super) fn solid_volume(input: &[u8], filename: &str) -> Result<f32, SliceErr
             ));
         }
         let mesh = meshes.pop().expect("one mesh checked above");
-        return Ok(signed_volume(&mesh.vertices, &mesh.faces).abs() as f32);
+        return Ok(its_volume(&mesh.vertices, &mesh.faces));
     }
     Ok(crate::stl::load_closed(input)?.1)
 }
@@ -291,19 +294,24 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
 
 // bbs_3mf.cpp:5343, TriangleMesh.cpp:1479 (native volume test before centering).
 fn orient_imported_mesh(vertices: &[Vertex], faces: &mut [Face]) {
-    if signed_volume(vertices, faces) < 0.0 {
+    if its_volume(vertices, faces) < 0.0 {
         for face in faces {
             face.swap(1, 2);
         }
     }
 }
 
-fn signed_volume(vertices: &[Vertex], faces: &[Face]) -> f64 {
+// TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume
+// (:249) for the Model.cpp:978/:1018 unit thresholds.
+fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
+    let Some(&origin) = vertices.first() else {
+        return 0.0;
+    };
     faces.iter().fold(0.0, |sum, &face| {
-        let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
-        sum + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-            + a[2] * (b[0] * c[1] - b[1] * c[0]))
-            / 6.0
+        let [a, b, c] = face.map(|i| vertices[i]);
+        let v = cross(minus(b, a), minus(c, a));
+        let area = 0.5 * dot(v, v).sqrt();
+        sum + area * dot(normalized(v), minus(a, origin)) / 3.0
     })
 }
 
