@@ -243,12 +243,12 @@ pub struct PrintStatistics {
 pub struct SlicedArchiveObject {
     pub model_index: usize,
     pub name: String,
-    pub(crate) gcode_name: Option<String>,
-    pub identify_id: u32,
+    pub(crate) gcode_names: Vec<Option<String>>,
+    pub identify_ids: Vec<u32>,
     pub bounds: [f64; 4],
     pub area: f32,
     pub layer_height: f32,
-    pub(crate) instance_transform: Option<Transform3d>,
+    pub(crate) instance_transforms: Vec<Transform3d>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
