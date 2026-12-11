@@ -9,6 +9,8 @@
     cursor: pointer;
     font-weight: 600;
   }
+  & .paint-filaments,
+  & .paint-tools,
   & .remap-filaments,
   & .remap-targets {
     display: flex;

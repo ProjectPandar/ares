@@ -35,7 +35,7 @@ export function applyLayout(
   useApp.setState(({ scene, slice }) => ({
     scene: {
       ...scene!,
-      objects: layout.objects.map(({ id, instances, filament, enableSupport, usedFilaments, volumes }) => {
+      objects: layout.objects.map(({ id, instances, filament, enableSupport, usedFilaments, mmPainted, volumes }) => {
         const object = objects.find((candidate) => candidate.id === id)!;
         return {
           ...object,
@@ -43,6 +43,7 @@ export function applyLayout(
           filament,
           enableSupport,
           usedFilaments,
+          mmPainted,
           volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
         };
       }),

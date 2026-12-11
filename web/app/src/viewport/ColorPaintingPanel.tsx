@@ -1,12 +1,24 @@
 import type { SceneObject } from "@ares-slicer/wasm";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { eraseAllPaint, type PaintTool, useColorBrush } from "../state/colorPainting";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
 import "./colorPainting.css";
 
+/** The tool row (GLGizmoMmuSegmentation.cpp:507-553); the brushes, Height Range and Gap Fill are not ported. */
+const TOOLS: [name: string, tool?: PaintTool][] = [
+  ["Circle"],
+  ["Sphere"],
+  ["Triangle", "triangle"],
+  ["Height Range"],
+  ["Fill", "fill"],
+  ["Gap Fill"],
+];
+
 /**
- * GLGizmoMmuSegmentation's "Remap filaments" node (GLGizmoMmuSegmentation.cpp:470-500): the selected object's used
+ * GLGizmoMmuSegmentation's window: the Filaments row (GLGizmoMmuSegmentation.cpp:440-466), the tool row, Erase all
+ * (:666-683) and the "Remap filaments" node (GLGizmoMmuSegmentation.cpp:470-500): the selected object's used
  * filaments (`update_used_filaments`, :978-1004), each opening a "To:" popup of every filament
  * (`render_filament_remap_ui`, :1006-1096), and Remap and Reset over the remap table.
  */
@@ -22,6 +34,9 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
   const targets = table.length === identity.length ? table : identity;
   const [open, setOpen] = useState<number | null>(null);
   const mapping = targets.some((target, index) => target !== index + 1);
+  const brush = useColorBrush();
+  // The window opens on the first filament (`init_extruders_data`) and on Triangle, the one ported brush.
+  useEffect(() => useColorBrush.setState({ filament: 1, tool: "triangle" }), []);
   return (
     <section className="popup color-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -30,6 +45,43 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
         </div>
       </header>
       <div className="dialog-body">
+        <div className="paint-filaments" role="group" aria-label="Filaments">
+          {identity.map((filament) => (
+            <button
+              key={filament}
+              type="button"
+              className="filament-swatch"
+              aria-label={`Filament ${filament}`}
+              aria-pressed={brush.filament === filament}
+              style={swatchStyle(swatches[filament - 1])}
+              onClick={() => useColorBrush.setState({ filament })}
+            >
+              {filament}
+            </button>
+          ))}
+        </div>
+        <div className="paint-tools" role="group" aria-label="Tool type">
+          {TOOLS.map(([name, tool]) => (
+            <button
+              key={name}
+              type="button"
+              className="button"
+              aria-pressed={tool !== undefined && brush.tool === tool}
+              disabled={!tool}
+              onClick={() => tool && useColorBrush.setState({ tool })}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="button"
+          disabled={!object.mmPainted || slicing}
+          onClick={() => void eraseAllPaint(object.id)}
+        >
+          Erase all
+        </button>
         <details aria-label="Remap filaments">
           <summary>Remap filaments</summary>
           <ul className="remap-filaments">

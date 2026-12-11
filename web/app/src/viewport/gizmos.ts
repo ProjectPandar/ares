@@ -55,7 +55,8 @@ function buildRotateGizmo(sphere: THREE.Sphere, pixel: number) {
  * `data-gizmo` on the canvas container: the centre and, per axis, the move grabber, a point on the
  * rotate ring or the scale grabber on the axis's positive side (`x`, `y`, the top `z`), and for
  * the scale gizmo the +X+Y corner's `uniform` grabber with its drag pivot, the bottom centre, as
- * the centre. The rotate gizmo also publishes its rings' world centre and radius as `ring`.
+ * the centre. The rotate gizmo also publishes its rings' world centre and radius as `ring`. Color Painting
+ * publishes the instance's bounding box `corners`, corner i taking the maximum x, y and z for bits 0, 1 and 2.
  */
 export class Gizmos {
   mode: GizmoMode | null = null;
@@ -106,8 +107,16 @@ export class Gizmos {
     }
     this.#scale = null;
     delete this.container.dataset.gizmo;
-    if (!group || !this.mode || this.mode === "flatten" || this.mode === "mmuSegmentation") return;
+    if (!group || !this.mode || this.mode === "flatten") return;
     const box = new THREE.Box3().setFromObject(group);
+    if (this.mode === "mmuSegmentation") {
+      const { min, max } = box;
+      const corner = (i: number) =>
+        new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
+      const corners = [...Array(8).keys()].map((i) => this.#screen(corner(i)));
+      this.container.dataset.gizmo = JSON.stringify({ mode: this.mode, corners });
+      return;
+    }
     const known = this.mode === "rotate" && this.#sphere?.group === group ? this.#sphere : null;
     const sphere = known && new THREE.Sphere(known.center.clone().applyMatrix4(group.matrixWorld), known.radius);
     if (this.mode === "rotate" && !sphere) return;
@@ -140,16 +149,19 @@ export class Gizmos {
     // `hit` raycasts the world matrices, which a render would only update after a press that
     // can come first; the handles are pressable from the moment `data-gizmo` publishes them.
     this.#group.updateMatrixWorld(true);
-    const screen = (point: THREE.Vector3) => {
-      const projected = point.clone().project(this.camera);
-      return [((projected.x + 1) / 2) * this.container.clientWidth, ((1 - projected.y) / 2) * height].map(Math.round);
-    };
     this.container.dataset.gizmo = JSON.stringify({
       mode: this.mode,
-      center: screen(this.#scale?.bottom ?? center),
-      ...Object.fromEntries(Object.entries(handles).map(([name, point]) => [name, screen(point)])),
+      center: this.#screen(this.#scale?.bottom ?? center),
+      ...Object.fromEntries(Object.entries(handles).map(([name, point]) => [name, this.#screen(point)])),
       ring,
     });
+  }
+
+  /** The container pixel of world `point`. */
+  #screen(point: THREE.Vector3) {
+    const projected = point.clone().project(this.camera);
+    const { clientWidth: width, clientHeight: height } = this.container;
+    return [((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height].map(Math.round);
   }
 
   hit(raycaster: THREE.Raycaster): GizmoHit | null {
