@@ -1,7 +1,7 @@
 mod geometry;
 mod repair;
 
-use crate::project::StlUnit;
+use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{
     ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
     SliceError, SlicedPlate,
@@ -24,16 +24,18 @@ pub fn export_stl(
     filename: &str,
     repair: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls([(input, filename)], repair)
+    export_stls([(input, filename)], repair, false)
 }
 
 /// Export the merged objects of positional STL and plain 3MF models, in input order.
-/// Each input pairs its contents with its source basename.
+/// Each input pairs its contents with its source basename. Orientation
+/// (`--orient 1`) rotates volumes before writing and requires STL inputs.
 pub fn export_stls<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     repair: bool,
+    orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false)
+    export_models(inputs, repair, false, orient)
 }
 
 /// Export the merged objects of positional STL models, applying the
@@ -41,11 +43,13 @@ pub fn export_stls<'a>(
 /// decided once over every input: meter-scale inputs convert when any
 /// input is meter-scale, otherwise imperial-scale inputs convert, and
 /// an input above both thresholds is exported unchanged. Each input
-/// pairs its contents with its source basename.
+/// pairs its contents with its source basename. Orientation
+/// (`--orient 1`) applies after conversion, as upstream.
 pub fn export_stls_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, false, true)
+    export_models(inputs, false, true, orient)
 }
 
 /// Export STL inputs with the default arranged placement applied, in
@@ -185,9 +189,14 @@ fn export_models<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     repair: bool,
     convert_unit: bool,
+    orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
+    if orient && repair {
+        return Err(unsupported("STL export orientation with repair"));
+    }
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     let mut objects = Vec::new();
+    let mut models = Vec::new();
     // OrcaSlicer.cpp:4040-4055 merges every model into one before
     // dispatch, so the convert_unit transform at :4961-4972 decides
     // the unit once over all objects (meters first, else inches).
@@ -217,8 +226,57 @@ fn export_models<'a>(
             }
             _ => None,
         };
-        objects.extend(geometry::load(input, filename, unit)?);
+        if orient
+            && !filename
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("stl"))
+        {
+            return Err(unsupported("STL export orientation requires STL input"));
+        }
+        if orient {
+            // One parse feeds both the export mesh and the orientation
+            // model, as upstream reads each STL once.
+            let (model, solid_volume) = geometry::load_closed_model(input)?;
+            objects.push(geometry::mesh_from_model(&model, filename, unit)?);
+            let mut imported = ImportedStl::from_model(&model, solid_volume, filename);
+            if let Some(unit) = unit {
+                imported.convert_to_millimeters(unit);
+            }
+            models.push(imported);
+        } else {
+            objects.extend(geometry::load(input, filename, unit)?);
+        }
     }
+    // Orientation rotates volumes, then recenters and grounds
+    // (`orientation::orient`, `Model.cpp:1883-1921`): score the same
+    // imported models the slice loader orients and reuse the arranged
+    // route's volume-then-instance composition, with the raw instance
+    // transform in place of the arranged one.
+    let orientations = if orient {
+        let mut project = Project::from_cli_stl_models(models);
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+        project
+            .objects()
+            .iter()
+            .map(|object| {
+                let instance = object
+                    .instances()
+                    .first()
+                    .expect("cli STL project builds one instance per object");
+                let volume = object
+                    .volumes()
+                    .iter()
+                    .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+                    .expect("cli STL project builds one model-part volume per object");
+                (
+                    instance.transform().to_column_major(),
+                    volume.transform().to_column_major(),
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     objects
         .into_iter()
         .enumerate()
@@ -230,7 +288,13 @@ fn export_models<'a>(
             if !filename.ends_with(".stl") {
                 filename.push_str(".stl");
             }
-            let bytes = write_binary(&mesh.placed_vertices()?, &mesh.faces)?;
+            let vertices = if orient {
+                let (instance, volume) = orientations[index];
+                mesh.oriented_vertices(instance, volume)
+            } else {
+                mesh.placed_vertices()?
+            };
+            let bytes = write_binary(&vertices, &mesh.faces)?;
             Ok(StlExport { filename, bytes })
         })
         .collect()

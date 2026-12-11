@@ -147,7 +147,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         &[
             (args.arrange.forced() && !arrange_default, "--arrange"),
             (
-                args.orient.is_some_and(|value| value != 0) && !arrange_default,
+                args.orient.is_some_and(|value| value != 0) && !arrange_default && !all_stl,
                 "--orient",
             ),
             (args.export_statistics, "--export-statistics"),
@@ -277,6 +277,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             files
                 .iter()
                 .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+            args.orient,
         )
     } else {
         ares_core::export_stls(
@@ -284,6 +285,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 .iter()
                 .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
             args.repair,
+            args.orient,
         )
     }
     .map_err(|err| match err {

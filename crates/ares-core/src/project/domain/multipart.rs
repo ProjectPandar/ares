@@ -19,7 +19,7 @@ pub(super) fn stl_volume(
     Ok((stl_model_volume(&model, name, id), solid_volume))
 }
 
-fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
+pub(super) fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
     let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];

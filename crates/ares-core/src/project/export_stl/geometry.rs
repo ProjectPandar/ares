@@ -146,8 +146,20 @@ pub(super) fn solid_volume(input: &[u8]) -> Result<f32, SliceError> {
     Ok(crate::stl::load_closed(input)?.1)
 }
 
+pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
+    crate::stl::load_closed(input)
+}
+
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = crate::stl::load_closed(input)?;
+    let (model, _solid_volume) = load_closed_model(input)?;
+    mesh_from_model(&model, filename, unit)
+}
+
+pub(super) fn mesh_from_model(
+    model: &crate::Model,
+    filename: &str,
+    unit: Option<StlUnit>,
+) -> Result<Mesh, SliceError> {
     let mut index = HashMap::new();
     let mut vertices = Vec::new();
     let faces = model
