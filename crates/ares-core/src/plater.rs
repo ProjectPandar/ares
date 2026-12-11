@@ -21,6 +21,7 @@ pub use cut::{
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
+mod drop;
 mod edits;
 mod filament;
 pub(crate) use filament::FilamentEdits;
