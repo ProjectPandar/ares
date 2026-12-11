@@ -5,6 +5,7 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
+  dropObject,
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
@@ -37,9 +38,9 @@ const INSTANCE_ITEMS = [
 ] as const;
 
 /**
- * The object list's right-click menu, as far as ported: "Delete", the instance items, "Center", the
+ * The object list's right-click menu, as far as ported: "Delete", the instance items, "Center", "Drop", the
  * transform submenu's "Mirror" items and "Scale to build volume" of the object menu (GUI_Factories.cpp:1765). Mirror and scale act on the object's first instance, as the object
- * panel does; Center acts on the whole object. Closes on a pick, Escape or a click elsewhere.
+ * panel does; Center and Drop act on the whole object. Closes on a pick, Escape or a click elsewhere.
  */
 export function ObjectMenu({
   objectId,
@@ -161,6 +162,19 @@ export function ObjectMenu({
             }}
           >
             Center
+          </button>
+          {/* MenuFactory::append_menu_item_drop (GUI_Factories.cpp:2478-2496). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Drop the selected object onto its plate"
+            disabled={slicing || object < 0}
+            onClick={() => {
+              onClose();
+              void dropObject(object);
+            }}
+          >
+            Drop
           </button>
           {/* MenuFactory::append_menu_item_scale_selection_to_fit_print_volume (GUI_Factories.cpp:1189-1193, :1732). */}
           <button

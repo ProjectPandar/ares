@@ -173,3 +173,29 @@ Build with the pinned toolchain using `center.nix` and
 `ORCA_BUILD_TASKSET=0-3`. Set `ORCA_CENTER_SEEDED=1` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
 `center-actions control|center input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## drop.cpp — source-level Drop oracle
+
+`drop.cpp` loads a Bambu 3MF through `Model::read_from_archive`, applies
+the Drop object menu displacement to the first object, stores the result
+with `store_bbs_3mf`, reloads that archive, and slices the whole model
+through `Print`. `drop-fixture.py` writes the tracked Ender-3 cube
+project with its build-item translation lifted to z=25, the state the GUI
+saves after Auto Drop is unchecked and the Object Manipulation Z position
+is set: `change_position_value` (`GizmoObjectManipulation.cpp:317-345`)
+moves the instance and `do_move`'s re-grounding
+(`GLCanvas3D.cpp:5768`) is skipped while `auto_drop` is false. A `control`
+mode stores and slices without the action; the lifted fixture cannot be
+sliced (empty first layer, `GCode.cpp:2401`).
+
+The displacement follows `Selection::drop` (`Selection.cpp:575-595`): the
+minimum `ModelObject::get_instance_min_z` (`Model.cpp:2491-2527`) over the
+object's instances, translated by `(0, 0, -min_z)` with
+`ModelObject::translate_instances` (`Model.cpp:1923-1935`) when
+`|min_z| > 0.001` (`Model.hpp:1967`). There is no `auto_drop` gate.
+Snapshot, selection and notification work is GUI-only and skipped.
+
+Build with the pinned toolchain using `drop.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_DROP_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
+`drop-actions control|drop input.3mf resources data-dir output.3mf output.gcode output.json`.
