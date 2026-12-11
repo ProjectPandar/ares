@@ -130,13 +130,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 .map(|instance| {
                     instances::saved_instance(
                         instance,
-                        (
-                            object,
-                            settings,
-                            instances.len(),
-                            full_cli_slice,
-                            full_bambu_cli_slice,
-                        ),
+                        (object, settings, full_cli_slice, full_bambu_cli_slice),
                     )
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
