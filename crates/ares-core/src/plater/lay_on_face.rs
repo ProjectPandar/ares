@@ -7,7 +7,9 @@ use crate::{Point3d, ProjectObject, ProjectVolumeType, Transform3d};
 
 use super::eigen;
 
+mod block_inverse;
 mod ground;
+use block_inverse::block_inverse3;
 pub use ground::{GroundFace, GroundFaceOutcome};
 pub(crate) use ground::{apply_ground_face, lay_on_face_instance};
 
@@ -73,7 +75,7 @@ pub fn lay_on_face_planes(
         if outline.len() == 3 && triangle_side_too_short(&outline) {
             continue;
         }
-        let normal_transformed = plane_inverse3(linear(instance_matrix))
+        let normal_transformed = block_inverse3(linear(instance_matrix))
             .transpose()
             .map_vector(normal);
         let to_plane_frame = eigen::two_vector_transform(normal_transformed, [0., 0., 1.]);
@@ -314,7 +316,7 @@ fn normalize(value: [f64; 3]) -> [f64; 3] {
 }
 
 fn normal_matrix(transform: Transform3d) -> Matrix3 {
-    inverse3(linear(transform)).transpose()
+    block_inverse3(linear(transform)).transpose()
 }
 
 fn linear(transform: Transform3d) -> Matrix3 {
@@ -337,15 +339,6 @@ fn inverse(transform: Transform3d) -> Transform3d {
 }
 
 type Matrix3 = [[f64; 3]; 3];
-
-fn inverse3(matrix: Matrix3) -> Matrix3 {
-    let determinant = matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
-        - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
-        + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]);
-    std::array::from_fn(|row| {
-        std::array::from_fn(|column| cofactor3(matrix, column, row) / determinant)
-    })
-}
 
 fn plane_inverse3(matrix: Matrix3) -> Matrix3 {
     // Eigen/src/LU/InverseImpl.h expands the first column and multiplies

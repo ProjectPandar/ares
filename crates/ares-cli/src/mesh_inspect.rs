@@ -32,13 +32,21 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
             "--inspect-mesh needs an input file or --load-assemble-list\n".to_owned(),
         ));
     }
-    if args.inputs.len() > 1
-        && args
-            .inputs
-            .iter()
-            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+    if args
+        .inputs
+        .iter()
+        .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
     {
-        return write_multi_stl_summary(&args, output);
+        write_stl_models_summary(&args, output)?;
+        #[cfg(target_os = "linux")]
+        crate::result_json::write_action_result(
+            output,
+            (0, "Success."),
+            (0, args.strict),
+            &[],
+            &[],
+        );
+        return Ok(());
     }
     if args.inputs.len() != 1 {
         return Err(CliFailure::invalid_parameters(
@@ -60,10 +68,6 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
             error.into()
         }
     })?;
-    let filename = input_path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("input.stl");
     let extension = crate::input_extension(input_path);
     if extension.as_deref() == Some("3mf") {
         let admitted = CliPresetProject::open(&input, args.allow_newer_file).map_err(|error| {
@@ -81,8 +85,6 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
             ))
         })?;
         write_project_summary(project, &[input_path.to_string_lossy().into_owned()])?;
-    } else if matches!(extension.as_deref(), Some("stl")) {
-        write_stl_summary(&input, filename, input_path, output)?;
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -95,13 +97,32 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
     Ok(())
 }
 
-fn write_multi_stl_summary(args: &DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
+fn write_stl_models_summary(args: &DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
+    let settings_files = crate::preset_sources::read_preset_files(
+        args.load_settings.as_deref().unwrap_or_default(),
+    )?;
+    let filament_files = crate::preset_sources::read_preset_files(
+        args.load_filaments.as_deref().unwrap_or_default(),
+    )?;
+    let settings = crate::preset_sources::as_load_settings_files(&settings_files);
+    let filaments = crate::preset_sources::as_load_settings_files(&filament_files);
+    let loaded_sources = crate::preset_sources::sources_for_slice(
+        None,
+        settings.iter().chain(&filaments).copied(),
+        output,
+        #[cfg(target_os = "linux")]
+        0,
+    )?;
     let mut inputs: Vec<(Vec<u8>, String)> = Vec::with_capacity(args.inputs.len());
     let mut sources: Vec<String> = Vec::with_capacity(args.inputs.len());
     for input_path in &args.inputs {
         let input = fs::read(input_path).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
-                CliFailure::missing_input(input_path, &output.join("plate_1.gcode"))
+                CliFailure::missing_input(
+                    input_path,
+                    #[cfg(target_os = "linux")]
+                    &output.join("plate_1.gcode"),
+                )
             } else {
                 error.into()
             }
@@ -118,35 +139,17 @@ fn write_multi_stl_summary(args: &DirectSliceArgs, output: &Path) -> Result<(), 
         .iter()
         .map(|(input, filename)| (input.as_slice(), filename.as_str()))
         .collect();
-    let project = ares_core::load_cli_stl_projects(&refs).map_err(|error| {
-        slice_error_to_failure(
-            error,
-            &output.join("plate_1.gcode"),
-            #[cfg(target_os = "linux")]
-            0,
-        )
-    })?;
-    write_project_summary(&project, &sources)?;
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
-    Ok(())
-}
-
-fn write_stl_summary(
-    input: &[u8],
-    filename: &str,
-    input_path: &Path,
-    output: &Path,
-) -> Result<(), CliFailure> {
-    let project = ares_core::load_cli_stl_project(input, filename).map_err(|error| {
-        slice_error_to_failure(
-            error,
-            &output.join("plate_1.gcode"),
-            #[cfg(target_os = "linux")]
-            0,
-        )
-    })?;
-    write_project_summary(&project, &[input_path.to_string_lossy().into_owned()])
+    let project =
+        ares_core::load_cli_inspect_project(&refs, Some(&loaded_sources), &settings, &filaments)
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &output.join("plate_1.gcode"),
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+    write_project_summary(&project, &sources)
 }
 
 fn write_project_summary(project: &Project, sources: &[String]) -> Result<(), CliFailure> {

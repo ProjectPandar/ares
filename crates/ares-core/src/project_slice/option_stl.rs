@@ -20,20 +20,17 @@ pub(crate) fn load(
     load_input(Input::Bytes(input, filename), options)
 }
 
-/// Loads and arranges one direct STL for CLI inspection without slicing it.
-pub fn load_cli_stl_project(input: &[u8], filename: &str) -> Result<Project, SliceError> {
-    let (settings, raw, _) =
-        default_settings_with_overrides(&SliceOptions::default(), &ConfigOverrides::default())?;
-    let imported = crate::ImportedStl::read(input, filename)?;
-    let project = Project::from_imported_stl(imported, settings, raw);
-    // OrcaSlicer.cpp:5619–6270 arranges direct STL inputs before emitting the report.
-    crate::plater::arrange_cli_stl(project, false, None).map(|(project, _)| project)
-}
-
-/// Loads several direct STLs, merges them into one model
-/// (`OrcaSlicer.cpp:4040–4055`), and arranges the merged model for CLI
-/// inspection without slicing it.
-pub fn load_cli_stl_projects(inputs: &[(&[u8], &str)]) -> Result<Project, SliceError> {
+/// Loads one or more direct STLs for CLI inspection without slicing them:
+/// merges them into one model (`OrcaSlicer.cpp:4040–4055`), composes the
+/// settings through the loaded presets when supplied
+/// (`OrcaSlicer.cpp:2277–2480`), and arranges the merged model through the
+/// existing arrange path so the bed comes from the composed config.
+pub fn load_cli_inspect_project(
+    inputs: &[(&[u8], &str)],
+    loaded_sources: Option<&crate::LoadedPresetSources>,
+    preset_settings: &[crate::LoadSettingsFile<'_>],
+    preset_filaments: &[crate::LoadSettingsFile<'_>],
+) -> Result<Project, SliceError> {
     if inputs.is_empty() {
         return Err(SliceError::EmptyInput);
     }
@@ -43,9 +40,32 @@ pub fn load_cli_stl_projects(inputs: &[(&[u8], &str)]) -> Result<Project, SliceE
     for (input, filename) in inputs {
         models.push(crate::ImportedStl::read(input, filename)?);
     }
-    let project = Project::from_cli_stl_models(models).with_settings_raw(settings, raw);
+    let unarranged = Project::from_cli_stl_models(models).with_settings_raw(settings, raw);
+    let sources = inputs
+        .iter()
+        .map(|(_, filename)| filename.to_string())
+        .collect::<Vec<_>>();
+    let filename = sources.join(";");
+    let preset_request = crate::LoadSettingsSliceRequest {
+        filename: &filename,
+        catalog_json: None,
+        loaded_sources,
+        uptodate: false,
+        settings: preset_settings,
+        filaments: preset_filaments,
+        plate: None,
+        overrides: &ConfigOverrides::default(),
+        placement: crate::profiles::Placement::None,
+        orient: false,
+        sliced_plate: &mut Default::default(),
+    };
+    let composed = crate::profiles::entry::load_settings::compose_project_for_model(
+        &unarranged,
+        preset_request,
+        Ok,
+    )?;
     // OrcaSlicer.cpp:5619–6270 arranges direct STL inputs before emitting the report.
-    crate::plater::arrange_cli_stl(project, false, None).map(|(project, _)| project)
+    crate::plater::arrange_cli_stl(composed, false, None).map(|(project, _)| project)
 }
 
 pub(crate) fn default_settings_with_overrides(
