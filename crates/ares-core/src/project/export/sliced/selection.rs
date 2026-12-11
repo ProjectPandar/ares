@@ -33,6 +33,7 @@ impl CliSavedSlicedProject<'_> {
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
         let selected = (selected != 0).then_some(selected);
         let cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
+        let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
         if let Some(id) = selected
             && !full.plates().iter().any(|plate| plate.id() == id)
@@ -158,6 +159,7 @@ impl CliSavedSlicedProject<'_> {
                 plate_count: Some(plate_count),
                 custom_gcodes,
                 cover_targets,
+                model_metadata,
                 skip_model: false,
                 auxiliary: extras.auxiliary,
                 mesh_resources,

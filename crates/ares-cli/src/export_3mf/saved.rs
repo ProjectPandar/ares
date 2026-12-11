@@ -69,6 +69,7 @@ pub(super) fn export(
     let catalog = catalog
         .as_ref()
         .or_else(|| catalog_refresh.as_ref()?.system_catalog.as_ref());
+    let metadata = args.model_metadata();
     Ok(project.export_with_report(
         filename,
         args.min_save,
@@ -96,7 +97,8 @@ pub(super) fn export(
             SlicerContext::new(0)
                 .with_cli_force_arrange(args.arrange.forced())
                 .with_cli_arrange_rotations(args.arrange.allow_rotations)
-                .with_cli_align_to_y_axis(args.arrange.align_to_y_axis),
+                .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
+                .with_model_metadata(&metadata),
             completed,
             overrides,
         ),

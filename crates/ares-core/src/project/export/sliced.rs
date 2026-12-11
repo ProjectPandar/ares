@@ -38,6 +38,7 @@ struct PackageOptions<'a> {
     mesh_resources: Option<MeshResources>,
     arranged: bool,
     stored_members: Vec<(String, Vec<u8>)>,
+    model_metadata: Vec<(String, String)>,
 }
 
 fn write_sliced_3mf_package(
@@ -52,6 +53,7 @@ fn write_sliced_3mf_package(
         mesh_resources,
         arranged,
         stored_members,
+        model_metadata,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -105,6 +107,7 @@ fn write_sliced_3mf_package(
             plate_count: None,
             custom_gcodes: None,
             cover_targets: Default::default(),
+            model_metadata,
             skip_model: min_save,
             auxiliary: extras.auxiliary,
             mesh_resources,
@@ -301,6 +304,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             min_save,
             full_saved_cli_slice,
             preserve_saved_plate_metadata,
+            model_metadata: context.model_metadata().to_vec(),
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project(), false))

@@ -47,7 +47,7 @@ pub fn export_sliced_3mf(
     filename: &str,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
-    (min_save, catalog): (bool, Option<&PresetCatalogHandle>),
+    (min_save, catalog, model_metadata): (bool, Option<&PresetCatalogHandle>, &[(String, String)]),
 ) -> Result<Vec<u8>, SliceError> {
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -85,6 +85,8 @@ pub fn export_sliced_3mf(
             mesh_resources: None,
             layer_height_profile: None,
             arranged: false,
+            stored_members: Vec::new(),
+            model_metadata: model_metadata.to_vec(),
         },
         SavedArchiveExtras::default(),
     )
