@@ -72,16 +72,7 @@ pub(super) fn main_model(
     metadata: &[(String, String)],
 ) -> String {
     let mut out = format!("{DECL}{MODEL_OPEN}");
-    metadata::write(&mut out, loaded_metadata, metadata);
-    for (key, target) in ["Thumbnail_Middle", "Thumbnail_Small"]
-        .into_iter()
-        .zip(cover_targets)
-    {
-        if let Some(target) = target {
-            let target = quick_xml::escape::escape(target);
-            writeln!(out, " <metadata name=\"{key}\">{target}</metadata>").unwrap();
-        }
-    }
+    metadata::write(&mut out, loaded_metadata, metadata, cover_targets);
     out.push_str(" <resources>\n");
     for object in objects {
         let ObjectEntry { id, backup_id, .. } = object;
