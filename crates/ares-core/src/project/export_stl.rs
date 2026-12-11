@@ -51,9 +51,10 @@ pub fn export_stl_with_unit_conversion(
 pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
+    orient: bool,
     arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls_arranged_inner(inputs, presets, false, arrange_options)
+    export_stls_arranged_inner(inputs, presets, false, orient, arrange_options)
 }
 
 /// Export a single STL with inferred unit conversion applied before the
@@ -64,15 +65,17 @@ pub fn export_stls_arranged<'a>(
 pub fn export_stls_arranged_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
+    orient: bool,
     arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls_arranged_inner(inputs, presets, true, arrange_options)
+    export_stls_arranged_inner(inputs, presets, true, orient, arrange_options)
 }
 
 fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
     convert_unit: bool,
+    orient: bool,
     arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
@@ -112,7 +115,7 @@ fn export_stls_arranged_inner<'a>(
         plate: None,
         overrides: &overrides,
         placement: Placement::Arrange,
-        orient: false,
+        orient,
         sliced_plate: &mut sliced_plate,
     };
     let placements =
@@ -122,7 +125,7 @@ fn export_stls_arranged_inner<'a>(
     }
     let mut pool: Vec<Option<geometry::Mesh>> = objects.into_iter().map(Some).collect();
     let mut artifacts = Vec::with_capacity(placements.len());
-    for (index, (name, matrix)) in placements.into_iter().enumerate() {
+    for (index, placement) in placements.into_iter().enumerate() {
         let mesh_index = pool
             .iter()
             .position(|mesh| {
@@ -130,13 +133,20 @@ fn export_stls_arranged_inner<'a>(
                     mesh.name
                         .strip_suffix(".stl")
                         .unwrap_or(&mesh.name)
-                        .eq_ignore_ascii_case(&name)
-                        || mesh.name.eq_ignore_ascii_case(&name)
+                        .eq_ignore_ascii_case(&placement.name)
+                        || mesh.name.eq_ignore_ascii_case(&placement.name)
                 })
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let mesh = pool[mesh_index].take().expect("position checked above");
-        let vertices = mesh.arranged_vertices(matrix);
+        let vertices = if orient {
+            // Orientation rotates volumes, not instances
+            // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
+            // loaded volume transform under the instance matrix.
+            mesh.oriented_vertices(placement.instance, placement.volume)
+        } else {
+            mesh.arranged_vertices(placement.instance)
+        };
         let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
         if !filename.ends_with(".stl") {
             filename.push_str(".stl");

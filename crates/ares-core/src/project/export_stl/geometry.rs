@@ -75,12 +75,23 @@ impl Mesh {
                 let raw: [f64; 3] = std::array::from_fn(|i| {
                     f64::from((f64::from(point[i]) + self.center[i]) as f32)
                 });
-                std::array::from_fn(|row| {
-                    (raw[0] * matrix[row]
-                        + raw[1] * matrix[4 + row]
-                        + raw[2] * matrix[8 + row]
-                        + matrix[12 + row]) as f32
-                })
+                apply_column_major(&raw, &matrix)
+            })
+            .collect()
+    }
+
+    /// Vertices under an oriented volume transform followed by an arranged
+    /// instance matrix (`ModelObject::rotate` then instance placement):
+    /// `its_transform` round-trips through binary32 per transform, so the
+    /// volume application casts before the instance matrix applies.
+    pub(super) fn oriented_vertices(&self, instance: [f64; 16], volume: [f64; 16]) -> Vec<Vertex> {
+        self.vertices
+            .iter()
+            .map(|point| {
+                let centered: [f64; 3] = std::array::from_fn(|i| f64::from(point[i]));
+                let oriented = apply_column_major(&centered, &volume);
+                let oriented: [f64; 3] = std::array::from_fn(|i| f64::from(oriented[i]));
+                apply_column_major(&oriented, &instance)
             })
             .collect()
     }
@@ -101,6 +112,15 @@ impl Mesh {
         }
         Ok(out)
     }
+}
+
+fn apply_column_major(point: &[f64; 3], matrix: &[f64; 16]) -> Vertex {
+    std::array::from_fn(|row| {
+        (point[0] * matrix[row]
+            + point[1] * matrix[4 + row]
+            + point[2] * matrix[8 + row]
+            + matrix[12 + row]) as f32
+    })
 }
 
 pub(super) fn load(
