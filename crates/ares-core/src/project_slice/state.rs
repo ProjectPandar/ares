@@ -123,7 +123,7 @@ pub(super) fn load_project_source(
         ProjectInput::Bytes(_)
             | ProjectInput::ReplacementCliBytes { .. }
             | ProjectInput::SavedCliBytes { .. }
-            | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project)
+            | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project, _)
     ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
     {
         let filament_count = project.cli_filament_count();
