@@ -120,6 +120,11 @@ keep their exact current behavior.
   bool loaded from object metadata or the legacy build item. The
   refusal returns the same error as the `< 2` `can_align == false`
   case (the disabled menu item); no distinct message is invented.
+  Loading follows the same precedence (boundary 3): in
+  `crates/ares-core/src/project/load/assemble.rs` a present object
+  metadata `auto_drop` (parsed as a binary bool) wins over the
+  build-item attribute, which a Native 2.5 save no longer writes;
+  absent metadata keeps the build item's flag.
 - Each instance's coordinate is its model-part bbox extremum on Z,
   read through `selection::instance_bounding_box` (the counterpart of
   `instance_box_in_frame`): `bbox.min.z()` for `ZMin`, `bbox.max.z()`
