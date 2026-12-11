@@ -4,7 +4,7 @@ mod normals;
 mod shared_vertices;
 mod volume;
 
-use crate::{Point3, Triangle};
+use crate::{Point3, SliceError, Triangle};
 use connectivity::ImportTopology;
 pub(crate) use shared_vertices::index_vertices;
 
@@ -22,14 +22,20 @@ struct Neighbors {
     vnot: [usize; 3],
 }
 
-pub(super) fn into_triangles(mut facets: Vec<Facet>) -> (Vec<Triangle>, Option<f32>) {
-    let removed = remove_repeated_corners(&mut facets);
-    let neighbors = if removed.is_empty() {
-        connectivity::repair_neighbors(&mut facets)
-    } else if facets.is_empty() {
+pub(super) fn into_triangles(
+    mut facets: Vec<Facet>,
+) -> Result<(Vec<Triangle>, Option<f32>), SliceError> {
+    let had_removed = remove_repeated_corners(&mut facets);
+    // ADMesh connect.cpp:441-454 removes repeated-corner facets unconditionally.
+    let neighbors = if had_removed && !facets.is_empty() {
+        match connectivity::exact_neighbors(&facets) {
+            Some(links) => Some(ImportTopology::Closed(links)),
+            None => connectivity::repair_neighbors(&mut facets),
+        }
+    } else if had_removed {
         None
     } else {
-        connectivity::exact_neighbors(&facets).map(ImportTopology::Closed)
+        connectivity::repair_neighbors(&mut facets)
     };
     let volume = match neighbors {
         Some(ImportTopology::Closed(links)) => Some(finish_repair(&mut facets, links)),
@@ -38,41 +44,40 @@ pub(super) fn into_triangles(mut facets: Vec<Facet>) -> (Vec<Triangle>, Option<f
             links,
         }) => {
             // Use the signed volume for orientation, not as a solid volume.
-            if !finish_repair(&mut candidate, links).is_nan() {
+            if finish_repair(&mut candidate, links).is_nan() {
+                if had_removed {
+                    return Err(degenerate_remainder_error(facets.len()));
+                }
+            } else {
                 facets = candidate;
             }
             None
         }
-        None => {
-            restore_removed_facets(&mut facets, removed);
-            None
-        }
+        None if had_removed => return Err(degenerate_remainder_error(facets.len())),
+        None => None,
     };
-    (triangles(facets), volume)
+    Ok((triangles(facets), volume))
 }
 
-fn remove_repeated_corners(facets: &mut Vec<Facet>) -> Vec<(usize, Facet)> {
-    let mut removed = Vec::new();
+fn degenerate_remainder_error(remaining: usize) -> SliceError {
+    SliceError::InvalidInput(format!(
+        "degenerate facet: repeated-corner facet removed on import but the remaining {remaining} facet(s) are outside the supported repair domain"
+    ))
+}
+
+fn remove_repeated_corners(facets: &mut Vec<Facet>) -> bool {
+    let mut removed = false;
     let mut slot = 0;
     // ADMesh connect.cpp:441–454 checks the replacement at this same slot.
     while let Some(facet) = facets.get(slot) {
         if repeated_corner(&facet.vertices) {
-            removed.push((slot, facets.swap_remove(slot)));
+            facets.swap_remove(slot);
+            removed = true;
         } else {
             slot += 1;
         }
     }
     removed
-}
-
-// Undo the swaps, preserving the original input outside the repair domain.
-fn restore_removed_facets(facets: &mut Vec<Facet>, removed: Vec<(usize, Facet)>) {
-    for (slot, mut facet) in removed.into_iter().rev() {
-        if let Some(replacement) = facets.get_mut(slot) {
-            std::mem::swap(replacement, &mut facet);
-        }
-        facets.push(facet);
-    }
 }
 
 fn repeated_corner(&[a, b, c]: &[Point3; 3]) -> bool {

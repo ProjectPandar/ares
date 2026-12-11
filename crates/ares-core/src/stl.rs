@@ -12,7 +12,7 @@ const FORMAT_PROBE_LEN: usize = 128;
 const MIN_BINARY_LEN: usize = 284;
 
 pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
-    let (triangles, volume) = repair::into_triangles(parse(input)?);
+    let (triangles, volume) = repair::into_triangles(parse(input)?)?;
     Ok((Model::new(InputFormat::Stl, triangles), volume))
 }
 
