@@ -96,6 +96,10 @@ pub(in crate::project::export) fn from_saved_selection(
                     | "Metadata/brim_ear_points.txt"
             )
             && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
+            // Regenerated from loaded ranges on the sliced route
+            // (`bbs_3mf.cpp:7994-8048`); other routes keep refusing it
+            // as an additional member via `saved_assets::load`.
+            && !(full_cli_slice && path.as_str() == "Metadata/layer_config_ranges.xml")
     });
     let additional: Vec<_> = additional.cloned().collect();
     // bbs_3mf.cpp:7360-7362,7657-7659: drop a fully shared object's empty

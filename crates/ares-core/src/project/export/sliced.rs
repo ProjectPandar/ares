@@ -320,6 +320,18 @@ impl<'a> CliSavedSlicedProject<'a> {
             && archive
                 .paths()
                 .any(|path| super::saved_assets::is_saved_sliced_member(path.as_str(), 1));
+        // Stored members in upstream call order (`bbs_3mf.cpp:6691-6718`):
+        // layer-height profile, layer config ranges, brim ear points.
+        let mut stored_members =
+            crate::project::layer_height_profiles::write(loaded.project().objects())
+                .into_iter()
+                .collect::<Vec<_>>();
+        stored_members.extend(crate::project::layer_config_ranges::write(
+            loaded.project().objects(),
+        )?);
+        stored_members.extend(crate::project::brim_ear_points::write(
+            loaded.project().objects(),
+        ));
         let options = PackageOptions {
             min_save,
             full_saved_cli_slice,
@@ -330,9 +342,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 .then(|| MeshResources::for_project(loaded.project(), false))
                 .flatten(),
             arranged: context.cli_force_arrange,
-            stored_members: crate::project::layer_height_profiles::stored_members(
-                loaded.project().objects(),
-            ),
+            stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project()),
         };
         let saved_model = geometry::from_saved_project_with_extras(
