@@ -193,6 +193,10 @@ if mode in ("official", "seeded"):
     if distribute_probe not in v or f"{v[distribute_probe]}/bin/distribute-actions" not in checksums:
         raise SystemExit(f"pinned oracle image is missing a verified {distribute_probe} observer")
     env["ARES_ORCA_DISTRIBUTE_BIN"] = vpath(distribute_probe, "bin/distribute-actions")
+    align_z_probe = "align-z" if mode == "official" else "align-z-seeded"
+    if align_z_probe not in v or f"{v[align_z_probe]}/bin/align-z-actions" not in checksums:
+        raise SystemExit(f"pinned oracle image is missing a verified {align_z_probe} observer")
+    env["ARES_ORCA_ALIGN_Z_BIN"] = vpath(align_z_probe, "bin/align-z-actions")
     preset_probe = "preset-select"
     if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified preset-select observer")
@@ -230,8 +234,8 @@ elif mode == "web":
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
 
-if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v or "align-front" not in v or "align-front-seeded" not in v or "align-back" not in v or "align-back-seeded" not in v or "align-left-right" not in v or "align-left-right-seeded" not in v or "align-center" not in v or "align-center-seeded" not in v or "distribute" not in v or "distribute-seeded" not in v):
-    raise SystemExit("pinned oracle image is missing split, center, drop, center-multi, align-front, align-back, align-left-right, align-center or distribute observers")
+if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v or "align-front" not in v or "align-front-seeded" not in v or "align-back" not in v or "align-back-seeded" not in v or "align-left-right" not in v or "align-left-right-seeded" not in v or "align-center" not in v or "align-center-seeded" not in v or "distribute" not in v or "distribute-seeded" not in v or "align-z" not in v or "align-z-seeded" not in v):
+    raise SystemExit("pinned oracle image is missing split, center, drop, center-multi, align-front, align-back, align-left-right, align-center, distribute or align-z observers")
 if "split" in v and "split-seeded" in v:
     env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
     env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")
@@ -259,6 +263,9 @@ if "align-center" in v and "align-center-seeded" in v:
 if "distribute" in v and "distribute-seeded" in v:
     env["ARES_ORCA_DISTRIBUTE_OFFICIAL_BIN"] = vpath("distribute", "bin/distribute-actions")
     env["ARES_ORCA_DISTRIBUTE_SEEDED_BIN"] = vpath("distribute-seeded", "bin/distribute-actions")
+if "align-z" in v and "align-z-seeded" in v:
+    env["ARES_ORCA_ALIGN_Z_OFFICIAL_BIN"] = vpath("align-z", "bin/align-z-actions")
+    env["ARES_ORCA_ALIGN_Z_SEEDED_BIN"] = vpath("align-z-seeded", "bin/align-z-actions")
 
 for k, val in sorted(env.items()):
     print(f"{k}={val}")
