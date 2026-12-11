@@ -27,7 +27,37 @@ fn cli_top_level_export_stl_forced_arrange_matches_native() {
     compare_default_placement(&["Zed"], &["--arrange", "1"]);
 }
 
-fn compare_default_placement(inputs: &[&str], arrange_args: &[&str]) {
+#[test]
+fn cli_top_level_export_stl_orient_1_matches_native() {
+    compare_default_placement(&["Tower"], &["--orient", "1"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_1_forced_arrange_matches_native() {
+    compare_default_placement(&["Tower"], &["--orient", "1", "--arrange", "1"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_1_two_stls_matches_native() {
+    compare_default_placement(&["Tower", "Zed"], &["--orient", "1"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_2_matches_native() {
+    compare_default_placement(&["Tower"], &["--orient", "2"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_2_lying_matches_native() {
+    compare_default_placement(&["Lying"], &["--orient", "2"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_0_matches_native() {
+    compare_default_placement(&["Tower"], &["--orient", "0"]);
+}
+
+fn compare_default_placement(inputs: &[&str], extra_args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -47,7 +77,7 @@ fn compare_default_placement(inputs: &[&str], arrange_args: &[&str]) {
             .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .args(arrange_args)
+            .args(extra_args)
             .args(["--outputdir", "report", "--export-stl"])
             .args([
                 "--load-settings",
@@ -114,7 +144,49 @@ fn write_inputs(dir: &Path) {
         }
     }
     fs::write(dir.join("Aye.stl"), stl).unwrap();
+    fs::write(dir.join("Tower.stl"), box_stl(10.0, 10.0, 120.0)).unwrap();
+    fs::write(dir.join("Lying.stl"), box_stl(10.0, 120.0, 10.0)).unwrap();
     write_native_presets(dir);
+}
+
+fn box_stl(sx: f32, sy: f32, sz: f32) -> Vec<u8> {
+    let o = [0.0, 0.0, 0.0];
+    let x = [sx, 0.0, 0.0];
+    let y = [0.0, sy, 0.0];
+    let z = [0.0, 0.0, sz];
+    let xy = [sx, sy, 0.0];
+    let xz = [sx, 0.0, sz];
+    let yz = [0.0, sy, sz];
+    let xyz = [sx, sy, sz];
+    let facets: [[[f32; 3]; 3]; 12] = [
+        [o, y, xy],
+        [o, xy, x],
+        [z, xyz, yz],
+        [z, xz, xyz],
+        [y, yz, xyz],
+        [o, z, yz],
+        [o, yz, y],
+        [x, xy, xyz],
+        [x, xyz, xz],
+        [o, x, xz],
+        [o, xz, z],
+        [y, xyz, xy],
+    ];
+    let mut bytes = Vec::with_capacity(84 + facets.len() * 50);
+    bytes.extend_from_slice(&[0u8; 80]);
+    bytes.extend_from_slice(&(facets.len() as u32).to_le_bytes());
+    for facet in facets {
+        bytes.extend_from_slice(&0.0f32.to_le_bytes());
+        bytes.extend_from_slice(&0.0f32.to_le_bytes());
+        bytes.extend_from_slice(&0.0f32.to_le_bytes());
+        for vertex in facet {
+            for coordinate in vertex {
+                bytes.extend_from_slice(&coordinate.to_le_bytes());
+            }
+        }
+        bytes.extend_from_slice(&0u16.to_le_bytes());
+    }
+    bytes
 }
 
 fn run_process(command: &mut Command, dir: &Path, native: bool) -> (Option<i32>, Vec<u8>) {
