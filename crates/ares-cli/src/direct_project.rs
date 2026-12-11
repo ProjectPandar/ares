@@ -153,6 +153,10 @@ pub(super) async fn run(
         project.repair_volumes().map_err(map_err)?;
     }
     warnings.record(input, &output, project.substitutions());
+    // OrcaSlicer.cpp:4904 emits "Loading files finished" before the plate
+    // selection is validated at OrcaSlicer.cpp:5291-5299.
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
     let plate = project
         .validate_plate_selection(selection)
         .map_err(|error| {
@@ -193,8 +197,6 @@ pub(super) async fn run(
             .warning(format_args!("got warnings: {warning}"));
     };
     let context = context.with_validation_warning(&mut log_validation_warning);
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
     #[cfg(target_os = "linux")]
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
