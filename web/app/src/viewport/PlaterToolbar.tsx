@@ -123,6 +123,15 @@ export function PlaterToolbar({
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
   const splitVolume = selectedObject?.volumes.findIndex(({ type }) => type === "ModelPart") ?? -1;
   const canSplit = splitReady && !!selectedObject && selectedObject.instances.length === 1;
+  // ObjectList::is_splittable (GUI_ObjectList.cpp:3613): to objects needs more
+  // than one volume or a splittable first volume; to parts (object selected,
+  // GUI_ObjectList.cpp:3592) needs the single volume to be splittable.
+  const volumes = selectedObject?.volumes ?? [];
+  const canSplitObjects =
+    canSplit &&
+    volumes.some(({ type }) => type === "ModelPart") &&
+    (volumes.length > 1 || (volumes[0]?.splittable ?? false));
+  const canSplitParts = canSplit && volumes.length === 1 && (volumes[0]?.splittable ?? false) && splitVolume >= 0;
   const edits = instanceEdits(selectedObject);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -189,7 +198,7 @@ export function PlaterToolbar({
             title="Split to objects"
             icon="split_objects"
             themePair
-            enabled={canSplit && selectedObject!.volumes.some(({ type }) => type === "ModelPart")}
+            enabled={canSplitObjects}
             onClick={() => void splitToObjects(index)}
           />
           <Item
@@ -197,7 +206,7 @@ export function PlaterToolbar({
             title="Split to parts"
             icon="split_parts"
             themePair
-            enabled={canSplit && splitVolume >= 0}
+            enabled={canSplitParts}
             onClick={() => void splitToParts(index, splitVolume)}
           />
           <Item
