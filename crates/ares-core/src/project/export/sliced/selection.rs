@@ -97,6 +97,7 @@ impl CliSavedSlicedProject<'_> {
                     force_arrange: false,
                     allow_rotations: false,
                     allow_multicolor_oneplate: None,
+                    align_to_y_axis: None,
                     transforms: &[],
                 },
                 plate: selected,
