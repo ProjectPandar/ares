@@ -68,12 +68,12 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane, mode: "objects
 
   const nativeSlices = receipt.slices;
   expect(nativeSlices).toHaveLength(after.objects.length);
-  // Split-to-parts whole-object G-code is not asserted here: on this fixture's
-  // multi-island layers Ares picks a different seam rotation than Native (a
-  // split-independent SeamPlacer divergence recorded in
-  // docs/architecture/2026-12-12-plater-split.md). Isolated per-object checks
-  // below cover Split to objects exactly.
-  if (mode === "parts") return;
+  if (mode === "parts") {
+    const actual = await call<string>(page, "slice", 1);
+    const expected = readFileSync(nativeSlices[0].path, "utf8");
+    expect(normalize(actual, "Ares"), `${lane} ${mode} whole-object G-code`).toBe(normalize(expected, "OrcaSlicer"));
+    return;
+  }
   for (let index = 0; index < after.objects.length; index += 1) {
     const actual = await isolatedGcode(page, mode, index);
     const expected = readFileSync(nativeSlices[index].path, "utf8");
