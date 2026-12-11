@@ -132,12 +132,20 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         ));
     }
     // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
-    // the default arrange; omitted/auto values keep it armed.
-    let arrange_default = !plural && !args.arrange.disabled();
+    // the default arrange; omitted/auto values keep it armed. The
+    // singular and plural actions share the pipeline (`:6398-6412`), so
+    // the arranged route also serves plural STL inputs; plural inputs
+    // that are not all STL keep the raw route above.
+    let arrange_default = !args.arrange.disabled()
+        && args.inputs.iter().all(|input| {
+            input
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+        });
     reject_unsupported(
         outputdir,
         &[
-            (args.arrange.forced() && plural, "--arrange"),
+            (args.arrange.forced() && !arrange_default, "--arrange"),
             (
                 args.orient.is_some_and(|value| value != 0) && !arrange_default,
                 "--orient",
@@ -154,7 +162,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
             (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
             (
-                args.convert_unit && (plural || args.inputs.len() != 1),
+                args.convert_unit && !arrange_default && (plural || args.inputs.len() != 1),
                 "--convert-unit",
             ),
         ],
