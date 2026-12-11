@@ -217,15 +217,11 @@ pub(super) fn admit(
     {
         return Err(unsupported("multi_placement_brim"));
     }
-    let axis = printer.belt_slice_rotation;
+    contour_admission::admit(project, objects, placements)?;
     let angle = printer.belt_slice_rotation_angle.0;
-    let unsupported_rotation = match axis {
-        BeltRotationAxis::None | BeltRotationAxis::Z => false,
-        BeltRotationAxis::X | BeltRotationAxis::Y => {
-            angle.abs() > EPSILON && angle.to_radians().sin().abs() <= EPSILON
-        }
-    };
-    if !angle.is_finite() || unsupported_rotation {
+    // Finite half turns slice upstream (`BeltTransform.cpp:99-105`); the
+    // machine-frame tilt is inactive there (`MachineFrameTransform.cpp:35-39`).
+    if !angle.is_finite() {
         return Err(unsupported("belt_slice_rotation"));
     }
 
