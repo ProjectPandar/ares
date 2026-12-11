@@ -35,6 +35,9 @@ test("the object menu mirrors an instance about its centre and slices like OrcaS
     "Along X Axis",
     "Along Y Axis",
     "Along Z Axis",
+    // GUI_Factories.cpp:1761,1763 append Center and Drop unconditionally.
+    "Center",
+    "Drop",
     "Scale to build volume",
   ]);
   await page.screenshot({ path: `${artifacts}menu.png` });
