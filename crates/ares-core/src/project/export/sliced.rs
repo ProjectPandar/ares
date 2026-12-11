@@ -111,7 +111,7 @@ fn write_sliced_3mf_package(
         }),
         (
             &orca_tag(model.orca_version.as_deref()),
-            None,
+            Vec::new(),
             None,
             (None, None),
             stored_members,

@@ -154,7 +154,7 @@ fn write_metadata(out: &mut String, indent: &str, records: &[Metadata]) {
 pub(super) fn model_settings(
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved: (Option<u32>, bool, &super::PlateMaps, Option<usize>),
+    saved: (&[(usize, u32)], bool, &super::PlateMaps, Option<usize>),
     scene: Option<&SceneLayout<'_>>,
     skip_model: bool,
 ) -> String {

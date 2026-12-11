@@ -115,7 +115,7 @@ pub fn export_arranged_sliced_3mf(
         }),
         (
             &orca_tag(model.orca_version.as_deref()),
-            None,
+            Vec::new(),
             None,
             (None, None),
             Vec::new(),
