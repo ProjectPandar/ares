@@ -124,7 +124,7 @@ jobs:
           printf '%s\n' "$out" > "$export_dir/store-path.txt"
           # Split runtime closure into upstream cache.nixos.org paths vs custom oracle paths.
           nix path-info -r "$out" > "$export_dir/all-paths.txt"
-          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane|split-actions|center-actions'|drop-actions'
+          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions'
           grep -E "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/custom-paths.txt"
           grep -vE "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/upstream-paths.txt"
           xargs -a "$export_dir/custom-paths.txt" nix-store --export | zstd -3 -T0 -o "$export_dir/custom.nar.zst"
@@ -201,6 +201,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/imports/cut-groove
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['cut-groove'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: ${{ runner.temp }}/imports/split
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split'] }}
           fail-on-cache-miss: true
