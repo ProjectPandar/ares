@@ -59,7 +59,7 @@ pub(crate) fn write_package_plates(
 ) {
     let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type) = saved;
     if let Some(plates) = sliced {
-        let count = plate_count.unwrap_or_else(|| plates.len());
+        let count = plate_count.unwrap_or(plates.len());
         for plate_id in 1..=count {
             let plate = plates
                 .iter()
