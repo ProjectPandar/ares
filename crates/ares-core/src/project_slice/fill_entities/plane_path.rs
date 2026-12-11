@@ -37,6 +37,7 @@ pub(super) fn expolygon_polylines(
         object_bounding_box: BoundingBox::from_expolygon(expolygon)
             .expect("expolygon contour is non-empty by invariant"),
         calibration_order: false,
+        fill_order: params.fill_order,
     };
     fill_surface(expolygon, pattern, fill_params, scale)
         .map(|components| components.into_iter().flatten().collect())
@@ -80,7 +81,9 @@ pub(super) fn append(
         anchor_length_max: params.anchor_length_max,
         object_bounding_box,
         calibration_order: calibration_order
+            && params.fill_order == crate::ProcessSurfaceFillOrder::Default
             && params.extrusion_role == ExtrusionRole::TopSolidInfill,
+        fill_order: params.fill_order,
     };
     let no_overlap_expolygons = fill.no_overlap_expolygons;
     let fill_kind = fill.representative.kind;
