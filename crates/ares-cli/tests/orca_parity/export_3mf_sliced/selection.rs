@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use serde_json::Value;
 
 use super::{
-    OrcaRunner, compare_members, invoke, read_members, repo_root,
+    OrcaRunner, comparator, compare_members, invoke, read_members, repo_root,
     uptodate::{installed_ares, report},
 };
 
@@ -58,9 +58,14 @@ fn run(selector: u32, expected: &[u32]) {
     );
     assert_selection(&ares, selector, expected);
     assert_eq!(report(&native), report(&ares), "reports in {root:?}");
-    let native = read_members(&native.join(ARCHIVE));
-    let ares = read_members(&ares.join(ARCHIVE));
+    let mut native = read_members(&native.join(ARCHIVE));
+    let mut ares = read_members(&ares.join(ARCHIVE));
     assert_eq!(native.len(), ares.len(), "member count in {root:?}");
+    // Upstream appends per-object zips in completion order
+    // (bbs_3mf.cpp:7472); sort only the object-model span, as the
+    // comparator does, and keep every other member position strict.
+    comparator::sort_object_models(&mut native);
+    comparator::sort_object_models(&mut ares);
     for (native, ares) in native.iter().zip(&ares) {
         assert_eq!(native.name, ares.name, "member order in {root:?}");
     }
