@@ -161,9 +161,16 @@ pub(super) fn admit(
         }
         let (hybrid_landing_layout, organic_layout) =
             tree_support_layouts(resolved, object, source, placements);
+        let ordinary_multipart_grid = options.support_type == ProcessSupportType::NormalAuto
+            && options.support_style == ProcessSupportStyle::Grid
+            && source.volumes().len() > 1
+            && source
+                .volumes()
+                .iter()
+                .all(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1
+            && (source.volumes().len() != 1 && !ordinary_multipart_grid
                 || (options.support_type != ProcessSupportType::NormalManual
                     && !admits_support_style(
                         settings,
