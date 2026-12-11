@@ -1,8 +1,8 @@
 //! Native CLI's apply and process passes for arranged STL inputs.
 
 use crate::{
-    GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project, SliceError,
-    SlicedPlate, SlicerContext, profiles::Placement,
+    GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
+    ProjectVolumeType, SliceError, SlicedPlate, SlicerContext, profiles::Placement,
     profiles::entry::load_settings::with_load_settings_source,
 };
 
@@ -192,15 +192,25 @@ fn precheck(
         .collect()
 }
 
+/// One arranged direct-STL placement: object name, instance matrix, and
+/// model-part volume matrix (which carries CLI orientation, since
+/// orientation rotates volumes rather than instances).
+pub struct ArrangedInstancePlacement {
+    pub name: String,
+    pub instance: [f64; 16],
+    pub volume: [f64; 16],
+}
+
 /// Arranged instance matrices for direct STL models, in arranged plate
-/// order. The request must carry `Placement::Arrange`; the CLI arrange
-/// flags (`OrcaSlicer.cpp:5964`, `:5978-5981`) ride in
-/// `arrange_options` as `(allow_rotations, align_to_y_axis)`.
+/// order, paired with each object's model-part volume matrix. The
+/// request must carry `Placement::Arrange`; the CLI arrange flags
+/// (`OrcaSlicer.cpp:5964`, `:5978-5981`) ride in `arrange_options` as
+/// `(allow_rotations, align_to_y_axis)`.
 pub fn arranged_instance_placements(
     models: Vec<ImportedStl>,
     request: LoadSettingsSliceRequest<'_>,
     arrange_options: (bool, Option<bool>),
-) -> Result<Vec<(String, [f64; 16])>, SliceError> {
+) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
     let model = Project::from_cli_stl_models(models);
     with_load_settings_source(
         (ProjectInput::Model(&model), &[], None),
@@ -230,7 +240,7 @@ pub fn arranged_instance_placements(
 fn placed_instance(
     project: &Project,
     identity: &[u32; 3],
-) -> Result<(String, [f64; 16]), SliceError> {
+) -> Result<ArrangedInstancePlacement, SliceError> {
     let refuse = |reason: &str| SliceError::UnsupportedProjectFeature(reason.to_owned());
     let object = project
         .objects()
@@ -242,8 +252,14 @@ fn placed_instance(
         .iter()
         .find(|instance| instance.instance_id() == identity[1])
         .ok_or_else(|| refuse("arranged STL export placement"))?;
-    Ok((
-        object.name().to_owned(),
-        instance.transform().to_column_major(),
-    ))
+    let volume = object
+        .volumes()
+        .iter()
+        .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .ok_or_else(|| refuse("arranged STL export placement"))?;
+    Ok(ArrangedInstancePlacement {
+        name: object.name().to_owned(),
+        instance: instance.transform().to_column_major(),
+        volume: volume.transform().to_column_major(),
+    })
 }
