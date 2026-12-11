@@ -34,6 +34,11 @@ pub enum PrintValidationKind {
 pub enum SliceError {
     EmptyInput,
     MissingProjectPlate(u32),
+    /// Signed saved-project plate selector outside 0..=plate count (`OrcaSlicer.cpp:5291-5299`).
+    InvalidPlateSelection {
+        selection: i32,
+        total: usize,
+    },
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
@@ -193,6 +198,9 @@ impl fmt::Display for SliceError {
         match self {
             Self::EmptyInput => f.write_str("slice input is empty"),
             Self::MissingProjectPlate(plate) => write!(f, "project has no plate {plate}"),
+            Self::InvalidPlateSelection { selection, total } => {
+                write!(f, "invalid plate id {selection}, total {total}")
+            }
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::InvalidInput(message) => f.write_str(message),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
