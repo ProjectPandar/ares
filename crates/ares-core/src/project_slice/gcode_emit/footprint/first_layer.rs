@@ -25,9 +25,10 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     index: usize,
 ) -> Option<ObjectFootprint> {
     let prepared = &traversal.objects[index];
-    let [copy] = schedule.instances[index].as_slice() else {
+    let copies = schedule.instances[index].as_slice();
+    if copies.is_empty() {
         return None;
-    };
+    }
     let object = &prepared
         .predecessor
         .predecessor
@@ -39,17 +40,22 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     let (plate_x, plate_y) = traversal.project.plate_origin();
     let scale = traversal.scale;
     let mut bounds = None;
-    for polygon in first_slice {
-        include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
+    for copy in copies {
+        for polygon in first_slice {
+            include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
+        }
     }
     if let Some(Some(belt)) = schedule.belt_brim.get(index) {
+        if copies.len() > 1 {
+            return None;
+        }
         for area in belt
             .by_layer
             .iter()
             .chain(&belt.prologue)
             .flat_map(|band| &band.areas)
         {
-            include_points(area.contour().points(), copy.shift, scale, &mut bounds);
+            include_points(area.contour().points(), copies[0].shift, scale, &mut bounds);
         }
     }
     let (x0, y0, x1, y1) = brim
