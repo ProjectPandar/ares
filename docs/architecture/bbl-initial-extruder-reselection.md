@@ -49,7 +49,21 @@ filament at z = 0, under the upstream gate above and the
 Ares state: a Type2 tower is a present wipe-tower integration
 whose data is not Type1 (`wipe_tower::Integration`), tower
 presence is the integration being present, and priming is
-`single_extruder_multi_material_priming`. This slice is a
+`single_extruder_multi_material_priming`.
+
+The same seeded-parser semantics covers the change render
+inside that re-selection: `init_extruder` (`:4418`) moves only
+the writer, so the persistent `current_extruder` still holds
+the seeded initial filament (`:3760`) until the first
+`set_extruder` publishes the new tool at its end (`:11408`);
+a `change_filament_gcode` template therefore reads the seeded
+initial filament as `current_extruder` while `next_extruder`
+is the incoming one. Ares tracks BBL init with a one-shot
+emission-state flag, set when the BBL preamble selects the
+non-support filament and cleared when the first `set_extruder`
+completes; while set, the change-render config keeps
+`current_extruder` at the initial filament (the same override
+the not-yet-selected non-BBL path already applies). This slice is a
 rewrite of `GCode.cpp:4516-4520` into that existing destination
 boundary; included behaviour is exactly the gated
 re-selection and its placement before `M981`. The non-support
