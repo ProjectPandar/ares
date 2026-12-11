@@ -136,12 +136,12 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     // singular and plural actions share the pipeline (`:6398-6412`), so
     // the arranged route also serves plural STL inputs; plural inputs
     // that are not all STL keep the raw route above.
-    let arrange_default = !args.arrange.disabled()
-        && args.inputs.iter().all(|input| {
-            input
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-        });
+    let all_stl = args.inputs.iter().all(|input| {
+        input
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+    });
+    let arrange_default = !args.arrange.disabled() && all_stl;
     reject_unsupported(
         outputdir,
         &[
@@ -162,7 +162,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
             (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
             (
-                args.convert_unit && !arrange_default && (plural || args.inputs.len() != 1),
+                args.convert_unit && !arrange_default && !all_stl,
                 "--convert-unit",
             ),
         ],
@@ -273,8 +273,11 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             )
         }
     } else if args.convert_unit {
-        let (bytes, filename) = &files[0];
-        ares_core::export_stl_with_unit_conversion(bytes, filename)
+        ares_core::export_stls_with_unit_conversion(
+            files
+                .iter()
+                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+        )
     } else {
         ares_core::export_stls(
             files
