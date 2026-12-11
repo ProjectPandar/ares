@@ -61,11 +61,11 @@ pub fn export_stls_arranged<'a>(
     export_stls_arranged_inner(inputs, presets, false, orient, arrange_options)
 }
 
-/// Export a single STL with inferred unit conversion applied before the
-/// default arrange, in arranged model order. The unit is inferred once and
-/// applied to both the export mesh and the arrange model. Preset
-/// composition and bed inputs come from the loaded presets exactly as on
-/// the direct slice route.
+/// Export STL inputs with inferred unit conversion applied before the
+/// default arrange, in arranged model order. The unit is decided once
+/// over every input and applied to both loaders on the inputs that
+/// infer to it. Preset composition and bed inputs come from the loaded
+/// presets exactly as on the direct slice route.
 pub fn export_stls_arranged_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
@@ -83,9 +83,24 @@ fn export_stls_arranged_inner<'a>(
     arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
+    // OrcaSlicer.cpp:4040-4055 merges every model into one before
+    // dispatch, so the convert_unit transform at :4961-4972 decides
+    // the unit once over all objects (meters first, else inches).
+    let volumes = if convert_unit {
+        let mut volumes = Vec::with_capacity(inputs.len());
+        for (input, _) in &inputs {
+            volumes.push(geometry::solid_volume(input)?);
+        }
+        Some(volumes)
+    } else {
+        None
+    };
+    let merged_unit = volumes
+        .as_deref()
+        .and_then(StlUnit::infer_from_solid_volumes);
     let mut objects = Vec::new();
     let mut models = Vec::with_capacity(inputs.len());
-    for (input, filename) in &inputs {
+    for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
@@ -95,10 +110,15 @@ fn export_stls_arranged_inner<'a>(
         {
             return Err(unsupported("arranged STL export requires STL input"));
         }
-        let unit = if convert_unit {
-            geometry::infer_unit(input)?
-        } else {
-            None
+        let unit = match (convert_unit, merged_unit) {
+            (true, Some(unit))
+                if StlUnit::infer_from_solid_volume(
+                    volumes.as_ref().expect("collected above")[index],
+                ) == Some(unit) =>
+            {
+                Some(unit)
+            }
+            _ => None,
         };
         objects.extend(geometry::load(input, filename, unit)?);
         let mut model = ImportedStl::read(input, filename)?;
