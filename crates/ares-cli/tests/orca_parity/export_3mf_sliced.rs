@@ -78,6 +78,8 @@ mod saved_routes_scalar_float_or_percent;
 mod saved_routes_scalar_percent;
 #[path = "export_3mf_sliced/saved_routes_scalar_string.rs"]
 mod saved_routes_scalar_string;
+#[path = "export_3mf_sliced/saved_routes_strings_vector.rs"]
+mod saved_routes_strings_vector;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;

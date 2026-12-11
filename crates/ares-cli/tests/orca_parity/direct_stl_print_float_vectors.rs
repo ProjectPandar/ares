@@ -84,20 +84,6 @@ fn cost_float_vector_uses_the_same_intake() {
 }
 
 #[test]
-fn deferred_string_vector_is_rejected_before_input_io() {
-    rejects(
-        &[
-            "--slice",
-            "0",
-            "--filament-start-gcode",
-            "marker",
-            "missing.stl",
-        ],
-        None,
-    );
-}
-
-#[test]
 fn malformed_float_vector_is_rejected_before_input_io() {
     rejects(
         &[
