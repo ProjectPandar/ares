@@ -51,8 +51,9 @@ pub fn export_stl_with_unit_conversion(
 pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
+    arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls_arranged_inner(inputs, presets, false)
+    export_stls_arranged_inner(inputs, presets, false, arrange_options)
 }
 
 /// Export a single STL with inferred unit conversion applied before the
@@ -63,14 +64,16 @@ pub fn export_stls_arranged<'a>(
 pub fn export_stls_arranged_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
+    arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls_arranged_inner(inputs, presets, true)
+    export_stls_arranged_inner(inputs, presets, true, arrange_options)
 }
 
 fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
     convert_unit: bool,
+    arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<StlExport>, SliceError> {
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     let mut objects = Vec::new();
@@ -112,13 +115,14 @@ fn export_stls_arranged_inner<'a>(
         orient: false,
         sliced_plate: &mut sliced_plate,
     };
-    let placements = crate::project_slice::arranged_instance_placements(models, request)?;
+    let placements =
+        crate::project_slice::arranged_instance_placements(models, request, arrange_options)?;
     if placements.len() != objects.len() {
         return Err(unsupported("arranged STL export placement"));
     }
     let mut pool: Vec<Option<geometry::Mesh>> = objects.into_iter().map(Some).collect();
     let mut artifacts = Vec::with_capacity(placements.len());
-    for (index, (name, translation)) in placements.into_iter().enumerate() {
+    for (index, (name, matrix)) in placements.into_iter().enumerate() {
         let mesh_index = pool
             .iter()
             .position(|mesh| {
@@ -131,14 +135,13 @@ fn export_stls_arranged_inner<'a>(
                 })
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
-        let mut mesh = pool[mesh_index].take().expect("position checked above");
-        let ground = mesh.placement_offset();
-        mesh.apply_placement_delta(std::array::from_fn(|i| translation[i] - ground[i]));
+        let mesh = pool[mesh_index].take().expect("position checked above");
+        let vertices = mesh.arranged_vertices(matrix);
         let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
         if !filename.ends_with(".stl") {
             filename.push_str(".stl");
         }
-        let bytes = write_binary(&mesh.placed_vertices()?, &mesh.faces)?;
+        let bytes = write_binary(&vertices, &mesh.faces)?;
         artifacts.push(StlExport { filename, bytes });
     }
     Ok(artifacts)

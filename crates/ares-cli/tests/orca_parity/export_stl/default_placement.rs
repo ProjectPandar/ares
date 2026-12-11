@@ -145,7 +145,7 @@ fn run_process(command: &mut Command, dir: &Path, native: bool) -> (Option<i32>,
     }
 }
 
-fn inventory(root: &Path) -> Vec<PathBuf> {
+pub(super) fn inventory(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut dirs = vec![root.to_owned()];
     while let Some(dir) = dirs.pop() {
@@ -163,7 +163,7 @@ fn inventory(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn report(bytes: &[u8]) -> serde_json::Value {
+pub(super) fn report(bytes: &[u8]) -> serde_json::Value {
     let mut report: serde_json::Value = serde_json::from_slice(bytes).unwrap();
     for time in ["prepare_time", "export_time"] {
         assert!(report[time].is_u64(), "expected an unsigned {time}");
