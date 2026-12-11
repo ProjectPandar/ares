@@ -27,6 +27,8 @@ mod direct_stl_mstpp;
 mod direct_stl_orient_auto_values;
 #[path = "direct_stl_placement_flags.rs"]
 mod direct_stl_placement_flags;
+#[path = "direct_stl_print_bool_nullable_vectors.rs"]
+mod direct_stl_print_bool_nullable_vectors;
 #[path = "direct_stl_print_bool_vectors.rs"]
 mod direct_stl_print_bool_vectors;
 #[path = "direct_stl_print_float_or_percent_vectors.rs"]
