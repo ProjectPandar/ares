@@ -46,11 +46,18 @@ The WASM `PlaterSession` binding adds `splitToObjects` and `splitToParts` method
 
 The web plater toolbar enables both existing split entries when the session is idle and the current selection satisfies the Native action preconditions. The toolbar action sends the corresponding session method, refreshes the scene and plate state from the returned layout, and marks any prior slice result stale. The existing toolbar labels and icons remain the user-facing names.
 
-The parity tests use the public Ares API to compare post-action object and volume counts, names, instance and volume transforms, mesh hashes, archive topology, and whole G-code for every resulting object against the source probe in both official and seeded lanes. Split to parts keeps the scene/topology assertions; its whole-object G-code assertion is deferred to the seam gap below.
+The parity tests use the public Ares API to compare post-action object and volume counts, names, instance and volume transforms, mesh hashes, archive topology, and whole G-code for every resulting object against the source probe in both official and seeded lanes, for both actions.
 
-## Known gap: seam rotation on multi-island layers
+## Split-to-parts scene state after the in-process action
 
-On the committed fixture (three side-by-side shells, `seam_position = aligned`), the Split-to-parts whole-object G-code diverges from Native at the third island of layer 1, although lines 1-365 match: line 366 travel Ares `G1 X146.96 Y136.453 Z.65 F30000` vs Native `G1 X145.031 Y141.868 Z.65 F30000`, and the island inner-wall loop start Ares `(139.606,142.106)` vs Native `(131.394,142.106)` (same cyclic loop, different rotation). Ares unsplit and split-to-parts slices produce identical layer-1 starts, so the divergence is split-independent seam-placement parity: Native scores candidates with visibility penalties (`pick_nearest_seam_point_index`, `GCode/SeamPlacer.cpp:1352`, called from `place_seam` at `:2375-2379`, otherwise the precomputed `perimeter.seam_index`), while Ares aligns loops in `alignment::align` and projects unpenalized at emit (`place_nearest_projection`). Isolated single-island G-code (Split to objects) matches exactly. The seam slice adds this fixture's parts G-code assertion when it lands.
+`ModelVolume::split` (`Model.cpp:2965-3027`) keeps the first shell in the original volume and appends the rest to the same object. For every resulting volume it resets the source (`Model.cpp:3012`), zeroes and re-centers the offset (`:3013-3015`), assigns the suffixed name (`:3016`), and sets the extruder from the source volume (`:3018`). The parts therefore have no file source left to reload from; their mesh, volume transform, and extruder override are the live scene state.
+
+Two consequences follow for the Rust destination:
+
+- Every part volume carries the source volume's effective extruder as its own region override, including the first part, whose stored override is empty on load.
+- The imported instance frame follows the live instances after the action. On load, a single-volume object's imported frame differs from its live frame by the volume offset that load-time normalization folded into the live instance; plate-scoped import selection restores the imported frame before slicing. After a split to parts the volume offset is already expressed in the part transforms, so restoring the stale imported frame would shift the whole object by the first part's offset. Resetting the source in upstream terms means the split scene is sliced as it stands, not re-derived from the loaded input.
+
+Slicing a session reloads the loaded input and applies the session edits. An object split to parts keeps its loaded id, so the edits carry that object whole and the applied object replaces the reloaded one; without this, the reloaded single volume would slice in place of the parts. The resulting whole-object G-code matches the source probe on the committed multi-island fixture in both lanes, with no seam-placement divergence.
 
 ## Deferred scope
 
