@@ -199,6 +199,12 @@ impl PlaterSession {
         self.session.center_object(object).map_err(js_error)
     }
 
+    /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).
+    #[wasm_bindgen(js_name = dropObject)]
+    pub fn drop_object(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session.drop_object(object).map_err(js_error)
+    }
+
     /// The object menu's "Mirror" along `axis` (0 X, 1 Y, 2 Z) (`Plater::mirror`).
     pub fn mirror(&mut self, object: usize, instance: usize, axis: usize) -> Result<(), JsValue> {
         self.session
