@@ -95,6 +95,9 @@ mod empty_tools;
 #[path = "empty_zip_member.rs"]
 mod empty_zip_member;
 #[cfg(test)]
+#[path = "extra_solid_infills_pattern.rs"]
+mod extra_solid_infills_pattern;
+#[cfg(test)]
 #[path = "filament_map_ramming.rs"]
 mod filament_map_ramming;
 #[cfg(test)]
