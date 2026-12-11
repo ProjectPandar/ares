@@ -114,18 +114,18 @@ impl UpwardMachineSource {
 
     /// CLI:1769/2301/2385/2534. Missing original-machine files keep the
     /// embedded vector; present files replace it, even with an empty vector.
-    pub fn select(self, input: UpwardMachineInput<'_>) -> Result<Vec<String>, SliceError> {
+    pub fn select(&self, input: UpwardMachineInput<'_>) -> Result<Vec<String>, SliceError> {
         match input {
-            UpwardMachineInput::Embedded => Ok(self.embedded),
+            UpwardMachineInput::Embedded => Ok(self.embedded.clone()),
             UpwardMachineInput::UpToDateFiles(files) => self.explicit_values(files),
             UpwardMachineInput::RetainedRefresh(presets) => Ok(presets
                 .machine
                 .as_ref()
-                .map_or(self.embedded, |preset| preset.upward_machines())),
+                .map_or_else(|| self.embedded.clone(), |preset| preset.upward_machines())),
             UpwardMachineInput::UpToDateOriginal(machine_full)
             | UpwardMachineInput::FetchOriginal(machine_full) => {
                 if self.system_printer.is_empty() {
-                    return Ok(self.embedded);
+                    return Ok(self.embedded.clone());
                 }
                 match machine_full {
                     Some(json) => {
@@ -134,16 +134,16 @@ impl UpwardMachineSource {
                         validate_source(&profile)?;
                         Ok(fields(json)?.upward_compatible_machine)
                     }
-                    None => Ok(self.embedded),
+                    None => Ok(self.embedded.clone()),
                 }
             }
         }
     }
     fn explicit_values(
-        self,
+        &self,
         files: &[crate::LoadSettingsFile<'_>],
     ) -> Result<Vec<String>, SliceError> {
-        let mut values = self.embedded;
+        let mut values = self.embedded.clone();
         for file in files {
             let profile = file_profile(file.json.as_bytes())?;
             match profile.kind() {

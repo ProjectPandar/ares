@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use ares_core::{
-    CliSavedSlicedProject, CliUpwardMachine, LoadSettingsRequest, NativeRefreshPresets,
-    SavedSlicedReplacement, SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
+    CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides, LoadSettingsRequest,
+    NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate, SlicerContext,
+    UpwardMachineInput,
 };
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
@@ -12,7 +13,11 @@ pub(super) fn export(
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (warnings, version_report): (&mut PositionalWarnings, &Path),
-    (upward_report, completed): (&mut Vec<String>, &mut Vec<(u32, SlicedPlate)>),
+    (upward_report, completed, overrides): (
+        &mut Vec<String>,
+        &mut Vec<(u32, SlicedPlate)>,
+        &ConfigOverrides,
+    ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let admitted =
         CliSavedSlicedProject::admit(input, args.allow_newer_file).and_then(|mut project| {
@@ -90,6 +95,7 @@ pub(super) fn export(
             args.selection.unwrap(),
             SlicerContext::new(0).with_cli_force_arrange(args.arrange.forced()),
             completed,
+            overrides,
         ),
     ))
 }

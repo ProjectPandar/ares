@@ -43,8 +43,9 @@ pub(super) async fn run(
             &output,
         ));
     }
-    if let Some(destination) = args.export_settings.as_deref() {
-        if let [input] = args.inputs.as_slice()
+    if let Some(destination) = args.export_settings.clone() {
+        let saved_input = (args.inputs.len() == 1).then(|| args.inputs[0].clone());
+        if let Some(input) = saved_input.as_deref()
             && args.selection.is_none()
             && input
                 .extension()
@@ -52,9 +53,10 @@ pub(super) async fn run(
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         {
             args.diagnostics.startup_version();
-            return settings_export::run(input, destination, &args, warnings);
+            let overrides = crate::preset_sources::take_cli_config_overrides(&mut args)?;
+            return settings_export::run(input, &destination, &args, &overrides, warnings);
         }
-        export_settings::reject_stdout_conflicts(destination, &args, &output)?;
+        export_settings::reject_stdout_conflicts(&destination, &args, &output)?;
     }
     args.diagnostics.startup_version();
     clone_objects::admit(&args, &output)?;
