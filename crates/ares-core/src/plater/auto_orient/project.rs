@@ -71,8 +71,14 @@ fn object_mesh(object: &ProjectObject) -> ProjectMesh {
     {
         let offset = raw_vertices.len() as u32;
         raw_vertices.extend(volume.mesh().vertices().iter().map(|vertex| {
-            let p = volume.transform().transform_point_f32(*vertex);
-            Point3d::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            // `its_transform` (`stl.h:362-366`): double transform, one
+            // binary32 cast per vertex.
+            let p = volume.transform().transform_point(*vertex);
+            Point3d::new(
+                f64::from(p.x as f32),
+                f64::from(p.y as f32),
+                f64::from(p.z as f32),
+            )
         }));
         raw_triangles.extend(
             volume
@@ -87,8 +93,12 @@ fn object_mesh(object: &ProjectObject) -> ProjectMesh {
     for instance in object.instances() {
         let offset = vertices.len() as u32;
         vertices.extend(raw_vertices.iter().map(|vertex| {
-            let p = instance.transform().transform_point_f32(*vertex);
-            Point3d::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            let p = instance.transform().transform_point(*vertex);
+            Point3d::new(
+                f64::from(p.x as f32),
+                f64::from(p.y as f32),
+                f64::from(p.z as f32),
+            )
         }));
         triangles.extend(
             raw_triangles

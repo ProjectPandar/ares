@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{
-    Point3d, Project, ProjectVolume, Transform3d,
+    Point3d, Project, ProjectMesh, ProjectVolume, ProjectVolumeType, Transform3d,
     cli_transform::{cli_rotation_delta, cli_scale_factor},
     placement::rotate_volumes_and_recenter,
     shared_mesh::MeshPreparation,
@@ -81,6 +81,40 @@ impl ImportedStl {
     /// STL once and feed both the export mesh and the orientation model.
     pub(crate) fn from_model(model: &crate::Model, solid_volume: f32, filename: &str) -> Self {
         let volume = super::multipart::stl_model_volume(model, filename, 0);
+        Self::from_volume(volume, Some(solid_volume))
+    }
+
+    /// Plain-decomposition model (`bbs_3mf.cpp:2337-2358`): the geometry
+    /// arrives already centered by the plain load and the volume carries
+    /// no offset, so no second centering pass runs.
+    pub(crate) fn from_plain_model(
+        model: &crate::Model,
+        solid_volume: f32,
+        filename: &str,
+    ) -> Self {
+        let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
+        let vertices = vertices
+            .into_iter()
+            .map(|vertex| {
+                Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                )
+            })
+            .collect();
+        let volume = ProjectVolume::new(
+            filename.to_owned(),
+            0,
+            ProjectMesh::new(vertices, triangles, Vec::new()),
+            Transform3d::IDENTITY,
+            (
+                filename.to_owned(),
+                ProjectVolumeType::ModelPart,
+                Default::default(),
+                Transform3d::IDENTITY,
+            ),
+        );
         Self::from_volume(volume, Some(solid_volume))
     }
 
