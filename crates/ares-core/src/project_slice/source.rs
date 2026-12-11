@@ -135,6 +135,7 @@ pub(crate) enum ProjectInput<'a> {
         force_arrange: bool,
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
+        align_to_y_axis: Option<bool>,
         transforms: &'a [CliSavedProjectTransform],
     },
     Model(&'a crate::Project),

@@ -130,6 +130,7 @@ pub(crate) fn arrange_cli_project_plate(
     plate: u32,
     allow_rotations: bool,
     allow_multicolor_oneplate: Option<bool>,
+    align_to_y_axis: Option<bool>,
 ) -> Result<Project, SliceError> {
     let index = project
         .plates()
@@ -138,7 +139,12 @@ pub(crate) fn arrange_cli_project_plate(
         .ok_or(SliceError::MissingProjectPlate(plate))?;
     project.prepare_import_scope(Some(plate));
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    session.arrange_saved_plate(index, allow_rotations, allow_multicolor_oneplate)?;
+    session.arrange_saved_plate(
+        index,
+        allow_rotations,
+        allow_multicolor_oneplate,
+        align_to_y_axis,
+    )?;
     Ok(session.project)
 }
 
@@ -150,6 +156,7 @@ impl PlaterSession {
         plate: usize,
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
+        align_to_y_axis: Option<bool>,
     ) -> Result<(), SliceError> {
         self.plates.plates[plate].locked = false;
         let settings = self.project.settings();
@@ -159,6 +166,7 @@ impl PlaterSession {
             enable_rotation: allow_rotations,
             allow_multi_materials_on_same_plate: allow_multicolor_oneplate
                 .unwrap_or(defaults.allow_multi_materials_on_same_plate),
+            align_to_y_axis: align_to_y_axis.unwrap_or(defaults.align_to_y_axis),
             ..defaults
         };
         let mut params =

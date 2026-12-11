@@ -4,6 +4,7 @@ use member::sliced_member;
 
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
+
 use super::{
     MeshResources, SavedModel, Sliced, deferred, geometry, invalid, orca_tag, write_package,
 };
@@ -57,6 +58,7 @@ pub fn export_sliced_3mf(
             catalog,
             mesh_resources: None,
             layer_height_profile: None,
+            arranged: false,
         },
         SavedArchiveExtras::default(),
     )
@@ -80,10 +82,11 @@ struct PackageOptions<'a> {
     catalog: Option<&'a PresetCatalogHandle>,
     mesh_resources: Option<MeshResources>,
     layer_height_profile: Option<(String, Vec<u8>)>,
+    arranged: bool,
 }
 
 fn write_sliced_3mf_package(
-    model: SavedModel,
+    mut model: SavedModel,
     mut processed: ProcessedGCode,
     first_print_object_id: u32,
     PackageOptions {
@@ -93,6 +96,7 @@ fn write_sliced_3mf_package(
         catalog,
         mesh_resources,
         layer_height_profile,
+        arranged,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -112,6 +116,17 @@ fn write_sliced_3mf_package(
     }
     if identify_ids.iter().any(Option::is_none) {
         return Err(mismatch());
+    }
+    if arranged {
+        // The saved model was built from the pre-arrangement project; the
+        // sliced archive carries the arranged instance transforms.
+        for object in &archive.objects {
+            if let Some(transform) = object.instance_transform
+                && let [instance] = model.objects[object.model_index].instances.as_mut_slice()
+            {
+                instance.transform = transform;
+            }
+        }
     }
     let (settings, sliced) = sliced_member(
         processed,
@@ -329,6 +344,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             layer_height_profile: crate::project::layer_height_profiles::write(
                 loaded.project().objects(),
             ),
+            arranged: context.cli_force_arrange,
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
