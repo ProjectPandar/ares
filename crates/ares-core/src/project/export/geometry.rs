@@ -145,7 +145,8 @@ impl Object {
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
-            paint_color: FacetsAnnotation::default(),
+            // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
+            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
             use_f32_vertices: true,
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
