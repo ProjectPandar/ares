@@ -99,7 +99,7 @@ type PlateMaps = (Option<String>, Option<String>);
 
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
-    Option<u32>,
+    Vec<(usize, u32)>,
     Option<PlatePreviews>,
     PlateMaps,
     Vec<(String, Vec<u8>)>,
@@ -109,7 +109,7 @@ fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
     mut sliced: Option<Sliced>,
-    (loaded_metadata, saved_instance_id, mut previews, plate_maps, stored_members): PackageMetadata<
+    (loaded_metadata, saved_instance_ids, mut previews, plate_maps, stored_members): PackageMetadata<
         '_,
     >,
     scene: Option<&scene::SceneLayout<'_>>,
@@ -135,7 +135,7 @@ fn write_package(
         &objects,
         sliced.as_deref(),
         (
-            saved_instance_id,
+            saved_instance_ids.as_slice(),
             previews.is_some(),
             &plate_maps,
             plate_count,

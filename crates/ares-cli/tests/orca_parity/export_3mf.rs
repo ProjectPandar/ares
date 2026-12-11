@@ -30,6 +30,9 @@ mod retained_filaments;
 #[path = "export_3mf/retained_refresh.rs"]
 mod retained_refresh;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_multi_object.rs"]
+mod saved_multi_object;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
 #[path = "export_3mf/unsliced_previews.rs"]
