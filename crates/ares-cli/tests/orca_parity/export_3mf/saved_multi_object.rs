@@ -135,7 +135,7 @@ fn with_extruder(input: &[u8], occurrence: usize) -> Vec<u8> {
     archive.finish().unwrap().into_inner()
 }
 
-fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
+pub(super) fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
     let input_path: PathBuf = root.join("input.3mf");
     fs::create_dir_all(root).unwrap();
     fs::write(&input_path, input).unwrap();
@@ -266,7 +266,7 @@ fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
 
 /// Round-trip a tracked seed with live Native at test time; the bytes under
 /// test are Native-written, never a committed Native output.
-fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8> {
+pub(super) fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8> {
     fs::create_dir_all(dir).unwrap();
     let result = std::process::Command::new(runner.bin())
         .current_dir(dir)
