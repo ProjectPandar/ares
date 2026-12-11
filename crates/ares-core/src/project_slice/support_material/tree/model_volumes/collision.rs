@@ -78,6 +78,13 @@ impl TreeModelVolumes<'_> {
                         .map_err(organic_error)?,
                 );
             }
+            // TreeModelVolumes.cpp:573-575: the last (here only) outline also
+            // appends this layer's blocker polygons, offset by the branch radius.
+            if let Some(blockers) = self.anti_overhang.get(layer)
+                && !blockers.is_empty()
+            {
+                accumulated.extend(offset_union(blockers, radius).map_err(organic_error)?);
+            }
             polygons_simplify(
                 union_polygons_paths(&accumulated).map_err(organic_error)?,
                 self.settings.mesh.resolution as f64,
@@ -179,6 +186,13 @@ impl TreeModelVolumes<'_> {
                 let required_xy =
                     (xy as f64 - (distance as f64 - half_layer) * xy as f64 / top as f64) as Coord;
                 accumulated.extend(offset_union(&self.outlines[above], radius + required_xy)?);
+            }
+            // TreeModelVolumes.cpp:573-575: the last (here only) outline also
+            // appends this layer's blocker polygons, offset by the branch radius.
+            if let Some(blockers) = self.anti_overhang.get(layer)
+                && !blockers.is_empty()
+            {
+                accumulated.extend(offset_union(blockers, radius)?);
             }
             // TreeModelVolumes.cpp simplifies collisions after the last mesh outline.
             *output = polygons_simplify(
