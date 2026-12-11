@@ -68,7 +68,7 @@ pub(in crate::project::export) fn plate_json(
     }
     .serialize(&mut serde_json::Serializer::with_formatter(
         &mut bytes,
-        super::super::json_float::PlateJsonFormatter,
+        crate::project::json_float::PlateJsonFormatter,
     ))
     .expect("plate metadata is serializable");
     bytes
