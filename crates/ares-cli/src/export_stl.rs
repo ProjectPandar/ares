@@ -16,6 +16,7 @@ struct ExportRequest<'a> {
     export_stls: Option<&'a Path>,
     repair: bool,
     convert_unit: bool,
+    arrange_default: bool,
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
     load_filaments: Vec<&'a str>,
@@ -61,6 +62,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         export_stls: args.export_stls.as_deref(),
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
+        arrange_default: false,
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -125,6 +127,9 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
             ),
         ));
     }
+    // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
+    // the default arrange; omitted/auto values keep it armed.
+    let arrange_default = !plural && !args.arrange.disabled();
     reject_unsupported(
         outputdir,
         &[
@@ -145,6 +150,15 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
                 args.convert_unit && (plural || args.inputs.len() != 1),
                 "--convert-unit",
             ),
+            (arrange_default && args.convert_unit, "--convert-unit"),
+            (
+                arrange_default && args.arrange.allow_rotations,
+                "--allow-rotations",
+            ),
+            (
+                arrange_default && args.arrange.align_to_y_axis.is_some(),
+                "--align-to-y-axis",
+            ),
         ],
     )?;
     export(ExportRequest {
@@ -153,6 +167,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         export_stls: args.export_stls.as_deref(),
         repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
+        arrange_default,
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -219,7 +234,24 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     {
         crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
     }
-    let artifacts = if args.convert_unit {
+    let artifacts = if args.arrange_default && !files.is_empty() {
+        validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+        let settings_files = crate::preset_sources::read_preset_files(&args.load_settings)?;
+        let filament_files = crate::preset_sources::read_preset_files(&args.load_filaments)?;
+        let settings = crate::preset_sources::as_load_settings_files(&settings_files);
+        let filaments = crate::preset_sources::as_load_settings_files(&filament_files);
+        let presets = LoadSettingsRequest {
+            loaded_sources: None,
+            settings: &settings,
+            filaments: &filaments,
+        };
+        ares_core::export_stls_arranged(
+            files
+                .iter()
+                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+            presets,
+        )
+    } else if args.convert_unit {
         let (bytes, filename) = &files[0];
         ares_core::export_stl_with_unit_conversion(bytes, filename)
     } else {
@@ -237,7 +269,9 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+    if !(args.arrange_default && !files.is_empty()) {
+        validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+    }
     let dir = args
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
