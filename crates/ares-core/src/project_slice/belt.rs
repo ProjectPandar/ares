@@ -148,13 +148,13 @@ pub(super) fn admit(
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::Default | ProcessSupportStyle::TreeStrong,
             ) => resolved.usage.supported_used_filaments.len() == 1,
-            (ProcessSupportType::NormalAuto, _)
-            | (
+            (
                 ProcessSupportType::NormalManual,
                 ProcessSupportStyle::Default
                 | ProcessSupportStyle::Grid
                 | ProcessSupportStyle::Snug,
-            )
+            ) => true,
+            (ProcessSupportType::NormalAuto, _)
             | (
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::TreeHybrid
