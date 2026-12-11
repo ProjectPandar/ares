@@ -102,7 +102,6 @@ pub(crate) fn write(
                     let mesh = volume.mesh();
                     if [
                         &mesh.supported_facets,
-                        &mesh.mmu_segmentation_facets,
                         &mesh.fuzzy_skin_facets,
                         &mesh.seam_facets,
                     ]

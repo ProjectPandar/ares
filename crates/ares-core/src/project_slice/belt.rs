@@ -217,7 +217,6 @@ pub(super) fn admit(
     {
         return Err(unsupported("multi_placement_brim"));
     }
-    contour_admission::admit(project, objects, placements)?;
     let angle = printer.belt_slice_rotation_angle.0;
     // Finite half turns slice upstream (`BeltTransform.cpp:99-105`); the
     // machine-frame tilt is inactive there (`MachineFrameTransform.cpp:35-39`).
