@@ -119,18 +119,13 @@ fn write_sliced_3mf_package(
     let logical_filament = slot.map_or(0, |slot| slot.logical_filament);
     if arranged {
         // The saved model was built from the pre-arrangement project; the
-        // sliced archive carries the arranged instance transforms.
-        let mut seen = vec![false; model.objects.len()];
+        // sliced archive carries the arranged instance transforms. One
+        // archive entry per transformation group repeats the object's full
+        // instance list (gcode_emit/archive.rs), so copy it back per entry.
         for object in &archive.objects {
             if object.instance_transforms.is_empty() {
                 continue;
             }
-            // Arranged copy-back over several transformation groups of one
-            // object is not covered yet; keep refusing it as a mismatch.
-            if seen[object.model_index] {
-                return Err(mismatch());
-            }
-            seen[object.model_index] = true;
             if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
             {
                 return Err(mismatch());
