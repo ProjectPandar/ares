@@ -17,16 +17,18 @@ pub(super) fn has_painted_triangles(model: &[u8], admit_painted: bool) -> Result
             continue;
         }
         // bbs_3mf.cpp:355-363,7763-7807: upstream writes every paint_*
-        // attribute. Ares ports paint_color and paint_seam on the
-        // unsliced route; the other kinds and the slice route stay
-        // deferred.
+        // attribute. Ares ports paint_color, paint_seam and
+        // paint_fuzzy_skin on the unsliced route; the other kinds and
+        // the slice route stay deferred.
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
             let name = attribute.key.local_name();
             if name.as_ref().starts_with(b"paint_")
                 && !attribute.value.is_empty()
                 && !(admit_painted
-                    && (name.as_ref() == b"paint_color" || name.as_ref() == b"paint_seam"))
+                    && (name.as_ref() == b"paint_color"
+                        || name.as_ref() == b"paint_seam"
+                        || name.as_ref() == b"paint_fuzzy_skin"))
             {
                 return Ok(true);
             }

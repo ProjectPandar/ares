@@ -16,6 +16,7 @@ pub(super) struct Mesh {
     pub triangles: Vec<[usize; 3]>,
     pub paint_color: FacetsAnnotation,
     pub paint_seam: FacetsAnnotation,
+    pub paint_fuzzy_skin: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -46,7 +47,6 @@ impl Instance {
             [0.0, 0.0, 0.0, 1.0],
         ]))
     }
-
     fn from_transform(transform: Transform3d) -> Self {
         Self {
             transform,
@@ -91,7 +91,6 @@ impl Part {
             value: "1".into(),
         });
     }
-
     pub(super) fn strip_source_directory(&mut self) {
         // bbs_3mf.cpp:8249–8259,8374–8387: write the basename.
         if let Some(separator) = self.source_file.rfind(['/', '\\']) {
@@ -147,6 +146,7 @@ impl Object {
                 .collect(),
             paint_color: FacetsAnnotation::default(),
             paint_seam: FacetsAnnotation::default(),
+            paint_fuzzy_skin: FacetsAnnotation::default(),
             use_f32_vertices: true,
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
@@ -187,7 +187,6 @@ impl Object {
             }],
         })
     }
-
     fn unsliced(mesh: Mesh, instance: Instance, filename: &str) -> Self {
         Self {
             name: mesh.name.clone(),
@@ -252,6 +251,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         triangles: Vec::with_capacity(model.triangles().len()),
         paint_color: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
+        paint_fuzzy_skin: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -280,7 +280,6 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         filename,
     ))
 }
-
 fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     if let Some(part) = archive
@@ -360,6 +359,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
             .collect(),
         paint_color: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
+        paint_fuzzy_skin: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
