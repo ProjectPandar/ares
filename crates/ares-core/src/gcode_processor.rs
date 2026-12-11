@@ -270,6 +270,7 @@ pub struct SlicedArchive {
     pub project_settings: Vec<u8>,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
     pub(crate) label_object_enabled: bool,
+    pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
     pub(crate) resolved_filament_map: Vec<i32>,
