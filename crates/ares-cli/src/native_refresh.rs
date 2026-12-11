@@ -8,9 +8,16 @@ use ares_core::{
     NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
 };
 
-use crate::{SliceArgs, args::DirectSliceArgs, failure::CliFailure, split_native_list};
+use crate::{
+    SliceArgs,
+    args::DirectSliceArgs,
+    failure::CliFailure,
+    preset_sources::{as_load_settings_files, read_preset_files},
+    split_native_list,
+};
 
 pub(super) struct RefreshInputs<'a> {
+    pub datadir: Option<&'a Path>,
     pub resources_dir: Option<&'a Path>,
     pub settings: Option<&'a str>,
     pub filaments: Option<&'a str>,
@@ -42,6 +49,7 @@ pub(super) fn load_admitted(
         return Ok(None);
     };
     let inputs = RefreshInputs {
+        datadir: args.datadir.as_deref(),
         resources_dir: args.resources_dir.as_deref(),
         settings: args.uptodate_settings.as_deref(),
         filaments: args.uptodate_filaments.as_deref(),
@@ -56,6 +64,7 @@ pub(super) fn load_admitted(
 }
 
 pub(super) fn load_for_project(
+    datadir: Option<&Path>,
     resources_dir: Option<&Path>,
     settings: Option<&str>,
     filaments: Option<&str>,
@@ -63,6 +72,7 @@ pub(super) fn load_for_project(
     #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<NativeRefreshPresets, CliFailure> {
     let inputs = RefreshInputs {
+        datadir,
         resources_dir,
         settings,
         filaments,
@@ -73,6 +83,7 @@ pub(super) fn load_for_project(
 }
 
 pub(super) fn load_for_replacement(
+    datadir: Option<&Path>,
     resources_dir: Option<&Path>,
     settings: Option<&str>,
     admitted: &CliPresetProject<'_>,
@@ -90,6 +101,7 @@ pub(super) fn load_for_replacement(
     };
     load(
         &RefreshInputs {
+            datadir,
             resources_dir,
             settings,
             filaments: None,
@@ -125,6 +137,7 @@ pub(super) fn load_for_saved_export(
     };
     let filaments = presets.filaments;
     let inputs = RefreshInputs {
+        datadir: args.datadir.as_deref(),
         resources_dir: None,
         settings: args.uptodate_settings.as_deref().filter(|_| args.uptodate),
         filaments: args
@@ -154,12 +167,32 @@ fn load(
     let bbl = resources.join("profiles/BBL");
     let mut presets = NativeRefreshPresets::default();
     let settings = list(inputs.settings);
+    let setting_files = read_preset_files(&settings)?;
+    let loaded_sources = if setting_files.is_empty() {
+        None
+    } else {
+        let files = as_load_settings_files(&setting_files);
+        Some(
+            crate::preset_sources::load(inputs.datadir, files.iter().copied())
+                .map_err(|error| config_error(inputs, error.to_string()))?,
+        )
+    };
     if settings.is_empty() {
         presets.machine = resource(inputs, &bbl, "machine_full", source.system_printer())?;
         presets.process = resource(inputs, &bbl, "process_full", source.system_process())?;
     } else {
-        for path in settings {
-            let file = explicit(inputs, path)?;
+        for (path, source_file) in settings.iter().zip(&setting_files) {
+            let direct = explicit(inputs, path)?;
+            let file = match (
+                loaded_sources.as_ref(),
+                source_file.source_identity.as_ref(),
+            ) {
+                (Some(sources), Some(identity)) => sources
+                    .native_refresh_file(direct.kind(), direct.name(), identity)
+                    .map_err(|error| config_error(inputs, error.to_string()))?
+                    .unwrap_or(direct),
+                _ => direct,
+            };
             let supplied = file.kind();
             let (kind, name, target) = match supplied {
                 ProfileKind::Machine => ("machine", source.system_printer(), &mut presets.machine),
