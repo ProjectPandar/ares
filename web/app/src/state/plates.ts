@@ -193,6 +193,13 @@ export async function centerObject(object: number) {
   applyLayout(await plater!.centerObject(object), currentPlate);
 }
 
+/** The object menu's "Drop" (Plater::drop_selection). */
+export async function dropObject(object: number) {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot();
+  applyLayout(await plater!.dropObject(object), currentPlate);
+}
+
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
 /** The plate menu's "Delete All" (Selection::remove_curr_plate, Selection.cpp:507-525) on plate `index`, made current first; the selection clears. */
 export async function deletePlateObjects(index: number) {
