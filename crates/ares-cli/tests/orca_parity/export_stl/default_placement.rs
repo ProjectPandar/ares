@@ -22,6 +22,11 @@ fn cli_top_level_export_stl_auto_arrange_matches_native() {
     compare_default_placement(&["Zed"], &["--arrange", "2"]);
 }
 
+#[test]
+fn cli_top_level_export_stl_forced_arrange_matches_native() {
+    compare_default_placement(&["Zed"], &["--arrange", "1"]);
+}
+
 fn compare_default_placement(inputs: &[&str], arrange_args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
