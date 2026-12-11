@@ -36,6 +36,16 @@ The complete contract includes field presence, insertion order, number rounding,
 
 Verify inspect-mesh, ground-face, and lay-on-face/orient consumers in both parity lanes because they share these plane values.
 
+
+## Block-form inverse in the normal matrix
+
+Two upstream sites take the inverse through a runtime-sized block expression on the 4x4 instance matrix, `matrix().block(0, 0, 3, 3).inverse()`: the plane listing (`src/libslic3r/LayOnFace.cpp:93`) and the lay-on-face rotation (`src/libslic3r/LayOnFace.cpp:219`). A runtime-sized `Block<Matrix4d, -1, -1>` has compile-time size `Dynamic`, so Eigen 5.0.1 (`deps/build/OrcaSlicer_dep/usr/local/include/eigen3/Eigen/Version`, 5.0.1-dev) does not select the fixed-size cofactor specialization: `Assignment<Dst, Inverse<Xpr>>` (`Eigen/src/LU/InverseImpl.h:236–257`) keeps the block by reference (`nested_eval` for `Block<Matrix4d, 3, 3, false>`) and `compute_inverse` falls to the general case (`Eigen/src/LU/InverseImpl.h:26–29`), `matrix.partialPivLu().inverse()`. That is an unblocked partial-pivot LU (`Eigen/src/LU/PartialPivLU.h`, `partial_lu_impl::unblocked_lu` for size 3 after evaluation to the plain 3x3, then `Solve` via permutation, unit-lower solve, and upper solve in `_solve_impl`).
+
+Measured on the bundled headers, this path's inverse entries differ by 1 ulp from the fixed-size cofactor reciprocal form on some rotations (determinant and cofactors themselves are bit-identical; the triangular solves round differently), which propagates into `planes[].center`. The plain-matrix cofactor form remains correct where upstream inverts an already-materialized `Matrix3d` (for example `Transform::inverse()` through `linear().inverse()`, `Eigen/src/Geometry/Transform.h:1178–1180`, used for the center back-transforms at `LayOnFace.cpp:153`).
+
+Accordingly, Ares keeps both forms and maps them per call site: the normal-matrix sites above use a block-inverse port (partial-pivot LU plus triangular solves in Eigen's operation order), while the center back-transforms keep the existing plain reciprocal inverse. No other call site changes. The end-to-end witness for this path is the loaded two-STL `--inspect-mesh` case compared against runtime Native in both lanes (see Witnesses); no Native bit pattern is committed.
+
+
 ## Rust destination boundary
 
 The JSON producer belongs in `ares-cli`: the upstream producer is under `src/slic3r/Utils`, a CLI-adapter utility boundary, rather than a `libslic3r` core concept. The CLI action owns argument parsing, action ordering, input loading, stdout serialization, result reporting, and process-facing exit behavior.
@@ -64,6 +74,14 @@ The `objects` order in the merged model is therefore not argument order. The arr
 
 This slice covers multiple `.stl` inputs. Mixed input kinds and multiple saved projects keep the existing single-input diagnostics until Native witnesses define their merged behavior.
 
+## Loaded presets on this action
+
+`--load-settings` and `--load-filaments` are defined (`PrintConfig.cpp:13072,13078`), are not in this action's compatible set, and are not rejected by upstream either: upstream applies them before any action dispatch (`OrcaSlicer.cpp:1373,1381` reads them; `:2277–2368` loads each settings file by type into the pending printer/process config, `:2369–2480` does the same for filaments), so the arrange that precedes the action uses the loaded printer's bed (`get_bed_shape`, `OrcaSlicer.cpp:4898`; `get_shrink_bedpts` at `:5514,5989`). Preset load failures exit before dispatch with the preset error code.
+
+The composition path is the direct-STL slice route's (single preset merge, `OrcaSlicer.cpp:1953–3495`): the CLI reads the preset files and builds the loaded preset sources, one core loader composes the project settings from them, and the existing arrange consumes the composed config for bed shape and exclusions. There is no inspect-specific bed or preset code, and a single core loader serves both one and several STL inputs (merged as in the multiple-inputs section above). When neither flag is given the composed settings are the defaults and output is unchanged. No-load and loaded runs must be byte-compared against Native in both lanes.
+
+Deferred: loose system-preset bundle resolution and invalid-preset error parity, `--uptodate-settings`/`--uptodate-filaments` on this action, and loaded presets on the saved-3MF route.
+
 ## Deferred behavior
 
 `--inspect-paint` is a separate action and remains deferred. The `--load-assemble-list` input route remains deferred; the no-input rejection is included, but this slice does not add assembly-list loading. Mixed-kind and multiple saved-project `--inspect-mesh` invocations remain deferred as above. Slicing, exporting, model repair policy, new lay-on-face geometry, and unrelated action compatibility are unchanged.
@@ -78,6 +96,9 @@ Use these repository inputs without committing Native output:
 - `tests/parity/cube10.stl` with `tests/parity/irregular-tetrahedron.stl`: two-input STL success — one merged JSON document, `sources` in argument order, objects in arrange order, per-object bounds and candidate lists.
 - The same two inputs in reverse argument order: `sources` follows the argument order while `objects` keeps the arrange order.
 - `tests/parity/cube10.stl`, `tests/parity/cube08.stl`, and `tests/parity/irregular-tetrahedron.stl`: three-input success confirming the arrange-order rule across three distinct footprint areas.
+- `cube10.stl` with the `tests/parity/cli-explicit-machine-limits` preset files (machine and process via `--load-settings`, filament via `--load-filaments`): loaded-bed single-input success.
+- `tests/parity/cube10.stl` and `tests/parity/irregular-tetrahedron.stl` with the same preset files: loaded-bed two-input success.
+- The same two shapes with the `tests/parity/direct-stl-process-compatibility` preset files, single and two-input: a second loaded bed (250x220) confirming the placement follows the loaded `printable_area`.
 - `cube10.stl` with `--inspect-mesh --slice 1`: incompatible-action rejection.
 - `--inspect-mesh` without an input file: missing-input rejection and the explicit `--load-assemble-list` diagnostic.
 

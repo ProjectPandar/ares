@@ -74,6 +74,23 @@ pub fn export_stl_settings(
     )
 }
 
+pub(crate) fn compose_project_for_model<T>(
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    // OrcaSlicer.cpp:1953–3495, the single preset merge of the slice route:
+    // with_load_settings_source composes the presets, and loading the
+    // profile project applies them to the merged model.
+    with_load_settings_source(
+        (ProjectInput::Model(model), &[], None),
+        request,
+        None,
+        false,
+        |source| crate::project_slice::load_profile_project(&source).and_then(body),
+    )
+}
+
 /// Slices through the project Print lifecycle with the loaded preset
 /// files composed by the same single merge as the profile entry
 /// (`OrcaSlicer.cpp:1953-3495`).
