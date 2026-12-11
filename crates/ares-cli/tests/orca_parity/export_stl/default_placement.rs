@@ -73,6 +73,34 @@ fn cli_top_level_export_stl_convert_unit_inch_tower_matches_native() {
 }
 
 #[test]
+fn cli_top_level_export_stl_arranged_convert_unit_inch_and_meter_matches_native() {
+    compare_default_placement(&["Inch", "Meter"], &["--convert-unit"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_arranged_convert_unit_inch_and_cube_matches_native() {
+    compare_default_placement(&["Inch", "Cube10"], &["--convert-unit"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_arranged_convert_unit_meter_and_cube_matches_native() {
+    compare_default_placement(&["Meter", "Cube10"], &["--convert-unit"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_arranged_orient_convert_unit_inch_tower_and_meter_matches_native() {
+    compare_default_placement(
+        &["InchTower", "Meter"],
+        &["--orient", "1", "--convert-unit"],
+    );
+}
+
+#[test]
+fn cli_top_level_export_stls_arranged_convert_unit_inch_and_meter_matches_native() {
+    compare_arranged_export(&["Inch", "Meter"], &["--convert-unit"], true);
+}
+
+#[test]
 fn cli_top_level_export_stls_default_placement_two_stls_matches_native() {
     compare_arranged_export(&["Zed", "Aye"], &[], true);
 }
@@ -207,6 +235,9 @@ fn write_inputs(dir: &Path) {
     fs::write(dir.join("Aye.stl"), stl).unwrap();
     fs::write(dir.join("Tower.stl"), box_stl(10.0, 10.0, 120.0)).unwrap();
     fs::write(dir.join("InchTower.stl"), box_stl(0.5, 0.5, 6.0)).unwrap();
+    fs::write(dir.join("Inch.stl"), box_stl(1.0, 1.0, 1.0)).unwrap();
+    fs::write(dir.join("Meter.stl"), box_stl(0.1, 0.1, 0.1)).unwrap();
+    fs::write(dir.join("Cube10.stl"), box_stl(10.0, 10.0, 10.0)).unwrap();
     fs::write(dir.join("Lying.stl"), box_stl(10.0, 120.0, 10.0)).unwrap();
     write_native_presets(dir);
 }
