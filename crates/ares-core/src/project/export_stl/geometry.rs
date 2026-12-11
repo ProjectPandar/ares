@@ -63,6 +63,19 @@ impl Mesh {
         self.vertices.iter().map(|p| self.place_vertex(p)).collect()
     }
 
+    /// The unarranged instance offset in raw-vertex space. Project instance
+    /// translations are expressed against the raw source vertices, so the
+    /// arranged delta is measured from this offset, not the volume center.
+    pub(super) fn placement_offset(&self) -> [f64; 3] {
+        self.offset
+    }
+
+    pub(super) fn apply_placement_delta(&mut self, delta: [f64; 3]) {
+        for (offset, delta) in self.offset.iter_mut().zip(delta) {
+            *offset += delta;
+        }
+    }
+
     fn place_vertex(&self, p: &Vertex) -> Result<Vertex, SliceError> {
         let mut out = [0.0; 3];
         for (i, component) in out.iter_mut().enumerate() {
