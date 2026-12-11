@@ -8,6 +8,7 @@ pub(super) fn facts(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     schedule: &layers::Schedule,
     brim: &[Option<brim::BrimPlan>],
+    support_spacing: &[Vec<crate::geometry::Point>],
     source: ArchiveSource,
 ) -> Result<ArchivePlate, SliceError> {
     let settings = &traversal.resolved.views.full;
@@ -30,6 +31,7 @@ pub(super) fn facts(
                 traversal,
                 schedule,
                 brim[index].as_ref(),
+                &support_spacing[index],
                 index,
             )
             .ok_or_else(|| {
