@@ -9,6 +9,7 @@
 
 mod deserialize;
 mod filament_variants;
+pub(crate) use filament_variants::SelfIndexRule;
 mod numeric;
 
 pub(crate) use deserialize::RawValueRef;

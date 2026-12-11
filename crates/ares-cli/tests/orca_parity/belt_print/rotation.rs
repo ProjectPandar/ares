@@ -53,6 +53,30 @@ fn preserves_stock_belt_slicing_at_forty_five_degrees() {
     compare("stock-x-tilted", STOCK, "x", "45");
 }
 
+#[test]
+fn belt_single_filament_config_block_matches_native() {
+    let input = super::rewrite_project(STANDARD, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+        config["belt_slice_rotation"] = json!("x");
+        config["belt_slice_rotation_angle"] = json!("45");
+        serde_json::to_vec(&config).unwrap()
+    });
+    super::compare_project_with_checks(
+        "standard-x45-config-block",
+        input,
+        |_| {},
+        |actual| {
+            let text = std::str::from_utf8(actual).unwrap();
+            assert!(text.contains("; filament_retract_length_nc = 10\n"));
+            assert!(!text.contains("pellet_flow_coefficient"));
+            assert!(!text.contains("compatible_process_expression_group"));
+        },
+    );
+}
+
 fn compare(name: &str, source: &[u8], axis: &str, angle: &str) {
     let input = super::rewrite_project(source, |member, bytes| {
         if member != "Metadata/project_settings.config" {
