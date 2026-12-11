@@ -1,6 +1,13 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
-import { changeInstances, deleteInstance, deleteObject, mirrorInstance, scaleToFit } from "../state/plates";
+import {
+  centerObject,
+  changeInstances,
+  deleteInstance,
+  deleteObject,
+  mirrorInstance,
+  scaleToFit,
+} from "../state/plates";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
 import { FilamentAssignment } from "./FilamentAssignment";
@@ -30,9 +37,9 @@ const INSTANCE_ITEMS = [
 ] as const;
 
 /**
- * The object list's right-click menu, as far as ported: "Delete", the instance items and the
- * transform submenu's "Mirror" items and "Scale to build volume" of the object menu (GUI_Factories.cpp:1765). They act on the object's first instance, as the object
- * panel does. Closes on a pick, Escape or a click elsewhere.
+ * The object list's right-click menu, as far as ported: "Delete", the instance items, "Center", the
+ * transform submenu's "Mirror" items and "Scale to build volume" of the object menu (GUI_Factories.cpp:1765). Mirror and scale act on the object's first instance, as the object
+ * panel does; Center acts on the whole object. Closes on a pick, Escape or a click elsewhere.
  */
 export function ObjectMenu({
   objectId,
@@ -142,6 +149,19 @@ export function ObjectMenu({
               {label}
             </button>
           ))}
+          {/* MenuFactory::append_menu_item_center (GUI_Factories.cpp:2401-2420). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Center the selected object on its plate"
+            disabled={slicing || object < 0}
+            onClick={() => {
+              onClose();
+              void centerObject(object);
+            }}
+          >
+            Center
+          </button>
           {/* MenuFactory::append_menu_item_scale_selection_to_fit_print_volume (GUI_Factories.cpp:1189-1193, :1732). */}
           <button
             type="button"

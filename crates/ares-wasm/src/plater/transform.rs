@@ -193,6 +193,12 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    /// The object menu's "Center" (`Plater::center_selection`, `Plater.cpp:10931-10934`).
+    #[wasm_bindgen(js_name = centerObject)]
+    pub fn center_object(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session.center_object(object).map_err(js_error)
+    }
+
     /// The object menu's "Mirror" along `axis` (0 X, 1 Y, 2 Z) (`Plater::mirror`).
     pub fn mirror(&mut self, object: usize, instance: usize, axis: usize) -> Result<(), JsValue> {
         self.session

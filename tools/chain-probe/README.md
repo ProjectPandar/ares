@@ -150,3 +150,26 @@ Build with the pinned toolchain using `split.nix` and
 `ORCA_BUILD_TASKSET=0-3`. Set `ORCA_SPLIT_SEEDED=1` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
 `split-actions objects|parts input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## center.cpp — source-level Center oracle
+
+`center.cpp` loads a Bambu 3MF through `Model::read_from_archive`, applies
+the Center object menu displacement to the first object, stores the result
+with `store_bbs_3mf`, reloads that archive, and slices the whole model
+through `Print`. `center-fixture.py` moves the split fixture's build-item
+instance translation off centre. A `control` mode stores and slices without
+the action.
+
+The displacement follows `Selection::center` (`Selection.cpp:539-552`): the
+first plate's centre origin (`PartPlate.cpp:4258-4268`, from `get_bed_shape`
+at `PrintConfig.cpp:13808`) minus the object's world bounding-box centre in
+XY, z unchanged, applied with `ModelObject::translate_instances`
+(`Model.cpp:1923-1928`). The bounding box merges every model-part volume's
+transformed mesh box over all instances, the box `Selection::get_bounding_box`
+(`Selection.cpp:994-1006`) merges from the volumes' convex hulls. Snapshot,
+selection and notification work is GUI-only and skipped.
+
+Build with the pinned toolchain using `center.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_CENTER_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
+`center-actions control|center input.3mf resources data-dir output.3mf output.gcode output.json`.
