@@ -128,7 +128,7 @@ fn cli_saved_sliced_3mf_with_one_modifier_volume_matches_native_archive() {
     }
 }
 
-fn assert_refuses(runner: &OrcaRunner, root: &Path, label: &str, fixture: &[u8]) {
+fn assert_refuses(runner: &OrcaRunner, root: &Path, label: &str, fixture: &[u8], refusal: &str) {
     let input = write_resaved_input(runner, root, label, fixture);
     let (native_cwd, ares_cwd) = prepare_dirs(root, label, &input);
     assert_eq!(invoke(runner.bin(), &native_cwd, &SLICED_ARGV), Some(0));
@@ -142,10 +142,7 @@ fn assert_refuses(runner: &OrcaRunner, root: &Path, label: &str, fixture: &[u8])
         "{label} sliced export must keep refusing"
     );
     assert!(!ares_cwd.join("export.3mf").exists());
-    assert_eq!(
-        last_stderr_line(&ares_cwd),
-        "Failed exporting 3mf files. sliced export requires printable instances of ordinary model parts"
-    );
+    assert_eq!(last_stderr_line(&ares_cwd), refusal);
 }
 
 #[test]
@@ -156,7 +153,15 @@ fn cli_saved_sliced_3mf_with_one_support_enforcer_volume_refuses() {
     let fixture = include_bytes!(
         "../../../../../tests/parity/belt-placement/ir3-v2-full-width-grid-enforcer.3mf"
     );
-    assert_refuses(&runner, runner.work_dir(), "enforcer", fixture);
+    assert_refuses(
+        &runner,
+        runner.work_dir(),
+        "enforcer",
+        fixture,
+        // The belt shape now passes the volume-type gate and refuses at the
+        // belt printable-instance gate instead.
+        "Failed exporting 3mf files. sliced 3MF requires printable instances per object",
+    );
 }
 
 #[test]
@@ -166,5 +171,11 @@ fn cli_saved_sliced_3mf_with_one_support_blocker_volume_refuses() {
     };
     let fixture =
         include_bytes!("../../../../../tests/parity/seam-paint-volumes/x1c-residual-plain.3mf");
-    assert_refuses(&runner, runner.work_dir(), "blocker", fixture);
+    assert_refuses(
+        &runner,
+        runner.work_dir(),
+        "blocker",
+        fixture,
+        "Failed exporting 3mf files. sliced export requires printable instances of ordinary model parts",
+    );
 }

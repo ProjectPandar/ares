@@ -30,6 +30,7 @@ pub(super) fn validate_saved_objects(project: &Project) -> Result<(u32, u32), &'
                     crate::ProjectVolumeType::ModelPart
                         | crate::ProjectVolumeType::ParameterModifier
                         | crate::ProjectVolumeType::NegativeVolume
+                        | crate::ProjectVolumeType::SupportEnforcer
                 )
             })
         {
