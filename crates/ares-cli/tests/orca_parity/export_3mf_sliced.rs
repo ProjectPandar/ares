@@ -41,6 +41,8 @@ mod retained_catalog;
 mod saved_affine_source_provenance;
 #[path = "export_3mf_sliced/saved_archive_assets.rs"]
 mod saved_archive_assets;
+#[path = "export_3mf_sliced/saved_brim_ear_points.rs"]
+mod saved_brim_ear_points;
 #[path = "export_3mf_sliced/saved_build_transforms.rs"]
 mod saved_build_transforms;
 #[path = "export_3mf_sliced/saved_layer_height_profile.rs"]
