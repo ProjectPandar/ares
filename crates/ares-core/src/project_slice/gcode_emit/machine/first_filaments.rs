@@ -92,10 +92,12 @@ impl InitialFilaments {
         for name in ["initial_nozzle_id", "current_nozzle_id"] {
             config.insert(name, value::Value::Integer(self.initial_nozzle));
         }
-        // GCode.cpp:3763-3764: persistent parser state at print start.
+        // GCode.cpp:3763-3769: persistent parser state at print start.
         for (name, id) in [
             ("current_filament_id", self.initial as i64),
             ("current_extruder_id", self.extruder_id(self.initial)),
+            ("initial_filament_id", self.initial as i64),
+            ("initial_no_support_filament_id", self.non_support as i64),
             (
                 "bed_temperature_initial_layer_single",
                 i64::from(self.initial_bed_temperature),
@@ -152,15 +154,7 @@ impl InitialFilaments {
 
     pub(super) fn insert_machine(&self, config: &mut value::Config) {
         self.insert(config);
-        config.insert(
-            "initial_no_support_filament_id",
-            value::Value::Integer(self.non_support as i64),
-        );
-        for name in [
-            "current_extruder",
-            "filament_extruder_id",
-            "initial_filament_id",
-        ] {
+        for name in ["current_extruder", "filament_extruder_id"] {
             config.insert(name, value::Value::Integer(self.initial as i64));
         }
         config.insert(
