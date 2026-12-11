@@ -62,6 +62,8 @@ mod saved_negative_volume;
 mod saved_part_extruder;
 #[path = "export_3mf_sliced/saved_part_provenance.rs"]
 mod saved_part_provenance;
+#[path = "export_3mf_sliced/saved_plate_bbox.rs"]
+mod saved_plate_bbox;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
@@ -85,7 +87,6 @@ mod saved_routes_scalar_string;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;
-
 use comparator::{compare_members, read_members};
 
 pub(super) fn compare_sliced_archives(native: &Path, ares: &Path) {
@@ -112,8 +113,7 @@ fn cli_sliced_3mf_with_two_objects_matches_native_archive() {
     sliced_archive_matches_native(SlicedInput::Saved(SavedShape::TwoObjects));
 }
 
-// Plater::send_gcode (Plater.cpp:21240) and --min-save (OrcaSlicer.cpp:8402-8403) both add
-// SaveStrategy::SkipModel: the print-job file a print host receives.
+// Plater::send_gcode (Plater.cpp:21240) and --min-save (OrcaSlicer.cpp:8402-8403) both add SaveStrategy::SkipModel: the print-job file a print host receives.
 #[test]
 fn cli_min_save_sliced_3mf_from_saved_project_matches_native_archive() {
     sliced_archive_matches_native(SlicedInput::MinSave(SavedShape::Single));
