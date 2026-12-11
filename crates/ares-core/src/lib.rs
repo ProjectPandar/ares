@@ -5,6 +5,7 @@ mod cad;
 mod downward;
 mod extrusion_entity;
 mod extrusions;
+mod filament_mixer;
 mod fill;
 mod gcode_junction_deviation;
 mod gcode_power_loss_recovery;
