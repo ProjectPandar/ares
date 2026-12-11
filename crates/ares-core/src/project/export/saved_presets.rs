@@ -111,7 +111,7 @@ impl<'a> CliUnsliced3mf<'a> {
             &[object],
             settings,
             None,
-            (&BTreeMap::new(), None, None, (None, None)),
+            (&BTreeMap::new(), None, None, (None, None), None),
             None,
         )
     }
@@ -157,6 +157,7 @@ fn export_saved(
             Some(id),
             extras.previews,
             plate_maps,
+            crate::project::layer_height_profiles::write(project.objects()),
         ),
         None,
     )

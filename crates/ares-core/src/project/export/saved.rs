@@ -70,7 +70,7 @@ pub(in crate::project::export) fn from_saved_selection(
         .flat_map(|object| object.volumes().iter().map(|part| part.source_model_path()))
         .collect();
 
-    let mut additional = archive.paths().filter(|path| {
+    let additional = archive.paths().filter(|path| {
         !paths.contains(path.as_str())
             && !matches!(
                 path.as_str(),
@@ -82,6 +82,7 @@ pub(in crate::project::export) fn from_saved_selection(
                     | "Metadata/model_settings.config"
                     | "Metadata/slice_info.config"
                     | "Metadata/filament_sequence.json"
+                    | "Metadata/layer_heights_profile.txt"
             )
             && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
     });

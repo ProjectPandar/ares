@@ -12,7 +12,6 @@ mod relationships;
 mod slice_info;
 
 pub(super) use plate::plate_json;
-pub(super) use plates::write_package_plates;
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
 pub(super) use slice_info::slice_info;
 
@@ -77,7 +76,7 @@ pub(super) fn main_model(
     {
         if let Some(target) = target {
             let target = quick_xml::escape::escape(target);
-            writeln!(out, " <metadata name="{key}">{target}</metadata>").unwrap();
+            writeln!(out, " <metadata name=\"{key}\">{target}</metadata>").unwrap();
         }
     }
     out.push_str(" <resources>\n");

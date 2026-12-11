@@ -184,7 +184,7 @@ fn export_matches_native(
     }
 }
 
-fn compare_archive_members(
+pub(super) fn compare_archive_members(
     expected: &[(String, Vec<u8>)],
     actual: &[(String, Vec<u8>)],
     path: &Path,
