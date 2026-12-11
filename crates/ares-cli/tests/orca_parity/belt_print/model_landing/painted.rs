@@ -327,20 +327,30 @@ async fn plate_only_hybrid_with_a_painted_blocker_still_prints_on_the_x45_belt()
     matches_reference(&native, &work, &input).await;
 }
 
+#[tokio::test]
+async fn hybrid_painted_blocker_on_the_x30_belt_with_an_idle_second_slot() {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join("hybrid-blocker-idle-slot");
+    let input = paint_shelf(&hybrid_shelf_two_slots("0", "1"), "8");
+    let native = native_slice(&runner, &work, &input);
+    let motion = support_motion(&native);
+    assert!(
+        motion.base_moves > 0 && motion.interface_moves > 0,
+        "{work:?}"
+    );
+    matches_reference(&native, &work, &input).await;
+}
+
 #[test]
-fn hybrid_rejects_other_painted_x30_belt_layouts() {
+fn hybrid_rejects_painted_x30_belt_with_a_second_used_filament() {
     let root = crate::artifacts::root_from_env().unwrap();
     let two_slots = hybrid_shelf_two_slots("0", "1");
     let second_used = project(&two_slots, &[("solid_infill_filament", "2")], false);
-    for (case, input) in [
-        ("hybrid-blocker-idle-slot", paint_shelf(&two_slots, "8")),
-        (
-            "hybrid-blocker-two-used-filaments",
-            paint_shelf(&second_used, "8"),
-        ),
-    ] {
-        assert_support_rejected(&root, case, &input);
-    }
+    assert_support_rejected(
+        &root,
+        "hybrid-blocker-two-used-filaments",
+        &paint_shelf(&second_used, "8"),
+    );
 }
 
 fn paint_shelf(input: &[u8], state: &str) -> Vec<u8> {
