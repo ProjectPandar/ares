@@ -192,7 +192,13 @@ pub(super) async fn run_direct(
                 stl::export_stl(
                     (filename, imported),
                     (presets, &overrides),
-                    (args.selection, placement, orient_stl, &args.arrange),
+                    (
+                        args.selection,
+                        placement,
+                        orient_stl,
+                        &args.arrange,
+                        args.uptodate,
+                    ),
                     (&mut sliced_plate, loose_gcode.as_deref()),
                     (args.min_save, catalog.as_ref()),
                 )

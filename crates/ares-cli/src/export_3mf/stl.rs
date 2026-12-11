@@ -31,11 +31,12 @@ pub(super) fn import_models(
 pub(super) async fn export_stl(
     (filename, models): (&str, Vec<ImportedStl>),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient, arrange): (
+    (selection, placement, orient, arrange, uptodate): (
         Option<i32>,
         ares_core::Placement,
         bool,
         &DirectArrangeArgs,
+        bool,
     ),
     (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
     (min_save, catalog): (bool, Option<&ares_core::PresetCatalogHandle>),
@@ -63,7 +64,7 @@ pub(super) async fn export_stl(
         return ares_core::export_imported_stl_3mf_with_arrange_options(
             model,
             (presets, overrides),
-            (placement, orient),
+            (placement, orient, uptodate),
             (
                 arrange.allow_rotations,
                 arrange.align_to_y_axis,
