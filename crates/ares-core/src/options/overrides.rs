@@ -50,6 +50,8 @@ pub struct CliFilamentMaps {
 struct OverrideValue {
     tokens: Vec<String>,
     cli_numbers: Vec<f64>,
+    /// Deferred CLI setup-validation failure (exit 254 via validate_cli_config).
+    cli_error: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,21 +77,20 @@ impl ConfigOverrides {
     /// `project_settings.config` (`ConfigBase::set_deserialize` serialized
     /// tokens).
     pub fn from_json(json: &[u8]) -> Result<Self, SliceError> {
-        let entries: BTreeMap<String, OverrideEntry> =
-            serde_json::from_slice(json).map_err(|error| {
-                SliceError::InvalidInput(format!("invalid overrides JSON: {error}"))
-            })?;
-        Self::from_entries(entries)
+        Self::from_entries(cli::parse_entries(json)?, false)
     }
 
-    fn from_entries(entries: BTreeMap<String, OverrideEntry>) -> Result<Self, SliceError> {
+    fn from_entries(
+        entries: BTreeMap<String, OverrideEntry>,
+        defer_strings: bool,
+    ) -> Result<Self, SliceError> {
         let mut values = BTreeMap::new();
         for (key, entry) in entries {
             let tokens = match entry {
                 OverrideEntry::Text(text) => vec![text],
                 OverrideEntry::List(items) => items,
             };
-            values.insert(key.clone(), validate_entry(&key, tokens)?);
+            values.insert(key.clone(), validate_entry(&key, tokens, defer_strings)?);
         }
         Ok(Self {
             values,
@@ -99,7 +100,7 @@ impl ConfigOverrides {
 
     /// Decodes direct print options for subsequent [`Self::validate_cli_config`] validation.
     pub fn from_cli_json(json: &[u8]) -> Result<Self, SliceError> {
-        let mut overrides = Self::from_json(json)?;
+        let mut overrides = Self::from_entries(cli::parse_entries(json)?, true)?;
         overrides.cli_print_options = true;
         Ok(overrides)
     }
@@ -133,6 +134,11 @@ impl ConfigOverrides {
             .collect();
         super::validation::collect_cli_enum_errors(&raw, &mut errors)?;
         super::validation::loaded::collect_range_errors(&raw, &mut errors)?;
+        for (key, value) in &self.values {
+            if let Some(reason) = &value.cli_error {
+                errors.entry(key.clone()).or_insert_with(|| reason.clone());
+            }
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -233,7 +239,11 @@ fn cli_threshold_error(key: &str, numbers: &[f64]) -> Option<String> {
 /// Validates one `{key: tokens}` entry and returns the per-element tokens
 /// to store (`Config.cpp set_deserialize` error ordering: unknown key →
 /// malformed token → out-of-range value → typed deserialize failure).
-fn validate_entry(key: &str, items: Vec<String>) -> Result<OverrideValue, SliceError> {
+fn validate_entry(
+    key: &str,
+    items: Vec<String>,
+    defer_strings: bool,
+) -> Result<OverrideValue, SliceError> {
     // `transform_obsolete` mirrors the obsolete-key handling the document
     // deserializer applies; overrides must name live option keys.
     let Some(definition) = option_definition(key) else {
@@ -247,7 +257,18 @@ fn validate_entry(key: &str, items: Vec<String>) -> Result<OverrideValue, SliceE
     // token and is decoded with `wire::decode` (which splits on `,` / `#`).
     // Array items are already per-element tokens.
     let decoded = if items.len() == 1 {
-        decode_wire(definition.kind, &items[0]).map_err(|reason| invalid(key, &reason))?
+        match decode_wire(definition.kind, &items[0]) {
+            Ok(decoded) => decoded,
+            // Config.cpp:1893-1896: defer CLI coStrings failures to validate_cli_config (exit 254).
+            Err(reason) if defer_strings && definition.kind == OptionValueKind::Strings => {
+                return Ok(OverrideValue {
+                    tokens: items,
+                    cli_numbers: Vec::new(),
+                    cli_error: Some(reason),
+                });
+            }
+            Err(reason) => return Err(invalid(key, &reason)),
+        }
     } else {
         if is_scalar(definition.kind) {
             return Err(invalid(key, "scalar option expects a single value"));
@@ -273,6 +294,7 @@ fn validate_entry(key: &str, items: Vec<String>) -> Result<OverrideValue, SliceE
     Ok(OverrideValue {
         tokens,
         cli_numbers,
+        cli_error: None,
     })
 }
 
@@ -372,6 +394,6 @@ impl<'de> serde::Deserialize<'de> for ConfigOverrides {
     {
         let entries: BTreeMap<String, OverrideEntry> =
             serde::Deserialize::deserialize(deserializer)?;
-        Self::from_entries(entries).map_err(serde::de::Error::custom)
+        Self::from_entries(entries, false).map_err(serde::de::Error::custom)
     }
 }

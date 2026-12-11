@@ -4,6 +4,7 @@ mod preset_lists;
 mod print_options;
 mod project_actions;
 pub(crate) mod saved_transform;
+mod strings;
 
 use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
 use std::path::{Path, PathBuf};
