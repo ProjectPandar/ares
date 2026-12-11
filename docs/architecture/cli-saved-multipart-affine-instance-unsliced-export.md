@@ -65,12 +65,14 @@ Each measured input is a state the GUI save writes:
   per-part conditions of `supports_build_transform`: the volume and its
   source transform carry no linear part (below), the volume name is a
   safe package name, the part record matches the volume id, part options
-  are empty, the part has no parametric shape, and its retained metadata
-  is recognized source provenance; the object-level conditions
+  follow the count/route split below, the part has no parametric shape, and its retained metadata  is recognized source provenance; the object-level conditions
   (auto-drop setting, module, supported extruder options) and
   `native_invertible_affine` are unchanged. The `([volume], [part])`
   destructure becomes a per-pair conjunction over zipped volumes and
-  parts, so a count mismatch still refuses.
+  parts, so a count mismatch still refuses. Part options stay
+  empty-required for single-part objects and on the sliced route; only
+  multipart unsliced parts may carry extruder entries, which the part
+  writer re-emits from the volume override.
 - Volume-transform condition, by count. For a single volume the exact
   identity requirement is kept: the importer folds a lone volume's
   offset into the instance (`bbs_3mf.cpp:2337-2358`), so a nonzero
