@@ -95,6 +95,7 @@ pub struct SlicerContext<'a> {
     normative_check: bool,
     skip_modified_gcodes: bool,
     allow_mix_temp: bool,
+    model_metadata: &'a [(String, String)],
 }
 
 impl<'a> SlicerContext<'a> {
@@ -127,6 +128,7 @@ impl<'a> SlicerContext<'a> {
             normative_check: true,
             skip_modified_gcodes: false,
             allow_mix_temp: false,
+            model_metadata: &[],
         }
     }
 
@@ -344,6 +346,17 @@ impl<'a> SlicerContext<'a> {
 
     pub(crate) fn allow_mix_temp(&self) -> bool {
         self.allow_mix_temp
+    }
+
+    /// `Model::md_name`/`md_value` assignment before export (`OrcaSlicer.cpp:8070-8079`).
+    #[must_use]
+    pub fn with_model_metadata(mut self, metadata: &'a [(String, String)]) -> Self {
+        self.model_metadata = metadata;
+        self
+    }
+
+    pub(crate) fn model_metadata(&self) -> &[(String, String)] {
+        self.model_metadata
     }
 
     /// Attaches a caller-owned [`CancelToken`] to this slice (`PrintBase::cancel` /
