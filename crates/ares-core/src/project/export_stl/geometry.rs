@@ -97,24 +97,30 @@ impl Mesh {
 pub(super) fn load(
     input: &[u8],
     filename: &str,
-    convert_unit: bool,
+    unit: Option<StlUnit>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl")) {
-        return stl(input, filename, convert_unit).map(|mesh| vec![mesh]);
+        return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
-    if !convert_unit && extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+    if unit.is_none() && extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         return plain(input, filename);
     }
-    Err(unsupported(if convert_unit {
+    Err(unsupported(if unit.is_some() {
         "STL unit conversion requires STL input"
     } else {
         "STL export expects STL or plain 3MF input"
     }))
 }
 
-fn stl(input: &[u8], filename: &str, convert_unit: bool) -> Result<Mesh, SliceError> {
-    let (model, solid_volume) = crate::stl::load_closed(input)?;
+pub(super) fn infer_unit(input: &[u8]) -> Result<Option<StlUnit>, SliceError> {
+    Ok(StlUnit::infer_from_solid_volume(
+        crate::stl::load_closed(input)?.1,
+    ))
+}
+
+fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
+    let (model, _solid_volume) = crate::stl::load_closed(input)?;
     let mut index = HashMap::new();
     let mut vertices = Vec::new();
     let faces = model
@@ -131,7 +137,7 @@ fn stl(input: &[u8], filename: &str, convert_unit: bool) -> Result<Mesh, SliceEr
         })
         .collect();
     let mut mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
-    if convert_unit && let Some(unit) = StlUnit::infer_from_solid_volume(solid_volume) {
+    if let Some(unit) = unit {
         let scale = unit.millimeter_scale();
         for point in &mut mesh.vertices {
             *point = point.map(|value| value * scale);
