@@ -57,6 +57,21 @@ fn cli_top_level_export_stl_orient_0_matches_native() {
     compare_default_placement(&["Tower"], &["--orient", "0"]);
 }
 
+#[test]
+fn cli_top_level_export_stl_orient_1_convert_unit_matches_native() {
+    compare_default_placement(&["InchTower"], &["--orient", "1", "--convert-unit"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_orient_2_convert_unit_matches_native() {
+    compare_default_placement(&["InchTower"], &["--orient", "2", "--convert-unit"]);
+}
+
+#[test]
+fn cli_top_level_export_stl_convert_unit_inch_tower_matches_native() {
+    compare_default_placement(&["InchTower"], &["--convert-unit"]);
+}
+
 fn compare_default_placement(inputs: &[&str], extra_args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -145,6 +160,7 @@ fn write_inputs(dir: &Path) {
     }
     fs::write(dir.join("Aye.stl"), stl).unwrap();
     fs::write(dir.join("Tower.stl"), box_stl(10.0, 10.0, 120.0)).unwrap();
+    fs::write(dir.join("InchTower.stl"), box_stl(0.5, 0.5, 6.0)).unwrap();
     fs::write(dir.join("Lying.stl"), box_stl(10.0, 120.0, 10.0)).unwrap();
     write_native_presets(dir);
 }
