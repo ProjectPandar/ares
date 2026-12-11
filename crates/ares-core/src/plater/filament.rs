@@ -1,5 +1,6 @@
 use super::PlaterSession;
 use crate::SliceError;
+use crate::project::facets_annotation::FacetsAnnotation;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -11,6 +12,8 @@ pub struct FilamentTarget {
 }
 
 pub(crate) type FilamentEdits = BTreeMap<FilamentTarget, Option<i32>>;
+/// The painting a Color Painting remap left on each model part, by object and part id.
+pub(crate) type PaintEdits = BTreeMap<(u32, u32), FacetsAnnotation>;
 
 fn validate_slot(slot: i32, count: i32) -> Result<(), SliceError> {
     if !(0..=count).contains(&slot) {
@@ -45,6 +48,23 @@ impl PlaterSession {
         validate_slot(slot, count)?;
         self.project
             .change_filament_cell(target, slot, &mut self.filament_edits);
+        Ok(())
+    }
+
+    /// Color Painting's Remap on object `object` (`GLGizmoMmuSegmentation::remap_filament_assignments`):
+    /// `targets[i]` is filament `i + 1`'s target, one entry per filament.
+    pub fn remap_filaments(&mut self, object: u32, targets: &[i32]) -> Result<(), SliceError> {
+        let filaments = 1..=targets.len() as i32;
+        if !targets.iter().all(|target| filaments.contains(target)) {
+            return Err(SliceError::InvalidInput(
+                "Filament slot is out of range".into(),
+            ));
+        }
+        self.project.remap_filaments(
+            object,
+            targets,
+            (&mut self.filament_edits, &mut self.paint_edits),
+        );
         Ok(())
     }
 }

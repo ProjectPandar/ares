@@ -204,6 +204,11 @@ impl PlaterSession {
         for slot in self.filament_edits.values_mut().flatten() {
             *slot = change.assignment(*slot, 1);
         }
+        for paint in self.paint_edits.values_mut() {
+            paint.remap_states(|state| {
+                u8::try_from(change.assignment(i32::from(state), 0)).unwrap_or_default()
+            });
+        }
         self.slot_changes.push(super::SlotEdit::Slots(change));
         if matches!(edit, FilamentSlotEdit::Add) {
             self.next_filament_colour += 1;

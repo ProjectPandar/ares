@@ -36,4 +36,12 @@ impl PlaterSession {
             .set_filament_cell(target, (slot, count))
             .map_err(js_error)
     }
+
+    /// Color Painting's Remap on one object: `targets[i]` is filament `i + 1`'s target.
+    #[wasm_bindgen(js_name = remapFilaments)]
+    pub fn remap_filaments(&mut self, object: u32, targets: Vec<i32>) -> Result<(), JsValue> {
+        self.session
+            .remap_filaments(object, &targets)
+            .map_err(js_error)
+    }
 }

@@ -28,6 +28,15 @@ export async function editFilamentSlots(edit: FilamentSlotEdit) {
   if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
 }
 
+/** Color Painting's Remap (`remap_filament_assignments`) under its one snapshot. */
+export async function remapFilaments(object: number, targets: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  takeSnapshot("Remap filament assignments");
+  const layout = await plater.remapFilaments(object, targets);
+  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+}
+
 export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }

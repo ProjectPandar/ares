@@ -74,6 +74,7 @@ impl Project {
             }
         }
         self.replay_filament_edits(&edits.filament);
+        self.replay_paint_edits(&edits.paint);
         for change in &edits.instances {
             let Some(object) = self.objects.iter().position(|o| o.id() == change.object_id) else {
                 continue;

@@ -1,0 +1,46 @@
+/* The Color Painting gizmo window sits at the canvas's right, below the toolbar (GLGizmoMmuSegmentation::on_render_input_window). */
+.popup.color-painting {
+  --width: 260px;
+  left: auto;
+  right: 18px;
+  transform: none;
+
+  & summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  & .remap-filaments,
+  & .remap-targets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+  & .filament-swatch {
+    position: relative;
+    padding: 0;
+    cursor: pointer;
+  }
+  & .filament-swatch[aria-pressed="true"],
+  & .filament-swatch[aria-expanded="true"] {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  /* The target's colour on a remapped swatch (`draw_color_button`'s mapped colour). */
+  & .remap-bubble {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+  }
+  & .remap-actions {
+    display: flex;
+    gap: 6px;
+  }
+}
