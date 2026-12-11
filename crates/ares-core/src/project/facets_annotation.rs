@@ -1,6 +1,7 @@
 //! Model.cpp::FacetsAnnotation and TriangleSelector::TriangleSplittingData.
 
 use serde::{Deserialize, Deserializer, de::Error};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 mod selector;
 
@@ -9,6 +10,9 @@ pub(super) const SELECTOR_MAX_STATE: u8 = 32;
 pub(crate) use selector::{
     Selector as FacetSelector, ordinary_facets, strict_annotated_facets, strict_facets,
 };
+
+/// `ObjectBase::s_last_timestamp` (`ObjectID.hpp:135`).
+static LAST_TIMESTAMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct TriangleCodes<const MAX_STATE: u8 = 16>(Vec<u8>);
@@ -80,13 +84,50 @@ fn leaf_state(code: u8, codes: &[u8], cursor: &mut usize) -> Option<u8> {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct FacetsAnnotation {
     pub(crate) mapping: Vec<(usize, usize)>,
     pub(crate) codes: Vec<u8>,
+    /// `ObjectWithTimestamp::timestamp`: changes with the data; 0 until the data is first set.
+    timestamp: u64,
+}
+
+/// `FacetsAnnotation::equals` (Model.cpp:4167-4171): the data, not the timestamp.
+impl PartialEq for FacetsAnnotation {
+    fn eq(&self, other: &Self) -> bool {
+        self.mapping == other.mapping && self.codes == other.codes
+    }
+}
+
+/// TriangleSelector.cpp:1840-1870: a leaf's state, extended past 2 by the 0b11 nibble.
+fn push_state(codes: &mut Vec<u8>, state: u8) {
+    match state {
+        0..=2 => codes.push(state << 2),
+        3..=17 => codes.extend([12, state - 3]),
+        _ => codes.extend([12, 15, state - 18]),
+    }
 }
 
 impl FacetsAnnotation {
+    pub(crate) fn timestamp(&self) -> u64 {
+        self.timestamp
+    }
+
+    fn touch(&mut self) {
+        self.timestamp = LAST_TIMESTAMP.fetch_add(1, Ordering::Relaxed) + 1;
+    }
+
+    /// Model.cpp:4091-4100 `FacetsAnnotation::set`: stores `data` when it differs.
+    pub(crate) fn set(&mut self, data: Self) -> bool {
+        if *self == data {
+            return false;
+        }
+        self.mapping = data.mapping;
+        self.codes = data.codes;
+        self.touch();
+        true
+    }
+
     pub(crate) fn remap_states(&mut self, remap: impl Fn(u8) -> u8) {
         let mut cursor = 0;
         let mut codes = Vec::with_capacity(self.codes.len());
@@ -102,13 +143,12 @@ impl FacetsAnnotation {
             }
             let state =
                 remap(leaf_state(code, &self.codes, &mut cursor).expect("validated facet state"));
-            match state {
-                0..=2 => codes.push(state << 2),
-                3..=17 => codes.extend([12, state - 3]),
-                _ => codes.extend([12, 15, state - 18]),
-            }
+            push_state(&mut codes, state);
         }
-        self.codes = codes;
+        if codes != self.codes {
+            self.codes = codes;
+            self.touch();
+        }
     }
 
     /// Model.cpp:4112-4134 `FacetsAnnotation::get_triangle_as_string`: the code nibbles in hexadecimal, last first.
@@ -159,6 +199,9 @@ impl FacetsAnnotation {
                 annotation.mapping.push((triangle, annotation.codes.len()));
                 annotation.codes.extend_from_slice(&codes.0);
             }
+        }
+        if !annotation.mapping.is_empty() {
+            annotation.touch();
         }
         annotation
     }

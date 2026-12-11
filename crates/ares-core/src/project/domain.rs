@@ -7,6 +7,7 @@ mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
+mod facet_paint;
 mod filament;
 mod filament_remap;
 mod flushing_volumes;
