@@ -5,13 +5,15 @@
 
 use crate::geometry::{Point, ThickPolyline};
 
-use crate::project_slice::perimeters::classic::shortest_path::reorder_thick_polylines;
-
 pub(super) fn finalize_standard_polylines(
     polylines: Vec<(ThickPolyline, bool)>,
     loop_clipping: f64,
-    forced_order: bool,
 ) -> Vec<ThickPolyline> {
+    // `FillConcentric.cpp:167-176`: each `_fill_surface_single` call seeds
+    // the nearest-point rotation at the origin, so every offset domain
+    // rotates its loops independently. The caller applies the
+    // shortest-traverse reorder (`FillConcentric.cpp:193-194`) after each
+    // domain over the whole accumulated output.
     // `FillConcentric.cpp:170-179`: rotate closed rings to the junction
     // nearest the previous end; open rings keep the raw walk start.
     let mut last = Point::new(0, 0);
@@ -34,9 +36,6 @@ pub(super) fn finalize_standard_polylines(
         polyline.clip_end(loop_clipping);
     }
     polylines.retain(|polyline| polyline.points.len() >= 2);
-    if !forced_order {
-        reorder_thick_polylines(&mut polylines);
-    }
     polylines
 }
 
