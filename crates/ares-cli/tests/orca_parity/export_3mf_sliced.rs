@@ -68,6 +68,8 @@ mod saved_routes_bool_nullable_vector;
 mod saved_routes_enum_nullable_vector;
 #[path = "export_3mf_sliced/saved_routes_enum_vector.rs"]
 mod saved_routes_enum_vector;
+#[path = "export_3mf_sliced/saved_routes_points_groups_vector.rs"]
+mod saved_routes_points_groups_vector;
 #[path = "export_3mf_sliced/saved_routes_points_vector.rs"]
 mod saved_routes_points_vector;
 #[path = "export_3mf_sliced/saved_routes_scalar_float_or_percent.rs"]
