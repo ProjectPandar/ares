@@ -200,11 +200,21 @@ export async function centerObjects(objects: readonly number[]) {
   applyLayout(await plater!.centerObjects(objects), currentPlate);
 }
 
-/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts in Y to the selection extremum of the align type. */
-async function alignObjects(alignType: "front" | "back", objects: readonly number[]) {
+/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum of the align type. */
+async function alignObjects(alignType: "front" | "back" | "left" | "right", objects: readonly number[]) {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
   applyLayout(await plater!.align(alignType, objects), currentPlate);
+}
+
+/** The menu's "Align left" (-X): the smallest left over the selection. */
+export async function alignLeft(objects: readonly number[]) {
+  await alignObjects("left", objects);
+}
+
+/** The menu's "Align right" (+X): the largest right over the selection. */
+export async function alignRight(objects: readonly number[]) {
+  await alignObjects("right", objects);
 }
 
 /** The menu's "Align front" (-Y): the smallest front over the selection. */

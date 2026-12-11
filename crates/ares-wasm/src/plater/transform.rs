@@ -210,16 +210,19 @@ impl PlaterSession {
 
     /// The multi-selection menu's "Align/Distribute" submenu align items
     /// (`MenuFactory::append_menu_item_align_distribute`, `GUI_Factories.cpp:2420-2476`):
-    /// every selected instance shifts in Y to the selection extremum of the
-    /// type's coordinate (0 = `AlignType::Y_MIN` front, `GUI_Factories.cpp:2453`;
-    /// 1 = `AlignType::Y_MAX` back, `:2455`), through the one
-    /// `GLGizmoAlignment::align_objects_generic` path
-    /// (`GLGizmoAlignment.cpp:277-445`).
+    /// every selected instance shifts along the type's axis to the selection
+    /// extremum of the type's coordinate (0 = `AlignType::Y_MIN` front,
+    /// `GUI_Factories.cpp:2453`; 1 = `AlignType::Y_MAX` back, `:2455`;
+    /// 2 = `AlignType::X_MIN` left, `:2449`; 3 = `AlignType::X_MAX` right,
+    /// `:2451`), through the one `GLGizmoAlignment::align_objects_generic`
+    /// path (`GLGizmoAlignment.cpp:277-445`).
     #[wasm_bindgen(js_name = align)]
     pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
         let align_type = match align_type {
             0 => AlignType::YMin,
             1 => AlignType::YMax,
+            2 => AlignType::XMin,
+            3 => AlignType::XMax,
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
         self.session.align(&objects, align_type).map_err(js_error)
