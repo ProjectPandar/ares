@@ -49,11 +49,32 @@ pub(in crate::project::export) fn slice_info(
     let mut objects = archive.objects.iter().collect::<Vec<_>>();
     objects.sort_by_key(|object| object.model_index);
     let object_entries = super::plates::object_entries(&objects);
-    let warning = if processed.result.bed_temperature_too_high {
-        "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n"
-    } else {
-        ""
-    };
+    // GCodeProcessor.cpp:8256-8270,8325-8338: warnings in emission
+    // order; a not-generate-timelapse warning also drives
+    // timelapse_type to -1 (bbs_3mf.cpp:8742-8746).
+    let timelapse_code = processed.result.timelapse_warning_code;
+    let mut warning = String::new();
+    if processed.result.bed_temperature_too_high {
+        warning.push_str(
+            "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n",
+        );
+    }
+    if timelapse_code & 1 != 0 {
+        warning.push_str(
+            "    <warning msg=\"not_generate_timelapse\" level=\"1\" error_code =\"10014001\"  />\n",
+        );
+    }
+    if timelapse_code & 2 != 0 {
+        warning.push_str(
+            "    <warning msg=\"not_generate_timelapse\" level=\"1\" error_code =\"10014002\"  />\n",
+        );
+    }
+    if timelapse_code & 4 != 0 {
+        warning.push_str(
+            "    <warning msg=\"smooth_timelapse_without_prime_tower\" level=\"2\" error_code =\"10018004\"  />\n",
+        );
+    }
+    let timelapse_type = if timelapse_code & 3 != 0 { -1 } else { 0 };
     // bbs_3mf.cpp:782-783: a filament is used for support when its support
     // volume exceeds EPSILON (libslic3r.h:57); this writer emits the single
     // processor-record filament, matching the slot projection record.
@@ -65,7 +86,7 @@ pub(in crate::project::export) fn slice_info(
         .first()
         .is_some_and(|volume| *volume > 1e-4);
     format!(
-        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"0\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}    <filament id=\"1\" tray_info_idx=\"{}\" type=\"{}\" color=\"{}\" used_m=\"{used_m:.2}\" used_g=\"{used_g:.2}\" group_id=\"0\" nozzle_diameter=\"{:.2}\" volume_type=\"Standard\" used_for_object=\"true\" used_for_support=\"{used_for_support}\"/>\n{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n    <layer_filament_lists>\n      <layer_filament_list filament_list=\"{layer_filament}\" layer_ranges=\"0 {last_layer}\" />\n    </layer_filament_lists>\n  </plate>\n</config>\n",
+        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"{timelapse_type}\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}    <filament id=\"1\" tray_info_idx=\"{}\" type=\"{}\" color=\"{}\" used_m=\"{used_m:.2}\" used_g=\"{used_g:.2}\" group_id=\"0\" nozzle_diameter=\"{:.2}\" volume_type=\"Standard\" used_for_object=\"true\" used_for_support=\"{used_for_support}\"/>\n{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n    <layer_filament_lists>\n      <layer_filament_list filament_list=\"{layer_filament}\" layer_ranges=\"0 {last_layer}\" />\n    </layer_filament_lists>\n  </plate>\n</config>\n",
         archive.nozzle_diameter,
         tray_id,
         archive.filament_type,
