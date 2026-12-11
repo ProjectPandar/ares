@@ -75,29 +75,10 @@ fn cli_info_reports_flipped_cube_without_diagnostics() {
 }
 
 #[test]
-fn cli_info_refuses_degenerate_cube() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = root("degenerate-cube");
-    let input_path = root.join("cube10-degenerate.stl");
-    fs::write(&input_path, CUBE10_DEGENERATE).unwrap();
-    let argv: Vec<OsString> = vec!["--info".into(), input_path.into()];
-    let native = run(runner.bin(), &root, "native", &argv);
-    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
-
-    assert_eq!(native.status.code(), Some(0), "{root:?}");
-    let native_stdout = String::from_utf8_lossy(&native.stdout);
-    assert!(native_stdout.contains("manifold = no\n"), "{root:?}");
-    assert!(native_stdout.contains("open_edges = 3\n"), "{root:?}");
-    assert_eq!(ares.status.code(), Some(254), "{root:?}");
-    assert!(
-        !String::from_utf8_lossy(&ares.stdout).contains("number_of_facets"),
-        "refusal must not print an info block: {root:?}"
-    );
-    assert!(
-        String::from_utf8_lossy(&ares.stderr).contains("degenerate"),
-        "{root:?}"
+fn cli_info_reports_degenerate_cube() {
+    compare_info(
+        "degenerate-cube",
+        &[("cube10-degenerate.stl", CUBE10_DEGENERATE)],
     );
 }
 
@@ -143,6 +124,55 @@ fn cli_info_before_slice_still_slices() {
     assert_eq!(inventory(&root.join("native/cwd")), expected, "{root:?}");
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "info stdout differs: {root:?}");
+    assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
+    assert_eq!(inventory(&root.join("ares/cwd")), expected, "{root:?}");
+    assert_eq!(
+        normalized_gcode(&fs::read(root.join("ares/cwd/out/plate_1.gcode")).unwrap()),
+        normalized_gcode(&fs::read(root.join("native/cwd/out/plate_1.gcode")).unwrap()),
+        "gcode differs: {root:?}"
+    );
+    assert_eq!(
+        result_comparison_bytes(&fs::read(root.join("ares/cwd/out/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(root.join("native/cwd/out/result.json")).unwrap()),
+        "result.json differs: {root:?}"
+    );
+}
+
+#[test]
+fn cli_slice_degenerate_cube_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root("slice-degenerate");
+    let presets = preset_files(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
+    machine["printable_area"] = serde_json::json!(["-110x-110", "110x-110", "110x110", "-110x110"]);
+    fs::write(&presets[0], serde_json::to_vec_pretty(&machine).unwrap()).unwrap();
+    let input = root.join("cube10-degenerate.stl");
+    fs::write(&input, CUBE10_DEGENERATE).unwrap();
+    let argv: Vec<OsString> = [
+        "--arrange".into(),
+        "0".into(),
+        "--load-settings".into(),
+        presets[..2].join(";").into(),
+        "--load-filaments".into(),
+        presets[2..].join(";").into(),
+        "--outputdir".into(),
+        "out".into(),
+        "--slice".into(),
+        "0".into(),
+        input.into(),
+    ]
+    .to_vec();
+    let native = run(runner.bin(), &root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(native.stderr, b"", "{root:?}");
+    let expected = ["out/", "out/plate_1.gcode", "out/result.json"];
+    assert_eq!(inventory(&root.join("native/cwd")), expected, "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "stdout differs: {root:?}");
     assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
     assert_eq!(inventory(&root.join("ares/cwd")), expected, "{root:?}");
     assert_eq!(
