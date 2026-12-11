@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
-use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlate, SlicedMembers};
+use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlates, SlicedMembers};
 use crate::SlicedArchiveObject;
 
 // Copies are written in source instance order (bbs_3mf.cpp:8828-8845), not
@@ -54,14 +54,7 @@ pub(crate) fn write_package_plates(
     out: &mut String,
     objects: &[ObjectEntry<'_>],
     sliced: Option<&[SlicedMembers]>,
-    saved: (
-        &[SavedPlate],
-        bool,
-        &PlateMaps,
-        Option<usize>,
-        Option<&str>,
-        &[EffectivePlate],
-    ),
+    saved: SavedPlates<'_>,
     skip_model: bool,
 ) {
     let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type, plate_settings) =

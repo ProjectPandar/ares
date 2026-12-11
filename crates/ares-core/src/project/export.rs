@@ -102,6 +102,15 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
 
 type PlateMaps = (Option<String>, Option<String>);
 
+type SavedPlates<'a> = (
+    &'a [SavedPlate],
+    bool,
+    &'a PlateMaps,
+    Option<usize>,
+    Option<&'a str>,
+    &'a [EffectivePlate],
+);
+
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,

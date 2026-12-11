@@ -48,12 +48,7 @@ impl EffectivePlate {
             .plates()
             .iter()
             .map(|plate| {
-                let metadata = records.iter().find(|candidate| {
-                    candidate.metadata.iter().any(|item| {
-                        item.key == "plater_id"
-                            && item.value.trim().parse::<u32>() == Ok(plate.id())
-                    })
-                });
+                let metadata = plate_record(records, plate.id());
                 let own_bed = metadata.and_then(|record| own_bed_type(&record.metadata));
                 let own_seq = metadata.and_then(|record| own_print_sequence(&record.metadata));
                 EffectivePlate {
@@ -78,6 +73,20 @@ impl EffectivePlate {
     pub(super) fn find(plates: &[Self], plate_id: u32) -> Option<&Self> {
         plates.iter().find(|plate| plate.plate_id == plate_id)
     }
+}
+
+/// The loaded plate record for `plate_id`, keyed by its `plater_id`
+/// metadata (the lookup `saved_presets.rs` uses).
+fn plate_record(
+    records: &[crate::project::model_settings::PlateSettings],
+    plate_id: u32,
+) -> Option<&crate::project::model_settings::PlateSettings> {
+    records.iter().find(|candidate| {
+        candidate
+            .metadata
+            .iter()
+            .any(|item| item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate_id))
+    })
 }
 
 /// A present plate `bed_type` key resolves through the loader defaults
