@@ -47,13 +47,15 @@ pub(super) fn export(
         .filter(|_| args.uptodate)
         .map(|source| {
             crate::native_refresh::load_for_project(
-                args.datadir.as_deref(),
-                Some(&resources),
-                args.uptodate_settings.as_deref(),
-                args.uptodate_filaments.as_deref(),
+                crate::native_refresh::RefreshInputs {
+                    datadir: args.datadir.as_deref(),
+                    resources_dir: Some(&resources),
+                    settings: args.uptodate_settings.as_deref(),
+                    filaments: args.uptodate_filaments.as_deref(),
+                    #[cfg(target_os = "linux")]
+                    output: version_report,
+                },
                 source,
-                #[cfg(target_os = "linux")]
-                version_report,
             )
         })
         .transpose()?;

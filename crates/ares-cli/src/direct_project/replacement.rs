@@ -43,13 +43,16 @@ pub(super) fn slice(
         })
         .transpose()?;
     let refresh = native_refresh::load_for_replacement(
-        options.datadir,
-        None,
-        options.refresh_settings,
+        native_refresh::RefreshInputs {
+            datadir: options.datadir,
+            resources_dir: None,
+            settings: options.refresh_settings,
+            filaments: None,
+            #[cfg(target_os = "linux")]
+            output,
+        },
         &admitted,
         &filaments,
-        #[cfg(target_os = "linux")]
-        output,
     )?;
     let filename = input
         .file_name()

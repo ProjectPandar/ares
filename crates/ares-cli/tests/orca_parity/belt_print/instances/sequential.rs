@@ -1,12 +1,7 @@
-use std::{
-    fs,
-    io::{Cursor, Read, Write},
-};
+use std::fs;
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
-use regex::Regex;
 use serde_json::{Map, Value, json};
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{ARGS, OrcaRunner, result_code, run_ares, stages, write_input};
 use crate::runner::native_api_cli::NativeCase;
