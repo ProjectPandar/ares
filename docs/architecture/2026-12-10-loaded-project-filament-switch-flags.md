@@ -60,10 +60,9 @@ it.
 
 - The other steps of `sync_loaded_project_filament_config`:
   - the resize of `filament_map`, `filament_nozzle_map` and `filament_volume_map`
-    (8905-8926);
-  - the `filament_colour_type` fill (8939-8949).
-
-  None changed the browser's output on the probed fixtures.
+    (8905-8926), covered by `2026-12-10-loaded-project-filament-maps.md`;
+  - the `filament_colour_type` fill (8939-8949), already ported in
+    `project_selection/project_options.rs`.
 - Live device sync (Plater.cpp:2509-2514): the browser has no connected printer.
 - The CLI's default (OrcaSlicer.cpp:1344-1350) on the CLI's own project policy.
 - A separate geometry gap: `h2c-0.6-two-heads` differs from Native in wipe-tower travel even

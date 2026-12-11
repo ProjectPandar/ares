@@ -12,7 +12,7 @@ mod variants;
 
 use super::project_refresh::preset::{dirty_keys, strings};
 use crate::{
-    ProfileKind, Project, SliceError,
+    ProfileKind, Project, SliceError, option_definition,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 pub use collection::{PresetCollectionState, PresetOutcome, PresetRecord};
@@ -228,6 +228,28 @@ pub(super) fn refresh(
         }
     }
     result.insert_strings("filament_multi_colour", &multi);
+    // The same sync sizes the filament maps to the filament count, a missing map starting from its
+    // default (Plater.cpp:8911-8926).
+    for (key, fill) in [
+        ("filament_map", "1"),
+        ("filament_nozzle_map", "0"),
+        ("filament_volume_map", "0"),
+    ] {
+        let mut values = if raw.contains_key(key) {
+            strings(raw, key)
+        } else {
+            vec![
+                option_definition(key)
+                    .expect("registered filament map")
+                    .default_wire_value
+                    .to_owned(),
+            ]
+        };
+        if values.len() != colours.len() {
+            values.resize(colours.len(), fill.to_owned());
+            result.insert_strings(key, &values);
+        }
+    }
     // The same sync clears the saved Filament Track Switch flags, which only live device sync sets
     // (Plater.cpp:8952-8958).
     for key in ["has_filament_switcher", "enable_filament_dynamic_map"] {
