@@ -85,7 +85,10 @@ fn assert_selection(cwd: &Path, selector: u32, expected: &[u32]) {
     assert_eq!(ids, expected, "report in {cwd:?}");
 
     let members = read_members(&cwd.join(ARCHIVE));
-    let gcode = members
+    // Upstream appends plate G-code members in completion order
+    // (bbs_3mf.cpp:9026), like per-object members (bbs_3mf.cpp:7472);
+    // compare the embedded plate set, not its zip order.
+    let mut gcode = members
         .iter()
         .filter_map(|member| {
             member
@@ -96,6 +99,9 @@ fn assert_selection(cwd: &Path, selector: u32, expected: &[u32]) {
                 .ok()
         })
         .collect::<Vec<_>>();
+    gcode.sort_unstable();
+    let mut expected = expected.to_vec();
+    expected.sort_unstable();
     assert_eq!(gcode, expected, "archive in {cwd:?}");
     for entry in fs::read_dir(cwd).unwrap() {
         assert_ne!(entry.unwrap().path().extension(), Some("gcode".as_ref()));
