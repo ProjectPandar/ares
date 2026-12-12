@@ -49,6 +49,47 @@ Admit `--orient 2` for this route in
 `crates/ares-cli/src/direct_stl.rs` already forces orientation only for
 `--orient 1`, so value 2 follows the omission path.
 
+## Saved-project slice route
+
+The same flag applies to a saved 3MF sliced with `--slice <n>` and
+`--outputdir` on the direct CLI route, under the same admission as
+the saved volume transforms (single `.3mf` input, no preset
+replacement, no `--uptodate` refresh, no settings/model export).
+Upstream reads the flag only after transforms, orientation, and
+arranging (`src/OrcaSlicer.cpp:5067–5069,6272–6281`), over every
+loaded model object, so its argv position does not matter and
+`--ensure-on-bed=0` is an admitted no-op. `ModelObject::ensure_on_bed`
+returns early unless the object drops automatically
+(`src/libslic3r/Model.cpp:1896–1921`); Ares reads that state from
+the real per-instance `auto_drop` parsed from the saved item
+(`@auto_drop`, default true) through the existing
+`ensure_import_objects_on_bed` predicate — no constant substitute.
+No measured witness reaches `auto_drop=false` on this route, so the
+lift is witnessed on auto-drop objects only and the predicate is
+kept as the upstream early return.
+
+Thread the resolved boolean through `SlicerContext`
+(`cli_ensure_on_bed`, mirroring `cli_force_arrange`) into the
+`SavedCliBytes` carrier at the constructions that already carry
+saved transforms, and apply `ensure_import_objects_on_bed`
+after transforms, orientation, and forced arrange in the slice
+prepare step. Carriers without a transforms channel (forced
+refresh streaming, validated catalog) keep the flag unset, exactly
+as they keep transforms unset. The preset-replacement route and
+plain (non-saved) 3MF inputs have no such carrier and keep the
+current refusal; they are deferred with their baseline gaps.
+
+Parity witness: a 10x30x10 bar STL resaved by Native at test
+runtime (`--export-3mf` with the repository preset fixtures), then
+sliced `--slice 1` with and without `--rotate-x 90`:
+
+| Arguments | Expected result |
+| --- | --- |
+| `--rotate-x 90` | Sunk rotated pose; the control |
+| `--rotate-x 90 --ensure-on-bed` | Lifted pose, whole output differs from the control |
+| `--rotate-x 90 --ensure-on-bed=0` | Whole output matches the control |
+| `--ensure-on-bed` | The grounded saved pose, matches the omitted-flag control |
+
 ## Prior saved-project implementation
 
 The unmerged saved-3MF patch `7c649bb5ea` establishes two rules reused
@@ -58,8 +99,9 @@ parser and the auto-drop grounding operation, so this slice wires those
 operations into the direct STL route. The current saved-plate rotation
 implementation `8d7fd8d6a5` supersedes the patch's X/Y rotation code, and
 `42adba8aaf` applies that same rotation math to a direct STL. The patch's
-saved-3MF grounding contract remains separate work because it depends on
-archive auto-drop metadata and the saved-project action route.
+saved-3MF grounding contract is landed by the saved-project slice
+route above, threaded through the same carrier as the saved
+transforms and applied with the same auto-drop grounding operation.
 
 ## Parity cases
 
