@@ -86,7 +86,9 @@ const cell = (dialog: Locator, from: number, to: number) =>
 
 const multiplier = (dialog: Locator) => dialog.getByRole("spinbutton", { name: "Multiplier", exact: true });
 
-test("the flushing volumes dialog edits what Save Project, the G-code and undo follow", async ({ page }, info) => {
+test("the flushing volumes dialog edits what Save Project and the G-code follow and undo leaves", async ({
+  page,
+}, info) => {
   test.setTimeout(300_000);
   const source = "type1-compacted-exit/x1c-two-slots.3mf";
   // Without the prime tower's unrelated arc quantization, and with one thumbnail size for the native route.
@@ -166,12 +168,12 @@ test("the flushing volumes dialog edits what Save Project, the G-code and undo f
   expect(configLine(browser, "flush_volumes_matrix")).toBe("0,150,90,0");
   expect(configLine(browser, "flush_multiplier")).toBe("0.5");
 
-  // Unlike upstream, the edit is undoable (docs/architecture/web-flushing-volumes-dialog.md). Undo is a
-  // Prepare action (Plater.cpp:8125, 8228, 24049).
+  // The dialog takes no undo snapshot (open_flushing_dialog, WipeTowerDialog.cpp:273-290), and undo and redo restore
+  // no project config (Plater.cpp:15415-15554). Undo is a Prepare action (Plater.cpp:8125, 8228, 24049).
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await page.keyboard.press("Control+z");
-  await expect(flushingVolumes(page)).not.toHaveCSS("border-color", WARNING);
-  expect(await savedSettings(page, info.outputPath("undone.3mf"))).toBe(recalculated);
+  await expect(flushingVolumes(page)).toHaveCSS("border-color", WARNING);
+  expect(JSON.parse(await savedSettings(page, info.outputPath("undone.3mf")))).toEqual(saved);
   await page.keyboard.press("Control+y");
   await expect(flushingVolumes(page)).toHaveCSS("border-color", WARNING);
   expect(JSON.parse(await savedSettings(page, info.outputPath("redone.3mf")))).toEqual(saved);

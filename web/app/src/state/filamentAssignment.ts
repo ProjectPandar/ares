@@ -21,13 +21,12 @@ export function activeFilamentNames(selection: PresetSelection | null, scene: Sc
 }
 
 /**
- * A slot edit under its snapshot. Adding or editing a mixed filament takes none (`create_mixed_filament_from_result`,
- * Plater.cpp:5042-5186; `edit_mixed_filament`, :5188-5343), so it is no undo step.
+ * A slot edit. None takes a snapshot (Add/Delete/Merge, Plater.cpp:5826-5895; the colour, PresetComboBoxes.cpp:1629-1663;
+ * the flushing volumes, WipeTowerDialog.cpp:273-290; Add/Edit Mixed, Plater.cpp:5042-5343), so none is an undo step.
  */
 export async function editFilamentSlots(edit: FilamentSlotEdit) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  if (edit.kind !== "add_mixed" && edit.kind !== "edit_mixed") takeSnapshot();
   const layout = await plater.editFilamentSlots(edit);
   if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
 }

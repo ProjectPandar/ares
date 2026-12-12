@@ -88,7 +88,9 @@ async function openPicker(page: Page, slot: number) {
   return picker;
 }
 
-test("the slot colour picker sets a gradient that Save Project, the G-code and undo follow", async ({ page }, info) => {
+test("the slot colour picker sets a gradient that Save Project and the G-code follow and undo leaves", async ({
+  page,
+}, info) => {
   test.setTimeout(240_000);
   const project = editedProject("type1-compacted-exit/x1c-two-slots.3mf", info.outputPath("two-slots.3mf"), (s) => {
     s.enable_prime_tower = "0";
@@ -140,14 +142,13 @@ test("the slot colour picker sets a gradient that Save Project, the G-code and u
   expect(configLine(gcode, "extruder_colour")).toBe("#CF3020;#00C1AE");
   expect(configLine(gcode, "filament_colour_type")).toBeUndefined();
 
-  // An Ares colour edit is undoable, unlike upstream (docs/architecture/web-slot-colour-picker.md).
-  // Undo is a Prepare action: Preview binds no undo key (Plater.cpp:8125, 8228) and can_undo needs the 3D view
-  // (Plater.cpp:24049).
+  // A colour edit takes no undo snapshot (sync_colour_config, PresetComboBoxes.cpp:1629-1663), and undo restores no
+  // project config (Plater.cpp:15415-15554). Undo is a Prepare action: Preview binds no undo key (Plater.cpp:8125,
+  // 8228) and can_undo needs the 3D view (Plater.cpp:24049).
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await page.keyboard.press("Control+z");
-  await expect(swatch).toHaveCSS("background-color", "rgb(48, 124, 192)");
-  await expect(swatch).toHaveCSS("background-image", "none");
-  expect(await savedSettings(page, info.outputPath("undone.3mf"))).toBe(original);
+  await expect(swatch).toHaveCSS("background-image", "linear-gradient(to right, rgb(0, 193, 174), rgb(0, 85, 255))");
+  expect(JSON.parse(await savedSettings(page, info.outputPath("undone.3mf")))).toEqual(saved);
 });
 
 test("a colour edit remembers only its own slot's colour keys", async ({ page }) => {

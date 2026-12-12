@@ -178,13 +178,14 @@ fn recolouring_a_slot_recomputes_only_its_transitions_like_an_added_slot_of_that
         .unwrap();
     assert_eq!(opaque.slots[2].colours, ["#0A0B0C"]);
 
+    // A snapshot holds no slot edit (`UndoRedo.cpp:937-981`): loading one leaves the recolours.
+    let edited = matrix(&session);
     session.load_snapshot(&before_solid);
-    assert_eq!(session.filament_slots().slots[0].colour, "#CF3020");
-    assert_eq!(
-        session.filament_slots().slots[1].colours,
-        ["#00C1AE", "#0055FF"]
-    );
-    assert_eq!(matrix(&session), recoloured);
+    let slots = session.filament_slots().slots;
+    assert_eq!(slots[0].colour, "#AABBCC80");
+    assert_eq!(slots[1].colours, ["#00C1AE", "#0055FF"]);
+    assert_eq!(slots[2].colours, ["#0A0B0C"]);
+    assert_eq!(matrix(&session), edited);
 }
 
 #[test]

@@ -73,7 +73,7 @@ fn slot_archive(mixed: bool, with_ticks: bool) -> Vec<u8> {
 }
 
 #[test]
-fn merging_an_empty_first_slot_into_a_later_slot_shifts_assignments_and_supports_undo() {
+fn merging_an_empty_first_slot_into_a_later_slot_shifts_assignments_and_undo_keeps_the_slots() {
     let mut session = PlaterSession::load(three_slots(false)).unwrap();
     let second = FilamentTarget {
         object: session.project().objects()[1].id(),
@@ -106,8 +106,10 @@ fn merging_an_empty_first_slot_into_a_later_slot_shifts_assignments_and_supports
     };
     assert_eq!(assignments(&session), [Some(2), Some(2)]);
     let after_merge = session.snapshot();
+    // The merge takes no snapshot (`Plater.cpp:5826-5895`): undo restores the saved assignments
+    // without a remap and leaves the two slots.
     session.load_snapshot(&before_merge);
-    assert_eq!(session.filament_slots().slots[0].preset, "");
+    assert_eq!(session.filament_slots().slots.len(), 2);
     assert_eq!(assignments(&session), [Some(1), Some(3)]);
     session.load_snapshot(&after_merge);
     assert_eq!(session.filament_slots().slots.len(), 2);

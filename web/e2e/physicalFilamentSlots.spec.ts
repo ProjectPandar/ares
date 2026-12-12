@@ -28,7 +28,7 @@ async function openProject(
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
-test("adding and merging physical filaments updates Prepare assignments and can be undone", async ({ page }) => {
+test("adding and merging physical filaments updates Prepare assignments and is no undo step", async ({ page }) => {
   await openProject(page, "Bambu Lab", fixture("modifier-feature-filament/control.3mf"));
   const rows = page.getByTestId("object-list");
   const obj = rows.getByRole("treeitem").filter({ hasText: "cube10.stl" }).first();
@@ -41,7 +41,10 @@ test("adding and merging physical filaments updates Prepare assignments and can 
   await expect(third).toBeVisible();
   await removeLast.click();
   await expect(third).toHaveCount(0);
+  // No slot edit takes an undo snapshot (Plater.cpp:5826-5895), so undo has nothing to go back to.
   await page.keyboard.press("Control+z");
+  await expect(third).toHaveCount(0);
+  await add.click();
   await expect(third).toBeVisible();
 
   const actions = page.getByRole("button", { name: "Filament 1 actions", exact: true });
@@ -57,9 +60,8 @@ test("adding and merging physical filaments updates Prepare assignments and can 
   await expect(third).toHaveCount(0);
   await expect(obj.getByRole("img", { name: "Filament 2", exact: true })).toBeVisible();
   await page.keyboard.press("Control+z");
-  await expect(third).toBeVisible();
-  await expect(obj.getByRole("img", { name: "Filament 1", exact: true })).toBeVisible();
   await page.keyboard.press("Control+Shift+z");
+  await expect(third).toHaveCount(0);
   await expect(obj.getByRole("img", { name: "Filament 2", exact: true })).toBeVisible();
 
   await actions.click();
@@ -99,9 +101,10 @@ test("the filament editor follows the surviving position after deleting a slot",
   await expect(density).toHaveValue("1.45");
   await editor.getByRole("button", { name: "Close", exact: true }).click();
 
+  // The Delete is no undo step: the one slot left stays the former slot 2.
   await page.keyboard.press("Control+z");
-  await editFirst();
-  await expect(density).toHaveValue("1.23");
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  await expect(density).toHaveValue("1.45");
 });
 
 async function sliceDownload(page: Page, path: string) {
