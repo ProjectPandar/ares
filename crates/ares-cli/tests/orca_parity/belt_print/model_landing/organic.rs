@@ -1,6 +1,6 @@
 use super::super::organic_support::CANTILEVER;
 use super::{
-    assert_no_support, hybrid_shelf, matches_reference, native_slice,
+    assert_no_support, hybrid_shelf, hybrid_shelf_two_slots, matches_reference, native_slice,
     painted::{lateral_shelves, paint_shelf_facets},
     project, reference, support_motion, support_motion_in,
 };
@@ -314,6 +314,33 @@ async fn default_tree_can_land_on_one_mixed_painted_belt_placement() {
         motion.base_moves > 0 && motion.interface_moves > 0,
         "{work:?}: {motion:?}"
     );
+    matches_reference(&native, &work, &input).await;
+}
+
+#[tokio::test]
+async fn default_tree_plate_only_matches_native_with_a_second_used_filament_on_lateral_copies() {
+    second_used_lateral_matches_native("default-second-used-lateral", "default").await;
+}
+
+#[tokio::test]
+async fn tree_strong_plate_only_matches_native_with_a_second_used_filament_on_lateral_copies() {
+    second_used_lateral_matches_native("tree-strong-second-used-lateral", "tree_strong").await;
+}
+
+async fn second_used_lateral_matches_native(scenario: &str, style: &str) {
+    let Some(runner) = reference() else { return };
+    let work = runner.work_dir().join(scenario);
+    let input = lateral_shelves(&project(
+        &hybrid_shelf_two_slots("1", "1"),
+        &[("support_style", style), ("solid_infill_filament", "2")],
+        false,
+    ));
+    let native = native_slice(&runner, &work, &input);
+    for left in [true, false] {
+        let region = |x| (x < 110.0) == left;
+        let motion = support_motion_in(&native, region);
+        assert!(motion.base_moves > 0, "{work:?}: {motion:?}");
+    }
     matches_reference(&native, &work, &input).await;
 }
 
