@@ -11,6 +11,7 @@ import {
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
 import { Section } from "./Section";
+import { ObjectManipulationAlign } from "./ObjectManipulationAlign";
 
 const AXES = ["X", "Y", "Z"] as const;
 type Axis = 0 | 1 | 2;
@@ -188,6 +189,11 @@ export function ObjectManipulation() {
             />
             Uniform scale
           </label>
+          <ObjectManipulationAlign
+            object={object}
+            instances={scene!.objects[object].instances.length}
+            disabled={slicing}
+          />
         </>
       )}
     </Section>

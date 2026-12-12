@@ -63,7 +63,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "centerObjects":
       return session.centerObjects(Uint32Array.from(edit.objects));
     case "align":
-      return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType));
+      return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType), alignParentCode(edit.parent));
     case "distribute":
       return session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
     case "dropObject":
@@ -105,6 +105,11 @@ function alignTypeCode(
     case "centerZ":
       return 8;
   }
+}
+
+/** The WASM align binding's parent code: 0 = the selection, 1 = the holding plate (`align_parent`). */
+function alignParentCode(parent: "selection" | "plate"): 0 | 1 {
+  return parent === "plate" ? 1 : 0;
 }
 
 /** The WASM distribute binding's type code: 0 = left-right (`AlignType::DISTRIBUTE_X`), 1 = front-back (`AlignType::DISTRIBUTE_Y`), 2 = top-bottom (`AlignType::DISTRIBUTE_Z`). */

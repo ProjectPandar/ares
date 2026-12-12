@@ -200,14 +200,23 @@ export async function centerObjects(objects: readonly number[]) {
   applyLayout(await plater!.centerObjects(objects), currentPlate);
 }
 
-/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum (or, for the center types, the selection bbox center) of the align type. */
+/** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum (or, for the center types, the selection bbox center) of the align type. The Move gizmo panel's plate mode passes "plate": every selected instance shifts by the one shared displacement to the holding plate's box (`align_parent`, `GLGizmoAlignment.cpp:664-691`). */
 async function alignObjects(
   alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
   objects: readonly number[],
+  parent: "selection" | "plate" = "selection",
 ) {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
-  applyLayout(await plater!.align(alignType, objects), currentPlate);
+  applyLayout(await plater!.align(alignType, objects, parent), currentPlate);
+}
+
+/** The Move gizmo panel's plate-mode align items (`align_parent=true`): the whole selection shifts to the holding plate's box on the type's axis. */
+export async function alignToPlate(
+  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY",
+  objects: readonly number[],
+) {
+  await alignObjects(alignType, objects, "plate");
 }
 
 /** The menu's "Align left" (-X): the smallest left over the selection. */

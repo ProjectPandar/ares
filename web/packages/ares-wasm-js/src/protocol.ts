@@ -51,6 +51,7 @@ export type PlaterEdit =
   | {
       op: "align";
       alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
+      parent: "selection" | "plate";
       objects: readonly number[];
     }
   | { op: "distribute"; distributeType: "x" | "y" | "z"; objects: readonly number[] }

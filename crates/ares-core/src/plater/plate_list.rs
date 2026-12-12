@@ -183,7 +183,7 @@ impl PlateList {
     }
 
     /// `PartPlate::get_build_volume` (`PartPlate.cpp:3280-3299`) of a plate at `origin`.
-    fn plate_box(&self, origin: [f64; 2]) -> BoundingBox {
+    pub(in crate::plater) fn plate_box(&self, origin: [f64; 2]) -> BoundingBox {
         let (min, max) = self.shape;
         (
             [

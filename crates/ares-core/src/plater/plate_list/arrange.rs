@@ -161,7 +161,7 @@ impl PlateList {
     }
 
     /// The first plate holding `key` (`contain_instance`).
-    fn holding_plate(&self, key: InstanceKey) -> Option<usize> {
+    pub(in crate::plater) fn holding_plate(&self, key: InstanceKey) -> Option<usize> {
         self.plates
             .iter()
             .position(|plate| plate.instances.contains(&key))
