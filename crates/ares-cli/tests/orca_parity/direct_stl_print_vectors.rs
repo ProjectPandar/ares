@@ -41,6 +41,73 @@ fn recognized_but_disallowed_enum_matches_native_setup_failure() {
     );
 }
 
+const SPIRAL_COMPANIONS: &[&str] = &[
+    "--wall-loops=1",
+    "--sparse-infill-density=0%",
+    "--top-shell-layers=0",
+];
+
+#[test]
+fn spiral_mode_alone_rejected_at_setup_as_native() {
+    rejects_at_setup(
+        &["--spiral-mode=1"],
+        &[
+            "sparse_infill_density: Invalid value when spiral vase mode is enabled: 20.000000",
+            "top_shell_layers: Invalid value when spiral vase mode is enabled: 4",
+            "wall_loops: Invalid value when spiral vase mode is enabled: 2",
+        ],
+    );
+}
+
+#[test]
+fn spiral_mode_wall_loops_rejected_at_setup_as_native() {
+    let mut options = vec!["--spiral-mode=1", "--wall-loops=2"];
+    options.extend(SPIRAL_COMPANIONS[1..].iter().copied());
+    rejects_at_setup(
+        &options,
+        &["wall_loops: Invalid value when spiral vase mode is enabled: 2"],
+    );
+}
+
+#[test]
+fn spiral_mode_support_rejected_at_setup_as_native() {
+    let mut options = vec!["--spiral-mode=1"];
+    options.extend(SPIRAL_COMPANIONS.iter().copied());
+    options.push("--enable-support=1");
+    rejects_at_setup(
+        &options,
+        &["enable_support: Invalid value when spiral vase mode is enabled: 1"],
+    );
+}
+
+#[test]
+fn spiral_mode_enforced_support_rejected_at_setup_as_native() {
+    let mut options = vec!["--spiral-mode=1"];
+    options.extend(SPIRAL_COMPANIONS.iter().copied());
+    options.push("--enforce-support-layers=2");
+    rejects_at_setup(
+        &options,
+        &["enforce_support_layers: Invalid value when spiral vase mode is enabled: 2"],
+    );
+}
+
+#[test]
+fn spiral_mode_valid_companions_slice_as_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("spiral slice requires Native OrcaSlicer");
+        return;
+    };
+    let root = runner.work_dir();
+    let mut options = vec!["--spiral-mode=1"];
+    options.extend(SPIRAL_COMPANIONS.iter().copied());
+    let argv = fixture_arguments(root, "0")(&options);
+    let (native_report, native_gcode) = slice(runner.bin(), root, "native", &argv);
+    let (ares_report, ares_gcode) =
+        slice(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
+    assert_eq!(ares_report, native_report, "whole report at {root:?}");
+    assert!(ares_gcode == native_gcode, "whole G-code at {root:?}");
+}
+
 pub(super) fn rejects_at_setup(options: &[&str], diagnostics: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("setup rejection requires Native OrcaSlicer");
