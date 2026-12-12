@@ -212,6 +212,44 @@ pub enum ProjectVolumeType {
     SupportBlocker,
 }
 
+// Model.cpp:2924-2935 type strings; stored on the volume beside its
+// ParameterModifier type (bbs_3mf.cpp:8343-8347 writes the base type
+// as the subtype and the seam type as metadata).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreciseSeamType {
+    Center,
+    Left,
+    Right,
+    Enforced,
+    Blocked,
+    Neutral,
+}
+
+impl PreciseSeamType {
+    pub(crate) fn from_wire(value: &str) -> Option<Self> {
+        Some(match value {
+            "precise_seam_center" => Self::Center,
+            "precise_seam_left" => Self::Left,
+            "precise_seam_right" => Self::Right,
+            "precise_seam_enforced" => Self::Enforced,
+            "precise_seam_blocked" => Self::Blocked,
+            "precise_seam_neutral" => Self::Neutral,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn wire(self) -> &'static str {
+        match self {
+            Self::Center => "precise_seam_center",
+            Self::Left => "precise_seam_left",
+            Self::Right => "precise_seam_right",
+            Self::Enforced => "precise_seam_enforced",
+            Self::Blocked => "precise_seam_blocked",
+            Self::Neutral => "precise_seam_neutral",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectVolume {
     source_model_path: String,
@@ -220,6 +258,7 @@ pub struct ProjectVolume {
     transform: Transform3d,
     name: String,
     volume_type: ProjectVolumeType,
+    precise_seam: Option<PreciseSeamType>,
     pub(in crate::project) cut_connector: Option<super::cut_information::CutConnector>,
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
@@ -249,6 +288,7 @@ impl ProjectVolume {
             transform,
             name: metadata.0,
             volume_type: metadata.1,
+            precise_seam: None,
             cut_connector: None,
             region_overrides: metadata.2,
             source_transform: metadata.3,
@@ -277,6 +317,14 @@ impl ProjectVolume {
 
     pub fn volume_type(&self) -> ProjectVolumeType {
         self.volume_type
+    }
+
+    pub fn precise_seam(&self) -> Option<PreciseSeamType> {
+        self.precise_seam
+    }
+
+    pub(crate) fn set_precise_seam(&mut self, precise_seam: Option<PreciseSeamType>) {
+        self.precise_seam = precise_seam;
     }
 
     pub fn region_overrides(&self) -> &RegionOptionOverrides {
