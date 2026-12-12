@@ -51,12 +51,12 @@ let
   '';
 in
 assert nixpkgs != "";
-assert cpus == "16-19";
+assert cpus == "" || builtins.match "[0-9]+-[0-9]+" cpus != null;
 pkgs.orca-slicer.overrideAttrs (old: {
   pname = "orca-align-cross-plate-actions";
   version = pin;
   src = source;
-  patches = (if seeded == "1" then [ ./seed.patch ] else []) ++ [ ./align-cross-plate.patch ];
+  patches = (if seeded == "1" then [ ./orca-release/seed.patch ] else []) ++ [ ./align-cross-plate.patch ];
   prePatch = ''
     substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
   '';
