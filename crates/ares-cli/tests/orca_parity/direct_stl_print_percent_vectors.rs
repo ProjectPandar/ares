@@ -1,4 +1,4 @@
-use super::direct_stl_print_vectors::{compare, rejects, rejects_at_setup};
+use super::direct_stl_print_vectors::{compare, compare_footer, rejects, rejects_at_setup};
 
 const FORWARD_MOVE: &[&str] = &["G1 X-1.191 Y-2.193"];
 const REVERSE_MOVE: &[&str] = &["G1 X-1.174 Y-2.198"];
@@ -236,4 +236,26 @@ fn rejects_percent(flag: &str, diagnostic: Option<&str>) {
 #[test]
 fn trailing_comma_percent_vector_matches_native() {
     compare_shrink(&["--filament-shrink=99.5%,", "--slice", "0"], "99.5%", &[]);
+}
+
+#[test]
+fn nullable_percent_ironing_flow_matches_native() {
+    compare(
+        &["--filament-ironing-flow=85%", "--slice", "0"],
+        "filament_ironing_flow",
+        "85%",
+        ";filament_ironing_flow;filament_ironing_flow;",
+        &[],
+    );
+}
+
+#[test]
+fn nil_ironing_flow_omits_footer_line_like_native() {
+    compare_footer(
+        &["--filament-ironing-flow=nil", "--slice", "0"],
+        "filament_ironing_flow",
+        None,
+        ";filament_ironing_flow;filament_ironing_flow;",
+        &[],
+    );
 }

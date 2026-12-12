@@ -509,3 +509,45 @@ saved-lane `nil` float-or-percent feedrate divergence, and the empty
 attached operand shape (`--key=`), which upstream `read_cli` resolves by
 consuming the next argv token for non-bool kinds (`Config.cpp:1843-1849`)
 and which binding stays rejected.
+
+## Point, nullable floats and nullable percents kinds on direct STL and saved routes
+
+Admit the remaining registry kinds `Point` (4 definitions), `FloatsNullable`
+(56) and `PercentsNullable` (3) in the same registry-driven dispatch, with
+no per-key lists. Upstream nullable creation lives in
+`ConfigOptionDef::create_empty_option` (`Config.cpp:284-292`): a nullable
+`coFloats` def creates `ConfigOptionFloatsNullable` and a nullable
+`coPercents` def creates `ConfigOptionPercentsNullable` (for example
+`bridge_speed` at `PrintConfig.cpp:2043-2055` and `filament_ironing_flow`
+at `PrintConfig.cpp:4191`). The floats deserialize loop
+(`Config.hpp:932-953`) streams each comma item, maps the `nil` sentinel to
+the NaN value for nullable types and ignores the trailing optional `%``
+for percents; percents serialize with `%` unless nil
+(`Config.hpp:1300-1329`). Nullable vector operands therefore go through
+the shared `parse_nullable_vector_operand` splitter with the same single
+float and percent element rules the plain `Floats` and `Percents` kinds
+use; no second copy of either element rule is introduced.
+
+`Point` is the `coPoint` single 2D point (`Config.hpp:1534-1570`): its
+deserialize accepts both the `x,y` and the `xXy` spelling (the two
+`sscanf` forms) and serialize emits `x,y`. The CLI parser validates the
+operand through the core decoder (`decode_config_value` with
+`OptionValueKind::Point`, `crates/ares-core/src/options/decode.rs:285`),
+which is the one implementation of that deserialize; no CLI-side `sscanf`
+clone is added. `Point` joins the scalar last-operand rule in `resolve()`
+so the comma spelling is kept as one operand instead of being split.
+
+Witnesses, both lanes and whole G-code after only the producer banner is
+masked: direct-STL `--best-object-pos=0.5x0.5` and `--best-object-pos=0.5,0.5`
+(both footer `0.5,0.5`), `--bed-mesh-min=-100x-100`, `--bridge-speed=30`,
+`--bridge-speed=nil` (no footer line), `--filament-ironing-flow=85%` and
+`--filament-ironing-flow=nil` (no footer line); saved-slice
+`--best-object-pos=0.5x0.5`, `--bridge-speed=30` and
+`--filament-ironing-flow=85%`.
+
+Deferred: nil elements that reach bridge or outer-wall speeds on the
+saved route, and nil-containing outer-wall operands, hit the existing
+non-finite feedrate guard in Ares while Native slices them; those shapes
+stay excluded from the witnesses and tied to the separate
+float-or-percent nil feedrate localization. Invalid-operand exit and text
+parity and the empty attached operand shape stay as they are.
