@@ -32,6 +32,7 @@ pub(super) fn polylines(
             object_bounding_box: crate::geometry::BoundingBox::from_expolygon(area)
                 .expect("ironing area has a contour"),
             calibration_order: false,
+            fill_order: crate::ProcessSurfaceFillOrder::Default,
         },
         scale,
     )

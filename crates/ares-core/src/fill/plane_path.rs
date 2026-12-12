@@ -16,7 +16,7 @@ use super::{
     multiline_offset,
 };
 use crate::{
-    ProcessCenterOfSurfacePattern,
+    ProcessCenterOfSurfacePattern, ProcessSurfaceFillOrder,
     geometry::{
         BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
         intersection_open_polylines, offset_expolygon,
@@ -46,6 +46,7 @@ pub(crate) struct PlanePathFillParams {
     pub(crate) anchor_length_max: f32,
     pub(crate) object_bounding_box: BoundingBox,
     pub(crate) calibration_order: bool,
+    pub(crate) fill_order: ProcessSurfaceFillOrder,
 }
 
 pub(crate) fn fill_surface(
@@ -150,6 +151,7 @@ fn fill_component(
         return Ok(Vec::new());
     }
 
+    let source = Polyline::new(points.clone());
     let polylines = multiline_offset::apply(
         vec![Polyline::new(points)],
         params.multiline,
@@ -163,7 +165,19 @@ fn fill_component(
     }
     let mut chained = if params.anchor_length_max < 0.05 || params.density > 0.5 {
         let mut clipped = clipped;
-        ordering::chain(&mut clipped, pattern, params.calibration_order, scale);
+        // `FillPlanePath.cpp:156-194`: calibration only under a
+        // Default fill order; a forced order restores source order
+        // (and flips everything for inward); otherwise chain.
+        if params.calibration_order && params.fill_order == ProcessSurfaceFillOrder::Default {
+            ordering::chain(&mut clipped, pattern, true, scale);
+        } else if params.fill_order != ProcessSurfaceFillOrder::Default {
+            ordering::restore_source_path_order(&source, &mut clipped);
+            if params.fill_order == ProcessSurfaceFillOrder::Inward {
+                ordering::reverse_fragments(&mut clipped);
+            }
+        } else {
+            ordering::chain(&mut clipped, pattern, false, scale);
+        }
         clipped
     } else {
         connect_infill(

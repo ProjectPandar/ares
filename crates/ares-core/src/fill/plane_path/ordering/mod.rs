@@ -1,8 +1,21 @@
+mod source_order;
+
 use super::PlanePathPattern;
 use crate::{
     geometry::{Point, Polyline},
     project_slice::chain_polylines,
 };
+
+pub(super) use source_order::restore_source_path_order;
+
+/// `FillPlanePath.cpp:188-191`: inward flips the fragment list
+/// and every fragment.
+pub(super) fn reverse_fragments(fragments: &mut [Polyline]) {
+    fragments.reverse();
+    for fragment in fragments.iter_mut() {
+        fragment.reverse();
+    }
+}
 
 // `FillPlanePath.cpp:130-160`: every plane-path pattern chains through
 // `chain_polylines` (greedy2 + two-exchange flipping,
