@@ -134,6 +134,9 @@ mod initialized_overhang_intersections;
 #[path = "j1_used_extruder_mask_follows_emitted_tools.rs"]
 mod j1_used_extruder_mask_follows_emitted_tools;
 #[cfg(test)]
+#[path = "lateral_bridge_anchoring.rs"]
+mod lateral_bridge_anchoring;
+#[cfg(test)]
 #[path = "layer_change_current_filament.rs"]
 mod layer_change_current_filament;
 #[cfg(test)]
