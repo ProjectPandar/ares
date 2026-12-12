@@ -1,5 +1,5 @@
 import type { SceneObject } from "@ares-slicer/wasm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   centerObject,
   centerObjects,
@@ -13,6 +13,7 @@ import {
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
 import { FilamentAssignment } from "./FilamentAssignment";
+import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
@@ -96,6 +97,18 @@ export function ObjectMenu({
   const multiAutoDrop = multiObjects.some((index) => sceneObjects?.[index]?.instances[0]?.auto_drop !== false);
   const edits = instanceEdits(useApp((state) => state.scene?.objects.find(({ id }) => id === objectId)));
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const plater = useApp((state) => state.plater);
+  // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
+  const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
+  const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
+  useEffect(() => {
+    if (!wholeObject || !plater) return;
+    let stale = false;
+    void plater.showsFlushOptions(object).then((shown) => !stale && setFlush({ object, shown }));
+    return () => {
+      stale = true;
+    };
+  }, [plater, object, wholeObject]);
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -114,9 +127,13 @@ export function ObjectMenu({
       className="context-menu"
       role="menu"
       aria-label="Object menu"
+      aria-busy={wholeObject && flush?.object !== object}
       style={{ left: position[0], top: position[1] }}
     >
       <FilamentAssignment targets={targets} onClose={onClose} />
+      {wholeObject && flush?.object === object && flush.shown && (
+        <ObjectFlushOptions object={object} onClose={onClose} />
+      )}
       {volume === undefined && targets.length === 1 && (
         <>
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
