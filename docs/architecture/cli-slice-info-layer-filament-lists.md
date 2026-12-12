@@ -97,11 +97,21 @@ whole member is the comparison surface:
 - By-object two-object plate (slots 1 and 2): Native entries
   `1` ranges `10 19` then `0` ranges `0 9` (concatenated scoped
   orderings); Ares one `0` range.
-- By-object two-object plate with support (slots 1 and 2,
-  `support_filament=2`): the first object's scoped layers split
-  into support+object and object-only sets and the second
-  object's layers carry its single filament, giving three map
-  entries in hash iteration order (`1`, then `0`, then `0 1`).
+- By-object three-object plate (slots 1, 2 and 3): three
+  single-filament entries (`2`, then `1`, then `0`), exercising
+  map iteration order beyond two keys and the per-instance
+  concatenation of scoped orderings.
+
+A two-object support plate printed by object produces three
+entries on the reference slicer (`1`, `0`, then `0 1` in the
+measured support geometry), but it is not a suite witness: the
+reference resave used to build the input reorders the model
+objects per lane, and the seeded input exposes a pre-existing
+emitter divergence on that plate (prediction and per-filament
+amounts differ, not only the layer lists). That divergence is
+outside this member and stays for its own premise; the
+three-object witness above covers the same concatenation and
+ordering behaviour on a plate both lanes slice identically.
 - Single-filament control: one entry `0 9` on both sides,
   byte-identical before and after.
 
