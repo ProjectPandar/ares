@@ -149,6 +149,12 @@ pub(super) fn admit(
             ) => resolved.usage.supported_used_filaments.len() == 1,
             (ProcessSupportType::NormalAuto, _)
             | (
+                ProcessSupportType::NormalManual,
+                ProcessSupportStyle::Default
+                | ProcessSupportStyle::Grid
+                | ProcessSupportStyle::Snug,
+            )
+            | (
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::TreeHybrid
                 | ProcessSupportStyle::Organic
