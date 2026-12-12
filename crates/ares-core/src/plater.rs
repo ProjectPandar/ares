@@ -39,7 +39,7 @@ pub use lay_on_face::{
 };
 pub(crate) use lay_on_face::{apply_ground_face, lay_on_face_instance};
 mod physical_slots;
-pub(crate) use physical_slots::SlotChange;
+pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;
 mod slot_colour;
 pub(crate) use flushing_volumes::FlushEdit;

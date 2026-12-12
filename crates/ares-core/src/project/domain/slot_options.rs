@@ -1,5 +1,5 @@
 use super::Project;
-use crate::plater::{SlotChange, SlotEdit};
+use crate::plater::{NewSlot, SlotChange, SlotEdit};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{FilamentSlot, FilamentSlotState, ProjectSettings, SliceError};
 
@@ -43,45 +43,6 @@ impl Project {
             }
         }
         Ok(())
-    }
-
-    pub(crate) fn filament_slots(&self) -> Vec<FilamentSlot> {
-        let settings = self.settings();
-        let names = &settings.project.preset.filament_settings_id.0;
-        let flags = self.documents.project_settings_raw.get("filament_is_mixed");
-        let components = self
-            .documents
-            .project_settings_raw
-            .get("filament_mixed_components");
-        settings
-            .filament
-            .gcode
-            .filament_colour
-            .0
-            .iter()
-            .enumerate()
-            .map(|(index, colour)| {
-                let is_mixed = flags
-                    .and_then(|flags| flags.element(index))
-                    .and_then(RawConfigValue::token)
-                    .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"));
-                let (colours, gradient) = self.slot_colours(index, colour);
-                FilamentSlot {
-                    preset: names.get(index).cloned().unwrap_or_default(),
-                    colour: colour.clone(),
-                    colours,
-                    gradient,
-                    is_mixed,
-                    components: components
-                        .filter(|_| is_mixed)
-                        .and_then(|values| values.element(index))
-                        .and_then(RawConfigValue::token)
-                        .as_deref()
-                        .map(parse_mixed_components)
-                        .unwrap_or_default(),
-                }
-            })
-            .collect()
     }
 
     pub(crate) fn slot_options_snapshot(&self) -> SlotOptionsSnapshot {
@@ -149,15 +110,13 @@ impl Project {
         ] {
             set_values(&mut raw, key, values.into_iter().map(text).collect());
         }
-        let last = slots
-            .last()
-            .map(|slot| slot.preset.as_str())
-            .unwrap_or_default();
+        let source = change.inserted().and_then(|slot| slot.source(slots.len()));
         let names = (0..count)
             .map(|index| {
                 change
                     .previous_index(index)
-                    .map_or(last, |old| slots[old].preset.as_str())
+                    .or(source)
+                    .map_or("", |old| slots[old].preset.as_str())
             })
             .collect::<Vec<_>>();
         set_values(
@@ -201,7 +160,12 @@ impl Project {
             }
         }
         self.refresh_slot_settings(&raw)?;
-        if let SlotChange::Insert { at, .. } = change {
+        // No auto_calc_flushing_volumes runs for a mixed slot (`Plater.cpp:5042-5139`).
+        if let SlotChange::Insert {
+            at,
+            slot: NewSlot::Physical(_),
+        } = change
+        {
             let mixed: Vec<_> = (0..count)
                 .map(|index| {
                     change
@@ -227,13 +191,12 @@ fn resize_option_vectors(
     (slots, count): (&[FilamentSlot], usize),
     change: SlotChange,
 ) {
+    let inserted = change.inserted();
+    let colour = inserted.map(|slot| slot.colour(slots)).unwrap_or_default();
     let colours: Vec<_> = (0..count)
         .map(|index| match change.previous_index(index) {
             Some(old) => text(&slots[old].colour),
-            None => match change {
-                SlotChange::Insert { colour, .. } => text(colour),
-                _ => unreachable!(),
-            },
+            None => text(&colour),
         })
         .collect();
     for (key, default) in MAP_FIELDS
@@ -251,7 +214,10 @@ fn resize_option_vectors(
                 let value = old
                     .and_then(|old| original?.element(old))
                     .cloned()
-                    .unwrap_or_else(|| text(default));
+                    .unwrap_or_else(|| {
+                        let mixed = inserted.and_then(|slot| slot.mixed_value(key));
+                        mixed.map_or_else(|| text(default), text)
+                    });
                 if key == "filament_mixed_components"
                     && matches!(change, SlotChange::Remove { .. })
                     && let RawConfigValue::Text(components) = &value
@@ -266,13 +232,6 @@ fn resize_option_vectors(
     }
     resize_preset_vectors(raw, (slots.len(), count), change);
     set_values(raw, "filament_colour", colours);
-}
-
-fn parse_mixed_components(components: &str) -> Vec<i32> {
-    components
-        .split(',')
-        .filter_map(|item| item.trim().parse().ok())
-        .collect()
 }
 
 fn remap_mixed_components(components: &str, change: SlotChange) -> RawConfigValue {
@@ -299,11 +258,8 @@ fn resize_preset_vectors(
 ) {
     use crate::{ProfileKind, profiles::preset_owns_option};
 
-    let previous = |index| {
-        change
-            .previous_index(index)
-            .or_else(|| old_count.checked_sub(1))
-    };
+    let source = change.inserted().and_then(|slot| slot.source(old_count));
+    let previous = |index| change.previous_index(index).or(source);
     let mut groups = vec![Vec::new(); old_count];
     let mut variant_count = 0;
     if let Some(RawConfigValue::List(ids)) = raw.get("filament_self_index") {

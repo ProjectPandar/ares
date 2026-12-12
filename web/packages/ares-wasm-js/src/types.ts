@@ -203,8 +203,10 @@ export interface FilamentSlots {
     gradient: boolean;
     isMixed: boolean;
     components: number[];
+    percentages: number[];
   }[];
   canAdd: boolean;
+  canAddMixed: boolean;
   canRemove: boolean;
   edited: boolean;
   /** The session's stored colour keys, which `export_selections` (PresetBundle.cpp:4264-4273) writes verbatim. */
@@ -217,6 +219,8 @@ export interface FilamentSlots {
 
 export type FilamentSlotEdit =
   | { kind: "add" }
+  /** Add Mixed Filament's OK: two physical slots and their whole percentages, 10 to 90, summing to 100. */
+  | { kind: "add_mixed"; components: [number, number]; ratios: [number, number] }
   | { kind: "delete"; slot: number }
   | { kind: "merge"; source: number; target: number; confirmed?: boolean }
   /** The colour picker's selection: one colour, or 2 to 7 gradient colours, each `#RRGGBB` or `#RRGGBBAA`. */
