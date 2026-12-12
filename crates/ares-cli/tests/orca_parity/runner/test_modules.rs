@@ -51,6 +51,9 @@ mod compatible_regions;
 mod concentric_bottom_order;
 #[path = "concentric_ironing_order.rs"]
 mod concentric_ironing_order;
+#[cfg(test)]
+#[path = "concentric_top_forced_order.rs"]
+mod concentric_top_forced_order;
 #[path = "concentric_top_order.rs"]
 mod concentric_top_order;
 #[cfg(test)]

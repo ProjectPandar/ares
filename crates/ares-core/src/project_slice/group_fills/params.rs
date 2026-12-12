@@ -149,7 +149,15 @@ pub(super) fn project_layers<'a>(
     let mut current = projection::source_defaults();
     let mut lock_region_param = locked::Builder::default();
     let mut layers = Vec::with_capacity(contexts.len());
+    let mut current_layer_id = None;
     for context in contexts {
+        // Upstream constructs a fresh `SurfaceFillParams` per
+        // `group_fills` call (`Fill.cpp:915`), i.e. per layer; the
+        // leaked `fill_order` state resets here.
+        if current_layer_id != Some(context.planned.id) {
+            current.fill_order = crate::ProcessSurfaceFillOrder::Default;
+            current_layer_id = Some(context.planned.id);
+        }
         let mut projected = Vec::with_capacity(context.record.fill_surfaces.len());
         for surface in &context.record.fill_surfaces {
             if surface.as_parts().0 == RegionSurfaceKind::InternalVoid {

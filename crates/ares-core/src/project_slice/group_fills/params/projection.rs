@@ -1,5 +1,8 @@
+mod defaults;
 mod rotation;
 mod sticky;
+
+pub(super) use defaults::source_defaults;
 
 use rotation::projected_angle;
 pub(in crate::project_slice) use rotation::{reset_rand_state, template_rotation_angle};
@@ -8,12 +11,9 @@ use sticky::{anchor_lengths, apply_adaptive_infill_fields, apply_pattern_fields}
 use crate::{
     ExtrusionRole, FloatOrPercent, ProcessInfillPattern, RegionOptions, SliceError,
     project_slice::{
-        perimeters::{
-            flow::{
-                FillFlowContext, FillFlowRole, resolve_fill_bridge_flow, resolve_fill_flow,
-                resolve_nominal_sparse_infill_flow,
-            },
-            types::Flow,
+        perimeters::flow::{
+            FillFlowContext, FillFlowRole, resolve_fill_bridge_flow, resolve_fill_flow,
+            resolve_nominal_sparse_infill_flow,
         },
         region_slices::{RegionSurface, RegionSurfaceKind},
     },
@@ -93,21 +93,30 @@ pub(super) fn project_surface(
         }
     }
     params.extrusion_role = extrusion_role(kind, solid, is_bridge);
-    use crate::ProcessSurfaceFillOrder::Default;
-    params.fill_order = if matches!(
+    // `Fill.cpp:915,1010-1014`: the shared `SurfaceFillParams` is reused
+    // for every surface of the layer and `fill_order` is assigned only
+    // for center-based top/bottom surfaces — never reset for others, so
+    // a forced order leaks into subsequent surfaces of the same layer
+    // (and into their `FillBase.cpp:200-205` keep-order handling).
+    if matches!(
         params.pattern,
         SurfaceFillPattern::Configured(
-            ProcessInfillPattern::Concentric | ProcessInfillPattern::SpiralInset
+            ProcessInfillPattern::Concentric
+                | ProcessInfillPattern::SpiralInset
+                | ProcessInfillPattern::ArchimedeanChords
+                | ProcessInfillPattern::OctagramSpiral
         )
     ) {
         match params.extrusion_role {
-            ExtrusionRole::TopSolidInfill => context.region.top_surface_fill_order,
-            ExtrusionRole::BottomSurface => context.region.bottom_surface_fill_order,
-            _ => Default,
+            ExtrusionRole::TopSolidInfill => {
+                params.fill_order = context.region.top_surface_fill_order
+            }
+            ExtrusionRole::BottomSurface => {
+                params.fill_order = context.region.bottom_surface_fill_order
+            }
+            _ => {}
         }
-    } else {
-        Default
-    };
+    }
     params.extruder = output_selector(context.region, params.extrusion_role, params.extruder);
     params.center_of_surface_pattern = context.region.center_of_surface_pattern;
     params.separated_infills = context.region.separated_infills.0
@@ -201,55 +210,6 @@ pub(super) fn project_surface(
             anchor_lengths(context.region, params.spacing);
     }
     Ok(Some(*params))
-}
-
-pub(super) fn source_defaults() -> SurfaceFillParams {
-    SurfaceFillParams {
-        extruder: 0,
-        pattern: configured(ProcessInfillPattern::Monotonic),
-        fill_order: crate::ProcessSurfaceFillOrder::Default,
-        center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern::EachSurface,
-        separated_infills: false,
-        spacing: 0.0,
-        overlap: 0.0,
-        angle: 0.0,
-        fixed_angle: false,
-        bridge: false,
-        bridge_angle: 0.0,
-        density: 0.0,
-        multiline: 1,
-        adaptive_line_spacing: 0.0,
-        anchor_length: 1000.0,
-        anchor_length_max: 1000.0,
-        flow: Flow {
-            width: 0.0,
-            height: 0.0,
-            spacing: 0.0,
-            nozzle_diameter: 0.0,
-            bridge: false,
-            mm3_per_mm: 0.0,
-        },
-        flow_ratio: 1.0,
-        extrusion_role: ExtrusionRole::None,
-        loop_clipping: 0,
-        role_speed: 0.0,
-        lateral_lattice_angle_1: 0.0,
-        lateral_lattice_angle_2: 0.0,
-        infill_lock_depth: 0.0,
-        skin_infill_depth: 0.0,
-        symmetric_infill_y_axis: false,
-        horiz_move: 0.0,
-        infill_overhang_angle: 60.0,
-        gyroid_optimized: false,
-        adaptive_infill_mode: crate::ProcessAdaptiveInfillMode::Disabled,
-        adaptive_infill_interior_density: 0.0,
-        adaptive_infill_gradient: crate::ProcessAdaptiveInfillGradient::Linear,
-        infill_complete_top: false,
-        smooth_factor: 0.0,
-        resolution: 0.0,
-        filter_out_gap_fill: 0.0,
-        gap_fill_target: crate::ProcessGapFillTarget::Nowhere,
-    }
 }
 
 pub(super) const fn configured(pattern: ProcessInfillPattern) -> SurfaceFillPattern {
