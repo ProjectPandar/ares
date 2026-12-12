@@ -1,44 +1,28 @@
-//! The single-shell, exact-only branch of `MeshRepair.cpp::repair_its`.
+//! The exact-only branch of `MeshRepair.cpp::repair_its`.
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod multi;
 mod self_intersection;
 
 pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
+    let components = multi::partition(vertices.len(), faces);
+    if components.len() > 1 {
+        return multi::admit_unchanged(vertices, faces, &components);
+    }
+    exact_single(vertices, faces)
+}
+
+fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
             "STL repair requires one vertex-connected input shell",
         ));
     }
     // clean_soup uses the lowest original index for exact coincident vertices.
-    let mut index = HashMap::new();
-    let merged: Vec<_> = vertices
-        .iter()
-        .enumerate()
-        .map(|(i, &p)| *index.entry(coordinate_key(p)).or_insert(i))
-        .collect();
-    let mut cleaned = Vec::with_capacity(faces.len());
-    let mut seen = HashMap::new();
-    for face in faces.iter().map(|face| face.map(|i| merged[i])) {
-        let [a, b, c] = face;
-        if a == b || b == c || a == c {
-            continue;
-        }
-        let mut key = face;
-        key.sort_unstable();
-        let odd = (a > b) ^ (b > c) ^ (a > c);
-        match seen.entry(key) {
-            Entry::Vacant(entry) => {
-                entry.insert(odd);
-                cleaned.push(face);
-            }
-            Entry::Occupied(entry) if *entry.get() != odd => {
-                return Err(unsupported("STL repair of opposite coincident faces"));
-            }
-            Entry::Occupied(_) => {}
-        }
-    }
+    let merged = merged_indices(vertices);
+    let mut cleaned = cleaned_faces(faces, &merged)?;
     let Some(used) = closed_shell(&cleaned) else {
         return Err(unsupported(
             "STL repair requires one closed consistently wound shell after exact cleanup",
@@ -82,6 +66,40 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
         *faces = cleaned;
     }
     Ok(())
+}
+
+pub(super) fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
+    let mut index = HashMap::new();
+    vertices
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| *index.entry(coordinate_key(p)).or_insert(i))
+        .collect()
+}
+
+pub(super) fn cleaned_faces(faces: &[Face], merged: &[usize]) -> Result<Vec<Face>, SliceError> {
+    let mut cleaned = Vec::with_capacity(faces.len());
+    let mut seen = HashMap::new();
+    for face in faces.iter().map(|face| face.map(|i| merged[i])) {
+        let [a, b, c] = face;
+        if a == b || b == c || a == c {
+            continue;
+        }
+        let mut key = face;
+        key.sort_unstable();
+        let odd = (a > b) ^ (b > c) ^ (a > c);
+        match seen.entry(key) {
+            Entry::Vacant(entry) => {
+                entry.insert(odd);
+                cleaned.push(face);
+            }
+            Entry::Occupied(entry) if *entry.get() != odd => {
+                return Err(unsupported("STL repair of opposite coincident faces"));
+            }
+            Entry::Occupied(_) => {}
+        }
+    }
+    Ok(cleaned)
 }
 
 fn find(parents: &mut [usize], mut i: usize) -> usize {
