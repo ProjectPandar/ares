@@ -15,6 +15,16 @@ mod lightning;
 
 /// `match fill.params.pattern` dispatch for the remaining patterns.
 /// Extracted verbatim from `generate_sparse_infill_polylines_for_anchoring`.
+/// `FillRectilinear.cpp:3550-3566` (lattice) and `:3652-3711`
+/// (honeycomb): odd layers reverse every generated polyline.
+fn reverse_on_odd_layer(polylines: &mut [Polyline], layer_index: usize) {
+    if layer_index % 2 == 1 {
+        for polyline in polylines {
+            polyline.reverse();
+        }
+    }
+}
+
 pub(super) fn dispatch_tail(
     (pattern, fill): (
         SurfaceFillPattern,
@@ -47,15 +57,15 @@ pub(super) fn dispatch_tail(
             );
             for expolygon in fill.expolygons {
                 let reference = body_bounds.for_surface(&expolygon, object_bounds)?.center();
-                result.extend(
-                    fill_multiline_surface(
-                        &expolygon,
-                        multiline_params(fill.params, reference),
-                        &sweeps,
-                        traversal.scale,
-                    )
-                    .map_err(super::super::transaction::geometry_error)?,
-                );
+                let mut polylines = fill_multiline_surface(
+                    &expolygon,
+                    multiline_params(fill.params, reference),
+                    &sweeps,
+                    traversal.scale,
+                )
+                .map_err(super::super::transaction::geometry_error)?;
+                reverse_on_odd_layer(&mut polylines, layer_index);
+                result.extend(polylines);
             }
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::LateralHoneycomb) => {
@@ -70,10 +80,11 @@ pub(super) fn dispatch_tail(
                 let reference = body_bounds.for_surface(&expolygon, object_bounds)?.center();
                 let mut params = multiline_params(fill.params, reference);
                 params.density = density;
-                result.extend(
+                let mut polylines =
                     fill_multiline_surface(&expolygon, params, &sweeps, traversal.scale)
-                        .map_err(super::super::transaction::geometry_error)?,
-                );
+                        .map_err(super::super::transaction::geometry_error)?;
+                reverse_on_odd_layer(&mut polylines, layer_index);
+                result.extend(polylines);
             }
         }
         SurfaceFillPattern::Configured(ProcessInfillPattern::SpiralInset) => {
