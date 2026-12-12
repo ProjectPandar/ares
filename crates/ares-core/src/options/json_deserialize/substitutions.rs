@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use super::{decode, encode_array, is_string_array};
 use crate::ConfigSubstitution;
-use crate::options::registry::{OptionValueKind, option_definition, option_metadata};
+use crate::options::registry::{
+    OptionDefinition, OptionValueKind, option_definition, option_metadata,
+};
 use crate::project::raw_settings::RawConfigValue;
 
 /// Unlike `Config.cpp:1052-1058`, keep loading the remaining embedded options.
@@ -68,12 +70,11 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 let RawConfigValue::Text(text) = value else {
                     continue;
                 };
-                if matches!(text.split(',').next().unwrap_or_default().trim(), "0" | "1") {
+                let Some(new_value) = substitute_bool_wire(definition, text) else {
                     continue;
-                }
-                let new_value = if looks_like_true(text) { "1" } else { "0" };
-                substitutions.push(ConfigSubstitution::new(key, text, new_value));
-                *value = RawConfigValue::Text(new_value.to_owned());
+                };
+                substitutions.push(ConfigSubstitution::new(key, text, &new_value));
+                *value = RawConfigValue::Text(new_value);
             }
             OptionValueKind::Enum => {
                 let RawConfigValue::Text(text) = value else {
@@ -148,4 +149,67 @@ pub(crate) fn normalize_unknown_wire_substitutions(
 fn looks_like_true(value: &str) -> bool {
     let value = value.trim();
     value.eq_ignore_ascii_case("enabled") || value.eq_ignore_ascii_case("on")
+}
+
+/// `ConfigHelpers::looks_like_enum_value` (`Config.hpp:107-116`).
+fn looks_like_enum(value: &str) -> bool {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 64 {
+        return false;
+    }
+    let mut chars = value.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The bool wire substitution of `ConfigBase::set_deserialize_raw`
+/// (`Config.cpp:668-681` vectors, `:690-694` scalar fallback):
+/// `None` keeps the wire (a valid `0`/`1` wire, or an element the
+/// upstream vector rule rejects, which the typed parse then
+/// diagnoses); `Some` is the substituted `0`/`1` wire. Shared by
+/// the embedded-settings path above and the per-object/per-part
+/// model-config path (`model_config_deserialize`).
+pub(crate) fn substitute_bool_wire(definition: &OptionDefinition, value: &str) -> Option<String> {
+    match definition.kind {
+        OptionValueKind::Bool => {
+            if matches!(
+                value.split(',').next().unwrap_or_default().trim(),
+                "0" | "1"
+            ) {
+                return None;
+            }
+            Some(if looks_like_true(value) { "1" } else { "0" }.to_owned())
+        }
+        OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
+            substitute_bool_vector_wire(definition.kind, definition.default_wire_value, value)
+        }
+        _ => None,
+    }
+}
+
+fn substitute_bool_vector_wire(
+    kind: OptionValueKind,
+    default_wire: &str,
+    value: &str,
+) -> Option<String> {
+    // `Config.cpp:672-681`: defaults-to-true exactly when the
+    // option's default vector is a single `1`.
+    let defaults_true = default_wire == "1";
+    let mut substituted = Vec::new();
+    let mut changed = false;
+    for element in value.split_terminator(',').map(str::trim) {
+        match element {
+            "0" | "1" => substituted.push(element),
+            "nil" if kind == OptionValueKind::BoolsNullable => substituted.push(element),
+            _ if looks_like_enum(element) => {
+                changed = true;
+                let truthy = looks_like_true(element) || defaults_true;
+                substituted.push(if truthy { "1" } else { "0" });
+            }
+            _ => return None,
+        }
+    }
+    changed.then(|| substituted.join(","))
 }
