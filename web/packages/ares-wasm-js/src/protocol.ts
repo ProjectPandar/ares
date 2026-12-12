@@ -65,6 +65,10 @@ export type PlaterEdit =
     }
   | { op: "distribute"; distributeType: "x" | "y" | "z"; objects: readonly number[] }
   | { op: "dropObject"; object: number }
+  | { op: "togglePrintable"; object: number; instance: number | undefined }
+  | { op: "setPrintable"; objects: readonly number[]; value: boolean }
+  | { op: "toggleAutoDrop"; objects: readonly number[] }
+  | { op: "setAutoDrop"; objects: readonly number[]; value: boolean }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }

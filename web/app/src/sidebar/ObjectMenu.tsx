@@ -10,6 +10,7 @@ import {
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
+import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
 import { FilamentAssignment } from "./FilamentAssignment";
@@ -236,6 +237,35 @@ export function ObjectMenu({
           >
             Scale to build volume
           </button>
+          {/* MenuFactory::append_menu_item_printable (GUI_Factories.cpp:998-1025). */}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={sceneObjects?.[object]?.instances[instance ?? 0]?.printable ?? false}
+            aria-keyshortcuts="V"
+            title="Toggle printable for the selected object"
+            disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[instance ?? 0]}
+            onClick={() => {
+              onClose();
+              void togglePrintable({ object, instance });
+            }}
+          >
+            Printable
+          </button>
+          {/* MenuFactory::append_menu_item_auto_drop (GUI_Factories.cpp:1027-1042). */}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={sceneObjects?.[object]?.instances[0]?.auto_drop ?? true}
+            title="Automatically drops the selected object to the build plate"
+            disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[0]}
+            onClick={() => {
+              onClose();
+              void toggleAutoDrop([object]);
+            }}
+          >
+            Auto Drop
+          </button>
         </>
       )}
       {multiObjects.length > 1 && (
@@ -252,6 +282,42 @@ export function ObjectMenu({
             }}
           >
             Center
+          </button>
+          {/* MenuFactory::append_menu_item_set_printable (GUI_Factories.cpp:2640-2665):
+              the value is the negation of all-printable over the selection. */}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={multiObjects.every((index) => sceneObjects?.[index]?.instances[0]?.printable === true)}
+            title="Toggle printable for the selected objects"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void setPrintable(
+                multiObjects,
+                !multiObjects.every((index) => sceneObjects?.[index]?.instances[0]?.printable === true),
+              );
+            }}
+          >
+            Printable
+          </button>
+          {/* MenuFactory::append_menu_item_set_auto_drop (GUI_Factories.cpp:2670-2691):
+              the value is the negation of get_auto_drop over the selection. */}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={multiObjects.every((index) => sceneObjects?.[index]?.instances[0]?.auto_drop !== false)}
+            title="Automatically drops the selected objects to the build plate"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void setAutoDrop(
+                multiObjects,
+                !multiObjects.every((index) => sceneObjects?.[index]?.instances[0]?.auto_drop !== false),
+              );
+            }}
+          >
+            Auto Drop
           </button>
           <ObjectMenuAlignDistribute
             objects={multiObjects}
