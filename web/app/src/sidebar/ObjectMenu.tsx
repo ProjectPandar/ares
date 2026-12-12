@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import {
   alignBack,
   alignFront,
+  alignLeft,
+  alignRight,
   centerObject,
   centerObjects,
   changeInstances,
@@ -225,6 +227,32 @@ export function ObjectMenu({
             }}
           >
             Center
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2449). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the left"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void alignLeft(multiObjects);
+            }}
+          >
+            Align left
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2451). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the right"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void alignRight(multiObjects);
+            }}
+          >
+            Align right
           </button>
           {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2453). */}
           <button

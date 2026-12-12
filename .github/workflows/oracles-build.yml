@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded; do
+          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded; do
             key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
             args+=(--arg "$variant" "$key")
           done
@@ -102,6 +102,8 @@ jobs:
           - align-front-seeded
           - align-back
           - align-back-seeded
+          - align-left-right
+          - align-left-right-seeded
     steps:
       - name: Free disk space for OrcaSlicer build
         run: |
@@ -130,7 +132,7 @@ jobs:
           printf '%s\n' "$out" > "$export_dir/store-path.txt"
           # Split runtime closure into upstream cache.nixos.org paths vs custom oracle paths.
           nix path-info -r "$out" > "$export_dir/all-paths.txt"
-          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions|center-multi-actions|align-front-actions|align-back-actions'
+          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions|center-multi-actions|align-front-actions|align-back-actions|align-left-right-actions'
           grep -E "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/custom-paths.txt"
           grep -vE "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/upstream-paths.txt"
           xargs -a "$export_dir/custom-paths.txt" nix-store --export | zstd -3 -T0 -o "$export_dir/custom.nar.zst"
@@ -268,13 +270,23 @@ jobs:
           path: ${{ runner.temp }}/imports/align-back-seeded
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-back-seeded'] }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/imports/align-left-right
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-left-right'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/imports/align-left-right-seeded
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-left-right-seeded'] }}
+          fail-on-cache-miss: true
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
           set -euo pipefail
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
           sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
-          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded; do
+          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded; do
             zstd -d -c "$RUNNER_TEMP/imports/$v/custom.nar.zst" | nix-store --import >/dev/null
           done
           export ORACLE_SUBSTITUTE_ONLY=1
@@ -295,7 +307,7 @@ jobs:
           for name in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
                        "segment-colors", "preset-select", "three-mf-import", "cut-groove",
                        "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi",
-                       "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded"):
+                       "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded"):
               variants[name] = (Path(imports) / name / "store-path.txt").read_text().strip()
           print(json.dumps({"variants": variants, "official_libs": libs}, indent=2))
           PYEOF
