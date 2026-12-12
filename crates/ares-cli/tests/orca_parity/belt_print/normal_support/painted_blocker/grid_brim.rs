@@ -1,3 +1,5 @@
+use super::paint_underside;
+
 use super::super::{
     Axis,
     brim::{ACROSS, OUTER_BRIM, positive_extrusions_for_role, update_position},
@@ -334,4 +336,28 @@ fn extrusion_by_copy_in_rows(
         }
     }
     copies
+}
+
+#[test]
+fn painted_blocker_reduces_grid_support_on_one_belt_placement() {
+    let Some(runner) = reference() else { return };
+    let project = single_placement(&[]);
+    let control_work = runner.work_dir().join("belt-grid-unpainted-control");
+    let control = native_slice(&runner, &control_work, &project);
+    let control_support = extract_extrusions(&control);
+
+    let painted_work = runner.work_dir().join("belt-grid-painted-blocker");
+    let painted = native_slice(&runner, &painted_work, &paint_underside(&project));
+    let painted_support = extract_extrusions(&painted);
+    assert!(
+        !painted_support.base.is_empty() && painted_support.base.len() < control_support.base.len(),
+        "the painted blocker should reduce Grid support at {painted_work:?}"
+    );
+    assert!(
+        !painted_support.interface.is_empty()
+            && painted_support.interface.len() < control_support.interface.len(),
+        "the painted blocker should reduce support interface at {painted_work:?}"
+    );
+    matches_reference(&control, &control_work);
+    matches_reference(&painted, &painted_work);
 }
