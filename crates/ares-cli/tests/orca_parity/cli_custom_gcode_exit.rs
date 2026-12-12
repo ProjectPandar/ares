@@ -10,6 +10,8 @@ mod cli_filament_start_current_ids;
 mod cli_imex_start_gcode;
 #[path = "cli_machine_start_extruder_id.rs"]
 mod cli_machine_start_extruder_id;
+#[path = "cli_persistent_current_ids.rs"]
+mod cli_persistent_current_ids;
 #[path = "custom_gcode_predicates.rs"]
 mod custom_gcode_predicates;
 

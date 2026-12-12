@@ -54,6 +54,20 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
         for name in ["current_extruder", "filament_extruder_id"] {
             config.insert(name, Value::Integer(state.extruders.active_id() as i64));
         }
+        // GCode.cpp:11003-11004: persistent parser ids track the active
+        // filament slot and its physical extruder.
+        config.insert(
+            "current_filament_id",
+            Value::Integer(state.extruders.active_id() as i64),
+        );
+        config.insert(
+            "current_extruder_id",
+            Value::Integer(
+                state
+                    .initial_filaments
+                    .extruder_id(state.extruders.active_id()),
+            ),
+        );
         config.insert(
             "current_nozzle_id",
             Value::Integer(

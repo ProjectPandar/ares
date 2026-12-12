@@ -88,8 +88,10 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             "filament_extruder_id",
             super::super::value::Value::Integer(filament as i64),
         );
-        // GCode.cpp:4423-4424,11003-11004: logical filament and its
-        // physical extruder for the initial filament-start render.
+        // GCode.cpp:4423-4424,11003-11004: the non-BBL extruder is
+        // selected only inside set_extruder after this render
+        // (GCode.cpp:7736-7746), so the rendered filament's ids are
+        // bound here rather than read from the active filament.
         config.insert(
             "current_filament_id",
             super::super::value::Value::Integer(filament as i64),
