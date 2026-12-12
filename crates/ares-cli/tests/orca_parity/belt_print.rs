@@ -299,10 +299,6 @@ fn compare_project_with_checks(
     check(&actual);
 }
 
-fn rejects(reason: &str, edits: &[(&str, Value)]) {
-    rejects_project(Some(reason), project(true, false, edits, false));
-}
-
 fn rejects_project(reason: Option<&str>, input: Vec<u8>) {
     let work = tempfile::Builder::new()
         .prefix("unsupported-belt-")
