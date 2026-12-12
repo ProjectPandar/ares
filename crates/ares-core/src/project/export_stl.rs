@@ -33,7 +33,8 @@ pub fn export_stl(
 
 /// Export the merged objects of positional STL and plain 3MF models, in input order.
 /// Each input pairs its contents with its source basename. Orientation
-/// (`--orient 1`) rotates volumes before writing and requires STL inputs.
+/// (`--orient 1`) rotates volumes before writing and requires STL or
+/// plain 3MF inputs.
 pub fn export_stls<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     repair: bool,
@@ -265,14 +266,11 @@ fn export_models<'a>(
                     "STL export orientation requires STL or plain 3MF input",
                 ));
             }
-            if unit.is_some() {
-                return Err(unsupported(
-                    "plain 3MF STL export orientation with unit conversion",
-                ));
-            }
             // One plain parse feeds both the export meshes and the
-            // plain-decomposition orientation models.
-            let meshes = geometry::load(input, filename, None)?;
+            // plain-decomposition orientation models. The inferred unit
+            // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
+            // the plain instance offset stays unscaled in the loader.
+            let meshes = geometry::load(input, filename, unit)?;
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
