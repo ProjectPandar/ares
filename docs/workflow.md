@@ -167,6 +167,20 @@ recreate them after every restart or context reset.
    through `notify.sh` with branch, tip, base, commits, verification results, and RR file path,
    then wait for COORD review.
 
+   Before sending it, check every item:
+
+   - every commit and SHA named exists locally and the branch tip is on `origin`;
+   - every reported number is copied from a log that exists under the evidence directory, named
+     next to the number; a run that did not execute is reported as not executed, never as a result;
+   - failing-first ran on the exact test commit with `--no-fail-fast` in both lanes, and the code
+     commit touches no test files (`/tests/`, `/e2e/`, `*.spec.ts`);
+   - every changed `.rs`/`.ts`/`.tsx` file is at most 400 lines at every commit;
+   - `cargo fmt --check`, native and wasm32 Clippy with `--all-targets`, and MSVC Clippy for
+     `ares-cli` changes all pass at the tip;
+   - the diff and every commit message are free of internal labels and local paths, carry no
+     `Co-Authored-By:` trailer, add no `#[allow]`/`#[expect]`, and leave the frozen
+     `orca_parity.rs` root unchanged.
+
 ## Review (COORD)
 
 For each RR, check:
@@ -185,6 +199,8 @@ For each RR, check:
   expectations, committed Native goldens, assertions that Ares differs from Native, and
   non-generated files over 400 lines.
 - **Clippy & static.** Verify `--all-targets` Clippy, wasm32 check, and web static checks.
+- **Test-file discipline.** A commit that is neither a test commit nor a docs commit must not
+  touch test files (`/tests/`, `/e2e/`, `*.spec.ts`); the audit fails any such commit.
 
 Record the verdict in the ledger, then advance the accepted chain to a PR for GitHub Merge Queue.
 
@@ -286,6 +302,8 @@ dependencies):
   - Never push directly to `main` and never force-push `main`. `--force-with-lease` only on a
     worker's own branch.
   - Never `--no-verify` and never bypass `hk` hooks or Merge Queue required checks.
+  - Never use `git stash`: all worktrees share one stash, so a stash can be popped or dropped by
+    another checkout. Commit work in progress on your own branch or copy the files aside instead.
   - Never include `Co-Authored-By:` trailers in commit messages.
   - Don't amend accepted commits without asking.
   - Never `rm -rf` a variable path.
