@@ -203,3 +203,63 @@ fn translation_only(line: &str) -> String {
         nums[9], nums[10], nums[11]
     )
 }
+
+/// Sliced export `slice_info.config` splits used amounts per
+/// filament: the support-only second filament gets its own
+/// `<filament>` record. The comparison covers the `<filament>`
+/// lines only; `layer_filament_lists` ranges still differ on
+/// this plate (per-layer filament sets are not carried yet), so
+/// the whole slice_info member is not yet byte-equal here.
+#[test]
+fn support_only_filament_splits_slice_info_used_amounts() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let project = support_only_project(&runner, root);
+    let mut dumps = Vec::new();
+    for (side, bin) in [
+        ("native", runner.bin().to_path_buf()),
+        ("ares", installed_ares(root)),
+    ] {
+        let cwd = root.join(side).join("cwd");
+        fs::create_dir_all(&cwd).unwrap();
+        fs::write(cwd.join("saved.3mf"), &project).unwrap();
+        assert_eq!(
+            invoke(
+                &bin,
+                &cwd,
+                &["--slice", "1", "--export-3mf", "export.3mf", "saved.3mf"]
+            ),
+            Some(0),
+            "{side} sliced export in {cwd:?}"
+        );
+        dumps.push(read_members(&cwd.join("export.3mf")));
+    }
+    let [native, ares] = dumps.as_slice() else {
+        unreachable!()
+    };
+    assert_eq!(
+        filament_lines(native),
+        filament_lines(ares),
+        "slice_info filament lines: native {:?} ares {:?}",
+        filament_lines(native),
+        filament_lines(ares)
+    );
+    assert_eq!(filament_lines(ares).len(), 2);
+}
+
+fn filament_lines(
+    members: &[super::super::super::export_3mf_sliced::comparator::Member],
+) -> Vec<String> {
+    let bytes = members
+        .iter()
+        .find(|entry| entry.name == "Metadata/slice_info.config")
+        .map(|entry| entry.bytes.as_slice())
+        .unwrap();
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .filter(|line| line.contains("<filament "))
+        .map(|line| line.trim().to_owned())
+        .collect()
+}
