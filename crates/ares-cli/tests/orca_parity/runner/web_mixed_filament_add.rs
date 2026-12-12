@@ -1,6 +1,6 @@
-//! A mixed filament added in the browser against Native `--slice 0` on the project the browser saved
-//! (`Sidebar::add_mixed_filament`, `create_mixed_filament_from_result`, `Plater.cpp:5042-5186`).
-//! The capture and the saved project come from web/e2e/mixedFilamentAdd.spec.ts.
+//! A mixed filament added or edited in the browser against Native `--slice 0` on the project the browser saved
+//! (`Sidebar::add_mixed_filament`, `create_mixed_filament_from_result`, `edit_mixed_filament`,
+//! `Plater.cpp:5042-5343`). The capture and the saved project come from web/e2e/mixedFilament{Add,Edit}.spec.ts.
 
 use super::web_plate_filament_grouping::{project_config, without_cli_groups};
 use crate::{OrcaRunner, golden, runner::native_api_cli::NativeCase};
@@ -13,7 +13,7 @@ fn browser_mixed_filament_matches_native_on_the_saved_project() {
         std::env::var_os("ARES_BROWSER_PROJECT"),
     ) else {
         crate::native_environment::skipped(
-            "browser capture absent; run via web/e2e/mixedFilamentAdd.spec.ts",
+            "browser capture absent; run via web/e2e/mixedFilament{Add,Edit}.spec.ts",
         );
         return;
     };
