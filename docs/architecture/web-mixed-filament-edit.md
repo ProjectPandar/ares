@@ -79,10 +79,9 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 - **The list refresh's recolour of every mixed slot** (`update_mixed_filament_list`, `:4495-4506`), as in the add
   spec. The edited slot gets its own blend above.
 - **The dialog's extras.** The recommendations, the preview and the type-mismatch gate, as in the add spec.
-- **What an undo snapshot holds.** The web's snapshot restores the slot edits and slot options with the model
-  (`plater/snapshot.rs`). Native's holds only the model and plates (`UndoRedo.cpp:937-975`). Undoing an entry made
-  before an add or an edit therefore still restores the slots as they were then. This holds for every slot edit and
-  is left for its own slice.
+- **What an undo snapshot holds.** The web's snapshot restored the slot edits and slot options with the model
+  (`plater/snapshot.rs`), so undoing an entry made before an add or an edit restored the slots as they were then.
+  Its own slice ports upstream's model and plates (`web-undo-snapshot-model-plates.md`).
 
 ## Verification
 

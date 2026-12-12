@@ -123,7 +123,7 @@ item:
   - It is recorded as `SlotEdit::Flush` with the full values, so slice, Save Project and reopen see
     it, in order with the colour and Add/Delete edits. A later recolour recomputes only its slot's
     transitions over the edited matrix, as upstream does.
-  - It is taken with its own undo snapshot (see the decision below).
+  - It takes no undo snapshot, as upstream (`web-undo-snapshot-model-plates.md`).
   - It returns the slot view.
 - Slice. A project sliced without a preset selection writes the edit. With a selection, the web sends
   the selection's palette as overrides, and the slice runs the CLI preparation
@@ -171,6 +171,9 @@ A flush edit taken without its own snapshot would be dropped when an earlier slo
 colour edit (`docs/architecture/web-slot-colour-picker.md`). Undo reverts it and redo restores it. This
 deliberately diverges from upstream, where undo leaves the flushing volumes alone.
 
+**Superseded (user, 2026-12-12).** A flush edit is no undo step, as upstream: undo leaves the flushing
+volumes alone (`web-undo-snapshot-model-plates.md`).
+
 ## Decision: no `auto_calculate_flush` setting
 
 The web has no Preferences dialog (`slic3r/GUI/Preferences.cpp:1885`). It keeps following the default
@@ -208,7 +211,7 @@ does not exist.
     - cells clamped to max / multiplier;
     - the multiplier stored;
     - invalid counts and values rejected without change;
-    - `modified` before and after, and undo through the session snapshot.
+    - `modified` before and after, and an undo that leaves it.
   - The edit is seen through save and reopen, and through the selected presets' composition in the
     dialog data and Save Project. The G-code (`round(raw x multiplier)`, `GCode.cpp:8275-8293`) is
     checked in the browser on a project without a selection.
@@ -221,7 +224,7 @@ does not exist.
     - the saved 3MF's keys;
     - the stored selection.
   - Cancel and Escape leave the bytes unchanged.
-  - Undo reverts the edit, and redo restores it.
+  - Undo and redo leave the edit.
   - "Re-calculate" restores the defaults, and an out-of-range cell turns red.
   - Compare the browser download byte for byte with the native slice of an independent archive
     that holds the edited values. The prime tower is off, as in the other native slot comparisons
