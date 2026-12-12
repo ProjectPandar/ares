@@ -94,12 +94,18 @@ pub(super) fn admits(
         BeltRotationAxis::None | BeltRotationAxis::Z => return false,
     }
     // PrintApply.cpp:1953–1959 separates belt copies before facet projection in PrintObject.cpp:5494–5519.
+    // Support/TreeSupport.cpp:1901–1910 generates tree support per placement object with no slot-count condition.
     // Support/SupportMaterial.cpp:1741–1762 adds contacts from projected enforcers.
     let placements_allowed = placements == 1
         || organic_layout
         || (owner.print_objects.len() == placements
             && ((automatic_grid && admits_distinct_xy_copies(source, placements))
                 || (automatic_hybrid
+                    && lateral_placement_frame(source, printer.belt_slice_rotation, placements)
+                        .is_some())
+                || (blocker_only
+                    && mode == (ProcessSupportType::TreeAuto, ProcessSupportStyle::Default)
+                    && options.support_on_build_plate_only.0
                     && lateral_placement_frame(source, printer.belt_slice_rotation, placements)
                         .is_some())));
     // BeltBrim.cpp:423–430,561–595 clips the brim against the installed support fills.
