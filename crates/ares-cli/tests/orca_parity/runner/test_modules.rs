@@ -185,6 +185,9 @@ mod planar_brim_contact_retention;
 #[path = "planar_brim_raft.rs"]
 mod planar_brim_raft;
 #[cfg(test)]
+#[path = "plane_path_forced_order.rs"]
+mod plane_path_forced_order;
+#[cfg(test)]
 #[path = "plate_brim_object_island_contact.rs"]
 mod plate_brim_object_island_contact;
 #[cfg(test)]
