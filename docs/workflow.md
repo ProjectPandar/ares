@@ -175,6 +175,8 @@ recreate them after every restart or context reset.
    - failing-first ran on the exact test commit with `--no-fail-fast` in both lanes, and the code
      commit touches no test files (`/tests/`, `/e2e/`, `*.spec.ts`);
    - every changed `.rs`/`.ts`/`.tsx` file is at most 400 lines at every commit;
+   - when a `web/packages` module is added or renamed, `web/e2e/package.spec.ts` has been run and
+     `PACKED_FILES` in it lists only real public exports;
    - `cargo fmt --check`, native and wasm32 Clippy with `--all-targets`, and MSVC Clippy for
      `ares-cli` changes all pass at the tip;
    - the diff and every commit message are free of internal labels and local paths, carry no
