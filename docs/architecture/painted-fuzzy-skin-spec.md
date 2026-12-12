@@ -185,6 +185,60 @@ thickness and point-distance settings so per-object region registration
 produces distinct fuzzy configurations; and one painted object placed as
 two instances.
 
+## Volume, custom G-code, raft and XY-compensation relaxation
+
+The bounded painted domain extends to objects carrying more than one
+volume (further model parts, a modifier volume, or a negative volume),
+to plates with per-plate custom G-codes, to raft layers, and to nonzero
+XY contour/hole compensation; every other admission clause is unchanged
+(one filament-diameter entry, no prime tower, no MMU facets on any
+volume, no interlocking beam, no support, Ripple noise, all three modes,
+both generators). Upstream never refuses any of these compositions:
+
+- Volumes: region generation assigns one volume region per model part
+  (`PrintApply.cpp:1163-1171`), stores a negative volume as a regionless
+  subtractor entry (`PrintApply.cpp:1171-1174`), and creates a modifier
+  volume region only when the modifier configuration differs from its
+  parent region (`PrintApply.cpp:1175-1196`); fuzzy registration then
+  derives a painted region from every model-part or modifier parent
+  (`PrintApply.cpp:1224-1250`). The Rust mirrors that structure:
+  `register` in `project/region_graph/fuzzy.rs` derives fuzzy regions
+  from each volume region's own configuration, so a modifier carrying
+  different fuzzy thickness/point-distance settings produces its own
+  fuzzy configuration over the parts it overlaps, and a negative volume
+  (no region) only subtracts from the slices the painted segmentation
+  already produced.
+- Plate custom G-codes: codes are assigned by tool ordering
+  (`GCode.cpp:3655`) and emitted per layer during G-code generation
+  (`GCode.cpp:5695-5779`, PausePrint at `:5756-5762`), wholly after
+  slicing and region generation; nothing in segmentation reads them.
+- Raft: raft parameters only place support layers below the object and
+  raise the object's print-Z range (`Slicing.cpp:125,204-235`); the
+  object layer ranges that fuzzy segmentation operates on are unchanged
+  apart from that uniform Z placement, and the elephant-foot gate on
+  raft layers (`PrintObjectSlice.cpp:1445-1448`) is already mirrored.
+- XY compensation: fuzzy-painted objects only warn that compensation
+  interacts with painting; the values are not zeroed (contrast the
+  MMU-painted suppression, `PrintObjectSlice.cpp:1443-1444` with
+  `:1421-1436`). Compensation never enters the slice stage
+  (`extra_offset` is 0, `PrintObjectSlice.cpp:222-224`) and is applied
+  to region slices after fuzzy segmentation, in the single-region and
+  multi-region branches alike (`PrintObjectSlice.cpp:1455-1500` via
+  `_shrink_contour_holes`, `:1705-1733`). The Rust applies its mirrored
+  compensation at the same post-region stage (`compensation.rs`), so
+  admitting nonzero values reuses that path unchanged.
+
+Witnesses for this relaxation are full ordered-byte comparisons in both
+lanes on Native-resaved projects: two model parts both painted; a
+model part overlapped by a modifier volume that changes the fuzzy
+thickness and point distance inside it; a model part with a negative
+volume; a per-plate PausePrint custom G-code on the single filament; a
+two-layer raft with support otherwise off; nonzero XY contour
+compensation expanding the painted cube; and nonzero XY hole
+compensation on a holed block whose outer and hole faces nearest the
+hole are painted, with an uncompensated holed control showing the
+paint is active on that geometry.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -211,9 +265,8 @@ backend/normalization fixes.
 
 ## Deferred and exit
 
-Defer MMU+fuzzy and fuzzy+beam inputs, support/raft/tower/
-custom expansion, nonzero XY-compensation combinations,
-full stochastic/noise matrix and platform runtime.
+Defer MMU+fuzzy and fuzzy+beam inputs, support/tower
+expansion, full stochastic/noise matrix and platform runtime.
 
 The deferred list after the mode relaxation is: non-Ripple noise types on
 painted regions of either generator (`classic`, `perlin`, `billow`,
@@ -224,9 +277,8 @@ per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
 structural compositions outside the bounded shape (multi-filament,
-prime tower, plate custom G-codes, multi-volume objects,
-MMU-painted volumes, interlocking beam, support or
-raft layers, nonzero XY compensation); and thin-wall painted fuzzy under
+prime tower, MMU-painted volumes, interlocking beam, and
+support layers); and thin-wall painted fuzzy under
 non-displacement modes on non-Ripple noises (the junction mode switch exists
 for global fuzzy, but painted thin-wall coverage on those deferred noises
 belongs to that later slice's witnesses).
