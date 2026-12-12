@@ -25,7 +25,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     first_layer_tools: Vec<usize>,
     non_support: usize,
     initial_hotend: i32,
-    initial_extruder_id: i64,
+    extruder_ids: Vec<i64>,
     non_support_hotend: i32,
     first: Vec<i32>,
     first_non_support: Vec<i32>,
@@ -74,6 +74,9 @@ impl InitialFilaments {
         self.non_support
     }
 
+    pub(in crate::project_slice::gcode_emit) fn extruder_id(&self, filament: usize) -> i64 {
+        self.extruder_ids.get(filament).copied().unwrap_or(0)
+    }
     pub(in crate::project_slice::gcode_emit) fn nozzle_id(&self, filament: usize) -> i64 {
         self.nozzle_ids
             .get(filament)
@@ -164,7 +167,7 @@ impl InitialFilaments {
         // GCode.cpp:3763-3766: the physical extruder of the initial filament.
         config.insert(
             "current_extruder_id",
-            value::Value::Integer(self.initial_extruder_id),
+            value::Value::Integer(self.extruder_id(self.initial)),
         );
     }
 }
@@ -286,6 +289,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     );
 
     let non_support = non_support.unwrap_or(initial);
+    let extruder_ids = (0..filament_map.0.len()).map(extruder).collect(); // GCode.cpp:3714,4424
     let hotend = |filament: usize| {
         if settings
             .printer
@@ -338,7 +342,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         nozzle_ids,
         unmapped_nozzle,
         initial_hotend: hotend(initial),
-        initial_extruder_id: extruder(initial),
+        extruder_ids,
         non_support_hotend: hotend(non_support),
         first,
         first_non_support,

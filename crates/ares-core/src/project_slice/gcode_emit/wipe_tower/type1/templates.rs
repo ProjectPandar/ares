@@ -110,6 +110,13 @@ pub(super) fn start(
     placeholders::refresh_filament_aliases(&mut config, tool);
     config.insert("current_extruder", Value::Integer(tool as i64));
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
+    // GCode.cpp:1577-1578,1598: logical filament and its physical
+    // extruder for the Type1 filament-start render.
+    config.insert("current_filament_id", Value::Integer(tool as i64));
+    config.insert(
+        "current_extruder_id",
+        Value::Integer(state.initial_filaments.extruder_id(tool)),
+    );
     let mut output = render(state, "filament_start_gcode", source, tool, &mut config);
     if close_mask {
         output.push_str("M625\n");

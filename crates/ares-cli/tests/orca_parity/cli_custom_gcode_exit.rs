@@ -4,6 +4,8 @@
 
 #[path = "cli_custom_gcode_export_scope.rs"]
 mod cli_custom_gcode_export_scope;
+#[path = "cli_filament_start_current_ids.rs"]
+mod cli_filament_start_current_ids;
 #[path = "cli_imex_start_gcode.rs"]
 mod cli_imex_start_gcode;
 #[path = "cli_machine_start_extruder_id.rs"]
