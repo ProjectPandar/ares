@@ -17,7 +17,8 @@ fn tracked_fixture() -> PathBuf {
 mod meshes;
 
 use meshes::{
-    U_POLYGON, corner_pushed_cube, flipped_cube, folded_cube, l_prism, mesh_fixture, prism,
+    U_POLYGON, corner_pushed_cube, exported_mesh, flipped_cube, folded_cube, l_prism, mesh_fixture,
+    prism,
 };
 
 #[test]
@@ -70,6 +71,125 @@ fn cli_repair_widespread_corner_saved_volume_matches_native() {
 #[test]
 fn cli_repair_folded_cube_saved_volume_matches_native() {
     compare_resaved("folded.3mf", folded_cube());
+}
+
+#[test]
+fn cli_repair_two_boxes_saved_volume_matches_native() {
+    compare_resaved("two-boxes.3mf", two_boxes());
+}
+
+#[test]
+fn cli_repair_inverted_inner_saved_volume_matches_native() {
+    compare_resaved("inverted-inner.3mf", box_with_inverted_inner());
+}
+
+#[test]
+fn cli_repair_two_l_prisms_saved_volume_matches_native() {
+    compare_resaved("two-lprisms.3mf", two_l_prisms());
+}
+
+#[test]
+fn cli_repair_export_3mf_inverted_inner_mesh_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-repair-export3mf-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let fixture = materialize("inner.3mf", &mesh_fixture(box_with_inverted_inner()));
+    let resaved = resaved_by_native(&runner, &root, &fixture);
+    let expected = exported_mesh(runner.bin(), &root, "native", &resaved);
+    let actual = exported_mesh(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        "ares",
+        &resaved,
+    );
+    assert_eq!(actual, expected, "{root:?}");
+}
+
+/// Closed box between opposite corners, wound outward.
+fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let [x0, y0, z0] = lo;
+    let [x1, y1, z1] = hi;
+    let vertices = vec![
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y1, z1],
+        [x0, y1, z1],
+    ];
+    let triangles = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ]
+    .into_iter()
+    .collect();
+    (vertices, triangles)
+}
+
+type Mesh = (Vec<[f32; 3]>, Vec<[usize; 3]>);
+
+fn joined_mesh(parts: Vec<Mesh>) -> Mesh {
+    let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+    for (part_vertices, part_triangles) in parts {
+        let offset = vertices.len();
+        vertices.extend(part_vertices);
+        triangles.extend(
+            part_triangles
+                .into_iter()
+                .map(|[a, b, c]| [a + offset, b + offset, c + offset]),
+        );
+    }
+    (vertices, triangles)
+}
+
+/// Two disjoint convex boxes with a gap in x, distinct vertices.
+fn two_boxes() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    joined_mesh(vec![
+        box_mesh([-5.0, -5.0, -5.0], [-1.0, 5.0, 5.0]),
+        box_mesh([1.0, -5.0, -5.0], [5.0, 5.0, 5.0]),
+    ])
+}
+
+/// Closed outer box with an inverted inner box strictly inside it.
+fn box_with_inverted_inner() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, triangles) = box_mesh([-2.5, -2.5, -2.5], [2.5, 2.5, 2.5]);
+    let inner = (
+        vertices,
+        triangles.into_iter().map(|[a, b, c]| [a, c, b]).collect(),
+    );
+    joined_mesh(vec![box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]), inner])
+}
+
+/// Two disjoint copies of the L-prism, shifted apart in x.
+fn two_l_prisms() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let shifted = |dx: f32| {
+        let (vertices, triangles) = l_prism();
+        (
+            vertices
+                .into_iter()
+                .map(|[x, y, z]| [x + dx, y, z])
+                .collect(),
+            triangles,
+        )
+    };
+    joined_mesh(vec![shifted(-6.0), shifted(6.0)])
 }
 
 fn compare_resaved(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
