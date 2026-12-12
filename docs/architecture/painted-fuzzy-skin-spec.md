@@ -213,11 +213,7 @@ Defer MMU+fuzzy and fuzzy+beam inputs, support/raft/tower/
 custom/multi-object expansion, nonzero XY-compensation combinations,
 full stochastic/noise matrix and platform runtime.
 
-The deferred list after these relaxations is: the Arachne generator
-with painted non-Ripple noises (junction-path RNG order over split
-junction runs is unverified; those compositions are byte witnesses
-only under the seeded oracle because point placement draws from the
-unseeded official stream, `FuzzySkin.cpp:38-44,320,337`);
+The deferred list after these relaxations is:
 per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
