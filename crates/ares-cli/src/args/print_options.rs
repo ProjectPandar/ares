@@ -80,6 +80,7 @@ pub(super) fn command() -> Command {
             OptionValueKind::Bool => ValueParser::new(parse_scalar_bool_operand),
             OptionValueKind::String => ValueParser::new(parse_scalar_string_operand),
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
+            OptionValueKind::BoolsNullable => ValueParser::new(parse_bool_nullable_operand),
             OptionValueKind::Enum => {
                 let keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
                 PossibleValuesParser::new(keys.iter().copied()).into()
@@ -96,7 +97,11 @@ pub(super) fn command() -> Command {
                 .action(ArgAction::Append)
                 .value_parser(parser);
             // Config.cpp:1843–1849,1876–1879,1900–1905: a bare coBool/coBools
-            // flag is true without consuming the next token.
+            // flag is true without consuming the next token. The bare
+            // nullable form reaches that branch through a cast between
+            // unrelated classes (Config.cpp:1879-1881, Config.hpp:2066-2067),
+            // which is undefined behaviour and is not ported, so nullable
+            // bool vectors admit `=`-attached operands only.
             let bare_bool = matches!(
                 definition.kind,
                 OptionValueKind::Bool | OptionValueKind::Bools
@@ -105,6 +110,8 @@ pub(super) fn command() -> Command {
                 arg.num_args(0..=1)
                     .require_equals(true)
                     .default_missing_value("1")
+            } else if definition.kind == OptionValueKind::BoolsNullable {
+                arg.require_equals(true)
             } else {
                 arg.allow_hyphen_values(true)
             });
@@ -212,6 +219,25 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
         .collect::<Result<Vec<_>, _>>()
         .map(|values| values.join(","))
         .map_err(str::to_owned)
+}
+
+fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {
+    // Config.cpp:1754–1782 normalizes each element before deserializing;
+    // Config.hpp:2026-2028 additionally accepts the `nil` sentinel.
+    operand
+        .split(',')
+        .map(|item| {
+            let item = item.trim();
+            if item == "nil" {
+                Ok("nil".to_owned())
+            } else {
+                native_bool(item)
+                    .map(|value| if value { "1" } else { "0" }.to_owned())
+                    .map_err(str::to_owned)
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|values| values.join(","))
 }
 
 fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
