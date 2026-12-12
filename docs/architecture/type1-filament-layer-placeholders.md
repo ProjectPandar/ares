@@ -95,14 +95,6 @@ rather than introducing a separate layer-z source.
   `max_layer_z` is the running maximum). Ares currently inserts
   `layer_z`/`max_layer_z` there only for non-BBL printers; insert
   them unconditionally with the existing expressions.
-- The non-tower filament-end render (`tool_transition.rs`
-  `append_filament` end branch) leaves `current_filament_id` and
-  `current_extruder` to the writer refresh. At the initial render
-  the refresh reads the first-used filament while upstream's
-  persistent parser still names the seeded outgoing filament (the
-  end render's filament argument). Insert both ids from that
-  argument in the end branch, mirroring the start branch directly
-  above it and the startup render (`startup.rs` current-id inserts).
 
 No other keys and no other sites change: the non-tower and print-end
 renders already insert `max_layer_z`, and the remaining
@@ -111,10 +103,11 @@ shared refresh.
 
 ## Witnesses
 
-Probe lines for the full per-template key lists
-(`PrintConfig.cpp:13589-13636`) are prepended to the stock templates
-of Native-resaved fixtures, so the stock toolchange sequence is
-unchanged:
+Probe lines for the per-template key lists (`PrintConfig.cpp:13589-13636`)
+are prepended to the stock templates of Native-resaved fixtures, so
+the stock toolchange sequence is unchanged. `current_extruder` is
+not probed in either fixture and `current_filament_id` is not probed
+in the filament-end fixtures (see Deferred below):
 
 - `support-caps-toolchange` (X1C, Type1) with filament-end probes:
   Native renders every probe; before the fix the slice fails at
@@ -131,6 +124,15 @@ Whole-G-code comparison in both Native lanes.
 
 ## Deferred
 
+- Initial-render persistent current ids: at the first filament-end
+  render (layer -1, tower and tower-off alike),
+  `current_filament_id`/`current_extruder` name the first-used
+  filament in Ares (the startup-seeded active id) where upstream's
+  persistent parser still names the seeded non-support filament
+  (`GCode.cpp:4418` `init_extruder(initial_non_support)`, then the
+  first `set_extruder` at `:4516-4520`). The witness fixtures
+  therefore do not probe those two keys; fixing the startup seeding
+  is a separate slice.
 - Layer-change accumulated mass: `curr_accumulated_mass` includes
   pre-first-layer extrusion in Ares (`layer_gcode.rs`
   `insert_layer_mass`) where upstream reports the mass accumulated
