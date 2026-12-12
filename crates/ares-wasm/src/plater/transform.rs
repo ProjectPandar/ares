@@ -221,7 +221,9 @@ impl PlaterSession {
     /// `GLGizmoAlignment::align_to_center` (`:136-228`). The Z extremum
     /// types (6 = `AlignType::Z_MIN` bottom, `:2457`; 7 =
     /// `AlignType::Z_MAX` top, `:2459`) ride the same generic path and
-    /// the core Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`).
+    /// the Z center type (8 = `AlignType::CENTER_Z` top-bottom center,
+    /// `:2458`) rides the center path; all three carry the core
+    /// Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`).
     #[wasm_bindgen(js_name = align)]
     pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
         let align_type = match align_type {
@@ -233,6 +235,7 @@ impl PlaterSession {
             5 => AlignType::YCenter,
             6 => AlignType::ZMin,
             7 => AlignType::ZMax,
+            8 => AlignType::ZCenter,
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
         self.session.align(&objects, align_type).map_err(js_error)
@@ -243,14 +246,17 @@ impl PlaterSession {
     /// the interior selected instances shift along the type's axis to equally
     /// spaced bbox centers (0 = `AlignType::DISTRIBUTE_X` left-right,
     /// `GUI_Factories.cpp:2445`; 1 = `AlignType::DISTRIBUTE_Y` front-back,
-    /// `:2446`), through `GLGizmoAlignment::distribute_objects`
+    /// `:2446`; 2 = `AlignType::DISTRIBUTE_Z` top-bottom, `:2447`),
+    /// through `GLGizmoAlignment::distribute_objects`
     /// (`GLGizmoAlignment.cpp:78-94`) into `distribute_objects_generic`
-    /// (`:447-531`); the endpoints never move.
+    /// (`:447-531`); the endpoints never move. The Z type carries the
+    /// core Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`).
     #[wasm_bindgen(js_name = distribute)]
     pub fn distribute(&mut self, objects: Vec<usize>, distribute_type: u32) -> Result<(), JsValue> {
         let distribute_type = match distribute_type {
             0 => DistributeType::X,
             1 => DistributeType::Y,
+            2 => DistributeType::Z,
             other => return Err(js_error(format!("unknown distribute type {other}"))),
         };
         self.session
