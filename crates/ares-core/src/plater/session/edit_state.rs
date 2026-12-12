@@ -67,6 +67,7 @@ impl PlaterSession {
             filament: self.filament_edits.clone(),
             paint: self.paint_edits.clone(),
             slot_changes: self.slot_changes.clone(),
+            slot_remaps: self.slot_remaps.clone(),
             purge_mode: self.purge_mode,
             plate_custom_gcodes: Some(self.project.plates_custom_gcodes().clone()),
         }

@@ -1,7 +1,7 @@
 use super::Project;
 use crate::plater::{NewSlot, SlotChange, SlotEdit};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{FilamentSlot, FilamentSlotState, ProjectSettings, SliceError};
+use crate::{FilamentSlot, FilamentSlotState, SliceError};
 
 const MIXED_FIELDS: [(&str, &str); 7] = [
     ("filament_is_mixed", "0"),
@@ -26,12 +26,6 @@ pub(super) fn text(value: impl ToString) -> RawConfigValue {
     RawConfigValue::Text(value.to_string())
 }
 
-pub(crate) struct SlotOptionsSnapshot {
-    raw: ProjectSettingsRaw,
-    settings: ProjectSettings,
-    plates: Vec<crate::project::model_settings::PlateSettings>,
-}
-
 impl Project {
     pub(crate) fn replay_slot_options(&mut self, edits: &[SlotEdit]) -> Result<(), SliceError> {
         for edit in edits {
@@ -44,23 +38,6 @@ impl Project {
             }
         }
         Ok(())
-    }
-
-    pub(crate) fn slot_options_snapshot(&self) -> SlotOptionsSnapshot {
-        SlotOptionsSnapshot {
-            raw: self.documents.project_settings_raw.clone(),
-            settings: self.settings.clone(),
-            plates: self.documents.model_settings.plates.clone(),
-        }
-    }
-
-    pub(crate) fn restore_slot_options(&mut self, options: &SlotOptionsSnapshot) {
-        self.documents.project_settings_raw.clone_from(&options.raw);
-        self.settings.clone_from(&options.settings);
-        self.documents
-            .model_settings
-            .plates
-            .clone_from(&options.plates);
     }
 
     pub(crate) fn apply_slot_options(&mut self, change: SlotChange) -> Result<(), SliceError> {
