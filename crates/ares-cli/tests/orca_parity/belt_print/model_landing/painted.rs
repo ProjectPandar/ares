@@ -1,8 +1,11 @@
 use super::{
-    assert_no_support, assert_support_rejected, hybrid_shelf, hybrid_shelf_two_slots,
-    landing_motion, matches_reference, native_slice, project, reference, rewrite_project,
-    support_motion, support_motion_at, support_motion_in,
+    assert_no_support, hybrid_shelf, hybrid_shelf_two_slots, landing_motion, matches_reference,
+    native_slice, project, reference, rewrite_project, support_motion, support_motion_at,
+    support_motion_in,
 };
+
+#[path = "painted/second_used.rs"]
+mod second_used;
 
 #[tokio::test]
 async fn hybrid_lands_on_the_belt_shelf_with_a_painted_blocker() {
@@ -339,18 +342,6 @@ async fn hybrid_painted_blocker_on_the_x30_belt_with_an_idle_second_slot() {
         "{work:?}"
     );
     matches_reference(&native, &work, &input).await;
-}
-
-#[test]
-fn hybrid_rejects_painted_x30_belt_with_a_second_used_filament() {
-    let root = crate::artifacts::root_from_env().unwrap();
-    let two_slots = hybrid_shelf_two_slots("0", "1");
-    let second_used = project(&two_slots, &[("solid_infill_filament", "2")], false);
-    assert_support_rejected(
-        &root,
-        "hybrid-blocker-two-used-filaments",
-        &paint_shelf(&second_used, "8"),
-    );
 }
 
 fn paint_shelf(input: &[u8], state: &str) -> Vec<u8> {

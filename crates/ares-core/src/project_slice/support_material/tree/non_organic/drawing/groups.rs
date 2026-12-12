@@ -107,7 +107,13 @@ fn assign_interface(
     top_base_layers: usize,
 ) -> (bool, bool) {
     match group.kind {
-        AreaKind::Roof | AreaKind::RoofFirst => {
+        // TreeSupport.cpp:2585: every roof-first group is base when a
+        // top base interface layer exists, independent of roof counting.
+        AreaKind::RoofFirst => {
+            group.interface_as_base = top_base_layers > 0;
+            (true, false)
+        }
+        AreaKind::Roof => {
             if interlaced {
                 group.interface_id = roof_id;
             }
