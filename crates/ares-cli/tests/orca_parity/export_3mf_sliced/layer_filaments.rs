@@ -346,7 +346,7 @@ fn three_prism_project(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
                 "key=\"object_id\" value=\"3\"",
                 "key=\"object_id\" value=\"6\"",
             );
-            let mut out = text
+            let out = text
                 .replace(&second_object, &format!("{second_object}\n{third_object}"))
                 .replace(&template, &format!("{template}\n{third_instance}"));
             let mut rest = &out[..];
