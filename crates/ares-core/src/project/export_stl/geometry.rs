@@ -160,6 +160,29 @@ pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), Sli
     crate::stl::load_closed(input)
 }
 
+/// Placement model for one plain mesh, built from its restored raw
+/// vertices so the arranged route scores the same centered volume
+/// an STL import of the same geometry would produce
+/// (`ModelObject::add_volume` centers every volume alike).
+pub(super) fn arranged_model(mesh: &Mesh) -> crate::ImportedStl {
+    let triangles = mesh
+        .faces
+        .iter()
+        .map(|face| {
+            crate::Triangle::new((*face).map(|index| {
+                let vertex = mesh.vertices[index];
+                crate::Point3::new(
+                    (f64::from(vertex[0]) + mesh.center[0]) as f32,
+                    (f64::from(vertex[1]) + mesh.center[1]) as f32,
+                    (f64::from(vertex[2]) + mesh.center[2]) as f32,
+                )
+            }))
+        })
+        .collect();
+    let model = crate::Model::new(crate::InputFormat::ThreeMf, triangles);
+    crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
+}
+
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
     let (model, _solid_volume) = load_closed_model(input)?;
     mesh_from_model(&model, filename, unit)

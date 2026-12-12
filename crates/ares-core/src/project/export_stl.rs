@@ -52,10 +52,10 @@ pub fn export_stls_with_unit_conversion<'a>(
     export_models(inputs, false, true, orient)
 }
 
-/// Export STL inputs with the default arranged placement applied, in
-/// arranged model order. Preset composition and bed inputs come from the
-/// loaded presets exactly as on the direct slice route. Only STL inputs
-/// are arranged; anything else stays on the caller's raw route.
+/// Export STL and plain 3MF inputs with the default arranged placement
+/// applied, in arranged model order. Preset composition and bed inputs
+/// come from the loaded presets exactly as on the direct slice route.
+/// Anything else stays on the caller's raw route.
 pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
@@ -111,11 +111,13 @@ fn export_stls_arranged_inner<'a>(
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
-        if !filename
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("stl"))
-        {
-            return Err(unsupported("arranged STL export requires STL input"));
+        let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
+        let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
+        let is_plain = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        if !is_stl && !is_plain {
+            return Err(unsupported(
+                "arranged STL export requires STL or plain 3MF input",
+            ));
         }
         let unit = match (convert_unit, merged_unit) {
             (true, Some(unit))
@@ -127,12 +129,21 @@ fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        objects.extend(geometry::load(input, filename, unit)?);
-        let mut model = ImportedStl::read(input, filename)?;
-        if let Some(unit) = unit {
-            model.convert_to_millimeters(unit);
+        let input_objects = geometry::load(input, filename, unit)?;
+        if is_stl {
+            let mut model = ImportedStl::read(input, filename)?;
+            if let Some(unit) = unit {
+                model.convert_to_millimeters(unit);
+            }
+            models.push(model);
+        } else if unit.is_some() {
+            return Err(unsupported(
+                "arranged plain 3MF STL export with unit conversion",
+            ));
+        } else {
+            models.extend(input_objects.iter().map(geometry::arranged_model));
         }
-        models.push(model);
+        objects.extend(input_objects);
     }
     let mut sliced_plate = SlicedPlate::default();
     let overrides = ConfigOverrides::default();
