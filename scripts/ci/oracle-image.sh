@@ -245,9 +245,9 @@ for key, store_path in sorted(spec["variants"].items()):
         if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
             raise SystemExit(f"incomplete {label} observer package: {base}")
         if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"3MF import observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/three-mf-import"] = sha256_file(probe)
-        checksums[f"{store_path}/share/three-mf-import/source-pin"] = sha256_file(pin)
+            raise SystemExit(f"{label} observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/{dirname}"] = sha256_file(probe)
+        checksums[f"{store_path}/share/{dirname}/source-pin"] = sha256_file(pin)
     if key == "cut-groove":
         probe = base / "bin/cut-groove"
         support = base / "share/cut-groove"
