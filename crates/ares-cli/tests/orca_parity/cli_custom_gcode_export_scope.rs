@@ -12,6 +12,21 @@ use serde_json::{Value, json};
 use crate::OrcaRunner;
 
 const CUBE: &[u8] = include_bytes!("../../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
+const MOST_USED: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-most-used-extruder.3mf"
+);
+const CURR_PHYSICAL: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-curr-physical-extruder.3mf"
+);
+const SAFE_POS: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-timelapse-safe-pos.3mf"
+);
+const TIMELAPSE_TYPE: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-timelapse-type.3mf"
+);
+const FILAMENT_EXTRUDER: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-filament-extruder.3mf"
+);
 const START: &str =
     "{global scope_probe = 2; scope_probe = scope_probe + 1}\n; scope_start={scope_probe}";
 const LAYER_READ: &str = "; scope_before={scope_probe}";
@@ -47,6 +62,15 @@ fn slice_pair(
     templates: (&str, &str, &str),
     expected_exit: i32,
 ) -> Option<[(Output, Option<String>); 2]> {
+    slice_pair_input(label, &project(templates), expected_exit, "1")
+}
+
+fn slice_pair_input(
+    label: &str,
+    input_bytes: &[u8],
+    expected_exit: i32,
+    slice_plate: &str,
+) -> Option<[(Output, Option<String>); 2]> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let directory = tempfile::Builder::new()
         .prefix(label)
@@ -55,9 +79,9 @@ fn slice_pair(
         .keep();
     let input = directory.join("input.3mf");
     let out = directory.join("out");
-    fs::write(&input, project(templates)).unwrap();
+    fs::write(&input, input_bytes).unwrap();
     fs::create_dir(&out).unwrap();
-    let args = ["--slice", "1", "--outputdir", "out", "input.3mf"];
+    let args = ["--slice", slice_plate, "--outputdir", "out", "input.3mf"];
     let results = [
         ("native", Command::new(runner.bin())),
         ("ares", Command::new(env!("CARGO_BIN_EXE_ares"))),
@@ -178,4 +202,77 @@ async fn custom_gcode_globals_are_not_visible_in_an_independent_export() {
             .to_string()
             .contains("layer_change_gcode Parsing error at line 1: Not a variable name")
     );
+}
+
+fn probe_lines(gcode: &str) -> Vec<&str> {
+    gcode
+        .lines()
+        .filter(|line| line.starts_with(";PROBE "))
+        .collect()
+}
+
+fn assert_machine_end_rejection(label: &str, fixture: &[u8]) {
+    let Some(results) = slice_pair_input(label, fixture, 156, "0") else {
+        return;
+    };
+    let mut error_lines = Vec::new();
+    for (result, gcode) in &results {
+        assert!(gcode.is_none());
+        let text = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let line = text
+            .lines()
+            .find(|line| line.contains("Parsing error"))
+            .unwrap();
+        assert_eq!(
+            line,
+            "machine_end_gcode Parsing error at line 1: Not a variable name"
+        );
+        error_lines.push(line.to_owned());
+    }
+    assert_eq!(error_lines[0], error_lines[1]);
+}
+
+#[test]
+fn custom_gcode_machine_end_rejects_most_used_physical_extruder_like_native() {
+    assert_machine_end_rejection("machine-end-most-used", MOST_USED);
+}
+
+#[test]
+fn custom_gcode_machine_end_rejects_curr_physical_extruder_like_native() {
+    assert_machine_end_rejection("machine-end-curr", CURR_PHYSICAL);
+}
+
+#[test]
+fn custom_gcode_machine_end_rejects_has_timelapse_safe_pos_like_native() {
+    assert_machine_end_rejection("machine-end-safe-pos", SAFE_POS);
+}
+
+#[test]
+fn custom_gcode_machine_end_renders_configured_timelapse_type() {
+    let Some([(_, native), (_, ares)]) =
+        slice_pair_input("machine-end-timelapse-type", TIMELAPSE_TYPE, 0, "0")
+    else {
+        return;
+    };
+    let native = native.unwrap();
+    let ares = ares.unwrap();
+    assert_eq!(probe_lines(&native), [";PROBE timelapse_type=1"]);
+    assert_eq!(probe_lines(&ares), probe_lines(&native));
+}
+
+#[test]
+fn custom_gcode_machine_end_renders_filament_extruder_id() {
+    let Some([(_, native), (_, ares)]) =
+        slice_pair_input("machine-end-filament-extruder", FILAMENT_EXTRUDER, 0, "0")
+    else {
+        return;
+    };
+    let native = native.unwrap();
+    let ares = ares.unwrap();
+    assert_eq!(probe_lines(&native), [";PROBE filament_extruder_id=1"]);
+    assert_eq!(probe_lines(&ares), probe_lines(&native));
 }
