@@ -1,0 +1,129 @@
+# Type1 filament start/end layer placeholders
+
+The Type1 tower renders `filament_end_gcode` and `filament_start_gcode`
+from `append_tcr` dynamic configs. Upstream inserts the layer keys in
+both renders:
+
+- filament_end: `filament_extruder_id`, `current_filament_id`,
+  `current_nozzle_id`, `nozzle_diameter_at_nozzle_id`,
+  `nozzle_volume_types`, `layer_num` (`m_layer_index`), `layer_z`
+  (`tcr.print_z`), `max_layer_z` (`m_max_layer_z`)
+  (`GCode.cpp:1189-1196`, rendered at `:1202`).
+- filament_start: `filament_extruder_id`, `current_filament_id`,
+  `current_nozzle_id`, `nozzle_diameter_at_nozzle_id`,
+  `nozzle_volume_types`, `layer_num`, `layer_z` (`tcr.print_z`),
+  `max_layer_z` (`GCode.cpp:1597-1604`, rendered at `:1605`).
+
+The per-template key lists in `PrintConfig.cpp:13589-13636` name the
+same keys for `machine_end_gcode` (`:13589`) and `filament_end_gcode`
+(`:13632`).
+
+## Ares boundary
+
+`wipe_tower/type1/templates.rs` mirrors these renders:
+
+- `end()` (`:63-93`) inserts `layer_num`
+  (`context.layer.index`, `:76`), `layer_z` (`print_z` parameter,
+  `:77`) and `filament_extruder_id` (`:78`). The remaining keys arrive
+  through the shared refresh (`current_*`, nozzle vectors). It does
+  not insert `max_layer_z` anywhere.
+- `start()` (`:96-130`) inserts only the filament identity keys
+  (`current_extruder`, `filament_extruder_id`, `current_filament_id`,
+  `current_extruder_id`, `:115-123`). It inserts none of
+  `layer_num`/`layer_z`/`max_layer_z`, and its signature does not
+  receive the toolchange print z. The caller in
+  `wipe_tower/type1/emit.rs` already passes `result.print_z` to
+  `end()` (`:75`) and has the same value in scope at the `start()`
+  call (`:203`).
+
+A custom `filament_end_gcode` referencing `{max_layer_z}`, or a custom
+`filament_start_gcode` referencing any of the three layer keys,
+therefore fails the whole slice on a Type1 tower while the same
+template renders through the non-tower `set_extruder` path and at
+print end: both of those sites already insert `max_layer_z`.
+
+## The max_layer_z quantity
+
+Upstream `m_max_layer_z` is the running maximum of printed layer z
+(raw print z, no offset), updated once per layer before the layer's
+toolchanges render; it is not the current layer's z. The distinction
+is observable at priming renders, where `layer_z` is the tower print
+z while the running maximum is still the last printed object layer
+(for example `layer_z=3` with `max_layer_z=0` on the priming
+filament-start render of the witness fixture).
+
+The Ares source for the same quantity already feeds the sibling
+renders:
+
+- `EmitState::max_layer_z` (`motion/state.rs:169-173`) is the running
+  float-domain maximum of raw print z. It is updated per layer at
+  `layers/boundary.rs:124` (`state.max_layer_z.max(layer_z)`),
+  mirroring the upstream per-layer update.
+- That value is carried into every per-layer template context as
+  `TimelapseLayer::max_z` (`layers/boundary.rs:148`,
+  `f64::from(state.max_layer_z)`).
+- The non-tower filament-end render consumes it as
+  `Context::max_z` (`tool_transition.rs` `append_filament`, inserted
+  as `max_layer_z`), where the context is built from the same
+  `TimelapseLayer::max_z` (`tool_transition.rs` `emit`/`tower`).
+- The print-end render consumes the same running maximum returned
+  from the layer loop (`layers.rs:97-292`, `orchestration.rs:231`)
+  as its `max_layer_z` argument (`finish.rs:19,63`).
+
+The Type1 template renders receive the identical
+`timelapse::Context`, so `context.layer.max_z` is the same quantity
+by construction: one running-maximum field, one per-layer update,
+three consumer sites. This slice adds the Type1 site to that list
+rather than introducing a separate layer-z source.
+
+## Fix
+
+- `end()`: insert `max_layer_z` from `context.layer.max_z` beside the
+  existing `layer_num`/`layer_z` inserts (`templates.rs:76-77`).
+- `start()`: receive the toolchange print z from its existing caller
+  (the same `result.print_z` already passed to `end()`) and insert
+  `layer_num` (`context.layer.index`), `layer_z` (that print z) and
+  `max_layer_z` (`context.layer.max_z`).
+
+No other keys and no other sites change: the non-tower and print-end
+renders already insert `max_layer_z`, and the remaining
+`append_tcr` filament-end/start keys already arrive through the
+shared refresh.
+
+## Witnesses
+
+Probe lines for the full per-template key lists
+(`PrintConfig.cpp:13589-13636`) are prepended to the stock templates
+of Native-resaved fixtures, so the stock toolchange sequence is
+unchanged:
+
+- `support-caps-toolchange` (X1C, Type1) with filament-end probes:
+  Native renders every probe; before the fix the slice fails at
+  `{max_layer_z}` (line 3 of the template).
+- The same fixture with filament-start probes: Native renders every
+  probe; before the fix the slice fails at `{layer_z}` (line 2).
+- `direct` (H2C, two heads, `filament_map=[1,2]`) with filament-end
+  probes: same failure before the fix.
+- The unmodified `support-caps-toolchange` fixture (stock templates
+  reference none of the probed start/end layer keys) passes before
+  and after.
+
+Whole-G-code comparison in both Native lanes.
+
+## Deferred
+
+- Non-tower initial filament-end persistent ids: at the first
+  tower-off render, `current_filament_id`/`current_extruder` read the
+  incoming filament in Ares and the seeded initial filament upstream
+  (`tool_transition.rs` end branch relies on the refresh active id).
+- Layer-change accumulated mass: `curr_accumulated_mass` includes
+  pre-first-layer extrusion in Ares (`layer_gcode.rs`
+  `insert_layer_mass`) where upstream reports the mass accumulated
+  since the previous layer change (`GCode.cpp:6128-6138`); all other
+  layer-change keys match.
+- Templates that reference keys upstream does not supply in that
+  context (for example `filament_extruder_id` in
+  `change_filament_gcode`, or the timelapse position keys in
+  `machine_end_gcode`): the shared writer refresh currently supplies
+  some of them in Ares. Removing those inserts needs a per-call-site
+  audit against the upstream dynamic/persistent split.
