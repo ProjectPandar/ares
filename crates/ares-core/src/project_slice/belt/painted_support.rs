@@ -29,7 +29,14 @@ pub(super) fn admits(
     let manual = options.support_type == ProcessSupportType::NormalManual;
     let paint = &source.volumes()[0].mesh().supported_facets;
     if paint.mapping.is_empty() {
-        return !manual;
+        return !manual
+            || (resolved.logical_filament_count == 1
+                && matches!(
+                    options.support_style,
+                    ProcessSupportStyle::Default
+                        | ProcessSupportStyle::Grid
+                        | ProcessSupportStyle::Snug
+                ));
     }
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
