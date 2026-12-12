@@ -79,6 +79,10 @@ fn is_plate_gcode(name: &str) -> bool {
         })
 }
 
+pub(super) fn sort_object_models(members: &mut [Member]) {
+    sort_parallel_span(members, is_object_model);
+}
+
 fn sort_parallel_span(members: &mut [Member], belongs: fn(&str) -> bool) {
     let Some(start) = members.iter().position(|member| belongs(&member.name)) else {
         return;
@@ -135,7 +139,7 @@ pub(super) fn compare_members(mut native: Vec<Member>, mut ares: Vec<Member>) {
     )
     .unwrap();
     for members in [&mut native, &mut ares] {
-        sort_parallel_span(members, is_object_model);
+        sort_object_models(members);
         sort_parallel_span(members, is_plate_gcode);
         normalize_plate_gcodes(members, &banner);
     }

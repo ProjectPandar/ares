@@ -74,7 +74,19 @@ fn compare(selection: &str, plates: &[u32]) {
     for native_records in native {
         assert_eq!(native_records.last(), records.last(), "{root:?}");
         let mut remaining = records.iter();
+        let mut finished_seen = false;
         for record in native_records {
+            // Upstream progress is a single-slot mailbox (OrcaSlicer.cpp:300,342,370):
+            // the plate reset after the finished update (:7241,:7296) can emit one
+            // stale finished record at plate 0 / percent 0. Exclude only that class.
+            let stale_finished = finished_seen
+                && record["message"] == "Slicing finished"
+                && record["plate_index"] == 0
+                && record["plate_percent"] == 0;
+            if stale_finished {
+                continue;
+            }
+            finished_seen |= record["message"] == "Slicing finished";
             assert!(
                 remaining.any(|candidate| *candidate == record),
                 "missing ordered record {record} at {root:?}"
