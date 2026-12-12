@@ -325,6 +325,16 @@ fn append_filament(
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
+        // GCode.cpp:11412-11413: logical filament and its physical
+        // extruder for the filament-start render.
+        config.insert(
+            "current_filament_id",
+            value::Value::Integer(filament as i64),
+        );
+        config.insert(
+            "current_extruder_id",
+            value::Value::Integer(state.initial_filaments.extruder_id(filament)),
+        );
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
     config.insert(
