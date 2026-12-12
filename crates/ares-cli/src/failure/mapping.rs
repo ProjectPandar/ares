@@ -267,16 +267,18 @@ pub(crate) fn slice_error_to_failure(
             sparse_infill_density,
             #[cfg(target_os = "linux")]
             "Object conflicts were detected. Please verify the slicing of all plates in Orca Slicer before uploading.",
-            // Keep the existing diagnostic framing for wrapping and for the
-            // containment message whose core representation omits Orca's final newline.
-            // The compacted-tower diagnostic has no built-in newline (Print.cpp:1352–1357).
+            // Upstream prints `err.string` followed by one newline
+            // (`OrcaSlicer.cpp:7016`); the layered messages already carry
+            // their trailing newline (`Print.cpp:1638`), so the framing
+            // adds exactly one more. The compacted-tower diagnostic has
+            // no built-in newline (Print.cpp:1352-1357).
             if message.ends_with('\n')
                 || message
                     == "Prime tower is partially outside the printable area, and it cannot be printed."
             {
-                format!("{message}\n\n")
-            } else {
                 format!("{message}\n")
+            } else {
+                format!("{message}\n\n")
             },
         ),
         SliceError::FilamentNotSupportedByMappedExtruder {
