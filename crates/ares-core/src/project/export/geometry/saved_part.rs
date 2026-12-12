@@ -25,6 +25,14 @@ pub(in crate::project::export) fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
+    // bbs_3mf.cpp:8395-8400 writes each volume's own config keys with
+    // the typed values re-serialized, in sorted key order.
+    let config_metadata = volume
+        .region_overrides()
+        .serialized_options()?
+        .into_iter()
+        .map(|(key, value)| Metadata { key, value })
+        .collect::<Vec<_>>();
     // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
     // segmentation facets as paint_color.
     saved.mesh.paint_color = volume.mesh().mmu_segmentation_facets.clone();
@@ -35,7 +43,7 @@ pub(in crate::project::export) fn saved_part(
     // facets as paint_fuzzy_skin.
     saved.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
     if non_ordinary_admitted {
-        saved.metadata.extend(part.options.iter().cloned());
+        saved.metadata.extend(config_metadata);
         if full_cli_slice {
             saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
         }
@@ -46,14 +54,7 @@ pub(in crate::project::export) fn saved_part(
         saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
     saved.apply_loaded_source(source);
-    // bbs_3mf.cpp:8395-8400 writes each volume's own config keys; emit the
-    // loaded extruder override only where the volume carries one.
-    if let Some(extruder) = volume.region_overrides().extruder {
-        saved.metadata.push(Metadata {
-            key: "extruder".into(),
-            value: extruder.0.to_string(),
-        });
-    }
+    saved.metadata.extend(config_metadata);
     if full_cli_slice {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
     }
