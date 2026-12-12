@@ -25,7 +25,7 @@ mod painted_support;
 mod sequential_admission;
 mod support_admission;
 mod volume_admission;
-use support_admission::{admits_support_style, tree_support_layouts};
+use support_admission::{admits_negative_manual, admits_support_style, tree_support_layouts};
 
 fn unsupported(feature: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(format!("belt_printer: {feature}"))
@@ -175,9 +175,10 @@ pub(super) fn admit(
                 .volumes()
                 .iter()
                 .all(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
+        let admits_negative_manual = admits_negative_manual(placements, options, source);
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1 && !ordinary_multipart_grid
+            && (source.volumes().len() != 1 && !ordinary_multipart_grid && !admits_negative_manual
                 || (options.support_type != ProcessSupportType::NormalManual
                     && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
                 || !painted_support::admits(

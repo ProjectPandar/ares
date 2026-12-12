@@ -1,4 +1,4 @@
-use super::brim;
+use super::{brim, model_parts};
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
     ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
@@ -126,6 +126,25 @@ pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRot
         return false;
     };
     hi_a < lo_b || hi_b < lo_a
+}
+
+/// PrintObjectSlice.cpp:170-175,497-513 slices negative volumes through
+/// the shared belt transform and subtracts them from the model regions,
+/// independently of manual support: one cutter beside the model part on
+/// one placement is admitted beside the single-volume shape.
+pub(super) fn admits_negative_manual(
+    placements: usize,
+    options: &ObjectOptions,
+    source: &ProjectObject,
+) -> bool {
+    placements == 1
+        && options.support_type == ProcessSupportType::NormalManual
+        && source.volumes().len() == 2
+        && model_parts(source).count() == 1
+        && source
+            .volumes()
+            .iter()
+            .any(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
 }
 
 pub(super) fn admits_support(
