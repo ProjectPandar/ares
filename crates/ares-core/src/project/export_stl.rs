@@ -141,10 +141,6 @@ fn export_stls_arranged_inner<'a>(
                 model.convert_to_millimeters(unit);
             }
             models.push(model);
-        } else if unit.is_some() {
-            return Err(unsupported(
-                "arranged plain 3MF STL export with unit conversion",
-            ));
         } else {
             models.extend(input_objects.iter().map(geometry::arranged_model));
         }
@@ -186,7 +182,7 @@ fn export_stls_arranged_inner<'a>(
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let mesh = pool[mesh_index].take().expect("position checked above");
-        let vertices = if orient {
+        let vertices = if orient || mesh.unit_converted {
             // Orientation rotates volumes, not instances
             // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
             // loaded volume transform under the instance matrix.
