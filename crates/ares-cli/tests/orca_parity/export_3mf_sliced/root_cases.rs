@@ -1,7 +1,10 @@
-use std::fs;
+use std::{fs, path::Path};
 
 use super::super::direct_stl_slice::square_stl;
-use super::{SETTINGS, SavedShape, SlicedInput, sliced_archive_matches_native, write_inputs};
+use super::{
+    SETTINGS, SavedShape, SlicedInput, compare_members, invoke, read_members,
+    sliced_archive_matches_native, write_inputs,
+};
 use crate::OrcaRunner;
 
 #[test]

@@ -2,7 +2,6 @@ use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
-use super::direct_stl_slice::square_stl;
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 const SETTINGS: [&str; 4] = [
