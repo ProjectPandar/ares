@@ -10,6 +10,7 @@ pub use auto_orient::{
 };
 pub use auto_orient::{auto_orient_instance, auto_orient_object};
 mod align;
+pub use align::AlignType;
 mod arrange_job;
 mod arrange_settings;
 mod cad;
