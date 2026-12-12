@@ -1,24 +1,20 @@
 use std::{
     fs,
     io::{self, Cursor, Read, Write},
+    path::{Path, PathBuf},
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{MODEL_MEMBER, tracked_fixture};
 
-pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
-    let mut archive_in =
-        ZipArchive::new(Cursor::new(fs::read(tracked_fixture()).unwrap())).unwrap();
+fn splice_model(base: &Path, vertices: &[[f32; 3]], triangles: &str) -> Vec<u8> {
+    let mut archive_in = ZipArchive::new(Cursor::new(fs::read(base).unwrap())).unwrap();
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default();
     let vertices = vertices
         .iter()
         .map(|[x, y, z]| format!("     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>\n"))
-        .collect::<String>();
-    let triangles = triangles
-        .iter()
-        .map(|[a, b, c]| format!("     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"))
         .collect::<String>();
     for index in 0..archive_in.len() {
         let mut entry = archive_in.by_index(index).unwrap();
@@ -39,17 +35,84 @@ pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]
                     after = &xml[close..]
                 )
             }
-            let body = splice(
-                &splice(&xml, "vertices", &vertices),
-                "triangles",
-                &triangles,
-            );
+            let body = splice(&splice(&xml, "vertices", &vertices), "triangles", triangles);
             out.write_all(body.as_bytes()).unwrap();
         } else {
             io::copy(&mut entry, &mut out).unwrap();
         }
     }
     out.finish().unwrap().into_inner()
+}
+
+pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
+    let triangles = triangles
+        .iter()
+        .map(|[a, b, c]| format!("     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"))
+        .collect::<String>();
+    splice_model(&tracked_fixture(), &vertices, &triangles)
+}
+
+const CUBE_VERTICES: [[f32; 3]; 8] = [
+    [5.0, -5.0, -5.0],
+    [-5.0, -5.0, -5.0],
+    [5.0, 5.0, -5.0],
+    [-5.0, 5.0, -5.0],
+    [5.0, 5.0, 5.0],
+    [-5.0, -5.0, 5.0],
+    [5.0, -5.0, 5.0],
+    [-5.0, 5.0, 5.0],
+];
+
+const CUBE_TRIANGLES: [[usize; 3]; 12] = [
+    [0, 1, 2],
+    [2, 1, 3],
+    [4, 5, 6],
+    [7, 5, 4],
+    [5, 1, 6],
+    [6, 1, 0],
+    [2, 3, 4],
+    [4, 3, 7],
+    [3, 1, 7],
+    [7, 1, 5],
+    [6, 0, 4],
+    [4, 0, 2],
+];
+
+pub(super) type PaintedTriangle<'a> = ([usize; 3], &'a [(&'a str, &'a str)]);
+
+pub(super) fn stock_fuzzy_fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf")
+}
+
+pub(super) fn cube_painted_triangles<'a>(
+    painted: &[(usize, &'a [(&'a str, &'a str)])],
+) -> Vec<PaintedTriangle<'a>> {
+    CUBE_TRIANGLES
+        .iter()
+        .enumerate()
+        .map(|(index, triangle)| {
+            let attrs = painted
+                .iter()
+                .find(|(painted_index, _)| *painted_index == index)
+                .map_or(&[][..], |(_, attrs)| attrs);
+            (*triangle, attrs)
+        })
+        .collect()
+}
+
+pub(super) fn painted_fixture(base: &Path, triangles: &[PaintedTriangle<'_>]) -> Vec<u8> {
+    let triangles = triangles
+        .iter()
+        .map(|([a, b, c], attrs)| {
+            let attrs = attrs
+                .iter()
+                .map(|(name, value)| format!(" {name}=\"{value}\""))
+                .collect::<String>();
+            format!("     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"{attrs}/>\n")
+        })
+        .collect::<String>();
+    splice_model(base, &CUBE_VERTICES, &triangles)
 }
 
 /// Closed prism over a CCW polygon extruded from z=-5 to z=5, wound outward,
