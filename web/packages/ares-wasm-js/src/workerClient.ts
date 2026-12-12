@@ -12,15 +12,15 @@ import type {
   StlFile,
   StlImportOptions,
 } from "./types.js";
+import type { InstanceQuery } from "./platerSessionHandle.js";
+
+export type { InstanceQuery };
 
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   onStatus?: (status: SlicingStatus) => void;
 };
-
-export type InstanceQuery =
-  "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation" | "platerScaleAndSize";
 
 /** Request-response transport over the slicer Web Worker. */
 export class WorkerClient {

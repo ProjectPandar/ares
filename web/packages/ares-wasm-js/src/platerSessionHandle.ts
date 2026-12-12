@@ -1,8 +1,11 @@
 import type { PlaterEdit, RequestBody } from "./protocol.js";
-import type { InstanceQuery } from "./workerClient.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
 
 type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
+
+/** The plater instance query kinds the session handle can issue (`workerClient.ts` transport). */
+export type InstanceQuery =
+  "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation" | "platerScaleAndSize";
 
 export class PlaterSessionHandle {
   readonly #call: PlaterSessionCall;
