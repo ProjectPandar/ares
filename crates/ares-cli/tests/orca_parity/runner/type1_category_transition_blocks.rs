@@ -8,6 +8,8 @@ const TOOLCHANGE_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-toolchange.3mf");
 const VARIANT_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-extruder-variant.3mf");
+const INTERFACE_CAPS: &[u8] =
+    include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-tower-interface.3mf");
 const PLA_CAPS: &[u8] = include_bytes!("../../../../../tests/parity/bbl-type1-tower/pla-caps.3mf");
 const SHORT_SUPPORT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-short.3mf");
@@ -153,6 +155,16 @@ fn variant_support_caps_matches_native_both_streams() {
         "support-caps-extruder-variant",
         VARIANT_CAPS,
         "42deddd71d5cf6ceaa487621cf42047040ea0939331bf8172649a21ae0ef3a3b",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn interface_support_caps_matches_native_both_streams() {
+    check(
+        "support-caps-tower-interface",
+        INTERFACE_CAPS,
+        "44d2c0c174cef070f6c4ab52f7b8f2cf542e3c58d5b34ec76e95309e9d6fac95",
         |_, _| {},
     );
 }
