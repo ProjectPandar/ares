@@ -189,3 +189,97 @@ fn saved_settings_export_post_process_matches_native() {
     assert_eq!(native, ares, "effective settings");
     assert_eq!(native["post_process"], json!(["foo"]));
 }
+
+#[test]
+fn saved_slice_filament_dev_ams_drying_matches_native() {
+    let pair = run_saved_slice(&["--filament-dev-ams-drying-ams-limitations=1"]);
+    assert_saved_slice(&pair, "; filament_dev_ams_drying_ams_limitations = 1");
+}
+
+#[test]
+fn saved_slice_joined_filament_dev_ams_drying_matches_native() {
+    let pair = run_saved_slice(&["--filament-dev-ams-drying-ams-limitations=1;0"]);
+    assert_saved_slice(&pair, "; filament_dev_ams_drying_ams_limitations = 1;0");
+}
+
+#[test]
+fn saved_slice_detached_filament_dev_ams_drying_matches_native() {
+    let pair = run_saved_slice(&["--filament-dev-ams-drying-ams-limitations", "1"]);
+    assert_saved_slice(&pair, "; filament_dev_ams_drying_ams_limitations = 1");
+}
+
+#[test]
+fn saved_slice_repeated_filament_dev_ams_drying_matches_native() {
+    let pair = run_saved_slice(&[
+        "--filament-dev-ams-drying-ams-limitations=1",
+        "--filament-dev-ams-drying-ams-limitations=0",
+    ]);
+    assert_saved_slice(&pair, "; filament_dev_ams_drying_ams_limitations = 1;0");
+}
+
+#[test]
+fn saved_slice_parallel_printheads_bed_exclude_areas_matches_native() {
+    let pair = run_saved_slice(&["--parallel-printheads-bed-exclude-areas=0x0,10x0,10x10,0x10"]);
+    assert_saved_slice(
+        &pair,
+        "; parallel_printheads_bed_exclude_areas = 0x0,10x0,10x10,0x10",
+    );
+}
+
+#[test]
+fn saved_slice_export_filament_dev_ams_drying_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--export-3mf",
+        "exported.3mf",
+        "--filament-dev-ams-drying-ams-limitations=1",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, false);
+    assert_archive_settings(
+        &pair.native.join("exported.3mf"),
+        "filament_dev_ams_drying_ams_limitations",
+        json!(["1"]),
+    );
+    assert_archive_settings(
+        &pair.ares.join("exported.3mf"),
+        "filament_dev_ams_drying_ams_limitations",
+        json!(["1"]),
+    );
+    compare_sliced_archives(
+        &pair.native.join("exported.3mf"),
+        &pair.ares.join("exported.3mf"),
+    );
+}
+
+#[test]
+fn saved_slice_export_parallel_printheads_bed_exclude_areas_matches_native() {
+    let pair = run_pair(&[
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--export-3mf",
+        "exported.3mf",
+        "--parallel-printheads-bed-exclude-areas=0x0,10x0,10x10,0x10",
+        "saved.3mf",
+    ]);
+    compare_report(&pair.native, &pair.ares, false);
+    assert_archive_settings(
+        &pair.native.join("exported.3mf"),
+        "parallel_printheads_bed_exclude_areas",
+        json!(["0x0,10x0,10x10,0x10"]),
+    );
+    assert_archive_settings(
+        &pair.ares.join("exported.3mf"),
+        "parallel_printheads_bed_exclude_areas",
+        json!(["0x0,10x0,10x10,0x10"]),
+    );
+    compare_sliced_archives(
+        &pair.native.join("exported.3mf"),
+        &pair.ares.join("exported.3mf"),
+    );
+}
