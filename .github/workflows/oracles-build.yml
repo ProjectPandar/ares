@@ -322,6 +322,11 @@ jobs:
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
+          path: ${{ runner.temp }}/imports/align-cross-plate
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-cross-plate'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: ${{ runner.temp }}/imports/align-cross-plate-seeded
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-cross-plate-seeded'] }}
           fail-on-cache-miss: true
