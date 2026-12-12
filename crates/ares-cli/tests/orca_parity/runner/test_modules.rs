@@ -308,3 +308,6 @@ mod wrapper_tests;
 #[cfg(test)]
 #[path = "zero_skirt_height_combined_brim.rs"]
 mod zero_skirt_height_combined_brim;
+#[cfg(test)]
+#[path = "zigzag_multiline_anchoring.rs"]
+mod zigzag_multiline_anchoring;

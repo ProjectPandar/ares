@@ -59,11 +59,17 @@ pub(super) fn append(
     let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
     for expolygon in fill.expolygons {
         let params = params.with_bounding_box(body_bounds.for_surface(&expolygon, object_bounds)?);
-        let generated = if crate::fill::rectilinear_multiline::enabled(
-            pattern,
-            fill.params.multiline,
-            params.density,
-        ) {
+        // The anchoring params are fresh (`Fill.cpp:1646-1668`):
+        // `params.pattern` is never assigned there, so it keeps
+        // the `ipRectilinear` default (`FillBase.hpp:109`) and
+        // the `FillRectilinear.cpp:3491-3501` dispatch reduces
+        // to full-infill or multiline==1 -> by-lines, otherwise
+        // by-multilines, for every pattern routed here. Emit
+        // assigns the configured pattern (`Fill.cpp:1449`).
+        let by_lines = params.density > 0.9999 || fill.params.multiline == 1;
+        let generated = if by_lines {
+            generate(&expolygon, params, call.scale)
+        } else {
             crate::fill::rectilinear_multiline::fill_surface(
                 &expolygon,
                 params,
@@ -71,8 +77,6 @@ pub(super) fn append(
                 fill.params.anchor_length,
                 call.scale,
             )
-        } else {
-            generate(&expolygon, params, call.scale)
         };
         result.extend(
             generated
