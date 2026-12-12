@@ -1,4 +1,8 @@
-use crate::{SliceError, profiles::VendorType};
+use crate::{
+    SliceError,
+    filament_mixer::{blend_color_multi, format_mixed_components, format_mixed_ratios},
+    profiles::VendorType,
+};
 use serde::{Deserialize, Serialize};
 
 use super::PlaterSession;
@@ -14,6 +18,12 @@ const ADD_COLOURS: [&str; 16] = [
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FilamentSlotEdit {
     Add,
+    /// Add Mixed Filament's OK (`create_mixed_filament_from_result`, `Plater.cpp:5042-5139`): two physical
+    /// slots and their whole percentages.
+    AddMixed {
+        components: [i32; 2],
+        ratios: [i32; 2],
+    },
     Delete {
         slot: i32,
     },
@@ -53,6 +63,8 @@ pub struct FilamentSlot {
     pub gradient: bool,
     pub is_mixed: bool,
     pub components: Vec<i32>,
+    /// A mixed slot's component percentages as its row shows them.
+    pub percentages: Vec<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -60,6 +72,8 @@ pub struct FilamentSlot {
 pub struct FilamentSlots {
     pub slots: Vec<FilamentSlot>,
     pub can_add: bool,
+    /// `Sidebar::add_mixed_filament`'s guard (`Plater.cpp:5169-5186`): two physical slots, fewer than 64 slots.
+    pub can_add_mixed: bool,
     pub can_remove: bool,
     pub edited: bool,
     pub palette: SlotPalette,
@@ -76,11 +90,63 @@ pub struct SlotPalette {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SlotChange {
-    Insert { at: i32, colour: &'static str },
+    Insert { at: i32, slot: NewSlot },
     Remove { at: i32, replacement: Option<i32> },
 }
 
+/// The slot an insert adds: a physical filament of a palette colour, or a mixed filament of two physical slots.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NewSlot {
+    Physical(&'static str),
+    Mixed {
+        components: [i32; 2],
+        ratios: [i32; 2],
+    },
+}
+
+impl NewSlot {
+    /// The 0-based slot whose preset and per-filament values the new slot takes: the last
+    /// (`set_num_filaments`, `PresetBundle.cpp:4331-4332`), or a mixed slot's first component (`Plater.cpp:5126-5127`).
+    pub(crate) fn source(self, old_count: usize) -> Option<usize> {
+        match self {
+            Self::Physical(_) => old_count.checked_sub(1),
+            Self::Mixed { components, .. } => Some(components[0] as usize - 1),
+        }
+    }
+
+    /// A mixed slot's colour is `blend_mixed_color` of its components' colours (`Plater.cpp:4324-4333`).
+    pub(crate) fn colour(self, slots: &[FilamentSlot]) -> String {
+        match self {
+            Self::Physical(colour) => colour.to_owned(),
+            Self::Mixed { components, ratios } => blend_color_multi(
+                components.map(|slot| slots[slot as usize - 1].colour.as_str()),
+                ratios,
+            ),
+        }
+    }
+
+    /// The mixed keys `create_mixed_filament_from_result` writes; the gradient keys keep their defaults.
+    pub(crate) fn mixed_value(self, key: &str) -> Option<String> {
+        let Self::Mixed { components, ratios } = self else {
+            return None;
+        };
+        match key {
+            "filament_is_mixed" => Some("1".to_owned()),
+            "filament_mixed_components" => Some(format_mixed_components(&components)),
+            "filament_mixed_sublayer_ratios" => Some(format_mixed_ratios(&ratios)),
+            _ => None,
+        }
+    }
+}
+
 impl SlotChange {
+    pub(crate) fn inserted(self) -> Option<NewSlot> {
+        match self {
+            Self::Insert { slot, .. } => Some(slot),
+            Self::Remove { .. } => None,
+        }
+    }
+
     pub(crate) fn surviving(self, slot: i32) -> Option<i32> {
         match self {
             Self::Insert { at, .. } => Some(slot + i32::from(slot >= at)),
@@ -122,6 +188,7 @@ impl PlaterSession {
         let preset = &settings.project.preset;
         FilamentSlots {
             can_add: editable && slots.len() < MAX_SLOTS,
+            can_add_mixed: physical >= 2 && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
             // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
             edited: self
@@ -165,8 +232,20 @@ impl PlaterSession {
         let change = match edit {
             FilamentSlotEdit::Add if view.can_add => SlotChange::Insert {
                 at: view.slots.iter().filter(|slot| !slot.is_mixed).count() as i32 + 1,
-                colour: ADD_COLOURS[self.next_filament_colour % ADD_COLOURS.len()],
+                slot: NewSlot::Physical(ADD_COLOURS[self.next_filament_colour % ADD_COLOURS.len()]),
             },
+            FilamentSlotEdit::AddMixed { components, ratios }
+                if view.can_add_mixed
+                    && components.into_iter().all(physical)
+                    && components[0] != components[1]
+                    && ratios.iter().all(|ratio| (10..=90).contains(ratio))
+                    && ratios[0] + ratios[1] == 100 =>
+            {
+                SlotChange::Insert {
+                    at: view.slots.len() as i32 + 1,
+                    slot: NewSlot::Mixed { components, ratios },
+                }
+            }
             FilamentSlotEdit::Delete { slot } if view.can_remove && physical(slot) => {
                 SlotChange::Remove {
                     at: slot,

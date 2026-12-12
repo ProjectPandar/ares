@@ -73,6 +73,8 @@ mod stock_project_native_stream;
 
 #[path = "runner/web_colour_painting.rs"]
 mod web_colour_painting;
+#[path = "runner/web_mixed_filament_add.rs"]
+mod web_mixed_filament_add;
 #[path = "runner/web_plate_filament_grouping.rs"]
 mod web_plate_filament_grouping;
 #[path = "runner/web_plate_filament_sequence.rs"]
