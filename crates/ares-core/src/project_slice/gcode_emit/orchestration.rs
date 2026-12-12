@@ -55,8 +55,18 @@ pub(in crate::project_slice) fn emit_to_sink(
         &tower_exclusions,
         |index| &prepared.objects[index][0].tool_regions,
     )?;
+    let islands =
+        footprint::FirstLayerIslands::collect(traversal, &prepared.support_layers, &schedule)?;
     let archive_facts = archive
-        .map(|source| archive::facts(traversal, &schedule, &brim, source))
+        .map(|source| {
+            archive::facts(
+                traversal,
+                &schedule,
+                &brim,
+                &islands.support_spacing,
+                source,
+            )
+        })
         .transpose()?;
     let tower_corners = schedule.tower.as_ref().map_or_else(Vec::new, |tower| {
         let [x, y] = wipe_tower::plate_position(traversal);
@@ -74,8 +84,6 @@ pub(in crate::project_slice) fn emit_to_sink(
         &tower_corners,
         schedule.raft.as_ref(),
     )?;
-    let islands =
-        footprint::FirstLayerIslands::collect(traversal, &prepared.support_layers, &schedule)?;
     let first_layer_center = footprint::first_layer_object_center(
         traversal,
         &schedule.instances,

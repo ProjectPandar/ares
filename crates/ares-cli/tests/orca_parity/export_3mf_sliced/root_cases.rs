@@ -27,8 +27,7 @@ fn cli_sliced_3mf_with_two_objects_matches_native_archive() {
     sliced_archive_matches_native(SlicedInput::Saved(SavedShape::TwoObjects));
 }
 
-// Plater::send_gcode (Plater.cpp:21240) and --min-save (OrcaSlicer.cpp:8402-8403) both add
-// SaveStrategy::SkipModel: the print-job file a print host receives.
+// Plater::send_gcode (Plater.cpp:21240) and --min-save (OrcaSlicer.cpp:8402-8403) both add SaveStrategy::SkipModel: the print-job file a print host receives.
 #[test]
 fn cli_min_save_sliced_3mf_from_saved_project_matches_native_archive() {
     sliced_archive_matches_native(SlicedInput::MinSave(SavedShape::Single));
