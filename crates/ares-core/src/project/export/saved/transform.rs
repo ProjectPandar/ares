@@ -11,9 +11,8 @@ pub(super) fn supports_build_transform(
     object: &crate::ProjectObject,
     settings: &ObjectSettings,
     transform: Transform3d,
-    route: (bool, bool),
+    sliced_route: bool,
 ) -> bool {
-    let (full_bambu_cli_slice, sliced_route) = route;
     let (volumes, parts) = (object.volumes(), settings.parts.as_slice());
     if volumes.is_empty() || volumes.len() != parts.len() {
         return false;
@@ -23,17 +22,8 @@ pub(super) fn supports_build_transform(
     if sliced_route && volumes.len() != 1 {
         return false;
     }
-    let supported_options = !sliced_route
-        || settings
-            .options
-            .iter()
-            .all(|entry| entry.key == "extruder" && entry.value == "1")
-        || (full_bambu_cli_slice
-            && matches!(settings.options.as_slice(), [entry] if entry.key == "extruder")
-            && object
-                .region_overrides()
-                .extruder
-                .is_some_and(|selector| selector.0 > 0));
+    // bbs_3mf.cpp:8324-8326,8395-8400: the writer emits each object's and
+    // volume's config keys on both routes; admission does not depend on them.
     // A nonzero volume offset can be folded into the build matrix by the importer
     // (bbs_3mf.cpp:2337–2358), but that fold is single-volume only. Keep the
     // exact-identity case out of this projection for one part; for several
@@ -48,18 +38,15 @@ pub(super) fn supports_build_transform(
                 && volume.source_transform().without_translation() == Transform3d::IDENTITY
         }
     };
-    let options_admitted = |part: &PartSettings| !sliced_route || part.options.is_empty();
     settings
         .auto_drop
         .as_deref()
         .is_none_or(|value| value == "1")
         && settings.module.is_empty()
-        && supported_options
         && volumes.iter().zip(parts).all(|(volume, part)| {
             volume_identity(volume)
                 && safe_name(volume.name())
                 && part.id == volume.id()
-                && options_admitted(part)
                 && !part.has_parametric_shape
                 && supported_provenance(part)
         })

@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Serialize, Serializer, ser::Impossible};
 
+use crate::SliceError;
+
 use super::super::config_types::{
     format_number,
     semantic::{
@@ -49,6 +51,15 @@ where
     T: Serialize + ?Sized,
 {
     serialize_config_value_with_active_count(value, None)
+}
+
+pub(crate) fn serialize_option<T>(value: &T) -> Result<String, SliceError>
+where
+    T: Serialize,
+{
+    serialize_config_value(value)
+        .map(|serialized| serialized.token)
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))
 }
 
 pub(crate) fn serialize_config_value_with_active_count<T>(

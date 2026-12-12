@@ -15,7 +15,7 @@ use super::super::{
     ProcessWallDirection, ProcessWallSequence, region_fields::region_option_fields,
 };
 use super::metadata::RegionMetadataCodec;
-use crate::options::config_export::value::serialize_config_value;
+use crate::options::config_export::value::serialize_option;
 
 fn deserialize_value<T>(key: &str, value: &str) -> Result<T, SliceError>
 where
@@ -24,15 +24,6 @@ where
     T::deserialize_metadata(value).map_err(|error| {
         SliceError::InvalidInput(format!("invalid Orca region option {key}: {error}"))
     })
-}
-
-fn serialize_option<T>(value: &T) -> Result<String, SliceError>
-where
-    T: serde::Serialize,
-{
-    serialize_config_value(value)
-        .map(|serialized| serialized.token)
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))
 }
 
 macro_rules! declare_region_option_overrides {
