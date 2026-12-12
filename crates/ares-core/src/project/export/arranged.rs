@@ -86,7 +86,7 @@ pub fn export_arranged_sliced_3mf(
                     )
                 })
                 .collect(),
-            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0),
+            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0, None),
             slice_info: xml::slice_info(
                 archive,
                 &source.processed,
@@ -114,6 +114,7 @@ pub fn export_arranged_sliced_3mf(
             skip_model: false,
             auxiliary: Vec::new(),
             mesh_resources: None,
+            plate_settings: Vec::new(),
         }),
         (
             &orca_tag(model.orca_version.as_deref()),

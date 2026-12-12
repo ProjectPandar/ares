@@ -4,7 +4,7 @@ mod geometry;
 mod members;
 mod mesh_resources;
 mod package;
-use package::SavedPlate;
+use package::{EffectivePlate, SavedPlate};
 mod project_settings;
 mod saved_assets;
 mod saved_presets;
@@ -67,6 +67,7 @@ struct Sliced {
     skip_model: bool,
     auxiliary: Vec<(String, Vec<u8>)>,
     mesh_resources: Option<MeshResources>,
+    plate_settings: Vec<EffectivePlate>,
 }
 
 struct SlicedMembers {
@@ -100,6 +101,15 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
 }
 
 type PlateMaps = (Option<String>, Option<String>);
+
+type SavedPlates<'a> = (
+    &'a [SavedPlate],
+    bool,
+    &'a PlateMaps,
+    Option<usize>,
+    Option<&'a str>,
+    &'a [EffectivePlate],
+);
 
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
@@ -144,6 +154,9 @@ fn write_package(
         .as_mut()
         .map(|sliced| std::mem::take(&mut sliced.model_metadata))
         .unwrap_or_default();
+    let plate_settings = sliced
+        .as_ref()
+        .map_or_else(Vec::new, |sliced| sliced.plate_settings.clone());
     let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
         (Some(sliced.members), sliced.auxiliary)
     });
@@ -157,6 +170,7 @@ fn write_package(
             &plate_maps,
             plate_count,
             plate_bed_type.as_deref(),
+            plate_settings.as_slice(),
         ),
         scene,
         skip_model,

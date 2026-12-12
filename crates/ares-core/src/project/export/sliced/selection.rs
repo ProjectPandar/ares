@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use super::super::package::EffectivePlate;
 use super::object_ids::{print_object_id_for_plates, validate_saved_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
@@ -35,6 +36,7 @@ impl CliSavedSlicedProject<'_> {
         let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
+        let plate_settings = EffectivePlate::for_project(full);
         if let Some(id) = selected
             && !full.plates().iter().any(|plate| plate.id() == id)
         {
@@ -159,6 +161,7 @@ impl CliSavedSlicedProject<'_> {
                             super::super::saved_assets::is_saved_sliced_member(path, id)
                         }),
                         catalog,
+                        EffectivePlate::find(&plate_settings, id),
                     ),
                     extras.previews.take(),
                 )?;
@@ -181,6 +184,7 @@ impl CliSavedSlicedProject<'_> {
                 skip_model: false,
                 auxiliary: extras.auxiliary,
                 mesh_resources,
+                plate_settings,
             }),
             (
                 &orca_tag(model.orca_version.as_deref()),

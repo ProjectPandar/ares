@@ -54,6 +54,27 @@ impl Estimate {
                 })
     }
 
+    /// `GCode.cpp:2987-2997`: timelapse warning bits over the effective
+    /// settings (bit 0 spiral vase, bit 1 by-object printing, bit 2
+    /// smooth timelapse without a prime tower). The slice-info writer
+    /// maps them per `GCodeProcessor.cpp:8325-8338`.
+    pub(super) fn timelapse_warning_code(&self, settings: &crate::ProjectSettings) -> u8 {
+        let i3 = settings.printer.gcode.printer_structure == crate::PrinterStructure::I3;
+        let mut code = 0u8;
+        if i3 && settings.process.print.spiral_mode.0 {
+            code += 1;
+        }
+        if i3 && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
+            code += 2;
+        }
+        if settings.process.print.timelapse_type == crate::ProcessTimelapseType::Smooth
+            && !settings.process.print.enable_prime_tower.0
+        {
+            code += 4;
+        }
+        code
+    }
+
     /// Runs the time estimate and feeds `recorder` in the same pass.
     pub(super) fn record<'a>(
         lines: impl IntoIterator<Item = &'a str>,

@@ -331,6 +331,7 @@ fn complete_result(
         processor_result.apply_filament_config(&config.settings.filament.gcode);
     }
     processor_result.bed_temperature_too_high = estimate.bed_temperature_too_high(config.settings);
+    processor_result.timelapse_warning_code = estimate.timelapse_warning_code(config.settings);
     let mut statistics = estimate.print_statistics;
     statistics.volumes_per_color_change =
         std::mem::take(&mut processor_result.print_statistics.volumes_per_color_change);

@@ -1,5 +1,7 @@
 use super::super::saved_assets::SavedArchiveExtras;
-use super::super::{DEFAULT_SLICED_FILAMENT_MAP, SlicedMembers, deferred, geometry, invalid, xml};
+use super::super::{
+    DEFAULT_SLICED_FILAMENT_MAP, EffectivePlate, SlicedMembers, deferred, geometry, invalid, xml,
+};
 use super::plate_maps::plate_maps;
 use super::{PackageOptions, write_sliced_3mf_package};
 use crate::{PresetCatalogHandle, ProcessedGCode, SliceError};
@@ -8,10 +10,11 @@ pub(super) fn sliced_member(
     processed: ProcessedGCode,
     archive: crate::SlicedArchive,
     (plate, first_print_object_id): (u32, u32),
-    (full_saved_cli_slice, preserve_saved_plate_metadata, catalog): (
+    (full_saved_cli_slice, preserve_saved_plate_metadata, catalog, plate_setting): (
         bool,
         bool,
         Option<&PresetCatalogHandle>,
+        Option<&EffectivePlate>,
     ),
     previews: Option<super::super::PlatePreviews>,
 ) -> Result<(Vec<u8>, SlicedMembers), crate::SliceError> {
@@ -30,7 +33,12 @@ pub(super) fn sliced_member(
     let sliced = SlicedMembers {
         plate,
         object_ids: super::records::sorted_object_ids(&archive.objects)?,
-        plate_json: xml::plate_json(&archive, first_print_object_id, logical_filament),
+        plate_json: xml::plate_json(
+            &archive,
+            first_print_object_id,
+            logical_filament,
+            plate_setting,
+        ),
         slice_info: xml::slice_info(&archive, &processed, plate, filament_map, (slot, catalog))
             .into_bytes(),
         filament_map: filament_map.to_vec(),
@@ -86,6 +94,7 @@ pub fn export_sliced_3mf(
             arranged: false,
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),
+            plate_settings: Vec::new(),
         },
         SavedArchiveExtras::default(),
     )
