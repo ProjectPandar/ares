@@ -93,15 +93,18 @@ fn export_stls_arranged_inner<'a>(
     let volumes = if convert_unit {
         let mut volumes = Vec::with_capacity(inputs.len());
         for (input, filename) in &inputs {
-            volumes.push(geometry::solid_volume(input, filename)?);
+            volumes.push(geometry::solid_volumes(input, filename)?);
         }
         Some(volumes)
     } else {
         None
     };
-    let merged_unit = volumes
-        .as_deref()
-        .and_then(StlUnit::infer_from_solid_volumes);
+    // Upstream decides the mode over every object of the model
+    // (Model.cpp:978-1028): any object below the meter threshold
+    // is meters, else any below the inch threshold is imperial.
+    let merged_unit = volumes.as_ref().and_then(|volumes| {
+        StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
+    });
     let mut objects = Vec::new();
     let mut models = Vec::with_capacity(inputs.len());
     for (index, (input, filename)) in inputs.iter().enumerate() {
@@ -116,8 +119,8 @@ fn export_stls_arranged_inner<'a>(
         }
         let unit = match (convert_unit, merged_unit) {
             (true, Some(unit))
-                if StlUnit::infer_from_solid_volume(
-                    volumes.as_ref().expect("collected above")[index],
+                if StlUnit::infer_from_solid_volumes(
+                    &volumes.as_ref().expect("collected above")[index],
                 ) == Some(unit) =>
             {
                 Some(unit)
@@ -203,23 +206,26 @@ fn export_models<'a>(
     let volumes = if convert_unit {
         let mut volumes = Vec::with_capacity(inputs.len());
         for (input, filename) in &inputs {
-            volumes.push(geometry::solid_volume(input, filename)?);
+            volumes.push(geometry::solid_volumes(input, filename)?);
         }
         Some(volumes)
     } else {
         None
     };
-    let merged_unit = volumes
-        .as_deref()
-        .and_then(StlUnit::infer_from_solid_volumes);
+    // Upstream decides the mode over every object of the model
+    // (Model.cpp:978-1028): any object below the meter threshold
+    // is meters, else any below the inch threshold is imperial.
+    let merged_unit = volumes.as_ref().and_then(|volumes| {
+        StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
+    });
     for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
         let unit = match (convert_unit, merged_unit) {
             (true, Some(unit))
-                if StlUnit::infer_from_solid_volume(
-                    volumes.as_ref().expect("collected above")[index],
+                if StlUnit::infer_from_solid_volumes(
+                    &volumes.as_ref().expect("collected above")[index],
                 ) == Some(unit) =>
             {
                 Some(unit)

@@ -142,21 +142,18 @@ pub(super) fn load(
     }))
 }
 
-pub(super) fn solid_volume(input: &[u8], filename: &str) -> Result<f32, SliceError> {
+pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, SliceError> {
     let is_3mf = filename
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
     if is_3mf {
-        let mut meshes = plain(input, None)?;
-        if meshes.len() != 1 {
-            return Err(unsupported(
-                "STL unit conversion requires a single plain 3MF object",
-            ));
-        }
-        let mesh = meshes.pop().expect("one mesh checked above");
-        return Ok(its_volume(&mesh.vertices, &mesh.faces));
+        let meshes = plain(input, None)?;
+        return Ok(meshes
+            .iter()
+            .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
+            .collect());
     }
-    Ok(crate::stl::load_closed(input)?.1)
+    Ok(vec![crate::stl::load_closed(input)?.1])
 }
 
 pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
@@ -235,11 +232,6 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         ));
     }
     let count = doc.resources.objects.len();
-    if unit.is_some() && count != 1 {
-        return Err(unsupported(
-            "STL unit conversion requires a single plain 3MF object",
-        ));
-    }
     let mut objects = doc
         .resources
         .objects
@@ -278,10 +270,14 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         orient_imported_mesh(&vertices, &mut faces);
         let m = item.transform.to_column_major();
         let mut mesh = Mesh::imported(name, vertices, faces, [m[12], m[13], m[14]])?;
-        if let Some(unit) = unit {
-            // scale_mesh_after_creation (Model.cpp:1991-1998) scales the
-            // geometry; a plain volume carries no offset at center
-            // scale, so its center stays unscaled (measured Native).
+        if let Some(unit) = unit
+            && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
+        {
+            // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
+            // scale only sub-threshold objects. scale_mesh_after_creation
+            // (Model.cpp:1991-1998) scales the geometry; a plain volume
+            // carries no offset at center scale, so its center stays
+            // unscaled (measured Native).
             let scale = unit.millimeter_scale();
             for point in &mut mesh.vertices {
                 *point = point.map(|value| value * scale);
