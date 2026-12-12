@@ -45,6 +45,8 @@ mod direct_stl_print_fop_deserialize;
 mod direct_stl_print_int_vectors;
 #[path = "direct_stl_print_percent_vectors.rs"]
 mod direct_stl_print_percent_vectors;
+#[path = "direct_stl_print_point_vectors.rs"]
+mod direct_stl_print_point_vectors;
 #[path = "direct_stl_print_points_groups.rs"]
 mod direct_stl_print_points_groups;
 #[path = "direct_stl_print_points_vectors.rs"]

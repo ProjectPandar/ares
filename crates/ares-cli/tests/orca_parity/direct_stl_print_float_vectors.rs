@@ -1,4 +1,4 @@
-use super::direct_stl_print_vectors::{compare, rejects};
+use super::direct_stl_print_vectors::{compare, compare_footer, rejects};
 
 #[test]
 fn omission_preserves_loaded_presets() {
@@ -143,4 +143,26 @@ fn compare_density(actions: &[&str], value: &str) {
 #[test]
 fn trailing_comma_float_vector_matches_native() {
     compare_density(&["--filament-density=1.31,", "--slice", "0"], "1.31");
+}
+
+#[test]
+fn nullable_float_bridge_speed_matches_native() {
+    compare(
+        &["--bridge-speed=30", "--slice", "0"],
+        "bridge_speed",
+        "30",
+        "bridge_speed;;;",
+        &[],
+    );
+}
+
+#[test]
+fn nil_bridge_speed_omits_footer_line_like_native() {
+    compare_footer(
+        &["--bridge-speed=nil", "--slice", "0"],
+        "bridge_speed",
+        None,
+        "bridge_speed;;;",
+        &[],
+    );
 }

@@ -38,6 +38,27 @@ fn load_settings_saved_slice_trailing_comma_percent_print_option_matches_native(
 }
 
 #[test]
+fn load_settings_saved_slice_point_print_option_matches_native() {
+    run_case(
+        &["--best-object-pos=0.5x0.5"],
+        "; best_object_pos = 0.5,0.5",
+    );
+}
+
+#[test]
+fn load_settings_saved_slice_nullable_float_print_option_matches_native() {
+    run_case(&["--bridge-speed=30"], "; bridge_speed = 30");
+}
+
+#[test]
+fn load_settings_saved_slice_nullable_percent_print_option_matches_native() {
+    run_case(
+        &["--filament-ironing-flow=85%"],
+        "; filament_ironing_flow = 85%",
+    );
+}
+
+#[test]
 fn load_settings_saved_slice_bool_print_option_matches_native() {
     run_case(&["--gcode-comments=1"], "; gcode_comments = 1");
 }
