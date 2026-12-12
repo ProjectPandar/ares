@@ -14,4 +14,18 @@ impl BoundedResolvedProjectConfig {
                 crate::options::process_nozzle_config_index(&self.views.full, nozzle)
             })
     }
+
+    // Print.cpp:5074-5136: absence of a publication is the identity column.
+    pub(crate) fn filament_config_index(&self, filament: usize) -> usize {
+        let Some(assignments) = &self.process_nozzle_assignments else {
+            return filament;
+        };
+        assignments
+            .get(filament)
+            .copied()
+            .flatten()
+            .map_or(0, |nozzle| {
+                crate::options::process_filament_config_index(&self.views.full, nozzle, filament)
+            })
+    }
 }

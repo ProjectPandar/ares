@@ -105,7 +105,11 @@ fn restart_object(
         metadata,
         (first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (state.total_layer_count, state.writer_temperatures),
+        (
+            state.total_layer_count,
+            state.writer_temperatures,
+            state.initial_filaments.non_support(),
+        ),
     )?;
     motion::refresh_writer_state(&mut config, state);
     config.insert(

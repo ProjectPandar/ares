@@ -7,7 +7,9 @@ pub(crate) use filament_maps::update_static_filament_maps;
 mod index;
 mod nozzle;
 mod nozzle_inventory;
-pub(crate) use nozzle::{ProcessNozzle, process_nozzle_config_index};
+pub(crate) use nozzle::{
+    ProcessNozzle, process_filament_config_index, process_nozzle_config_index,
+};
 pub(in crate::options) use nozzle_inventory::volume_variant;
 pub(crate) use nozzle_inventory::{NozzleInventory, parse_nozzle_counts};
 mod printer;
