@@ -48,11 +48,18 @@ impl<'a> TreeModelVolumes<'a> {
     pub(super) fn new(
         settings: &'a TreeSettings,
         slices: &[Vec<ExPolygon>],
-        anti_overhang: Vec<Vec<Polygon>>,
+        mut anti_overhang: Vec<Vec<Polygon>>,
         bed_area: Polygon,
         scale: CoordinateScale,
     ) -> Result<Self, ClipperError> {
         debug_assert!(settings.xy_distance >= settings.xy_min_distance);
+        // TreeModelVolumes.cpp:120-133: slice_support_blockers() returns blocker
+        // layers in object-layer space; shift them by the raft count into the
+        // outline index space (object layer i lives at index num_raft + i).
+        if !anti_overhang.is_empty() && !settings.raft_layers.is_empty() {
+            let raft = settings.raft_layers.len();
+            anti_overhang.splice(0..0, (0..raft).map(|_| Vec::new()));
+        }
         let mut outlines = Vec::with_capacity(settings.raft_layers.len() + slices.len());
         outlines.resize_with(settings.raft_layers.len(), Vec::new);
         for layer in slices {
