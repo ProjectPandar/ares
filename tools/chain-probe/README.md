@@ -224,3 +224,30 @@ Build with the pinned toolchain using `center-multi.nix` and
 `ORCA_BUILD_TASKSET=0-3`. Set `ORCA_CENTER_MULTI_SEEDED=1` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts:
 `center-multi-actions control|center-multi input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## align-front.cpp — source-level Align front oracle
+
+`align-front.cpp` loads a Bambu 3MF through `Model::read_from_archive`,
+enumerates every object's instance bounding box (the model-part boxes
+`GLGizmoAlignment::get_selected_objects_info` collects,
+`GLGizmoAlignment.cpp:594-618` over `instance_box_in_frame` at `:33-44`),
+takes the minimum front (`bbox.min.y()`) over the selection as the
+reference (`:422-430`), and moves each instance by
+`(0, reference - own bbox.min.y(), 0)` when that exceeds `1e-6`
+(`:432-440`) with `ModelObject::translate_instance` (`Model.cpp:1930-1935`),
+the write-back `Selection::translate` (`Selection.cpp:1758-1772`) ends in
+via `GLCanvas3D::do_move`. It stores the result with `store_bbs_3mf`,
+reloads that archive, and slices the whole model through `Print`.
+`align-front-fixture.py` writes the two-object archive from the tracked
+single-object Center fixture (a second cut-prism object at (180, 80, 6) on
+the same plate, X spans disjoint before and after the align); the committed
+fixture is that archive's Native resave (`store_bbs_3mf` is the GUI Save
+Project writer), probe-verified to the identical model with saved items at
+(80, 50, 6) and (200, 80, 6). A `control` mode stores and slices without
+the action. Snapshot, selection and notification work is GUI-only and
+skipped.
+
+Build with the pinned toolchain using `align-front.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_ALIGN_FRONT_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts:
+`align-front-actions control|align-front input.3mf resources data-dir output.3mf output.gcode output.json`.

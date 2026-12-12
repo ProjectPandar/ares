@@ -54,6 +54,10 @@ compute_tag() {
           tools/chain-probe/center-multi.cpp \
           tools/chain-probe/center-multi.patch \
           tools/chain-probe/center-multi-fixture.py \
+          tools/chain-probe/align-front.nix \
+          tools/chain-probe/align-front.cpp \
+          tools/chain-probe/align-front.patch \
+          tools/chain-probe/align-front-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -134,7 +138,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -165,7 +169,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded"):
+            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -202,12 +206,22 @@ def sha256_file(path: Path) -> str:
 checksums = {}
 for key, store_path in sorted(spec["variants"].items()):
     base = out_root / store_path.lstrip("/")
-    if key == "three-mf-import":
-        probe = base / "bin/three-mf-import"
-        support = base / "share/three-mf-import"
+    observers = (
+        (("three-mf-import",), "three-mf-import", "3MF import"),
+        (("split", "split-seeded"), "split-actions", "split"),
+        (("center", "center-seeded"), "center-actions", "center"),
+        (("drop", "drop-seeded"), "drop-actions", "drop"),
+        (("center-multi", "center-multi-seeded"), "center-multi-actions", "center-multi"),
+        (("align-front", "align-front-seeded"), "align-front-actions", "align-front"),
+    )
+    for keys, dirname, label in observers:
+        if key not in keys:
+            continue
+        probe = base / "bin" / dirname
+        support = base / "share" / dirname
         pin = support / "source-pin"
         if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete 3MF import observer package: {base}")
+            raise SystemExit(f"incomplete {label} observer package: {base}")
         if pin.read_text().strip() != orca_ref:
             raise SystemExit(f"3MF import observer source pin does not match {orca_ref}")
         checksums[f"{store_path}/bin/three-mf-import"] = sha256_file(probe)
