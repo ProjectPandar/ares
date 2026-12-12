@@ -5,6 +5,7 @@ mod print_options;
 mod project_actions;
 pub(crate) mod saved_transform;
 mod strings;
+mod vector_parsers;
 
 use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
 use std::path::{Path, PathBuf};
