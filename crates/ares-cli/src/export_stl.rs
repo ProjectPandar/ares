@@ -149,7 +149,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     });
     let arrange_default = !args.arrange.disabled() && all_stl_or_plain;
     let plain_raw_convert = raw && !all_stl && args.inputs.iter().all(|input| !blocked(input));
-    let plain_arranged_convert = arrange_default && !all_stl && args.orient != Some(1);
+    let plain_arranged_convert = arrange_default && !all_stl;
     reject_unsupported(
         outputdir,
         &[
