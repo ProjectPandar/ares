@@ -50,10 +50,10 @@ export type PlaterEdit =
   | { op: "centerObjects"; objects: readonly number[] }
   | {
       op: "align";
-      alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top";
+      alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
       objects: readonly number[];
     }
-  | { op: "distribute"; distributeType: "x" | "y"; objects: readonly number[] }
+  | { op: "distribute"; distributeType: "x" | "y" | "z"; objects: readonly number[] }
   | { op: "dropObject"; object: number }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }

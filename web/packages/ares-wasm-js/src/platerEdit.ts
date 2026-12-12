@@ -81,10 +81,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
   }
 }
 
-/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`), 4 = left-right center (`AlignType::CENTER_X`), 5 = front-back center (`AlignType::CENTER_Y`), 6 = bottom (`AlignType::Z_MIN`), 7 = top (`AlignType::Z_MAX`). */
+/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`), 4 = left-right center (`AlignType::CENTER_X`), 5 = front-back center (`AlignType::CENTER_Y`), 6 = bottom (`AlignType::Z_MIN`), 7 = top (`AlignType::Z_MAX`), 8 = top-bottom center (`AlignType::CENTER_Z`). */
 function alignTypeCode(
-  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top",
-): 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
+): 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
   switch (alignType) {
     case "front":
       return 0;
@@ -102,10 +102,19 @@ function alignTypeCode(
       return 6;
     case "top":
       return 7;
+    case "centerZ":
+      return 8;
   }
 }
 
-/** The WASM distribute binding's type code: 0 = left-right (`AlignType::DISTRIBUTE_X`), 1 = front-back (`AlignType::DISTRIBUTE_Y`). */
-function distributeTypeCode(distributeType: "x" | "y"): 0 | 1 {
-  return distributeType === "x" ? 0 : 1;
+/** The WASM distribute binding's type code: 0 = left-right (`AlignType::DISTRIBUTE_X`), 1 = front-back (`AlignType::DISTRIBUTE_Y`), 2 = top-bottom (`AlignType::DISTRIBUTE_Z`). */
+function distributeTypeCode(distributeType: "x" | "y" | "z"): 0 | 1 | 2 {
+  switch (distributeType) {
+    case "x":
+      return 0;
+    case "y":
+      return 1;
+    case "z":
+      return 2;
+  }
 }

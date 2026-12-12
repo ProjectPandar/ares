@@ -144,10 +144,10 @@ export class PlaterSession extends PlaterGeometryMethods {
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
   align = (
-    alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top",
+    alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
     objects: readonly number[],
   ): Promise<PlaterLayout> => this.edit({ op: "align", alignType, objects });
-  distribute = (distributeType: "x" | "y", objects: readonly number[]): Promise<PlaterLayout> =>
+  distribute = (distributeType: "x" | "y" | "z", objects: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "distribute", distributeType, objects });
   dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
 

@@ -4,17 +4,19 @@
 //! left-right center" (X) at `:2450`, "Align right" (+X) at `:2451`,
 //! "Align front" (-Y) at `:2453`, "Align front-back center" (Y) at
 //! `:2454`, "Align back" (+Y) at `:2455`, "Align bottom" (-Z) at
-//! `:2457` and "Align top" (+Z) at `:2459` share the one upstream
+//! `:2457`, "Align top-bottom center" (Z) at `:2458` and "Align top"
+//! (+Z) at `:2459` share the one upstream
 //! `GLGizmoAlignment::align_objects` dispatch (`GLGizmoAlignment.cpp:57-76`)
 //! parameterized by the align type: the six extremum aligns ride
-//! `align_objects_generic` (`:277-445`), the two in-plane center aligns
-//! ride `align_to_center` (`:136-228`). The Z extremum aligns carry
+//! `align_objects_generic` (`:277-445`), the three center aligns
+//! ride `align_to_center` (`:136-228`). The Z aligns carry
 //! the Auto-Drop gate of `get_items_count` (`:749-750`): refused
 //! while any selected object has Auto-Drop on. "Distribute left-right" (X) at
-//! `:2445` and "Distribute front-back" (Y) at `:2446` share the one
+//! `:2445`, "Distribute front-back" (Y) at `:2446` and "Distribute
+//! top-bottom" (Z) at `:2447` share the one
 //! upstream `GLGizmoAlignment::distribute_objects` dispatch
 //! (`GLGizmoAlignment.cpp:78-94`) parameterized by the distribute type:
-//! `distribute_x`/`distribute_y` (`:249-266`) ride
+//! `distribute_x`/`distribute_y`/`distribute_z` (`:249-274`) ride
 //! `distribute_objects_generic` (`:447-531`).
 
 use super::PlaterSession;
@@ -33,9 +35,8 @@ const MIN_DISPLACEMENT: f64 = 1e-6;
 /// (`Y_MIN`, `align_to_y_min`, `:106-114`), the back (`Y_MAX`,
 /// `align_to_y_max`, `:96-104`), the bottom (`Z_MIN`, `align_to_z_min`,
 /// `:239-248`), the top (`Z_MAX`, `align_to_z_max`, `:229-238`) and the
-/// in-plane centers (`CENTER_X` / `CENTER_Y`, `align_to_center`,
-/// `:136-228`). The remaining align type (`CENTER_Z`) is deferred;
-/// the distributes have their own [`DistributeType`].
+/// centers (`CENTER_X` / `CENTER_Y` / `CENTER_Z`, `align_to_center`,
+/// `:136-228`); the distributes have their own [`DistributeType`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlignType {
     /// Align left (-X): the smallest left over the selection.
@@ -56,6 +57,9 @@ pub enum AlignType {
     ZMin,
     /// Align top (+Z): the largest top over the selection.
     ZMax,
+    /// Align top-bottom center (Z): every instance's bbox center moves
+    /// to the selection bbox center on Z.
+    ZCenter,
 }
 
 impl AlignType {
@@ -67,7 +71,7 @@ impl AlignType {
         match self {
             Self::XMin | Self::XMax | Self::XCenter => 0,
             Self::YMin | Self::YMax | Self::YCenter => 1,
-            Self::ZMin | Self::ZMax => 2,
+            Self::ZMin | Self::ZMax | Self::ZCenter => 2,
         }
     }
 
@@ -78,18 +82,18 @@ impl AlignType {
         matches!(self, Self::XMin | Self::YMin | Self::ZMin)
     }
 
-    /// Whether the type is a center align (`CENTER_X` / `CENTER_Y`):
-    /// reference and per-instance coordinate are bbox centers
+    /// Whether the type is a center align (`CENTER_X` / `CENTER_Y` /
+    /// `CENTER_Z`): reference and per-instance coordinate are bbox centers
     /// (`align_to_center`), not extrema (`align_objects_generic`).
     fn is_center(self) -> bool {
-        matches!(self, Self::XCenter | Self::YCenter)
+        matches!(self, Self::XCenter | Self::YCenter | Self::ZCenter)
     }
 
-    /// Whether the type is a Z align (`Z_MIN` / `Z_MAX`): the `is_z`
-    /// types of `get_items_count` (`GLGizmoAlignment.cpp:737-738`)
+    /// Whether the type is a Z align (`Z_MIN` / `CENTER_Z` / `Z_MAX`):
+    /// the `is_z` types of `get_items_count` (`GLGizmoAlignment.cpp:737-738`)
     /// that carry the Auto-Drop gate (`:749-750`).
     fn is_z(self) -> bool {
-        matches!(self, Self::ZMin | Self::ZMax)
+        matches!(self, Self::ZMin | Self::ZMax | Self::ZCenter)
     }
 }
 
@@ -102,7 +106,7 @@ impl PlaterSession {
     /// selection (`align_objects_generic` objects branch `:411-443`
     /// over `instance_box_in_frame` `:33-44`). For the center types both
     /// are bbox centers: the reference is the union bbox center
-    /// (`align_to_center` `:211` over `get_current_coord` `:559-562`)
+    /// (`align_to_center` `:211` over `get_current_coord` `:544-568`)
     /// and each instance moves by `selection_center - own center`
     /// (`:221-223`). Each move is written per instance
     /// (`Selection::translate`, `Selection.cpp:1758-1772`, then the
@@ -129,21 +133,7 @@ impl PlaterSession {
     /// translate is the whole mutation for every type here.
     pub fn align(&mut self, objects: &[usize], align_type: AlignType) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
-        // The Z Auto-Drop gate (`get_items_count` `is_z` branch,
-        // `GLGizmoAlignment.cpp:749-750`): one bool per object,
-        // derived from the object's first instance the way export
-        // derives the object-wide carrier.
-        let mut auto_drop_objects: Vec<usize> = Vec::new();
-        let mut any_auto_drop = false;
-        for &(object, _) in &instances {
-            if !auto_drop_objects.contains(&object) {
-                auto_drop_objects.push(object);
-                any_auto_drop |= self.project.objects()[object]
-                    .instances()
-                    .first()
-                    .is_none_or(crate::ProjectInstance::auto_drop);
-            }
-        }
+        let any_auto_drop = self.selected_auto_drop_on(&instances);
         if instances.len() < 2 || (align_type.is_z() && any_auto_drop) {
             return Err(SliceError::InvalidInput(
                 "aligning requires at least two selected instances".to_string(),
@@ -169,7 +159,9 @@ impl PlaterSession {
             .map(|(min, max)| match align_type {
                 AlignType::XMin | AlignType::YMin | AlignType::ZMin => min[axis],
                 AlignType::XMax | AlignType::YMax | AlignType::ZMax => max[axis],
-                AlignType::XCenter | AlignType::YCenter => (min[axis] + max[axis]) * 0.5,
+                AlignType::XCenter | AlignType::YCenter | AlignType::ZCenter => {
+                    (min[axis] + max[axis]) * 0.5
+                }
             })
             .collect();
         // The reference is the extremum of the per-instance coordinate
@@ -213,14 +205,37 @@ impl PlaterSession {
         self.align(objects, AlignType::YMin)
     }
 
+    /// Whether any selected object has Auto-Drop on: the Z Auto-Drop
+    /// condition of `get_items_count` (`GLGizmoAlignment.cpp:749-750`),
+    /// shared by `align` and `distribute` so the two operations read it
+    /// identically. Auto-Drop is one bool per object upstream (loaded
+    /// from object metadata, else the legacy build item,
+    /// `bbs_3mf.cpp:2263-2270`), read here the way export derives the
+    /// object-wide carrier (the first instance's flag).
+    fn selected_auto_drop_on(&self, instances: &[(usize, usize)]) -> bool {
+        let mut objects: Vec<usize> = Vec::new();
+        let mut any_auto_drop = false;
+        for &(object, _) in instances {
+            if !objects.contains(&object) {
+                objects.push(object);
+                any_auto_drop |= self.project.objects()[object]
+                    .instances()
+                    .first()
+                    .is_none_or(crate::ProjectInstance::auto_drop);
+            }
+        }
+        any_auto_drop
+    }
+
     /// Distributes a whole-object selection equally along the type's
     /// axis: the selected instances are sorted by bbox center on the
     /// axis (`distribute_objects_generic` objects branch `:508-511`
     /// over `get_selected_objects_info` `:594-619` and
     /// `instance_box_in_frame` `:33-44`; the coordinate is
-    /// `obj.center.x()` for `DISTRIBUTE_X` (`distribute_x`, `:258-266`)
-    /// or `obj.center.y()` for `DISTRIBUTE_Y` (`distribute_y`,
-    /// `:249-257`)), `min_coord`/`max_coord` are the first/last sorted
+    /// `obj.center.x()` for `DISTRIBUTE_X` (`distribute_x`, `:258-266`),
+    /// `obj.center.y()` for `DISTRIBUTE_Y` (`distribute_y`, `:249-257`) or
+    /// `obj.center.z()` for `DISTRIBUTE_Z` (`distribute_z`, `:267-274`)),
+    /// `min_coord`/`max_coord` are the first/last sorted
     /// centers and `interval = (max_coord - min_coord) / (n - 1)`
     /// (`:513-516`), and only the interior entries (`i = 1..n-2`,
     /// `:517-526`) move, to `min_coord + i * interval`, when the offset
@@ -234,6 +249,13 @@ impl PlaterSession {
     /// through `get_items_count(type, false)` (`:719-764`), whose
     /// same-plate check (`:752-761`) sits only in the `align_parent`
     /// branch, so a selection spanning plates distributes as one set.
+    /// The Z type additionally refuses while any selected object has
+    /// Auto-Drop on (the `is_z` condition in `get_items_count`,
+    /// `:749-750`, read through the same `selected_auto_drop_on`
+    /// predicate as `align`); the refusal returns the same error as
+    /// the `< 3` `can_distribute == false` case, and with Auto-Drop
+    /// off no post-move drop re-grounds the result
+    /// (`GLCanvas3D.cpp:5768`, same flag).
     /// An instance with no model-part volume keeps the upstream
     /// empty-box center (the origin): `instance_box_in_frame`
     /// (`:33-44`) merges only model parts into the default zero box
@@ -246,7 +268,8 @@ impl PlaterSession {
         distribute_type: DistributeType,
     ) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
-        if instances.len() < 3 {
+        if instances.len() < 3 || (distribute_type.is_z() && self.selected_auto_drop_on(&instances))
+        {
             return Err(SliceError::InvalidInput(
                 "distributing requires at least three selected instances".to_string(),
             ));
@@ -284,27 +307,39 @@ impl PlaterSession {
     }
 }
 
-/// The ported `DISTRIBUTE_X` / `DISTRIBUTE_Y` values of the upstream
-/// `GLGizmoAlignment::AlignType` (menu items at `GUI_Factories.cpp:2445`
-/// and `:2446`, dispatch `distribute_objects`,
-/// `GLGizmoAlignment.cpp:78-94`): `distribute_x` (`:258-266`) reads
-/// `obj.center.x()`, `distribute_y` (`:249-257`) reads `obj.center.y()`.
-/// `DISTRIBUTE_Z` is deferred.
+/// The ported `DISTRIBUTE_X` / `DISTRIBUTE_Y` / `DISTRIBUTE_Z` values
+/// of the upstream `GLGizmoAlignment::AlignType` (menu items at
+/// `GUI_Factories.cpp:2445`, `:2446` and `:2447`, dispatch
+/// `distribute_objects`, `GLGizmoAlignment.cpp:78-94`): `distribute_x`
+/// (`:258-266`) reads `obj.center.x()`, `distribute_y` (`:249-257`)
+/// reads `obj.center.y()`, `distribute_z` (`:267-274`) reads
+/// `obj.center.z()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DistributeType {
     /// Distribute left-right (X): equally spaced bbox centers on X.
     X,
     /// Distribute front-back (Y): equally spaced bbox centers on Y.
     Y,
+    /// Distribute top-bottom (Z): equally spaced bbox centers on Z.
+    Z,
 }
 
 impl DistributeType {
     /// The distribution axis (`obj.center.x()` for X, `obj.center.y()`
-    /// for Y in `distribute_x` / `distribute_y`).
+    /// for Y, `obj.center.z()` for Z in `distribute_x` / `distribute_y` /
+    /// `distribute_z`).
     fn axis(self) -> usize {
         match self {
             Self::X => 0,
             Self::Y => 1,
+            Self::Z => 2,
         }
+    }
+
+    /// Whether the type is the Z distribute (`DISTRIBUTE_Z`): the `is_z`
+    /// type of `get_items_count` (`GLGizmoAlignment.cpp:737-738`) that
+    /// carries the Auto-Drop condition (`:749-750`).
+    fn is_z(self) -> bool {
+        matches!(self, Self::Z)
     }
 }
