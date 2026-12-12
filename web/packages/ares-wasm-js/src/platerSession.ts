@@ -143,7 +143,7 @@ export class PlaterSession extends PlaterSequenceMethods {
     this.edit({ op: "splitToParts", object, volume });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
-  align = (alignType: "front" | "back", objects: readonly number[]): Promise<PlaterLayout> =>
+  align = (alignType: "front" | "back" | "left" | "right", objects: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "align", alignType, objects });
   dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
 

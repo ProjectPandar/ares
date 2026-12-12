@@ -132,7 +132,16 @@ export function freeSnapshots(sessionId: number) {
   snapshots.delete(sessionId);
 }
 
-/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`). */
-function alignTypeCode(alignType: "front" | "back"): 0 | 1 {
-  return alignType === "front" ? 0 : 1;
+/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`). */
+function alignTypeCode(alignType: "front" | "back" | "left" | "right"): 0 | 1 | 2 | 3 {
+  switch (alignType) {
+    case "front":
+      return 0;
+    case "back":
+      return 1;
+    case "left":
+      return 2;
+    case "right":
+      return 3;
+  }
 }

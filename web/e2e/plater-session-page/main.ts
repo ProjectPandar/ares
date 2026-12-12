@@ -8,6 +8,7 @@ const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
 let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
+type AlignTypeName = "front" | "back" | "left" | "right";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
 type CutPlane = number | { center: number[]; rotation: number[] };
 type Dowel = {
@@ -58,13 +59,23 @@ const plater = {
   centerObjects: (objects: number[]) =>
     (session as unknown as { centerObjects: (objects: number[]) => Promise<unknown> }).centerObjects(objects),
   alignFront: (objects: number[]) =>
-    (session as unknown as { align: (alignType: "front" | "back", objects: number[]) => Promise<unknown> }).align(
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
       "front",
       objects,
     ),
   alignBack: (objects: number[]) =>
-    (session as unknown as { align: (alignType: "front" | "back", objects: number[]) => Promise<unknown> }).align(
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
       "back",
+      objects,
+    ),
+  alignLeft: (objects: number[]) =>
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
+      "left",
+      objects,
+    ),
+  alignRight: (objects: number[]) =>
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
+      "right",
       objects,
     ),
   dropObject: (object: number) =>
