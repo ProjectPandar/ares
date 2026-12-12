@@ -7,6 +7,7 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
+    pub(crate) from_plain_3mf: bool,
 }
 
 impl Mesh {
@@ -42,6 +43,7 @@ impl Mesh {
             center,
             offset,
             unit_converted: false,
+            from_plain_3mf: false,
         })
     }
 

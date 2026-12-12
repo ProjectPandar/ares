@@ -55,29 +55,6 @@ pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), Sli
     crate::stl::load_closed(input)
 }
 
-/// Placement model for one plain mesh, built from its restored raw
-/// vertices so the arranged route scores the same centered volume
-/// an STL import of the same geometry would produce
-/// (`ModelObject::add_volume` centers every volume alike).
-pub(super) fn arranged_model(mesh: &Mesh) -> crate::ImportedStl {
-    if mesh.unit_converted {
-        return orientation_model(mesh);
-    }
-    let model = mesh_model(mesh, mesh.center);
-    crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
-}
-
-/// Arranged placement model for one plain mesh when orientation is
-/// requested: the plain decomposition, matching the oriented
-/// volume-under-instance export composition.
-pub(super) fn arranged_orient_model(mesh: &Mesh, orient: bool) -> crate::ImportedStl {
-    if orient {
-        orientation_model(mesh)
-    } else {
-        arranged_model(mesh)
-    }
-}
-
 /// Orientation model for one plain mesh, with the plain
 /// decomposition (`bbs_3mf.cpp:2337-2358`): the model is built from
 /// the already-centered vertices with a zero volume offset
@@ -221,6 +198,10 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         orient_imported_mesh(&vertices, &mut faces);
         let m = item.transform.to_column_major();
         let mut mesh = Mesh::imported(name, vertices, faces, [m[12], m[13], m[14]])?;
+        // The plain decomposition (`bbs_3mf.cpp:2337-2358`) is this
+        // load's origin: centered geometry, zero volume offset, and
+        // the world offset on the instance.
+        mesh.from_plain_3mf = true;
         if let Some(unit) = unit
             && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
         {
