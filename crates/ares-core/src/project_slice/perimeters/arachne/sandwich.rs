@@ -6,6 +6,7 @@
 
 use super::traverse::PerimeterGeneratorArachneExtrusion;
 use crate::arachne::{ExtrusionJunction, ExtrusionLine};
+use crate::geometry::GccIntHashMap;
 
 pub(in crate::project_slice) fn apply_inner_outer_inner(
     mut ordered: Vec<PerimeterGeneratorArachneExtrusion>,
@@ -129,9 +130,20 @@ fn reorder_perimeters_by_proximity(
 
         let mut current_inset_index = 2;
         while !first_level_touching.is_empty() {
+            // `currentLevelIndices` (`PerimeterGenerator.cpp:2573`): the
+            // previous level inserted into an unordered set and iterated
+            // in hash order as the reference stream.
+            let mut reference_set = GccIntHashMap::default();
+            for &index in &first_level_touching {
+                reference_set.add(index as i32, 0.0);
+            }
+            let reference_stream = reference_set
+                .iter()
+                .map(|(index, _)| index as usize)
+                .collect::<Vec<_>>();
             let mut current_level_touching = find_all_touching_perimeters(
                 entities,
-                &first_level_touching,
+                &reference_stream,
                 threshold_internal,
                 current_inset_index,
             );
@@ -246,11 +258,12 @@ fn find_all_touching_perimeters(
     threshold: i64,
     inset: usize,
 ) -> Vec<usize> {
-    let mut touching = Vec::new();
+    // `touchingIndices` (`PerimeterGenerator.cpp:2486-2508`): matches are
+    // inserted per reference in entity order and returned in libstdc++
+    // unordered-set iteration order, modeled by the shared hashtable.
+    let mut touching_indices = GccIntHashMap::default();
     let mut seen = vec![false; entities.len()];
-    // Native prepends new members in the small, noncolliding sets used by
-    // this walk. Do not depend on Rust hash-table iteration order.
-    for &reference in references.iter().rev() {
+    for &reference in references {
         let line = &entities[reference].extrusion;
         for (index, entity) in entities.iter().enumerate() {
             if !seen[index]
@@ -258,12 +271,14 @@ fn find_all_touching_perimeters(
                 && lines_touch(line, &entity.extrusion, threshold as f64)
             {
                 seen[index] = true;
-                touching.push(index);
+                touching_indices.add(index as i32, 0.0);
             }
         }
     }
-    touching.reverse();
-    touching
+    touching_indices
+        .iter()
+        .map(|(index, _)| index as usize)
+        .collect()
 }
 
 /// `arachne_lines_touch` (`PerimeterGenerator.cpp:2357-2377`).
