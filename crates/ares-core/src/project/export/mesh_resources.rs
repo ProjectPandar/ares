@@ -58,7 +58,20 @@ impl MeshResources {
             }
             let mut slots = Vec::with_capacity(object.volumes().len());
             for volume in object.volumes() {
-                let slot = slot_for(volume, index, &slots, &mut owners)?;
+                // bbs_3mf.cpp:7372,7392,7396: a non-ordinary volume carries
+                // its own mesh, so upstream allocates it a fresh resource;
+                // on the saved route that keeps the plan for the remaining
+                // volumes, while the sliced route keeps aborting to no plan.
+                let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
+                let slot = match slot_for(volume, index, &slots, &mut owners) {
+                    Some(slot) => slot,
+                    None if saved_route && non_ordinary => Slot {
+                        offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
+                        fresh: true,
+                        owner: None,
+                    },
+                    None => return None,
+                };
                 slots.push(slot);
             }
             plan.push(slots);
