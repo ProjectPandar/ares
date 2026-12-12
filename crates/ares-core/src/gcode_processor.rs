@@ -264,15 +264,22 @@ pub(crate) struct SavedSlotProjection {
     pub(crate) used_g: f64,
 }
 
-/// One used filament on a plate: processor filament id and its
-/// `filament_colour` element. Upstream builds these records per
-/// plate from the processor's per-filament volumes
-/// (`bbs_3mf.cpp:729-785`) and stamps the colour from the resolved
-/// config (`OrcaSlicer.cpp:7417-7426`).
+/// One used filament on a plate, mirroring upstream
+/// `FilamentInfo` (`ProjectTask.hpp:37-58`): built per plate
+/// from the processor's per-filament volumes
+/// (`bbs_3mf.cpp:729-785`) and stamped from the resolved config
+/// (`OrcaSlicer.cpp:7417-7426`). Plate JSON reads the id and
+/// colour; slice_info reads the full record.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FilamentInfo {
     pub(crate) id: u32,
+    pub(crate) filament_type: String,
     pub(crate) color: String,
+    pub(crate) filament_id: String,
+    pub(crate) used_m: f64,
+    pub(crate) used_g: f64,
+    pub(crate) used_for_object: bool,
+    pub(crate) used_for_support: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
