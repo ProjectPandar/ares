@@ -29,6 +29,15 @@ of the painted project with only `fuzzy_skin_mode` changed to `extrusion` /
 branches return before the mode switch); these cases pin that admission and
 full ordered output.
 
+The six `stock-fuzzy-painted-face-noise-*` projects are Native-round-tripped
+resaves of the painted project with only `fuzzy_skin_noise_type` changed
+(`classic`, `perlin`, `billow`, `ridgedmulti`, `voronoi`, plus a
+classic-noise `extrusion`-mode witness). Point placement for these noises
+draws from the thread-local stream in the upstream source, so official
+repeats differ; these cases are seeded-lane byte witnesses only (seeded
+oracle as authority, excluded from the official profile), using the same
+recorded boundary as the global fuzzy cases.
+
 The Native-only preflight test runs reference/replay for BOTH cases, checks all
 listed Native settings, positive model wall XY+extrusion and active paint motion.
 Monofilament need not emit T0; a local wall-motion diagnostic checks real relative
@@ -49,5 +58,5 @@ no normalization expansion or retries.
 
 Tests register under painted_cases::painted_fuzzy, via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
-Deferred: MMU+fuzzy, beam+fuzzy, Arachne-painted, nonzero XY, non-Ripple
-noise types on painted regions, and broader scope.
+Deferred: MMU+fuzzy, beam+fuzzy, Arachne-painted, nonzero XY, and
+broader scope. Arachne-painted with a non-Ripple noise is not covered here.

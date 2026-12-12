@@ -3,7 +3,7 @@
 
 use crate::runner::{
     native_api_cli::{NativeCase, sha},
-    native_stream_case,
+    native_stream_case, seeded_reference_enabled,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -81,13 +81,13 @@ fn wall_activity(gcode: &str) -> Value {
         "ordered_positive_wall_XYE_sha256": sha(walls.join("\n").as_bytes())})
 }
 
-fn assert_native(reference: &NativeCase, replay: &NativeCase, mode: &str) -> Value {
+fn assert_native(reference: &NativeCase, replay: &NativeCase, noise: &str, mode: &str) -> Value {
     let mut observed = Vec::new();
     for native in [reference, replay] {
         for (key, value) in [
             ("wall_generator", "classic"),
             ("fuzzy_skin", "none"),
-            ("fuzzy_skin_noise_type", "ripple"),
+            ("fuzzy_skin_noise_type", noise),
             ("fuzzy_skin_thickness", "0.2"),
             ("fuzzy_skin_point_distance", "0.3"),
             ("fuzzy_skin_first_layer", "0"),
@@ -131,7 +131,7 @@ fn painted_fuzzy_native_preflight() {
             digest,
             false,
         );
-        activities.push(assert_native(&reference, &replay, mode));
+        activities.push(assert_native(&reference, &replay, "ripple", mode));
         qualified.push(json!({"case":label,"input_sha256":sha(&project),
             "reference":reference.root,"replay":replay.root}));
     }
@@ -157,7 +157,7 @@ fn check(index: usize) {
         &input(label),
         digest,
         (false, move |reference, replay| {
-            assert_native(reference, replay, mode);
+            assert_native(reference, replay, "ripple", mode);
         }),
     );
 }
@@ -180,4 +180,89 @@ fn painted_fuzzy_painted_face_ripple_extrusion() {
 #[test]
 fn painted_fuzzy_painted_face_ripple_combined() {
     check(3);
+}
+
+const NOISE_CASES: [(&str, &str, &str, &str); 6] = [
+    (
+        "stock-fuzzy-painted-face-noise-classic",
+        "9a390542fe4b2e4273cdc6f42535c31aec24ed8ef8db337315475019f7445c86",
+        "classic",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-noise-perlin",
+        "bec3c68f9f775fd6d05a4f01a1fd80dee548846c9657255a4ce0f2877e7bc010",
+        "perlin",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-noise-billow",
+        "dfd9115598d255b9f8a70824ba4d77aca8d0c605302e721ac8563fef26c23090",
+        "billow",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-noise-ridgedmulti",
+        "eeee058d43ae20731c1a014313e1b2a23481e88fc5940d7269a51f8cd239a11b",
+        "ridgedmulti",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-noise-voronoi",
+        "666c42ba64d2e3e8bcb9885fe485ca84903150654a304fdaf7d0b30f76297be8",
+        "voronoi",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-noise-classic-extrusion",
+        "585dc8c4f1c65ad21cd8646cdbe260e99f6e33362fadd06e8b3dcc9c6404936a",
+        "classic",
+        "extrusion",
+    ),
+];
+
+fn check_seeded_noise(index: usize) {
+    if !seeded_reference_enabled() {
+        return;
+    }
+    let (label, digest, noise, mode) = NOISE_CASES[index];
+    native_stream_case::check(
+        ("painted-fuzzy", UPSTREAM),
+        label,
+        &input(label),
+        digest,
+        (false, move |reference, replay| {
+            assert_native(reference, replay, noise, mode);
+        }),
+    );
+}
+
+#[test]
+fn painted_fuzzy_classic_noise_seeded_oracle_bytes() {
+    check_seeded_noise(0);
+}
+
+#[test]
+fn painted_fuzzy_perlin_noise_seeded_oracle_bytes() {
+    check_seeded_noise(1);
+}
+
+#[test]
+fn painted_fuzzy_billow_noise_seeded_oracle_bytes() {
+    check_seeded_noise(2);
+}
+
+#[test]
+fn painted_fuzzy_ridgedmulti_noise_seeded_oracle_bytes() {
+    check_seeded_noise(3);
+}
+
+#[test]
+fn painted_fuzzy_voronoi_noise_seeded_oracle_bytes() {
+    check_seeded_noise(4);
+}
+
+#[test]
+fn painted_fuzzy_classic_noise_extrusion_mode_seeded_oracle_bytes() {
+    check_seeded_noise(5);
 }
