@@ -18,6 +18,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         triangles: Vec::with_capacity(model.triangles().len()),
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
+        paint_seam: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -126,6 +127,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
             .collect(),
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
+        paint_seam: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };

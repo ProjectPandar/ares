@@ -16,6 +16,7 @@ pub(super) struct Mesh {
     pub triangles: Vec<[usize; 3]>,
     pub paint_color: FacetsAnnotation,
     pub paint_supports: FacetsAnnotation,
+    pub paint_seam: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -98,7 +99,6 @@ impl Part {
             self.source_file.replace_range(..=separator, "");
         }
     }
-
     pub(super) fn subtype(&self) -> &'static str {
         use crate::ProjectVolumeType::*;
         match self.volume_type {
@@ -148,6 +148,7 @@ impl Object {
                 .collect(),
             // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
             paint_color: volume.mesh().mmu_segmentation_facets.clone(),
+            paint_seam: FacetsAnnotation::default(),
             use_f32_vertices: true,
             paint_supports: FacetsAnnotation::default(),
             source_offset: source_offset

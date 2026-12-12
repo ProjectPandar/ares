@@ -42,6 +42,9 @@ mod saved_nonordinary;
 #[path = "export_3mf/saved_painted.rs"]
 mod saved_painted;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_seam_painted.rs"]
+mod saved_seam_painted;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
 #[path = "export_3mf/unsliced_previews.rs"]
