@@ -49,5 +49,16 @@ no normalization expansion or retries.
 
 Tests register under painted_cases::painted_fuzzy, via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
-Deferred: MMU+fuzzy, beam+fuzzy, Arachne-painted, nonzero XY, non-Ripple
+Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, non-Ripple
 noise types on painted regions, and broader scope.
+
+Five Arachne cases (all Ripple, Native-resaved, same stock geometry except
+thinwall) extend CASES: painted cube in displacement/extrusion/combined,
+painted cube with spiral_mode=1 (upstream spiral dispatch falls back to the
+classic generator), and a 0.9 mm thin fin (stock cube y vertices scaled to
++-0.45, +Y long-face triangles 6/7 painted instead of 10/11) whose Arachne
+walls are open extrusions. The thinwall Native preflight additionally
+asserts, from the Native G-code itself, non-closed outer/inner wall blocks
+above the first layer carrying Ripple-subdivided points (the bare open
+junction path has only a handful of points), proving painted fuzzification
+acted on the open path. All other clauses of the frozen domain are retained.
