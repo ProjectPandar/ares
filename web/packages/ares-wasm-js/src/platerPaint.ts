@@ -1,4 +1,4 @@
-import { PlaterGroupingMethods } from "./platerGrouping.js";
+import { PlaterGeometryMethods } from "./platerGeometry.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterLayout } from "./types.js";
 
@@ -24,7 +24,7 @@ export interface PaintedFacets {
 }
 
 /** A plater session's Color Painting brush (`GLGizmoMmuSegmentation`). */
-export class PlaterPaintMethods extends PlaterGroupingMethods {
+export class PlaterPaintMethods extends PlaterGeometryMethods {
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }
