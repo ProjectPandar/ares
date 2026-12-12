@@ -14,8 +14,10 @@ mod exclusion_filaments;
 #[path = "plate_list/extruders.rs"]
 mod extruders;
 mod imex;
+mod model;
 mod outside;
 pub(crate) use extruders::volume_extruders;
+pub(in crate::plater) use model::Plate;
 #[path = "plate_list/tower_default.rs"]
 mod tower_default;
 pub(super) use tower_default::tower_seed_position;
@@ -47,34 +49,6 @@ pub(super) trait PlateModel {
     /// `PartPlate::valid_instance` (`PartPlate.cpp:595-605` at v2.5.0-beta `345efec64`): the pair
     /// names an instance. A plate keeps a pair whose instance "Delete" removed.
     fn valid_instance(&self, key: InstanceKey) -> bool;
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Plate {
-    pub(super) origin: [f64; 2],
-    pub(super) instances: BTreeSet<InstanceKey>,
-    /// The loaded plate this one came from (its documents and per-plate data).
-    pub(super) source: Option<usize>,
-    /// `PartPlate::m_locked` (`PartPlate.hpp:133`).
-    pub(super) locked: bool,
-    /// The grouping the plate's dialog set, over the source plate's keys.
-    pub(super) grouping: Option<super::PlateGrouping>,
-    /// The filament sequences the plate's dialog set, over the source plate's keys.
-    pub(super) sequences: Option<super::PlateSequences>,
-}
-
-impl Plate {
-    /// A plate `PartPlateList::create_plate` adds: empty, unlocked, with no source.
-    pub(super) fn empty(origin: [f64; 2]) -> Self {
-        Self {
-            origin,
-            instances: BTreeSet::new(),
-            source: None,
-            locked: false,
-            grouping: None,
-            sequences: None,
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -258,7 +232,13 @@ impl PlateList {
             .iter()
             .position(|plate| plate.instances.contains(&key))
         {
-            if self.intersects(&self.plates[index], true, &bbox) {
+            // Session instance boxes are plate-local (the stored
+            // coordinates), so the holding plate's test is its box at the
+            // origin: an instance still intersecting the bed shape keeps
+            // its plate (`PartPlate::intersect_instance` in the plate's
+            // own frame).
+            let (min, max) = self.plate_box([0.0, 0.0]);
+            if (0..3).all(|axis| min[axis] < bbox.1[axis] && max[axis] > bbox.0[axis]) {
                 return;
             }
             self.plates[index].instances.remove(&key);
