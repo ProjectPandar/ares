@@ -20,4 +20,12 @@ export class PlaterObjectConfigMethods extends PlaterSequenceMethods {
   setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
     return this.edit({ op: "setObjectSupport", object, enabled });
   }
+
+  /**
+   * Whether the object menu shows Flush Options for the object at `object`: the current plate holds the
+   * object and uses more than one filament (`append_menu_items_flush_options`, GUI_Factories.cpp:1203-1216).
+   */
+  async showsFlushOptions(object: number): Promise<boolean> {
+    return (await this.request({ kind: "platerShowsFlushOptions", sessionId: this.sessionId, object })) as boolean;
+  }
 }
