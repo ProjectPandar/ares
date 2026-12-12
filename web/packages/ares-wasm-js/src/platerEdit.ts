@@ -73,6 +73,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.centerObjects(Uint32Array.from(edit.objects));
     case "align":
       return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType));
+    case "distribute":
+      return session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
     case "dropObject":
       return session.dropObject(edit.object);
     case "deleteInstance":
@@ -148,4 +150,9 @@ function alignTypeCode(alignType: "front" | "back" | "left" | "right" | "centerX
     case "centerY":
       return 5;
   }
+}
+
+/** The WASM distribute binding's type code: 0 = left-right (`AlignType::DISTRIBUTE_X`), 1 = front-back (`AlignType::DISTRIBUTE_Y`). */
+function distributeTypeCode(distributeType: "x" | "y"): 0 | 1 {
+  return distributeType === "x" ? 0 : 1;
 }

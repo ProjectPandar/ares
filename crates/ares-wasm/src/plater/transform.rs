@@ -3,7 +3,7 @@
 //! `ares_core::PlaterSession`).
 
 use ares_core::ScaleEdit;
-use ares_core::plater::AlignType;
+use ares_core::plater::{AlignType, DistributeType};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -231,6 +231,26 @@ impl PlaterSession {
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
         self.session.align(&objects, align_type).map_err(js_error)
+    }
+
+    /// The multi-selection menu's "Align/Distribute" submenu distribute items
+    /// (`MenuFactory::append_menu_item_align_distribute`, `GUI_Factories.cpp:2420-2476`):
+    /// the interior selected instances shift along the type's axis to equally
+    /// spaced bbox centers (0 = `AlignType::DISTRIBUTE_X` left-right,
+    /// `GUI_Factories.cpp:2445`; 1 = `AlignType::DISTRIBUTE_Y` front-back,
+    /// `:2446`), through `GLGizmoAlignment::distribute_objects`
+    /// (`GLGizmoAlignment.cpp:78-94`) into `distribute_objects_generic`
+    /// (`:447-531`); the endpoints never move.
+    #[wasm_bindgen(js_name = distribute)]
+    pub fn distribute(&mut self, objects: Vec<usize>, distribute_type: u32) -> Result<(), JsValue> {
+        let distribute_type = match distribute_type {
+            0 => DistributeType::X,
+            1 => DistributeType::Y,
+            other => return Err(js_error(format!("unknown distribute type {other}"))),
+        };
+        self.session
+            .distribute(&objects, distribute_type)
+            .map_err(js_error)
     }
 
     /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).

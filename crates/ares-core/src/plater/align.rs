@@ -7,7 +7,12 @@
 //! `GLGizmoAlignment::align_objects` dispatch (`GLGizmoAlignment.cpp:57-76`)
 //! parameterized by the align type: the four extremum aligns ride
 //! `align_objects_generic` (`:277-445`), the two in-plane center aligns
-//! ride `align_to_center` (`:136-228`).
+//! ride `align_to_center` (`:136-228`). "Distribute left-right" (X) at
+//! `:2445` and "Distribute front-back" (Y) at `:2446` share the one
+//! upstream `GLGizmoAlignment::distribute_objects` dispatch
+//! (`GLGizmoAlignment.cpp:78-94`) parameterized by the distribute type:
+//! `distribute_x`/`distribute_y` (`:249-266`) ride
+//! `distribute_objects_generic` (`:447-531`).
 
 use super::PlaterSession;
 use super::selection;
@@ -25,7 +30,8 @@ const MIN_DISPLACEMENT: f64 = 1e-6;
 /// (`Y_MIN`, `align_to_y_min`, `:106-114`), the back (`Y_MAX`,
 /// `align_to_y_max`, `:96-104`) and the in-plane centers (`CENTER_X` /
 /// `CENTER_Y`, `align_to_center`, `:136-228`). The remaining align types
-/// (the Z aligns) and the distributes are deferred.
+/// (the Z aligns) are deferred; the distributes have their own
+/// [`DistributeType`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlignType {
     /// Align left (-X): the smallest left over the selection.
@@ -160,5 +166,100 @@ impl PlaterSession {
     /// of [`align`](Self::align).
     pub fn align_front(&mut self, objects: &[usize]) -> Result<(), SliceError> {
         self.align(objects, AlignType::YMin)
+    }
+
+    /// Distributes a whole-object selection equally along the type's
+    /// axis: the selected instances are sorted by bbox center on the
+    /// axis (`distribute_objects_generic` objects branch `:508-511`
+    /// over `get_selected_objects_info` `:594-619` and
+    /// `instance_box_in_frame` `:33-44`; the coordinate is
+    /// `obj.center.x()` for `DISTRIBUTE_X` (`distribute_x`, `:258-266`)
+    /// or `obj.center.y()` for `DISTRIBUTE_Y` (`distribute_y`,
+    /// `:249-257`)), `min_coord`/`max_coord` are the first/last sorted
+    /// centers and `interval = (max_coord - min_coord) / (n - 1)`
+    /// (`:513-516`), and only the interior entries (`i = 1..n-2`,
+    /// `:517-526`) move, to `min_coord + i * interval`, when the offset
+    /// exceeds `1e-6` (`:522`). The endpoints never move. Each move is
+    /// written per instance (`apply_transformation`, `:704-707` =
+    /// `Selection::translate`, then the `GLCanvas3D::do_move`
+    /// write-back). The other axes are unchanged. Fewer than three
+    /// selected instances is rejected (the `can_distribute` predicate,
+    /// `GLGizmoAlignment.cpp:538-542`, and the objects-branch check at
+    /// `:500`). There is no plate constraint: `can_distribute` counts
+    /// through `get_items_count(type, false)` (`:719-764`), whose
+    /// same-plate check (`:752-761`) sits only in the `align_parent`
+    /// branch, so a selection spanning plates distributes as one set.
+    /// An instance with no model-part volume keeps the upstream
+    /// empty-box center (the origin): `instance_box_in_frame`
+    /// (`:33-44`) merges only model parts into the default zero box
+    /// (`BoundingBox.hpp:24`) and `get_selected_objects_info`
+    /// (`:594-619`) imposes no rejection; here the empty box
+    /// (`f64::MAX`/`f64::MIN` per axis) likewise midpoints to 0.0.
+    pub fn distribute(
+        &mut self,
+        objects: &[usize],
+        distribute_type: DistributeType,
+    ) -> Result<(), SliceError> {
+        let instances = self.selected_instances(objects)?;
+        if instances.len() < 3 {
+            return Err(SliceError::InvalidInput(
+                "distributing requires at least three selected instances".to_string(),
+            ));
+        }
+        let axis = distribute_type.axis();
+        // The per-instance axis coordinate is the bbox center
+        // (`obj.center`, `get_selected_objects_info` `:594-619`),
+        // collected before any move (`:498-506`), so later moves cannot
+        // perturb the sort or the targets.
+        let mut entries: Vec<((usize, usize), f64)> = Vec::with_capacity(instances.len());
+        for &key in &instances {
+            let (min, max) = selection::instance_bounding_box(&self.project, key);
+            entries.push((key, (min[axis] + max[axis]) * 0.5));
+        }
+        // Upstream sorts with unstable `std::sort` (`:508-511`), so tied
+        // centers have unspecified relative order there; this stable
+        // `total_cmp` sort keeps selection order for ties.
+        entries.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let min_coord = entries[0].1;
+        let max_coord = entries[entries.len() - 1].1;
+        let total_distance = max_coord - min_coord;
+        let interval = total_distance / (entries.len() - 1) as f64;
+        for (i, &(key, coord)) in entries.iter().enumerate().skip(1).take(entries.len() - 2) {
+            let target_coord = min_coord + i as f64 * interval;
+            let offset = target_coord - coord;
+            if offset.abs() > MIN_DISPLACEMENT {
+                let mut displacement = [0.0; 3];
+                displacement[axis] = offset;
+                selection::translate(&mut self.project, key, displacement);
+                self.plates
+                    .notify_instance_update(&Model(&mut self.project), key);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The ported `DISTRIBUTE_X` / `DISTRIBUTE_Y` values of the upstream
+/// `GLGizmoAlignment::AlignType` (menu items at `GUI_Factories.cpp:2445`
+/// and `:2446`, dispatch `distribute_objects`,
+/// `GLGizmoAlignment.cpp:78-94`): `distribute_x` (`:258-266`) reads
+/// `obj.center.x()`, `distribute_y` (`:249-257`) reads `obj.center.y()`.
+/// `DISTRIBUTE_Z` is deferred.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DistributeType {
+    /// Distribute left-right (X): equally spaced bbox centers on X.
+    X,
+    /// Distribute front-back (Y): equally spaced bbox centers on Y.
+    Y,
+}
+
+impl DistributeType {
+    /// The distribution axis (`obj.center.x()` for X, `obj.center.y()`
+    /// for Y in `distribute_x` / `distribute_y`).
+    fn axis(self) -> usize {
+        match self {
+            Self::X => 0,
+            Self::Y => 1,
+        }
     }
 }
