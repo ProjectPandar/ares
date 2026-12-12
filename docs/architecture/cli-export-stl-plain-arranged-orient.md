@@ -112,6 +112,32 @@ equality at meter scale.
   `orientation_model`). One site; the scorer
   (`object_mesh`, double transform with one binary32 cast per
   `its_transform`) is unchanged.
+- Non-orient sub-millimetre follow-up (this amendment): the
+  same restored pairing without orientation is still wrong for
+  plain loads, because the plain decomposition is not
+  scale-dependent. Upstream centers plain volume geometry once
+  (`Model.cpp:2793-2810`), zeroes the volume offset and moves
+  the world offset to the instance (`bbs_3mf.cpp:2337-2358`),
+  grounds the instance at load (`OrcaSlicer.cpp:1978`,
+  `Model.cpp:1896-1921`), and arrangement preserves the instance
+  z (`Model.hpp:1531-1538` writes x/y only). The exported vertex
+  is therefore the once-centered binary32 vertex under the
+  arranged instance (`Model.cpp:1675-1695`, `:3184-3187`;
+  `its_transform`, `deps_src/admesh/stl.h:362-366`).
+  `export_stls_arranged_inner` therefore builds every plain
+  placement model through `geometry::orientation_model`
+  (centered vertices, identity volume, instance carrying
+  center + build-item offset) and exports every plain mesh
+  with `oriented_vertices`, regardless of orientation or unit
+  conversion. Each mesh records its load origin where that
+  decomposition happens (`geometry::plain` sets the
+  from-plain-3MF flag; STL meshes keep the STL import origin),
+  which selects the export composition. STL meshes keep the
+  restored pairing, which is upstream's decomposition for STL
+  imports. At millimetre scale with exactly representable
+  centers (integer fixtures, the 0.5 inch-cube center) the two
+  plain compositions are arithmetically identical; witnesses
+  below pin that.
 
 ## Included behavior
 
@@ -141,6 +167,18 @@ and seeded), including stderr, the complete file inventory, and
   on both sides and differ only in oriented z coordinates
   (max 8.4e-8); the millimetre and STL controls for the same
   geometry are byte-equal there.
+- Singular arranged export without orientation or conversion
+  on generated plain tetrahedra scaled to 0.1 (inch) and 0.01
+  (meter), single-object and multi-object (arranged order
+  partner, sub-mm tetrahedron), and plural with an STL cube
+  partner, byte-compared as above. At the pre-amendment base
+  both exit 0 on both sides; the inch cases differ only in
+  grounded z (1.49e-8) and the meter cases by 1 ULP in arranged
+  x (7.63e-6 at ~128) plus derived normals.
+- Controls on the same arranged route without orientation:
+  the millimetre tetrahedron, the inch cube (exact 0.5
+  center), and the meter cube — byte-equal before this
+  amendment and required to stay byte-equal.
 
 At base these fail in Ares with exit 254
 (`unsupported STL export option --orient`) while Native exits 0.
@@ -173,10 +211,6 @@ yet port are deferred behavior, not pinned states.
   `unordered_map` traversal order (`Orient.cpp:153,175`), which
   `ard-auto-orientation-determinism.md` excludes from
   reproduction. No witness asserts equality there.
-- Non-orient arranged plain export at sub-millimetre scale
-  (same restored-vertex composition without orientation):
-  measured grounded-z ULP difference at the pre-amendment base;
-  separate slice if wanted.
 - OBJ inputs everywhere (no parser in either loader; upstream
   `Format/OBJ.cpp:38-242` via `Model.cpp:357-360`), STEP and other
   dispatched formats.
@@ -207,6 +241,10 @@ are produced at run time only; no Native bytes are committed.
 The 0.1-scale inputs are likewise generated in-test (the existing
 `plain_tetra_3mf` generator scaled by 0.1, and a generated
 two-object file pairing that tetrahedron with a 20-cube partner).
+The non-orient sub-millimetre inputs use the same generators
+scaled by 0.1 and by 0.01 (single-object, multi-object with the
+20-cube partner, and plural with a generated STL cube partner),
+plus millimetre tetrahedron and inch/meter cube controls.
 Plain 3MF is third-party input: Native has no CLI writer for it
 (`export_models` has no plain 3MF case, `OrcaSlicer.cpp:8370`),
 and its only reachable 3MF writer (`--export-3mf`,
