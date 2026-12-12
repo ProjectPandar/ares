@@ -100,7 +100,8 @@ pub(in crate::project::export) fn from_saved_selection(
     let additional: Vec<_> = additional.cloned().collect();
     // bbs_3mf.cpp:7360-7362,7657-7659: drop a fully shared object's empty
     // split member only when an imported reuse explains it.
-    let additional = saved_assets::drop_explained_empty_splits(&mut archive, project, additional)?;
+    let additional =
+        saved_assets::drop_explained_empty_splits(&mut archive, full_project, additional)?;
     let additional = if full_cli_slice {
         additional
     } else {
@@ -123,6 +124,26 @@ pub(in crate::project::export) fn from_saved_selection(
         .map_err(|err| invalid(err.to_string()))?;
     let documents = project.documents();
     let settings = &documents.model_settings.objects;
+    // Model.cpp:747-760 (writer call at bbs_3mf.cpp:7354): objects
+    // without a restored backup id take the next ids in full-project
+    // order, also under plate selection.
+    let mut fallback_backup_ids = std::collections::BTreeMap::new();
+    {
+        let mut next = full_project
+            .objects()
+            .iter()
+            .filter_map(|object| object.backup_id)
+            .max()
+            .unwrap_or(0)
+            .max(0)
+            + 1;
+        for object in full_project.objects() {
+            if object.backup_id.is_none() {
+                fallback_backup_ids.insert(object.id(), next);
+                next += 1;
+            }
+        }
+    }
     let objects = project
         .objects()
         .iter()
@@ -147,7 +168,15 @@ pub(in crate::project::export) fn from_saved_selection(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(Object {
                 name: object.name().to_owned(),
-                backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
+                backup_id: object
+                    .backup_id
+                    .filter(|_| documents.bbl_family_3mf)
+                    .or_else(|| {
+                        documents
+                            .bbl_family_3mf
+                            .then(|| fallback_backup_ids.get(&object.id()).copied())
+                            .flatten()
+                    }),
                 instances: saved_instances,
                 // bbs_3mf.cpp:8328-8340 writes each object's own config keys.
                 metadata: vec![Metadata {
