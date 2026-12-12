@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use serde_json::Value;
 
 use super::{
-    OrcaRunner, compare_members, invoke, read_members, repo_root,
+    OrcaRunner, comparator, compare_members, invoke, read_members, repo_root,
     uptodate::{installed_ares, report},
 };
 
@@ -58,9 +58,14 @@ fn run(selector: u32, expected: &[u32]) {
     );
     assert_selection(&ares, selector, expected);
     assert_eq!(report(&native), report(&ares), "reports in {root:?}");
-    let native = read_members(&native.join(ARCHIVE));
-    let ares = read_members(&ares.join(ARCHIVE));
+    let mut native = read_members(&native.join(ARCHIVE));
+    let mut ares = read_members(&ares.join(ARCHIVE));
     assert_eq!(native.len(), ares.len(), "member count in {root:?}");
+    // Upstream appends per-object zips in completion order
+    // (bbs_3mf.cpp:7472); sort only the object-model span, as the
+    // comparator does, and keep every other member position strict.
+    comparator::sort_object_models(&mut native);
+    comparator::sort_object_models(&mut ares);
     for (native, ares) in native.iter().zip(&ares) {
         assert_eq!(native.name, ares.name, "member order in {root:?}");
     }
@@ -80,7 +85,10 @@ fn assert_selection(cwd: &Path, selector: u32, expected: &[u32]) {
     assert_eq!(ids, expected, "report in {cwd:?}");
 
     let members = read_members(&cwd.join(ARCHIVE));
-    let gcode = members
+    // Upstream appends plate G-code members in completion order
+    // (bbs_3mf.cpp:9026), like per-object members (bbs_3mf.cpp:7472);
+    // compare the embedded plate set, not its zip order.
+    let mut gcode = members
         .iter()
         .filter_map(|member| {
             member
@@ -91,6 +99,9 @@ fn assert_selection(cwd: &Path, selector: u32, expected: &[u32]) {
                 .ok()
         })
         .collect::<Vec<_>>();
+    gcode.sort_unstable();
+    let mut expected = expected.to_vec();
+    expected.sort_unstable();
     assert_eq!(gcode, expected, "archive in {cwd:?}");
     for entry in fs::read_dir(cwd).unwrap() {
         assert_ne!(entry.unwrap().path().extension(), Some("gcode".as_ref()));
