@@ -154,9 +154,10 @@ impl InitialFilaments {
 
     pub(super) fn insert_machine(&self, config: &mut value::Config) {
         self.insert(config);
-        for name in ["current_extruder", "filament_extruder_id"] {
-            config.insert(name, value::Value::Integer(self.initial as i64));
-        }
+        config.insert(
+            "current_extruder",
+            value::Value::Integer(self.initial as i64),
+        );
         config.insert(
             "current_hotend",
             value::Value::Integer(i64::from(self.initial_hotend)),

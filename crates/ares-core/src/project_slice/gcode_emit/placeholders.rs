@@ -93,7 +93,6 @@ pub(super) fn base_config(
         }
     }
     config.insert("current_extruder", Value::Integer(0));
-    config.insert("filament_extruder_id", Value::Integer(0));
     config.insert("current_hotend", Value::Integer(-1));
     for (target, source) in [
         (
