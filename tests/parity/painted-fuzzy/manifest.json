@@ -1,195 +1,458 @@
 {
-  "upstream": "8500fcdccaa10b5099ac20d252af3a7c560046f1",
-  "SPEC_commit": "2dc9cdd5700e281de6504c0f01db8f4379ca197e",
-  "discovery_head": "92ce9b02c9f3e1e332347350fa199128209ba974",
-  "GUI_provenance": "source-constructible stock GUI serializer equivalent; not an interactive GUI-save session",
-  "geometry": "original 8 vertices / 12 triangles, identities and instances retained; no replacement mesh",
-  "only_U_P_member_difference": "3D/Objects/cube10.stl_1.model: triangles10/11 paint_fuzzy_skin=4",
-  "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
-  "expected_public_result": "API and CLI must both succeed on both cases; rejection is real RED, never PASS",
-  "cases": [
-    {
-      "case": "stock-fuzzy-unpainted",
-      "file": "stock-fuzzy-unpainted.3mf",
-      "SHA256": "603c3228513e194c6fccabea843ba3640b3b96aefa7b4728ea902c9f59fa8357",
-      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
-      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
-      "annotation": {
-        "attribute": "paint_fuzzy_skin",
-        "whole_unsplit_leaf_state": 1,
-        "canonical_wire_code": "4",
-        "painted_triangle_indices": [],
-        "face": "local+x vertical complete face",
-        "model_member": "3D/Objects/cube10.stl_1.model"
-      },
-      "settings_delta": {
-        "fuzzy_skin": {
-          "before": "disabled_fuzzy",
-          "after": "none"
-        }
-      },
-      "settings": {
-        "wall_generator": "classic",
-        "fuzzy_skin": "none",
-        "fuzzy_skin_noise_type": "ripple",
-        "fuzzy_skin_thickness": "0.2",
-        "fuzzy_skin_point_distance": "0.3",
-        "fuzzy_skin_first_layer": "0",
-        "fuzzy_skin_mode": "displacement",
-        "fuzzy_skin_ripples_per_layer": "15",
-        "fuzzy_skin_ripple_offset": "50%",
-        "fuzzy_skin_layers_between_ripple_offset": "1",
-        "use_relative_e_distances": "1",
-        "filament_diameter": [
-          "1.75"
-        ],
-        "enable_support": "0",
-        "enable_prime_tower": "0",
-        "interlocking_beam": "0",
-        "xy_hole_compensation": "0",
-        "xy_contour_compensation": "0",
-        "elefant_foot_compensation": "0.1"
-      }
-    },
-    {
-      "case": "stock-fuzzy-painted-face",
-      "file": "stock-fuzzy-painted-face.3mf",
-      "SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
-      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
-      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
-      "annotation": {
-        "attribute": "paint_fuzzy_skin",
-        "whole_unsplit_leaf_state": 1,
-        "canonical_wire_code": "4",
-        "painted_triangle_indices": [
-          10,
-          11
-        ],
-        "face": "local+x vertical complete face",
-        "model_member": "3D/Objects/cube10.stl_1.model"
-      },
-      "settings_delta": {
-        "fuzzy_skin": {
-          "before": "disabled_fuzzy",
-          "after": "none"
-        }
-      },
-      "settings": {
-        "wall_generator": "classic",
-        "fuzzy_skin": "none",
-        "fuzzy_skin_noise_type": "ripple",
-        "fuzzy_skin_thickness": "0.2",
-        "fuzzy_skin_point_distance": "0.3",
-        "fuzzy_skin_first_layer": "0",
-        "fuzzy_skin_mode": "displacement",
-        "fuzzy_skin_ripples_per_layer": "15",
-        "fuzzy_skin_ripple_offset": "50%",
-        "fuzzy_skin_layers_between_ripple_offset": "1",
-        "use_relative_e_distances": "1",
-        "filament_diameter": [
-          "1.75"
-        ],
-        "enable_support": "0",
-        "enable_prime_tower": "0",
-        "interlocking_beam": "0",
-        "xy_hole_compensation": "0",
-        "xy_contour_compensation": "0",
-        "elefant_foot_compensation": "0.1"
-      }
-    },
-    {
-      "case": "stock-fuzzy-painted-face-ripple-extrusion",
-      "file": "stock-fuzzy-painted-face-ripple-extrusion.3mf",
-      "SHA256": "988b5c231c7ae6bd4e11a4ca2eec8db7d5b8c93af69c1f9af6def11cae30426c",
-      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
-      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
-      "annotation": {
-        "attribute": "paint_fuzzy_skin",
-        "whole_unsplit_leaf_state": 1,
-        "canonical_wire_code": "4",
-        "painted_triangle_indices": [
-          10,
-          11
-        ],
-        "face": "local+x vertical complete face",
-        "model_member": "3D/Objects/cube10.stl_1.model"
-      },
-      "settings_delta": {
-        "fuzzy_skin": {
-          "before": "disabled_fuzzy",
-          "after": "none"
-        }
-      },
-      "settings": {
-        "wall_generator": "classic",
-        "fuzzy_skin": "none",
-        "fuzzy_skin_noise_type": "ripple",
-        "fuzzy_skin_thickness": "0.2",
-        "fuzzy_skin_point_distance": "0.3",
-        "fuzzy_skin_first_layer": "0",
-        "fuzzy_skin_mode": "extrusion",
-        "fuzzy_skin_ripples_per_layer": "15",
-        "fuzzy_skin_ripple_offset": "50%",
-        "fuzzy_skin_layers_between_ripple_offset": "1",
-        "use_relative_e_distances": "1",
-        "filament_diameter": [
-          "1.75"
-        ],
-        "enable_support": "0",
-        "enable_prime_tower": "0",
-        "interlocking_beam": "0",
-        "xy_hole_compensation": "0",
-        "xy_contour_compensation": "0",
-        "elefant_foot_compensation": "0.1"
-      },
-      "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
-    },
-    {
-      "case": "stock-fuzzy-painted-face-ripple-combined",
-      "file": "stock-fuzzy-painted-face-ripple-combined.3mf",
-      "SHA256": "c781df35707df5282d2c9cefac0680d8d1d3f1415a6c31ca659266573ae053ca",
-      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
-      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
-      "annotation": {
-        "attribute": "paint_fuzzy_skin",
-        "whole_unsplit_leaf_state": 1,
-        "canonical_wire_code": "4",
-        "painted_triangle_indices": [
-          10,
-          11
-        ],
-        "face": "local+x vertical complete face",
-        "model_member": "3D/Objects/cube10.stl_1.model"
-      },
-      "settings_delta": {
-        "fuzzy_skin": {
-          "before": "disabled_fuzzy",
-          "after": "none"
-        }
-      },
-      "settings": {
-        "wall_generator": "classic",
-        "fuzzy_skin": "none",
-        "fuzzy_skin_noise_type": "ripple",
-        "fuzzy_skin_thickness": "0.2",
-        "fuzzy_skin_point_distance": "0.3",
-        "fuzzy_skin_first_layer": "0",
-        "fuzzy_skin_mode": "combined",
-        "fuzzy_skin_ripples_per_layer": "15",
-        "fuzzy_skin_ripple_offset": "50%",
-        "fuzzy_skin_layers_between_ripple_offset": "1",
-        "use_relative_e_distances": "1",
-        "filament_diameter": [
-          "1.75"
-        ],
-        "enable_support": "0",
-        "enable_prime_tower": "0",
-        "interlocking_beam": "0",
-        "xy_hole_compensation": "0",
-        "xy_contour_compensation": "0",
-        "elefant_foot_compensation": "0.1"
-      },
-      "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
+ "upstream": "8500fcdccaa10b5099ac20d252af3a7c560046f1",
+ "SPEC_commit": "2dc9cdd5700e281de6504c0f01db8f4379ca197e",
+ "discovery_head": "92ce9b02c9f3e1e332347350fa199128209ba974",
+ "GUI_provenance": "source-constructible stock GUI serializer equivalent; not an interactive GUI-save session",
+ "geometry": "original 8 vertices / 12 triangles, identities and instances retained; no replacement mesh",
+ "only_U_P_member_difference": "3D/Objects/cube10.stl_1.model: triangles10/11 paint_fuzzy_skin=4",
+ "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+ "expected_public_result": "API and CLI must both succeed on both cases; rejection is real RED, never PASS",
+ "cases": [
+  {
+   "case": "stock-fuzzy-unpainted",
+   "file": "stock-fuzzy-unpainted.3mf",
+   "SHA256": "603c3228513e194c6fccabea843ba3640b3b96aefa7b4728ea902c9f59fa8357",
+   "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+   "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "fuzzy_skin": {
+     "before": "disabled_fuzzy",
+     "after": "none"
     }
-  ]
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   }
+  },
+  {
+   "case": "stock-fuzzy-painted-face",
+   "file": "stock-fuzzy-painted-face.3mf",
+   "SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+   "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "fuzzy_skin": {
+     "before": "disabled_fuzzy",
+     "after": "none"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   }
+  },
+  {
+   "case": "stock-fuzzy-painted-face-ripple-extrusion",
+   "file": "stock-fuzzy-painted-face-ripple-extrusion.3mf",
+   "SHA256": "988b5c231c7ae6bd4e11a4ca2eec8db7d5b8c93af69c1f9af6def11cae30426c",
+   "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+   "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "fuzzy_skin": {
+     "before": "disabled_fuzzy",
+     "after": "none"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "extrusion",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
+  },
+  {
+   "case": "stock-fuzzy-painted-face-ripple-combined",
+   "file": "stock-fuzzy-painted-face-ripple-combined.3mf",
+   "SHA256": "c781df35707df5282d2c9cefac0680d8d1d3f1415a6c31ca659266573ae053ca",
+   "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+   "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "fuzzy_skin": {
+     "before": "disabled_fuzzy",
+     "after": "none"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "combined",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
+  },
+  {
+   "case": "stock-fuzzy-painted-face-arachne-displacement",
+   "file": "stock-fuzzy-painted-face-arachne-displacement.3mf",
+   "SHA256": "e6515c9542973568c71eaf4501cab7e6c7b3517f590e8229381a1b0bea7e77cb",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave with only the named project_settings keys changed from the painted stock fixture (thinwall also scales stock cube y vertices to +-0.45 and paints +Y triangles 6/7)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "wall_generator": {
+     "before": "classic",
+     "after": "arachne"
+    }
+   },
+   "settings": {
+    "wall_generator": "arachne",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-face-arachne-extrusion",
+   "file": "stock-fuzzy-painted-face-arachne-extrusion.3mf",
+   "SHA256": "30b059a9ab207b744d92cf54e5d409ec3793a0ec4a81cff92ebd8669b59c79b2",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave with only the named project_settings keys changed from the painted stock fixture (thinwall also scales stock cube y vertices to +-0.45 and paints +Y triangles 6/7)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "wall_generator": {
+     "before": "classic",
+     "after": "arachne"
+    },
+    "fuzzy_skin_mode": {
+     "before": "displacement",
+     "after": "extrusion"
+    }
+   },
+   "settings": {
+    "wall_generator": "arachne",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "extrusion",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-face-arachne-combined",
+   "file": "stock-fuzzy-painted-face-arachne-combined.3mf",
+   "SHA256": "2d6167abe91849481427c3bae7be03a3841b7d03dbe037e5840a8f22df33c77d",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave with only the named project_settings keys changed from the painted stock fixture (thinwall also scales stock cube y vertices to +-0.45 and paints +Y triangles 6/7)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "wall_generator": {
+     "before": "classic",
+     "after": "arachne"
+    },
+    "fuzzy_skin_mode": {
+     "before": "displacement",
+     "after": "combined"
+    }
+   },
+   "settings": {
+    "wall_generator": "arachne",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "combined",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-thinwall-arachne",
+   "file": "stock-fuzzy-painted-thinwall-arachne.3mf",
+   "SHA256": "6f16248980ab73aa94a10393347c3d1d776a3ff0f8c87e49ac737e0d3aa80c48",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave with only the named project_settings keys changed from the painted stock fixture (thinwall also scales stock cube y vertices to +-0.45 and paints +Y triangles 6/7)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     6,
+     7
+    ],
+    "face": "local+y vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "wall_generator": {
+     "before": "classic",
+     "after": "arachne"
+    }
+   },
+   "settings": {
+    "wall_generator": "arachne",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS",
+   "geometry_delta": "stock cube y vertices +-5 scaled to +-0.45 (0.9 mm fin); triangles 6/7 painted instead of 10/11"
+  },
+  {
+   "case": "stock-fuzzy-painted-face-arachne-spiral",
+   "file": "stock-fuzzy-painted-face-arachne-spiral.3mf",
+   "SHA256": "6e8181c2d6a99323f06899fa23b2f35cd26fd3149599b54743f174bdc2e9076e",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave with only the named project_settings keys changed from the painted stock fixture (thinwall also scales stock cube y vertices to +-0.45 and paints +Y triangles 6/7)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "wall_generator": {
+     "before": "classic",
+     "after": "arachne"
+    },
+    "spiral_mode": {
+     "before": "0",
+     "after": "1"
+    }
+   },
+   "settings": {
+    "wall_generator": "arachne",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  }
+ ]
 }
