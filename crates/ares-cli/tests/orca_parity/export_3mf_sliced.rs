@@ -65,6 +65,8 @@ mod saved_painted_supports;
 mod saved_part_extruder;
 #[path = "export_3mf_sliced/saved_part_provenance.rs"]
 mod saved_part_provenance;
+#[path = "export_3mf_sliced/saved_plate_bbox.rs"]
+mod saved_plate_bbox;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_support_blocker.rs"]

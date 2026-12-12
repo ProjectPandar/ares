@@ -16,12 +16,17 @@ pub(in crate::project_slice::gcode_emit) struct ObjectFootprint {
     pub layer_height: f32,
 }
 
-/// `Print.cpp:3197–3218`: merge the first layer's slice boxes in plate
-/// coordinates, unless make_brim recorded a defined object box.
+/// `Print.cpp:3197–3221`, `Brim.cpp:963–984`: merge the first layer's
+/// slice boxes in plate coordinates. When the brim-defined gate holds
+/// (`Print.hpp:419-424` on a flat plate), also merge per copy the front
+/// support layer's spacing coverage and the brim plan's covered bounds.
+/// Without the gate only the slice boxes — plus any belt-brim apron areas
+/// merged above — form the bounds (`Print.cpp:3205-3218`).
 pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
     brim: Option<&BrimPlan>,
+    support_spacing: &[Point],
     index: usize,
 ) -> Option<ObjectFootprint> {
     let prepared = &traversal.objects[index];
@@ -39,10 +44,26 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     let first_record = prepared.records.iter().flatten().next()?;
     let (plate_x, plate_y) = traversal.project.plate_origin();
     let scale = traversal.scale;
+    // `Brim.cpp:941-943`: belt printers record no defined box.
+    let flat_plate = !traversal
+        .resolved
+        .views
+        .full
+        .printer
+        .remaining
+        .belt_printer
+        .0;
+    let has_brim = flat_plate && supported_brim(&traversal.print_object_config(index).0.object);
     let mut bounds = None;
     for copy in copies {
         for polygon in first_slice {
             include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
+        }
+    }
+    if has_brim {
+        // `Brim.cpp:970-976`: front support layer coverage per copy.
+        for copy in copies {
+            include_points(support_spacing, copy.shift, scale, &mut bounds);
         }
     }
     if let Some(Some(belt)) = schedule.belt_brim.get(index) {
@@ -58,9 +79,13 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             include_points(area.contour().points(), copies[0].shift, scale, &mut bounds);
         }
     }
-    let (x0, y0, x1, y1) = brim
-        .and_then(|brim| brim.covered_bounds(scale))
-        .or(bounds)?;
+    if has_brim {
+        include_bounds(
+            brim.and_then(|brim| brim.covered_bounds(scale)),
+            &mut bounds,
+        );
+    }
+    let (x0, y0, x1, y1) = bounds?;
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {
         (f64::from(area) + polygon.area()) as f32
     });
