@@ -1,4 +1,5 @@
 use super::super::{compare_project, compare_project_with_native};
+use super::{Volume, with_volumes};
 
 const SINGLE_PART_TWO_SLOTS: &[u8] = include_bytes!(
     "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf"
@@ -282,6 +283,48 @@ fn prints_four_model_parts_using_only_second_slot_on_stock_ir3_v2() {
         .to_vec(),
         |native| uses_only_slot(native, 1, 2),
     );
+}
+
+#[test]
+fn cuts_negative_volume_with_spare_slot_on_stock_ir3_v2() {
+    super::super::compare_project_with_native(
+        "stock-ir3-v2-negative-volume-two-slots",
+        with_slots(super::STOCK_IR3_NEGATIVE, 2),
+        |native| {
+            uses_only_slot(native, 0, 2);
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; total layer number: 41")
+            );
+        },
+    );
+}
+
+#[test]
+fn cuts_negative_volume_on_both_copies_with_spare_slot() {
+    let cutter = Volume {
+        subtype: "negative_part",
+        options: &[],
+        ..super::PLACEMENT_VOLUME
+    };
+    super::super::compare_project_with_native(
+        "belt-placement-negative-two-slots",
+        with_slots(&with_volumes(super::ACROSS, &[cutter]), 2),
+        |native| uses_only_slot(native, 0, 2),
+    );
+}
+
+fn with_slots(input: &[u8], slots: usize) -> Vec<u8> {
+    super::super::rewrite_project(input, |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&bytes).unwrap();
+        super::super::multi_filament::configure_filaments(&mut config, slots);
+        serde_json::to_vec(&config).unwrap()
+    })
 }
 
 pub(super) fn uses_only_slot(native: &str, active: usize, configured: usize) {
