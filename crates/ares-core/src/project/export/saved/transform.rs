@@ -23,10 +23,11 @@ pub(super) fn supports_build_transform(
     if sliced_route && volumes.len() != 1 {
         return false;
     }
-    let supported_options = settings
-        .options
-        .iter()
-        .all(|entry| entry.key == "extruder" && entry.value == "1")
+    let supported_options = !sliced_route
+        || settings
+            .options
+            .iter()
+            .all(|entry| entry.key == "extruder" && entry.value == "1")
         || (full_bambu_cli_slice
             && matches!(settings.options.as_slice(), [entry] if entry.key == "extruder")
             && object
@@ -47,13 +48,7 @@ pub(super) fn supports_build_transform(
                 && volume.source_transform().without_translation() == Transform3d::IDENTITY
         }
     };
-    let options_admitted = |part: &PartSettings| {
-        if volumes.len() == 1 || sliced_route {
-            part.options.is_empty()
-        } else {
-            part.options.iter().all(|entry| entry.key == "extruder")
-        }
-    };
+    let options_admitted = |part: &PartSettings| !sliced_route || part.options.is_empty();
     settings
         .auto_drop
         .as_deref()
