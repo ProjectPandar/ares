@@ -29,20 +29,12 @@ pub(super) fn resolve_tools(
             handle_dontcare(layers, &order, traversal, None);
         }
         OrderingScope::All | OrderingScope::Object { .. } => {
+            // `ToolOrdering.cpp:703`: an unseeded object generates its
+            // first-layer order from its own slices; the by-layer scope
+            // pools over the whole print (`:637`).
             let scoped = match scope {
-                OrderingScope::Object { object, .. }
-                    if traversal
-                        .resolved
-                        .views
-                        .full
-                        .printer
-                        .remaining
-                        .belt_printer
-                        .0 =>
-                {
-                    Some(object)
-                }
-                _ => None,
+                OrderingScope::Object { object, .. } => Some(object),
+                OrderingScope::All | OrderingScope::ObjectPrescan { .. } => None,
             };
             let order = generate(traversal, scoped)?;
             handle_dontcare(layers, &order, traversal, None);
