@@ -2,11 +2,13 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import {
   alignBack,
+  alignBottom,
   alignCenterX,
   alignCenterY,
   alignFront,
   alignLeft,
   alignRight,
+  alignTop,
   centerObject,
   centerObjects,
   changeInstances,
@@ -96,6 +98,11 @@ export function ObjectMenu({
     (count, index) => count + (sceneObjects?.[index]?.instances.length ?? 0),
     0,
   );
+  // Whether any selected object has Auto-Drop on (its first instance's
+  // flag, the object-wide carrier), for the Z aligns' `is_z` gate
+  // (GLGizmoAlignment.cpp:749-750). No first instance counts as on,
+  // mirroring the core derivation.
+  const multiAutoDrop = multiObjects.some((index) => sceneObjects?.[index]?.instances[0]?.auto_drop !== false);
   const edits = instanceEdits(useApp((state) => state.scene?.objects.find(({ id }) => id === objectId)));
   const slicing = useApp((state) => state.slice.status === "slicing");
   useEffect(() => {
@@ -341,6 +348,32 @@ export function ObjectMenu({
             }}
           >
             Align back
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2457). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the bottom"
+            disabled={slicing || multiAutoDrop}
+            onClick={() => {
+              onClose();
+              void alignBottom(multiObjects);
+            }}
+          >
+            Align bottom
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2459). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the top"
+            disabled={slicing || multiAutoDrop}
+            onClick={() => {
+              onClose();
+              void alignTop(multiObjects);
+            }}
+          >
+            Align top
           </button>
         </>
       )}

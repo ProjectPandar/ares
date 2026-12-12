@@ -96,17 +96,33 @@ pub(super) fn project_domain(
         }
         // bbs_3mf.cpp:4381–4448 creates build instances before deferred volumes (:5212).
         let allocated_label_id = object_ids.add_instance();
+        // The object metadata `auto_drop` wins over the legacy build-item
+        // attribute (`bbs_3mf.cpp:2263-2270`, metadata read at `:4502`;
+        // a Native 2.5 save writes only the metadata carrier, `:8313`):
+        // present metadata parses as a binary bool (atoi != 0), absent
+        // metadata keeps the build item's flag.
+        let auto_drop = metadata
+            .object_settings
+            .get(&item.object_id)
+            .and_then(|index| settings.objects[*index].auto_drop.as_deref())
+            .map_or(item.auto_drop, |text| {
+                let digits = text.trim_ascii_start().trim_start_matches(['+', '-']);
+                digits
+                    .bytes()
+                    .take_while(|b| b.is_ascii_digit())
+                    .any(|b| b != b'0')
+            });
         let instance = match saved_label {
             Some(label) if label.loaded => ProjectInstance::new(
                 [item.object_id, instance_id, label.identify_id],
                 item.printable,
-                item.auto_drop,
+                auto_drop,
                 item.transform,
             ),
             _ => ProjectInstance::unassigned(
                 [item.object_id, instance_id, allocated_label_id],
                 item.printable,
-                item.auto_drop,
+                auto_drop,
                 item.transform,
                 saved_label.map(|label| label.identify_id),
             ),
