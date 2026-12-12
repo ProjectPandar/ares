@@ -1,7 +1,7 @@
 //! Admission boundary for the bounded PrintApply/MMS/FuzzySkin painted rewrite.
 use crate::{
-    ProcessFuzzySkinMode, ProcessNoiseType, ProcessPerimeterGenerator, Project, ProjectVolumeType,
-    SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
+    ProcessNoiseType, ProcessPerimeterGenerator, Project, ProjectVolumeType, SliceError,
+    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 pub(super) fn validate(
@@ -43,10 +43,7 @@ pub(super) fn validate(
                 .layer_candidates
                 .iter()
                 .flat_map(|range| &range.model_parts)
-                .any(|part| {
-                    part.region.fuzzy_skin_noise_type != ProcessNoiseType::Ripple
-                        || part.region.fuzzy_skin_mode != ProcessFuzzySkinMode::Displacement
-                })
+                .any(|part| part.region.fuzzy_skin_noise_type != ProcessNoiseType::Ripple)
         {
             return Err(deferred());
         }
