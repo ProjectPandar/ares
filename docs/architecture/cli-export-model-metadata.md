@@ -68,8 +68,8 @@ existing standard-tag emission.
 
 ## Deferred behavior
 
-- `--makerlab-name` / `--makerlab-version` (scalar `coString` intake with
-  the string scalar options; same writer seam, separate slice).
+- `--makerlab-name` / `--makerlab-version` are ported by the MakerLab
+  section below; the Ares-only `slice` subcommand twin stays deferred.
 - Ares-only `slice` subcommand flags.
 - Unsliced, saved-preset, and scene export routes carrying metadata pairs
   (they share `write_package`/`main_model`; wiring them is a follow-up once
@@ -87,3 +87,54 @@ pairs on sliced export (new key, standard-key override, escaping, duplicate
 last-wins, repeated-flag append), the size-mismatch refusal, matched pairs
 without export (inert), and the omitted-flags control. The wider 3MF export
 cohort must show no pass-to-fail change against the base in both lanes.
+
+## MakerLab name and version on sliced 3MF export
+
+This section ports the top-level `--makerlab-name` / `--makerlab-version`
+options (`OrcaSlicer.cpp:1641-1647,8062-8067`) through the same sliced
+`--export-3mf` seam as the metadata pairs above. The slice stacks on the
+accepted metadata slice `96da344fda`; the premise was measured on the
+sibling Strings tip `1ab0d56ada` (shared `c2b2c35add` ancestry) and
+re-measured on this base. Ownership of the pair sits with this slice;
+the earlier spec-only holdings are retired.
+
+| Source | Required behavior |
+| --- | --- |
+| `src/libslic3r/PrintConfig.cpp:13223,13229` | `makerlab_name` and `makerlab_version` are `coString` options in `CLIMiscConfigDef` with empty defaults, spelled `--makerlab-name` / `--makerlab-version`. |
+| `src/libslic3r/Config.cpp:1907-1910` | The `coString` CLI branch stores the operand verbatim (no unescaping, no comma splitting); detached and `=` forms both work (`Config.cpp:1849-1855`). |
+| `src/OrcaSlicer.cpp:1641-1647` | `CLI::run` reads both values into locals before loading. |
+| `src/OrcaSlicer.cpp:8062-8067` | In the sliced export branch, immediately before `export_project`, `model.mk_name` and `model.mk_version` are assigned **only when `makerlab_name` is non-empty**; a version supplied alone assigns nothing. |
+| `src/libslic3r/Model.hpp:1721-1722` | `Model::mk_name` / `mk_version` hold the pair. |
+| `src/libslic3r/Format/bbs_3mf.cpp:200-201,7285-7291,7301-7306` | The writer inserts `MakerLab` / `MakerLabVersion` into the sorted `metadata_item_map`, each only when non-empty and escaped at insertion, before the metadata-pair merge at `:7293-7299` (so a metadata pair naming `MakerLab` would override it), then escapes again at serialization. These inserts sit outside the `!sub_model` seed block in `_add_model_file_to_archive` (`bbs_3mf.cpp:7159`), so every object sub-model file carries the same entries as the main model file (measured). Measured placement: after `License`, before `ModificationDate`; measured double escape: `A & B` writes as `A &amp;amp; B`. |
+
+Destination boundary, mirroring the metadata pairs:
+
+- `crates/ares-cli/src/args.rs` (`DirectSliceArgs`): two scalar string
+  fields for the top-level route only; repeated occurrences are last-wins
+  (measured upstream). The Ares-only `slice` subcommand is not extended.
+- `crates/ares-cli/src/args/saved_transform.rs` (`model_metadata`):
+  under the `OrcaSlicer.cpp:8062` non-empty-name condition, the gated
+  `MakerLab` pair (and `MakerLabVersion` when non-empty) heads the
+  metadata pair list handed to the existing context/export seam. The
+  context and `Sliced` keep their metadata-slice shape; the writer
+  merges then replicate the upstream order exactly (makerlab inserts
+  before the metadata pairs merge, sorted placement, two-stage
+  escape), so a same-named metadata pair still overrides it. The mesh
+  writer (`project/export/xml/mesh_model.rs`) merges the same pair list
+  beside the version marker for each object sub-model file.
+
+Included behavior is the sliced `--export-3mf` routes (saved-project
+selection and direct-STL sliced/arranged export sharing those seams):
+name-only, name+version, detached form, version-only condition, two-stage
+escaping, repeated last-wins, omission control, and inertness without
+`--export-3mf`. Deferred: the empty-operand spelling, single-dash
+spellings, unsliced export routes, MakerLab tags seeded from a loaded
+input, and minimal-publish interaction.
+
+Witnesses compare the **whole archive** through the existing sliced-export
+comparator (`compare_sliced_archives`, generated-by normalization only) on
+the tracked GUI-saved `tests/parity/custom-gcode-overview/two-plates.3mf`
+fixture, whose omission control already matches Native whole-archive in
+both lanes (measured: 14 members, no byte diffs after banner
+normalization). The wider sliced-export cohort must show no pass-to-fail
+change against the base in both lanes.
