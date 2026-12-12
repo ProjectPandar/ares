@@ -56,21 +56,20 @@ impl FilamentSlotState {
                 .to_owned();
             self.filaments.resize(minimum, last);
         }
-        // v2.5.0 load_config_file_config, PresetBundle.cpp:6455-6459,
-        // calls set_num_filaments (:4328-4372) after padding a short palette.
+        // `PresetBundle::set_num_filaments` (PresetBundle.cpp:4349,4355) resizes the
+        // colour arrays through `ConfigOptionVector::resize` (Config.hpp:687-715),
+        // which duplicates the first entry; an empty vector has no entry to
+        // duplicate and is an error there (Config.hpp:698-700).
         if self.filament_colour.len() < count {
-            self.filament_colour.resize(
-                count,
-                self.filament_colour.first().cloned().unwrap_or_default(),
-            );
+            let colour = self.filament_colour.first().cloned().ok_or_else(|| {
+                crate::SliceError::InvalidInput("filament_colour is empty".to_owned())
+            })?;
+            let colour_type = self.filament_colour_type.first().cloned().ok_or_else(|| {
+                crate::SliceError::InvalidInput("filament_colour_type is empty".to_owned())
+            })?;
+            self.filament_colour.resize(count, colour);
             self.filament_multi_colour.clone_from(&self.filament_colour);
-            self.filament_colour_type.resize(
-                count,
-                self.filament_colour_type
-                    .first()
-                    .cloned()
-                    .unwrap_or_default(),
-            );
+            self.filament_colour_type.resize(count, colour_type);
             self.filament_map.resize(count, 1);
             self.filament_nozzle_map.resize(count, 0);
             self.filament_volume_map.resize(count, 0);
