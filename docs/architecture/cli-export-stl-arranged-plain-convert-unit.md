@@ -72,7 +72,13 @@ volume offset (the bbox shift) is scaled by conversion
   `args.convert_unit && !all_stl && !plain_raw_convert`) gains
   an arranged-arm admission: it does not fire when
   `arrange_default` holds (base `:150`: not `--arrange 0`,
-  every input STL or plain 3MF) and `args.orient` is not 1.
+  every input STL or plain 3MF). `--orient 1` rides the same
+  arranged arm: the placement loader orients and grounds each
+  placed object (`apply_cli_orientation` ->
+  `apply_object_orientation`, rotating volumes and shifting
+  instances by `-min_z`, mirroring `orientation::orient`
+  `Orient.cpp:625-636` and `ensure_on_bed`
+  `Model.cpp:1896-1921`), so no separate admission is needed.
   The raw arm (`plain_raw_convert`, base `:151`) is unchanged;
   OBJ inputs keep `arrange_default` false and stay refused.
 - `crates/ares-core/src/project/export_stl.rs::
@@ -130,6 +136,20 @@ inventory, and `report/result.json` modulo time fields:
   imperial plain cube + STL cube with `--convert-unit`
   (merged meters-first decision; converted plain object
   keeps its negative z, the STL partner is grounded).
+- `--orient 1` composed with `--convert-unit` on the arranged
+  route: singular meter plain cube (100^3 grounded at z 0),
+  imperial plain cube (25.4^3 grounded), imperial and meter
+  plain tetrahedra (oriented volumes grounded at z 0; the
+  meter tetrahedron orients to 136.603^2x57.735), a translated
+  meter cube (byte-identical to untranslated), the forced
+  `--arrange 1` form (byte-identical to omitted), a
+  multi-object imperial file (converted oriented
+  tetrahedron grounded beside its unscaled oriented 20^3
+  partner), and plural meter cube, imperial cube, and
+  imperial tetrahedron with an STL partner. Orientation
+  grounds through the oriented scaled mesh, so the unscaled
+  plain instance z each converted object carries into the
+  loader does not reach the bytes.
 - Control: plain arranged without conversion (byte-equal
   at base; STL arranged conversion and plain raw conversion
   keep their existing witnesses).
@@ -140,15 +160,11 @@ Native exits 0. No witnesses assert refusals.
 
 ## Deferred behavior
 
-- `--orient 1` composed with `--convert-unit` for plain
-  inputs on the arranged route: `orientation::orient`
-  (`Orient.cpp:625-636`) rotates volumes and then grounds
-  instances via `ensure_on_bed`, so Native exports the meter
-  cube grounded at z 0. Threading that grounding through
-  the unscaled plain instance z is a separable composition;
-  the CLI refusal above keeps this combination refused.
-  Arranged plain orient without conversion and raw plain
-  orient+conversion are already accepted.
+- Arranged plain `--orient 1` without conversion at
+  unconverted tiny scale (imperial/meter tetrahedron files
+  through the restored placement model): orientation
+  selection there is a separate composition from the
+  converted route above and stays out of scope.
 - OBJ inputs everywhere (no parser in either loader;
   upstream `Format/OBJ.cpp` + `Format/objparser.cpp` via
   `Model.cpp:357-360`), STEP and other dispatched formats.
@@ -166,17 +182,18 @@ Top-level `--export-stl` (singular) and `--export-stls`
 (plural) on plain metadata-free 3MF inputs (the
 `check_plain_xml` subset) mixed with STL inputs, arranged
 route only (omitted/auto/forced arrange), `--convert-unit`
-without `--orient 1` (`--orient 0` and `--orient 2` ride the
-no-orient composition). Everything in Deferred stays refused
-loudly where it is refused today.
+with or without `--orient 1` (`--orient 0` and `--orient 2`
+ride the no-orient composition). Everything in Deferred stays
+refused loudly where it is refused today, except the tiny-scale
+oriented route above, which keeps today's behaviour.
 
 ## Fixtures
 
 Plain inputs are generated in-test in the minimal plain 3MF
 form of the existing plain witnesses (cube objects at meter
 and imperial file sizes, the scalene tetrahedron at imperial
-scale, a translated meter cube, and a two-object imperial
-file with a 20^3 partner); the plural STL partner is
+and meter scale, a translated meter cube, and a two-object
+imperial file with a 20^3 partner); the plural STL partner is
 generated in-test as on the arranged plain route. Native
 outputs are produced at run time only; no Native bytes are
 committed.
