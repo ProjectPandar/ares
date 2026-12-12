@@ -36,6 +36,7 @@ mod paint;
 pub use layer_height::LayerHeightProfileEdit;
 pub use paint::{PaintTool, PaintedFacets};
 mod lay_on_face;
+mod printable;
 pub use lay_on_face::{
     GroundFace, GroundFaceOutcome, LayOnFacePlane, lay_on_face_planes, lay_on_face_rotation,
 };
