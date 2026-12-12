@@ -166,6 +166,29 @@ pub(in crate::options) fn apply_nullable_vector<T: Clone>(
     }
 }
 
+// PrintObject.cpp:4366-4375; Config.hpp:612-629.
+// Plain-vector sibling: singletons broadcast, other shapes read the
+// source column each slot names; out-of-range columns retain the
+// filled or existing target value.
+pub(in crate::options) fn apply_plain_vector<T: Clone>(
+    target: &mut Vec<T>,
+    source: &[T],
+    indices: &[usize],
+) {
+    if indices.is_empty() {
+        target.clone_from_slice(source);
+        return;
+    }
+    target.resize(indices.len(), source[0].clone());
+    let broadcast = source.len() == 1;
+    for (value, &index) in target.iter_mut().zip(indices) {
+        let index = if broadcast { 0 } else { index };
+        if let Some(selected) = source.get(index) {
+            value.clone_from(selected);
+        }
+    }
+}
+
 fn expanded_filament_map(source: &ProjectSettings, map: &OrcaInts) -> OrcaInts {
     let mut expanded = map.clone();
     normalize_cli_filament_map(

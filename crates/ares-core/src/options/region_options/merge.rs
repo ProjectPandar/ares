@@ -1,4 +1,4 @@
-use crate::options::project_variants::apply_nullable_vector;
+use crate::options::project_variants::{apply_nullable_vector, apply_plain_vector};
 
 use super::{
     super::{FilamentRegionSourceOptions, Nullable, OrcaInt, region_fields::region_option_fields},
@@ -122,7 +122,7 @@ fn apply_overrides(
 ) {
     macro_rules! apply_fields {
         ($($field:ident => $key:literal: $ty:ident = $default:expr),* $(,)?) => {
-            $(apply_field!(options, source, mask, process_variant_indices, $field, $ty);)*
+            $(apply_field!(options, source, mask, process_variant_indices, $field, $key, $ty);)*
         };
     }
     region_option_fields!(apply_fields);
@@ -161,70 +161,92 @@ fn apply_overrides(
 }
 
 macro_rules! apply_field {
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, sparse_infill_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, sparse_infill_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.sparse_infill_filament_id,
             $source.sparse_infill_filament_id,
             &mut $mask.sparse_infill_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, internal_solid_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, internal_solid_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.internal_solid_filament_id,
             $source.internal_solid_filament_id,
             &mut $mask.internal_solid_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, top_surface_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, top_surface_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.top_surface_filament_id,
             $source.top_surface_filament_id,
             &mut $mask.top_surface_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, bottom_surface_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, bottom_surface_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.bottom_surface_filament_id,
             $source.bottom_surface_filament_id,
             &mut $mask.bottom_surface_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, outer_wall_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, outer_wall_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.outer_wall_filament_id,
             $source.outer_wall_filament_id,
             &mut $mask.outer_wall_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, inner_wall_filament_id, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, inner_wall_filament_id, $_key:tt, $ty:ident) => {
         apply_feature(
             &mut $options.inner_wall_filament_id,
             $source.inner_wall_filament_id,
             &mut $mask.inner_wall_filament_id,
         );
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, OrcaFloatsNullable) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $_key:tt, OrcaFloatsNullable) => {
         if let Some(value) = &$source.$field
             && !$options.$field.source_equals(value)
         {
             apply_nullable_vector(&mut $options.$field.0, &value.0, $indices);
         }
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, OrcaFloatOrPercentsNullable) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $_key:tt, OrcaFloatOrPercentsNullable) => {
         if let Some(value) = &$source.$field
             && !$options.$field.source_equals(value)
         {
             apply_nullable_vector(&mut $options.$field.0, &value.0, $indices);
         }
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, OrcaBoolsNullable) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $_key:tt, OrcaBoolsNullable) => {
         if let Some(value) = &$source.$field
             && $options.$field != *value
         {
             apply_nullable_vector(&mut $options.$field.0, &value.0, $indices);
         }
     };
-    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $ty:ident) => {
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $key:tt, OrcaInts) => {
+        if super::super::registry::print_options_with_variant().contains(&$key) {
+            if let Some(value) = &$source.$field
+                && $options.$field != *value
+            {
+                apply_plain_vector(&mut $options.$field.0, &value.0, $indices);
+            }
+        } else if let Some(value) = &$source.$field {
+            $options.$field = value.clone();
+        }
+    };
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $key:tt, OrcaStrings) => {
+        if super::super::registry::print_options_with_variant().contains(&$key) {
+            if let Some(value) = &$source.$field
+                && $options.$field != *value
+            {
+                apply_plain_vector(&mut $options.$field.0, &value.0, $indices);
+            }
+        } else if let Some(value) = &$source.$field {
+            $options.$field = value.clone();
+        }
+    };
+    ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $_key:tt, $ty:ident) => {
         if let Some(value) = &$source.$field {
             $options.$field = value.clone();
         }
