@@ -1,5 +1,6 @@
-import type { PlaterEdit } from "./protocol.js";
-import type { PlaterSession } from "./wasm/ares_wasm.js";
+import type { PlaterEdit, WorkerRequest } from "./protocol.js";
+import type { PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
+import { dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
 export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
@@ -52,6 +53,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.deletePlate(edit.index);
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
+    case "setPlateTicks":
+      return session.setPlateTicks(edit.plate, JSON.stringify(edit.ticks));
     case "selectPlate":
       return session.selectPlate(edit.index);
     case "increaseInstances":
@@ -79,4 +82,48 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "arrange":
       return session.arrange(edit.plate, JSON.stringify(edit.settings));
   }
+}
+
+type SnapshotRequest = Extract<
+  WorkerRequest,
+  { kind: "platerTakeSnapshot" | "platerLoadSnapshot" | "platerDropSnapshots" }
+>;
+
+/** Undo/redo snapshots of each plater session by id (`UndoRedo::Stack`). */
+const snapshots = new Map<number, Map<number, PlaterSnapshot>>();
+
+/** Applies one snapshot request to its session: take one, load one back, or drop the ones it names. */
+export function handlePlaterSnapshots(
+  request: SnapshotRequest,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const { sessionId } = request;
+  switch (request.kind) {
+    case "platerTakeSnapshot": {
+      const taken = snapshots.get(sessionId) ?? new Map<number, PlaterSnapshot>();
+      taken.set(request.snapshotId, sessions.get(sessionId)!.takeSnapshot());
+      snapshots.set(sessionId, taken);
+      return [undefined, []];
+    }
+    case "platerLoadSnapshot": {
+      const session = sessions.get(sessionId)!;
+      session.loadSnapshot(snapshots.get(sessionId)!.get(request.snapshotId)!);
+      dropPlateViewers(sessionId);
+      return [JSON.parse(session.layout()), []];
+    }
+    case "platerDropSnapshots": {
+      const taken = snapshots.get(sessionId)!;
+      for (const snapshotId of request.snapshotIds) {
+        taken.get(snapshotId)!.free();
+        taken.delete(snapshotId);
+      }
+      return [undefined, []];
+    }
+  }
+}
+
+/** Frees the snapshots a released session holds. */
+export function freeSnapshots(sessionId: number) {
+  for (const snapshot of snapshots.get(sessionId)?.values() ?? []) snapshot.free();
+  snapshots.delete(sessionId);
 }

@@ -41,7 +41,7 @@ pub(in crate::plater) fn plate_sequence(
 
 /// `PartPlate::get_real_print_seq` (`PartPlate.cpp:370-382`): the plate's print sequence, by
 /// default the global one.
-pub(super) fn real_print_sequence(
+pub(in crate::plater) fn real_print_sequence(
     project: &Project,
     plates: &PlateList,
     index: usize,

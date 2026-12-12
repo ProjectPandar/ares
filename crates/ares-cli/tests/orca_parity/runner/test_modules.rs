@@ -297,6 +297,9 @@ mod tree_support;
 #[path = "tree_support_plate_tilt.rs"]
 mod tree_support_plate_tilt;
 #[cfg(test)]
+#[path = "web_layer_ticks.rs"]
+mod web_layer_ticks;
+#[cfg(test)]
 #[path = "wipe_tags.rs"]
 mod wipe_tags;
 #[cfg(test)]

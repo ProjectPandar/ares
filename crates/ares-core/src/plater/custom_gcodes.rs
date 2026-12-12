@@ -1,0 +1,118 @@
+//! A plate's custom G-codes as the layer slider's menu commits them
+//! (`EVT_CUSTOMEVT_TICKSCHANGED`, `Plater.cpp:8195-8215`): the slider's whole
+//! tick set replaces `Model::plates_custom_gcodes[curr_plate_index]`.
+
+use std::collections::BTreeSet;
+
+use super::PlaterSession;
+use super::arrange_job::prepare::real_print_sequence;
+use crate::{
+    CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProjectVolumeType, SliceError,
+};
+
+/// The layer slider's state for a plate: the mode its committed ticks carry and
+/// whether a filament change can be added (`Preview::update_layers_slider_mode`,
+/// `GUI_Preview.cpp:498-543`, through `IMSlider::SetModeAndOnlyExtruder`,
+/// `IMSlider.cpp:365-384`, and `SetDrawMode`, `:358-363`).
+pub struct LayerSliderMode {
+    pub mode: CustomGCodeMode,
+    pub can_change_colour: bool,
+}
+
+impl PlaterSession {
+    /// The 0-based plate's slider mode. `one_extruder_printed_model` is always
+    /// true: the per-object check of `update_layers_slider_mode` is commented
+    /// out upstream (`GUI_Preview.cpp:518-536`), so a plate that prints gives
+    /// MultiAsSingle and an empty one SingleExtruder.
+    pub fn plate_slider_mode(&self, plate: usize) -> Result<LayerSliderMode, SliceError> {
+        self.plate_index(plate)?;
+        let settings = self.project.settings();
+        let mut can_change_colour = true;
+        let mut only_extruder = None;
+        // `wxGetApp().filaments_cnt() > 1` (`GUI_Preview.cpp:508`).
+        if settings.filament.gcode.filament_colour.0.len() > 1 {
+            let filaments = self.plate_filaments(plate);
+            can_change_colour = filaments.len() <= 1;
+            only_extruder = filaments.into_iter().next();
+        }
+        // `m_is_spiral_vase` reads the composed config, which has no plate
+        // overrides (`IMSlider.cpp:375-376`).
+        let spiral_vase = settings.process.print.spiral_mode.0;
+        let by_object = real_print_sequence(&self.project, &self.plates, plate)
+            == ProcessPrintSequence::ByObject;
+        Ok(LayerSliderMode {
+            mode: if only_extruder.is_some() {
+                CustomGCodeMode::MultiAsSingle
+            } else {
+                CustomGCodeMode::SingleExtruder
+            },
+            can_change_colour: can_change_colour && !spiral_vase && !by_object,
+        })
+    }
+
+    /// `PartPlate::get_extruders_without_support` (`PartPlate.cpp:3432-3449`)
+    /// without its custom G-codes: the filament of every printing volume
+    /// (`ModelVolume::get_extruders`, `Model.cpp:2723-2752`) of the objects
+    /// with an instance on the plate, sorted and deduplicated. Painted
+    /// segmentation filaments are not included: this build has no painting.
+    fn plate_filaments(&self, plate: usize) -> BTreeSet<i32> {
+        let objects: BTreeSet<usize> = self.plates.plates[plate]
+            .instances
+            .iter()
+            .map(|&(object, _)| object)
+            .collect();
+        objects
+            .into_iter()
+            .filter_map(|index| self.project.objects().get(index))
+            .flat_map(|object| {
+                object
+                    .volumes()
+                    .iter()
+                    .filter(|volume| {
+                        matches!(
+                            volume.volume_type(),
+                            ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
+                        )
+                    })
+                    .map(|volume| volume.effective_filament(object))
+            })
+            .filter(|&filament| filament > 0)
+            .collect()
+    }
+
+    /// The 0-based plate's `CustomGCode::Info`, empty where it has no entry
+    /// (`Model::get_curr_plate_custom_gcodes`, `Model.hpp:1565-1570`).
+    pub fn plate_custom_gcodes(&self, plate: usize) -> Result<CustomGCodeInfo, SliceError> {
+        self.plate_index(plate).map(|index| {
+            self.project
+                .plates_custom_gcodes()
+                .get(&index)
+                .cloned()
+                .unwrap_or_default()
+        })
+    }
+
+    /// `model.plates_custom_gcodes[model.curr_plate_index] = GetTicksValues()`
+    /// (`:8200`). A set with no tick keeps the plate's entry, as the slider's
+    /// own set does (`GetTicksValues`, `IMSlider.cpp:255-270`).
+    pub fn set_plate_custom_gcodes(
+        &mut self,
+        plate: usize,
+        info: CustomGCodeInfo,
+    ) -> Result<(), SliceError> {
+        let index = self.plate_index(plate)?;
+        self.project.set_plate_custom_gcodes(index, info);
+        Ok(())
+    }
+
+    /// The plate's key in `plates_custom_gcodes`; upstream's `get_plate`
+    /// returns null past the list.
+    fn plate_index(&self, plate: usize) -> Result<i32, SliceError> {
+        if plate >= self.plates.plates.len() {
+            return Err(SliceError::InvalidInput(format!(
+                "there is no plate {plate}"
+            )));
+        }
+        Ok(plate as i32)
+    }
+}

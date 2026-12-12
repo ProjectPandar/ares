@@ -1,4 +1,5 @@
 import type { CutEdit } from "./cutProtocol.js";
+import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
 import type {
   FilamentSlotEdit,
@@ -45,6 +46,7 @@ export type PlaterEdit =
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
+  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
@@ -244,6 +246,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
+  | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
   | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
   | {
       id: number;
@@ -292,6 +295,8 @@ export type WorkerRequest =
       mode: string;
       maps: readonly number[] | undefined;
     }
+  | { id: number; kind: "platerPlateFilamentSequences"; sessionId: number; index: number }
+  | { id: number; kind: "platerSetPlateFilamentSequences"; sessionId: number; index: number; sequences: string }
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }

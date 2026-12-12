@@ -304,9 +304,9 @@
 .plate-row {
   font-weight: 600;
 }
-/* PartPlate arrange (plate_arrange), lock (plate_lock), filament grouping (plate_set_filament_map)
-   and delete (plate_close) icons. */
-:is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete) {
+/* PartPlate arrange (plate_arrange), lock (plate_lock), filament grouping (plate_set_filament_map),
+   plate settings (plate_settings) and delete (plate_close) icons. */
+:is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-settings-icon, .plate-delete) {
   flex: none;
   width: 20px;
   height: 20px;
@@ -320,12 +320,12 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  :is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete):not(:disabled):hover {
+  :is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-settings-icon, .plate-delete):not(:disabled):hover {
     color: var(--text);
     background: var(--panel-sunken);
   }
 }
-:is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-delete):disabled {
+:is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-settings-icon, .plate-delete):disabled {
   opacity: 0.4;
   cursor: default;
 }
