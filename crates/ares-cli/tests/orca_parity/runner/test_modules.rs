@@ -267,6 +267,9 @@ mod strict_reference_tests;
 #[path = "support_annotations.rs"]
 mod support_annotations;
 #[cfg(test)]
+#[path = "support_continuity.rs"]
+mod support_continuity;
+#[cfg(test)]
 #[path = "support_modifier.rs"]
 mod support_modifier;
 #[cfg(test)]
