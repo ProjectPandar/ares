@@ -128,6 +128,7 @@ pub(super) async fn run(
                 context
                     .with_max_triangle_count(args.mtcpp.unwrap_or_default())
                     .with_cli_saved_transforms(args.saved_transform.ordered())
+                    .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
                     .with_cli_force_arrange(args.arrange.forced())
                     .with_no_check(args.no_check)
                     .with_cli_path_conflict_check()
@@ -180,6 +181,7 @@ pub(super) async fn run(
         context
             .with_cli_manual_filament_check()
             .with_cli_saved_transforms(args.saved_transform.ordered())
+            .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
             .with_no_check(args.no_check)
             .with_cli_path_conflict_check()
             .with_enable_timelapse(args.enable_timelapse)

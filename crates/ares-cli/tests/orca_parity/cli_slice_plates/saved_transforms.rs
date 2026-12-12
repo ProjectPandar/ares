@@ -3,6 +3,26 @@ use std::{ffi::OsString, fs, path::Path};
 use super::super::cli_no_check::{inventory, run};
 use super::{OrcaRunner, PROJECT, compare, outputs};
 use crate::native_environment;
+use crate::runner::stages::{self, Stage};
+
+const BAR_PRESETS: [(&str, &[u8]); 4] = [
+    (
+        "machine.json",
+        include_bytes!("../../../../../tests/parity/cli-saved-project-family/machine.json"),
+    ),
+    (
+        "process.json",
+        include_bytes!("../../../../../tests/parity/cli-saved-project-family/process.json"),
+    ),
+    (
+        "pla.json",
+        include_bytes!("../../../../../tests/parity/cli-saved-project-family/pla.json"),
+    ),
+    (
+        "petg.json",
+        include_bytes!("../../../../../tests/parity/cli-saved-project-family/petg.json"),
+    ),
+];
 
 const PLATES: [&str; 2] = ["plate_1.gcode", "plate_2.gcode"];
 
@@ -149,6 +169,160 @@ fn slice(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> (Vec<Vec<u
         .collect::<Vec<_>>();
     assert_eq!(ids, [1, 2], "{work:?}");
     result
+}
+
+#[test]
+fn bed_lift_raises_the_rotated_resaved_saved_bar_like_native() {
+    verify_ensure(&["--rotate-x", "90", "--ensure-on-bed"], true);
+}
+
+#[test]
+fn bed_lift_disabled_keeps_the_rotated_resaved_saved_bar_pose() {
+    verify_ensure(&["--rotate-x", "90", "--ensure-on-bed=0"], false);
+}
+
+#[test]
+fn bed_lift_alone_keeps_the_grounded_resaved_saved_bar() {
+    verify_ensure(&["--ensure-on-bed"], false);
+}
+
+fn verify_ensure(options: &[&str], lifted: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        native_environment::skipped("saved bed lift Native unavailable");
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("saved-bed-lift-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let bar = resaved_tall_bar(&runner, &root);
+    let argv = |options: &[&str]| {
+        options
+            .iter()
+            .copied()
+            .chain(["--slice", "1", "--outputdir", "out"])
+            .map(OsString::from)
+            .chain([bar.clone().into_os_string()])
+            .collect::<Vec<_>>()
+    };
+    let native = slice_saved_bar(runner.bin(), &root, "native", &argv(options));
+    let control = slice_saved_bar(runner.bin(), &root, "native-control", &argv(&[]));
+    let rotated = slice_saved_bar(
+        runner.bin(),
+        &root,
+        "native-rotated",
+        &argv(&["--rotate-x", "90"]),
+    );
+    if lifted {
+        assert_ne!(
+            native.0[0], rotated.0[0],
+            "lift changes the pose at {root:?}"
+        );
+    } else if options.contains(&"--ensure-on-bed=0") {
+        compare(&rotated, &native, true, &root);
+    } else {
+        compare(&control, &native, true, &root);
+    }
+    let ares = slice_saved_bar(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        "ares",
+        &argv(options),
+    );
+    compare(&native, &ares, false, &root);
+}
+
+fn slice_saved_bar(
+    bin: &Path,
+    root: &Path,
+    engine: &str,
+    argv: &[OsString],
+) -> (Vec<Vec<u8>>, Vec<u8>) {
+    let result = run(bin, root, engine, argv);
+    let work = root.join(engine).join("cwd");
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{engine} CLI exit at {work:?}: {}",
+        String::from_utf8_lossy(&result.stderr),
+    );
+    assert_eq!(
+        inventory(&work.join("out")),
+        ["plate_1.gcode", "result.json"],
+        "{work:?}"
+    );
+    outputs(&work, true, &["plate_1.gcode"])
+}
+
+fn resaved_tall_bar(runner: &OrcaRunner, root: &Path) -> std::path::PathBuf {
+    let export = root.join("export");
+    fs::create_dir(&export).unwrap();
+    fs::write(export.join("tallbar.stl"), tall_bar_stl()).unwrap();
+    for (name, bytes) in BAR_PRESETS {
+        fs::write(export.join(name), bytes).unwrap();
+    }
+    stages::run(
+        runner.bin(),
+        [
+            "--debug",
+            "0",
+            "--export-3mf",
+            "bar.3mf",
+            "--load-settings",
+            "machine.json;process.json",
+            "--load-filaments",
+            "pla.json;petg.json",
+            "tallbar.stl",
+        ]
+        .map(str::to_owned),
+        Stage::Export,
+        &export,
+    )
+    .unwrap_or_else(|error| panic!("Native resave: {error}; {export:?}"));
+    export.join("bar.3mf")
+}
+
+fn tall_bar_stl() -> Vec<u8> {
+    let (sx, sy, sz) = (10.0f32, 30.0f32, 10.0f32);
+    let v = [
+        [0.0, 0.0, 0.0],
+        [sx, 0.0, 0.0],
+        [sx, sy, 0.0],
+        [0.0, sy, 0.0],
+        [0.0, 0.0, sz],
+        [sx, 0.0, sz],
+        [sx, sy, sz],
+        [0.0, sy, sz],
+    ];
+    let faces = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    let mut out = vec![0u8; 80];
+    out.extend_from_slice(&(faces.len() as u32).to_le_bytes());
+    for face in faces {
+        for component in [0.0f32; 3] {
+            out.extend_from_slice(&component.to_le_bytes());
+        }
+        for index in face {
+            for component in v[index as usize] {
+                out.extend_from_slice(&component.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&0u16.to_le_bytes());
+    }
+    out
 }
 
 fn asymmetric_two_plate_project() -> Vec<u8> {

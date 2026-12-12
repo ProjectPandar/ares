@@ -137,6 +137,7 @@ pub(crate) enum ProjectInput<'a> {
         allow_multicolor_oneplate: Option<bool>,
         align_to_y_axis: Option<bool>,
         transforms: &'a [CliSavedProjectTransform],
+        ensure_on_bed: bool,
     },
     Model(&'a crate::Project),
     /// The original model, its import decision and the presets the plater selected at open.

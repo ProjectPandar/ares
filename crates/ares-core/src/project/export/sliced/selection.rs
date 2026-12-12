@@ -124,6 +124,7 @@ impl CliSavedSlicedProject<'_> {
                     allow_multicolor_oneplate: None,
                     align_to_y_axis: None,
                     transforms: &[],
+                    ensure_on_bed: false,
                 },
                 plate: selected,
                 overrides,
