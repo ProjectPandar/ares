@@ -7,10 +7,14 @@ mod object_metadata;
 mod part_metadata;
 pub(super) use part_metadata::SourceProvenance;
 
+// bbs_3mf.cpp:430: dormant config keys of a precise-seam volume.
+pub(super) const PRECISE_SEAM_CONFIG_PREFIX: &str = "precise_seam_config:";
+
 fn is_part_structural_metadata(key: &str) -> bool {
     matches!(
         key,
         "name"
+            | "precise_seam_type"
             | "volume_type"
             | "part_type"
             | "matrix"
@@ -114,6 +118,9 @@ pub(crate) struct PartSettings {
     pub retained_metadata: Vec<Metadata>,
     pub(super) source_provenance: SourceProvenance,
     pub options: Vec<Metadata>,
+    // `precise_seam_config:`-prefixed entries held aside until the
+    // volume's final type is known (bbs_3mf.cpp:5438-5439,5467-5478).
+    pub dormant_metadata: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
     pub has_parametric_shape: bool,
 }

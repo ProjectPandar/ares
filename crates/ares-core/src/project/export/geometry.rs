@@ -130,6 +130,7 @@ impl Object {
                 source_volume: 0,
                 precise_source_offsets: false,
                 metadata: metadata.into_iter().collect(),
+                precise_seam: None,
                 mesh_stat: None,
             }],
         })
@@ -151,6 +152,7 @@ impl Object {
                 source_volume: 0,
                 precise_source_offsets: false,
                 metadata: Vec::new(),
+                precise_seam: None,
                 mesh_stat: None,
             }],
         }

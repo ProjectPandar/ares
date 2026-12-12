@@ -1,6 +1,6 @@
 use super::Mesh;
 use crate::project::{
-    Transform3d,
+    PreciseSeamType, Transform3d,
     model_settings::{MeshStatistics, Metadata, SourceProvenance},
 };
 
@@ -15,6 +15,7 @@ pub(in crate::project::export) struct Part {
     pub source_volume: i32,
     pub precise_source_offsets: bool,
     pub metadata: Vec<Metadata>,
+    pub precise_seam: Option<PreciseSeamType>,
     pub mesh_stat: Option<MeshStatistics>,
 }
 

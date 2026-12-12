@@ -21,6 +21,16 @@ pub(super) fn validate(
         // this rejection if a nonempty stored profile must regenerate.
         return unsupported("layer_config_ranges");
     }
+    // Precise-seam placement (SeamPlacer.cpp) is not ported; refuse
+    // instead of slicing a precise-seam helper as a plain modifier.
+    if resolved_objects.iter().any(|resolved| {
+        source_objects[resolved.source_object_index]
+            .volumes()
+            .iter()
+            .any(|volume| volume.precise_seam().is_some())
+    }) {
+        return unsupported("precise_seam");
+    }
     Ok(())
 }
 

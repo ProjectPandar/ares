@@ -1,4 +1,4 @@
-use super::super::super::model_settings::{Metadata, PartSettings};
+use super::super::super::model_settings::{Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings};
 use super::{Mesh, Part, deferred};
 use crate::SliceError;
 
@@ -24,14 +24,30 @@ pub(in crate::project::export) fn saved_part(
     if volume.volume_type() != crate::ProjectVolumeType::ModelPart && !non_ordinary_admitted {
         return Err(deferred("expected ordinary model parts"));
     }
+    // Precise-seam placement is slice-pipeline behaviour
+    // (SeamPlacer.cpp, not ported); never export one as a plain
+    // modifier on the sliced route.
+    if full_cli_slice && volume.precise_seam().is_some() {
+        return Err(deferred(
+            "precise-seam volumes are not supported on the sliced route",
+        ));
+    }
     let mut saved = model_part(volume);
     // bbs_3mf.cpp:8395-8400 writes each volume's own config keys with
-    // the typed values re-serialized, in sorted key order.
+    // the typed values re-serialized, in sorted key order; a
+    // precise-seam volume's keys are stored dormant, prefixed.
     let config_metadata = volume
         .region_overrides()
         .serialized_options()?
         .into_iter()
-        .map(|(key, value)| Metadata { key, value })
+        .map(|(key, value)| Metadata {
+            key: if volume.precise_seam().is_some() {
+                format!("{PRECISE_SEAM_CONFIG_PREFIX}{key}")
+            } else {
+                key
+            },
+            value,
+        })
         .collect::<Vec<_>>();
     // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
     // segmentation facets as paint_color.
@@ -91,6 +107,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
         source_volume: -1,
         precise_source_offsets: false,
         metadata: Vec::new(),
+        precise_seam: volume.precise_seam(),
         mesh_stat: None,
     }
 }
