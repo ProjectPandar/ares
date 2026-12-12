@@ -1,0 +1,33 @@
+//! One plate of the plate grid: its origin and its instances.
+
+use std::collections::BTreeSet;
+
+use super::InstanceKey;
+
+#[derive(Clone, Debug)]
+pub(in crate::plater) struct Plate {
+    pub(in crate::plater) origin: [f64; 2],
+    pub(in crate::plater) instances: BTreeSet<InstanceKey>,
+    /// The loaded plate this one came from (its documents and per-plate data).
+    pub(in crate::plater) source: Option<usize>,
+    /// `PartPlate::m_locked` (`PartPlate.hpp:133`).
+    pub(in crate::plater) locked: bool,
+    /// The grouping the plate's dialog set, over the source plate's keys.
+    pub(in crate::plater) grouping: Option<super::super::PlateGrouping>,
+    /// The filament sequences the plate's dialog set, over the source plate's keys.
+    pub(in crate::plater) sequences: Option<super::super::PlateSequences>,
+}
+
+impl Plate {
+    /// A plate `PartPlateList::create_plate` adds: empty, unlocked, with no source.
+    pub(in crate::plater) fn empty(origin: [f64; 2]) -> Self {
+        Self {
+            origin,
+            instances: BTreeSet::new(),
+            source: None,
+            locked: false,
+            grouping: None,
+            sequences: None,
+        }
+    }
+}

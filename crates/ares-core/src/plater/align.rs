@@ -111,9 +111,13 @@ impl PlaterSession {
     /// (`:437-439`); center shifts translate unconditionally
     /// (`align_to_center` has no gate). Fewer than two selected
     /// instances is rejected (the `can_align` predicate,
-    /// `GLGizmoAlignment.cpp:533-536`); the selection must sit on one
-    /// plate, like multi-object Center. The Z types additionally
-    /// refuse while any selected object has Auto-Drop on (the `is_z`
+    /// `GLGizmoAlignment.cpp:533-536`). There is no plate
+    /// constraint: `can_align` counts through
+    /// `get_items_count(type, false)` (`:719-764`), whose
+    /// same-plate check (`:752-761`) sits only in the
+    /// `align_parent` branch, so a selection spanning plates
+    /// aligns as one set, like `distribute` below. The Z types
+    /// additionally refuse while any selected object has Auto-Drop on (the `is_z`
     /// gate in `get_items_count`, `:749-750`): Auto-Drop is one bool
     /// per object upstream (loaded from object metadata, else the
     /// legacy build item, `bbs_3mf.cpp:2263-2270`), read here the way
@@ -145,7 +149,6 @@ impl PlaterSession {
                 "aligning requires at least two selected instances".to_string(),
             ));
         }
-        self.selection_plate(&instances)?;
         let boxes: Vec<_> = instances
             .iter()
             .map(|&key| selection::instance_bounding_box(&self.project, key))
