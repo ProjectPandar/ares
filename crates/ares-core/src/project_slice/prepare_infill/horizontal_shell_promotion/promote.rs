@@ -1,5 +1,4 @@
 use crate::{
-    SliceError,
     options::ExtraSolidInfills,
     project_slice::{
         prepare_infill::surface_type_detection::types::PreparedSurfaceTypeRecord,
@@ -13,21 +12,18 @@ pub(super) enum StagedDecision {
     PromoteInternal,
 }
 
-pub(super) fn stage_decision(
-    raw: &str,
-    planned_layer_index: usize,
-) -> Result<StagedDecision, SliceError> {
+pub(super) fn stage_decision(raw: &str, planned_layer_index: usize) -> StagedDecision {
     if raw.is_empty() {
-        return Ok(StagedDecision::Noop);
+        return StagedDecision::Noop;
     }
 
-    let schedule = ExtraSolidInfills::parse_raw(raw)?;
+    let schedule = ExtraSolidInfills::parse_raw(raw);
 
-    Ok(if schedule.matches_layer(planned_layer_index) {
+    if schedule.matches_layer(planned_layer_index) {
         StagedDecision::PromoteInternal
     } else {
         StagedDecision::Noop
-    })
+    }
 }
 
 pub(super) fn commit(record: &mut PreparedSurfaceTypeRecord, decision: StagedDecision) {
