@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -18,6 +18,47 @@ use super::{
 
 const LAYER_CONFIG_RANGES_PATH: &str = "Metadata/layer_config_ranges.xml";
 const INVALID_PREFIX: &str = "invalid project layer configuration ranges XML: ";
+
+/// `bbs_3mf.cpp:7994-8048` (`_add_layer_config_ranges_file_to_archive`):
+/// regenerates the ranges member from loaded model state. Object ids are
+/// 1-based model ordinals; the member is absent when the ptree stays
+/// empty (`:8044`). Bounds are ptree attribute doubles
+/// (`stream_translator.hpp:98`, `max_digits10` precision).
+pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>)>, SliceError> {
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<objects>");
+    let mut written = false;
+    for (index, object) in objects.iter().enumerate() {
+        let ranges = object.layer_config_ranges();
+        if ranges.is_empty() {
+            continue;
+        }
+        written = true;
+        out.push_str(&format!("\n <object id=\"{}\">", index + 1));
+        for range in ranges {
+            out.push_str(&format!(
+                "\n  <range min_z=\"{}\" max_z=\"{}\">",
+                crate::options::format_number_precision(range.min_z(), 17),
+                crate::options::format_number_precision(range.max_z(), 17),
+            ));
+            for (key, value) in range
+                .options()
+                .map_err(|error| invalid(error.to_string()))?
+            {
+                out.push_str(&format!(
+                    "\n   <option opt_key=\"{}\">{}</option>",
+                    quick_xml::escape::escape(&key),
+                    quick_xml::escape::escape(&value),
+                ));
+            }
+            out.push_str("\n  </range>");
+        }
+        out.push_str("\n </object>");
+    }
+    Ok(written.then(|| {
+        out.push_str("\n</objects>");
+        (LAYER_CONFIG_RANGES_PATH.to_owned(), out.into_bytes())
+    }))
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayerConfigRange {
@@ -77,6 +118,24 @@ impl LayerConfigRange {
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn region_overrides(&self) -> &RegionOptionOverrides {
         &self.region_overrides
+    }
+
+    /// One range's options in upstream `DynamicConfig::keys()` order
+    /// (`Config.cpp:1923-1929` over a `std::map`, `Config.hpp:3119`):
+    /// `layer_height` merged into the alphabetical region keys, values
+    /// through the config-export serializer (the existing
+    /// `ConfigOption::serialize` port).
+    pub(crate) fn options(
+        &self,
+    ) -> Result<BTreeMap<String, String>, crate::options::ConfigValueError> {
+        let mut options = crate::options::collect_option_entries(&self.region_overrides)?;
+        if let Some(layer_height) = self.layer_height {
+            options.insert(
+                "layer_height".to_owned(),
+                crate::options::serialize_config_value(&layer_height)?.token,
+            );
+        }
+        Ok(options)
     }
 }
 
