@@ -1,4 +1,4 @@
-import type { MovesView, Scene, SceneInstance, Toolpaths, ViewColors } from "@ares-slicer/wasm";
+import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
@@ -11,6 +11,7 @@ import {
   rotateInstance,
   scaleInstance,
 } from "../state/plates";
+import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
@@ -24,6 +25,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
@@ -57,37 +59,6 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
 const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten" };
-
-/** Enables E2E FNV-1a viewer probes only under WebDriver automation or explicit `?probes=1`. */
-function viewerProbesEnabled(): boolean {
-  const param = new URLSearchParams(window.location.search).get("probes");
-  if (param === "1") return true;
-  if (param === "0") return false;
-  return navigator.webdriver === true;
-}
-
-/**
- * The instances the canvas draws: per object in scene order its name and each instance's printable
- * flag and column-major matrix, and per plate its `[object, instance]` positions in that order.
- */
-function instancesProbe(scene: Scene | null) {
-  if (!scene) return undefined;
-  const objects = scene.objects.map(({ name, instances }) => ({
-    name,
-    instances: instances.map(({ printable, matrix }) => ({ printable, matrix })),
-  }));
-  const position = ([objectId, instanceId]: readonly number[]) => {
-    const at = (instances: SceneInstance[]) =>
-      instances.findIndex(({ id }) => id[0] === objectId && id[1] === instanceId);
-    const object = scene.objects.findIndex(({ instances }) => at(instances) >= 0);
-    return [object, at(scene.objects[object].instances)];
-  };
-  return JSON.stringify({
-    objects,
-    plates: scene.plates.map((plate) => plate.instances.map(position)),
-    wipeTower: scene.wipeTower,
-  });
-}
 
 export function ViewportView({
   scene,
@@ -196,6 +167,13 @@ export function ViewportView({
       if (!cmdDown(event) && key === "q") {
         event.preventDefault();
         void autoOrient(event.shiftKey);
+        return;
+      }
+      // TogglePrintable (`Shortcuts.cpp:91`): GLCanvas3D posts the object
+      // menu's toggle body (`GLCanvas3D.cpp:4231`, `Plater.cpp:8105`).
+      if (!cmdDown(event) && key === "v") {
+        event.preventDefault();
+        void togglePrintableSelection();
         return;
       }
       const mode = GIZMO_KEYS[key];

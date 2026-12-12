@@ -81,6 +81,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
     case "dropObject":
       return session.dropObject(edit.object);
+    case "togglePrintable":
+      return session.togglePrintable(edit.object, edit.instance);
+    case "setPrintable":
+      return session.setPrintable(Uint32Array.from(edit.objects), edit.value);
+    case "toggleAutoDrop":
+      return session.toggleAutoDrop(Uint32Array.from(edit.objects));
+    case "setAutoDrop":
+      return session.setAutoDrop(Uint32Array.from(edit.objects), edit.value);
     case "deleteInstance":
       return session.deleteInstance(edit.object, edit.instance);
     case "deleteAllObjects":
