@@ -22,13 +22,19 @@ where
         .map_err(|error| error.to_string())
 }
 
-/// `Config.hpp:844-858,932-958` uses `std::istringstream >> double`:
-/// a complete numeric prefix leaves suffix text alone, but an accumulated
-/// exponent without digits fails instead of falling back to the mantissa.
-/// Returns `(value, extracted)` — `[facet.num.get.virtuals]` Stages 2/3
-/// commit the field and set the target to `0` on malformed conversion.
+/// `istringstream >> double` (`Config.hpp:844-858,932-958`): a complete
+/// numeric prefix leaves suffix text; a digitless exponent fails.
 fn cxx_float_prefix(value: &str) -> (f64, bool) {
-    cxx_float_prefix_untrimmed(value.trim())
+    let (number, extracted, _) = cxx_float_prefix_untrimmed(value.trim());
+    (number, extracted)
+}
+
+/// Longest numeric prefix of a scalar CLI operand, or `None` when stream
+/// extraction would fail (no digits, digitless exponent, or overflow).
+pub fn scalar_float_prefix(operand: &str) -> Option<String> {
+    let trimmed = trim_c_locale_whitespace(operand);
+    let (number, extracted, end) = cxx_float_prefix_untrimmed(trimmed);
+    (extracted && number.is_finite()).then(|| trimmed[..end].to_owned())
 }
 
 pub(super) enum FloatPrefixError {
@@ -37,7 +43,7 @@ pub(super) enum FloatPrefixError {
 }
 
 pub(super) fn cxx_float_prefix_c_locale(value: &str) -> (f64, Result<(), FloatPrefixError>) {
-    let (number, extracted) = cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value));
+    let (number, extracted, _) = cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value));
     if number.is_infinite() {
         // num_get sets failbit but still writes the finite bound.
         (f64::MAX.copysign(number), Err(FloatPrefixError::Overflow))
@@ -48,7 +54,7 @@ pub(super) fn cxx_float_prefix_c_locale(value: &str) -> (f64, Result<(), FloatPr
     }
 }
 
-pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
+pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool, usize) {
     let bytes = value.as_bytes();
     let mut end = 0;
     let mut seen_digit = false;
@@ -76,14 +82,14 @@ pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool) {
             cursor += 1;
         }
         if cursor == exponent_start {
-            return (0.0, false);
+            return (0.0, false, 0);
         }
         end = cursor;
     }
     if !seen_digit {
-        return (0.0, false);
+        return (0.0, false, 0);
     }
-    (value[..end].parse::<f64>().unwrap_or(0.0), true)
+    (value[..end].parse::<f64>().unwrap_or(0.0), true, end)
 }
 
 pub(super) fn trim_c_locale_whitespace(value: &str) -> &str {

@@ -551,3 +551,20 @@ non-finite feedrate guard in Ares while Native slices them; those shapes
 stay excluded from the witnesses and tied to the separate
 float-or-percent nil feedrate localization. Invalid-operand exit and text
 parity and the empty attached operand shape stay as they are.
+## Scalar Float and Percent numeric-prefix operands
+
+This section supersedes the "one complete finite numeric operand" sentences of the scalar Float and scalar Percent sections above. Both kinds share one prefix parser at CLI intake, mirroring `std::istringstream >> double` in `ConfigOptionFloat::deserialize` (`Config.hpp:844-855`); `ConfigOptionPercent` (`Config.hpp:1237-1273`) inherits it. The stream extraction on the CLI route is `DynamicConfig::read_cli` (`Config.cpp:1785-1925`): scalar values reach `set_deserialize_nothrow` (`:1914-1919`), so a failed extraction prints `Invalid value for option --<key>` and setup fails before any input is loaded.
+
+Grammar, measured on the pinned Native build with `--infill-direction=<operand>` on a tracked fixture (each row also checked against the plain scalar it must equal):
+
+- Leading C-locale whitespace is skipped (`" 45"` reads 45); trailing text after the number is ignored.
+- An optional `+`/`-` sign (`+13` reads 13; `-45` reads -45 and then meets the same `[0, 360]` range gate on both engines).
+- The mantissa is digits, digits with a fraction (`45.5`), a trailing decimal point (`45.`), or a leading decimal point with digits (`.5`, `+.5`); at least one digit is required overall, so a lone `.` fails extraction.
+- An exponent marker commits the field: `45e-1` reads 4.5 and `1e2` reads 100, but `45e` and `45e+` fail extraction instead of falling back to the mantissa.
+- Conversion is correctly rounded decimal: `45e-999` reads 0 and subnormal results round without failing (`2.3e-324` reads 0, `5e-324` reads the smallest subnormal), while overflow past the largest finite double (`45e999`) fails extraction.
+- Hex and named forms are not numbers in this extraction: `0x10` and `0x1p4` read the decimal prefix `0`, and `inf`, `infinity`, `nan` and `nan(123)` fail extraction.
+- Suffix junk after a complete mantissa or exponent is ignored: `45,90` reads 45, `45junk` reads 45, `45.5.5` reads 45.5, `+13#2` reads 13, and `1_000` reads 1. For Percent the same prefix scan applies and the stored form keeps the canonical `%` suffix, so `40junk%` and `40%,bad` read `40%`.
+
+Implementation boundary: one shared prefix scanner in `ares-core` (the existing C-locale stream-number port behind scalar float validation) returns the matched prefix text or a conversion failure; the CLI Float parser returns that text and the CLI Percent parser returns it with `%` appended. A failed scan keeps the current clap rejection before input or preset loading, with no artifacts; range gates downstream are unchanged. No core wire decoding changes: saved settings already carry normalized numbers.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked: `--layer-height 0.3junk`, `--layer-height=0.3,bad`, `--layer-height ' 0.3'`, `--infill-direction=0x10`, `--sparse-infill-density 40junk%`, `--sparse-infill-density 40%,bad`, and `--sparse-infill-density 40junk`, each checked against its plain-scalar footer value and the changed-key column, plus the existing omission and plain-value controls. Deferred: invalid-operand diagnostic text and exit status, scalar Int prefix operands, scalar FloatOrPercent registration, hex-float and incomplete-exponent operands beyond the grammar above (which must fail, not fall back), and routes beyond the two witnesses.
