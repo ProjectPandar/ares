@@ -1,6 +1,7 @@
 import type { PresetCatalog } from "./presetCatalog.js";
 
 export type { AresSlicerOptions, DirectProjectSliceOptions } from "./slicerOptions.js";
+export * from "./typesPresets.js";
 
 export interface StlFile {
   name: string;
@@ -34,7 +35,10 @@ export interface FilamentTarget {
 }
 
 export type CutPlacementChoice = "keepOrientation" | "placeOnCut" | "flip";
-export type CutPlacement = { upper?: CutPlacementChoice; lower?: CutPlacementChoice };
+export type CutPlacement = {
+  upper?: CutPlacementChoice;
+  lower?: CutPlacementChoice;
+};
 export type CutPlane = number | { center: readonly number[]; rotation: readonly number[] };
 
 export interface LayOnFacePlane {
@@ -59,6 +63,8 @@ export interface SceneVolume {
   indexCount: number;
   /** `ModelVolume::is_splittable`: the mesh holds a second disconnected patch. */
   splittable: boolean;
+  /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
+  paintTimestamp: number;
 }
 
 export interface SceneInstance {
@@ -77,6 +83,8 @@ export interface SceneObject {
   instances: SceneInstance[];
   /** Color Painting's used filaments: model part base filaments and painted ones (`update_used_filaments`). */
   usedFilaments: number[];
+  /** `ModelObject::is_mm_painted`: a model part has Color Painting. */
+  mmPainted: boolean;
 }
 
 export interface ScenePlate {
@@ -96,8 +104,8 @@ export interface PlaterLayout {
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
-  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport" | "usedFilaments"> & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament">[];
+  objects: (Pick<SceneObject, "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted"> & {
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -109,7 +117,12 @@ export type LayerHeightProfileEdit =
   | { op: "smooth"; radius: number; keepMin: boolean }
   | { op: "reset" }
   | { op: "brushStart" }
-  | { op: "brushStamp"; action: "increase" | "decrease" | "reduce" | "smooth"; z: number; bandWidth: number }
+  | {
+      op: "brushStamp";
+      action: "increase" | "decrease" | "reduce" | "smooth";
+      z: number;
+      bandWidth: number;
+    }
   | { op: "brushAccept" }
   | { op: "brushDiscard" };
 
@@ -218,17 +231,31 @@ export interface FlushingVolumes {
   /** The physical slots' primary colours, in table order. */
   colours: string[];
   /** One table per nozzle: the stored volumes before the multiplier, and the "Re-calculate" defaults. */
-  nozzles: { matrix: number[]; defaults: number[]; multiplier: number; minVolume: number; maxVolume: number }[];
+  nozzles: {
+    matrix: number[];
+    defaults: number[];
+    multiplier: number;
+    minVolume: number;
+    maxVolume: number;
+  }[];
   /** `is_flush_config_modified` (WipeTowerDialog.cpp:239-271), the button's warning. */
   modified: boolean;
   /** The stored flush keys, which `export_selections` writes (PresetBundle.cpp:4279-4292). */
-  stored: { flush_volumes_matrix: number[]; flush_volumes_vector: number[]; flush_multiplier: number[] };
+  stored: {
+    flush_volumes_matrix: number[];
+    flush_volumes_vector: number[];
+    flush_multiplier: number[];
+  };
 }
 
 /** How the dialog's data is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
 export type FlushingVolumesRoute<Catalog = number> =
   | { overrides: Record<string, string | string[]> }
-  | { catalog: string | Catalog; selection: ProfileSelection | ProjectPresetSelection; options: ProfileSliceOptions };
+  | {
+      catalog: string | Catalog;
+      selection: ProfileSelection | ProjectPresetSelection;
+      options: ProfileSliceOptions;
+    };
 
 /** Selected preset names (`ProfileSelection`); filament order is the extruder order. */
 export interface ProfileSelection {
@@ -270,129 +297,4 @@ export interface ProfileSliceOptions {
    * drops it to the bed, like the OrcaSlicer CLI's `--center`; `"none"` (default) slices it where it is.
    */
   placement?: "none" | "center";
-}
-
-/** One preset record of an imported file: `type` is derived by the engine, other values are as exported. */
-export interface ImportedPreset {
-  type: "machine" | "process" | "filament";
-  [key: string]: unknown;
-}
-
-/** `bundle_structure.json` metadata (`BundleMetadata`). */
-export interface PresetBundleMetadata {
-  id?: string;
-  name?: string;
-  version?: string;
-  description?: string;
-  author?: string;
-  imported_time: number;
-  updated_time: number;
-}
-
-/** Native archive-load metadata; raw/deferred masks retain every requested bit. */
-export interface ThreeMfImportInfo {
-  origin: "From_Orca" | "From_BBS" | "From_Prusa" | "From_Other";
-  file_version: string;
-  config_loaded: Record<string, string>;
-  strategy_mask: number;
-  deferred_strategy_mask: number;
-  effective_strategy: "project" | "geometry";
-  message: string | null;
-}
-
-/** `parsePresetBundle` result: one entry of the catalog's `imports`. */
-export interface ParsedPresetBundle {
-  profiles: ImportedPreset[];
-  /** Set for `.orca_printer` / `.orca_filament` / `.orca_bundle` archives with `bundle_structure.json`. */
-  bundle: PresetBundleMetadata | null;
-}
-
-/** A compatibility condition that failed to evaluate; the preset stays compatible, as upstream. */
-export interface PresetDiagnostic {
-  /** Kind of the preset whose condition failed. */
-  kind: "machine" | "process" | "filament";
-  name: string;
-  message: string;
-}
-
-/**
- * A config value decoded from its `ConfigOption::serialize()` text: bools, numbers (percents
- * without "%"), enum names and strings, `[x, y]` points, `{value, percent}` float-or-percents,
- * arrays for vectors with `null` for a nullable `nil` element.
- */
-export type ConfigValue = boolean | number | string | null | { value: number; percent: boolean } | ConfigValue[];
-
-/** `filterCompatiblePresets` result: selectable compatible preset names. */
-export interface CompatiblePresets {
-  processes: string[];
-  filaments: string[];
-  diagnostics: PresetDiagnostic[];
-  /** Presets left out because their `inherits` parent is not loaded (`Preset.cpp:1685-1691`). */
-  missing_parents: MissingParent[];
-}
-
-/** `PresetCatalog.printers` entry. */
-export interface SelectablePrinter {
-  /** Owning vendor id, or "user" for imported printers. */
-  vendor: string;
-  name: string;
-  printer_model: string;
-  printer_variant: string;
-}
-
-export type PresetKind = "machine" | "process" | "filament";
-
-/** `PresetCatalog.printerModelInfo` result. */
-export interface PrinterModelInfo {
-  /** Id (index file stem, e.g. `BBL`) of the vendor listing the model (`PresetBundle::get_current_vendor_type`), null when none does. */
-  vendor: string | null;
-  /** `curr_bed_type` enum values the model does not support (`not_support_bed_type`). */
-  not_support_bed_types: string[];
-  /** `model_id` of the model with this name (`Preset::get_printer_type`), empty when none. */
-  model_id: string;
-  /** System filament presets installed for the model by default. */
-  default_materials: string[];
-  /** `printer_variant`s of the printers of this model (`PresetCollection::diameters_of_selected_printer`). */
-  nozzle_diameters: string[];
-}
-
-/** One system printer model of the plater printer combo. */
-export interface PrinterModel {
-  model: string;
-}
-
-/** The `AppConfig` vendors section: vendor id → printer model id → installed nozzle variants. */
-export type InstalledPrinters = Record<string, Record<string, string[]>>;
-
-/** A setup guide printer model (`GuideFrame::BuildProfileJson`, `m_ProfileJson["model"]`). */
-export interface GuideModel {
-  /** Vendor id, the vendor index file stem. */
-  vendor: string;
-  /** Model id, the `printer_model` of its presets. */
-  model: string;
-  name: string;
-  /** Nozzle variants in `nozzle_diameter` order. */
-  variants: string[];
-  default_materials: string[];
-}
-
-/** A setup guide system filament (`m_ProfileJson["filament"]`). */
-export interface GuideFilament {
-  name: string;
-  vendor: string;
-  filament_type: string;
-  /** `[printer_model, printer_variant]` of each compatible system printer. */
-  models: [string, string][];
-}
-
-/** The selected printer `PresetCatalog.similarPrinterPreset` resolves from; it may be a project printer outside the catalog. */
-export interface CurrentPrinter {
-  name: string;
-  printer_variant: string;
-}
-
-export interface MissingParent {
-  kind: "machine" | "process" | "filament";
-  name: string;
-  parent: string;
 }

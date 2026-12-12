@@ -1,6 +1,7 @@
 import type { Scene, VolumeType } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import type { InstanceRef } from "./instanceDrag";
+import type { PaintedVolumes } from "./paintedVolumes";
 
 // GLVolume::render colours for non-part volumes (3DScene.cpp).
 const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, [number, number]> = {
@@ -86,6 +87,7 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
         mesh.userData.volumeType = volume.type;
         mesh.userData.volumeId = volume.id;
         mesh.userData.filament = volume.effectiveFilament;
+        mesh.userData.baseGeometry = geometry;
         group.add(mesh);
       }
       groups.push(group);
@@ -111,20 +113,36 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
   return true;
 }
 
-/** Assigns each model mesh its material for the current selection and filament palette. */
+/** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (16). */
+const PAINT_STATES = [...Array(17).keys()];
+
+/**
+ * Assigns each model mesh its geometry and material for the current selection and filament palette. A painted part
+ * draws its leaves per state, NONE in the part's filament and state n in filament n, or filament 1 when there is no
+ * filament n (GLVolume::simple_render, 3DScene.cpp:708-790).
+ */
 export function applySelectionMaterials(
   models: THREE.Group,
   materials: ModelMaterials,
   objectId: number | null,
   layerHeight?: THREE.Material,
+  painted?: PaintedVolumes,
 ) {
   models.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const selected = node.userData.objectId === objectId;
     const type = node.userData.volumeType as VolumeType;
+    const filament = node.userData.filament as number;
+    const paint = type === "ModelPart" ? painted?.geometry(node) : undefined;
+    const base = node.userData.baseGeometry as THREE.BufferGeometry;
+    // The unpainted mesh stays for the press; its buffers are freed while the painting draws.
+    if (paint && node.geometry === base) base.dispose();
+    node.geometry = paint ?? base;
     node.material =
       selected && type === "ModelPart" && layerHeight
         ? layerHeight
-        : materials.get(type, selected, node.userData.filament as number);
+        : paint
+          ? PAINT_STATES.map((state) => materials.get(type, selected, state || filament))
+          : materials.get(type, selected, filament);
   });
 }

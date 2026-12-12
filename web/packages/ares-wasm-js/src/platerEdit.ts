@@ -40,6 +40,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.setFilamentCell(JSON.stringify(edit.target), edit.slot, edit.count);
     case "remapFilaments":
       return session.remapFilaments(edit.object, new Int32Array(edit.targets));
+    case "paintFacets":
+      return session.paintFacets(edit.object, edit.volume, JSON.stringify(edit.press));
+    case "erasePaint":
+      return session.erasePaint(edit.object);
     case "editFilamentSlots":
       return session.editFilamentSlots(JSON.stringify(edit.edit));
     case "addPlate":
