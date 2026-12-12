@@ -57,6 +57,29 @@ slicing failure `-100` (POSIX exit `156`) with the deterministic result report
 and does not emit a G-code artifact. Finite controls remain strict whole-G-code
 Native comparisons.
 
+Two further nullable speed routes reach the same cast. On the saved-project
+route, `--bridge-speed=nil` (`bridge_speed`, coFloats nullable, default `25`,
+`PrintConfig.cpp:2043-2055`) makes the internal-bridge role speed NaN through
+the default `150%` `internal_bridge_speed` ratio over `bridge_speed`
+(`PrintConfig.cpp:2056-2067`, consumer `GCode.cpp:9543`): Native exits `0` and
+emits one `G1 F-9223372036854775.808` word on an Internal Bridge move. On both
+the saved-project route (embedded settings) and the direct loaded-preset
+route, `--outer-wall-speed=nil,55` (`outer_wall_speed`, coFloats nullable,
+default `60`, `PrintConfig.cpp:2702-2712`) selects the NaN sentinel for the
+first extruder through the outer-wall consumer at `GCode.cpp:9538`: Native
+exits `0` and emits the same undefined F word on the Outer wall moves.
+No upstream step on these routes turns the nil into a concrete value: the
+preset merge and CLI apply copy the option verbatim
+(`OrcaSlicer.cpp:4168`, `Config.cpp:484-524`), the region build copies it
+again (`PrintApply.cpp:1675`), `get_at` returns the in-range NaN
+(`Config.hpp:676-680`), and `set_speed` (`GCodeWriter.cpp:859-868`) only
+asserts positivity in debug builds, so the NaN reaches
+`GCodeFormatter::emit_axis` and the `GCodeWriter.cpp:1689` cast. Ares refuses
+each of these inputs at the shared feedrate conversion with the typed
+non-finite error above (exit `156`, no G-code artifact) and does not port the
+undefined F bytes; finite controls for both keys remain strict whole-G-code
+Native comparisons.
+
 ## Excluded wholly empty vectors reaching indexed lookup
 
 A detached empty operand contributes zero elements under `std::getline` and
