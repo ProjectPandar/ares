@@ -3,6 +3,7 @@
 //! `ares_core::PlaterSession`).
 
 use ares_core::ScaleEdit;
+use ares_core::plater::AlignType;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -207,13 +208,21 @@ impl PlaterSession {
         self.session.center_objects(&objects).map_err(js_error)
     }
 
-    /// The multi-selection menu's "Align front" (-Y) item
-    /// (`MenuFactory::append_menu_item_align_distribute`, `GUI_Factories.cpp:2453`):
-    /// every selected instance shifts in Y to the selection's smallest front
-    /// (`GLGizmoAlignment::align_to_y_min`, `GLGizmoAlignment.cpp:106-114`).
-    #[wasm_bindgen(js_name = alignFront)]
-    pub fn align_front(&mut self, objects: Vec<usize>) -> Result<(), JsValue> {
-        self.session.align_front(&objects).map_err(js_error)
+    /// The multi-selection menu's "Align/Distribute" submenu align items
+    /// (`MenuFactory::append_menu_item_align_distribute`, `GUI_Factories.cpp:2420-2476`):
+    /// every selected instance shifts in Y to the selection extremum of the
+    /// type's coordinate (0 = `AlignType::Y_MIN` front, `GUI_Factories.cpp:2453`;
+    /// 1 = `AlignType::Y_MAX` back, `:2455`), through the one
+    /// `GLGizmoAlignment::align_objects_generic` path
+    /// (`GLGizmoAlignment.cpp:277-445`).
+    #[wasm_bindgen(js_name = align)]
+    pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
+        let align_type = match align_type {
+            0 => AlignType::YMin,
+            1 => AlignType::YMax,
+            other => return Err(js_error(format!("unknown align type {other}"))),
+        };
+        self.session.align(&objects, align_type).map_err(js_error)
     }
 
     /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).
