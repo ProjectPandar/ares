@@ -64,6 +64,17 @@ pub struct ImportedStl {
 impl ImportedStl {
     pub fn read(input: &[u8], filename: &str) -> Result<Self, SliceError> {
         let (volume, solid_volume) = super::multipart::stl_volume(input, filename, 0)?;
+        Ok(Self::from_volume(volume, solid_volume))
+    }
+
+    /// Build from an already-parsed model, for callers that parse each
+    /// STL once and feed both the export mesh and the orientation model.
+    pub(crate) fn from_model(model: &crate::Model, solid_volume: f32, filename: &str) -> Self {
+        let volume = super::multipart::stl_model_volume(model, filename, 0);
+        Self::from_volume(volume, Some(solid_volume))
+    }
+
+    fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
         // CLI::run puts the imported instance on the bed before it scales the
         // volume (OrcaSlicer.cpp:1978,4961–4972).
         let min_z = volume
@@ -73,7 +84,7 @@ impl ImportedStl {
             .map(|vertex| vertex.z)
             .fold(f64::INFINITY, f64::min);
         let ground_z = -(min_z + volume.transform.to_column_major()[14]);
-        Ok(Self {
+        Self {
             volume,
             cli_clone_count: 1,
             cli_filament_slot: None,
@@ -82,7 +93,7 @@ impl ImportedStl {
             instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
-        })
+        }
     }
 
     pub fn volume(&self) -> &ProjectVolume {
