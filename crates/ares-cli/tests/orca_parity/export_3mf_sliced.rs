@@ -91,6 +91,8 @@ mod saved_routes_points_vector;
 mod saved_routes_scalar_float_or_percent;
 #[path = "export_3mf_sliced/saved_routes_scalar_percent.rs"]
 mod saved_routes_scalar_percent;
+#[path = "export_3mf_sliced/saved_routes_scalar_point.rs"]
+mod saved_routes_scalar_point;
 #[path = "export_3mf_sliced/saved_routes_scalar_string.rs"]
 mod saved_routes_scalar_string;
 #[path = "export_3mf_sliced/saved_routes_strings_vector.rs"]
