@@ -134,11 +134,23 @@ pub(super) fn slice_load_settings_source(
         .cloned();
     with_load_settings_source(
         (
-            if context.cli_force_arrange {
+            if context.cli_load_placement
+                && crate::InputFormat::detect(input) == crate::InputFormat::ThreeMf
+            {
                 ProjectInput::ReplacementCliBytes {
                     bytes: input,
-                    force_arrange: true,
+                    arrange: context.cli_arrange,
                     allow_rotations: context.cli_arrange_rotations,
+                    align_to_y_axis: context.cli_align_to_y_axis,
+                    plain_load: true,
+                }
+            } else if context.cli_arrange.forced() {
+                ProjectInput::ReplacementCliBytes {
+                    bytes: input,
+                    arrange: crate::CliArrangeMode::Force,
+                    allow_rotations: context.cli_arrange_rotations,
+                    align_to_y_axis: context.cli_align_to_y_axis,
+                    plain_load: false,
                 }
             } else {
                 ProjectInput::Bytes(input)

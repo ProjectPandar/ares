@@ -59,6 +59,18 @@ pub(crate) fn arrange_cli_stl_with_options(
     arrange_cli_all(project, options, false)
 }
 
+/// CLI arrange for a loaded plain project (`OrcaSlicer.cpp:5619`): plate
+/// initialization first, then the STL packer. Non-Bambu inputs never take
+/// the selected-plate path (`:2042-2046` resets the plate selector to 0).
+pub(crate) fn arrange_cli_plain_project(
+    project: Project,
+    allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
+) -> Result<(Project, bool), SliceError> {
+    let project = crate::plater::initialize_slice_plates(project);
+    arrange_cli_stl(project, allow_rotations, align_to_y_axis)
+}
+
 pub(crate) fn arrange_cli_assembly(
     project: Project,
     options: AssemblyArrangeOptions,
@@ -89,6 +101,7 @@ fn arrange_cli_all(
     recycle_empty: bool,
 ) -> Result<(Project, bool), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
+    session.cli_arrange = true;
     let settings = cli_settings_with_options(&session, options);
     session.arrange_job(ArrangeScope::All, settings, ArrangeOrigin::Cli)?;
     // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.

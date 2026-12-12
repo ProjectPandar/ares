@@ -6,11 +6,16 @@ use super::{
     source::ProfileInput,
     state::{self, ProjectSliceState},
 };
+
+mod load_helpers;
+
 use crate::{
     Project, SliceError,
     profiles::Placement,
     project::{SelectedProfile, assembly::AssemblyArrangeOptions},
 };
+pub(super) use load_helpers::cli_loaded_input;
+pub(crate) use load_helpers::{bed_center, center_profile_project};
 
 pub(crate) fn validate_profile_source(
     source: &ProjectSource<'_>,
@@ -271,6 +276,19 @@ pub(super) fn load_profile_slice(
         imported,
         (false, (false, None, false, None)),
     )?;
+    // OrcaSlicer.cpp:1926,1978: a non-Bambu 3MF loaded by the CLI is grounded
+    // at load; Model.cpp:1896-1921 semantics ride the shared helper.
+    let plain_cli_load = matches!(
+        project.input,
+        super::ProjectInput::ReplacementCliBytes {
+            plain_load: true,
+            ..
+        }
+    ) && !loaded.documents().bbl_family_3mf
+        && project.input.has_embedded_3mf();
+    if plain_cli_load {
+        loaded.ensure_import_objects_on_bed();
+    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
@@ -308,10 +326,11 @@ pub(super) fn load_profile_slice(
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
     if let super::ProjectInput::ReplacementCliBytes {
-        force_arrange: true,
+        arrange: crate::CliArrangeMode::Force,
         allow_rotations,
         ..
     } = project.input
+        && !plain_cli_load
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
         loaded =
@@ -338,6 +357,14 @@ pub(super) fn load_profile_slice(
         super::ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
         }
+        super::ProjectInput::ReplacementCliBytes {
+            arrange,
+            allow_rotations: plain_rotations,
+            align_to_y_axis: plain_align,
+            ..
+        } if plain_cli_load && !arrange.disabled() => {
+            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
+        }
         _ => (loaded, false),
     };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
@@ -351,30 +378,4 @@ pub(super) fn load_profile_slice(
         preparation,
         arranged_without_rotations,
     })
-}
-
-/// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area
-/// polygon's bounding-box center.
-pub(crate) fn center_profile_project(project: &mut Project) {
-    let bed = bed_center(&project.settings().printer.remaining.printable_area);
-    project.center_instances_around_point(bed);
-    project.drop_instances_to_ground();
-}
-
-pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
-    let Some(first) = printable_area.0.first() else {
-        return [0.0, 0.0];
-    };
-    let (min_x, max_x, min_y, max_y) = printable_area.0.iter().skip(1).fold(
-        (first.x, first.x, first.y, first.y),
-        |(min_x, max_x, min_y, max_y), point| {
-            (
-                min_x.min(point.x),
-                max_x.max(point.x),
-                min_y.min(point.y),
-                max_y.max(point.y),
-            )
-        },
-    );
-    [(min_x + max_x) * 0.5, (min_y + max_y) * 0.5]
 }
