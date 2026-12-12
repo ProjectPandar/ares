@@ -32,6 +32,9 @@ pub(in crate::project::export) fn saved_part(
     // bbs_3mf.cpp:7772-7777: the writer emits the volume's seam facets
     // as paint_seam.
     saved.mesh.paint_seam = volume.mesh().seam_facets.clone();
+    // bbs_3mf.cpp:7790-7797: the writer emits the volume's fuzzy skin
+    // facets as paint_fuzzy_skin.
+    saved.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
     if non_ordinary_admitted {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {
@@ -79,6 +82,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
             paint_color: volume.mesh().mmu_segmentation_facets.clone(),
             paint_seam: Default::default(),
             paint_supports: volume.mesh().supported_facets.clone(),
+            paint_fuzzy_skin: Default::default(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
         },
