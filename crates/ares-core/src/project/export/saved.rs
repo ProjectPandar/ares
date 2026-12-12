@@ -72,7 +72,6 @@ pub(in crate::project::export) fn from_saved_selection(
     full_cli_slice: bool,
     seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
-    let full_bambu_cli_slice = full_cli_slice && project.documents().bbl_family_3mf;
     let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
     let paths: std::collections::BTreeSet<_> = full_project
         .objects()
@@ -164,10 +163,7 @@ pub(in crate::project::export) fn from_saved_selection(
             let saved_instances = instances
                 .iter()
                 .map(|instance| {
-                    instances::saved_instance(
-                        instance,
-                        (object, settings, (full_bambu_cli_slice, full_cli_slice)),
-                    )
+                    instances::saved_instance(instance, (object, settings, full_cli_slice))
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
