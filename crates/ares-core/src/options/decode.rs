@@ -14,100 +14,20 @@ use super::config_types::{FloatOrPercent, Percent, Point2d, Point2dGroups};
 use super::model_config_deserialize::wire::{WireValue, decode};
 use super::registry::OptionValueKind;
 
+mod prefix;
+
+pub(super) use prefix::{
+    FloatPrefixError, cxx_float_prefix_c_locale, point_vector_coordinate, trim_c_locale_whitespace,
+};
+use prefix::{cxx_float_prefix, decimal_int_prefix};
+pub use prefix::{scalar_float_prefix, scalar_int_prefix};
+
 fn scalar<T>(value: &str) -> Result<T, String>
 where
     T: for<'de> Deserialize<'de>,
 {
     T::deserialize(StringDeserializer::<ValueError>::new(value.to_owned()))
         .map_err(|error| error.to_string())
-}
-
-/// `istringstream >> double` (`Config.hpp:844-858,932-958`): a complete
-/// numeric prefix leaves suffix text; a digitless exponent fails.
-fn cxx_float_prefix(value: &str) -> (f64, bool) {
-    let (number, extracted, _) = cxx_float_prefix_untrimmed(value.trim());
-    (number, extracted)
-}
-
-/// Longest numeric prefix of a scalar CLI operand, or `None` when stream
-/// extraction would fail (no digits, digitless exponent, or overflow).
-pub fn scalar_float_prefix(operand: &str) -> Option<String> {
-    let trimmed = trim_c_locale_whitespace(operand);
-    let (number, extracted, end) = cxx_float_prefix_untrimmed(trimmed);
-    (extracted && number.is_finite()).then(|| trimmed[..end].to_owned())
-}
-
-pub(super) enum FloatPrefixError {
-    Malformed,
-    Overflow,
-}
-
-pub(super) fn cxx_float_prefix_c_locale(value: &str) -> (f64, Result<(), FloatPrefixError>) {
-    let (number, extracted, _) = cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value));
-    if number.is_infinite() {
-        // num_get sets failbit but still writes the finite bound.
-        (f64::MAX.copysign(number), Err(FloatPrefixError::Overflow))
-    } else if !extracted {
-        (number, Err(FloatPrefixError::Malformed))
-    } else {
-        (number, Ok(()))
-    }
-}
-
-pub(super) fn cxx_float_prefix_untrimmed(value: &str) -> (f64, bool, usize) {
-    let bytes = value.as_bytes();
-    let mut end = 0;
-    let mut seen_digit = false;
-    if matches!(bytes.first(), Some(b'+' | b'-')) {
-        end = 1;
-    }
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-        seen_digit = true;
-    }
-    if end < bytes.len() && bytes[end] == b'.' {
-        end += 1;
-        while end < bytes.len() && bytes[end].is_ascii_digit() {
-            end += 1;
-            seen_digit = true;
-        }
-    }
-    if seen_digit && end < bytes.len() && matches!(bytes[end], b'e' | b'E') {
-        let mut cursor = end + 1;
-        if matches!(bytes.get(cursor), Some(b'+' | b'-')) {
-            cursor += 1;
-        }
-        let exponent_start = cursor;
-        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
-            cursor += 1;
-        }
-        if cursor == exponent_start {
-            return (0.0, false, 0);
-        }
-        end = cursor;
-    }
-    if !seen_digit {
-        return (0.0, false, 0);
-    }
-    (value[..end].parse::<f64>().unwrap_or(0.0), true, end)
-}
-
-pub(super) fn trim_c_locale_whitespace(value: &str) -> &str {
-    value.trim_matches(|character| matches!(character, ' ' | '\t'..='\r'))
-}
-
-pub(super) fn point_vector_coordinate(value: &str) -> f64 {
-    cxx_float_prefix_untrimmed(trim_c_locale_whitespace(value)).0
-}
-
-fn decimal_int_prefix(value: &str) -> Option<&str> {
-    let bytes = value.as_bytes();
-    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
-    let digits = end;
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    (end != digits).then(|| &value[..end])
 }
 
 /// Config.hpp:1116–1136 pushes the value written by `>> int` even on failbit.
