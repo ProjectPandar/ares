@@ -1,0 +1,72 @@
+/* A plate's filament sequences: the plate row's settings icon and the dialog it opens. */
+/* The plate settings icon (plate_settings): a gear. Its button shares the plate row's icon rules in sidebar.css. */
+.plate-settings-icon::before {
+  content: "\2699";
+}
+/* A plate's PlateSettingsDialog: its two filament sequence rows, their drag lists and the other layers' ranges. */
+.plate-settings .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: min(480px, 100%);
+}
+.plate-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plate-settings-row select {
+  min-width: 140px;
+}
+.filament-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filament-order > li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: grab;
+}
+.filament-order-move {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.filament-order-move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.layer-ranges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.layer-range-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.layer-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.layer-range-side,
+.layer-bound {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.layer-bound input {
+  width: 72px;
+}

@@ -11,8 +11,10 @@ import { arrange } from "../state/arrange";
 import { changeInstances, deleteInstance, deleteObject, deletePlate, lockPlate, selectPlate } from "../state/plates";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
+import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
 import { useApp } from "../state/store";
 import { PlateGroupingDialog } from "./PlateGroupingDialog";
+import { PlateSettingsDialog } from "./PlateSettingsDialog";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -169,6 +171,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
   const [plateMenu, setPlateMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
   const dual = useApp((state) => isDual(state.printerPanel));
   const [grouping, setGrouping] = useState<GroupingInput | null>(null);
+  const [sequences, setSequences] = useState<SequenceInput | null>(null);
   return (
     <>
       {scene.plates.map((plate, index) => (
@@ -223,6 +226,17 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
                 }}
               />
             )}
+            {/* PartPlate plate settings icon (PartPlate.cpp:2736-2749): makes the plate current and opens its settings. */}
+            <button
+              className="plate-settings-icon"
+              aria-label={`Customize plate ${plate.id}`}
+              title="Customize current plate"
+              disabled={slicing || arranging}
+              onClick={(event) => {
+                event.stopPropagation();
+                void openPlateSequences(index).then(setSequences);
+              }}
+            />
             {/* PartPlate delete icon (plate_close), shown while the list has more than one plate. */}
             {scene.plates.length > 1 && (
               <button
@@ -244,6 +258,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
       ))}
       {plateMenu && <PlateMenu plate={plateMenu.plate} position={plateMenu.at} onClose={() => setPlateMenu(null)} />}
       {grouping && <PlateGroupingDialog input={grouping} onClose={() => setGrouping(null)} />}
+      {sequences && <PlateSettingsDialog input={sequences} onClose={() => setSequences(null)} />}
       {outside.length > 0 && (
         <>
           <div role="treeitem" aria-selected={false} className="object-row plate-row">

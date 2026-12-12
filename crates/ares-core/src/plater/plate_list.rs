@@ -59,6 +59,22 @@ pub(super) struct Plate {
     pub(super) locked: bool,
     /// The grouping the plate's dialog set, over the source plate's keys.
     pub(super) grouping: Option<super::PlateGrouping>,
+    /// The filament sequences the plate's dialog set, over the source plate's keys.
+    pub(super) sequences: Option<super::PlateSequences>,
+}
+
+impl Plate {
+    /// A plate `PartPlateList::create_plate` adds: empty, unlocked, with no source.
+    pub(super) fn empty(origin: [f64; 2]) -> Self {
+        Self {
+            origin,
+            instances: BTreeSet::new(),
+            source: None,
+            locked: false,
+            grouping: None,
+            sequences: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -90,16 +106,11 @@ impl PlateList {
                 source: Some(index),
                 locked: false,
                 grouping: None,
+                sequences: None,
             })
             .collect::<Vec<_>>();
         let mut list = Self {
-            unprintable: Plate {
-                origin: [0.0; 2],
-                instances: BTreeSet::new(),
-                source: None,
-                locked: false,
-                grouping: None,
-            },
+            unprintable: Plate::empty([0.0; 2]),
             plates,
             size,
             height,
@@ -315,13 +326,8 @@ impl PlateList {
         let new_index = self.plates.len();
         let cols = compute_colum_count(new_index + 1);
         let old_cols = compute_colum_count(new_index);
-        self.plates.push(Plate {
-            origin: origin(new_index, cols, self.size),
-            instances: BTreeSet::new(),
-            source: None,
-            locked: false,
-            grouping: None,
-        });
+        self.plates
+            .push(Plate::empty(origin(new_index, cols, self.size)));
         self.cols = compute_colum_count(self.plates.len());
         if old_cols != cols {
             self.update_all_plates_pos(true, false, model);
