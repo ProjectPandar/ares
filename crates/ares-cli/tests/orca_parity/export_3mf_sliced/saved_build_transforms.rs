@@ -7,6 +7,8 @@ use super::{SETTINGS, STL, comparator, invoke, write_inputs};
 use crate::OrcaRunner;
 
 pub(super) const MODEL: &str = "3D/3dmodel.model";
+#[path = "saved_build_transforms/affine_options.rs"]
+mod affine_options;
 const PROJECT: &str = "saved.3mf";
 const EXPORT: &str = "export.3mf";
 

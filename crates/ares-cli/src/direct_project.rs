@@ -128,7 +128,9 @@ pub(super) async fn run(
                 context
                     .with_max_triangle_count(args.mtcpp.unwrap_or_default())
                     .with_cli_saved_transforms(args.saved_transform.ordered())
-                    .with_cli_force_arrange(args.arrange.forced())
+                    .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
+                    .with_cli_arrange_mode(args.arrange.core_mode())
+                    .with_cli_load_placement(true)
                     .with_no_check(args.no_check)
                     .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
@@ -180,6 +182,7 @@ pub(super) async fn run(
         context
             .with_cli_manual_filament_check()
             .with_cli_saved_transforms(args.saved_transform.ordered())
+            .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
             .with_no_check(args.no_check)
             .with_cli_path_conflict_check()
             .with_enable_timelapse(args.enable_timelapse)
@@ -219,7 +222,9 @@ pub(super) async fn run(
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
                 },
-                context.with_cli_force_arrange(args.arrange.forced()),
+                context
+                    .with_cli_arrange_mode(args.arrange.core_mode())
+                    .with_cli_load_placement(true),
                 &mut sliced_plate,
                 args.export_statistics,
             )?;
@@ -255,7 +260,9 @@ pub(super) async fn run(
                     GenerationMetadata::default(),
                     (catalog.as_deref(), refresh.as_deref()),
                 ),
-                context.with_cli_force_arrange(args.arrange.forced()),
+                context
+                    .with_cli_arrange_mode(args.arrange.core_mode())
+                    .with_cli_load_placement(true),
                 &mut sink,
             );
             if streamed.is_err()

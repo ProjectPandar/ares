@@ -2,6 +2,8 @@
 
 use crate::options::OrcaFloatOrPercentsNullable;
 
+use std::collections::BTreeMap;
+
 use crate::SliceError;
 
 use super::super::{
@@ -13,6 +15,7 @@ use super::super::{
     ProcessWallDirection, ProcessWallSequence, region_fields::region_option_fields,
 };
 use super::metadata::RegionMetadataCodec;
+use crate::options::config_export::value::serialize_option;
 
 fn deserialize_value<T>(key: &str, value: &str) -> Result<T, SliceError>
 where
@@ -83,6 +86,63 @@ macro_rules! declare_region_option_overrides {
                     }
                     _ => Ok(false),
                 }
+            }
+
+            pub(crate) fn serialized_options(
+                &self,
+            ) -> Result<BTreeMap<String, String>, SliceError> {
+                let mut options = BTreeMap::new();
+                $(
+                    if let Some(value) = &self.$field {
+                        options.insert($key.to_owned(), serialize_option(value)?);
+                    }
+                )*
+                if let Some(value) = &self.top_surface_fill_order {
+                    options.insert(
+                        "top_surface_fill_order".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.bottom_surface_fill_order {
+                    options.insert(
+                        "bottom_surface_fill_order".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.center_of_surface_pattern {
+                    options.insert(
+                        "center_of_surface_pattern".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.separated_infills {
+                    options.insert(
+                        "separated_infills".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.adaptive_infill_mode {
+                    options.insert(
+                        "adaptive_infill_mode".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.adaptive_infill_interior_density {
+                    options.insert(
+                        "adaptive_infill_interior_density".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.adaptive_infill_gradient {
+                    options.insert(
+                        "adaptive_infill_gradient".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.extruder {
+                    options.insert("extruder".to_owned(), serialize_option(value)?);
+                }
+                Ok(options)
             }
 
 

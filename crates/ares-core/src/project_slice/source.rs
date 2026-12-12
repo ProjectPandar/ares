@@ -127,16 +127,19 @@ pub(crate) enum ProjectInput<'a> {
     Bytes(&'a [u8]),
     ReplacementCliBytes {
         bytes: &'a [u8],
-        force_arrange: bool,
+        arrange: crate::CliArrangeMode,
         allow_rotations: bool,
+        align_to_y_axis: Option<bool>,
+        plain_load: bool,
     },
     SavedCliBytes {
         bytes: &'a [u8],
-        force_arrange: bool,
+        arrange: crate::CliArrangeMode,
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
         align_to_y_axis: Option<bool>,
         transforms: &'a [CliSavedProjectTransform],
+        ensure_on_bed: bool,
     },
     Model(&'a crate::Project),
     /// The original model, its import decision and the presets the plater selected at open.

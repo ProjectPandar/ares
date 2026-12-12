@@ -40,6 +40,11 @@ pub(crate) struct ProjectDocuments {
     /// Raw `Metadata/project_settings.config` key/values, used to drive the
     /// config block key set (`GCode::append_full_config`).
     pub project_settings_raw: ProjectSettingsRaw,
+    /// Whether the embedded `project_settings.config` carried a nonempty
+    /// `post_process` before any CLI override merged into the raw settings
+    /// (the `OrcaSlicer.cpp:1800-1809` gate predicate, captured at load so
+    /// later merged-raw validation reads the imported config only).
+    pub embedded_post_process_nonempty: bool,
     pub config_substitutions: Vec<crate::ConfigSubstitution>,
     pub slice_info: SliceInfo,
     pub filament_sequences: FilamentSequences,
@@ -71,6 +76,7 @@ impl ProjectDocuments {
         Self {
             model_settings: self.model_settings.clone(),
             project_settings_raw: self.project_settings_raw.clone(),
+            embedded_post_process_nonempty: self.embedded_post_process_nonempty,
             config_substitutions: self.config_substitutions.clone(),
             slice_info: self.slice_info.clone(),
             filament_sequences: self.filament_sequences.clone(),

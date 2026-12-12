@@ -311,7 +311,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         } = self;
         let first_id = saved_print_object_id(loaded.project())
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + u32::from(context.cli_force_arrange) * 2;
+            + u32::from(context.cli_arrange.forced()) * 2;
         let full_saved_cli_slice = upward.is_some() && !min_save;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
@@ -341,7 +341,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project(), false))
                 .flatten(),
-            arranged: context.cli_force_arrange,
+            arranged: context.cli_arrange.forced(),
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project()),
         };

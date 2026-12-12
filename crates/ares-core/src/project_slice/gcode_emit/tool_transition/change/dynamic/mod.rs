@@ -5,6 +5,7 @@ mod travel;
 
 use flush::{FlushContext, insert_flush};
 
+use super::super::placeholders;
 use super::{
     Context, motion,
     value::{Config, Value},
@@ -16,7 +17,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     old: Option<usize>,
     filament: usize,
     context: Context<'_>,
-) {
+) -> Result<(), crate::SliceError> {
     let full = &context.traversal.resolved.views.full;
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     let map = &full.project.gcode.filament_map.0;
@@ -56,6 +57,18 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     ] {
         config.insert(name, Value::Integer(number));
     }
+    let variants = &full.printer.gcode.printer_extruder_variant.0;
+    config.insert(
+        "old_extruder_variant",
+        Value::String(extruder_variant(
+            variants,
+            old.map(|id| extruder_of(map, id)),
+        )),
+    );
+    config.insert(
+        "new_extruder_variant",
+        Value::String(extruder_variant(variants, Some(extruder_of(map, filament)))),
+    );
     config.insert(
         "relative_e_axis",
         Value::OptionBool(runtime.use_relative_e_distances.0),
@@ -126,6 +139,17 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         Value::Integer(old.map_or(200, speed)),
     );
     config.insert("new_filament_e_feedrate", Value::Integer(speed(filament)));
+    // `GCode.cpp:11212,11219`: keyed on the new filament, overriding the
+    // persistent placeholder for this render.
+    let volumetric = placeholders::outer_wall_volumetric_speed(
+        context.traversal,
+        (
+            filament,
+            context.traversal.resolved.filament_config_index(filament),
+            crate::options::mapped_extruder_id(full, filament),
+        ),
+    )?;
+    config.insert("outer_wall_volumetric_speed", Value::number(volumetric));
     // `z_hop_types[filament]` inside the template reads the merged
     // (printer base + `filament_z_hop_types` overlay) per-filament vector
     // as enum indices — `PrintConfig.cpp:7336-7390` moves it into the
@@ -148,6 +172,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
             filament_area: area,
         },
     );
+    Ok(())
 }
 
 /// `GCode.cpp:11240–11245`: bind the outgoing setting and incoming writer state.
@@ -176,6 +201,16 @@ pub(super) fn insert_retractions(
 
 fn float(values: &crate::OrcaFloats, id: usize) -> f64 {
     f64::from(values.0.get(id).unwrap_or(&values.0[0]).0 as f32)
+}
+
+/// `GCode.cpp:11232-11237`: the mapped extruder's variant string, or
+/// empty when the extruder index is out of range (or there is no old
+/// filament, whose extruder id upstream is -1).
+fn extruder_variant(variants: &[String], extruder: Option<usize>) -> String {
+    extruder
+        .and_then(|index| variants.get(index))
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// `Print::get_extruder_id` (`Print.cpp:3280-3288`): `filament_map[id]-1`

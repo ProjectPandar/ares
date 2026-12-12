@@ -34,6 +34,8 @@ mod nozzle_temperature_footer;
 mod nullable_metadata;
 #[path = "option_coverage/nullable_vector_placeholder.rs"]
 mod nullable_vector_placeholder;
+#[path = "option_coverage/object_variant_override.rs"]
+mod object_variant_override;
 #[path = "option_coverage/pa_variant.rs"]
 mod pa_variant;
 #[path = "option_coverage/point_vector_stream.rs"]
@@ -50,6 +52,8 @@ mod project_key_presence;
 mod remaining_filament_variants;
 #[path = "option_coverage/retraction_values.rs"]
 mod retraction_values;
+#[path = "option_coverage/saved_multi_variant_override_order.rs"]
+mod saved_multi_variant_override_order;
 #[path = "option_coverage/variant_retraction.rs"]
 mod variant_retraction;
 

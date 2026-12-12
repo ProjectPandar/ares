@@ -117,7 +117,7 @@ impl Generator<'_> {
         let mut result = Result::from_writer(writer, self.z, self.height, old, false);
         result.tool_change = true;
         result.change_start = result.common.start;
-        result.common.contact = interface;
+        result.common.contact = solid;
         result.purge = purge;
         result.nozzle_change = self.nozzle_change.clone();
         Ok(result)

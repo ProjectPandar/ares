@@ -146,7 +146,7 @@ pub(super) fn admit(
             (
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::Default | ProcessSupportStyle::TreeStrong,
-            ) => resolved.usage.supported_used_filaments.len() == 1,
+            ) => true,
             (
                 ProcessSupportType::NormalManual,
                 ProcessSupportStyle::Default
@@ -178,13 +178,7 @@ pub(super) fn admit(
             && !annotated
             && (source.volumes().len() != 1 && !ordinary_multipart_grid
                 || (options.support_type != ProcessSupportType::NormalManual
-                    && !admits_support_style(
-                        settings,
-                        options,
-                        None,
-                        hybrid_landing_layout,
-                        organic_layout,
-                    ))
+                    && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
                 || !painted_support::admits(
                     resolved,
                     object,

@@ -7,6 +7,9 @@
 #[path = "load_settings_3mf_filament_count.rs"]
 mod filament_count;
 
+#[path = "load_settings_3mf_print_options.rs"]
+mod print_options;
+
 use std::fs;
 
 use crate::load_settings_cli::{banner_normalized, stages_run};

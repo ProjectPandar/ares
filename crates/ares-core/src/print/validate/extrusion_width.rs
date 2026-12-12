@@ -58,6 +58,7 @@ pub(super) fn flat(settings: &ProjectSettings) -> Result<BoundedProjectUsage, Sl
             object_extruder: None,
             model_part_extruders: vec![None],
             layer_range_extruders: Vec::new(),
+            has_brim_points: false,
         }],
         settings,
         settings.filament.gcode.filament_diameter.0.len(),
@@ -85,9 +86,12 @@ fn nozzle_bounds(
     let mut minimum = f64::MAX;
     let mut maximum = 0.0_f64;
     for &filament in used {
+        // Print.cpp:2565-2571 reads every used filament, a raw selection above the count
+        // included, with get_at, which falls back to the first value (Config.hpp:676-680).
         let extruder = filament_map
             .0
             .get(filament)
+            .or_else(|| filament_map.0.first())
             .ok_or_else(|| SliceError::InvalidInput("invalid filament_map".to_owned()))?
             .0;
         let diameter = usize::try_from(extruder)

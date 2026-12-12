@@ -1,21 +1,11 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import {
-  alignBack,
-  alignBottom,
-  alignCenterX,
-  alignCenterY,
-  alignFront,
-  alignLeft,
-  alignRight,
-  alignTop,
   centerObject,
   centerObjects,
   changeInstances,
   deleteInstance,
   deleteObject,
-  distributeX,
-  distributeY,
   dropObject,
   mirrorInstance,
   scaleToFit,
@@ -23,6 +13,7 @@ import {
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
 import { FilamentAssignment } from "./FilamentAssignment";
+import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -245,136 +236,13 @@ export function ObjectMenu({
           >
             Center
           </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2445). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Distribute the selected objects left-right"
-            disabled={slicing || multiInstanceCount < 3}
-            onClick={() => {
-              onClose();
-              void distributeX(multiObjects);
-            }}
-          >
-            Distribute left-right
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2446). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Distribute the selected objects front-back"
-            disabled={slicing || multiInstanceCount < 3}
-            onClick={() => {
-              onClose();
-              void distributeY(multiObjects);
-            }}
-          >
-            Distribute front-back
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2449). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the left"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignLeft(multiObjects);
-            }}
-          >
-            Align left
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2450). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the left-right center"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignCenterX(multiObjects);
-            }}
-          >
-            Align left-right center
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2451). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the right"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignRight(multiObjects);
-            }}
-          >
-            Align right
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2453). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the front"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignFront(multiObjects);
-            }}
-          >
-            Align front
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2454). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the front-back center"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignCenterY(multiObjects);
-            }}
-          >
-            Align front-back center
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2455). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the back"
-            disabled={slicing}
-            onClick={() => {
-              onClose();
-              void alignBack(multiObjects);
-            }}
-          >
-            Align back
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2457). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the bottom"
-            disabled={slicing || multiAutoDrop}
-            onClick={() => {
-              onClose();
-              void alignBottom(multiObjects);
-            }}
-          >
-            Align bottom
-          </button>
-          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2459). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Align the selected objects to the top"
-            disabled={slicing || multiAutoDrop}
-            onClick={() => {
-              onClose();
-              void alignTop(multiObjects);
-            }}
-          >
-            Align top
-          </button>
+          <ObjectMenuAlignDistribute
+            objects={multiObjects}
+            instanceCount={multiInstanceCount}
+            autoDrop={multiAutoDrop}
+            slicing={slicing}
+            onClose={onClose}
+          />
         </>
       )}
     </div>

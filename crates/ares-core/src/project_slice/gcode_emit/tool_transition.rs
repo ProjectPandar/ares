@@ -5,7 +5,7 @@ use crate::SliceError;
 
 mod change;
 mod temperature;
-pub(super) use change::{Context, last_start_filament};
+pub(super) use change::{Context, last_start_filament, type1_config};
 
 pub(super) fn initial(
     output: &mut Vec<u8>,
@@ -152,37 +152,6 @@ pub(super) fn bind_outgoing_nozzle_retraction(
         crate::Nullable::Nil => f64::NAN,
     });
     config.insert("filament_retract_length_nc", value::Value::number(length));
-}
-
-pub(super) fn type1_config(
-    config: &mut value::Config,
-    state: &motion::EmitState,
-    (old, filament): (Option<usize>, usize),
-    context: timelapse::Context<'_>,
-    print_z: f32,
-) {
-    change::dynamic::insert(
-        config,
-        state,
-        old,
-        filament,
-        change::Context {
-            traversal: context.traversal,
-            tool_ordering: Some(context.tool_ordering),
-            metadata: context.metadata,
-            first_layer_bounds: context.first_layer_bounds,
-            layer_num: context.layer.index as i64,
-            print_z: f64::from(print_z),
-            max_z: context.layer.max_z,
-            temperature_override: None,
-            defer_temp_wait: false,
-            by_object: false,
-        },
-    );
-    config.insert(
-        "toolchange_count",
-        value::Value::Integer((state.toolchange_count + 1) as i64),
-    );
 }
 
 pub(super) fn set_extruder(

@@ -119,11 +119,12 @@ impl CliSavedSlicedProject<'_> {
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,
-                    force_arrange: false,
+                    arrange: crate::CliArrangeMode::Auto,
                     allow_rotations: false,
                     allow_multicolor_oneplate: None,
                     align_to_y_axis: None,
                     transforms: &[],
+                    ensure_on_bed: false,
                 },
                 plate: selected,
                 overrides,

@@ -264,6 +264,24 @@ pub(crate) struct SavedSlotProjection {
     pub(crate) used_g: f64,
 }
 
+/// One used filament on a plate, mirroring upstream
+/// `FilamentInfo` (`ProjectTask.hpp:37-58`): built per plate
+/// from the processor's per-filament volumes
+/// (`bbs_3mf.cpp:729-785`) and stamped from the resolved config
+/// (`OrcaSlicer.cpp:7417-7426`). Plate JSON reads the id and
+/// colour; slice_info reads the full record.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FilamentInfo {
+    pub(crate) id: u32,
+    pub(crate) filament_type: String,
+    pub(crate) color: String,
+    pub(crate) filament_id: String,
+    pub(crate) used_m: f64,
+    pub(crate) used_g: f64,
+    pub(crate) used_for_object: bool,
+    pub(crate) used_for_support: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
@@ -283,6 +301,7 @@ pub struct SlicedArchive {
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) saved_slot_projection: Option<SavedSlotProjection>,
+    pub(crate) slice_filaments_info: Vec<FilamentInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

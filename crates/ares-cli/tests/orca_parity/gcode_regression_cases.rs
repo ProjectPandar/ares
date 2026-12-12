@@ -174,3 +174,9 @@ mod scarf_pre_external_wipe_tail;
 
 #[path = "scarf_overhang_percent_reference.rs"]
 mod scarf_overhang_percent_reference;
+
+#[path = "scarf_min_length_zero.rs"]
+mod scarf_min_length_zero;
+
+#[path = "height_range_extruder_above_count.rs"]
+mod height_range_extruder_above_count;

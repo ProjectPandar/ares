@@ -101,7 +101,8 @@ pub use options::{
 };
 pub use options::{
     decode_config_value, decode_config_value_by_key, decode_float_or_percent_vector,
-    decode_numeric_vector, encode_config_value, encode_config_value_by_key,
+    decode_numeric_vector, encode_config_value, encode_config_value_by_key, scalar_float_prefix,
+    scalar_int_prefix,
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove,
@@ -199,7 +200,9 @@ pub(crate) use segments::Point2;
 pub use slice_error::{
     PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
 };
-pub use slicer_context::{CancelToken, CliSavedProjectTransform, SlicerContext, SlicingStatus};
+pub use slicer_context::{
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, SlicerContext, SlicingStatus,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InputFormat {

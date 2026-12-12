@@ -400,8 +400,8 @@ Witnesses, both lanes and whole G-code after only the producer banner is masked:
 
 Admit `OptionValueKind::Strings` definitions in the same registry-driven dispatch. The pinned registry holds 43 `Strings` definitions; 14 carry an empty generated CLI spelling (`compatible_machine_expression_group`, `compatible_printers`, `compatible_prints`, `compatible_process_expression_group`, `default_filament_profile`, `different_settings_to_system`, `extruder_variant_list`, `filament_ids`, `filament_vendor`, `inherits_group`, `print_compatible_printers`, `print_extruder_variant`, `printer_extruder_variant`, `upward_compatible_machine`) and are never admitted, matching `ConfigOptionDef::cli_args` (`Config.cpp:265-283`) where `cli = nocli` yields no spelling. Of the remaining 29 spelling-admissible keys, admission is split by whether the core actually consumes the value the way upstream does:
 
-- Admitted (23): `adaptive_pressure_advance_model`, `default_filament_colour`, `extruder_ams_count`, `extruder_bed_exclude_volumes`, `extruder_colour`, `extruder_nozzle_stats`, `filament_change_extrusion_role_gcode`, `filament_colour`, `filament_colour_type`, `filament_end_gcode`, `filament_mixed_components`, `filament_mixed_gradient_curve`, `filament_mixed_gradient_range`, `filament_mixed_sublayer_ratios`, `filament_multi_colour`, `filament_notes`, `filament_settings_id`, `filament_start_gcode`, `filament_type`, `imex_mode_active_tools`, `imex_mode_gcodes`, `imex_mode_names`, `volumetric_speed_coefficients`. Each has a typed core field consumed during slicing, G-code emission, or setup validation (for example `extruder_bed_exclude_volumes` in `crates/ares-core/src/options/bed_exclusion.rs`, `imex_mode_gcodes` in `crates/ares-core/src/project_slice/gcode_emit/template/imex.rs`, the mixed-filament keys in `crates/ares-core/src/options/validation/loaded/mixed_components.rs`), so a CLI-supplied value changes output as the corresponding preset value does.
-- Refused (6): `post_process` (script execution is not ported; the loaded-config gate is `OrcaSlicer.cpp:1800-1809`), `plugins` (the plugin-capability manifest, `Config.cpp:1592-1601`), `slicing_pipeline_plugin` (pipeline plugin execution, `Print.cpp:3273-3276`), `preset_names` (preset-bundle bookkeeping, `Preset.cpp:4741`), `filament_dev_ams_drying_ams_limitations` (AMS drying metadata with no slicing consumption, `PrintConfig.cpp:8758`), and `parallel_printheads_bed_exclude_areas` (printer-list bookkeeping with no core consumption, `Preset.cpp:1606`). These keep a loud refusal at argument parsing naming the unported upstream effect, produce no artifacts, and are deferred; silently storing their values without the upstream effect would misreport success.
+- Admitted (26): `adaptive_pressure_advance_model`, `default_filament_colour`, `extruder_ams_count`, `extruder_bed_exclude_volumes`, `extruder_colour`, `extruder_nozzle_stats`, `filament_change_extrusion_role_gcode`, `filament_colour`, `filament_colour_type`, `filament_dev_ams_drying_ams_limitations`, `filament_end_gcode`, `filament_mixed_components`, `filament_mixed_gradient_curve`, `filament_mixed_gradient_range`, `filament_mixed_sublayer_ratios`, `filament_multi_colour`, `filament_notes`, `filament_settings_id`, `filament_start_gcode`, `filament_type`, `imex_mode_active_tools`, `imex_mode_gcodes`, `imex_mode_names`, `parallel_printheads_bed_exclude_areas`, `post_process`, `volumetric_speed_coefficients`. Twenty-four have a typed core field consumed during slicing, G-code emission, or setup validation (for example `extruder_bed_exclude_volumes` in `crates/ares-core/src/options/bed_exclusion.rs`, `imex_mode_gcodes` in `crates/ares-core/src/project_slice/gcode_emit/template/imex.rs`, the mixed-filament keys in `crates/ares-core/src/options/validation/loaded/mixed_components.rs`), so a CLI-supplied value changes output as the corresponding preset value does. The other two are store-only: upstream stores and serializes them without a slicing consumer, so admission stores and serializes them the same way (section below).
+- Refused (3): `plugins` (the plugin-capability manifest, `Config.cpp:1592-1601`), `slicing_pipeline_plugin` (pipeline plugin execution, `Print.cpp:3273-3276`), and `preset_names` (preset-bundle bookkeeping, `Preset.cpp:4741`). These keep a loud refusal at argument parsing naming the unported upstream effect, produce no artifacts, and are deferred; silently storing their values without the upstream effect would misreport success.
 
 Grammar covers detached and `=`-attached forms (`Config.cpp:1849-1855` consumes the next token for non-bool kinds with no `=` value). Vector values chain across repeated occurrences with defaults cleared on first use (`Config.cpp:1874-1888`). The operand grammar is `ConfigOptionStrings::deserialize` (`Config.hpp:1225-1229`) via `unescape_strings_cstyle` (`Config.cpp:173-242`): elements split on `;`, leading spaces/tabs skipped per element, a quoted element unescapes `\r` and `\n` only (`\t` reads as `t`) and must end the element, an unquoted element is verbatim (spaces, backslashes and commas are content), and a trailing `;` emits one empty element. `serialize()` (`Config.cpp:99-148`) quotes elements containing space, tab, `;`, `\`, `"` or CR/LF. Ares already mirrors this grammar exactly in the core single-token decode (`crates/ares-core/src/options/model_config_deserialize/wire.rs:156-226`), so the CLI parser passes operands verbatim and rejection is the core decode's.
 
@@ -411,7 +411,42 @@ Reject shapes (unterminated quote, trailing escape, junk after a quoted element)
 
 Route coverage declared before implementation: the shared dispatch and the existing `ConfigOverrides` handoff serve both the direct-STL loaded-preset route and the saved-project route with no additional route work.
 
-Witnesses, both lanes and whole G-code after only the producer banner is masked: `--filament-type=PETG`, the `;` form `--filament-type=PETG;ABS`, the quoted form `--filament-type="PETG;ABS"` (serializes `"PETG;ABS"`), quoted space, `\"` and `\n` escapes, `\t` reading as `t`, unquoted backslash, trailing-`;`, empty interior element, comma-as-content, detached and repeated forms (byte-equal to the `;` form), spaced `--filament-type= PETG ; ABS `, reject forms for unterminated quote and junk after a quoted element (exit 254, setup stderr, no artifacts), `--filament-colour=#112233`, `--filament-notes=hello`, and the omission control, on both routes. Deferred: empty-operand spelling, single-dash spellings, whole-file witnesses for the admitted keys beyond the measured footer keys, and routes beyond the two witnesses. The six refused keys keep loud parser refusals in code and carry no parity witnesses, because their upstream effects are not ported: `post_process` script execution (OrcaSlicer.cpp:1800-1809), `plugins` capability manifest (Config.cpp:1592-1601), `slicing_pipeline_plugin` execution (Print.cpp:3273-3276), `preset_names` bookkeeping (Preset.cpp:4741), `filament_dev_ams_drying_ams_limitations` (PrintConfig.cpp:8758), and `parallel_printheads_bed_exclude_areas` (Preset.cpp:1606).
+Witnesses, both lanes and whole G-code after only the producer banner is masked: `--filament-type=PETG`, the `;` form `--filament-type=PETG;ABS`, the quoted form `--filament-type="PETG;ABS"` (serializes `"PETG;ABS"`), quoted space, `\"` and `\n` escapes, `\t` reading as `t`, unquoted backslash, trailing-`;`, empty interior element, comma-as-content, detached and repeated forms (byte-equal to the `;` form), spaced `--filament-type= PETG ; ABS `, reject forms for unterminated quote and junk after a quoted element (exit 254, setup stderr, no artifacts), `--filament-colour=#112233`, `--filament-notes=hello`, and the omission control, on both routes. Deferred: empty-operand spelling, single-dash spellings, whole-file witnesses for the admitted keys beyond the measured footer keys, and routes beyond the two witnesses. The three refused keys keep loud parser refusals in code and carry no parity witnesses, because their upstream effects are not ported: `plugins` capability manifest (Config.cpp:1592-1601), `slicing_pipeline_plugin` execution (Print.cpp:3273-3276), and `preset_names` bookkeeping (Preset.cpp:4741).
+
+## CLI post_process intake (store-only)
+
+Admit `post_process` (`PrintConfig.cpp:5985-5996`, coStrings, comAdvanced, GUI-reachable absolute script paths separated by `;`) through the Strings parser above, removing only its row from the refusal list in `crates/ares-cli/src/args/strings.rs`; the other refused keys at that time stay refused, are deferred below, and carry no refusal tests. Storage and serialization already exist (typed field `crates/ares-core/src/options/process_options/print_source.rs:42`; the footer line is byte-identical in both omission controls), so admission needs no new grammar, no new join, and no core change beyond confirming the gate ordering below.
+
+Why Ares runs nothing: upstream script execution lives in the GUI layer. `run_post_process_scripts` (`src/slic3r/GUI/PostProcessor.cpp:522-526`, impl `:348`) is called only from `BackgroundSlicingProcess.cpp:296,871,1017` and `Plater.cpp:20616`. The CLI export path in `OrcaSlicer.cpp` carries the call commented out at `:7235-7236` (`// Run the post-processing scripts if defined.` / `//run_post_process_scripts(outfile, print->full_print_config());`), so Native CLI stores the value, applies it at `OrcaSlicer.cpp:4168`, and serializes it into the footer without executing anything. Ares ports exactly that CLI boundary: the operand is stored and serialized, and no script runs on either binary.
+
+Gate ordering is unchanged and import-only: upstream rejects a non-empty *embedded* `post_process` under `normative_check` at `OrcaSlicer.cpp:1800-1810`, before CLI overrides apply at `:4168`. Ares checks the loaded project before overrides through `crates/ares-core/src/profiles/entry/cli_presets.rs:38-52` (`admit`/`check_post_process` on the opened embedded project), with callers at `crates/ares-cli/src/main.rs:190`, `crates/ares-cli/src/direct_project.rs:153`, `crates/ares-cli/src/slice_plates.rs:56`, `crates/ares-core/src/project_slice/resident.rs:145`, and `crates/ares-cli/src/settings_export.rs:52` — each receives the admitted/loaded project, never the merged override config, so a CLI-supplied `--post-process` value cannot trip the embedded gate on either binary. The embedded-config rejection itself is untouched.
+
+Call-site audit for the remaining `validate_post_process` readers (raw state at read time; CLI route that reaches the site). One predicate serves every site: `embedded_post_process_nonempty` (`crates/ares-core/src/project_slice/validated.rs`), evaluated once at load on the embedded raw settings and stored on `ProjectDocuments` (`crates/ares-core/src/project/domain/documents.rs`); `validate_post_process` reads only that stored verdict, never the merged raw. Capture points are the two loads that read embedded settings: `crates/ares-core/src/project/load.rs` (after embedded normalization, before `settings::resolve` merges overrides) and `crates/ares-core/src/project/load/archive.rs` (from the pre-override import raw); synthetic documents (STL/CAD/multipart/assembly) carry `false`. No site has a per-site variant and there is no merged-raw fallback.
+
+| Site | Raw at read time | Native CLI route |
+| --- | --- | --- |
+| `entry/cli_presets.rs:49` (via `check_post_process` callers above) | Embedded only (`LoadedProfileProject::open` uses empty overrides) | Every admission-gated 3MF route (slice, exports, settings export) |
+| `project/export/saved_presets.rs:31` | Embedded only (`open_for_export`, empty overrides) | Unsliced `--export-3mf` saved route |
+| `project/export/sliced.rs:245` | Embedded only (loaded project) | Sliced `--export-3mf` route (caller `crates/ares-cli/src/export_3mf/saved.rs:24`) |
+| `profiles/project_refresh.rs:269` | Merged on the imported-3MF refresh branch (import load applies overrides into raw); embedded-only on `refresh.load` (empty-override loads) | Refresh slices (`--uptodate-*` native refresh, imported-3MF refresh) |
+| `project/domain/profile_input/three_mf.rs:54` | Embedded only on profile-composed loads (`into_profile_project`/`load_project_for_profiles`, empty overrides); merged only via the imported-3MF entry | Profile-composed slices incl. `--load-settings` composition |
+| `project_slice/state.rs` (`load_project_source`) | Merged (checked after `ProjectInput::load` applied overrides, e.g. `apply_project_config`) | All `slice_source` routes (saved slice, load-settings slice) |
+
+Before the stored verdict, the `state.rs` check rejected CLI-supplied values on the saved slice route (exit 237 = -19, measured); the other sites were embedded-only except the imported-3MF refresh branches. With the stored verdict every site reads the imported config exactly as `OrcaSlicer.cpp:1800-1810` does, on both lanes and every route above.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked, on the saved route: omission control (`post_process = ` empty), `--post-process=foo` (`post_process = foo`, two-line footer diff vs control), detached `--post-process foo` (byte-equal to the attached form), joined `--post-process=a;b`, repeated `--post-process=a --post-process=b` (byte-equal to the joined form), and the marker case `--post-process=<abs script>` where the script appends a marker line to its first argument if run (whole G-code equal including the footer path line, and the marker text absent from both outputs, proving neither binary executes it). Export-route witnesses, both lanes: sliced `--export-3mf` (archive settings `post_process = ["foo"]` on both binaries and whole-archive comparison), unsliced `--export-3mf` (same settings assertion), and `--export-settings=-` (stdout JSON identical, `post_process = ["foo"]`).
+
+Deferred: the three remaining refused keys with their upstream lines above (`plugins` capability manifest `Config.cpp:1592-1601`, `slicing_pipeline_plugin` execution `Print.cpp:3273-3276`, `preset_names` bookkeeping `Preset.cpp:4741`); print-option admission on the `--export-stl` route (measured: Native accepts `--post-process=foo` and `--filament-type=PETG` there, exit 0 both lanes, with the STL bytes unchanged; Ares refuses every print option at the `resolve()` route admission, `crates/ares-cli/src/args/print_options.rs`, which excludes `--export-stl` — a key-agnostic admission gap, not the gate predicate; `--export-stl` reaches no validate site at all). The `--load-settings` slice route is admitted by the preset-replacement section below; GUI/web script execution (`PostProcessor.cpp` GUI call sites) including environment-variable and failure semantics; the web merged-config gate timing on its own route; empty-operand spelling; single-dash spellings; direct-STL loaded-preset witnesses (the shared resolve() machinery carries the admission; only the saved route is witnessed here).
+
+## Print-option admission on the preset-replacement saved slice route
+
+Admit direct print options on the saved-project slice route when preset replacement files are supplied (`--load-settings` and/or `--load-filaments` with a saved 3MF, a plate selection and `--outputdir`). The route admission in `crates/ares-cli/src/args/print_options.rs` (`saved_project_route`, consumed by `resolve()`) is an Ares admission shell: upstream has no equivalent refusal, because `DynamicConfig::read_cli` (`Config.cpp:1784`) accepts every defined print key and `CLI::run` applies the typed values after the loaded presets at `OrcaSlicer.cpp:4168` (`m_print_config.apply(m_extra_config, true)`, "command line options override --load files"), ahead of `different_settings_to_system` recording (`:4170-4226`), normalization (`:4229`) and validation (`:4277`). Loaded machine/process/filament configs merge into `m_print_config` earlier (`:3243,3256,3393,3406,3510` via `update_full_config`), so a direct option wins over the same key in a `--load-settings` file exactly as it wins over the embedded value on the saved route. This slice narrows the Ares shell to match that ordering for the replacement route; the shell itself stays, for every route not named here.
+
+Predicate: the new arm is the narrowest admission that serves the shapes the downstream routes actually consume, mirroring `supports_saved_slice` (`crates/ares-cli/src/args/saved_transform.rs:146-156`) with the load-file conditions inverted: exactly one saved 3MF input, a plate selection of 0 or more, `--outputdir` present, no `--export-3mf`, no `--export-settings`, not `--uptodate`, and `--load-settings` or `--load-filaments` present. Both downstream consumers already accept the resulting overrides: a positive plate goes through preset replacement (`crates/ares-cli/src/direct_project/presets.rs:71`, `ProjectPresets::Replace`, then `crates/ares-cli/src/direct_project/replacement.rs:57` with `overrides`), and plate 0 goes through the plates runner with loaded files (`crates/ares-cli/src/slice_plates.rs`, `CliPlatesSettings::Files`). `supports_saved_slice` is unchanged, so transform, orientation and time-limit eligibility keep their current narrower shape, and `--uptodate` refresh combinations stay refused by this admission (deferred). The stored embedded `post_process` verdict above already covers this route: load-settings composition reaches `three_mf.rs:54`/`state.rs` with the stored verdict, so no new validate site appears.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked, on a Native-resaved saved input (the tracked `tests/parity/validation/load-settings-3mf/compatible-input.3mf`, sha256 `7950914db476139a458ea87704ee4558a06438689768e47794b78bd4b0838798`, re-saved by the Native binary at test time with the same `--load-settings`/`--load-filaments` files the slice then loads, `--arrange 0`): the omission control (byte-parity with Native), `--layer-height=0.3` (Float; body and footer change), `--extruder-type=Bowden` (Enum; footer `extruder_type = Bowden`), `--filament-type=PETG` (Strings; footer `filament_type = PETG`), and `--gcode-comments=1` (Bool; footer `gcode_comments = 1` with comment text in the body), each against the same-argv Native run.
+
+Deferred: print-option admission on the `--export-stl` route (upstream applies the config at `:4168` before arrange (`:5051-5066,5346,5619`) and validation (`:4277`), so keys can reach placement or exit status there even though the measured representative keys leave the STL bytes unchanged; the direct-route default-arrange export is not byte-parity yet); `--uptodate` combined with load files; single-dash spellings; load-filaments-only and plate-0 witnesses beyond the shared downstream predicate.
 
 ## Scalar Point kind on direct STL and saved routes
 
@@ -424,3 +459,127 @@ Route coverage declared before implementation: this slice builds on the saved-ro
 Accept one operand per occurrence, detached or `=`-attached, validated as exactly two finite coordinates joined by `,` or `x` (surrounding whitespace trimmed per coordinate), matching the ported `Point2d` deserialize (`config_types/point.rs`): the downstream scalar decode already accepts `x,y` or `xXy` (`options/decode.rs`, `model_config_deserialize/wire.rs`) and serializes back to the comma form, so no new decode wiring is needed. Repeated scalar occurrences are last-wins: only the final operand is applied, matching scalar storage in `read_cli` and the existing scalar handling for enums, floats, ints, percents, bools and strings in `resolve()` — adding `Point` to that scalar list is also what prevents comma-splitting the `x,y` form. A malformed operand (`bogus`) or a missing operand is rejected before input or preset loading, with no artifacts; Native exits 254 for the malformed form, but exact Native setup diagnostics and exit status are deferred. Values outside a definition's bounds travel the existing loaded-config validation path.
 
 Witnesses, both lanes and whole G-code after only the producer banner is masked: `--best-object-pos '0.6x0.4'` detached, `--best-object-pos='0.6x0.4'` attached, `--best-object-pos '0.6,0.4'` (comma form equal to the `x` form), repeated `--best-object-pos '0.1x0.1' --best-object-pos '0.6x0.4'` (last wins), `--bed-mesh-probe-distance '60x60'` (second `Point` key; measured two-line Native change on the tracked fixture), a malformed operand rejection, and the omission control, on both the saved project fixture (`--slice 1 --outputdir out`) and the direct-STL loaded-preset route. Check the serialized `best_object_pos` / `bed_mesh_probe_distance` footer values and the changed-key column (machine column, last). Deferred: every other scalar kind, `scale_to_fit` (`coPoint3`, `PrintConfig.cpp:13040`, absent from the pinned registry), `sscanf` prefix/trailing-junk oddities, the empty attached form, exact Native setup diagnostics for malformed or missing operands, single-dash spellings, and routes beyond the two witnesses.
+
+## CLI store-only Strings intake for AMS drying limitations and parallel printhead exclude areas
+
+Admit `filament_dev_ams_drying_ams_limitations` and `parallel_printheads_bed_exclude_areas` through the Strings parser above, removing only their rows from the refusal list in `crates/ares-cli/src/args/strings.rs`; the three remaining refused keys stay refused, are deferred below, and carry no refusal tests. Admission reuses the same store-only path as `post_process`: the verbatim operand parser, the `;` join in `resolve()`, and the single-token core decode, with no new grammar and no new mechanism. Neither key has an import gate like `post_process`, so removing the rows is the whole code change.
+
+No slicing consumer exists upstream for either key. `filament_dev_ams_drying_ams_limitations` is a coStrings definition with default `{""}` and no label or mode GUI field (`PrintConfig.cpp:8758-8759`, typed field `PrintConfig.hpp:1945`); its only upstream appearances are preset categorization as a filament option (`Preset.cpp:1524`, `:1584`) and the vendor device-option set (`PrintConfig.cpp:10295`), with no `libslic3r` slicing or G-code emission read. `parallel_printheads_bed_exclude_areas` is a coStrings printer definition (`PrintConfig.cpp:1047-1051`, typed field `PrintConfig.hpp:1998`) categorized as a printer option (`Preset.cpp:1606`); its only behavioral consumer is GUI edit synchronization, which copies the per-count area into the `bed_exclude_area` field when the count or areas option is edited (`Tab.cpp:2613-2619`), an edit-time GUI effect with no CLI or slicing read. Native CLI therefore accepts both operands, exits `0`, and changes only the two footer lines (the key line and `different_settings_to_system`) relative to the omission control; Ares ports exactly that boundary by storing and serializing the values. Storage already exists: the registry `Strings` definitions, the typed printer field `crates/ares-core/src/options/printer_options/remaining.rs:55` with its wire entries, and the footer serialization exercised by the witnesses below.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked, on the saved route: omission control (empty `filament_dev_ams_drying_ams_limitations = ""`), `--filament-dev-ams-drying-ams-limitations=1` (two-line footer diff vs control), the joined form `--filament-dev-ams-drying-ams-limitations=1;0`, the detached form (byte-equal to the attached form), the repeated form `--filament-dev-ams-drying-ams-limitations=1 --filament-dev-ams-drying-ams-limitations=0` (byte-equal to the joined form), and the polygon string `--parallel-printheads-bed-exclude-areas=0x0,10x0,10x10,0x10`. Direct loaded-preset route witnesses, both lanes and whole G-code: the single form of each key. Sliced `--export-3mf` witnesses, both lanes: archive settings carry the admitted values on both binaries and the whole archives compare equal.
+
+Deferred: `plugins` (needs a plugin-host audit of the capability manifest selection, `Config.cpp:1592-1601`), `slicing_pipeline_plugin` (the same plugin-host audit, `Print.cpp:3273-3276`), and `preset_names` (needs the preset bookkeeping port that rewrites the option from the physical-printer preset set, `Preset.cpp:4741`); empty-operand spelling; single-dash spellings.
+
+## Trailing comma on comma-separated vector operands
+
+The Floats, Percents, Ints and Bools vector parsers in
+`crates/ares-cli/src/args/print_options.rs` share the one
+`split_terminator` item split already used by
+`parse_nullable_vector_operand` and by `resolve()`, instead of a plain
+`split(',')` per parser. Upstream `ConfigOptionFloatsTempl::deserialize`
+(`Config.hpp:932-953`, inherited by `ConfigOptionPercentsTempl`),
+`ConfigOptionIntsTempl::deserialize` (`Config.hpp:1116-1136`) and
+`ConfigOptionBoolsTempl::deserialize_with_substitutions`
+(`Config.hpp:2016-2043`) all enumerate items with
+`std::getline(is, item_str, ',')`, reached from `read_cli`
+(`Config.cpp:1873-1896`) with append semantics. `std::getline` enumerates
+every comma-separated field that is present in the operand:
+
+- a trailing comma (`1.31,`) yields one item: after the delimiter is
+  extracted the stream is at EOF, so the next `getline` fails without
+  producing an item. The vector is `[1.31]`, and Ares admits it.
+- an empty operand yields no items (`getline` fails on the empty stream
+  immediately), a leading comma yields an empty first item, and `1,,2`
+  yields an empty interior item. Ares keeps rejecting all three shapes at
+  the CLI parser: the shared splitter collects the enumerated items, an
+  operand with no items fails, and every enumerated item must validate, so
+  the enumerated empty item fails. No refusal tests are added for these
+  shapes; the existing parser posture is unchanged.
+
+Witnesses, both lanes and whole G-code after only the producer banner is
+masked: trailing-comma `--filament-density=1.31,` (footer `1.31`),
+`--filament-shrink=99.5%,` (footer `99.5%`) on the direct-STL route and the
+load-settings saved-slice route, `--nozzle-temperature=220,` (footer
+`220`), and `--enable-pressure-advance=1,` on the direct-STL route. The
+code commit touches no test files.
+
+Deferred: registration of the `Point`, `FloatsNullable` and
+`PercentsNullable` kinds in the same dispatch (measured separately), the
+saved-lane `nil` float-or-percent feedrate divergence, and the empty
+attached operand shape (`--key=`), which upstream `read_cli` resolves by
+consuming the next argv token for non-bool kinds (`Config.cpp:1843-1849`)
+and which binding stays rejected.
+
+## Point, nullable floats and nullable percents kinds on direct STL and saved routes
+
+Admit the remaining registry kinds `Point` (4 definitions), `FloatsNullable`
+(56) and `PercentsNullable` (3) in the same registry-driven dispatch, with
+no per-key lists. Upstream nullable creation lives in
+`ConfigOptionDef::create_empty_option` (`Config.cpp:284-292`): a nullable
+`coFloats` def creates `ConfigOptionFloatsNullable` and a nullable
+`coPercents` def creates `ConfigOptionPercentsNullable` (for example
+`bridge_speed` at `PrintConfig.cpp:2043-2055` and `filament_ironing_flow`
+at `PrintConfig.cpp:4191`). The floats deserialize loop
+(`Config.hpp:932-953`) streams each comma item, maps the `nil` sentinel to
+the NaN value for nullable types and ignores the trailing optional `%``
+for percents; percents serialize with `%` unless nil
+(`Config.hpp:1300-1329`). Nullable vector operands therefore go through
+the shared `parse_nullable_vector_operand` splitter with the same single
+float and percent element rules the plain `Floats` and `Percents` kinds
+use; no second copy of either element rule is introduced.
+
+`Point` is the `coPoint` single 2D point (`Config.hpp:1534-1570`): its
+deserialize accepts both the `x,y` and the `xXy` spelling (the two
+`sscanf` forms) and serialize emits `x,y`. The CLI parser validates the
+operand through the core decoder (`decode_config_value` with
+`OptionValueKind::Point`, `crates/ares-core/src/options/decode.rs:285`),
+which is the one implementation of that deserialize; no CLI-side `sscanf`
+clone is added. `Point` joins the scalar last-operand rule in `resolve()`
+so the comma spelling is kept as one operand instead of being split.
+
+Witnesses, both lanes and whole G-code after only the producer banner is
+masked: direct-STL `--best-object-pos=0.5x0.5` and `--best-object-pos=0.5,0.5`
+(both footer `0.5,0.5`), `--bed-mesh-min=-100x-100`, `--bridge-speed=30`,
+`--bridge-speed=nil` (no footer line), `--filament-ironing-flow=85%` and
+`--filament-ironing-flow=nil` (no footer line); saved-slice
+`--best-object-pos=0.5x0.5`, `--bridge-speed=30` and
+`--filament-ironing-flow=85%`.
+
+Deferred: nil elements that reach bridge or outer-wall speeds on the
+saved route, and nil-containing outer-wall operands, hit the existing
+non-finite feedrate guard in Ares while Native slices them; those shapes
+stay excluded from the witnesses and tied to the separate
+float-or-percent nil feedrate localization. Invalid-operand exit and text
+parity and the empty attached operand shape stay as they are.
+## Scalar Float and Percent numeric-prefix operands
+
+This section supersedes the "one complete finite numeric operand" sentences of the scalar Float and scalar Percent sections above. Both kinds share one prefix parser at CLI intake, mirroring `std::istringstream >> double` in `ConfigOptionFloat::deserialize` (`Config.hpp:844-855`); `ConfigOptionPercent` (`Config.hpp:1237-1273`) inherits it. The stream extraction on the CLI route is `DynamicConfig::read_cli` (`Config.cpp:1785-1925`): scalar values reach `set_deserialize_nothrow` (`:1914-1919`), so a failed extraction prints `Invalid value for option --<key>` and setup fails before any input is loaded.
+
+Grammar, measured on the pinned Native build with `--infill-direction=<operand>` on a tracked fixture (each row also checked against the plain scalar it must equal):
+
+- Leading C-locale whitespace is skipped (`" 45"` reads 45); trailing text after the number is ignored.
+- An optional `+`/`-` sign (`+13` reads 13; `-45` reads -45 and then meets the same `[0, 360]` range gate on both engines).
+- The mantissa is digits, digits with a fraction (`45.5`), a trailing decimal point (`45.`), or a leading decimal point with digits (`.5`, `+.5`); at least one digit is required overall, so a lone `.` fails extraction.
+- An exponent marker commits the field: `45e-1` reads 4.5 and `1e2` reads 100, but `45e` and `45e+` fail extraction instead of falling back to the mantissa.
+- Conversion is correctly rounded decimal: `45e-999` reads 0 and subnormal results round without failing (`2.3e-324` reads 0, `5e-324` reads the smallest subnormal), while overflow past the largest finite double (`45e999`) fails extraction.
+- Hex and named forms are not numbers in this extraction: `0x10` and `0x1p4` read the decimal prefix `0`, and `inf`, `infinity`, `nan` and `nan(123)` fail extraction.
+- Suffix junk after a complete mantissa or exponent is ignored: `45,90` reads 45, `45junk` reads 45, `45.5.5` reads 45.5, `+13#2` reads 13, and `1_000` reads 1. For Percent the same prefix scan applies and the stored form keeps the canonical `%` suffix, so `40junk%` and `40%,bad` read `40%`.
+
+Implementation boundary: one shared prefix scanner in `ares-core` (the existing C-locale stream-number port behind scalar float validation) returns the matched prefix text or a conversion failure; the CLI Float parser returns that text and the CLI Percent parser returns it with `%` appended. A failed scan keeps the current clap rejection before input or preset loading, with no artifacts; range gates downstream are unchanged. No core wire decoding changes: saved settings already carry normalized numbers.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked: `--layer-height 0.3junk`, `--layer-height=0.3,bad`, `--layer-height ' 0.3'`, `--infill-direction=0x10`, `--sparse-infill-density 40junk%`, `--sparse-infill-density 40%,bad`, and `--sparse-infill-density 40junk`, each checked against its plain-scalar footer value and the changed-key column, plus the existing omission and plain-value controls. Deferred: invalid-operand diagnostic text and exit status, scalar Int prefix operands, scalar FloatOrPercent registration, hex-float and incomplete-exponent operands beyond the grammar above (which must fail, not fall back), and routes beyond the two witnesses.
+
+## Scalar Int numeric-prefix operands
+
+This section supersedes the "one complete signed 32-bit integer operand" sentence of the scalar Int section above. The Int kind does not reuse the float prefix grammar: it mirrors `std::istringstream >> int` in `ConfigOptionInt::deserialize` (`Config.hpp:1040-1050`), reached on the CLI route through `DynamicConfig::read_cli` (`Config.cpp:1914-1919`), so a failed extraction prints `Invalid value for option --<key>` and setup fails before any input is loaded.
+
+Grammar, measured on the pinned Native build with `--wall-loops=<operand>` on a tracked fixture (each accepted row also checked against the plain scalar it must equal, in both lanes):
+
+- Leading C-locale whitespace is skipped (`" 3"` reads 3) and trailing text after the digits is ignored, including a trailing space (`"3 "` reads 3).
+- An optional `+`/`-` sign is part of the number (`+3` reads 3).
+- The value is the longest run of decimal digits after the sign: `1.5` reads 1 (the decimal point is suffix text, not a fraction), `3e1` reads 3 (not 30), `0x10` reads 0 (decimal extraction stops at `x`), and `2junk` reads 2.
+- At least one digit is required, and the extracted value must fit in a signed 32-bit integer: `2147483648` and `-2147483649` fail extraction, while `-2147483648` extracts successfully and then meets the same downstream range check as the plain `-2147483648` operand.
+
+Implementation boundary: the CLI Int parser consumes the existing decimal-integer prefix scanner in `ares-core` (the sign-plus-digits scanner behind vector Int decoding; no second int scanner is added), additionally requiring the matched prefix to parse in range as `i32`. A failed scan keeps the current clap rejection before input or preset loading, with no artifacts; downstream range checks are unchanged. No core wire decoding changes: saved settings already carry normalized numbers, and vector Int operands already prefix-parse.
+
+Witnesses, both lanes and whole G-code after only the producer banner is masked: `--wall-loops 3junk`, `--wall-loops=1.5`, `--wall-loops=3,bad`, `--wall-loops=3e1`, `--wall-loops=0x10`, `--wall-loops=+3`, `--wall-loops ' 3'`, and `--wall-loops=3 `, each checked against its plain-scalar footer value and the changed-key column, plus the existing omission and plain-value controls. Deferred: invalid-operand diagnostic text and exit status (including the overflow forms above), scalar Int operands beyond the two witnesses, and routes beyond the two witnesses.

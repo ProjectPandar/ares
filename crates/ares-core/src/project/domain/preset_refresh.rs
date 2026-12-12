@@ -47,8 +47,16 @@ impl Project {
         let embedded = &self.documents.project_settings_raw;
         let raw = catalog.refresh_direct_filaments(embedded)?;
         if raw != *embedded {
-            // CLI:3736–3772 copies bound options without rebinding the saved dirty columns.
-            self.store_bound_project_config(raw, false)?;
+            // CLI:3736-3772 copies bound options without rebinding the saved
+            // dirty columns: no override apply and no legacy pass on this
+            // route, only the wire-shape normalization below.
+            let mut raw = raw;
+            let materialized =
+                raw.materialize_with_overrides(&ConfigOverrides::empty(), |raw| {
+                    raw.normalize_wire_vector_shapes()
+                        .map_err(SliceError::InvalidInput)
+                })?;
+            self.store_bound_project_config(raw, materialized, false)?;
         }
         Ok(())
     }
@@ -59,36 +67,45 @@ impl Project {
         overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
-        overrides.apply(&mut raw)?;
-        raw.handle_legacy();
+        // Upstream order (`OrcaSlicer.cpp:4168,4226`): the recording
+        // override apply runs inside `materialize_with_overrides`, after
+        // the clone completes its defaults.
+        let materialized = raw.materialize_with_overrides(overrides, |raw| {
+            // `set_deserialize` legacy rewriting (`Config.cpp:577-579`),
+            // then the wire-shape normalization of `store_bound` today.
+            raw.handle_legacy();
+            raw.normalize_wire_vector_shapes()
+                .map_err(SliceError::InvalidInput)
+        })?;
         self.store_bound_project_config(
             raw,
+            materialized,
             retained_thumbnails && !overrides.contains_key("thumbnails"),
         )
     }
 
     fn store_bound_project_config(
         &mut self,
-        mut raw: ProjectSettingsRaw,
+        raw: ProjectSettingsRaw,
+        materialized_raw: ProjectSettingsRaw,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
-        raw.normalize_wire_vector_shapes()
-            .map_err(SliceError::InvalidInput)?;
+        let mut raw = raw;
         let composed = raw.get("pellet_flow_coefficient").is_some();
         // The refresh regeneration (`OrcaSlicer.cpp:3516-3548`) runs only
         // inside the preset-merge block; without a composed filament preset
         // the load rule applies instead (`PresetBundle.cpp:6230-6237`).
-        raw.normalize_preset_filament_config(if composed {
+        let self_index_rule = if composed {
             crate::project::raw_settings::SelfIndexRule::Refresh
         } else {
             crate::project::raw_settings::SelfIndexRule::PresetBundleLoad
-        })?;
-        // The typed config completes absent variant vectors from the full
-        // print config defaults (`OrcaSlicer.cpp:4250-4259`): a composed
-        // preset's bundle nils stay absent here and inherit at slice time,
-        // so the stored raw keeps them absent too.
-        let mut materialized_raw = raw.clone();
-        materialized_raw.complete_filament_variant_defaults(false)?;
+        };
+        raw.normalize_preset_filament_config(self_index_rule)?;
+        // The materialized clone predates this normalization in the
+        // materialize-with-overrides order; apply the same rule so the
+        // typed-build map carries the sized self index and id list.
+        let mut materialized_raw = materialized_raw;
+        materialized_raw.normalize_preset_filament_config(self_index_rule)?;
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let deserialize = if retained_thumbnails {
             deserialize_config_values

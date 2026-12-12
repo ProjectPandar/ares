@@ -37,19 +37,47 @@ decomposition is overwritten — measured arranged plain orient lands
 where arranged STL orient lands for the same geometry, and a
 translated build item exports at the untranslated position.
 
+That overwrite is only up to translation. The loaded decomposition
+also determines the geometry fed to the orienter: plain volumes
+are centered once (`ModelVolume::center_geometry_after_creation`,
+`Model.cpp:2793-2810`; `_generate_volumes_new` adds them with the
+default `modify_to_center_geometry = true`, `bbs_3mf.cpp:5346`
+with `Model.hpp:445`), and the correction loop above then leaves
+an identity volume transform over that once-centered mesh. The
+scoring mesh is `ModelObject::mesh()` (`Model.cpp:1675-1701`:
+volume matrix, then instance matrix, each applied with
+`its_transform`, `deps_src/admesh/stl.h:362-366` — double
+arithmetic, one binary32 cast per vertex). A second centering of
+a plain volume has no upstream counterpart, and at sub-millimetre
+scale it is observable in binary32: restoring the centered
+vertices by the bbox center and re-centering moves coordinates by
+1 ULP and changes the winning face normal (measured in the
+fixtures section), while at millimetre scale the round trip is
+exact.
+
 The lay-down direction of a symmetric box is a ranking tie in
 `AutoOrienter` (the two end-over rotations have equal
 unprintability), and `docs/architecture/ard-auto-orientation-
 determinism.md` records the tie handling: first-insertion order
 with stable ranking, with upstream's `unordered_map` traversal and
-equal-key `std::sort` ordering treated as library implementation
-details, not semantics. That ARD bars Native-equality assertions
+`std::sort` ordering treated as library implementation details,
+not semantics. That ARD bars Native-equality assertions
 on symmetric/tied meshes and requires complete-output witnesses to
 use asymmetric meshes with no ranking or selection tie. The
 orientation witnesses below therefore use the scalene tetrahedron
 already used by this test module's synthetic inputs (its slanted
 face is the unique largest face, so the winning orientation has no
 tie), not a symmetric tower box.
+
+The same ARD governs the meter-scale tetrahedron: at that scale
+every candidate extent is below the absolute `FIRST_LAY_H`
+thresholds (`Orient.cpp:412-414`, `Orient.hpp:70`), so the cost
+components collapse to direction-independent constants and seven
+candidates share the bitwise minimum. Upstream stores results in
+an `unordered_map` (`Orient.cpp:153`) and sorts by cost only
+(`:175`), so the Native winner among ties is traversal order;
+the ARD forbids reproducing it. No witness asserts Native
+equality at meter scale.
 
 ## Ares destination
 
@@ -70,6 +98,46 @@ tie), not a symmetric tower box.
   `Placement::Arrange`), and composes volume-under-instance
   vertices (`:188`) when orient is set — the path the accepted STL
   arranged-orient slices exercise.
+- Sub-millimetre follow-up (this amendment): the
+  `oriented_vertices` composition assumes the plain
+  decomposition (centered volume geometry under the loader's
+  volume transform, cf. `geometry::orientation_model`), but for
+  orient without conversion the arranged loader instead builds
+  the placement model STL-style (`geometry::arranged_model`:
+  restored vertices re-centered by `stl_model_volume`).
+  `export_stls_arranged_inner` therefore builds plain placement
+  models through `geometry::orientation_model` when `orient` is
+  set and keeps `geometry::arranged_model` otherwise (whose
+  unit-converted branch already delegates to
+  `orientation_model`). One site; the scorer
+  (`object_mesh`, double transform with one binary32 cast per
+  `its_transform`) is unchanged.
+- Non-orient sub-millimetre follow-up (this amendment): the
+  same restored pairing without orientation is still wrong for
+  plain loads, because the plain decomposition is not
+  scale-dependent. Upstream centers plain volume geometry once
+  (`Model.cpp:2793-2810`), zeroes the volume offset and moves
+  the world offset to the instance (`bbs_3mf.cpp:2337-2358`),
+  grounds the instance at load (`OrcaSlicer.cpp:1978`,
+  `Model.cpp:1896-1921`), and arrangement preserves the instance
+  z (`Model.hpp:1531-1538` writes x/y only). The exported vertex
+  is therefore the once-centered binary32 vertex under the
+  arranged instance (`Model.cpp:1675-1695`, `:3184-3187`;
+  `its_transform`, `deps_src/admesh/stl.h:362-366`).
+  `export_stls_arranged_inner` therefore builds every plain
+  placement model through `geometry::orientation_model`
+  (centered vertices, identity volume, instance carrying
+  center + build-item offset) and exports every plain mesh
+  with `oriented_vertices`, regardless of orientation or unit
+  conversion. Each mesh records its load origin where that
+  decomposition happens (`geometry::plain` sets the
+  from-plain-3MF flag; STL meshes keep the STL import origin),
+  which selects the export composition. STL meshes keep the
+  restored pairing, which is upstream's decomposition for STL
+  imports. At millimetre scale with exactly representable
+  centers (integer fixtures, the 0.5 inch-cube center) the two
+  plain compositions are arithmetically identical; witnesses
+  below pin that.
 
 ## Included behavior
 
@@ -91,6 +159,26 @@ and seeded), including stderr, the complete file inventory, and
   arranged export; requirement untouched upstream, no scoring).
 - Plural `--export-stls` plain tetrahedron + STL cube with
   `--orient 1` (arranged order cube, tetrahedron).
+- Singular `--orient 1` on the generated plain tetrahedron
+  scaled to 0.1 (extent 1, slanted face down, unique winner) and
+  on a generated multi-object plain file whose first object is
+  that tetrahedron (arranged order partner, tetrahedron),
+  byte-compared as above. At the pre-amendment base both exit 0
+  on both sides and differ only in oriented z coordinates
+  (max 8.4e-8); the millimetre and STL controls for the same
+  geometry are byte-equal there.
+- Singular arranged export without orientation or conversion
+  on generated plain tetrahedra scaled to 0.1 (inch) and 0.01
+  (meter), single-object and multi-object (arranged order
+  partner, sub-mm tetrahedron), and plural with an STL cube
+  partner, byte-compared as above. At the pre-amendment base
+  both exit 0 on both sides; the inch cases differ only in
+  grounded z (1.49e-8) and the meter cases by 1 ULP in arranged
+  x (7.63e-6 at ~128) plus derived normals.
+- Controls on the same arranged route without orientation:
+  the millimetre tetrahedron, the inch cube (exact 0.5
+  center), and the meter cube — byte-equal before this
+  amendment and required to stay byte-equal.
 
 At base these fail in Ares with exit 254
 (`unsupported STL export option --orient`) while Native exits 0.
@@ -117,6 +205,12 @@ yet port are deferred behavior, not pinned states.
   refused; the raw singular plain convert route (already ported)
   is unchanged. Plural/multi-input plain convert and any
   orient+convert plain combination stay refused as today.
+- `--orient` without conversion at meter scale (extent below
+  the absolute `FIRST_LAY_H` thresholds), on the arranged route:
+  seven candidates tie bitwise and Native's winner is
+  `unordered_map` traversal order (`Orient.cpp:153,175`), which
+  `ard-auto-orientation-determinism.md` excludes from
+  reproduction. No witness asserts equality there.
 - OBJ inputs everywhere (no parser in either loader; upstream
   `Format/OBJ.cpp:38-242` via `Model.cpp:357-360`), STEP and other
   dispatched formats.
@@ -143,3 +237,17 @@ are generated in-test in the same minimal plain 3MF form as the
 existing plain witnesses (the singular cube STL partner is
 generated in-test as on the arranged plain route). Native outputs
 are produced at run time only; no Native bytes are committed.
+
+The 0.1-scale inputs are likewise generated in-test (the existing
+`plain_tetra_3mf` generator scaled by 0.1, and a generated
+two-object file pairing that tetrahedron with a 20-cube partner).
+The non-orient sub-millimetre inputs use the same generators
+scaled by 0.1 and by 0.01 (single-object, multi-object with the
+20-cube partner, and plural with a generated STL cube partner),
+plus millimetre tetrahedron and inch/meter cube controls.
+Plain 3MF is third-party input: Native has no CLI writer for it
+(`export_models` has no plain 3MF case, `OrcaSlicer.cpp:8370`),
+and its only reachable 3MF writer (`--export-3mf`,
+`export_project` at `:8081`) emits a BBS project archive, not the
+plain subset this route accepts. Native therefore runs on the
+same generated bytes as Ares at test time.

@@ -44,7 +44,6 @@ pub(super) fn build(
     let first = original.first()?;
     if layer_index == 0
         || options.scarf.seam_slope_type == ProcessSeamScarfType::None
-        || options.scarf.min_length <= 0.0
         || options.scarf.steps == 0
         || (options.scarf.seam_slope_type == ProcessSeamScarfType::External
             && role == ExtrusionLoopRole::Hole)
@@ -77,9 +76,6 @@ pub(super) fn build(
     } else {
         options.scarf.min_length.min(loop_length)
     };
-    if slope_length <= 0.0 {
-        return None;
-    }
     let start_ratio = match options
         .scarf
         .start_height

@@ -97,6 +97,16 @@ impl DirectArrangeArgs {
         self.arrange == Some(ArrangeMode::Force)
     }
 
+    pub(crate) fn core_mode(&self) -> ares_core::CliArrangeMode {
+        if self.disabled() {
+            ares_core::CliArrangeMode::Disable
+        } else if self.forced() {
+            ares_core::CliArrangeMode::Force
+        } else {
+            ares_core::CliArrangeMode::Auto
+        }
+    }
+
     pub(super) fn placement(&self, use_cli_arranger: bool) -> Placement {
         if self.disabled() {
             Placement::None

@@ -43,10 +43,10 @@ mod xml_characters;
 
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
 pub use domain::{
-    ImportedStl, PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel,
-    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
+    ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh,
+    ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
 };
-pub(crate) use domain::{InstancePvs, ModelSnapshot, SelectedProfile, SlotOptionsSnapshot};
+pub(crate) use domain::{InstancePvs, ModelSnapshot, SelectedProfile};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     CliSavedSlicedProject, CliUnsliced3mf, SavedSlicedReplacement, export_3mf,

@@ -136,7 +136,17 @@ pub(super) fn model_settings(
 
             let (source_object, source_volume) = (part.source_object, part.source_volume);
             let subtype = part.subtype();
-            writeln!(out, "    <part id=\"{id}\" subtype=\"{subtype}\">\n      <metadata key=\"name\" value=\"{name}\"/>\n      <metadata key=\"matrix\" value=\"{matrix}\"/>").unwrap();
+            writeln!(out, "    <part id=\"{id}\" subtype=\"{subtype}\">").unwrap();
+            // bbs_3mf.cpp:8345-8347: the seam type precedes `name`.
+            if let Some(seam) = part.precise_seam {
+                writeln!(
+                    out,
+                    "      <metadata key=\"precise_seam_type\" value=\"{}\"/>",
+                    seam.wire()
+                )
+                .unwrap();
+            }
+            writeln!(out, "      <metadata key=\"name\" value=\"{name}\"/>\n      <metadata key=\"matrix\" value=\"{matrix}\"/>").unwrap();
             if !filename.is_empty() {
                 writeln!(out, "      <metadata key=\"source_file\" value=\"{filename}\"/>\n      <metadata key=\"source_object_id\" value=\"{source_object}\"/>\n      <metadata key=\"source_volume_id\" value=\"{source_volume}\"/>\n      <metadata key=\"source_offset_x\" value=\"{x}\"/>\n      <metadata key=\"source_offset_y\" value=\"{y}\"/>\n      <metadata key=\"source_offset_z\" value=\"{z}\"/>").unwrap();
             }

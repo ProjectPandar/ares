@@ -21,11 +21,17 @@ pub struct PlaterSession {
     import_info: Option<crate::ThreeMfImportInfo>,
     /// The presets selected when the project opened (`load_config_model`).
     opened_selection: Option<crate::profiles::OpenedSelection>,
+    /// Built by the CLI arrange (`arrange_cli_all`): allocated labels are
+    /// live identities on its plates (`OrcaSlicer.cpp:5619`).
+    pub(super) cli_arrange: bool,
     pub(super) project: Project,
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) paint_edits: super::PaintEdits,
     pub(super) slot_changes: Vec<super::SlotEdit>,
+    /// The Add/Delete/Merge changes applied to the model's and the plates' slot references
+    /// (`on_filaments_delete`, `PartPlate::on_filament_deleted`): model state, unlike the slot log.
+    pub(super) slot_remaps: Vec<super::SlotChange>,
     pub(super) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
     pub(super) next_filament_colour: usize,
     pub(super) plates: PlateList,
@@ -169,6 +175,7 @@ impl PlaterSession {
             input,
             import_info: None,
             opened_selection: None,
+            cli_arrange: false,
             project,
             layer_height_brush: None,
             plates,
@@ -176,6 +183,7 @@ impl PlaterSession {
             filament_edits: BTreeMap::new(),
             paint_edits: BTreeMap::new(),
             slot_changes: Vec::new(),
+            slot_remaps: Vec::new(),
             purge_mode: None,
             next_filament_colour: 0,
             wipe_tower: None,

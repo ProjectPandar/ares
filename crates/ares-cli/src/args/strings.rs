@@ -2,13 +2,14 @@ use clap::builder::ValueParser;
 
 /// Keys whose upstream effect is not ported. Admitting them would store the
 /// value without the effect, so argument parsing refuses loudly, naming the
-/// upstream boundary instead of silently accepting a no-op.
+/// upstream boundary instead of silently accepting a no-op. `post_process`
+/// is not listed: Native CLI never runs the scripts (the execution call is
+/// commented out at OrcaSlicer.cpp:7235-7236), so storing the value matches.
+/// `filament_dev_ams_drying_ams_limitations` and
+/// `parallel_printheads_bed_exclude_areas` are not listed either: neither has
+/// a slicing consumer upstream (preset categorization at Preset.cpp:1584 and
+/// :1606, GUI edit-sync only at Tab.cpp:2613-2619), so storing them matches.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "post_process",
-        "post_process is not admitted: script execution is not ported \
-         (OrcaSlicer.cpp:1800-1809)",
-    ),
     (
         "plugins",
         "plugins is not admitted: the plugin capability manifest is not \
@@ -23,17 +24,6 @@ const REFUSED: &[(&str, &str)] = &[
         "preset_names",
         "preset_names is not admitted: preset-bundle bookkeeping is not \
          ported (Preset.cpp:4741)",
-    ),
-    (
-        "filament_dev_ams_drying_ams_limitations",
-        "filament_dev_ams_drying_ams_limitations is not admitted: AMS drying \
-         limitations are not consumed by slicing (PrintConfig.cpp:8758)",
-    ),
-    (
-        "parallel_printheads_bed_exclude_areas",
-        "parallel_printheads_bed_exclude_areas is not admitted: parallel \
-         printhead bed-exclude areas are not consumed by slicing \
-         (Preset.cpp:1606)",
     ),
 ];
 
