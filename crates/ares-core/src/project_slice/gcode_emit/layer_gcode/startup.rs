@@ -44,6 +44,7 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
     // (`GCode.cpp:7736-7746`), so its write-back omits the offset.
     if is_bbl {
         super::super::motion::tool_selection::select(state, traversal, filament);
+        state.bbl_init_pending = true;
     }
     // BBL renders this explicitly before `;VT` (`GCode.cpp:3143-3154`);
     // compatible printers render it from the initial set_extruder call
@@ -184,6 +185,34 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             traversal,
             state.extruders.ids(),
         );
+        // `GCode.cpp:4516-4520`: after the preamble the writer is
+        // re-selected onto the initial filament before the detector
+        // open, unless a Type2 priming tower controls the initial
+        // selection. `set_extruder` emits nothing when the writer
+        // already sits on the initial filament
+        // (`GCodeWriter.cpp:1678`).
+        let type2_tower = state
+            .wipe_tower
+            .as_ref()
+            .is_some_and(|tower| !tower.is_type1());
+        let priming = traversal
+            .resolved
+            .views
+            .full
+            .process
+            .gcode
+            .single_extruder_multi_material_priming
+            .0;
+        let need_change = !state.extruder_selected || state.extruders.active_id() != initial;
+        if !(type2_tower && priming) && need_change {
+            super::super::tool_transition::initial(
+                output,
+                state,
+                traversal,
+                metadata,
+                first_layer_bounds,
+            )?;
+        }
         output.extend_from_slice(b"M981 S1 P20000 ;open spaghetti detector\n");
     }
     super::super::pressure_advance::append_secondary_heads(

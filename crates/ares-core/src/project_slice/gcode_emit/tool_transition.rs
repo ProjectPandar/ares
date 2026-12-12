@@ -274,6 +274,7 @@ pub(super) fn set_extruder(
     )?;
     temperature::post(output, state, context);
     super::pressure_advance::append_selection(output, state, context.traversal, filament);
+    state.bbl_init_pending = false;
     state.last_position_defined = false;
     Ok(())
 }

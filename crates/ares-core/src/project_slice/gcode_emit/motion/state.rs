@@ -74,6 +74,14 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// selected inside `set_extruder` AFTER rendering filament-start
     /// (`GCode.cpp:7736-7746`).
     pub(in crate::project_slice::gcode_emit) extruder_selected: bool,
+    /// BBL `init_extruder` (`GCode.cpp:4418`) selected the non-support
+    /// filament but left the persistent seeded `current_extruder`
+    /// untouched; the seed is published at the end of the first
+    /// `set_extruder` (`GCode.cpp:11408`), including the re-selection
+    /// of the initial filament. While this is set, the change-render
+    /// config keeps `current_extruder` at the initial filament
+    /// instead of the writer's active filament.
+    pub(in crate::project_slice::gcode_emit) bbl_init_pending: bool,
     pub(in crate::project_slice::gcode_emit) current_hotend: i32,
     pub(in crate::project_slice::gcode_emit) toolchange_count: usize,
     pub(in crate::project_slice::gcode_emit) start_gcode_filament: Option<usize>,
