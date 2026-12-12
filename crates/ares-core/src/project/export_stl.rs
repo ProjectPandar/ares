@@ -1,5 +1,9 @@
 mod geometry;
+mod helpers;
 mod repair;
+
+pub(crate) use helpers::exact_cleanup_indexed;
+use helpers::*;
 
 use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{
@@ -243,14 +247,9 @@ fn export_models<'a>(
             }
             _ => None,
         };
-        if orient
-            && !filename
-                .rsplit_once('.')
-                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("stl"))
-        {
-            return Err(unsupported("STL export orientation requires STL input"));
-        }
-        if orient {
+        let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
+        let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
+        if orient && is_stl {
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
             let (model, solid_volume) = geometry::load_closed_model(input)?;
@@ -260,6 +259,22 @@ fn export_models<'a>(
                 imported.convert_to_millimeters(unit);
             }
             models.push(imported);
+        } else if orient {
+            if !extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+                return Err(unsupported(
+                    "STL export orientation requires STL or plain 3MF input",
+                ));
+            }
+            if unit.is_some() {
+                return Err(unsupported(
+                    "plain 3MF STL export orientation with unit conversion",
+                ));
+            }
+            // One plain parse feeds both the export meshes and the
+            // plain-decomposition orientation models.
+            let meshes = geometry::load(input, filename, None)?;
+            models.extend(meshes.iter().map(geometry::orientation_model));
+            objects.extend(meshes);
         } else {
             objects.extend(geometry::load(input, filename, unit)?);
         }
@@ -315,86 +330,4 @@ fn export_models<'a>(
             Ok(StlExport { filename, bytes })
         })
         .collect()
-}
-
-fn leaf_name(name: &str) -> bool {
-    !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
-        && !name.chars().any(char::is_control)
-}
-
-fn unsupported(reason: &str) -> SliceError {
-    SliceError::UnsupportedProjectFeature(reason.to_owned())
-}
-
-/// Exact cleanup of one indexed shell (`MeshRepair.cpp::repair_its`
-/// single-shell exact branch), shared with the sliced-route repair.
-/// Vertices are only read for coincidence and convexity classification;
-/// `faces` is rewritten in place when cleanup changes it.
-pub(crate) fn exact_cleanup_indexed(
-    vertices: &[[f32; 3]],
-    faces: &mut Vec<[usize; 3]>,
-) -> Result<(), SliceError> {
-    repair::exact_cleanup(vertices, faces)
-}
-
-fn invalid(reason: impl Into<String>) -> SliceError {
-    SliceError::InvalidInput(reason.into())
-}
-
-type Vertex = [f32; 3];
-type Face = [usize; 3];
-
-fn coordinate_key(vertex: Vertex) -> [u32; 3] {
-    vertex.map(|value| if value == 0.0 { 0 } else { value.to_bits() })
-}
-
-fn minus<T: Copy + std::ops::Sub<Output = T>>(a: [T; 3], b: [T; 3]) -> [T; 3] {
-    std::array::from_fn(|i| a[i] - b[i])
-}
-
-fn cross<T: Copy + std::ops::Mul<Output = T> + std::ops::Sub<Output = T>>(
-    [x, y, z]: [T; 3],
-    [a, b, c]: [T; 3],
-) -> [T; 3] {
-    [y * c - z * b, z * a - x * c, x * b - y * a]
-}
-
-fn dot<T: Copy + std::ops::Mul<Output = T> + std::ops::Add<Output = T>>(
-    [x, y, z]: [T; 3],
-    [a, b, c]: [T; 3],
-) -> T {
-    x * a + (y * b + z * c)
-}
-
-fn normalized(v: Vertex) -> Vertex {
-    let squared = dot(v, v);
-    if squared > 0.0 {
-        let length = squared.sqrt();
-        v.map(|x| x / length)
-    } else {
-        v
-    }
-}
-
-fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8>, SliceError> {
-    // TriangleMesh::write_binary -> its_write_stl_binary: empty label and attributes.
-    let count = u32::try_from(faces.len()).map_err(|_| invalid("too many STL faces"))?;
-    let mut bytes = Vec::with_capacity(84 + 50 * faces.len());
-    bytes.resize(80, 0);
-    bytes.extend(count.to_le_bytes());
-    for face in faces {
-        let [a, b, c] = face.map(|index| vertices[index]);
-        let normal = normalized(cross(minus(b, a), minus(c, b)));
-        for component in [normal, a, b, c].into_iter().flatten() {
-            if !component.is_finite() {
-                return Err(invalid("non-finite STL output component"));
-            }
-            bytes.extend(component.to_le_bytes());
-        }
-        bytes.extend([0, 0]);
-    }
-    Ok(bytes)
 }

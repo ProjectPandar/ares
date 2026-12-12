@@ -22,6 +22,8 @@ mod plain_convert_unit;
 mod plain_multi_convert_unit;
 #[path = "export_stl/plain_raw.rs"]
 mod plain_raw;
+#[path = "export_stl/plain_raw_orient.rs"]
+mod plain_raw_orient;
 #[path = "export_stl/raw_convert_unit.rs"]
 mod raw_convert_unit;
 #[path = "export_stl/raw_orient.rs"]
