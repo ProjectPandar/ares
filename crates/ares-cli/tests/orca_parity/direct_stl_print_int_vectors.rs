@@ -147,3 +147,13 @@ fn rejects_nozzle_operand(value: &str, diagnostic: Option<&str>) {
         diagnostic,
     );
 }
+
+#[test]
+fn trailing_comma_integer_vector_matches_native() {
+    compare_nozzle(
+        &["--nozzle-temperature=220,", "--slice", "0"],
+        "220",
+        220,
+        NOZZLE_DIRTY,
+    );
+}

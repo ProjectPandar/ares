@@ -469,3 +469,43 @@ No slicing consumer exists upstream for either key. `filament_dev_ams_drying_ams
 Witnesses, both lanes and whole G-code after only the producer banner is masked, on the saved route: omission control (empty `filament_dev_ams_drying_ams_limitations = ""`), `--filament-dev-ams-drying-ams-limitations=1` (two-line footer diff vs control), the joined form `--filament-dev-ams-drying-ams-limitations=1;0`, the detached form (byte-equal to the attached form), the repeated form `--filament-dev-ams-drying-ams-limitations=1 --filament-dev-ams-drying-ams-limitations=0` (byte-equal to the joined form), and the polygon string `--parallel-printheads-bed-exclude-areas=0x0,10x0,10x10,0x10`. Direct loaded-preset route witnesses, both lanes and whole G-code: the single form of each key. Sliced `--export-3mf` witnesses, both lanes: archive settings carry the admitted values on both binaries and the whole archives compare equal.
 
 Deferred: `plugins` (needs a plugin-host audit of the capability manifest selection, `Config.cpp:1592-1601`), `slicing_pipeline_plugin` (the same plugin-host audit, `Print.cpp:3273-3276`), and `preset_names` (needs the preset bookkeeping port that rewrites the option from the physical-printer preset set, `Preset.cpp:4741`); empty-operand spelling; single-dash spellings.
+
+## Trailing comma on comma-separated vector operands
+
+The Floats, Percents, Ints and Bools vector parsers in
+`crates/ares-cli/src/args/print_options.rs` share the one
+`split_terminator` item split already used by
+`parse_nullable_vector_operand` and by `resolve()`, instead of a plain
+`split(',')` per parser. Upstream `ConfigOptionFloatsTempl::deserialize`
+(`Config.hpp:932-953`, inherited by `ConfigOptionPercentsTempl`),
+`ConfigOptionIntsTempl::deserialize` (`Config.hpp:1116-1136`) and
+`ConfigOptionBoolsTempl::deserialize_with_substitutions`
+(`Config.hpp:2016-2043`) all enumerate items with
+`std::getline(is, item_str, ',')`, reached from `read_cli`
+(`Config.cpp:1873-1896`) with append semantics. `std::getline` enumerates
+every comma-separated field that is present in the operand:
+
+- a trailing comma (`1.31,`) yields one item: after the delimiter is
+  extracted the stream is at EOF, so the next `getline` fails without
+  producing an item. The vector is `[1.31]`, and Ares admits it.
+- an empty operand yields no items (`getline` fails on the empty stream
+  immediately), a leading comma yields an empty first item, and `1,,2`
+  yields an empty interior item. Ares keeps rejecting all three shapes at
+  the CLI parser: the shared splitter collects the enumerated items, an
+  operand with no items fails, and every enumerated item must validate, so
+  the enumerated empty item fails. No refusal tests are added for these
+  shapes; the existing parser posture is unchanged.
+
+Witnesses, both lanes and whole G-code after only the producer banner is
+masked: trailing-comma `--filament-density=1.31,` (footer `1.31`),
+`--filament-shrink=99.5%,` (footer `99.5%`) on the direct-STL route and the
+load-settings saved-slice route, `--nozzle-temperature=220,` (footer
+`220`), and `--enable-pressure-advance=1,` on the direct-STL route. The
+code commit touches no test files.
+
+Deferred: registration of the `Point`, `FloatsNullable` and
+`PercentsNullable` kinds in the same dispatch (measured separately), the
+saved-lane `nil` float-or-percent feedrate divergence, and the empty
+attached operand shape (`--key=`), which upstream `read_cli` resolves by
+consuming the next argv token for non-bool kinds (`Config.cpp:1843-1849`)
+and which binding stays rejected.
