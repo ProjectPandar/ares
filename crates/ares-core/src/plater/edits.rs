@@ -55,6 +55,9 @@ pub struct PlaterEdits {
     /// The painting of each model part a Color Painting remap changed, by object and part id.
     pub(crate) paint: super::PaintEdits,
     pub(crate) slot_changes: Vec<super::SlotEdit>,
+    /// The slot changes the model's and the plates' references went through, which an undo can
+    /// take back while `slot_changes` stays.
+    pub(crate) slot_remaps: Vec<super::SlotChange>,
     pub(crate) purge_mode: Option<crate::ProjectPrimeVolumeMode>,
     /// `Model::plates_custom_gcodes` after the layer slider's commits
     /// (`Plater.cpp:8195-8215`), by plate index: the session's whole map, which
@@ -76,6 +79,7 @@ impl PlaterEdits {
         filament: std::collections::BTreeMap::new(),
         paint: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),
+        slot_remaps: Vec::new(),
         purge_mode: None,
         plate_custom_gcodes: None,
     };

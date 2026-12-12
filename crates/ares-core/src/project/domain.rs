@@ -25,7 +25,6 @@ mod slot_view;
 mod split;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::materialize_meshes;
-pub(crate) use slot_options::SlotOptionsSnapshot;
 mod import_scope;
 mod instance;
 pub(crate) use instance::InstancePvs;
