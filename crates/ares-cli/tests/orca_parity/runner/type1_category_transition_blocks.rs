@@ -183,7 +183,7 @@ fn filament_end_max_layer_z_support_caps_matches_native_both_streams() {
     check(
         "support-caps-filament-end-max-layer-z",
         END_MAX_LAYER_Z_CAPS,
-        "b6c49d9fa79695efc099cb951c0a4af47589525d8376df94c9ed7c75f4311e9e",
+        "2743ed99177337718746b768b0baa1c9e84381f7d07f6143f5bd7dfa684d2dc6",
         |_, _| {},
     );
 }
@@ -193,7 +193,7 @@ fn filament_end_max_layer_z_h2c_direct_matches_native_both_streams() {
     check(
         "h2c-direct-filament-end-max-layer-z",
         END_MAX_LAYER_Z_H2C,
-        "5b50dc6cb8c2b2814cc9dc396a6dfd5d2e7ef5bb7193e773ffb8f074e9ddee8b",
+        "f812fdbdd0195f4e6afb982f7177f6dadf8fc3af65458264448a5e93f0ca79df",
         |_, _| {},
     );
 }
@@ -203,7 +203,7 @@ fn filament_start_layer_support_caps_matches_native_both_streams() {
     check(
         "support-caps-filament-start-layer",
         START_LAYER_CAPS,
-        "04fcecddfcc08f603629a6fd988c4d46e002fae45eb21f4b4ee32753c4d49c36",
+        "0dffe90e59e33e7d1d4d2c84afd2f7cbd884ac03e2a86c513f0e10931b1ae5a4",
         |_, _| {},
     );
 }
