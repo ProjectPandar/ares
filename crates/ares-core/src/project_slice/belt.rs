@@ -155,8 +155,8 @@ pub(super) fn admit(
                 | ProcessSupportStyle::Grid
                 | ProcessSupportStyle::Snug,
             ) => true,
-            (ProcessSupportType::NormalAuto, _)
-            | (
+            (ProcessSupportType::NormalAuto, _) => true,
+            (
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::TreeHybrid
                 | ProcessSupportStyle::Organic
