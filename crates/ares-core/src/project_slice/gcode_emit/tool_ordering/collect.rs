@@ -196,6 +196,11 @@ fn next_support_extruder(
     let mut next = current;
     let mut minimum = f32::MAX;
     for &id in candidates {
+        // ToolOrdering.cpp:978-983 reads past the matrix for a raw id above the filament
+        // count (undefined); a filament that does not exist has no flush entry.
+        if id >= width {
+            continue;
+        }
         let soluble = runtime
             .filament_soluble
             .0

@@ -149,3 +149,9 @@ Ares takes the maximum only across existing normal columns for used heads. If no
 The same archive has two nozzle diameters but only one nozzle volume. `GCodeProcessor.cpp:3147–3150` asserts equal lengths and sizes the volume vector to one; with assertions disabled, the tool-change reset at `:8099` indexes that vector at head 1. Ares uses zero retained purge volume for an absent column, the same default it uses for a missing nozzle volume in Elegoo purge accounting. It leaves present values, including nils, unchanged.
 
 The legacy no-count Hybrid archive tests only defined Ares behavior. Native Hybrid parity uses populated-inventory witnesses with the required columns present.
+
+## Addendum: Support next extruder past the filament count
+
+At `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`, a support layer with no object extrusion, `support_filament = 0` and a set `support_interface_filament` picks its base filament in `GCode/ToolOrdering.cpp:962-989`. `get_next_extruder` walks `Print::extruders()`. That list includes a raw height-range, volume or object `extruder` above the filament count (`Print.cpp:705-726`). It then reads `wipe_volumes[extruder_interface - 1][extruder_id]` with `operator[]` (`:978-983`). For an id at or past the matrix width, that read is out of range. Upstream behaviour there is undefined, and no Native value is ported.
+
+Ares (`project_slice/gcode_emit/tool_ordering/collect.rs`, `next_support_extruder`) skips a candidate at or past the flush matrix width: a filament that does not exist has no flush entry. It picks among the existing columns only. Ares makes no parity claim on that path, and fixtures keep support off when a raw id exceeds the count. See [raw extruder above the filament count](raw-extruder-above-filament-count.md).

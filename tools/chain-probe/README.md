@@ -380,3 +380,29 @@ Build with the pinned toolchain using `align-z.nix` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary
 accepts:
 `align-z-actions control|align-bottom|align-top input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## extruder-clip.cpp — source-level undo-restored extruder oracle
+
+`extruder-clip.cpp` loads a Bambu 3MF through `Model::read_from_archive`.
+The load sets an object `extruder` that is `0` or above the saved filament
+count to `1` (`bbs_3mf.cpp:2376-2384`). In `restore` mode the probe then
+writes the requested `extruder` back onto every object. That is the state
+`UndoRedo::StackImpl::load_snapshot` (`UndoRedo.cpp:1009-1022`) restores
+after a Delete removed the slot: the snapshot's `ModelObject` config, with no
+load reset. `loaded` mode slices the load result unchanged.
+
+The probe slices the whole model through `Print::apply`, `validate`,
+`process` and `export_gcode` as the CLI does:
+- the BBL flag comes from `printer_model` (`OrcaSlicer.cpp:6990-7005`);
+- objects are labelled by their loaded ids (`OrcaSlicer.cpp:6583`);
+- the `extruder_ams_count` default is added only for more than one nozzle
+  (`OrcaSlicer.cpp:6932-6969`).
+
+It does not store or reopen the model. The receipt lists each object's
+`extruder` after the load and before the slice.
+
+Build with the pinned toolchain using `extruder-clip.nix` and
+`ORCA_BUILD_TASKSET=24-31`. Set `ORCA_EXTRUDER_CLIP_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary
+accepts:
+`extruder-clip-actions loaded|restore extruder input.3mf resources data-dir output.gcode output.json`.

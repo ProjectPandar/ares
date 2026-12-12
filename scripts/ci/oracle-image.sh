@@ -75,6 +75,9 @@ compute_tag() {
           tools/chain-probe/align-z.cpp \
           tools/chain-probe/align-z.patch \
           tools/chain-probe/align-z-fixture.py \
+          tools/chain-probe/extruder-clip.nix \
+          tools/chain-probe/extruder-clip.cpp \
+          tools/chain-probe/extruder-clip.patch \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -155,7 +158,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -186,7 +189,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded"):
+            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -235,6 +238,7 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-center", "align-center-seeded"), "align-center-actions", "align-center"),
         (("distribute", "distribute-seeded"), "distribute-actions", "distribute"),
         (("align-z", "align-z-seeded"), "align-z-actions", "align-z"),
+        (("extruder-clip", "extruder-clip-seeded"), "extruder-clip-actions", "extruder-clip"),
     )
     for keys, dirname, label in observers:
         if key not in keys:
