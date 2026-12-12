@@ -18,7 +18,7 @@ NIXPKGS_URL="github:NixOS/nixpkgs/dc56dcbed57fa354b45a3a68a4eedd74663ae5ce"
 nixpkgs="${ORCA_PROCGCODE_NIXPKGS:-$(nix eval --raw --expr "(builtins.getFlake \"$NIXPKGS_URL\").outPath")}"
 
 case "$variant" in
-  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|split|split-seeded|center|center-seeded|drop|drop-seeded|center-multi|center-multi-seeded|align-front|align-front-seeded|align-back|align-back-seeded|align-left-right|align-left-right-seeded|align-center|align-center-seeded|distribute|distribute-seeded|align-z|align-z-seeded|align-cross-plate|align-cross-plate-seeded|align-centerz-distributez|align-centerz-distributez-seeded)
+  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|split|split-seeded|center|center-seeded|drop|drop-seeded|center-multi|center-multi-seeded|align-front|align-front-seeded|align-back|align-back-seeded|align-left-right|align-left-right-seeded|align-center|align-center-seeded|distribute|distribute-seeded|align-z|align-z-seeded|align-cross-plate|align-cross-plate-seeded|align-centerz-distributez|align-centerz-distributez-seeded|align-to-plate|align-to-plate-seeded)
     if [ "$variant" = "distribute-seeded" ]; then
       ORCA_DISTRIBUTE_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
         exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
@@ -28,6 +28,11 @@ case "$variant" in
       ORCA_ALIGN_Z_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
         exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
         --file "$repo/tools/chain-probe/align-z.nix"
+    fi
+    if [ "$variant" = "align-to-plate-seeded" ]; then
+      ORCA_ALIGN_TO_PLATE_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
+        exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
+        --file "$repo/tools/chain-probe/align-to-plate.nix"
     fi
     if [ "$variant" = "align-centerz-distributez-seeded" ]; then
       ORCA_ALIGN_CENTERZ_DISTRIBUTEZ_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \

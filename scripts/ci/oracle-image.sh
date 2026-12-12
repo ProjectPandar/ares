@@ -80,6 +80,10 @@ compute_tag() {
           tools/chain-probe/align-centerz-distributez.cpp \
           tools/chain-probe/align-centerz-distributez.patch \
           tools/chain-probe/align-centerz-distributez-fixture.py \
+          tools/chain-probe/align-to-plate.nix \
+          tools/chain-probe/align-to-plate.cpp \
+          tools/chain-probe/align-to-plate.patch \
+          tools/chain-probe/align-to-plate-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -163,7 +167,7 @@ for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move
             "segment-colors", "preset-select", "three-mf-import", "split", "split-seeded", "center",
             "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded",
             "align-front", "align-front-seeded", "align-back", "align-back-seeded",
-            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded",
+            "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -248,6 +252,7 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-z", "align-z-seeded"), "align-z-actions", "align-z"),
         (("align-cross-plate", "align-cross-plate-seeded"), "align-cross-plate-actions", "align-cross-plate"),
         (("align-centerz-distributez", "align-centerz-distributez-seeded"), "align-centerz-distributez-actions", "align-centerz-distributez"),
+        (("align-to-plate", "align-to-plate-seeded"), "align-to-plate-actions", "align-to-plate"),
     )
     for keys, dirname, label in observers:
         if key not in keys:
