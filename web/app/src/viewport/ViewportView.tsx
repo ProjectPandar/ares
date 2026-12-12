@@ -23,6 +23,7 @@ import type { GizmoMode } from "./gizmos";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
+import { useColorPainting } from "./useColorPainting";
 import { themeColors } from "./viewportColors";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
@@ -216,6 +217,7 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
+  useColorPainting(viewport, scene);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(
