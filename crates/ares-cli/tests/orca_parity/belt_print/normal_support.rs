@@ -2,6 +2,8 @@ use super::{ARGS, CUBE, OrcaRunner, golden, run_ares, stages};
 
 #[path = "normal_support/brim.rs"]
 mod brim;
+#[path = "normal_support/manual_unpainted.rs"]
+mod manual_unpainted;
 #[path = "normal_support/multipart_volumes.rs"]
 mod multipart_volumes;
 #[path = "normal_support/paint_angle.rs"]

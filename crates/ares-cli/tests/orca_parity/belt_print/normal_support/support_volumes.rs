@@ -228,14 +228,6 @@ fn support_volumes_reject_mixed_annotations_and_printable_regions() {
 }
 
 #[test]
-fn manual_support_without_annotations_remains_unsupported_for_belt_copies() {
-    rejects_project(
-        Some("multi_placement_support"),
-        fixture_on(ACROSS, Axis::X, "0", MANUAL),
-    );
-}
-
-#[test]
 fn a_single_belt_placement_rejects_combining_a_negative_volume_with_an_enforcer() {
     let input = fixture_on(&single_placement(), Axis::X, "0", MANUAL);
     let cutter = Volume {
