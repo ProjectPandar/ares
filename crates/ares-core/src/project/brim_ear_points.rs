@@ -129,6 +129,12 @@ impl ProjectObject {
         self.brim_points = points;
     }
 
+    /// `Print.hpp:419-423`: the painted arm of `has_brim()` tests the raw
+    /// loaded point list, not the filtered ear centers.
+    pub(crate) fn has_brim_points(&self) -> bool {
+        !self.brim_points.is_empty()
+    }
+
     /// `Brim.cpp:411–428`: map the full model-space point through the first
     /// instance's linear transform into the first layer's mesh-centered space. The
     /// emit-stage instance translation already carries the load-time

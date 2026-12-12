@@ -4,7 +4,7 @@
 
 use crate::{
     ProcessBrimType, SliceError,
-    project::effective_config::usage::supported_brim,
+    project::effective_config::usage::has_brim,
     project_slice::perimeters::{
         classic::traversal::PreparedPostClassicTraversal, flow::build_nonbridging_flow,
     },
@@ -33,8 +33,10 @@ impl BrimPlan {
         // brim generation. Print.hpp:419-423 excludes raft objects from
         // that decision, not from the subsequent geometry pass.
         if belt_printer
-            || !(0..traversal.objects.len())
-                .any(|index| supported_brim(&traversal.print_object_config(index).0.object))
+            || !(0..traversal.objects.len()).any(|index| {
+                let (object, _) = traversal.print_object_config(index);
+                has_brim(&object.object, owner::has_brim_points(traversal, index))
+            })
         {
             return Ok(GeneratedBrims {
                 plans: (0..traversal.objects.len()).map(|_| None).collect(),
@@ -108,6 +110,8 @@ impl BrimPlan {
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
         let (resolved, _) = traversal.print_object_config(object_index);
         let options = &resolved.object;
+        let brim_points_present = owner::has_brim_points(traversal, object_index);
+        // Brim.cpp:501-503,582-594: painted outer brim has no width condition.
         let emits_brim = matches!(
             options.brim_type,
             ProcessBrimType::AutoBrim
@@ -118,7 +122,8 @@ impl BrimPlan {
                 | ProcessBrimType::Painted
                 | ProcessBrimType::LeadingEdgeOnly
         ) && (options.brim_type == ProcessBrimType::AutoBrim
-            || options.brim_width.0 > 0.0);
+            || options.brim_width.0 > 0.0
+            || (options.brim_type == ProcessBrimType::Painted && brim_points_present));
         let object = &traversal.objects[object_index]
             .predecessor
             .predecessor
@@ -213,12 +218,12 @@ impl BrimPlan {
         let source = outline::select(raw.clone(), efc_bottom.as_deref())?;
         let spacing_mm = scale.unscale(spacing_units);
         let brim_width_mm = geometry::even_width_mm(options.brim_width.0, spacing_mm);
-        // Brim.cpp:582–594: painted discs use point radii, not the rounded width.
-        let painted_with_positive_width =
-            options.brim_type == ProcessBrimType::Painted && options.brim_width.0 > 0.0;
+        // Brim.cpp:354-361,582-594: painted discs use point radii, not width.
+        let painted_with_points =
+            options.brim_type == ProcessBrimType::Painted && brim_points_present;
         if brim_width_mm <= 0.0
             && options.brim_type != ProcessBrimType::AutoBrim
-            && !painted_with_positive_width
+            && !painted_with_points
         {
             return Ok(None);
         }

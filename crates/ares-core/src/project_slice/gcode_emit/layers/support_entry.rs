@@ -76,11 +76,12 @@ pub(super) fn emit(
         .find(|object| object.source_object_index == source_object_index)
         .unwrap();
     let source = &traversal.project.objects()[source_object_index];
-    let has_brim = traversal
-        .resolved
-        .objects
-        .iter()
-        .any(|object| crate::project::effective_config::usage::supported_brim(&object.object));
+    let has_brim = traversal.resolved.objects.iter().any(|object| {
+        crate::project::effective_config::usage::has_brim(
+            &object.object,
+            traversal.project.objects()[object.source_object_index].has_brim_points(),
+        )
+    });
     let spacing =
         default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
     let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
