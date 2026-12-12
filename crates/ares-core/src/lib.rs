@@ -41,6 +41,7 @@ pub use geometry::{ConvexHull3d, convex_hull_3d};
 
 pub use downward::{DownwardMachine, compatible_downward_machines};
 pub use extrusion_entity::ExtrusionRole;
+pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{
     GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics, ProcessedGCode,
     SlicedArchive, SlicedArchiveObject,

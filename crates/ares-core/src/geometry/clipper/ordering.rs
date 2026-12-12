@@ -1,9 +1,11 @@
 mod gcc;
 mod heap;
 mod stable;
+mod unordered_map;
 pub(crate) use gcc::fixed_gcc_sort_by;
 use heap::{make_heap, sort_heap};
 pub(crate) use stable::stable_sort_by;
+pub(crate) use unordered_map::{GccHashMap, GccIntHashMap};
 
 // Apache-2.0 WITH LLVM-exception rewrite of the separately audited MSVC STL
 // 14.44 `sort` control flow used as the fixed comparator-compatibility target.

@@ -20,6 +20,7 @@ mod finish;
 pub(super) mod footprint;
 mod header;
 mod klipper_acceleration;
+mod layer_filaments;
 mod layer_gcode;
 mod layers;
 pub(crate) mod lexer;
