@@ -55,6 +55,8 @@ const plater = {
     ),
   centerObject: (object: number) =>
     (session as unknown as { centerObject: (object: number) => Promise<unknown> }).centerObject(object),
+  centerObjects: (objects: number[]) =>
+    (session as unknown as { centerObjects: (objects: number[]) => Promise<unknown> }).centerObjects(objects),
   dropObject: (object: number) =>
     (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
