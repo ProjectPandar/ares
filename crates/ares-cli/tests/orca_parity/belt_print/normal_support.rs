@@ -1,5 +1,7 @@
 use super::{ARGS, CUBE, OrcaRunner, golden, run_ares, stages};
 
+#[path = "normal_support/angle.rs"]
+mod angle;
 #[path = "normal_support/brim.rs"]
 mod brim;
 #[path = "normal_support/manual_multi_slot.rs"]
