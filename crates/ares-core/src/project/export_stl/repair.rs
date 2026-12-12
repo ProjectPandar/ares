@@ -5,7 +5,10 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod self_intersection;
 
-pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
+pub(super) fn exact_cleanup(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
             "STL repair requires one vertex-connected input shell",
@@ -19,8 +22,13 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
         .map(|(i, &p)| *index.entry(coordinate_key(p)).or_insert(i))
         .collect();
     let mut cleaned = Vec::with_capacity(faces.len());
+    let mut provenance: Vec<Vec<usize>> = Vec::new();
     let mut seen = HashMap::new();
-    for face in faces.iter().map(|face| face.map(|i| merged[i])) {
+    for (source, face) in faces
+        .iter()
+        .enumerate()
+        .map(|(source, face)| (source, face.map(|i| merged[i])))
+    {
         let [a, b, c] = face;
         if a == b || b == c || a == c {
             continue;
@@ -30,13 +38,17 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
         let odd = (a > b) ^ (b > c) ^ (a > c);
         match seen.entry(key) {
             Entry::Vacant(entry) => {
-                entry.insert(odd);
+                entry.insert((odd, cleaned.len()));
                 cleaned.push(face);
+                provenance.push(vec![source]);
             }
-            Entry::Occupied(entry) if *entry.get() != odd => {
+            Entry::Occupied(entry) if entry.get().0 != odd => {
                 return Err(unsupported("STL repair of opposite coincident faces"));
             }
-            Entry::Occupied(_) => {}
+            Entry::Occupied(entry) => {
+                let kept = entry.get().1;
+                provenance[kept].push(source);
+            }
         }
     }
     let Some(used) = closed_shell(&cleaned) else {
@@ -72,7 +84,7 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
         }
         *faces = cleaned;
     }
-    Ok(())
+    Ok(provenance)
 }
 
 fn find(parents: &mut [usize], mut i: usize) -> usize {

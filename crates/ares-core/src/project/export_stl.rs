@@ -308,7 +308,7 @@ fn export_models<'a>(
         .enumerate()
         .map(|(index, mut mesh)| {
             if repair {
-                repair::exact_cleanup(&mesh.vertices, &mut mesh.faces)?;
+                let _ = repair::exact_cleanup(&mesh.vertices, &mut mesh.faces)?;
             }
             let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
             if !filename.ends_with(".stl") {
