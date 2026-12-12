@@ -1,4 +1,5 @@
 mod booleans;
+mod points_groups;
 mod preset_lists;
 mod print_options;
 mod project_actions;

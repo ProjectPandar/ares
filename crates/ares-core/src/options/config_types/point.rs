@@ -129,11 +129,13 @@ impl<'de> Deserialize<'de> for Point2dGroups {
         D: Deserializer<'de>,
     {
         deserialize_strings(deserializer, |group| {
-            if group.is_empty() {
-                Ok(Vec::new())
-            } else {
-                group.split(',').map(parse_point).collect()
-            }
+            // Config.hpp:1756-1768: points split on ',' with getline
+            // semantics, coordinates extracted leniently into a
+            // zero-initialized point.
+            Ok(group
+                .split_terminator(',')
+                .map(parse_lenient_point)
+                .collect())
         })
         .map(Self)
     }
@@ -150,17 +152,21 @@ fn parse_point(value: &str) -> Result<Point2d, &'static str> {
     Ok(Point2d { x, y })
 }
 
-fn parse_vector_point(value: &str) -> Result<Point2d, &'static str> {
-    if value.contains('|') || value.contains(';') || value.contains("..") {
-        return Err("Orca point vectors cannot contain extended volume markers");
-    }
+fn parse_lenient_point(value: &str) -> Point2d {
     let mut coordinates = value.split('x');
     let x = point_vector_coordinate(coordinates.next().unwrap_or_default());
     let y = coordinates
         .next()
         .map(point_vector_coordinate)
         .unwrap_or(0.0);
-    Ok(Point2d { x, y })
+    Point2d { x, y }
+}
+
+fn parse_vector_point(value: &str) -> Result<Point2d, &'static str> {
+    if value.contains('|') || value.contains(';') || value.contains("..") {
+        return Err("Orca point vectors cannot contain extended volume markers");
+    }
+    Ok(parse_lenient_point(value))
 }
 
 fn parse_coordinate(value: Option<&str>) -> Result<f64, &'static str> {
