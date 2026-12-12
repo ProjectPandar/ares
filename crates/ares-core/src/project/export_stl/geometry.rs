@@ -20,7 +20,7 @@ pub(super) struct Mesh {
     pub faces: Vec<Face>,
     center: [f64; 3],
     offset: [f64; 3],
-    unit_converted: bool,
+    pub(super) unit_converted: bool,
 }
 
 impl Mesh {
@@ -165,6 +165,9 @@ pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), Sli
 /// an STL import of the same geometry would produce
 /// (`ModelObject::add_volume` centers every volume alike).
 pub(super) fn arranged_model(mesh: &Mesh) -> crate::ImportedStl {
+    if mesh.unit_converted {
+        return orientation_model(mesh);
+    }
     let model = mesh_model(mesh, mesh.center);
     crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
 }
