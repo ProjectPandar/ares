@@ -56,10 +56,17 @@ pub(super) fn command() -> Command {
                 ValueParser::new(parse_scalar_float_or_percent_operand)
             }
             OptionValueKind::Floats => ValueParser::new(vector_parsers::parse_float_operand),
+            OptionValueKind::FloatsNullable => {
+                ValueParser::new(vector_parsers::parse_float_nullable_operand)
+            }
             OptionValueKind::FloatsOrPercents => {
                 ValueParser::new(vector_parsers::parse_float_or_percent_operand)
             }
             OptionValueKind::Percents => ValueParser::new(vector_parsers::parse_percent_operand),
+            OptionValueKind::PercentsNullable => {
+                ValueParser::new(vector_parsers::parse_percent_nullable_operand)
+            }
+            OptionValueKind::Point => ValueParser::new(vector_parsers::parse_point_operand),
             OptionValueKind::Ints | OptionValueKind::IntsNullable => {
                 let nullable = definition.kind == OptionValueKind::IntsNullable;
                 ValueParser::new(move |operand: &str| {
@@ -91,7 +98,6 @@ pub(super) fn command() -> Command {
             OptionValueKind::Points => ValueParser::new(points_groups::parse_points_operand),
             OptionValueKind::PointsGroups => ValueParser::new(points_groups::parse_operand),
             OptionValueKind::Strings => strings::parser(metadata.key),
-            _ => continue,
         };
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
@@ -234,6 +240,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     | OptionValueKind::FloatOrPercent
                     | OptionValueKind::Bool
                     | OptionValueKind::String
+                    | OptionValueKind::Point
             ) {
                 operands.next_back().cloned().into_iter().collect()
             } else if option_definition(key).unwrap().kind == OptionValueKind::PointsGroups {

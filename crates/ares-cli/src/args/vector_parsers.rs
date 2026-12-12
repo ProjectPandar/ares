@@ -1,13 +1,31 @@
 use super::booleans::native_bool;
 
+fn float_element(token: &str) -> Result<String, String> {
+    token
+        .parse::<f64>()
+        .is_ok_and(f64::is_finite)
+        .then(|| token.to_owned())
+        .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+}
+
+fn percent_element(token: &str) -> Result<String, String> {
+    // Config.hpp:1298–1329: an optional input suffix is always serialized as `%`.
+    let number = token.strip_suffix('%').unwrap_or(token).trim_end();
+    number
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|_| format!("{number}%"))
+        .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
+}
+
 pub(super) fn parse_float_operand(operand: &str) -> Result<String, String> {
-    parse_nullable_vector_operand(operand, false, |token| {
-        token
-            .parse::<f64>()
-            .is_ok_and(f64::is_finite)
-            .then(|| token.to_owned())
-            .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
-    })
+    parse_nullable_vector_operand(operand, false, float_element)
+}
+
+pub(super) fn parse_float_nullable_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:932-953: nullable floats additionally accept the `nil` sentinel.
+    parse_nullable_vector_operand(operand, true, float_element)
 }
 
 pub(super) fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
@@ -15,16 +33,22 @@ pub(super) fn parse_float_or_percent_operand(operand: &str) -> Result<String, St
 }
 
 pub(super) fn parse_percent_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1298–1329: an optional input suffix is always serialized as `%`.
-    parse_nullable_vector_operand(operand, false, |token| {
-        let number = token.strip_suffix('%').unwrap_or(token).trim_end();
-        number
-            .parse::<f64>()
-            .ok()
-            .filter(|value| value.is_finite())
-            .map(|_| format!("{number}%"))
-            .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
-    })
+    parse_nullable_vector_operand(operand, false, percent_element)
+}
+
+pub(super) fn parse_percent_nullable_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1300-1329: nullable percents additionally accept the `nil` sentinel.
+    parse_nullable_vector_operand(operand, true, percent_element)
+}
+
+pub(super) fn parse_point_operand(operand: &str) -> Result<String, String> {
+    // Config.hpp:1534-1570: `ConfigOptionPoint` accepts the `x,y` and the
+    // `xXy` spellings; validation reuses the core decoder, the one
+    // implementation of that deserialize.
+    let token = operand.trim();
+    ares_core::decode_config_value(ares_core::OptionValueKind::Point, token)
+        .map(|_| token.to_owned())
+        .map_err(|_| "expected a point as x,y or xXy".to_owned())
 }
 
 pub(super) fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {
