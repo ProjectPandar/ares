@@ -16,7 +16,9 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
-use meshes::{U_POLYGON, flipped_cube, l_prism, mesh_fixture, prism};
+use meshes::{
+    U_POLYGON, corner_pushed_cube, flipped_cube, folded_cube, l_prism, mesh_fixture, prism,
+};
 
 #[test]
 fn cli_repair_sliced_route_control_matches_native() {
@@ -56,6 +58,31 @@ fn cli_repair_ushape_saved_volume_matches_native() {
         .keep();
     let fixture = root.join("ushape.3mf");
     fs::write(&fixture, mesh_fixture(prism(&U_POLYGON))).unwrap();
+    let resaved = resaved_by_native(&runner, &root, &fixture);
+    compare_input(&resaved, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_widespread_corner_saved_volume_matches_native() {
+    compare_resaved("corner.3mf", corner_pushed_cube());
+}
+
+#[test]
+fn cli_repair_folded_cube_saved_volume_matches_native() {
+    compare_resaved("folded.3mf", folded_cube());
+}
+
+fn compare_resaved(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-repair-resaved-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let fixture = root.join(name);
+    fs::write(&fixture, mesh_fixture(mesh)).unwrap();
     let resaved = resaved_by_native(&runner, &root, &fixture);
     compare_input(&resaved, &["--repair", "--slice", "1"], None);
 }
