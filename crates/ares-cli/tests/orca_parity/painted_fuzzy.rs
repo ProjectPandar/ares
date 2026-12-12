@@ -15,14 +15,26 @@ const UPSTREAM: &[&str] = &[
     "PrintObjectSlice.cpp:1033-1141,1227-1243",
     "Feature/FuzzySkin/FuzzySkin.cpp:415-473,502-684",
 ];
-const CASES: [(&str, &str); 2] = [
+const CASES: [(&str, &str, &str); 4] = [
     (
         "stock-fuzzy-unpainted",
         "603c3228513e194c6fccabea843ba3640b3b96aefa7b4728ea902c9f59fa8357",
+        "displacement",
     ),
     (
         "stock-fuzzy-painted-face",
         "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+        "displacement",
+    ),
+    (
+        "stock-fuzzy-painted-face-ripple-extrusion",
+        "988b5c231c7ae6bd4e11a4ca2eec8db7d5b8c93af69c1f9af6def11cae30426c",
+        "extrusion",
+    ),
+    (
+        "stock-fuzzy-painted-face-ripple-combined",
+        "c781df35707df5282d2c9cefac0680d8d1d3f1415a6c31ca659266573ae053ca",
+        "combined",
     ),
 ];
 
@@ -69,7 +81,7 @@ fn wall_activity(gcode: &str) -> Value {
         "ordered_positive_wall_XYE_sha256": sha(walls.join("\n").as_bytes())})
 }
 
-fn assert_native(reference: &NativeCase, replay: &NativeCase) -> Value {
+fn assert_native(reference: &NativeCase, replay: &NativeCase, mode: &str) -> Value {
     let mut observed = Vec::new();
     for native in [reference, replay] {
         for (key, value) in [
@@ -79,7 +91,7 @@ fn assert_native(reference: &NativeCase, replay: &NativeCase) -> Value {
             ("fuzzy_skin_thickness", "0.2"),
             ("fuzzy_skin_point_distance", "0.3"),
             ("fuzzy_skin_first_layer", "0"),
-            ("fuzzy_skin_mode", "displacement"),
+            ("fuzzy_skin_mode", mode),
             ("fuzzy_skin_ripples_per_layer", "15"),
             ("fuzzy_skin_ripple_offset", "50%"),
             ("fuzzy_skin_layers_between_ripple_offset", "1"),
@@ -110,7 +122,7 @@ fn assert_native(reference: &NativeCase, replay: &NativeCase) -> Value {
 fn painted_fuzzy_native_preflight() {
     let mut qualified = Vec::new();
     let mut activities = Vec::new();
-    for (label, digest) in CASES {
+    for (label, digest, mode) in CASES {
         let project = input(label);
         let (reference, replay) = native_stream_case::qualify(
             ("painted-fuzzy-preflight", UPSTREAM),
@@ -119,7 +131,7 @@ fn painted_fuzzy_native_preflight() {
             digest,
             false,
         );
-        activities.push(assert_native(&reference, &replay));
+        activities.push(assert_native(&reference, &replay, mode));
         qualified.push(json!({"case":label,"input_sha256":sha(&project),
             "reference":reference.root,"replay":replay.root}));
     }
@@ -138,14 +150,14 @@ fn painted_fuzzy_native_preflight() {
 }
 
 fn check(index: usize) {
-    let (label, digest) = CASES[index];
+    let (label, digest, mode) = CASES[index];
     native_stream_case::check(
         ("painted-fuzzy", UPSTREAM),
         label,
         &input(label),
         digest,
-        (false, |reference, replay| {
-            assert_native(reference, replay);
+        (false, move |reference, replay| {
+            assert_native(reference, replay, mode);
         }),
     );
 }
@@ -158,4 +170,14 @@ fn painted_fuzzy_unpainted_control() {
 #[test]
 fn painted_fuzzy_painted_face() {
     check(1);
+}
+
+#[test]
+fn painted_fuzzy_painted_face_ripple_extrusion() {
+    check(2);
+}
+
+#[test]
+fn painted_fuzzy_painted_face_ripple_combined() {
+    check(3);
 }
