@@ -320,6 +320,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [activatePlateViewer(request.sessionId, request.plate), []];
     case "platerPlateFilamentGrouping":
       return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
+    case "platerShowsFlushOptions":
+      return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
     case "platerSetPlateFilamentGrouping": {
       const { sessionId, index, mode, maps } = request;
       const changed = sessions.get(sessionId)!.setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));

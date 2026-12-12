@@ -1,5 +1,5 @@
 //! A plate's filaments and the instances it holds whole (`PartPlate.cpp` at v2.5.0-beta
-//! `345efec64`): `get_extruders(true, config, config)` (`:3075-3250`) with
+//! `345efec64`): `get_extruders(conside_custom_gcode, config, config)` (`:3075-3250`) with
 //! `ModelVolume::get_extruders` (`Model.cpp:2690-2740`), and `contain_instance_totally` /
 //! `contain_any_instance_totally` (`PartPlate.cpp:4494-4521`) over `check_outside` (`outside.rs`).
 
@@ -73,12 +73,14 @@ impl PlateList {
         Ok(false)
     }
 
-    /// `get_extruders(true, config, config)`: the 1-based filaments the plate's objects, their
-    /// supports and its tool changes use, mixed slots expanded.
+    /// `get_extruders(custom_gcode, config, config)`: the 1-based filaments the plate's objects,
+    /// their supports and, with `custom_gcode` (`conside_custom_gcode`), its tool changes use,
+    /// mixed slots expanded.
     pub(in crate::plater) fn plate_extruders(
         &self,
         index: usize,
         inputs: OutsideInputs<'_>,
+        custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
         let (project, config, _) = inputs;
         let mut extruders = Vec::new();
@@ -163,14 +165,21 @@ impl PlateList {
             extruders.extend(role_filament(Some(top), top_surface));
             extruders.extend(role_filament(Some(bottom), bottom_surface));
         }
-        let filaments = config.option("filament_colour").strings().len() as i32;
-        let gcodes = self.plates[index]
-            .source
-            .and_then(|source| project.plates_custom_gcodes().get(&(source as i32)));
-        for item in gcodes.into_iter().flat_map(|info| &info.gcodes) {
-            if item.kind == CustomGCodeType::ToolChange && item.extruder as i32 <= filaments {
-                extruders.push(item.extruder as i32);
-            }
+        if custom_gcode {
+            let filaments = config.option("filament_colour").strings().len() as i32;
+            let gcodes = self.plates[index]
+                .source
+                .and_then(|source| project.plates_custom_gcodes().get(&(source as i32)));
+            extruders.extend(
+                gcodes
+                    .into_iter()
+                    .flat_map(|info| &info.gcodes)
+                    .filter(|item| {
+                        item.kind == CustomGCodeType::ToolChange
+                            && item.extruder as i32 <= filaments
+                    })
+                    .map(|item| item.extruder as i32),
+            );
         }
         extruders.sort_unstable();
         extruders.dedup();
