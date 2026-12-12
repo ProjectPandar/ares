@@ -2,8 +2,8 @@
 
 use super::region::{self, Region};
 use crate::{
-    FloatOrPercent, Point3d, ProcessBrimType, ProcessDraftShield, ProjectObject, ProjectSettings,
-    ProjectVolumeType, SliceError,
+    FloatOrPercent, Point3d, ProcessDraftShield, ProjectObject, ProjectSettings, ProjectVolumeType,
+    SliceError,
     fill::lightning::generator::SupportSettings,
     geometry::{BoundingBox, Point, Polygon},
     project::effective_config::types::ResolvedProjectObject,
@@ -20,6 +20,7 @@ use crate::{
 
 pub(super) struct ProjectInputs<'a> {
     pub(super) source: &'a ProjectObject,
+    pub(super) sources: &'a [ProjectObject],
     pub(super) resolved: &'a ResolvedProjectObject,
     pub(super) printing_objects: &'a [ResolvedProjectObject],
     pub(super) plan: &'a PlannedPrintObject,
@@ -64,10 +65,10 @@ pub(super) fn generate(
         region::nozzle(first_region.outer_wall_filament_id.0, tree.nozzles) as f32,
     )?;
     let has_brim = project.printing_objects.iter().any(|resolved| {
-        let object = &resolved.object;
-        object.raft_layers.0 <= 0
-            && (object.brim_type == ProcessBrimType::AutoBrim
-                || (object.brim_type != ProcessBrimType::NoBrim && object.brim_width.0 > 0.0))
+        crate::project::effective_config::usage::has_brim(
+            &resolved.object,
+            project.sources[resolved.source_object_index].has_brim_points(),
+        )
     });
     let infinite = print.draft_shield == ProcessDraftShield::Enabled && print.skirt_loops.0 > 0;
     let skirt_layers = if infinite {
