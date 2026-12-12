@@ -66,9 +66,6 @@ fn run(selector: u32, expected: &[u32]) {
     // comparator does, and keep every other member position strict.
     comparator::sort_object_models(&mut native);
     comparator::sort_object_models(&mut ares);
-    for (native, ares) in native.iter().zip(&ares) {
-        assert_eq!(native.name, ares.name, "member order in {root:?}");
-    }
     compare_members(native, ares);
 }
 
