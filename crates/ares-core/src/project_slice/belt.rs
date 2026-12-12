@@ -169,8 +169,9 @@ pub(super) fn admit(
         }
         let (hybrid_landing_layout, organic_layout) =
             tree_support_layouts(resolved, object, source, placements);
-        let ordinary_multipart_grid = options.support_type == ProcessSupportType::NormalAuto
-            && options.support_style == ProcessSupportStyle::Grid
+        // PrintObject.cpp:5095-5127 + PrintApply.cpp:1956-1959: per-PrintObject
+        // normal generation, no volume-count or style condition upstream.
+        let ordinary_multipart = options.support_type == ProcessSupportType::NormalAuto
             && source.volumes().len() > 1
             && source
                 .volumes()
@@ -180,7 +181,7 @@ pub(super) fn admit(
             || admits_modifier_manual(placements, options, source);
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1 && !ordinary_multipart_grid && !admits_manual_volume
+            && (source.volumes().len() != 1 && !ordinary_multipart && !admits_manual_volume
                 || (options.support_type != ProcessSupportType::NormalManual
                     && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
                 || !painted_support::admits(
