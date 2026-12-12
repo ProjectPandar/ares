@@ -165,45 +165,41 @@ pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), Sli
 /// an STL import of the same geometry would produce
 /// (`ModelObject::add_volume` centers every volume alike).
 pub(super) fn arranged_model(mesh: &Mesh) -> crate::ImportedStl {
-    let triangles = mesh
-        .faces
-        .iter()
-        .map(|face| {
-            crate::Triangle::new((*face).map(|index| {
-                let vertex = mesh.vertices[index];
-                crate::Point3::new(
-                    (f64::from(vertex[0]) + mesh.center[0]) as f32,
-                    (f64::from(vertex[1]) + mesh.center[1]) as f32,
-                    (f64::from(vertex[2]) + mesh.center[2]) as f32,
-                )
-            }))
-        })
-        .collect();
-    let model = crate::Model::new(crate::InputFormat::ThreeMf, triangles);
+    let model = mesh_model(mesh, mesh.center);
     crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
 }
 
 /// Orientation model for one plain mesh, with the plain
 /// decomposition (`bbs_3mf.cpp:2337-2358`): the model is built from
-/// the already-centered vertices, so `from_model` re-centers it to
-/// a ≈zero volume offset, and the instance carries the world
-/// offset (bbox center plus build-item offset) instead of the
-/// STL grounding default.
+/// the already-centered vertices with a zero volume offset
+/// (`from_plain_model` runs no second centering), and the instance
+/// carries the world offset (bbox center plus build-item offset)
+/// instead of the STL grounding default.
 pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
+    let model = mesh_model(mesh, [0.0; 3]);
+    let offset: [f64; 3] = std::array::from_fn(|i| mesh.center[i] + mesh.offset[i]);
+    crate::ImportedStl::from_plain_model(
+        &model,
+        its_volume(&mesh.vertices, &mesh.faces),
+        &mesh.name,
+    )
+    .with_plain_instance_offset(Point3d::new(offset[0], offset[1], offset[2]))
+}
+
+fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
     let triangles = mesh
         .faces
         .iter()
         .map(|face| {
             crate::Triangle::new((*face).map(|index| {
                 let vertex = mesh.vertices[index];
-                crate::Point3::new(vertex[0], vertex[1], vertex[2])
+                let point: [f32; 3] =
+                    std::array::from_fn(|axis| (f64::from(vertex[axis]) + shift[axis]) as f32);
+                crate::Point3::new(point[0], point[1], point[2])
             }))
         })
         .collect();
-    let model = crate::Model::new(crate::InputFormat::ThreeMf, triangles);
-    let offset: [f64; 3] = std::array::from_fn(|i| mesh.center[i] + mesh.offset[i]);
-    crate::ImportedStl::from_model(&model, its_volume(&mesh.vertices, &mesh.faces), &mesh.name)
-        .with_plain_instance_offset(Point3d::new(offset[0], offset[1], offset[2]))
+    crate::Model::new(crate::InputFormat::ThreeMf, triangles)
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
