@@ -17,6 +17,7 @@ use crate::{SliceError, project::raw_settings::RawConfigValue};
 
 use super::{
     SliceOptions,
+    decode::decode_config_value_by_key,
     registry::{OptionValueKind, option_definition},
 };
 
@@ -40,5 +41,38 @@ pub(super) fn collect_cli_enum_errors(
     };
     errors.extend(options.validate_gcode_flavor_option()?);
     errors.extend(options.validate_infill_pattern_options()?);
+    Ok(())
+}
+
+const SPIRAL_VASE_KEYS: &[&str] = &[
+    "spiral_mode",
+    "wall_loops",
+    "sparse_infill_density",
+    "top_shell_layers",
+    "enable_support",
+    "enforce_support_layers",
+];
+
+// PrintConfig.cpp:12554-12582 checks the cross-key spiral vase
+// companions over the CLI values plus print-config defaults.
+pub(super) fn collect_cli_spiral_errors(
+    raw: &BTreeMap<String, RawConfigValue>,
+    errors: &mut BTreeMap<String, String>,
+) -> Result<(), SliceError> {
+    let mut values = BTreeMap::new();
+    for key in SPIRAL_VASE_KEYS {
+        let Some(RawConfigValue::Text(token)) = raw.get(*key) else {
+            continue;
+        };
+        let decoded = decode_config_value_by_key(key, token)
+            .map_err(|reason| SliceError::InvalidInput(format!("{key}: {reason}")))?;
+        let value: serde_json::Value = serde_json::from_str(&decoded)
+            .map_err(|error| SliceError::InvalidInput(format!("{key}: {error}")))?;
+        values.insert((*key).to_owned(), value);
+    }
+    let options = SliceOptions { values };
+    for (key, message) in options.validate_spiral_vase_cli_options()? {
+        errors.entry(key).or_insert(message);
+    }
     Ok(())
 }
