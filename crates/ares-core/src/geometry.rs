@@ -44,7 +44,9 @@ pub(crate) use bridge_direction::detect_bridging_direction;
 pub(crate) use chain_points::{chain_points, chain_points_with_start, chain_segments_exact};
 pub(crate) use clipper::ClipOperation;
 pub(crate) use clipper::offset_lines;
-pub(crate) use clipper::ordering::{fixed_gcc_sort_by, fixed_msvc_sort_by, stable_sort_by};
+pub(crate) use clipper::ordering::{
+    GccIntHashMap, fixed_gcc_sort_by, fixed_msvc_sort_by, stable_sort_by,
+};
 pub(crate) use clipper::raw_offset_paths;
 pub(crate) use clipper::union_contours;
 pub(crate) use clipper::z_clip::{

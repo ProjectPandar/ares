@@ -1,8 +1,6 @@
 //! `WipeTower.cpp:4563–4685`: category blocks, depth propagation, and layer types.
-use super::{
-    category_depths::Depths,
-    plan::{Layer, Plan},
-};
+use super::plan::{Layer, Plan};
+use crate::geometry::GccIntHashMap;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13,9 +11,9 @@ pub(super) enum LayerType {
     AboveContact,
 }
 
-fn category_depths(layer: &Layer, plan: &Plan) -> Depths {
+fn category_depths(layer: &Layer, plan: &Plan) -> GccIntHashMap {
     let ids = &plan.categories;
-    let mut categories = Depths::default();
+    let mut categories = GccIntHashMap::default();
     for change in &layer.changes {
         if !plan.needs_ramming(change.old, change.new) {
             categories.add(ids[change.new], change.depth);
@@ -27,7 +25,7 @@ fn category_depths(layer: &Layer, plan: &Plan) -> Depths {
     categories
 }
 
-fn install_layer(blocks: &mut Vec<Block>, layer: usize, categories: &Depths, count: usize) {
+fn install_layer(blocks: &mut Vec<Block>, layer: usize, categories: &GccIntHashMap, count: usize) {
     for (category, depth) in categories.iter() {
         let index = blocks
             .iter()
@@ -52,7 +50,12 @@ fn install_layer(blocks: &mut Vec<Block>, layer: usize, categories: &Depths, cou
     }
 }
 
-fn classify_layers(block: &mut Block, depths: &[Depths], used: &[BTreeSet<i32>], perimeter: f32) {
+fn classify_layers(
+    block: &mut Block,
+    depths: &[GccIntHashMap],
+    used: &[BTreeSet<i32>],
+    perimeter: f32,
+) {
     let category = block.category;
     for (layer, depth) in depths.iter().enumerate() {
         let here = used[layer].contains(&category);

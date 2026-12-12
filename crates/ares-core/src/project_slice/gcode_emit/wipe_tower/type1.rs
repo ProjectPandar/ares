@@ -7,7 +7,6 @@ mod templates;
 mod travel;
 pub(super) use emit::append;
 pub(super) use result::Metadata;
-mod category_depths;
 mod filament;
 mod finish_block;
 mod finish_layer;
