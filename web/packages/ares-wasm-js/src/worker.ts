@@ -2,7 +2,6 @@
 import init, {
   GCodePlugin,
   type PlaterSession,
-  type PlaterSnapshot,
   type PresetCatalog,
   cadTriangleCount,
   decodeConfigValue,
@@ -28,7 +27,7 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { applyEdit } from "./platerEdit.js";
+import { applyEdit, freeSnapshots, handlePlaterSnapshots } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type { Scene } from "./types.js";
@@ -52,8 +51,6 @@ import {
 
 declare const self: DedicatedWorkerGlobalScope;
 
-/** Undo/redo snapshots of each plater session by id (`UndoRedo::Stack`). */
-const snapshots = new Map<number, Map<number, PlaterSnapshot>>();
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 let jsRunnerUrl: string | undefined;
@@ -207,33 +204,20 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
+    case "platerPlateTicks":
+      return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
     case "platerEdit": {
       const session = sessions.get(request.sessionId)!;
       applyEdit(session, request.edit);
-      dropPlateViewers(request.sessionId);
+      // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
+      if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+      else dropPlateViewers(request.sessionId);
       return [JSON.parse(session.layout()), []];
     }
-    case "platerTakeSnapshot": {
-      const { sessionId, snapshotId } = request;
-      const taken = snapshots.get(sessionId) ?? new Map<number, PlaterSnapshot>();
-      taken.set(snapshotId, sessions.get(sessionId)!.takeSnapshot());
-      snapshots.set(sessionId, taken);
-      return [undefined, []];
-    }
-    case "platerLoadSnapshot": {
-      const session = sessions.get(request.sessionId)!;
-      session.loadSnapshot(snapshots.get(request.sessionId)!.get(request.snapshotId)!);
-      dropPlateViewers(request.sessionId);
-      return [JSON.parse(session.layout()), []];
-    }
-    case "platerDropSnapshots": {
-      const taken = snapshots.get(request.sessionId)!;
-      for (const snapshotId of request.snapshotIds) {
-        taken.get(snapshotId)!.free();
-        taken.delete(snapshotId);
-      }
-      return [undefined, []];
-    }
+    case "platerTakeSnapshot":
+    case "platerLoadSnapshot":
+    case "platerDropSnapshots":
+      return handlePlaterSnapshots(request, sessions);
     case "platerArrangeSettings": {
       const session = sessions.get(request.sessionId)!;
       const settings = {
@@ -342,10 +326,17 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
+    case "platerPlateFilamentSequences":
+      return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentSequences(request.index)), []];
+    case "platerSetPlateFilamentSequences": {
+      const { sessionId, index, sequences } = request;
+      const changed = sessions.get(sessionId)!.setPlateFilamentSequences(index, sequences);
+      if (changed) dropPlateViewer(sessionId, index + 1);
+      return [changed, []];
+    }
     case "platerFree":
       dropPlateViewers(request.sessionId);
-      for (const snapshot of snapshots.get(request.sessionId)?.values() ?? []) snapshot.free();
-      snapshots.delete(request.sessionId);
+      freeSnapshots(request.sessionId);
       sessions.get(request.sessionId)!.free();
       sessions.delete(request.sessionId);
       return [undefined, []];

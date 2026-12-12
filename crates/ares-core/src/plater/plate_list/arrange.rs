@@ -2,8 +2,6 @@
 //! the exclusion areas as fixed items, the bed index of an arranged item, its move onto that
 //! plate, and the plate list rebuilt from the arranged instances.
 
-use std::collections::BTreeSet;
-
 use super::{BoundingBox, InstanceKey, OutsideInputs, Plate, PlateList, PlateModel, origin};
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::{
@@ -250,13 +248,8 @@ impl PlateList {
         }
         let cols = compute_colum_count(new_index + 1);
         let old_cols = compute_colum_count(new_index);
-        self.plates.push(Plate {
-            origin: origin(new_index, cols, self.size),
-            instances: BTreeSet::new(),
-            source: None,
-            locked: false,
-            grouping: None,
-        });
+        self.plates
+            .push(Plate::empty(origin(new_index, cols, self.size)));
         self.cols = compute_colum_count(self.plates.len());
         if old_cols != cols {
             for index in 0..self.plates.len() {
