@@ -67,7 +67,10 @@ fn stage_decisions(
                                 .extra_solid_infills
                                 .0
                                 .as_str();
-                            promote::stage_decision(raw, input.planned_layer_index).map(Some)
+                            Ok(Some(promote::stage_decision(
+                                raw,
+                                input.planned_layer_index,
+                            )))
                         }
                         (None, None) => Ok(None),
                         _ => unreachable!("validated O25 slots remain aligned"),

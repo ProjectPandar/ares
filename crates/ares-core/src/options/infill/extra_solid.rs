@@ -1,5 +1,3 @@
-use crate::SliceError;
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ExtraSolidInfills {
     entries: Vec<ExtraSolidEntry>,
@@ -12,13 +10,14 @@ enum ExtraSolidEntry {
 }
 
 impl ExtraSolidInfills {
-
-    pub(crate) fn parse_raw(raw: &str) -> Result<Self, SliceError> {
+    // `check_layer_id_pattern` (`utils.cpp:2222-2303`) is a total
+    // predicate: a token whose parsing fails never matches, and a
+    // non-positive interval or count never matches.
+    pub(crate) fn parse_raw(raw: &str) -> Self {
         let pattern = normalize_pattern(raw);
         if pattern.is_empty() {
-            return Ok(Self::default());
+            return Self::default();
         }
-
         if pattern.contains(',') {
             parse_list(&pattern)
         } else {
@@ -34,11 +33,9 @@ impl ExtraSolidInfills {
             ExtraSolidEntry::Repeating { interval, count } => {
                 layer_number >= interval && layer_number % interval < count
             }
-            ExtraSolidEntry::ExplicitRange { start, count } => {
-                start
-                    .checked_add(count)
-                    .is_some_and(|end| layer_number >= start && layer_number < end)
-            }
+            ExtraSolidEntry::ExplicitRange { start, count } => start
+                .checked_add(count)
+                .is_some_and(|end| layer_number >= start && layer_number < end),
         })
     }
 }
@@ -57,60 +54,74 @@ fn normalize_pattern(raw: &str) -> String {
     pattern
 }
 
-fn parse_list(pattern: &str) -> Result<ExtraSolidInfills, SliceError> {
-    let mut entries = Vec::new();
-    for token in pattern.split(',') {
-        if token.is_empty() {
-            return Err(invalid());
-        }
-        entries.push(parse_explicit_token(token)?);
-    }
-    Ok(ExtraSolidInfills { entries })
+fn parse_list(pattern: &str) -> ExtraSolidInfills {
+    let entries = pattern
+        .split(',')
+        .filter(|token| !token.is_empty())
+        .filter_map(parse_explicit_token)
+        .collect();
+    ExtraSolidInfills { entries }
 }
 
-fn parse_repeating(pattern: &str) -> Result<ExtraSolidInfills, SliceError> {
-    let (interval, count) = if pattern.contains('#') {
-        parse_base_count(pattern)?
+fn parse_repeating(pattern: &str) -> ExtraSolidInfills {
+    let parsed = if pattern.contains('#') {
+        parse_base_count(pattern)
     } else {
-        (parse_positive_usize(pattern)?, 1)
+        parse_positive_int(pattern).map(|interval| (interval, 1))
     };
-    Ok(ExtraSolidInfills {
-        entries: vec![ExtraSolidEntry::Repeating { interval, count }],
-    })
+    let entries = parsed
+        .filter(|(interval, count)| *interval > 0 && *count > 0)
+        .map(|(interval, count)| ExtraSolidEntry::Repeating {
+            interval: interval as usize,
+            count: count as usize,
+        })
+        .into_iter()
+        .collect();
+    ExtraSolidInfills { entries }
 }
 
-fn parse_explicit_token(token: &str) -> Result<ExtraSolidEntry, SliceError> {
+fn parse_explicit_token(token: &str) -> Option<ExtraSolidEntry> {
     if token.contains('#') {
         let (start, count) = parse_base_count(token)?;
-        Ok(ExtraSolidEntry::ExplicitRange { start, count })
+        (start > 0 && count > 0).then_some(ExtraSolidEntry::ExplicitRange {
+            start: start as usize,
+            count: count as usize,
+        })
     } else {
-        let start = parse_positive_usize(token)?;
-        Ok(ExtraSolidEntry::ExplicitRange { start, count: 1 })
+        let start = parse_positive_int(token)?;
+        (start > 0).then_some(ExtraSolidEntry::ExplicitRange {
+            start: start as usize,
+            count: 1,
+        })
     }
 }
 
-fn parse_base_count(token: &str) -> Result<(usize, usize), SliceError> {
-    let (base, count) = token.split_once('#').ok_or_else(invalid)?;
-    if count.contains('#') {
-        return Err(invalid());
-    }
-    let base = parse_positive_usize(base)?;
+fn parse_base_count(token: &str) -> Option<(i32, i32)> {
+    let (base, count) = token.split_once('#')?;
+    let base = parse_positive_int(base)?;
     let count = if count.is_empty() {
         1
     } else {
-        parse_positive_usize(count)?
+        parse_positive_int(count)?
     };
-    Ok((base, count))
+    Some((base, count))
 }
 
-fn parse_positive_usize(text: &str) -> Result<usize, SliceError> {
-    let parsed = text.parse::<i32>().map_err(|_| invalid())?;
-    if parsed <= 0 {
-        return Err(invalid());
+// Mirrors `std::stoi` where it matters: an optional sign and at
+// least one digit are required, parsing stops at the first
+// non-digit, and a value outside the `int` range fails.
+fn parse_positive_int(text: &str) -> Option<i32> {
+    let digits = text
+        .strip_prefix(['+', '-'])
+        .map_or(text, |rest| if rest.is_empty() { text } else { rest });
+    let negative = text.starts_with('-');
+    let digit_end = digits
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(digits.len());
+    if digit_end == 0 {
+        return None;
     }
-    Ok(parsed as usize)
-}
-
-fn invalid() -> SliceError {
-    SliceError::InvalidInput("invalid extra_solid_infills pattern".to_owned())
+    let magnitude: i64 = digits[..digit_end].parse().ok()?;
+    let value = if negative { -magnitude } else { magnitude };
+    i32::try_from(value).ok()
 }
