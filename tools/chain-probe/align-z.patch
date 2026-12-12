@@ -1,0 +1,16 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1267,2 +1267,13 @@
+ add_subdirectory(src)
++
++find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
++if(NOT TARGET opencv_world)
++    add_library(opencv_world INTERFACE)
++    target_link_libraries(opencv_world INTERFACE opencv_core opencv_imgproc opencv_imgcodecs)
++endif()
++find_package(EXPAT REQUIRED MODULE)
++add_executable(align-z-actions align-z.cpp)
++target_compile_features(align-z-actions PRIVATE cxx_std_17)
++target_include_directories(align-z-actions PRIVATE src deps_src)
++target_link_libraries(align-z-actions PRIVATE libslic3r EXPAT::EXPAT)
+ set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)

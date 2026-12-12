@@ -8,7 +8,7 @@ const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
 let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
-type AlignTypeName = "front" | "back" | "left" | "right" | "centerX" | "centerY";
+type AlignTypeName = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top";
 type DistributeTypeName = "x" | "y";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
 type CutPlane = number | { center: number[]; rotation: number[] };
@@ -87,6 +87,16 @@ const plater = {
   alignCenterY: (objects: number[]) =>
     (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
       "centerY",
+      objects,
+    ),
+  alignBottom: (objects: number[]) =>
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
+      "bottom",
+      objects,
+    ),
+  alignTop: (objects: number[]) =>
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
+      "top",
       objects,
     ),
   distributeX: (objects: number[]) =>
