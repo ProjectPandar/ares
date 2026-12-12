@@ -161,6 +161,8 @@ pub(super) fn resolve(
         .map_err(|error| {
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
         })?;
+    // Direct-load route: grow the returned raw the writers read (OrcaSlicer.cpp:3855-3862).
+    project_settings_raw.grow_filament_colour_palette()?;
     let mut materialized_settings_raw = project_settings_raw.clone();
     materialized_settings_raw.complete_filament_variant_defaults(false)?;
     materialized_settings_raw.normalize_preset_filament_config(
