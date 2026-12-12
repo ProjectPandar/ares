@@ -170,6 +170,16 @@ pub(in crate::project::export) fn from_saved_selection(
                     )
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
+            let mut options = settings.overrides.serialized_options()?;
+            options.extend(settings.region_overrides.serialized_options()?);
+            options.insert(
+                "extruder".into(),
+                object
+                    .region_overrides()
+                    .extruder
+                    .map_or(1, |selector| selector.0)
+                    .to_string(),
+            );
             Ok(Object {
                 name: object.name().to_owned(),
                 backup_id: object
@@ -182,15 +192,12 @@ pub(in crate::project::export) fn from_saved_selection(
                             .flatten()
                     }),
                 instances: saved_instances,
-                // bbs_3mf.cpp:8328-8340 writes each object's own config keys.
-                metadata: vec![Metadata {
-                    key: "extruder".into(),
-                    value: object
-                        .region_overrides()
-                        .extruder
-                        .map_or(1, |selector| selector.0)
-                        .to_string(),
-                }],
+                // bbs_3mf.cpp:8324-8326 writes each object's own config
+                // keys with the typed values re-serialized, sorted.
+                metadata: options
+                    .into_iter()
+                    .map(|(key, value)| Metadata { key, value })
+                    .collect(),
                 auto_drop: true,
                 parts: object
                     .volumes()
