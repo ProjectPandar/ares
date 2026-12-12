@@ -7,8 +7,8 @@ use crate::project_slice::belt::support_admission::{
     admits_modifier_manual, admits_negative_manual, admits_support_style, tree_support_layouts,
 };
 use crate::{
-    PrintValidationKind, ProcessDraftShield, ProcessPrintSequence, ProcessSupportStyle,
-    ProcessSupportType, Project, ProjectVolumeType, SliceError,
+    PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessPrintSequence,
+    ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType, SliceError,
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -188,9 +188,26 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         && slots == 2
         && resolved.usage.supported_used_filaments.len() == 2
         && !purge_enabled;
+    let idle_slot_auto_brim = placements == 2
+        && slots == 2
+        && resolved.usage.supported_used_filaments.len() == 1
+        && !purge_enabled
+        && objects.clone().all(|owner| {
+            let options = &owner.object;
+            options.brim_type == ProcessBrimType::AutoBrim
+                && options.brim_width.0 > 0.0
+                && brim::enabled(settings, options)
+                && options.enforce_support_layers.0 == 0
+        });
     if placements > 1
         && !support_brim
-        && !brim::admits_placements(settings, slots, two_slot_outer_brim, objects.clone())
+        && !brim::admits_placements(
+            settings,
+            slots,
+            two_slot_outer_brim,
+            idle_slot_auto_brim,
+            objects.clone(),
+        )
     {
         return Err(unsupported("multi_placement_brim"));
     }

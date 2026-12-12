@@ -71,6 +71,7 @@ pub(super) fn admits_placements<'a>(
     settings: &ProjectSettings,
     slots: usize,
     two_slot_outer_brim: bool,
+    idle_slot_auto_brim: bool,
     mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
 ) -> bool {
     let mut active = objects
@@ -88,10 +89,12 @@ pub(super) fn admits_placements<'a>(
         return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
             || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
     }
-    two_slot_outer_brim
+    (two_slot_outer_brim || idle_slot_auto_brim)
         && objects.all(|owner| {
             let options = &owner.object;
-            options.brim_type == ProcessBrimType::OuterOnly
+            let allowed_type = options.brim_type == ProcessBrimType::OuterOnly
+                || (idle_slot_auto_brim && options.brim_type == ProcessBrimType::AutoBrim);
+            allowed_type
                 && options.brim_width.0 > 0.0
                 && enabled(settings, options)
                 && options.enforce_support_layers.0 == 0
