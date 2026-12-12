@@ -17,6 +17,7 @@ pub(super) struct Mesh {
     pub paint_color: FacetsAnnotation,
     pub paint_supports: FacetsAnnotation,
     pub paint_seam: FacetsAnnotation,
+    pub paint_fuzzy_skin: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
 }
@@ -47,7 +48,6 @@ impl Instance {
             [0.0, 0.0, 0.0, 1.0],
         ]))
     }
-
     fn from_transform(transform: Transform3d) -> Self {
         Self {
             transform,
@@ -92,7 +92,6 @@ impl Part {
             value: "1".into(),
         });
     }
-
     pub(super) fn strip_source_directory(&mut self) {
         // bbs_3mf.cpp:8249–8259,8374–8387: write the basename.
         if let Some(separator) = self.source_file.rfind(['/', '\\']) {
@@ -149,6 +148,7 @@ impl Object {
             // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
             paint_color: volume.mesh().mmu_segmentation_facets.clone(),
             paint_seam: FacetsAnnotation::default(),
+            paint_fuzzy_skin: FacetsAnnotation::default(),
             use_f32_vertices: true,
             paint_supports: FacetsAnnotation::default(),
             source_offset: source_offset
@@ -190,7 +190,6 @@ impl Object {
             }],
         })
     }
-
     fn unsliced(mesh: Mesh, instance: Instance, filename: &str) -> Self {
         Self {
             name: mesh.name.clone(),

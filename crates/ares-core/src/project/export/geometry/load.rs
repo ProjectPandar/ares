@@ -19,6 +19,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
+        paint_fuzzy_skin: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
@@ -128,6 +129,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
+        paint_fuzzy_skin: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
