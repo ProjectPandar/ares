@@ -88,6 +88,16 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             "filament_extruder_id",
             super::super::value::Value::Integer(filament as i64),
         );
+        // GCode.cpp:4423-4424,11003-11004: logical filament and its
+        // physical extruder for the initial filament-start render.
+        config.insert(
+            "current_filament_id",
+            super::super::value::Value::Integer(filament as i64),
+        );
+        config.insert(
+            "current_extruder_id",
+            super::super::value::Value::Integer(state.initial_filaments.extruder_id(filament)),
+        );
         config.insert(
             "current_nozzle_id",
             super::super::value::Value::Integer(if is_bbl {
