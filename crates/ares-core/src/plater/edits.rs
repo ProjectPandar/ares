@@ -45,6 +45,12 @@ pub struct PlaterEdits {
     pub(crate) instances: Vec<InstanceChange>,
     /// The ids of the objects "Delete" removed.
     pub(crate) deleted_objects: Vec<u32>,
+    /// The instance `printable` flags by `(object_id, instance_id)`
+    /// (`ObjectList::toggle_printable_state`), as the session holds them.
+    pub(crate) printable: Vec<((u32, u32), bool)>,
+    /// The object-wide `auto_drop` carrier by object id (first instance),
+    /// as the session holds it.
+    pub(crate) auto_drop: std::collections::BTreeMap<u32, bool>,
     /// Model objects created by a cut, already in their current edited state.
     pub(crate) added_objects: Vec<ProjectObject>,
     /// Current object profiles by model id, including empty profiles after Reset.
@@ -74,6 +80,8 @@ impl PlaterEdits {
         wipe_tower: None,
         instances: Vec::new(),
         deleted_objects: Vec::new(),
+        printable: Vec::new(),
+        auto_drop: std::collections::BTreeMap::new(),
         added_objects: Vec::new(),
         layer_height_profiles: BTreeMap::new(),
         object_config: BTreeMap::new(),
