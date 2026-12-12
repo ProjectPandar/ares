@@ -7,7 +7,8 @@ use super::saved_assets::SavedArchiveExtras;
 
 mod records;
 use super::{
-    MeshResources, SavedModel, Sliced, deferred, geometry, invalid, orca_tag, write_package,
+    EffectivePlate, MeshResources, SavedModel, Sliced, deferred, geometry, invalid, orca_tag,
+    write_package,
 };
 use crate::{
     CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
@@ -39,6 +40,7 @@ struct PackageOptions<'a> {
     arranged: bool,
     stored_members: Vec<(String, Vec<u8>)>,
     model_metadata: Vec<(String, String)>,
+    plate_settings: Vec<EffectivePlate>,
 }
 
 fn write_sliced_3mf_package(
@@ -54,6 +56,7 @@ fn write_sliced_3mf_package(
         arranged,
         stored_members,
         model_metadata,
+        plate_settings,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -96,7 +99,12 @@ fn write_sliced_3mf_package(
         processed,
         archive,
         (1, first_print_object_id),
-        (full_saved_cli_slice, preserve_saved_plate_metadata, catalog),
+        (
+            full_saved_cli_slice,
+            preserve_saved_plate_metadata,
+            catalog,
+            EffectivePlate::find(&plate_settings, 1),
+        ),
         extras.previews,
     )?;
     write_package(
@@ -122,6 +130,7 @@ fn write_sliced_3mf_package(
             skip_model: min_save,
             auxiliary: extras.auxiliary,
             mesh_resources,
+            plate_settings,
         }),
         (
             &orca_tag(model.orca_version.as_deref()),
@@ -324,6 +333,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             stored_members: crate::project::layer_height_profiles::stored_members(
                 loaded.project().objects(),
             ),
+            plate_settings: EffectivePlate::for_project(loaded.project()),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,

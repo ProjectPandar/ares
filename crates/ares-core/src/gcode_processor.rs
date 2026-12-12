@@ -184,6 +184,11 @@ pub struct GCodeProcessorResult {
     /// Normal-mode estimate of blocks on layer 1 (`GCodeProcessor.cpp:654–655,4016`).
     pub initial_layer_time: f32,
     pub bed_temperature_too_high: bool,
+    /// `GCode::m_timelapse_warning_code` (`GCode.cpp:2987-2997`,
+    /// `bbs_3mf.hpp:129`): bit 0 spiral vase, bit 1 by-object printing,
+    /// bit 2 smooth timelapse without a prime tower, each on the
+    /// effective settings the plate sliced with.
+    pub timelapse_warning_code: u8,
     /// `GCodeProcessorResult::extruder_colors` — `filament_colour`
     /// config values, padded to `filaments_count` and defaulted to
     /// `#FF8000` (`GCodeProcessor::apply_config`,
