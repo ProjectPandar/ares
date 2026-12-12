@@ -19,6 +19,8 @@ mod allow_newer;
 mod assemble_items;
 #[path = "export_3mf_sliced/backup_ids.rs"]
 mod backup_ids;
+#[path = "export_3mf_sliced/byobject_seeded_ordering.rs"]
+mod byobject_seeded_ordering;
 #[path = "export_3mf_sliced/comparator.rs"]
 mod comparator;
 #[path = "export_3mf_sliced/comparison_tests.rs"]
