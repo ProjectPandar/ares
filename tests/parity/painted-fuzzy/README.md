@@ -22,6 +22,13 @@ Retained stock classic/Ripple/displacement: thickness0.2, point distance0.3,
 15ripples,50%offset, spacing1; no first-layer fuzzy, support, tower or beam;
 stock EFC0.1. Source Ripple branch is deterministic, no stochastic waiver.
 
+The two additional projects (`stock-fuzzy-painted-face-ripple-extrusion`,
+`stock-fuzzy-painted-face-ripple-combined`) are Native-round-tripped resaves
+of the painted project with only `fuzzy_skin_mode` changed to `extrusion` /
+`combined`. Mode has no effect on Ripple motion (loop and junction Ripple
+branches return before the mode switch); these cases pin that admission and
+full ordered output.
+
 The Native-only preflight test runs reference/replay for BOTH cases, checks all
 listed Native settings, positive model wall XY+extrusion and active paint motion.
 Monofilament need not emit T0; a local wall-motion diagnostic checks real relative
@@ -42,4 +49,5 @@ no normalization expansion or retries.
 
 Tests register under painted_cases::painted_fuzzy, via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
-Deferred: MMU+fuzzy, beam+fuzzy, Arachne-painted, nonzero XY and broader scope.
+Deferred: MMU+fuzzy, beam+fuzzy, Arachne-painted, nonzero XY, non-Ripple
+noise types on painted regions, and broader scope.

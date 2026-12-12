@@ -98,6 +98,25 @@ of the cited functions, not a model-specific workaround. Existing consumers and
 stock global-fuzzy controls must retain their meanings. Core is byte-oriented,
 portable memory/data only; filesystem/terminal remain in adapters.
 
+### Mode relaxation on the classic/Ripple domain
+
+The frozen painted domain extends from `fuzzy_skin_mode=displacement` to also
+admit `extrusion` and `combined` when the generator is classic and the noise
+type is Ripple; every other admission clause is unchanged. Upstream never
+refuses this composition: the mode switch exists only inside
+`fuzzy_extrusion_line` (`Feature/FuzzySkin/FuzzySkin.cpp` pinned
+`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:396-408), while both Ripple branches
+return before any mode use (`:309-314` loop path, `:361-366` junction path;
+the junction Ripple branch preserves per-junction widths `:236-295`). The
+classic loop path `fuzzy_polyline` (`:309-345`) has no mode switch at all, so
+classic/Ripple motion is mode-invariant; only the embedded settings text
+differs. The existing Rust mirrors that structure: `FuzzySkinConfig` carries
+no mode for the classic loop path (`perimeters/fuzzy_skin.rs`), and the
+junction Ripple branch returns before the mode switch
+(`project_slice/perimeters/arachne/fuzzy/junctions.rs`). Ripple draws no
+random values, so both modes are byte-deterministic under the official and
+seeded Native oracles alike.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -127,6 +146,23 @@ backend/normalization fixes.
 Defer MMU+fuzzy and fuzzy+beam inputs, Arachne-painted masks, support/raft/tower/
 custom/multi-object expansion, nonzero XY-compensation combinations,
 full stochastic/noise matrix and platform runtime.
+
+The deferred list after the mode relaxation is: non-Ripple noise types on
+classic painted regions (`classic`, `perlin`, `billow`, `ridgedmulti`,
+`voronoi` — the coherent generators exist in-tree, but those compositions are
+byte witnesses only under the seeded oracle because point placement draws
+from the unseeded official stream, `FuzzySkin.cpp:38-44,320,337`); the Arachne
+generator with painted fuzzy (mask plumbing through the Arachne region
+machinery is unverified); per-object/per-volume/per-layer-range fuzzy
+overrides that resolve to any still-refused composition (they follow the
+resolved-region admission once the underlying composition is admitted);
+structural compositions outside the frozen shape (multi-object,
+multi-filament, prime tower, plate custom G-codes, multi-instance or
+multi-volume objects, MMU-painted volumes, interlocking beam, support or
+raft layers, nonzero XY compensation); and thin-wall painted fuzzy under
+non-displacement modes on non-Ripple noises (the junction mode switch exists
+for global fuzzy, but painted thin-wall coverage belongs to that later
+slice's witnesses).
 Do not accidentally admit unsupported compositions merely by permitting the
 attribute: retain fail-closed admission for those deferred inputs until separately
 reviewed. Their future owning ParentType::PaintedRegion source remains cited,
