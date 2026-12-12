@@ -92,8 +92,8 @@ fn export_stls_arranged_inner<'a>(
     // the unit once over all objects (meters first, else inches).
     let volumes = if convert_unit {
         let mut volumes = Vec::with_capacity(inputs.len());
-        for (input, _) in &inputs {
-            volumes.push(geometry::solid_volume(input)?);
+        for (input, filename) in &inputs {
+            volumes.push(geometry::solid_volume(input, filename)?);
         }
         Some(volumes)
     } else {
@@ -202,8 +202,8 @@ fn export_models<'a>(
     // the unit once over all objects (meters first, else inches).
     let volumes = if convert_unit {
         let mut volumes = Vec::with_capacity(inputs.len());
-        for (input, _) in &inputs {
-            volumes.push(geometry::solid_volume(input)?);
+        for (input, filename) in &inputs {
+            volumes.push(geometry::solid_volume(input, filename)?);
         }
         Some(volumes)
     } else {
