@@ -30,6 +30,7 @@
     "!dist/workerPlaterSource.d.ts",
     "!dist/workerCatalog.d.ts",
     "!dist/workerClient.d.ts",
+    "!dist/workerPaint.d.ts",
     "!dist/workerCrash.d.ts",
     "!dist/workerTransfer.d.ts",
     "!dist/workerViewer.d.ts",
