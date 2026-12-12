@@ -242,6 +242,23 @@ export async function alignBack(objects: readonly number[]) {
   await alignObjects("back", objects);
 }
 
+/** The multi-selection menu's "Align/Distribute" distribute items (`append_menu_item_align_distribute`): the interior selected instances shift to equally spaced bbox centers on the type's axis; the endpoints never move. */
+async function distributeObjects(distributeType: "x" | "y", objects: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot();
+  applyLayout(await plater!.distribute(distributeType, objects), currentPlate);
+}
+
+/** The menu's "Distribute left-right" (X): equally spaced bbox centers on X, endpoints fixed. */
+export async function distributeX(objects: readonly number[]) {
+  await distributeObjects("x", objects);
+}
+
+/** The menu's "Distribute front-back" (Y): equally spaced bbox centers on Y, endpoints fixed. */
+export async function distributeY(objects: readonly number[]) {
+  await distributeObjects("y", objects);
+}
+
 /** The object menu's "Drop" (Plater::drop_selection). */
 export async function dropObject(object: number) {
   const { plater, currentPlate } = useApp.getState();

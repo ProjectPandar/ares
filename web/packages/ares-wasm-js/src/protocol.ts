@@ -55,6 +55,7 @@ export type PlaterEdit =
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | { op: "align"; alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY"; objects: readonly number[] }
+  | { op: "distribute"; distributeType: "x" | "y"; objects: readonly number[] }
   | { op: "dropObject"; object: number }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }

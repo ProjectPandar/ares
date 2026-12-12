@@ -12,6 +12,8 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
+  distributeX,
+  distributeY,
   dropObject,
   mirrorInstance,
   scaleToFit,
@@ -88,6 +90,12 @@ export function ObjectMenu({
           ),
         ]
       : [];
+  // Selected instance count, for the distribute items' `can_distribute`
+  // gate (GLGizmoAlignment.cpp:538-542: at least three items).
+  const multiInstanceCount = multiObjects.reduce(
+    (count, index) => count + (sceneObjects?.[index]?.instances.length ?? 0),
+    0,
+  );
   const edits = instanceEdits(useApp((state) => state.scene?.objects.find(({ id }) => id === objectId)));
   const slicing = useApp((state) => state.slice.status === "slicing");
   useEffect(() => {
@@ -229,6 +237,32 @@ export function ObjectMenu({
             }}
           >
             Center
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2445). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Distribute the selected objects left-right"
+            disabled={slicing || multiInstanceCount < 3}
+            onClick={() => {
+              onClose();
+              void distributeX(multiObjects);
+            }}
+          >
+            Distribute left-right
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2446). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Distribute the selected objects front-back"
+            disabled={slicing || multiInstanceCount < 3}
+            onClick={() => {
+              onClose();
+              void distributeY(multiObjects);
+            }}
+          >
+            Distribute front-back
           </button>
           {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2449). */}
           <button
