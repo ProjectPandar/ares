@@ -19,6 +19,7 @@ pub(in crate::project::export) fn saved_part(
                 crate::ProjectVolumeType::ParameterModifier
                     | crate::ProjectVolumeType::NegativeVolume
                     | crate::ProjectVolumeType::SupportEnforcer
+                    | crate::ProjectVolumeType::SupportBlocker
             ))
     {
         return Err(deferred("expected ordinary model parts"));
@@ -29,6 +30,7 @@ pub(in crate::project::export) fn saved_part(
         crate::ProjectVolumeType::ParameterModifier
             | crate::ProjectVolumeType::NegativeVolume
             | crate::ProjectVolumeType::SupportEnforcer
+            | crate::ProjectVolumeType::SupportBlocker
     ) {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {
