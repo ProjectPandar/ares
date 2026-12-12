@@ -225,29 +225,27 @@ macro_rules! apply_field {
         }
     };
     ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $key:tt, OrcaInts) => {
-        if super::super::registry::print_options_with_variant().contains(&$key) {
-            if let Some(value) = &$source.$field
-                && $options.$field != *value
-            {
-                apply_plain_vector(&mut $options.$field.0, &value.0, $indices);
-            }
-        } else if let Some(value) = &$source.$field {
-            $options.$field = value.clone();
-        }
+        apply_plain_field!($options, $source, $indices, $field, $key);
     };
     ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $key:tt, OrcaStrings) => {
-        if super::super::registry::print_options_with_variant().contains(&$key) {
-            if let Some(value) = &$source.$field
-                && $options.$field != *value
-            {
-                apply_plain_vector(&mut $options.$field.0, &value.0, $indices);
-            }
-        } else if let Some(value) = &$source.$field {
-            $options.$field = value.clone();
-        }
+        apply_plain_field!($options, $source, $indices, $field, $key);
     };
     ($options:ident, $source:ident, $mask:ident, $indices:ident, $field:ident, $_key:tt, $ty:ident) => {
         if let Some(value) = &$source.$field {
+            $options.$field = value.clone();
+        }
+    };
+}
+
+macro_rules! apply_plain_field {
+    ($options:ident, $source:ident, $indices:ident, $field:ident, $key:tt) => {
+        if super::super::registry::print_options_with_variant().contains(&$key) {
+            if let Some(value) = &$source.$field
+                && $options.$field != *value
+            {
+                apply_plain_vector(&mut $options.$field.0, &value.0, $indices);
+            }
+        } else if let Some(value) = &$source.$field {
             $options.$field = value.clone();
         }
     };
@@ -270,4 +268,4 @@ fn apply_feature(output: &mut OrcaInt, override_value: Option<OrcaInt>, is_expli
     }
 }
 
-use {apply_fallbacks, apply_field};
+use {apply_fallbacks, apply_field, apply_plain_field};

@@ -176,7 +176,8 @@ pub(in crate::options) fn apply_plain_vector<T: Clone>(
     indices: &[usize],
 ) {
     if indices.is_empty() {
-        target.clone_from_slice(source);
+        target.clear();
+        target.extend_from_slice(source);
         return;
     }
     target.resize(indices.len(), source[0].clone());
