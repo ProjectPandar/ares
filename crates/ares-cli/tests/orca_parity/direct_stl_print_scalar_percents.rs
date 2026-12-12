@@ -69,10 +69,43 @@ fn malformed_scalar_percent_is_rejected_before_input_io() {
             "--slice",
             "0",
             "--sparse-infill-density",
-            "40%,bad",
+            "bad%",
             "missing.stl",
         ],
         None,
+    );
+}
+
+#[test]
+fn trailing_junk_scalar_percent_matches_native() {
+    compare(
+        &["--sparse-infill-density", "40junk%", "--slice", "0"],
+        "sparse_infill_density",
+        "40%",
+        "sparse_infill_density;;;",
+        &[],
+    );
+}
+
+#[test]
+fn comma_suffix_scalar_percent_matches_native() {
+    compare(
+        &["--sparse-infill-density=40%,bad", "--slice", "0"],
+        "sparse_infill_density",
+        "40%",
+        "sparse_infill_density;;;",
+        &[],
+    );
+}
+
+#[test]
+fn bare_trailing_junk_scalar_percent_matches_native() {
+    compare(
+        &["--sparse-infill-density", "40junk", "--slice", "0"],
+        "sparse_infill_density",
+        "40%",
+        "sparse_infill_density;;;",
+        &[],
     );
 }
 
