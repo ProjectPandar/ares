@@ -331,6 +331,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/imports/extruder-clip-seeded
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['extruder-clip-seeded'] }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: ${{ runner.temp }}/imports/align-cross-plate
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-cross-plate'] }}
           fail-on-cache-miss: true
