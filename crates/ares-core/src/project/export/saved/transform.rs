@@ -11,11 +11,18 @@ pub(super) fn supports_build_transform(
     object: &crate::ProjectObject,
     settings: &ObjectSettings,
     transform: Transform3d,
-    full_bambu_cli_slice: bool,
+    route: (bool, bool),
 ) -> bool {
-    let ([volume], [part]) = (object.volumes(), settings.parts.as_slice()) else {
+    let (full_bambu_cli_slice, sliced_route) = route;
+    let (volumes, parts) = (object.volumes(), settings.parts.as_slice());
+    if volumes.is_empty() || volumes.len() != parts.len() {
         return false;
-    };
+    }
+    // The sliced route keeps its single-part admission; multipart affine
+    // instances are admitted on the unsliced route only.
+    if sliced_route && volumes.len() != 1 {
+        return false;
+    }
     let supported_options = settings
         .options
         .iter()
@@ -27,20 +34,40 @@ pub(super) fn supports_build_transform(
                 .extruder
                 .is_some_and(|selector| selector.0 > 0));
     // A nonzero volume offset can be folded into the build matrix by the importer
-    // (bbs_3mf.cpp:2337–2358). Keep that case out of this projection.
-    volume.transform() == Transform3d::IDENTITY
-        && volume.source_transform() == Transform3d::IDENTITY
-        && settings
-            .auto_drop
-            .as_deref()
-            .is_none_or(|value| value == "1")
+    // (bbs_3mf.cpp:2337–2358), but that fold is single-volume only. Keep the
+    // exact-identity case out of this projection for one part; for several
+    // parts the loaded volume transforms are translations over centered
+    // meshes, so only their linear parts must vanish.
+    let volume_identity = |volume: &crate::ProjectVolume| {
+        if volumes.len() == 1 {
+            volume.transform() == Transform3d::IDENTITY
+                && volume.source_transform() == Transform3d::IDENTITY
+        } else {
+            volume.transform().without_translation() == Transform3d::IDENTITY
+                && volume.source_transform().without_translation() == Transform3d::IDENTITY
+        }
+    };
+    let options_admitted = |part: &PartSettings| {
+        if volumes.len() == 1 || sliced_route {
+            part.options.is_empty()
+        } else {
+            part.options.iter().all(|entry| entry.key == "extruder")
+        }
+    };
+    settings
+        .auto_drop
+        .as_deref()
+        .is_none_or(|value| value == "1")
         && settings.module.is_empty()
         && supported_options
-        && safe_name(volume.name())
-        && part.id == volume.id()
-        && part.options.is_empty()
-        && !part.has_parametric_shape
-        && supported_provenance(part)
+        && volumes.iter().zip(parts).all(|(volume, part)| {
+            volume_identity(volume)
+                && safe_name(volume.name())
+                && part.id == volume.id()
+                && options_admitted(part)
+                && !part.has_parametric_shape
+                && supported_provenance(part)
+        })
         && native_invertible_affine(transform)
 }
 
