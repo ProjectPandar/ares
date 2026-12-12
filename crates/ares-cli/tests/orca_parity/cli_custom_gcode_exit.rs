@@ -12,6 +12,8 @@ mod cli_imex_start_gcode;
 mod cli_machine_start_extruder_id;
 #[path = "cli_persistent_current_ids.rs"]
 mod cli_persistent_current_ids;
+#[path = "cli_plate_number.rs"]
+mod cli_plate_number;
 #[path = "custom_gcode_predicates.rs"]
 mod custom_gcode_predicates;
 
