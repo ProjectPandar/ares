@@ -70,4 +70,34 @@ impl ProjectSettingsRaw {
         self.normalize_filament_values_to_variants();
         Ok(())
     }
+
+    /// Builds the typed-build raw map in upstream order
+    /// (`OrcaSlicer.cpp:4168,4226`): clone this documents raw before the
+    /// recording override apply, complete missing defaults and insert the
+    /// override entries on the clone, run the caller's post-processing on
+    /// both maps, and copy the recorded dirty columns into the clone.
+    /// Upstream records `different_settings_to_system` into
+    /// `m_print_config` itself (`OrcaSlicer.cpp:4170-4223`), the single
+    /// map later serialized; Ares keeps the documents raw separate from
+    /// the typed-build clone, so the copy mirrors that one map. Runs
+    /// identically with empty overrides. The merged values are never laid
+    /// out per variant again (`PrintConfig.cpp:10099` is load-time only).
+    pub(crate) fn materialize_with_overrides(
+        &mut self,
+        overrides: &crate::ConfigOverrides,
+        post: impl Fn(&mut Self) -> Result<(), SliceError>,
+    ) -> Result<Self, SliceError> {
+        let mut materialized = self.clone();
+        materialized.complete_filament_variant_defaults()?;
+        for (key, value) in overrides.raw_entries() {
+            materialized.insert(key.clone(), value);
+        }
+        overrides.apply(self)?;
+        post(self)?;
+        post(&mut materialized)?;
+        if let Some(columns) = self.get("different_settings_to_system") {
+            materialized.insert("different_settings_to_system".to_owned(), columns.clone());
+        }
+        Ok(materialized)
+    }
 }

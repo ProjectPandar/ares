@@ -47,8 +47,16 @@ impl Project {
         let embedded = &self.documents.project_settings_raw;
         let raw = catalog.refresh_direct_filaments(embedded)?;
         if raw != *embedded {
-            // CLI:3736–3772 copies bound options without rebinding the saved dirty columns.
-            self.store_bound_project_config(raw, false)?;
+            // CLI:3736-3772 copies bound options without rebinding the saved
+            // dirty columns: no override apply and no legacy pass on this
+            // route, only the wire-shape normalization below.
+            let mut raw = raw;
+            let materialized =
+                raw.materialize_with_overrides(&ConfigOverrides::empty(), |raw| {
+                    raw.normalize_wire_vector_shapes()
+                        .map_err(SliceError::InvalidInput)
+                })?;
+            self.store_bound_project_config(raw, materialized, false)?;
         }
         Ok(())
     }
@@ -59,23 +67,29 @@ impl Project {
         overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
-        overrides.apply(&mut raw)?;
-        raw.handle_legacy();
+        // Upstream order (`OrcaSlicer.cpp:4168,4226`): the recording
+        // override apply runs inside `materialize_with_overrides`, after
+        // the clone completes its defaults.
+        let materialized = raw.materialize_with_overrides(overrides, |raw| {
+            // `set_deserialize` legacy rewriting (`Config.cpp:577-579`),
+            // then the wire-shape normalization of `store_bound` today.
+            raw.handle_legacy();
+            raw.normalize_wire_vector_shapes()
+                .map_err(SliceError::InvalidInput)
+        })?;
         self.store_bound_project_config(
             raw,
+            materialized,
             retained_thumbnails && !overrides.contains_key("thumbnails"),
         )
     }
 
     fn store_bound_project_config(
         &mut self,
-        mut raw: ProjectSettingsRaw,
+        raw: ProjectSettingsRaw,
+        materialized_raw: ProjectSettingsRaw,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
-        raw.normalize_wire_vector_shapes()
-            .map_err(SliceError::InvalidInput)?;
-        let mut materialized_raw = raw.clone();
-        materialized_raw.complete_filament_variant_defaults()?;
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let deserialize = if retained_thumbnails {
             deserialize_config_values

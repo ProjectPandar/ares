@@ -69,24 +69,41 @@ variants Std/HF/Std/HF, printer `nozzle_volume_type=[High Flow]`,
   and the same ordering defect; the API load route (`resolve` with
   overrides) has the same gap by the same code path.
 
-## Chosen mechanism: reorder, not a skip set
+## Chosen mechanism: one shared materialization path
 
-Complete the missing filament-variant defaults on a clone taken **before**
-`overrides.apply`, insert the override entries into that clone without
-dirty-column recording, then run the existing wire/legacy/scalar steps on
-both raws in their current relative order. `different_settings_to_system`
-is copied into the materialized clone from the documents raw, where the
-one recording `overrides.apply` runs unchanged.
+Both callers build the typed-build map through one shared function
+(`materialize_with_overrides` in
+`crates/ares-core/src/project/raw_settings/filament_variants.rs`) that
+mirrors the upstream single map: clone the documents raw before the
+recording override apply, complete missing defaults and insert the
+override entries on the clone, run the caller's post-processing on both
+maps, then copy the recorded `different_settings_to_system` from the
+documents raw into the clone. The copy mirrors upstream recording into
+`m_print_config` itself (`OrcaSlicer.cpp:4168,4170-4223`); Ares keeps the
+documents raw separate from the typed-build clone, so the recorded
+columns must be copied for the typed build to serialize the same map.
+The path runs identically with empty overrides (no entries inserted, the
+recording apply is a no-op), and the surrounding cohort must confirm
+byte-identical output on that path.
 
-This reproduces the upstream order (layout at load, merge after, no
-re-layout) with no per-key exception list. A skip set passed to
-`complete_filament_variant_defaults` was rejected for this slice: it
-encodes the ordering exception key-by-key at two call sites instead of
-restoring the upstream sequence once, and the reorder is expected to be
-byte-identical for non-override keys because the inserted defaults are
-decoded registry values that the wire/legacy steps leave unchanged (the
-failing-first controls and the surrounding cohort must confirm this; if
-any control changes bytes, fall back to the skip set and record why here).
+The post-processing closures stay caller-specific because the upstream
+load moments differ:
+
+- Load route (`load/settings.rs`): wire-shape normalization
+  (`Config.hpp:868-887`), `handle_legacy_after_merge` only when overrides
+  are present (later serialized write, `Config.cpp:602`; bookkeeping
+  normalization keyed on the override set), then scalar-array binding
+  (`Config.cpp:945-1001`).
+- Preset-refresh route (`preset_refresh.rs`): unconditional
+  `handle_legacy` (`set_deserialize`, `Config.cpp:577-579`), then
+  wire-shape normalization. The catalog-refresh caller runs wire-shape
+  normalization only: no override apply and no legacy pass
+  (`OrcaSlicer.cpp:3736-3772` copies bound options without rebinding).
+
+A skip set passed to `complete_filament_variant_defaults` was rejected:
+it encodes the ordering exception key-by-key instead of restoring the
+upstream sequence once, and it would leave two completion orders in
+place.
 
 Non-goals and deferred behavior:
 
