@@ -48,6 +48,9 @@ mod saved_painted;
 #[path = "export_3mf/saved_part_options.rs"]
 mod saved_part_options;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_precise_seam.rs"]
+mod saved_precise_seam;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_seam_painted.rs"]
 mod saved_seam_painted;
 #[cfg(target_os = "linux")]
