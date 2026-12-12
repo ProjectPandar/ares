@@ -4,6 +4,8 @@ const SUPPORT_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps.3mf");
 const FLIPPED: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-flipped.3mf");
+const TOOLCHANGE_CAPS: &[u8] =
+    include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-toolchange.3mf");
 const PLA_CAPS: &[u8] = include_bytes!("../../../../../tests/parity/bbl-type1-tower/pla-caps.3mf");
 const SHORT_SUPPORT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-short.3mf");
@@ -129,6 +131,16 @@ fn flipped_support_caps_matches_native_both_streams() {
         "support-caps-flipped",
         FLIPPED,
         "01c620996e489f3b5200d96901b805223bbcf14ad2b16815056d65e608e4d557",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn toolchange_support_caps_matches_native_both_streams() {
+    check(
+        "support-caps-toolchange",
+        TOOLCHANGE_CAPS,
+        "c01e612c0d7c7bd6f576f3b52cd99ec3f2537b00767af5aec8ad65e6ef3af5eb",
         |_, _| {},
     );
 }

@@ -5,6 +5,7 @@ mod travel;
 
 use flush::{FlushContext, insert_flush};
 
+use super::super::placeholders;
 use super::{
     Context, motion,
     value::{Config, Value},
@@ -16,7 +17,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     old: Option<usize>,
     filament: usize,
     context: Context<'_>,
-) {
+) -> Result<(), crate::SliceError> {
     let full = &context.traversal.resolved.views.full;
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     let map = &full.project.gcode.filament_map.0;
@@ -126,6 +127,17 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         Value::Integer(old.map_or(200, speed)),
     );
     config.insert("new_filament_e_feedrate", Value::Integer(speed(filament)));
+    // `GCode.cpp:11212,11219`: keyed on the new filament, overriding the
+    // persistent placeholder for this render.
+    let volumetric = placeholders::outer_wall_volumetric_speed(
+        context.traversal,
+        (
+            filament,
+            context.traversal.resolved.filament_config_index(filament),
+            crate::options::mapped_extruder_id(full, filament),
+        ),
+    )?;
+    config.insert("outer_wall_volumetric_speed", Value::number(volumetric));
     // `z_hop_types[filament]` inside the template reads the merged
     // (printer base + `filament_z_hop_types` overlay) per-filament vector
     // as enum indices — `PrintConfig.cpp:7336-7390` moves it into the
@@ -148,6 +160,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
             filament_area: area,
         },
     );
+    Ok(())
 }
 
 /// `GCode.cpp:11240–11245`: bind the outgoing setting and incoming writer state.
