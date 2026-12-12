@@ -42,15 +42,6 @@ fn follows_shifted_layer_height_after_reversing_model_order() {
     ));
 }
 
-#[test]
-fn rejects_by_object_sequence_for_multiple_belt_placements() {
-    let input = sequential::with_settings(sequential::DISTINCT, |config| {
-        super::multi_filament::configure_filaments(config, 2);
-        config.insert("internal_solid_filament_id".into(), serde_json::json!("2"));
-    });
-    rejects(&input, "instances");
-}
-
 fn compare(input: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("belt placement requires Native OrcaSlicer");
@@ -80,26 +71,6 @@ fn compare(input: &[u8]) {
     let actual = fs::read(out.join("plate_1.gcode")).unwrap();
     golden::compare_ordered_bytes_generator_only(&expected, &actual)
         .unwrap_or_else(|error| panic!("{error}; {work:?}"));
-}
-
-fn rejects(input: &[u8], reason: &str) {
-    let work = tempfile::Builder::new()
-        .prefix("belt-placement-")
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    let out = write_input(&work, input);
-    let result = run_ares(&work);
-    assert!(
-        !result.status.success(),
-        "unsupported belt plate accepted in {work:?}"
-    );
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        stderr.contains(&format!("belt_printer: {reason}")),
-        "{work:?}: {stderr}"
-    );
-    assert!(!out.join("plate_1.gcode").exists(), "{work:?}");
 }
 
 fn write_input(work: &Path, input: &[u8]) -> std::path::PathBuf {

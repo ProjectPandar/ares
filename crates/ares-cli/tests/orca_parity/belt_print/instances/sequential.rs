@@ -125,6 +125,68 @@ fn compare(label: &str, input: &[u8], stock: bool) {
     native.compare(GenerationMetadata::default());
 }
 
+#[test]
+fn prints_belt_copies_sequentially_with_a_second_configured_unused_slot() {
+    compare_two_slot_sequentially("belt-sequential-two-slots-", COPIES, false, false);
+}
+
+#[test]
+fn prints_stock_belt_copies_sequentially_with_a_second_configured_unused_slot() {
+    compare_two_slot_sequentially("belt-sequential-stock-two-slots-", COPIES, true, false);
+}
+
+#[test]
+fn prints_belt_copies_sequentially_on_the_second_configured_slot_only() {
+    compare_two_slot_sequentially("belt-sequential-second-slot-", COPIES, false, true);
+}
+
+fn compare_two_slot_sequentially(label: &str, input: &[u8], stock: bool, second_slot_only: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("belt sequential printing requires Native OrcaSlicer");
+        return;
+    };
+    let edited = super::super::rewrite_project(input, |member, bytes| {
+        if member == "Metadata/project_settings.config" {
+            let mut config: Map<String, Value> = serde_json::from_slice(&bytes).unwrap();
+            if stock {
+                config.extend(serde_json::from_str::<Map<String, Value>>(STOCK).unwrap());
+            }
+            super::super::multi_filament::configure_filaments(&mut config, 2);
+            config.insert("print_sequence".into(), json!("by object"));
+            serde_json::to_vec(&config).unwrap()
+        } else if member == "Metadata/model_settings.config" && second_slot_only {
+            let model = String::from_utf8(bytes.to_vec()).unwrap();
+            let object_setting = "<metadata key=\"name\" value=\"cube10.stl\"/>\n    <metadata key=\"extruder\" value=\"1\"/>";
+            assert_eq!(model.matches(object_setting).count(), 1);
+            model
+                .replace(
+                    object_setting,
+                    "<metadata key=\"name\" value=\"cube10.stl\"/>\n    <metadata key=\"extruder\" value=\"2\"/>",
+                )
+                .into_bytes()
+        } else {
+            bytes.to_vec()
+        }
+    });
+    let work = runner.work_dir();
+    let edited_path = work.join("input.3mf");
+    let resaved_path = work.join("resaved.3mf");
+    fs::write(&edited_path, &edited).unwrap();
+    stages::run(
+        runner.bin(),
+        [
+            "--export-3mf".to_owned(),
+            resaved_path.to_str().unwrap().to_owned(),
+            edited_path.to_str().unwrap().to_owned(),
+        ],
+        stages::Stage::Export,
+        work,
+    )
+    .unwrap();
+    let resaved = fs::read(&resaved_path).unwrap();
+    NativeCase::slice_live(&runner, &resaved, label).compare(GenerationMetadata::default());
+}
+
 pub(super) fn with_settings(input: &[u8], edit: impl Fn(&mut Map<String, Value>)) -> Vec<u8> {
     super::super::rewrite_project(input, |member, bytes| {
         if member != "Metadata/project_settings.config" {
