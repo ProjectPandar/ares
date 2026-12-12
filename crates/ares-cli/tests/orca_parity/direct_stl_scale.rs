@@ -31,6 +31,8 @@ mod direct_stl_placement_flags;
 mod direct_stl_print_bool_nullable_vectors;
 #[path = "direct_stl_print_bool_vectors.rs"]
 mod direct_stl_print_bool_vectors;
+#[path = "direct_stl_print_enum_nullable_vectors.rs"]
+mod direct_stl_print_enum_nullable_vectors;
 #[path = "direct_stl_print_float_or_percent_vectors.rs"]
 mod direct_stl_print_float_or_percent_vectors;
 #[path = "direct_stl_print_float_vectors.rs"]
