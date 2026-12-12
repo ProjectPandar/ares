@@ -98,13 +98,20 @@ fn belt_does_not_emit_a_classic_prime_tower_when_enabled() {
 }
 
 #[test]
-fn enabling_belt_purge_still_rejects_support_without_gcode() {
-    super::rejects(
-        "support",
+fn enabled_purge_with_support_matches_native() {
+    let project = super::project(
+        true,
+        false,
         &[
             ("enable_belt_purge_tower", json!("1")),
             ("enable_support", json!("1")),
         ],
+        false,
+    );
+    super::compare_project_with_native(
+        "enabled-with-support",
+        project,
+        assert_prints_without_purge,
     );
 }
 

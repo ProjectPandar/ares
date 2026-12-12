@@ -1,4 +1,4 @@
-use super::{EPSILON, back_transform, brim};
+use super::brim;
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
     ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
@@ -137,7 +137,7 @@ pub(super) fn admits_support(
     if annotation.is_some() && (object.enforce_support_layers.0 != 0 || object.raft_layers.0 != 0) {
         return false;
     }
-    admits_support_style(settings, object, annotation, false, false)
+    admits_support_style(object, annotation, false, false)
         && source
             .volumes()
             .iter()
@@ -146,14 +146,12 @@ pub(super) fn admits_support(
 }
 
 pub(super) fn admits_support_style(
-    settings: &ProjectSettings,
     object: &ObjectOptions,
     annotation: Option<ProjectVolumeType>,
     hybrid_landing_layout: bool,
     organic_layout: bool,
 ) -> bool {
-    let printer = &settings.printer.remaining;
-    let supported_style = match (annotation, object.support_type, object.support_style) {
+    match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
         (None, ProcessSupportType::TreeAuto, _) if organic_layout => true,
         (
@@ -186,8 +184,5 @@ pub(super) fn admits_support_style(
             object.support_on_build_plate_only.0 || hybrid_landing_layout
         }
         _ => false,
-    };
-    let (sin, cos) = back_transform::deg2rad(printer.belt_slice_rotation_angle.0).sin_cos();
-    supported_style
-        && (!object.enable_support.0 || (cos.abs() > EPSILON && (sin / cos).abs() >= EPSILON))
+    }
 }
