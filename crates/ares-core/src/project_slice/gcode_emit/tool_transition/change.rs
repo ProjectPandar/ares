@@ -47,7 +47,7 @@ pub(super) fn append(
             state.initial_filaments.non_support(),
         ),
     )?;
-    dynamic::insert(&mut config, state, old, filament, context);
+    dynamic::insert(&mut config, state, old, filament, context)?;
     dynamic::insert_retractions(&mut config, state, old, filament, context);
     let mut injected = Vec::new();
     motion::retract_for_custom_toolchange(&mut injected, state);
@@ -116,4 +116,36 @@ pub(in crate::project_slice::gcode_emit) fn last_start_filament(source: &str) ->
             (id < 255).then_some(id)
         })
         .next_back()
+}
+
+pub(in crate::project_slice::gcode_emit) fn type1_config(
+    config: &mut value::Config,
+    state: &motion::EmitState,
+    (old, filament): (Option<usize>, usize),
+    context: timelapse::Context<'_>,
+    print_z: f32,
+) -> Result<(), SliceError> {
+    dynamic::insert(
+        config,
+        state,
+        old,
+        filament,
+        Context {
+            traversal: context.traversal,
+            tool_ordering: Some(context.tool_ordering),
+            metadata: context.metadata,
+            first_layer_bounds: context.first_layer_bounds,
+            layer_num: context.layer.index as i64,
+            print_z: f64::from(print_z),
+            max_z: context.layer.max_z,
+            temperature_override: None,
+            defer_temp_wait: false,
+            by_object: false,
+        },
+    )?;
+    config.insert(
+        "toolchange_count",
+        value::Value::Integer((state.toolchange_count + 1) as i64),
+    );
+    Ok(())
 }

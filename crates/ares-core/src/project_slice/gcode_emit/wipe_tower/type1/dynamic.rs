@@ -17,7 +17,7 @@ pub(super) fn insert(
     let old = state.extruder_selected.then(|| state.extruders.active_id());
     let settings = &context.traversal.resolved.views.full;
     let filament = &settings.filament;
-    tool_transition::type1_config(config, state, (old, tool), context, result.print_z);
+    tool_transition::type1_config(config, state, (old, tool), context, result.print_z)?;
     tool_transition::bind_outgoing_nozzle_retraction(
         config,
         &filament.gcode.filament_retract_length_nc,

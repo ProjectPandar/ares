@@ -4,8 +4,10 @@ mod flush;
 mod manual_nozzle;
 mod retraction;
 mod timestamp;
+mod volumetric;
 
 pub(super) use cut_retraction::insert_aliases as refresh_filament_aliases;
+pub(super) use volumetric::outer_wall_volumetric_speed;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -159,7 +161,7 @@ pub(super) fn base_config(
         first_layer_center,
         traversal.project.plate_origin(),
     );
-    insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
+    volumetric::insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
     bounds::insert_head_wrap_detect_zone(&mut config, traversal);
     let base = config.into_shared_map();
@@ -309,40 +311,6 @@ fn insert_runtime_placeholders(
             .fold(0.0_f64, f64::max);
         config.insert("max_additional_fan", Value::number(max_fan));
     }
-}
-
-fn insert_outer_wall_volumetric_speed(
-    config: &mut value::Config,
-    traversal: &PreparedPostClassicTraversal,
-    non_support: usize,
-) -> Result<(), SliceError> {
-    let full = &traversal.resolved.views.full;
-    let region = &full.process.region;
-    let object = &full.process.object;
-    let selected_width = if region.outer_wall_line_width.is_non_positive() {
-        object.line_width
-    } else {
-        region.outer_wall_line_width
-    };
-    // GCode.cpp:760-774,4059-4062: the initial non-support filament.
-    let physical = crate::options::mapped_extruder_id(full, non_support);
-    let diameters = &full.project.print.nozzle_diameter.0;
-    let nozzle = diameters.get(physical).unwrap_or(&diameters[0]).0 as f32;
-    let flow = crate::project_slice::perimeters::flow::build_nonbridging_flow(
-        selected_width,
-        object.layer_height.0 as f32,
-        nozzle,
-    )?;
-    let maxima = &full.filament.gcode.filament_max_volumetric_speed.0;
-    let maximum = maxima
-        .get(traversal.resolved.filament_config_index(non_support))
-        .or_else(|| maxima.first())
-        .map_or(0.0, |speed| speed.0);
-    config.insert(
-        "outer_wall_volumetric_speed",
-        Value::number((region.outer_wall_speed.get_at(physical) * flow.mm3_per_mm).min(maximum)),
-    );
-    Ok(())
 }
 
 /// Bed-type vector aliases (`GCode.cpp:3991-4003`). The scalar is installed
