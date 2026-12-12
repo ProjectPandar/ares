@@ -1,6 +1,9 @@
+mod cancel;
 mod cli_arrange;
+pub use cancel::CancelToken;
 mod rng;
 mod status;
+pub use cli_arrange::CliArrangeMode;
 pub(crate) use rng::Mt19937;
 pub use status::SlicingStatus;
 
@@ -11,44 +14,6 @@ use crate::{
     },
     project::raw_settings::RawConfigValue,
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-
-/// `PrintBase::canceled()` / `PrintTryCancel` (`PrintBase.hpp:367-377,508-514,550-555`):
-/// lightweight, thread-safe cooperative cancellation token.
-#[derive(Clone, Debug, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
-
-impl CancelToken {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Marks the computation canceled (`PrintBase::cancel`, `PrintBase.hpp:510`).
-    #[inline]
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-
-    /// Returns `true` if cancellation was requested (`PrintBase::canceled`, `PrintBase.hpp:508`).
-    #[inline]
-    pub fn is_canceled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
-
-    /// Returns `Err(SliceError::Canceled)` when canceled (`PrintBase::throw_if_canceled`,
-    /// `PrintBase.hpp:552`).
-    #[inline]
-    pub fn check(&self) -> Result<(), SliceError> {
-        if self.is_canceled() {
-            Err(SliceError::Canceled)
-        } else {
-            Ok(())
-        }
-    }
-}
 
 #[derive(Clone, Copy)]
 pub(crate) enum PathConflictMode {
@@ -86,7 +51,8 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_arrange_rotations: bool,
     pub(crate) cli_allow_multicolor_oneplate: Option<bool>,
     pub(crate) cli_align_to_y_axis: Option<bool>,
-    pub(crate) cli_force_arrange: bool,
+    pub(crate) cli_arrange: CliArrangeMode,
+    pub(crate) cli_load_placement: bool,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) enable_timelapse: bool,
@@ -120,7 +86,8 @@ impl<'a> SlicerContext<'a> {
             cli_arrange_rotations: false,
             cli_allow_multicolor_oneplate: None,
             cli_align_to_y_axis: None,
-            cli_force_arrange: false,
+            cli_arrange: CliArrangeMode::Auto,
+            cli_load_placement: false,
             cli_saved_transforms: &[],
             cli_ensure_on_bed: false,
             enable_timelapse: false,

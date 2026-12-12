@@ -21,6 +21,9 @@ pub struct PlaterSession {
     import_info: Option<crate::ThreeMfImportInfo>,
     /// The presets selected when the project opened (`load_config_model`).
     opened_selection: Option<crate::profiles::OpenedSelection>,
+    /// Built by the CLI arrange (`arrange_cli_all`): allocated labels are
+    /// live identities on its plates (`OrcaSlicer.cpp:5619`).
+    pub(super) cli_arrange: bool,
     pub(super) project: Project,
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
@@ -169,6 +172,7 @@ impl PlaterSession {
             input,
             import_info: None,
             opened_selection: None,
+            cli_arrange: false,
             project,
             layer_height_brush: None,
             plates,

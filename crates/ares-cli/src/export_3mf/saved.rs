@@ -97,7 +97,7 @@ pub(super) fn export(
         (
             args.selection.unwrap(),
             SlicerContext::new(0)
-                .with_cli_force_arrange(args.arrange.forced())
+                .with_cli_arrange_mode(args.arrange.core_mode())
                 .with_cli_arrange_rotations(args.arrange.allow_rotations)
                 .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
                 .with_model_metadata(&metadata),

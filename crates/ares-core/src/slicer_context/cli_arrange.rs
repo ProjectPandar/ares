@@ -1,5 +1,31 @@
 use super::{CliSavedProjectTransform, SlicerContext};
 
+/// CLI `--arrange` decision (`OrcaSlicer.cpp:5051-5066`): `0` disables,
+/// `1` forces, any other value keeps the load decision.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CliArrangeMode {
+    #[default]
+    Auto,
+    Force,
+    Disable,
+}
+
+impl CliArrangeMode {
+    pub const fn forced(self) -> bool {
+        matches!(self, Self::Force)
+    }
+
+    pub const fn disabled(self) -> bool {
+        matches!(self, Self::Disable)
+    }
+}
+
+impl From<bool> for CliArrangeMode {
+    fn from(forced: bool) -> Self {
+        if forced { Self::Force } else { Self::Auto }
+    }
+}
+
 impl<'a> SlicerContext<'a> {
     /// Allows CLI arrangement to rotate instances in a loaded-settings STL or saved-project slice.
     #[must_use]
@@ -24,8 +50,16 @@ impl<'a> SlicerContext<'a> {
 
     /// Requests explicit arrangement for saved-project CLI slicing.
     #[must_use]
-    pub fn with_cli_force_arrange(mut self, enabled: bool) -> Self {
-        self.cli_force_arrange = enabled;
+    pub fn with_cli_arrange_mode(mut self, mode: CliArrangeMode) -> Self {
+        self.cli_arrange = mode;
+        self
+    }
+
+    /// Marks direct CLI slicing of loaded 3MF inputs: non-Bambu inputs take
+    /// the load grounding and arrangement decision of the CLI load branch.
+    #[must_use]
+    pub fn with_cli_load_placement(mut self, enabled: bool) -> Self {
+        self.cli_load_placement = enabled;
         self
     }
 

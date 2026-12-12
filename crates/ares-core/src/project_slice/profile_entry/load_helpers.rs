@@ -1,0 +1,49 @@
+//! Profile-entry placement helpers shared with the load routes.
+
+use crate::Project;
+
+/// CLI loaded-settings input carrier: replacement bytes carrying the CLI
+/// arrange decision when the direct route marked load placement.
+pub(crate) fn cli_loaded_input<'a>(
+    bytes: &'a [u8],
+    mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+) -> crate::project_slice::ProjectInput<'a> {
+    match mode {
+        Some((arrange, allow_rotations, align_to_y_axis)) => {
+            crate::project_slice::ProjectInput::ReplacementCliBytes {
+                bytes,
+                arrange,
+                allow_rotations,
+                align_to_y_axis,
+                plain_load: true,
+            }
+        }
+        None => crate::project_slice::ProjectInput::Bytes(bytes),
+    }
+}
+
+/// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area
+/// polygon's bounding-box center.
+pub(crate) fn center_profile_project(project: &mut Project) {
+    let bed = bed_center(&project.settings().printer.remaining.printable_area);
+    project.center_instances_around_point(bed);
+    project.drop_instances_to_ground();
+}
+
+pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
+    let Some(first) = printable_area.0.first() else {
+        return [0.0, 0.0];
+    };
+    let (min_x, max_x, min_y, max_y) = printable_area.0.iter().skip(1).fold(
+        (first.x, first.x, first.y, first.y),
+        |(min_x, max_x, min_y, max_y), point| {
+            (
+                min_x.min(point.x),
+                max_x.max(point.x),
+                min_y.min(point.y),
+                max_y.max(point.y),
+            )
+        },
+    );
+    [(min_x + max_x) * 0.5, (min_y + max_y) * 0.5]
+}
