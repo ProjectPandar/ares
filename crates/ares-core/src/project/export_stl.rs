@@ -142,7 +142,11 @@ fn export_stls_arranged_inner<'a>(
             }
             models.push(model);
         } else {
-            models.extend(input_objects.iter().map(geometry::arranged_model));
+            models.extend(
+                input_objects
+                    .iter()
+                    .map(|mesh| geometry::arranged_orient_model(mesh, orient)),
+            );
         }
         objects.extend(input_objects);
     }
