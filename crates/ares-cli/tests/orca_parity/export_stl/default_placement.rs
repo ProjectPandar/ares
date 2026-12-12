@@ -72,7 +72,41 @@ fn cli_top_level_export_stl_convert_unit_inch_tower_matches_native() {
     compare_default_placement(&["InchTower"], &["--convert-unit"]);
 }
 
+#[test]
+fn cli_top_level_export_stls_default_placement_two_stls_matches_native() {
+    compare_arranged_export(&["Zed", "Aye"], &[], true);
+}
+
+#[test]
+fn cli_top_level_export_stls_forced_arrange_matches_native() {
+    compare_arranged_export(&["Zed", "Aye"], &["--arrange", "1"], true);
+}
+
+#[test]
+fn cli_top_level_export_stls_orient_1_matches_native() {
+    compare_arranged_export(&["Tower", "Zed"], &["--orient", "1"], true);
+}
+
+#[test]
+fn cli_top_level_export_stls_orient_2_matches_native() {
+    compare_arranged_export(&["Tower", "Zed"], &["--orient", "2"], true);
+}
+
+#[test]
+fn cli_top_level_export_stls_convert_unit_matches_native() {
+    compare_arranged_export(&["InchTower", "Zed"], &["--convert-unit"], true);
+}
+
+#[test]
+fn cli_top_level_export_stls_arrange_0_matches_native() {
+    compare_arranged_export(&["Zed", "Aye"], &["--arrange", "0"], true);
+}
+
 fn compare_default_placement(inputs: &[&str], extra_args: &[&str]) {
+    compare_arranged_export(inputs, extra_args, false);
+}
+
+fn compare_arranged_export(inputs: &[&str], extra_args: &[&str], plural: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -82,7 +116,14 @@ fn compare_default_placement(inputs: &[&str], extra_args: &[&str]) {
     let mut input_args = Vec::new();
     for (index, name) in inputs.iter().enumerate() {
         input_args.push(format!("../{name}.stl"));
-        expected.push(Path::new("report/stl").join(format!("obj_{}_{name}.stl", index + 1)));
+        expected.push(
+            Path::new(if plural {
+                "report/plurals"
+            } else {
+                "report/stl"
+            })
+            .join(format!("obj_{}_{name}.stl", index + 1)),
+        );
     }
     let run = |side: &str, mut command: Command| {
         let dir = root.join(format!("default-placement-{side}"));
@@ -92,8 +133,13 @@ fn compare_default_placement(inputs: &[&str], extra_args: &[&str]) {
             .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .args(extra_args)
-            .args(["--outputdir", "report", "--export-stl"])
+            .args(extra_args);
+        if plural {
+            command.args(["--outputdir", "report", "--export-stls", "plurals"]);
+        } else {
+            command.args(["--outputdir", "report", "--export-stl"]);
+        }
+        command
             .args([
                 "--load-settings",
                 "../machine.json;../process.json",
