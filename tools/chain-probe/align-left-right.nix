@@ -51,7 +51,7 @@ let
   '';
 in
 assert nixpkgs != "";
-assert cpus == "16-19";
+assert cpus == "" || builtins.match "[0-9]+-[0-9]+" cpus != null;
 pkgs.orca-slicer.overrideAttrs (old: {
   pname = "orca-align-left-right-actions";
   version = pin;
