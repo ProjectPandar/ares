@@ -5,6 +5,7 @@ mod print_options;
 mod project_actions;
 pub(crate) mod saved_transform;
 mod slice_args;
+mod strings;
 
 use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;

@@ -10,7 +10,7 @@ use clap::{
     error::ErrorKind,
 };
 
-use super::{Cli, booleans::native_bool, points_groups, preset_lists, saved_transform};
+use super::{Cli, booleans::native_bool, points_groups, preset_lists, saved_transform, strings};
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -93,9 +93,9 @@ pub(super) fn command() -> Command {
                 let keys = enum_keys(definition, metadata);
                 ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
             }
-            OptionValueKind::Points => ValueParser::new(parse_points_operand),
+            OptionValueKind::Points => ValueParser::new(points_groups::parse_points_operand),
             OptionValueKind::PointsGroups => ValueParser::new(points_groups::parse_operand),
-            _ => continue,
+            OptionValueKind::Strings => strings::parser(metadata.key),
         };
         let mut names =
             option_cli_spellings(metadata.key).filter(|name| owned.insert(name.clone()));
@@ -261,17 +261,6 @@ fn parse_enum_operand(operand: &str, keys: &'static [&'static str]) -> Result<St
     })
 }
 
-fn parse_points_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1623-1625: extended exclusion-volume syntax (`|`, `;` or
-    // `..`) is rejected; every other operand passes verbatim to the lenient
-    // core decode, which reads missing or non-numeric coordinates as zero.
-    if operand.contains('|') || operand.contains(';') || operand.contains("..") {
-        Err("expected comma-separated x/y points without extended syntax".to_owned())
-    } else {
-        Ok(operand.to_owned())
-    }
-}
-
 fn parse_nullable_vector_operand(
     operand: &str,
     nullable: bool,
@@ -340,6 +329,8 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                 operands.next_back().cloned().into_iter().collect()
             } else if option_definition(key).unwrap().kind == OptionValueKind::PointsGroups {
                 vec![points_groups::join_operands(operands)]
+            } else if option_definition(key).unwrap().kind == OptionValueKind::Strings {
+                vec![strings::join_operands(operands)]
             } else {
                 operands
                     .flat_map(|operand| operand.split_terminator(',').map(str::trim))

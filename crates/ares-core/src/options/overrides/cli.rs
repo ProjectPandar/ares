@@ -6,6 +6,13 @@ use crate::{
 
 type MapField = fn(&mut ProjectGCodeSourceOptions) -> &mut OrcaInts;
 
+pub(super) fn parse_entries(
+    json: &[u8],
+) -> Result<std::collections::BTreeMap<String, super::OverrideEntry>, SliceError> {
+    serde_json::from_slice(json)
+        .map_err(|error| SliceError::InvalidInput(format!("invalid overrides JSON: {error}")))
+}
+
 impl CliFilamentMaps {
     fn provided(&self) -> impl Iterator<Item = (&'static str, &[i32], MapField)> {
         let maps: [(_, _, MapField); 3] = [
@@ -60,7 +67,7 @@ impl ConfigOverrides {
             let tokens = values.iter().map(i32::to_string).collect();
             overrides
                 .values
-                .insert(key.to_owned(), validate_entry(key, tokens)?);
+                .insert(key.to_owned(), validate_entry(key, tokens, false)?);
         }
         Ok(overrides)
     }
@@ -69,7 +76,7 @@ impl ConfigOverrides {
     pub fn with_cli_nozzle_volume_type(mut self, wire: String) -> Result<Self, SliceError> {
         let key = "nozzle_volume_type";
         self.values
-            .insert(key.to_owned(), validate_entry(key, vec![wire])?);
+            .insert(key.to_owned(), validate_entry(key, vec![wire], false)?);
         Ok(self)
     }
 
@@ -80,8 +87,10 @@ impl ConfigOverrides {
     pub fn with_saved_switcher_flags_cleared(mut self) -> Result<Self, SliceError> {
         for key in ["has_filament_switcher", "enable_filament_dynamic_map"] {
             if !self.values.contains_key(key) {
-                self.values
-                    .insert(key.to_owned(), validate_entry(key, vec!["0".to_owned()])?);
+                self.values.insert(
+                    key.to_owned(),
+                    validate_entry(key, vec!["0".to_owned()], false)?,
+                );
             }
         }
         Ok(self)
