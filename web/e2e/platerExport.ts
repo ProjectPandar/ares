@@ -112,7 +112,7 @@ export function withPlaterBedType(selection: NativeSelection, opened: string, ou
  * (PresetBundle.cpp:5776-5838), while the Native CLI prints it for a config without it (OrcaSlicer.cpp:3202-3205
  * creates inherits_group and different_settings_to_system). Every entry of a removed line must be empty.
  */
-export function withoutCliGroups(gcode: string, selection: NativeSelection) {
+export function withoutCliGroups(gcode: string, selection: Pick<NativeSelection, "full_fff_config">) {
   const plater = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
   return gcode
     .split("\n")
