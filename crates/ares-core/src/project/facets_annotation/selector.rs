@@ -3,6 +3,7 @@
 use crate::{ProjectMesh, SliceError, mesh_slicer::index_mesh_edges};
 
 mod neighbors;
+mod paint;
 mod split;
 mod strict;
 

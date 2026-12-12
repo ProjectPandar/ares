@@ -35,6 +35,7 @@ import type { Scene } from "./types.js";
 import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { loadJsRunner } from "./workerJsRunner.js";
+import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePurgeMode } from "./workerPurgeMode.js";
 import { handleProjectSession } from "./workerProjectSession.js";
@@ -300,6 +301,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const texture = sessions.get(request.sessionId)!.layerHeightBrushTexture(request.object);
       return [texture, [texture.buffer]];
     }
+    case "platerPaintedFacets":
+      return paintedFacets(sessions.get(request.sessionId)!, request.object, request.volume);
     case "platerSaveProject": {
       const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
       return [project, [project.buffer]];

@@ -10,6 +10,7 @@ import { type GizmoMode, Gizmos } from "./gizmos";
 import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
 import { type SharedGl, sharedGl } from "./sharedGl";
@@ -63,6 +64,7 @@ export class Viewport {
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
+  readonly painted = new PaintedVolumes(() => this.setSelected(this.#selected));
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
   /** The user started orbiting away from a preset view. */
@@ -108,9 +110,11 @@ export class Viewport {
   attach() {
     const canvas = this.#renderer.domElement;
     this.container.appendChild(canvas);
-    this.#controls.connect(canvas);
     this.#listeners = new AbortController();
     const { signal } = this.#listeners;
+    const painting = () => (this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selectedGroup() : undefined);
+    this.painted.attach(canvas, this.#camera, painting, signal);
+    this.#controls.connect(canvas);
     attachPicking(
       canvas,
       this.#camera,
@@ -223,7 +227,7 @@ export class Viewport {
   setSelected(objectId: number | null, overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null) {
     this.#selected = objectId;
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
-    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material);
+    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
     this.#gizmos.refresh(this.#selectedGroup(), this.#edit?.sphere);
     this.#placeGizmo();
   }
