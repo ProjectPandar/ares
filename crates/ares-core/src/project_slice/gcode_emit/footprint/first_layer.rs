@@ -17,11 +17,13 @@ pub(in crate::project_slice::gcode_emit) struct ObjectFootprint {
 }
 
 /// `Print.cpp:3197–3221`, `Brim.cpp:963–984`: merge the first layer's
-/// slice boxes in plate coordinates. When the brim-defined gate holds
+/// slice boxes in plate coordinates. The default uses only the first
+/// copy (`Print.cpp:3205-3211`); when the brim-defined gate holds
 /// (`Print.hpp:419-424` on a flat plate), also merge per copy the front
 /// support layer's spacing coverage and the brim plan's covered bounds.
-/// Without the gate only the slice boxes — plus any belt-brim apron areas
-/// merged above — form the bounds (`Print.cpp:3205-3218`).
+/// Without the gate only the first copy's slice boxes — plus any
+/// belt-brim apron areas merged above — form the bounds
+/// (`Print.cpp:3205-3218`).
 pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
@@ -55,7 +57,8 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         .0;
     let has_brim = flat_plate && supported_brim(&traversal.print_object_config(index).0.object);
     let mut bounds = None;
-    for copy in copies {
+    let slice_copies = if has_brim { copies.len() } else { 1 };
+    for copy in copies.iter().take(slice_copies) {
         for polygon in first_slice {
             include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
         }
