@@ -8,8 +8,8 @@ const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
 let session: PlaterSession;
 
 type CutChoice = "keepOrientation" | "placeOnCut" | "flip";
-type AlignTypeName = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top";
-type DistributeTypeName = "x" | "y";
+type AlignTypeName = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
+type DistributeTypeName = "x" | "y" | "z";
 type CutPlacement = { upper?: CutChoice; lower?: CutChoice };
 type CutPlane = number | { center: number[]; rotation: number[] };
 type Dowel = {
@@ -99,6 +99,11 @@ const plater = {
       "top",
       objects,
     ),
+  alignCenterZ: (objects: number[]) =>
+    (session as unknown as { align: (alignType: AlignTypeName, objects: number[]) => Promise<unknown> }).align(
+      "centerZ",
+      objects,
+    ),
   distributeX: (objects: number[]) =>
     (
       session as unknown as {
@@ -111,6 +116,12 @@ const plater = {
         distribute: (distributeType: DistributeTypeName, objects: number[]) => Promise<unknown>;
       }
     ).distribute("y", objects),
+  distributeZ: (objects: number[]) =>
+    (
+      session as unknown as {
+        distribute: (distributeType: DistributeTypeName, objects: number[]) => Promise<unknown>;
+      }
+    ).distribute("z", objects),
   dropObject: (object: number) =>
     (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
