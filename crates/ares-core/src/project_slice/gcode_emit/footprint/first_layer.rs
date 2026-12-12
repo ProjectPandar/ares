@@ -3,7 +3,7 @@
 use super::FirstLayerBounds;
 use crate::{
     geometry::{BoundingBox, CoordinateScale, Point},
-    project::effective_config::usage::supported_brim,
+    project::effective_config::usage::has_brim,
     project_slice::{
         gcode_emit::{brim::BrimPlan, layers::Schedule, skirt::SkirtPlan},
         perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -55,7 +55,11 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         .remaining
         .belt_printer
         .0;
-    let has_brim = flat_plate && supported_brim(&traversal.print_object_config(index).0.object);
+    let has_brim = flat_plate
+        && has_brim(
+            &traversal.print_object_config(index).0.object,
+            traversal.project.objects()[object.identity().0].has_brim_points(),
+        );
     let mut bounds = None;
     let slice_copies = if has_brim { copies.len() } else { 1 };
     for copy in copies.iter().take(slice_copies) {
@@ -200,7 +204,19 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
         };
         // Print.cpp:3197–3221, Brim.cpp:963–984: the default uses only the
         // first copy; the defined flat-brim box uses all copies and support.
-        let has_brim = flat_plate && supported_brim(&traversal.print_object_config(index).0.object);
+        let has_brim = flat_plate
+            && has_brim(
+                &traversal.print_object_config(index).0.object,
+                traversal.project.objects()[prepared
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .object
+                    .identity()
+                    .0]
+                    .has_brim_points(),
+            );
         if has_brim {
             for &point in &support_spacing[index] {
                 local.merge_point(point);

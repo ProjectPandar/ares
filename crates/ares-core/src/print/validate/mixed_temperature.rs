@@ -5,7 +5,7 @@ use crate::{
     ProcessPrintSequence, Project, ProjectSettings, SliceError,
     project::effective_config::{
         types::BoundedResolvedProjectConfig,
-        usage::{append_object_filaments, collect_usage, object_usage_input, supported_brim},
+        usage::{append_object_filaments, collect_usage, has_brim, object_usage_input},
     },
 };
 
@@ -37,7 +37,9 @@ pub(super) fn validate(
     }
 
     let compatibility = if settings.process.print.print_sequence == ProcessPrintSequence::ByObject {
-        let has_brim = objects.iter().any(|input| supported_brim(input.object));
+        let has_brim = objects
+            .iter()
+            .any(|input| has_brim(input.object, input.has_brim_points));
         let mut used = Vec::new();
         objects
             .iter()
