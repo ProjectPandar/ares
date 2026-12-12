@@ -264,6 +264,17 @@ pub(crate) struct SavedSlotProjection {
     pub(crate) used_g: f64,
 }
 
+/// One used filament on a plate: processor filament id and its
+/// `filament_colour` element. Upstream builds these records per
+/// plate from the processor's per-filament volumes
+/// (`bbs_3mf.cpp:729-785`) and stamps the colour from the resolved
+/// config (`OrcaSlicer.cpp:7417-7426`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FilamentInfo {
+    pub(crate) id: u32,
+    pub(crate) color: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
@@ -283,6 +294,7 @@ pub struct SlicedArchive {
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) saved_slot_projection: Option<SavedSlotProjection>,
+    pub(crate) slice_filaments_info: Vec<FilamentInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
