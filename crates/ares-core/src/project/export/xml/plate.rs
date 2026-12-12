@@ -21,8 +21,8 @@ pub(in crate::project::export) fn plate_json(
         bbox_all: [f64; 4],
         bbox_objects: Vec<Object<'a>>,
         bed_type: &'a str,
-        filament_colors: [String; 1],
-        filament_ids: [u32; 1],
+        filament_colors: Vec<String>,
+        filament_ids: Vec<u32>,
         first_extruder: i32,
         first_layer_time: f32,
         is_seq_print: bool,
@@ -63,8 +63,18 @@ pub(in crate::project::export) fn plate_json(
         bbox_all,
         bbox_objects,
         bed_type: plate_setting.map_or("cool_plate", |plate| plate.json_bed_type),
-        filament_colors: [archive.filament_color.clone()],
-        filament_ids: [0],
+        // OrcaSlicer.cpp:8045-8049: the plate's used-filament
+        // records, in ascending processor filament id order.
+        filament_colors: archive
+            .slice_filaments_info
+            .iter()
+            .map(|info| info.color.clone())
+            .collect(),
+        filament_ids: archive
+            .slice_filaments_info
+            .iter()
+            .map(|info| info.id)
+            .collect(),
         first_extruder: if is_seq_print {
             -1
         } else {

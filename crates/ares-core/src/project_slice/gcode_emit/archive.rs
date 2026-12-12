@@ -1,5 +1,5 @@
 use super::{brim, footprint, layers};
-use crate::gcode_processor::SavedSlotProjection;
+use crate::gcode_processor::{FilamentInfo, SavedSlotProjection};
 use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
@@ -203,6 +203,28 @@ fn slot_projection(
     })
 }
 
+fn slice_filaments_info(
+    statistics: &PrintEstimatedStatistics,
+    settings: &ProjectSettings,
+) -> Vec<FilamentInfo> {
+    // bbs_3mf.cpp:729-785: one record per processor filament with a
+    // nonzero accumulated volume; OrcaSlicer.cpp:7417-7426 stamps
+    // each colour as filament_colour.get_at(id) (Config.hpp:676-680:
+    // front element for an out-of-range id; the list is non-empty
+    // because an empty palette is rejected at load).
+    let colours = &settings.filament.gcode.filament_colour.0;
+    statistics
+        .total_volumes_per_extruder
+        .iter()
+        .enumerate()
+        .filter(|(_, volume)| **volume != 0.0)
+        .map(|(id, _)| FilamentInfo {
+            id: id as u32,
+            color: colours.get(id).unwrap_or(&colours[0]).clone(),
+        })
+        .collect()
+}
+
 pub(super) fn sliced_archive(
     mut facts: ArchivePlate,
     statistics: &PrintEstimatedStatistics,
@@ -232,6 +254,7 @@ pub(super) fn sliced_archive(
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),
+        slice_filaments_info: slice_filaments_info(statistics, settings),
         project_settings: write_project_settings_raw(
             &facts.project_settings,
             matches!(
