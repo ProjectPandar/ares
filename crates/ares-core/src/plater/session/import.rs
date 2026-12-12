@@ -61,10 +61,12 @@ impl PlaterSession {
         instance: &crate::ProjectInstance,
     ) -> Option<[u32; 3]> {
         // PartPlateList::reload_all_objects adds live instances without saved identify IDs
-        // (PartPlate.cpp:7490–7515). Preserve the saved label when there is one.
-        let label = instance
-            .saved_identify_id()
-            .or_else(|| self.import_info.as_ref().map(|_| instance.labeled_id()))?;
+        // (PartPlate.cpp:7490–7515). Preserve the saved label when there is one;
+        // imported models and the CLI arrange session (`arrange_cli_all`,
+        // `OrcaSlicer.cpp:5619`) instead carry their allocated labels.
+        let label = instance.saved_identify_id().or_else(|| {
+            (self.import_info.is_some() || self.cli_arrange).then(|| instance.labeled_id())
+        })?;
         Some([instance.object_id(), instance.instance_id(), label])
     }
 

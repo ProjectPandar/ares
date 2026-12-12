@@ -233,6 +233,26 @@ pub(super) struct LoadedProfileSlice {
     pub(super) arranged_without_rotations: bool,
 }
 
+/// CLI loaded-settings input carrier: replacement bytes carrying the CLI
+/// arrange decision when the direct route marked load placement.
+pub(super) fn cli_loaded_input<'a>(
+    bytes: &'a [u8],
+    mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+) -> super::ProjectInput<'a> {
+    match mode {
+        Some((arrange, allow_rotations, align_to_y_axis)) => {
+            super::ProjectInput::ReplacementCliBytes {
+                bytes,
+                arrange,
+                allow_rotations,
+                align_to_y_axis,
+                plain_load: true,
+            }
+        }
+        None => super::ProjectInput::Bytes(bytes),
+    }
+}
+
 pub(super) fn load_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
@@ -242,6 +262,19 @@ pub(super) fn load_profile_slice(
     let imported = project.loaded.take();
     let (mut loaded, mut preparation) =
         load_and_place_with_preparation(project, profile, upward_report, imported, false)?;
+    // OrcaSlicer.cpp:1926,1978: a non-Bambu 3MF loaded by the CLI is grounded
+    // at load; Model.cpp:1896-1921 semantics ride the shared helper.
+    let plain_cli_load = matches!(
+        project.input,
+        super::ProjectInput::ReplacementCliBytes {
+            plain_load: true,
+            ..
+        }
+    ) && !loaded.documents().bbl_family_3mf
+        && project.input.has_embedded_3mf();
+    if plain_cli_load {
+        loaded.ensure_import_objects_on_bed();
+    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
@@ -279,10 +312,11 @@ pub(super) fn load_profile_slice(
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
     if let super::ProjectInput::ReplacementCliBytes {
-        force_arrange: true,
+        arrange: crate::CliArrangeMode::Force,
         allow_rotations,
         ..
     } = project.input
+        && !plain_cli_load
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
         loaded = crate::plater::arrange_cli_project_plate(loaded, plate, allow_rotations)?;
@@ -307,6 +341,14 @@ pub(super) fn load_profile_slice(
         },
         super::ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
+        }
+        super::ProjectInput::ReplacementCliBytes {
+            arrange,
+            allow_rotations: plain_rotations,
+            align_to_y_axis: plain_align,
+            ..
+        } if plain_cli_load && !arrange.disabled() => {
+            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
         }
         _ => (loaded, false),
     };

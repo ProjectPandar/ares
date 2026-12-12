@@ -150,21 +150,21 @@ pub(super) fn slice_cli_project_to_sink(
     let input = match refresh {
         None => ProjectInput::SavedCliBytes {
             bytes: input,
-            force_arrange: context.cli_force_arrange,
+            arrange: context.cli_arrange,
             allow_rotations: context.cli_arrange_rotations,
             transforms: context.cli_saved_transforms,
             ensure_on_bed: context.cli_ensure_on_bed,
         },
         // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
         Some(_)
-            if context.cli_force_arrange
+            if context.cli_arrange.forced()
                 && loaded
                     .as_deref()
                     .is_some_and(crate::project::LoadedProfileProject::is_bbl_family_3mf) =>
         {
             ProjectInput::SavedCliBytes {
                 bytes: input,
-                force_arrange: true,
+                arrange: crate::CliArrangeMode::Force,
                 allow_rotations: context.cli_arrange_rotations,
                 transforms: &[],
                 ensure_on_bed: false,

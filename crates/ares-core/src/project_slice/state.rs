@@ -140,12 +140,12 @@ pub(super) fn load_project_source(
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
     if let ProjectInput::SavedCliBytes {
-        force_arrange: true,
+        arrange: crate::CliArrangeMode::Force,
         allow_rotations,
         ..
     }
     | ProjectInput::ReplacementCliBytes {
-        force_arrange: true,
+        arrange: crate::CliArrangeMode::Force,
         allow_rotations,
         ..
     } = source.input
