@@ -130,6 +130,24 @@ const plater = {
     ).distribute("z", objects),
   dropObject: (object: number) =>
     (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
+  togglePrintable: (object: number, instance: number | undefined) =>
+    (
+      session as unknown as {
+        togglePrintable: (object: number, instance: number | undefined) => Promise<unknown>;
+      }
+    ).togglePrintable(object, instance),
+  setPrintable: (objects: number[], value: boolean) =>
+    (session as unknown as { setPrintable: (objects: number[], value: boolean) => Promise<unknown> }).setPrintable(
+      objects,
+      value,
+    ),
+  toggleAutoDrop: (objects: number[]) =>
+    (session as unknown as { toggleAutoDrop: (objects: number[]) => Promise<unknown> }).toggleAutoDrop(objects),
+  setAutoDrop: (objects: number[], value: boolean) =>
+    (session as unknown as { setAutoDrop: (objects: number[], value: boolean) => Promise<unknown> }).setAutoDrop(
+      objects,
+      value,
+    ),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
