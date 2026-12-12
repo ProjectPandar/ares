@@ -222,7 +222,7 @@ fn second_plate_collides_project() -> Vec<u8> {
             cfg["bed_exclude_volumes"] = "0x0,18x0,18x28,0x28".into();
             data = serde_json::to_vec(&cfg).unwrap();
         } else if entry.name() == "Metadata/model_settings.config" {
-            let mut xml = String::from_utf8(data).unwrap();
+            let xml = String::from_utf8(data).unwrap();
             let plate = xml
                 .find(r#"<metadata key="plater_id" value="2"/>"#)
                 .unwrap();
