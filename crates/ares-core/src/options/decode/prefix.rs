@@ -15,6 +15,12 @@ pub fn scalar_float_prefix(operand: &str) -> Option<String> {
     (extracted && number.is_finite()).then(|| trimmed[..end].to_owned())
 }
 
+/// `istringstream >> int` (`Config.hpp:1040-1050`): in-range decimal prefix or `None`.
+pub fn scalar_int_prefix(operand: &str) -> Option<String> {
+    let prefix = decimal_int_prefix(trim_c_locale_whitespace(operand))?;
+    prefix.parse::<i32>().ok().map(|_| prefix.to_owned())
+}
+
 pub(in crate::options) enum FloatPrefixError {
     Malformed,
     Overflow,

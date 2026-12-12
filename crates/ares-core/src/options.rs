@@ -65,7 +65,9 @@ pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{format_number, format_number_precision};
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
-pub use decode::{decode_config_value, decode_config_value_by_key, scalar_float_prefix};
+pub use decode::{
+    decode_config_value, decode_config_value_by_key, scalar_float_prefix, scalar_int_prefix,
+};
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
 pub use model_config_deserialize::wire::{decode_float_or_percent_vector, decode_numeric_vector};
