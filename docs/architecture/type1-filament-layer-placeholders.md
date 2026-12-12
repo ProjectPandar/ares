@@ -26,7 +26,9 @@ same keys for `machine_end_gcode` (`:13589`) and `filament_end_gcode`
   (`context.layer.index`, `:76`), `layer_z` (`print_z` parameter,
   `:77`) and `filament_extruder_id` (`:78`). The remaining keys arrive
   through the shared refresh (`current_*`, nozzle vectors). It does
-  not insert `max_layer_z` anywhere.
+  not insert `max_layer_z` anywhere, and it leaves
+  `current_filament_id` to the refresh instead of inserting the
+  outgoing filament explicitly as upstream does (`:1190`).
 - `start()` (`:96-130`) inserts only the filament identity keys
   (`current_extruder`, `filament_extruder_id`, `current_filament_id`,
   `current_extruder_id`, `:115-123`). It inserts none of
@@ -79,11 +81,28 @@ rather than introducing a separate layer-z source.
 ## Fix
 
 - `end()`: insert `max_layer_z` from `context.layer.max_z` beside the
-  existing `layer_num`/`layer_z` inserts (`templates.rs:76-77`).
+  existing `layer_num`/`layer_z` inserts (`templates.rs:76-77`), and
+  `current_filament_id` from the outgoing tool, mirroring
+  `GCode.cpp:1190`.
 - `start()`: receive the toolchange print z from its existing caller
   (the same `result.print_z` already passed to `end()`) and insert
   `layer_num` (`context.layer.index`), `layer_z` (that print z) and
   `max_layer_z` (`context.layer.max_z`).
+- The BBL startup filament-start render (`layer_gcode/startup.rs`)
+  inserts the same three layer keys upstream
+  (`GCode.cpp:4428-4430`: `layer_num` is `m_layer_index` = -1 before
+  the first layer, `layer_z` is the writer z minus offset,
+  `max_layer_z` is the running maximum). Ares currently inserts
+  `layer_z`/`max_layer_z` there only for non-BBL printers; insert
+  them unconditionally with the existing expressions.
+- The non-tower filament-end render (`tool_transition.rs`
+  `append_filament` end branch) leaves `current_filament_id` and
+  `current_extruder` to the writer refresh. At the initial render
+  the refresh reads the first-used filament while upstream's
+  persistent parser still names the seeded outgoing filament (the
+  end render's filament argument). Insert both ids from that
+  argument in the end branch, mirroring the start branch directly
+  above it and the startup render (`startup.rs` current-id inserts).
 
 No other keys and no other sites change: the non-tower and print-end
 renders already insert `max_layer_z`, and the remaining
@@ -112,10 +131,6 @@ Whole-G-code comparison in both Native lanes.
 
 ## Deferred
 
-- Non-tower initial filament-end persistent ids: at the first
-  tower-off render, `current_filament_id`/`current_extruder` read the
-  incoming filament in Ares and the seeded initial filament upstream
-  (`tool_transition.rs` end branch relies on the refresh active id).
 - Layer-change accumulated mass: `curr_accumulated_mass` includes
   pre-first-layer extrusion in Ares (`layer_gcode.rs`
   `insert_layer_mass`) where upstream reports the mass accumulated
