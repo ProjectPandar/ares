@@ -22,21 +22,14 @@ pub(super) fn validate(
             validate_support_selector("support_interface_filament", selector)?;
         }
 
-        validate_raw_extruder(
-            object.region_overrides().extruder,
-            validated.logical_filament_count,
-        )?;
+        // A selector above the filament count is clipped when the print is applied
+        // (PrintObject.cpp:4276-4280,4394-4440), not rejected.
+        validate_raw_extruder(object.region_overrides().extruder)?;
         for volume in object.volumes() {
-            validate_raw_extruder(
-                volume.region_overrides().extruder,
-                validated.logical_filament_count,
-            )?;
+            validate_raw_extruder(volume.region_overrides().extruder)?;
         }
         for layer_range in object.layer_config_ranges() {
-            validate_raw_extruder(
-                layer_range.region_overrides().extruder,
-                validated.logical_filament_count,
-            )?;
+            validate_raw_extruder(layer_range.region_overrides().extruder)?;
         }
     }
     Ok(())
@@ -77,13 +70,8 @@ fn validate_support_selector(key: &str, selector: OrcaInt) -> Result<(), SliceEr
     Ok(())
 }
 
-fn validate_raw_extruder(
-    extruder: Option<OrcaInt>,
-    logical_filament_count: usize,
-) -> Result<(), SliceError> {
-    if let Some(extruder) = extruder
-        && (extruder.0 < 0 || extruder.0 as usize > logical_filament_count)
-    {
+fn validate_raw_extruder(extruder: Option<OrcaInt>) -> Result<(), SliceError> {
+    if extruder.is_some_and(|extruder| extruder.0 < 0) {
         return Err(invalid_option("extruder"));
     }
     Ok(())
