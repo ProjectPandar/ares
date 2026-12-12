@@ -59,6 +59,8 @@ mod direct_stl_print_scalar_floats;
 mod direct_stl_print_scalar_ints;
 #[path = "direct_stl_print_scalar_percents.rs"]
 mod direct_stl_print_scalar_percents;
+#[path = "direct_stl_print_scalar_points.rs"]
+mod direct_stl_print_scalar_points;
 #[path = "direct_stl_print_scalar_strings.rs"]
 mod direct_stl_print_scalar_strings;
 #[path = "direct_stl_print_strings.rs"]
