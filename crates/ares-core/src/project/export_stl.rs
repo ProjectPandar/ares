@@ -142,11 +142,7 @@ fn export_stls_arranged_inner<'a>(
             }
             models.push(model);
         } else {
-            models.extend(
-                input_objects
-                    .iter()
-                    .map(|mesh| geometry::arranged_orient_model(mesh, orient)),
-            );
+            models.extend(input_objects.iter().map(geometry::orientation_model));
         }
         objects.extend(input_objects);
     }
@@ -186,7 +182,7 @@ fn export_stls_arranged_inner<'a>(
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let mesh = pool[mesh_index].take().expect("position checked above");
-        let vertices = if orient || mesh.unit_converted {
+        let vertices = if orient || mesh.unit_converted || mesh.from_plain_3mf {
             // Orientation rotates volumes, not instances
             // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
             // loaded volume transform under the instance matrix.
