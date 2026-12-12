@@ -87,19 +87,19 @@ pub(super) fn parse_float_or_percent_operand(operand: &str) -> Result<String, St
 }
 
 pub(super) fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {
-    operand
-        .split(',')
-        .map(str::trim)
-        // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
-        .all(|token| {
-            (nullable && token == "nil")
-                || token.parse::<i32>().is_ok_and(|value| value != i32::MAX)
-        })
-        .then(|| operand.to_owned())
-        .ok_or_else(|| {
-            let suffix = if nullable { " or nil" } else { "" };
-            format!("expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}")
-        })
+    // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
+    let suffix = if nullable { " or nil" } else { "" };
+    parse_nullable_vector_operand(operand, nullable, |token| {
+        token
+            .parse::<i32>()
+            .is_ok_and(|value| value != i32::MAX)
+            .then(|| token.to_owned())
+            .ok_or_else(|| {
+                format!(
+                    "expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}"
+                )
+            })
+    })
 }
 
 pub(super) fn parse_bool_operand(operand: &str) -> Result<String, String> {
@@ -107,12 +107,11 @@ pub(super) fn parse_bool_operand(operand: &str) -> Result<String, String> {
         return Ok("1".to_owned());
     }
     // Config.cpp:1754–1782 normalizes each element before deserializing.
-    operand
-        .split(',')
-        .map(|item| native_bool(item).map(|value| if value { "1" } else { "0" }))
-        .collect::<Result<Vec<_>, _>>()
-        .map(|values| values.join(","))
-        .map_err(str::to_owned)
+    parse_nullable_vector_operand(operand, false, |item| {
+        native_bool(item)
+            .map(|value| if value { "1" } else { "0" }.to_owned())
+            .map_err(str::to_owned)
+    })
 }
 
 pub(super) fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {

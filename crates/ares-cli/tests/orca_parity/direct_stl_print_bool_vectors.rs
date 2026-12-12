@@ -137,3 +137,8 @@ fn rejects_boolean(flag: &str) {
         None,
     );
 }
+
+#[test]
+fn trailing_comma_boolean_vector_matches_native() {
+    compare_pressure(&["--enable-pressure-advance=1,", "--slice", "0"], "1");
+}

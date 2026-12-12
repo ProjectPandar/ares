@@ -232,3 +232,8 @@ fn rejects_percent(flag: &str, diagnostic: Option<&str>) {
         diagnostic,
     );
 }
+
+#[test]
+fn trailing_comma_percent_vector_matches_native() {
+    compare_shrink(&["--filament-shrink=99.5%,", "--slice", "0"], "99.5%", &[]);
+}
