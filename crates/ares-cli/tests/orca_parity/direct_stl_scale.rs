@@ -45,6 +45,8 @@ mod direct_stl_print_fop_deserialize;
 mod direct_stl_print_int_vectors;
 #[path = "direct_stl_print_percent_vectors.rs"]
 mod direct_stl_print_percent_vectors;
+#[path = "direct_stl_print_points_vectors.rs"]
+mod direct_stl_print_points_vectors;
 #[path = "direct_stl_print_scalar_bools.rs"]
 mod direct_stl_print_scalar_bools;
 #[path = "direct_stl_print_scalar_float_or_percents.rs"]
