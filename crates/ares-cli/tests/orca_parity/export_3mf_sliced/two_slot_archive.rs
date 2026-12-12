@@ -8,13 +8,13 @@ use super::saved_build_transforms::{MODEL, assert_build_item, prism_stl};
 use super::{STL, comparator, invoke, write_inputs};
 use crate::OrcaRunner;
 
-const PROJECT: &str = "saved.3mf";
-const EXPORT: &str = "sliced.3mf";
-const SETTINGS: &str = "Metadata/model_settings.config";
-const TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 128 128 1";
-const SECOND_TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 176 128 1";
+pub(super) const PROJECT: &str = "saved.3mf";
+pub(super) const EXPORT: &str = "sliced.3mf";
+pub(super) const SETTINGS: &str = "Metadata/model_settings.config";
+pub(super) const TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 128 128 1";
+pub(super) const SECOND_TRANSLATION: &str = "1 0 0 0 1 0 0 0 1 176 128 1";
 const TILT: &str = "1 0 0 0 0 1 0 -1 0 128 128 5";
-const TWO_FILAMENTS: &str = "filament.json;filament.json";
+pub(super) const TWO_FILAMENTS: &str = "filament.json;filament.json";
 
 #[test]
 fn saved_single_slot_keeps_one_entry_per_vector() {
@@ -182,7 +182,12 @@ fn compare(filaments: &str, expected: (&str, &[u32])) {
     comparator::compare_members(native, ares);
 }
 
-fn saved_project(native: &Path, cwd: &Path, filaments: &str, transform: &str) -> Vec<u8> {
+pub(super) fn saved_project(
+    native: &Path,
+    cwd: &Path,
+    filaments: &str,
+    transform: &str,
+) -> Vec<u8> {
     fs::create_dir_all(cwd).unwrap();
     write_inputs(cwd);
     fs::write(cwd.join(STL), prism_stl()).unwrap();
@@ -222,7 +227,7 @@ fn saved_project(native: &Path, cwd: &Path, filaments: &str, transform: &str) ->
     )
 }
 
-fn export(
+pub(super) fn export(
     bin: &Path,
     cwd: &Path,
     project: &[u8],
@@ -256,7 +261,7 @@ fn export(
     members
 }
 
-fn member<'a>(members: &'a [comparator::Member], name: &str) -> &'a [u8] {
+pub(super) fn member<'a>(members: &'a [comparator::Member], name: &str) -> &'a [u8] {
     &members
         .iter()
         .find(|entry| entry.name == name)
