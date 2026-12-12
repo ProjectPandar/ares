@@ -453,6 +453,138 @@
    },
    "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
    "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-two-objects",
+   "file": "stock-fuzzy-painted-two-objects.3mf",
+   "SHA256": "f3dab23352dcdedb3ed4ade05d018118e72947eb2107a192545d53f6d3a4ef5e",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave of the painted stock fixture with a second unpainted cube object added on the same plate; project settings unchanged from the painted stock fixture",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {},
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-two-objects-both-different",
+   "file": "stock-fuzzy-painted-two-objects-both-different.3mf",
+   "SHA256": "adadc6e2053d73f146875bd558cc4773a8dfb84dcfa5d305822a63fc6e74c350",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave of the painted stock fixture with a second painted cube object added on the same plate; the second object carries per-object fuzzy_skin_thickness=0.35 and fuzzy_skin_point_distance=0.45 model-settings overrides (project settings unchanged from the painted stock fixture, thickness 0.2 / point distance 0.3)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {},
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-two-instances",
+   "file": "stock-fuzzy-painted-two-instances.3mf",
+   "SHA256": "46daacea0907ede043cdc6ca206c93336b607760a5835d109ee843405b647362",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native round-tripped resave of the painted stock fixture with the same painted object placed as a second instance on the same plate; project settings unchanged from the painted stock fixture",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {},
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed and match Native completely (generator allowance only) in both lanes; rejection is real RED, never PASS"
   }
  ]
 }
