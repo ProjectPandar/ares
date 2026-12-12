@@ -58,7 +58,15 @@ const plater = {
   centerObjects: (objects: number[]) =>
     (session as unknown as { centerObjects: (objects: number[]) => Promise<unknown> }).centerObjects(objects),
   alignFront: (objects: number[]) =>
-    (session as unknown as { alignFront: (objects: number[]) => Promise<unknown> }).alignFront(objects),
+    (session as unknown as { align: (alignType: "front" | "back", objects: number[]) => Promise<unknown> }).align(
+      "front",
+      objects,
+    ),
+  alignBack: (objects: number[]) =>
+    (session as unknown as { align: (alignType: "front" | "back", objects: number[]) => Promise<unknown> }).align(
+      "back",
+      objects,
+    ),
   dropObject: (object: number) =>
     (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
   translate: (object: number, instance: number, displacement: [number, number, number]) =>

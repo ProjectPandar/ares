@@ -251,3 +251,25 @@ Build with the pinned toolchain using `align-front.nix` and
 `ORCA_BUILD_TASKSET=0-3`. Set `ORCA_ALIGN_FRONT_SEEDED=1` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts:
 `align-front-actions control|align-front input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## align-back.cpp — source-level Align back oracle
+
+`align-back.cpp` loads a Bambu 3MF through `Model::read_from_archive`,
+enumerates every object's instance bounding box (the model-part boxes
+`GLGizmoAlignment::get_selected_objects_info` collects,
+`GLGizmoAlignment.cpp:594-618` over `instance_box_in_frame` at `:33-44`),
+takes the maximum back (`bbox.max.y()`) over the selection as the
+reference (`:422-430`), and moves each instance by
+`(0, reference - own bbox.max.y(), 0)` when that exceeds `1e-6`
+(`:432-440`) with `ModelObject::translate_instance` (`Model.cpp:1923-1935`),
+the write-back `Selection::translate` (`Selection.cpp:1758-1772`) ends in
+via `GLCanvas3D::do_move`. It stores the result with `store_bbs_3mf`,
+reloads that archive, and slices the whole model through `Print`. It
+uses the committed Align front two-object fixture. A `control` mode
+stores and slices without the action. Snapshot, selection and
+notification work is GUI-only and skipped.
+
+Build with the pinned toolchain using `align-back.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_ALIGN_BACK_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts:
+`align-back-actions control|align-back input.3mf resources data-dir output.3mf output.gcode output.json`.

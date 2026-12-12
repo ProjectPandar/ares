@@ -71,8 +71,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.centerObject(edit.object);
     case "centerObjects":
       return session.centerObjects(Uint32Array.from(edit.objects));
-    case "alignFront":
-      return session.alignFront(Uint32Array.from(edit.objects));
+    case "align":
+      return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType));
     case "dropObject":
       return session.dropObject(edit.object);
     case "deleteInstance":
@@ -130,4 +130,9 @@ export function handlePlaterSnapshots(
 export function freeSnapshots(sessionId: number) {
   for (const snapshot of snapshots.get(sessionId)?.values() ?? []) snapshot.free();
   snapshots.delete(sessionId);
+}
+
+/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`). */
+function alignTypeCode(alignType: "front" | "back"): 0 | 1 {
+  return alignType === "front" ? 0 : 1;
 }

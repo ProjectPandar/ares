@@ -58,6 +58,9 @@ compute_tag() {
           tools/chain-probe/align-front.cpp \
           tools/chain-probe/align-front.patch \
           tools/chain-probe/align-front-fixture.py \
+          tools/chain-probe/align-back.nix \
+          tools/chain-probe/align-back.cpp \
+          tools/chain-probe/align-back.patch \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -138,7 +141,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -169,7 +172,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded"):
+            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -213,6 +216,7 @@ for key, store_path in sorted(spec["variants"].items()):
         (("drop", "drop-seeded"), "drop-actions", "drop"),
         (("center-multi", "center-multi-seeded"), "center-multi-actions", "center-multi"),
         (("align-front", "align-front-seeded"), "align-front-actions", "align-front"),
+        (("align-back", "align-back-seeded"), "align-back-actions", "align-back"),
     )
     for keys, dirname, label in observers:
         if key not in keys:
