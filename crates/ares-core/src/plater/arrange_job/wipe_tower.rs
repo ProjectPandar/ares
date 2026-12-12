@@ -262,10 +262,11 @@ impl PlaterSession {
         let count = self.plates.plates.len();
         let mut extruder_ids = BTreeSet::new();
         for plate in 0..count {
-            extruder_ids.extend(
-                self.plates
-                    .plate_extruders(plate, (&self.project, config, zones))?,
-            );
+            extruder_ids.extend(self.plates.plate_extruders(
+                plate,
+                (&self.project, config, zones),
+                true,
+            )?);
         }
         let towers = Towers {
             plates: &self.plates,
