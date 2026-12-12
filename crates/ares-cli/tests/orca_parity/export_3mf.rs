@@ -39,6 +39,9 @@ mod saved_multi_object;
 #[path = "export_3mf/saved_nonordinary.rs"]
 mod saved_nonordinary;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_painted.rs"]
+mod saved_painted;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
 #[path = "export_3mf/unsliced_previews.rs"]
