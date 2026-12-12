@@ -328,6 +328,8 @@
 :is(.plate-arrange, .plate-lock, .plate-grouping-icon, .plate-settings-icon, .plate-delete):disabled {
   opacity: 0.4;
   cursor: default;
+  /* A disabled icon does not take the row's click: the plate row beneath stays selectable. */
+  pointer-events: none;
 }
 /* An image icon upstream: drawn outside the row's text. */
 .plate-arrange::before {
