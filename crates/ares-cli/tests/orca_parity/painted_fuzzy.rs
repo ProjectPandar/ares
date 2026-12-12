@@ -15,7 +15,7 @@ const UPSTREAM: &[&str] = &[
     "PrintObjectSlice.cpp:1033-1141,1227-1243",
     "Feature/FuzzySkin/FuzzySkin.cpp:415-473,502-684",
 ];
-const CASES: [(&str, &str); 2] = [
+const CASES: [(&str, &str); 4] = [
     (
         "stock-fuzzy-unpainted",
         "603c3228513e194c6fccabea843ba3640b3b96aefa7b4728ea902c9f59fa8357",
@@ -23,6 +23,14 @@ const CASES: [(&str, &str); 2] = [
     (
         "stock-fuzzy-painted-face",
         "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+    ),
+    (
+        "diagonal-prism-painted",
+        "5f7bb0a06703c5f67c273f321aaa4034573a8d6bea7446d092381aa3e55ccb41",
+    ),
+    (
+        "diagonal-prism-small-painted",
+        "7288c86ce88e0a5e7c04edbc78309e763bfea5f4b3ea7e0d8417362a0052fe77",
     ),
 ];
 
@@ -158,4 +166,14 @@ fn painted_fuzzy_unpainted_control() {
 #[test]
 fn painted_fuzzy_painted_face() {
     check(1);
+}
+
+#[test]
+fn painted_fuzzy_diagonal_prism() {
+    check(2);
+}
+
+#[test]
+fn painted_fuzzy_diagonal_prism_small() {
+    check(3);
 }

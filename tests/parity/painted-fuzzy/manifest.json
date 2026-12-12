@@ -96,6 +96,98 @@
         "xy_contour_compensation": "0",
         "elefant_foot_compensation": "0.1"
       }
+    },
+    {
+      "case": "diagonal-prism-painted",
+      "file": "diagonal-prism-painted.3mf",
+      "SHA256": "5f7bb0a06703c5f67c273f321aaa4034573a8d6bea7446d092381aa3e55ccb41",
+      "annotation": {
+        "attribute": "paint_fuzzy_skin",
+        "whole_unsplit_leaf_state": 1,
+        "canonical_wire_code": "4",
+        "painted_triangle_indices": [
+          5,
+          11
+        ],
+        "face": "diagonal halves of two adjacent vertical faces (triangles 5 and 11); painted boundary crosses both walls diagonally",
+        "model_member": "3D/Objects/two-region-prism_1.model"
+      },
+      "settings_delta": {
+        "fuzzy_skin": {
+          "before": "disabled_fuzzy",
+          "after": "none"
+        }
+      },
+      "settings": {
+        "wall_generator": "classic",
+        "fuzzy_skin": "none",
+        "fuzzy_skin_noise_type": "ripple",
+        "fuzzy_skin_thickness": "0.2",
+        "fuzzy_skin_point_distance": "0.3",
+        "fuzzy_skin_first_layer": "0",
+        "fuzzy_skin_mode": "displacement",
+        "fuzzy_skin_ripples_per_layer": "15",
+        "fuzzy_skin_ripple_offset": "50%",
+        "fuzzy_skin_layers_between_ripple_offset": "1",
+        "use_relative_e_distances": "1",
+        "filament_diameter": [
+          "1.75"
+        ],
+        "enable_support": "0",
+        "enable_prime_tower": "0",
+        "interlocking_beam": "0",
+        "xy_hole_compensation": "0",
+        "xy_contour_compensation": "0",
+        "elefant_foot_compensation": "0.1"
+      },
+      "source_template": "tests/parity/interface-shells/two-region-prism.3mf (single volume, single filament, Native-resaved)",
+      "geometry": "20x20x10mm prism, 8 vertices/12 triangles"
+    },
+    {
+      "case": "diagonal-prism-small-painted",
+      "file": "diagonal-prism-small-painted.3mf",
+      "SHA256": "7288c86ce88e0a5e7c04edbc78309e763bfea5f4b3ea7e0d8417362a0052fe77",
+      "annotation": {
+        "attribute": "paint_fuzzy_skin",
+        "whole_unsplit_leaf_state": 1,
+        "canonical_wire_code": "4",
+        "painted_triangle_indices": [
+          5,
+          11
+        ],
+        "face": "diagonal halves of two adjacent vertical faces (triangles 5 and 11); painted boundary crosses both walls diagonally",
+        "model_member": "3D/Objects/two-region-prism_1.model"
+      },
+      "settings_delta": {
+        "fuzzy_skin": {
+          "before": "disabled_fuzzy",
+          "after": "none"
+        }
+      },
+      "settings": {
+        "wall_generator": "classic",
+        "fuzzy_skin": "none",
+        "fuzzy_skin_noise_type": "ripple",
+        "fuzzy_skin_thickness": "0.2",
+        "fuzzy_skin_point_distance": "0.3",
+        "fuzzy_skin_first_layer": "0",
+        "fuzzy_skin_mode": "displacement",
+        "fuzzy_skin_ripples_per_layer": "15",
+        "fuzzy_skin_ripple_offset": "50%",
+        "fuzzy_skin_layers_between_ripple_offset": "1",
+        "use_relative_e_distances": "1",
+        "filament_diameter": [
+          "1.75"
+        ],
+        "enable_support": "0",
+        "enable_prime_tower": "0",
+        "interlocking_beam": "0",
+        "xy_hole_compensation": "0",
+        "xy_contour_compensation": "0",
+        "elefant_foot_compensation": "0.1"
+      },
+      "source_template": "tests/parity/interface-shells/two-region-prism.3mf (single volume, single filament, Native-resaved)",
+      "geometry": "10x10x5mm prism, 8 vertices/12 triangles"
     }
   ]
 }
