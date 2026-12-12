@@ -26,6 +26,9 @@ pub(in crate::project::export) fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
+    // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
+    // segmentation facets as paint_color.
+    saved.mesh.paint_color = volume.mesh().mmu_segmentation_facets.clone();
     if non_ordinary_admitted {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {
