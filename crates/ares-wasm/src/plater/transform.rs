@@ -215,7 +215,10 @@ impl PlaterSession {
     /// `GUI_Factories.cpp:2453`; 1 = `AlignType::Y_MAX` back, `:2455`;
     /// 2 = `AlignType::X_MIN` left, `:2449`; 3 = `AlignType::X_MAX` right,
     /// `:2451`), through the one `GLGizmoAlignment::align_objects_generic`
-    /// path (`GLGizmoAlignment.cpp:277-445`).
+    /// path (`GLGizmoAlignment.cpp:277-445`), or to the selection bbox
+    /// center of the type's coordinate (4 = `AlignType::CENTER_X`,
+    /// `:2450`; 5 = `AlignType::CENTER_Y`, `:2454`), through
+    /// `GLGizmoAlignment::align_to_center` (`:136-228`).
     #[wasm_bindgen(js_name = align)]
     pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
         let align_type = match align_type {
@@ -223,6 +226,8 @@ impl PlaterSession {
             1 => AlignType::YMax,
             2 => AlignType::XMin,
             3 => AlignType::XMax,
+            4 => AlignType::XCenter,
+            5 => AlignType::YCenter,
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
         self.session.align(&objects, align_type).map_err(js_error)

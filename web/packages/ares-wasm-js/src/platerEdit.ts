@@ -132,8 +132,8 @@ export function freeSnapshots(sessionId: number) {
   snapshots.delete(sessionId);
 }
 
-/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`). */
-function alignTypeCode(alignType: "front" | "back" | "left" | "right"): 0 | 1 | 2 | 3 {
+/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`), 4 = left-right center (`AlignType::CENTER_X`), 5 = front-back center (`AlignType::CENTER_Y`). */
+function alignTypeCode(alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY"): 0 | 1 | 2 | 3 | 4 | 5 {
   switch (alignType) {
     case "front":
       return 0;
@@ -143,5 +143,9 @@ function alignTypeCode(alignType: "front" | "back" | "left" | "right"): 0 | 1 | 
       return 2;
     case "right":
       return 3;
+    case "centerX":
+      return 4;
+    case "centerY":
+      return 5;
   }
 }
