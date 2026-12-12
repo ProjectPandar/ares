@@ -249,6 +249,12 @@ pub(crate) struct DirectSliceArgs {
     /// Model metadata values added into the exported 3MF, paired with `--metadata-name`.
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
     pub(crate) metadata_value: Vec<String>,
+    /// MakerLab name recorded into the exported sliced 3MF (`OrcaSlicer.cpp:8062-8067`).
+    #[arg(long, allow_hyphen_values = true, overrides_with = "makerlab_name")]
+    pub(crate) makerlab_name: Option<String>,
+    /// MakerLab version recorded into the exported sliced 3MF; assigned only under a non-empty `--makerlab-name`.
+    #[arg(long, allow_hyphen_values = true, overrides_with = "makerlab_version")]
+    pub(crate) makerlab_version: Option<String>,
     #[command(flatten)]
     pub(crate) arrange: crate::direct_stl::arrange::DirectArrangeArgs,
     #[command(flatten)]

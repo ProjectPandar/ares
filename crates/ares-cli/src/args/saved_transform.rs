@@ -68,10 +68,33 @@ impl DirectSliceArgs {
 
 impl DirectSliceArgs {
     pub(crate) fn model_metadata(&self) -> Vec<(String, String)> {
-        self.metadata_name
-            .iter()
-            .cloned()
-            .zip(self.metadata_value.iter().cloned())
+        // OrcaSlicer.cpp:8062-8067 with bbs_3mf.cpp:7285-7299: under a
+        // non-empty makerlab name, the MakerLab pair enters the writer map
+        // ahead of the metadata pairs, so the existing sorted merge below
+        // gives it the upstream position, two-stage escape, and override
+        // order. A version supplied alone assigns nothing.
+        let makerlab = match self.makerlab_name.as_deref() {
+            Some(name) if !name.is_empty() => {
+                let mut pair = vec![("MakerLab".to_owned(), name.to_owned())];
+                if let Some(version) = self
+                    .makerlab_version
+                    .as_deref()
+                    .filter(|version| !version.is_empty())
+                {
+                    pair.push(("MakerLabVersion".to_owned(), version.to_owned()));
+                }
+                pair
+            }
+            _ => Vec::new(),
+        };
+        makerlab
+            .into_iter()
+            .chain(
+                self.metadata_name
+                    .iter()
+                    .cloned()
+                    .zip(self.metadata_value.iter().cloned()),
+            )
             .collect()
     }
 

@@ -24,7 +24,6 @@ const MODEL_OPEN: &str = concat!(
     "xmlns:BambuStudio=\"http://schemas.bambulab.com/package/2021\" ",
     "xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" requiredextensions=\"p\">\n"
 );
-const VERSION_METADATA: &str = " <metadata name=\"BambuStudio:3mfVersion\">1</metadata>\n";
 fn transform_3mf(transform: Transform3d, digits: usize) -> String {
     let column_major = transform.to_column_major();
     let values = column_major
