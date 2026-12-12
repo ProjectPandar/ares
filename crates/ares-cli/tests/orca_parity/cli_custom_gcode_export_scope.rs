@@ -27,6 +27,24 @@ const TIMELAPSE_TYPE: &[u8] = include_bytes!(
 const FILAMENT_EXTRUDER: &[u8] = include_bytes!(
     "../../../../tests/parity/bbl-type1-tower/support-caps-machine-end-filament-extruder.3mf"
 );
+const CHANGE_EXTRUDER: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-change-filament-extruder.3mf"
+);
+const CHANGE_EXTRUDER_TOWER_OFF: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-change-filament-extruder-tower-off.3mf"
+);
+const CHANGE_NEXT: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-change-filament-next-extruder.3mf"
+);
+const CHANGE_NEXT_TOWER_OFF: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-change-filament-next-extruder-tower-off.3mf"
+);
+const FILAMENT_START_EXTRUDER: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-filament-start-extruder.3mf"
+);
+const FILAMENT_END_EXTRUDER: &[u8] = include_bytes!(
+    "../../../../tests/parity/bbl-type1-tower/support-caps-filament-end-extruder.3mf"
+);
 const START: &str =
     "{global scope_probe = 2; scope_probe = scope_probe + 1}\n; scope_start={scope_probe}";
 const LAYER_READ: &str = "; scope_before={scope_probe}";
@@ -275,4 +293,97 @@ fn custom_gcode_machine_end_renders_filament_extruder_id() {
     let ares = ares.unwrap();
     assert_eq!(probe_lines(&native), [";PROBE filament_extruder_id=1"]);
     assert_eq!(probe_lines(&ares), probe_lines(&native));
+}
+
+fn assert_change_rejection(label: &str, fixture: &[u8]) {
+    let Some(results) = slice_pair_input(label, fixture, 156, "0") else {
+        return;
+    };
+    let mut error_lines = Vec::new();
+    for (result, gcode) in &results {
+        assert!(gcode.is_none());
+        let text = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let line = text
+            .lines()
+            .find(|line| line.contains("Parsing error"))
+            .unwrap();
+        assert_eq!(
+            line,
+            "change_filament_gcode Parsing error at line 2: Not a variable name"
+        );
+        error_lines.push(line.to_owned());
+    }
+    assert_eq!(error_lines[0], error_lines[1]);
+}
+
+fn assert_probe_render(label: &str, fixture: &[u8], key: &str, values: &[i64]) {
+    let Some([(_, native), (_, ares)]) = slice_pair_input(label, fixture, 0, "0") else {
+        return;
+    };
+    let native = native.unwrap();
+    let ares = ares.unwrap();
+    let expected: Vec<String> = values
+        .iter()
+        .map(|value| format!(";PROBE {key}={value}"))
+        .collect();
+    let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+    assert_eq!(probe_lines(&native), expected);
+    assert_eq!(probe_lines(&ares), probe_lines(&native));
+}
+
+#[test]
+fn custom_gcode_change_filament_rejects_filament_extruder_id_type1() {
+    assert_change_rejection("change-filament-extruder", CHANGE_EXTRUDER);
+}
+
+#[test]
+fn custom_gcode_change_filament_rejects_filament_extruder_id_tower_off() {
+    assert_change_rejection(
+        "change-filament-extruder-tower-off",
+        CHANGE_EXTRUDER_TOWER_OFF,
+    );
+}
+
+#[test]
+fn custom_gcode_change_filament_renders_next_extruder_type1() {
+    assert_probe_render(
+        "change-filament-next",
+        CHANGE_NEXT,
+        "next_extruder",
+        &[0, 1, 0, 1],
+    );
+}
+
+#[test]
+fn custom_gcode_change_filament_renders_next_extruder_tower_off() {
+    assert_probe_render(
+        "change-filament-next-tower-off",
+        CHANGE_NEXT_TOWER_OFF,
+        "next_extruder",
+        &[0, 1, 0, 1],
+    );
+}
+
+#[test]
+fn custom_gcode_change_filament_start_renders_filament_extruder_id() {
+    assert_probe_render(
+        "change-filament-start",
+        FILAMENT_START_EXTRUDER,
+        "filament_extruder_id",
+        &[1, 0, 1, 0, 1],
+    );
+}
+
+#[test]
+fn custom_gcode_change_filament_end_renders_filament_extruder_id() {
+    assert_probe_render(
+        "change-filament-end",
+        FILAMENT_END_EXTRUDER,
+        "filament_extruder_id",
+        &[0, 0, 1, 0, 1],
+    );
 }
