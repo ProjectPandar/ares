@@ -1,6 +1,6 @@
 //! Admission boundary for the bounded PrintApply/MMS/FuzzySkin painted rewrite.
 use crate::{
-    ProcessNoiseType, Project, SliceError,
+    ProcessNoiseType, Project, ProjectVolumeType, SliceError,
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -23,11 +23,14 @@ pub(super) fn validate(
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let options = &object.object;
-        if source
-            .volumes()
-            .iter()
-            .any(|volume| !volume.mesh().mmu_segmentation_facets.mapping.is_empty())
-            || options.interlocking_beam.0
+        if source.volumes().iter().any(|volume| {
+            !matches!(
+                volume.volume_type(),
+                ProjectVolumeType::ModelPart
+                    | ProjectVolumeType::NegativeVolume
+                    | ProjectVolumeType::ParameterModifier
+            ) || !volume.mesh().mmu_segmentation_facets.mapping.is_empty()
+        }) || options.interlocking_beam.0
             || options.enable_support.0
             || options.enforce_support_layers.0 > 0
             || object
