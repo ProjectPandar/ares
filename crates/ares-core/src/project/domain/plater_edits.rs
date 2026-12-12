@@ -72,10 +72,8 @@ impl Project {
                 object.object_overrides.enable_support = *enabled;
             }
         }
-        for edit in &edits.slot_changes {
-            if let crate::plater::SlotEdit::Slots(change) = edit {
-                self.remap_slot_references(*change);
-            }
+        for &change in &edits.slot_remaps {
+            self.remap_slot_references(change);
         }
         self.replay_filament_edits(&edits.filament);
         self.replay_paint_edits(&edits.paint);

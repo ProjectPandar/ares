@@ -303,6 +303,7 @@ impl PlaterSession {
             });
         }
         self.slot_changes.push(super::SlotEdit::Slots(change));
+        self.slot_remaps.push(change);
         if matches!(edit, FilamentSlotEdit::Add) {
             self.next_filament_colour += 1;
         }

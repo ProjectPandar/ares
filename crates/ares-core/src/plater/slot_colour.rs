@@ -7,7 +7,7 @@ use crate::SliceError;
 /// `ColorPickerDialog`'s most gradient colours for a filament (`ColorPickerDialog.hpp:23-44`).
 const MAX_GRADIENT_COLOURS: usize = 7;
 
-/// A slot edit kept for slicing, saving and undo, in the order it was made.
+/// A slot edit kept for slicing and saving, in the order it was made; undo leaves it.
 #[derive(Clone, Debug)]
 pub(crate) enum SlotEdit {
     Slots(SlotChange),
