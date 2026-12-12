@@ -183,11 +183,13 @@ fn parse_scalar_string_operand(operand: &str) -> Result<String, String> {
 }
 
 fn parse_float_operand(operand: &str) -> Result<String, String> {
-    operand
-        .split(',')
-        .all(|token| token.trim().parse::<f64>().is_ok_and(f64::is_finite))
-        .then(|| operand.to_owned())
-        .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+    parse_nullable_vector_operand(operand, false, |token| {
+        token
+            .parse::<f64>()
+            .is_ok_and(f64::is_finite)
+            .then(|| token.to_owned())
+            .ok_or_else(|| "expected a comma-separated list of finite numbers".to_owned())
+    })
 }
 
 fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
@@ -196,36 +198,31 @@ fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
 
 fn parse_percent_operand(operand: &str) -> Result<String, String> {
     // Config.hpp:1298–1329: an optional input suffix is always serialized as `%`.
-    operand
-        .split(',')
-        .map(|token| {
-            let token = token.trim();
-            let number = token.strip_suffix('%').unwrap_or(token).trim_end();
-            number
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite())?;
-            Some(format!("{number}%"))
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(|values| values.join(","))
-        .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
+    parse_nullable_vector_operand(operand, false, |token| {
+        let number = token.strip_suffix('%').unwrap_or(token).trim_end();
+        number
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite())
+            .map(|_| format!("{number}%"))
+            .ok_or_else(|| "expected a comma-separated list of finite percentages".to_owned())
+    })
 }
 
 fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {
-    operand
-        .split(',')
-        .map(str::trim)
-        // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
-        .all(|token| {
-            (nullable && token == "nil")
-                || token.parse::<i32>().is_ok_and(|value| value != i32::MAX)
-        })
-        .then(|| operand.to_owned())
-        .ok_or_else(|| {
-            let suffix = if nullable { " or nil" } else { "" };
-            format!("expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}")
-        })
+    // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
+    let suffix = if nullable { " or nil" } else { "" };
+    parse_nullable_vector_operand(operand, nullable, |token| {
+        token
+            .parse::<i32>()
+            .is_ok_and(|value| value != i32::MAX)
+            .then(|| token.to_owned())
+            .ok_or_else(|| {
+                format!(
+                    "expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}"
+                )
+            })
+    })
 }
 
 fn parse_bool_operand(operand: &str) -> Result<String, String> {
@@ -233,12 +230,11 @@ fn parse_bool_operand(operand: &str) -> Result<String, String> {
         return Ok("1".to_owned());
     }
     // Config.cpp:1754–1782 normalizes each element before deserializing.
-    operand
-        .split(',')
-        .map(|item| native_bool(item).map(|value| if value { "1" } else { "0" }))
-        .collect::<Result<Vec<_>, _>>()
-        .map(|values| values.join(","))
-        .map_err(str::to_owned)
+    parse_nullable_vector_operand(operand, false, |item| {
+        native_bool(item)
+            .map(|value| if value { "1" } else { "0" }.to_owned())
+            .map_err(str::to_owned)
+    })
 }
 
 fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {
