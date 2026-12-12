@@ -155,6 +155,36 @@ unpainted control keeps the bare junction count — the test asserts that
 open, subdivided block shape above the first layer rather than only
 comparing bytes); and the painted cube under Arachne with spiral mode on.
 
+## Plate-cardinality relaxation on the Ripple domain
+
+The bounded painted domain extends to plates carrying more than one
+object and to objects placed with more than one instance; every other
+admission clause is unchanged (one filament-diameter entry, no prime
+tower, no plate custom G-codes, one model-part volume per object without
+MMU facets, no interlocking beam, no support or raft, zero XY
+compensation, Ripple noise, all three modes, both generators). Upstream
+never refuses this composition: painted-region registration and fuzzy
+segmentation run per layer range and per parent region whenever any
+volume of an object is painted (`PrintApply.cpp:1224-1250`,
+`PrintObjectSlice.cpp:1421-1436` at pinned `40ecc66f78`), with no count
+condition on objects or instances, and each instance becomes its own
+print object through the same per-object region generation
+(`PrintApply.cpp:1053-1090,2175`). The Rust mirrors that structure:
+`register` in `project/region_graph/fuzzy.rs` runs per source object over
+its volume and painted parent regions, so distinct objects (including
+objects whose resolved fuzzy settings differ) and repeated instances of
+one painted object each register and segment through the same path the
+single-object witnesses already prove. Admission keeps validating every
+object on the plate, painted or not, against the unchanged per-object
+clauses.
+
+Witnesses for this relaxation are full ordered-byte comparisons in both
+lanes on Native-resaved projects: two objects with only the first painted;
+two objects both painted, the second carrying different per-object fuzzy
+thickness and point-distance settings so per-object region registration
+produces distinct fuzzy configurations; and one painted object placed as
+two instances.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -182,7 +212,7 @@ backend/normalization fixes.
 ## Deferred and exit
 
 Defer MMU+fuzzy and fuzzy+beam inputs, support/raft/tower/
-custom/multi-object expansion, nonzero XY-compensation combinations,
+custom expansion, nonzero XY-compensation combinations,
 full stochastic/noise matrix and platform runtime.
 
 The deferred list after the mode relaxation is: non-Ripple noise types on
@@ -193,9 +223,9 @@ placement draws from the unseeded official stream, `FuzzySkin.cpp:38-44,320,337`
 per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
-structural compositions outside the frozen shape (multi-object,
-multi-filament, prime tower, plate custom G-codes, multi-instance or
-multi-volume objects, MMU-painted volumes, interlocking beam, support or
+structural compositions outside the bounded shape (multi-filament,
+prime tower, plate custom G-codes, multi-volume objects,
+MMU-painted volumes, interlocking beam, support or
 raft layers, nonzero XY compensation); and thin-wall painted fuzzy under
 non-displacement modes on non-Ripple noises (the junction mode switch exists
 for global fuzzy, but painted thin-wall coverage on those deferred noises
