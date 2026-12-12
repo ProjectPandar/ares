@@ -84,13 +84,13 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
 pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let plural = args.export_stls.is_some();
-    if !plural
-        && let Some(input) = args.inputs.iter().find(|input| {
-            !input
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-        })
-    {
+    let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
+    let blocked = |input: &PathBuf| {
+        let ext = input.extension();
+        !ext.is_some_and(|e| e.eq_ignore_ascii_case("stl"))
+            && !(raw && ext.is_some_and(|e| e.eq_ignore_ascii_case("3mf")))
+    };
+    if !plural && let Some(input) = args.inputs.iter().find(|input| blocked(input)) {
         // Upstream dispatches by extension (Model.cpp read_from_file): the
         // unknown-format error is only its final else. Formats it loads but
         // this route does not port yet stay a loud deferral instead.
