@@ -16,6 +16,35 @@ async fn matches_multipart_model_volume_support_through_cli_and_api() {
     compare("belt-support-multipart-volumes", support_project()).await;
 }
 
+#[test]
+fn prints_default_support_on_a_multipart_belt_object() {
+    compare_multipart_support(
+        "belt-support-multipart-default",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-default-support.3mf"
+        ),
+    );
+}
+
+#[test]
+fn prints_snug_support_on_a_multipart_belt_object() {
+    compare_multipart_support(
+        "belt-support-multipart-snug",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-multipart-snug-support.3mf"
+        ),
+    );
+}
+
+fn compare_multipart_support(name: &str, fixture: &[u8]) {
+    super::super::compare_project_with_native(name, fixture.to_vec(), |native| {
+        assert!(
+            native.lines().any(|line| line.starts_with(";TYPE:Support")),
+            "expected support extrusion in the reference output for {name}"
+        );
+    });
+}
+
 #[tokio::test]
 async fn matches_two_slot_belt_filament_config_through_cli_and_api() {
     compare(
