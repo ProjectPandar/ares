@@ -104,22 +104,20 @@ pub(super) fn command() -> Command {
                 .hide(true)
                 .action(ArgAction::Append)
                 .value_parser(parser);
-            // Config.cpp:1843–1849,1876–1879,1900–1905: a bare coBool/coBools
-            // flag is true without consuming the next token. The bare
-            // nullable form reaches that branch through a cast between
-            // unrelated classes (Config.cpp:1879-1881, Config.hpp:2066-2067),
-            // which is undefined behaviour and is not ported, so nullable
-            // bool vectors admit `=`-attached operands only.
+            // Config.cpp:1843-1849,1876-1879,1900-1905: a bare coBool/coBools
+            // flag is true without consuming the next token. The bare nullable
+            // form appends one true element upstream through a cast between
+            // unrelated classes (Config.cpp:1879-1881, Config.hpp:2066-2067);
+            // only that measured append is ported (ARD-0117), so nullable bool
+            // vectors take the same optional attached operand, defaulting to 1.
             let bare_bool = matches!(
                 definition.kind,
-                OptionValueKind::Bool | OptionValueKind::Bools
+                OptionValueKind::Bool | OptionValueKind::Bools | OptionValueKind::BoolsNullable
             );
             command = command.arg(if bare_bool {
                 arg.num_args(0..=1)
                     .require_equals(true)
                     .default_missing_value("1")
-            } else if definition.kind == OptionValueKind::BoolsNullable {
-                arg.require_equals(true)
             } else {
                 arg.allow_hyphen_values(true)
             });
