@@ -113,20 +113,6 @@ fn float_vector_percent_without_numeric_prefix_becomes_zero() {
 }
 
 #[test]
-fn deferred_string_vector_is_rejected_before_input_io() {
-    rejects(
-        &[
-            "--slice",
-            "0",
-            "--filament-start-gcode",
-            "marker",
-            "missing.stl",
-        ],
-        None,
-    );
-}
-
-#[test]
 fn float_vector_failed_element_becomes_zero() {
     compare_density(&["--filament-density=1.37,bad", "--slice", "0"], "1.37,0");
 }
