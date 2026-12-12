@@ -42,10 +42,10 @@ impl PlaterSession {
         })
     }
 
-    /// Centers a multi-object selection on its plate: the union bounding box
-    /// of every selected instance shifts by the one shared displacement
-    /// `plate_center - union_center` in XY, z unchanged, preserving the
-    /// objects' relative placement (`Selection::center`,
+    /// Centers a multi-object selection on the current plate: the union
+    /// bounding box of every selected instance shifts by the one shared
+    /// displacement `plate_center - union_center` in XY, z unchanged,
+    /// preserving the objects' relative placement (`Selection::center`,
     /// `Selection.cpp:539-552` — selected plate at `:541`, distance at
     /// `:544-548` — over the `get_bounding_box` union at
     /// `Selection.cpp:994-1006`, applied to every fully selected instance by
@@ -53,12 +53,13 @@ impl PlaterSession {
     /// instance by `ModelObject::translate_instance`, `Model.cpp:1929-1935`).
     /// Already centred is a no-op (the menu enable predicate,
     /// `GUI_Factories.cpp:2411-2418`). The selection is deduplicated like the
-    /// GUI's selection cache, and every selected instance must sit on the
-    /// one (selected) plate; cross-plate selections are deferred.
+    /// GUI's selection cache. The target is the session's current plate
+    /// (`get_selected_plate()`, `PartPlate.cpp:6906-6913`), never a plate
+    /// derived from the selection: upstream imposes no same-plate condition
+    /// on this path, so a selection spanning plates centers as one set.
     pub fn center_objects(&mut self, objects: &[usize]) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
-        let plate = self.selection_plate(&instances)?;
-        self.center_on_plate(&instances, plate)
+        self.center_on_plate(&instances, self.current_plate)
     }
 
     /// A whole-object selection as instance keys: duplicates collapse,
@@ -94,43 +95,6 @@ impl PlaterSession {
             instances.extend((0..count).map(|i| (object, i)));
         }
         Ok(instances)
-    }
-
-    /// The one plate holding every selected instance; a selection split
-    /// across plates (or off every plate) is rejected.
-    pub(super) fn selection_plate(
-        &self,
-        instances: &[(usize, usize)],
-    ) -> Result<usize, SliceError> {
-        let Some(plate) = self.plate_of_instance(instances[0]) else {
-            return Err(SliceError::InvalidInput(
-                "selected objects are not on a plate".to_string(),
-            ));
-        };
-        if instances
-            .iter()
-            .any(|&instance| self.plate_of_instance(instance).is_none())
-        {
-            return Err(SliceError::InvalidInput(
-                "selected objects are not on a plate".to_string(),
-            ));
-        }
-        if instances
-            .iter()
-            .any(|&instance| self.plate_of_instance(instance) != Some(plate))
-        {
-            return Err(SliceError::InvalidInput(
-                "selected objects are not on the same plate".to_string(),
-            ));
-        }
-        Ok(plate)
-    }
-
-    fn plate_of_instance(&self, instance: (usize, usize)) -> Option<usize> {
-        self.plates
-            .plates
-            .iter()
-            .position(|plate| plate.instances.contains(&instance))
     }
 
     /// The shared `Selection::center` displacement for one plate's instance
