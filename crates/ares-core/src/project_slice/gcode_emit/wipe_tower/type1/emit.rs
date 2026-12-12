@@ -200,7 +200,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     };
     let mut unretract = Vec::new();
     motion::tower::type1_unretract(&mut unretract, state, extra);
-    let mut start_filament = templates::start(state, context, tool, close_mask)?;
+    let mut start_filament = templates::start(state, context, result.print_z, tool, close_mask)?;
     start_filament.push_str(std::str::from_utf8(&last_travel).expect("writer G-code is UTF-8"));
     start_filament.push_str(std::str::from_utf8(&unretract).expect("writer G-code is UTF-8"));
     if compacted_below_object {

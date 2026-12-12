@@ -75,6 +75,11 @@ pub(super) fn end(
     let mut config = config(state, context)?;
     config.insert("layer_num", Value::Integer(context.layer.index as i64));
     config.insert("layer_z", Value::number(f64::from(print_z)));
+    config.insert("max_layer_z", Value::number(context.layer.max_z));
+    // `GCode.cpp:1190`: the dyn config names the outgoing filament
+    // explicitly; the refresh active id is the first-used filament at
+    // the priming render.
+    config.insert("current_filament_id", Value::Integer(tool as i64));
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
     let mask = state.filament_instances_code.take();
     let mut output = mask.as_ref().map_or_else(String::new, |code| {
@@ -96,6 +101,7 @@ pub(super) fn end(
 pub(super) fn start(
     state: &mut motion::EmitState,
     context: timelapse::Context<'_>,
+    print_z: f32,
     tool: usize,
     close_mask: bool,
 ) -> Result<String, SliceError> {
@@ -111,6 +117,11 @@ pub(super) fn start(
         return Ok(String::new());
     }
     let mut config = config(state, context)?;
+    // `GCode.cpp:1602-1604`: the Type1 filament-start render carries the
+    // same layer keys as the filament-end render (`:1194-1196`).
+    config.insert("layer_num", Value::Integer(context.layer.index as i64));
+    config.insert("layer_z", Value::number(f64::from(print_z)));
+    config.insert("max_layer_z", Value::number(context.layer.max_z));
     placeholders::refresh_filament_aliases(&mut config, tool);
     config.insert("current_extruder", Value::Integer(tool as i64));
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
