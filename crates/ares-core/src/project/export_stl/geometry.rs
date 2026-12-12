@@ -133,7 +133,7 @@ pub(super) fn load(
         return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
     if unit.is_none() && extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
-        return plain(input, filename);
+        return plain(input);
     }
     Err(unsupported(if unit.is_some() {
         "STL unit conversion requires STL input"
@@ -188,7 +188,7 @@ pub(super) fn mesh_from_model(
     Ok(mesh)
 }
 
-fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
+fn plain(input: &[u8]) -> Result<Vec<Mesh>, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     if archive
         .paths()
@@ -233,16 +233,19 @@ fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
             "STL export requires one build item per model object",
         ));
     }
-    doc.build.items.into_iter().map(|item| {
+    doc.build.items.into_iter().enumerate().map(|(position, item)| {
         let Some(object) = objects.remove(&item.object_id) else {
             return Err(unsupported("STL export requires one build item per model object"));
         };
         if !item.printable || !item.auto_drop || item.transform.without_translation() != Transform3d::default() || object.object_type != ModelObjectType::Model {
             return Err(unsupported("STL export requires a printable mesh with translation only and automatic bed placement"));
         }
-        // Third-party single-object 3MFs always use the input stem (bbs_3mf.cpp:3758–3763).
-            let name = if count == 1 {
-            filename.rsplit_once('.').unwrap().0.to_owned()
+        // bbs_3mf.cpp:2298-2304: the assemble loop overwrites every
+        // metadata-free object's name with its `name` attribute, or
+        // `Object_<index + 1>` when empty. The parse-time stem rename
+        // at :3758-3763 never survives assembly.
+        let name = if object.name.is_empty() {
+            format!("Object_{}", position + 1)
         } else {
             object.name
         };
