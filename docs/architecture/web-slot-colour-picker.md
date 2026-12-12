@@ -85,7 +85,7 @@ Paths are relative to `src/`.
 
 - Core. A new `FilamentSlotEdit::Colour { slot, colours, gradient }` edits a physical slot through
   `PlaterSession::edit_filament_slots`.
-  - It is taken with its own undo snapshot (see the decision below).
+  - It takes no undo snapshot, as upstream (`web-undo-snapshot-model-plates.md`).
   - It rejects a mixed or missing slot. It also rejects a selection the dialog cannot produce: one
     colour for a solid, 2 to 7 for a gradient, each `#RRGGBB` or `#RRGGBBAA`. It stores colours as
     `filament_color_picker_result` writes them: upper case, with `FF` alpha dropped.
@@ -120,8 +120,7 @@ Paths are relative to `src/`.
     `palette`) over the selection's palette. They are written verbatim, as upstream does
     (`PresetBundle.cpp:4264-4273`). Only the edited slot's values change, so an empty multi-colour
     entry or a one-colour type "0" in another slot stays as it is. `filamentProject` itself is not
-    written: once a slot is edited the session's view is the palette, so an undo that clears the
-    session's slot edits also restores the earlier palette.
+    written: once a slot is edited the session's view is the palette.
   - Swatches in the sidebar, object list and viewport follow the returned palette. They show bars
     for multi-colour slots and a gradient for type `"0"`.
 
@@ -135,6 +134,9 @@ earlier, unrelated edit is undone.
 **Decision (user, 2026-12-02).** A colour edit takes its own snapshot (`takeSnapshot`), like the
 other slot edits, so undo reverts it and redo restores it. This deliberately diverges from upstream,
 where undo leaves colours alone: in Ares, undo never loses a later slot edit.
+
+**Superseded (user, 2026-12-12).** A colour edit is no undo step, as upstream: undo leaves the colours
+alone (`web-undo-snapshot-model-plates.md`).
 
 ## Deferred
 
