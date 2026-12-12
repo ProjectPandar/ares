@@ -2,6 +2,8 @@ use crate::runner::{native_api_cli::NativeCase, native_stream_case};
 
 const SUPPORT_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps.3mf");
+const FLIPPED: &[u8] =
+    include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-flipped.3mf");
 const PLA_CAPS: &[u8] = include_bytes!("../../../../../tests/parity/bbl-type1-tower/pla-caps.3mf");
 const SHORT_SUPPORT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-short.3mf");
@@ -117,6 +119,16 @@ fn shorter_support_object_preserves_finish_blocks() {
         "support-short",
         SHORT_SUPPORT,
         "41e99a69ada93e5f0e4ce7aaf494536c4f1ce593c0c3ceb8c650627529f8475e",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn flipped_support_caps_matches_native_both_streams() {
+    check(
+        "support-caps-flipped",
+        FLIPPED,
+        "01c620996e489f3b5200d96901b805223bbcf14ad2b16815056d65e608e4d557",
         |_, _| {},
     );
 }

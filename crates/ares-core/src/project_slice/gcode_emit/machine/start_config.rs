@@ -20,7 +20,11 @@ pub(super) fn self_start_config(
         metadata,
         (first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (state.total_layer_count, state.writer_temperatures),
+        (
+            state.total_layer_count,
+            state.writer_temperatures,
+            state.initial_filaments.non_support(),
+        ),
     )?;
     config.insert("next_extruder", value::Value::Integer(0));
     config.insert("next_hotend", value::Value::Integer(-1));

@@ -94,7 +94,11 @@ pub(super) fn append_before_layer_change_gcode(
         context.metadata,
         (context.first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (state.total_layer_count, state.writer_temperatures),
+        (
+            state.total_layer_count,
+            state.writer_temperatures,
+            state.initial_filaments.non_support(),
+        ),
     )?;
     // `ppi.update_from_gcodewriter(m_writer)` refreshes `position`/
     // E-counters before each template (`GCode.cpp:3896`).
@@ -162,7 +166,11 @@ pub(super) fn append_layer_change(
             context.metadata,
             (context.first_layer_bounds, state.first_layer_center),
             Some(&state.template_rng),
-            (state.total_layer_count, state.writer_temperatures),
+            (
+                state.total_layer_count,
+                state.writer_temperatures,
+                state.initial_filaments.non_support(),
+            ),
         )?;
         super::motion::refresh_writer_state(&mut config, state);
         insert_layer_mass(&mut config, state, traversal, has_wipe_tower);
