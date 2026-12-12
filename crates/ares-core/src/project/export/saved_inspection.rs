@@ -19,9 +19,10 @@ pub(super) fn has_painted_triangles(
         if element.local_name().as_ref() != b"triangle" {
             continue;
         }
-        // bbs_3mf.cpp:355-363,7781-7807: upstream writes every paint_*
-        // attribute. Ares ports only paint_color on the unsliced route;
-        // the other kinds and the slice route stay deferred.
+        // bbs_3mf.cpp:355-363,7763-7807: upstream writes every paint_*
+        // attribute. Ares ports paint_color and paint_seam on the
+        // unsliced route; the other kinds and the slice route stay
+        // deferred.
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
             let name = attribute.key.local_name();
@@ -29,7 +30,7 @@ pub(super) fn has_painted_triangles(
             if name == b"paint_supports" && full_cli_slice {
                 continue;
             }
-            if name == b"paint_color" && !full_cli_slice {
+            if !full_cli_slice && (name == b"paint_color" || name == b"paint_seam") {
                 continue;
             }
             if name.starts_with(b"paint_") && !attribute.value.is_empty() {

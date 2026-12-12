@@ -49,11 +49,15 @@ pub(in crate::project::export) fn mesh_model(
             }
         }
         out.push_str("    </vertices>\n    <triangles>\n");
-        // bbs_3mf.cpp:7748-7787: each triangle carries its colour painting code.
+        // bbs_3mf.cpp:7748-7787: each triangle carries its support, seam
+        // and colour painting codes, in upstream order (bbs_3mf.cpp:7763-7786).
         for (index, [a, b, c]) in part.mesh.triangles.iter().enumerate() {
             write!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"").unwrap();
             if let Some(codes) = part.mesh.paint_supports.triangle_as_string(index) {
                 write!(out, " paint_supports=\"{codes}\"").unwrap();
+            }
+            if let Some(codes) = part.mesh.paint_seam.triangle_as_string(index) {
+                write!(out, " paint_seam=\"{codes}\"").unwrap();
             }
             if let Some(codes) = part.mesh.paint_color.triangle_as_string(index) {
                 write!(out, " paint_color=\"{codes}\"").unwrap();
