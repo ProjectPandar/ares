@@ -155,6 +155,34 @@ unpainted control keeps the bare junction count — the test asserts that
 open, subdivided block shape above the first layer rather than only
 comparing bytes); and the painted cube under Arachne with spiral mode on.
 
+### Noise relaxation on the classic domain
+
+The frozen painted domain extends from Ripple to every noise type
+(`classic`, `perlin`, `billow`, `ridgedmulti`, `voronoi`) when the
+generator is classic; every other admission clause is unchanged. Upstream
+never refuses this composition: point placement in `fuzzy_polyline`
+(`Feature/FuzzySkin/FuzzySkin.cpp` pinned `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:320,337)
+and, for classic noise, the uniform value (`UniformNoise::GetValue`,
+`:51,340`) draw from the thread-local stream (`:38-44`), while the
+coherent noises are deterministic functions of the placed point. The
+painted mask splits a perimeter into segments (`apply_fuzzy_skin`,
+`:595-720`); each segment is fuzzified in merged-region and rotated
+segment order. The Rust classic seam mirrors that order on the single
+context stream (`perimeters/fuzzy_skin_seeded.rs`,
+`perimeters/classic/fuzzy_skin.rs`), so the seeded stream is consumed
+identically segment by segment.
+
+Those bytes are deterministic only under the seeded oracle. The official
+stream is seeded per thread from a hardware source and layers run in
+parallel (`PrintObject.cpp` parallel loop over layers), so official
+repeats differ for every non-Ripple noise, painted or global; no official
+byte-parity claim is made for these compositions (the same boundary the
+global fuzzy cases record). The seeded build replaces only the seeding
+with the replay seed and pins one CPU, making the segment order above the
+complete stream. The classic loop path still has no mode switch, so
+extrusion and combined modes on classic noise follow the displacement
+witness.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -185,11 +213,11 @@ Defer MMU+fuzzy and fuzzy+beam inputs, support/raft/tower/
 custom/multi-object expansion, nonzero XY-compensation combinations,
 full stochastic/noise matrix and platform runtime.
 
-The deferred list after the mode relaxation is: non-Ripple noise types on
-painted regions of either generator (`classic`, `perlin`, `billow`,
-`ridgedmulti`, `voronoi` — the coherent generators exist in-tree, but those
-compositions are byte witnesses only under the seeded oracle because point
-placement draws from the unseeded official stream, `FuzzySkin.cpp:38-44,320,337`);
+The deferred list after these relaxations is: the Arachne generator
+with painted non-Ripple noises (junction-path RNG order over split
+junction runs is unverified; those compositions are byte witnesses
+only under the seeded oracle because point placement draws from the
+unseeded official stream, `FuzzySkin.cpp:38-44,320,337`);
 per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
