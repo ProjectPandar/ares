@@ -53,9 +53,12 @@ pub(super) fn append(
         return Ok(String::new());
     }
     motion::refresh_writer_state(&mut config, state);
-    if !state.extruder_selected {
+    if !state.extruder_selected || state.bbl_init_pending {
         // `GCode.cpp:2856`: the parser retains the initial logical tool
-        // until the first set_extruder render has completed.
+        // until the first set_extruder render has completed. BBL
+        // `init_extruder` (`:4418`) likewise leaves the seeded
+        // `current_extruder` published only after that first
+        // `set_extruder` completes (`:11408`).
         config.insert(
             "current_extruder",
             value::Value::Integer(state.initial_filaments.initial() as i64),

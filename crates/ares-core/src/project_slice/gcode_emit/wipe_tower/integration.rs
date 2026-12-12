@@ -59,6 +59,12 @@ impl Integration {
         self.priming != Priming::Disabled
     }
 
+    /// Whether the tower is the Type1 generation (`Data::type1`), the
+    /// distinction `GCode::wipe_tower_type()` reports upstream.
+    pub(in crate::project_slice::gcode_emit) fn is_type1(&self) -> bool {
+        self.data.type1
+    }
+
     pub(in crate::project_slice::gcode_emit) fn insert_placeholders(
         &self,
         config: &mut super::super::value::Config,
