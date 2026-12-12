@@ -280,6 +280,7 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
                 assemble: None,
             },
             project_settings_raw: Default::default(),
+            embedded_post_process_nonempty: false,
             config_substitutions: Vec::new(),
             slice_info: SliceInfo {
                 header: SliceInfoHeader { items: Vec::new() },

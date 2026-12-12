@@ -88,7 +88,9 @@ pub use validated::{
     slice_project_plate_processed_validated_with_custom_gcodes, slice_project_plate_validated,
     slice_project_plate_validated_with_catalog, slice_project_plate_with_archive,
 };
-pub(crate) use validated::{slice_loaded_project_plate_with_archive, validate_post_process};
+pub(crate) use validated::{
+    embedded_post_process_nonempty, slice_loaded_project_plate_with_archive, validate_post_process,
+};
 
 /// Loads the project for a selected-profile request without slicing it —
 /// the same load path `prepare_profile_slice` uses, exposed for the
