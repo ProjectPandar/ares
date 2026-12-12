@@ -1,6 +1,6 @@
 use crate::{
-    ProcessBrimType, ProjectObject, ProjectVolumeType, RegionOptions,
-    project::effective_config::types::ResolvedProjectObject,
+    ProjectObject, ProjectVolumeType, RegionOptions,
+    project::effective_config::{types::ResolvedProjectObject, usage::has_brim},
 };
 
 pub(super) fn collect_project_object_extruders(
@@ -8,9 +8,12 @@ pub(super) fn collect_project_object_extruders(
     resolved_objects: &[ResolvedProjectObject],
     logical_filament_count: usize,
 ) -> Vec<Vec<usize>> {
-    let has_brim = resolved_objects
-        .iter()
-        .any(|resolved| supported_brim(&resolved.object));
+    let has_brim = resolved_objects.iter().any(|resolved| {
+        has_brim(
+            &resolved.object,
+            source_objects[resolved.source_object_index].has_brim_points(),
+        )
+    });
 
     resolved_objects
         .iter()
@@ -43,12 +46,6 @@ pub(super) fn collect_project_object_extruders(
             extruders
         })
         .collect()
-}
-
-fn supported_brim(object: &crate::ObjectOptions) -> bool {
-    object.raft_layers.0 <= 0
-        && (object.brim_type == ProcessBrimType::AutoBrim
-            || (object.brim_type != ProcessBrimType::NoBrim && object.brim_width.0 > 0.0))
 }
 
 fn append_region_extruders(

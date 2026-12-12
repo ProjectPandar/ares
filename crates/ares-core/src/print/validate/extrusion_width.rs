@@ -58,6 +58,7 @@ pub(super) fn flat(settings: &ProjectSettings) -> Result<BoundedProjectUsage, Sl
             object_extruder: None,
             model_part_extruders: vec![None],
             layer_range_extruders: Vec::new(),
+            has_brim_points: false,
         }],
         settings,
         settings.filament.gcode.filament_diameter.0.len(),
