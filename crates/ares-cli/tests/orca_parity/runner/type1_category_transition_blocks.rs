@@ -10,6 +10,15 @@ const VARIANT_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-extruder-variant.3mf");
 const INTERFACE_CAPS: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-caps-tower-interface.3mf");
+const END_MAX_LAYER_Z_CAPS: &[u8] = include_bytes!(
+    "../../../../../tests/parity/bbl-type1-tower/support-caps-filament-end-max-layer-z.3mf"
+);
+const END_MAX_LAYER_Z_H2C: &[u8] = include_bytes!(
+    "../../../../../tests/parity/bbl-type1-tower/h2c-direct-filament-end-max-layer-z.3mf"
+);
+const START_LAYER_CAPS: &[u8] = include_bytes!(
+    "../../../../../tests/parity/bbl-type1-tower/support-caps-filament-start-layer.3mf"
+);
 const PLA_CAPS: &[u8] = include_bytes!("../../../../../tests/parity/bbl-type1-tower/pla-caps.3mf");
 const SHORT_SUPPORT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-type1-tower/support-short.3mf");
@@ -165,6 +174,36 @@ fn interface_support_caps_matches_native_both_streams() {
         "support-caps-tower-interface",
         INTERFACE_CAPS,
         "44d2c0c174cef070f6c4ab52f7b8f2cf542e3c58d5b34ec76e95309e9d6fac95",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn filament_end_max_layer_z_support_caps_matches_native_both_streams() {
+    check(
+        "support-caps-filament-end-max-layer-z",
+        END_MAX_LAYER_Z_CAPS,
+        "b6c49d9fa79695efc099cb951c0a4af47589525d8376df94c9ed7c75f4311e9e",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn filament_end_max_layer_z_h2c_direct_matches_native_both_streams() {
+    check(
+        "h2c-direct-filament-end-max-layer-z",
+        END_MAX_LAYER_Z_H2C,
+        "5b50dc6cb8c2b2814cc9dc396a6dfd5d2e7ef5bb7193e773ffb8f074e9ddee8b",
+        |_, _| {},
+    );
+}
+
+#[test]
+fn filament_start_layer_support_caps_matches_native_both_streams() {
+    check(
+        "support-caps-filament-start-layer",
+        START_LAYER_CAPS,
+        "04fcecddfcc08f603629a6fd988c4d46e002fae45eb21f4b4ee32753c4d49c36",
         |_, _| {},
     );
 }
