@@ -1,6 +1,9 @@
 use super::{SliceError, invalid};
 
-pub(super) fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
+pub(super) fn has_painted_triangles(
+    model: &[u8],
+    full_cli_slice: bool,
+) -> Result<bool, SliceError> {
     use quick_xml::events::Event;
 
     let mut reader = quick_xml::Reader::from_reader(model);
@@ -19,9 +22,12 @@ pub(super) fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
         // bbs_3mf.cpp:355–363: the writer does not preserve paint attributes.
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|err| invalid(err.to_string()))?;
-            if attribute.key.local_name().as_ref().starts_with(b"paint_")
-                && !attribute.value.is_empty()
-            {
+            let name = attribute.key.local_name();
+            let name: &[u8] = name.as_ref();
+            if name == b"paint_supports" && full_cli_slice {
+                continue;
+            }
+            if name.starts_with(b"paint_") && !attribute.value.is_empty() {
                 return Ok(true);
             }
         }
