@@ -76,6 +76,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .collect(),
             // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
             paint_color: volume.mesh().mmu_segmentation_facets.clone(),
+            paint_supports: volume.mesh().supported_facets.clone(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
         },

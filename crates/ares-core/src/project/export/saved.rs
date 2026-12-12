@@ -114,7 +114,7 @@ pub(in crate::project::export) fn from_saved_selection(
     };
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
-        if has_painted_triangles(&bytes)? {
+        if has_painted_triangles(&bytes, full_cli_slice)? {
             return Err(deferred("painted saved mesh"));
         }
     }

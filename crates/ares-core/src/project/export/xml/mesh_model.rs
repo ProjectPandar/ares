@@ -52,6 +52,9 @@ pub(in crate::project::export) fn mesh_model(
         // bbs_3mf.cpp:7748-7787: each triangle carries its colour painting code.
         for (index, [a, b, c]) in part.mesh.triangles.iter().enumerate() {
             write!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"").unwrap();
+            if let Some(codes) = part.mesh.paint_supports.triangle_as_string(index) {
+                write!(out, " paint_supports=\"{codes}\"").unwrap();
+            }
             if let Some(codes) = part.mesh.paint_color.triangle_as_string(index) {
                 write!(out, " paint_color=\"{codes}\"").unwrap();
             }
