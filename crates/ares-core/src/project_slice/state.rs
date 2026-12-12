@@ -143,17 +143,18 @@ pub(super) fn load_project_source(
     }
     let arrange_options = match source.input {
         ProjectInput::SavedCliBytes {
-            force_arrange: true,
+            arrange: crate::CliArrangeMode::Force,
             allow_rotations,
             allow_multicolor_oneplate,
             align_to_y_axis,
             ..
         } => Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)),
         ProjectInput::ReplacementCliBytes {
-            force_arrange: true,
+            arrange: crate::CliArrangeMode::Force,
             allow_rotations,
+            align_to_y_axis,
             ..
-        } => Some((allow_rotations, None, None)),
+        } => Some((allow_rotations, None, align_to_y_axis)),
         _ => None,
     };
     if let Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) = arrange_options

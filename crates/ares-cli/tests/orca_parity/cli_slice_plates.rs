@@ -18,6 +18,8 @@ mod direct;
 mod filament_slots;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
+#[path = "cli_slice_plates/plain_slice.rs"]
+mod plain_slice;
 #[path = "cli_slice_plates/saved_time_limit.rs"]
 mod saved_time_limit;
 #[path = "cli_slice_plates/saved_transforms.rs"]
