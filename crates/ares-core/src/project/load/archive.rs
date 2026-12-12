@@ -119,6 +119,9 @@ pub(in crate::project) fn import_archive(
         }
         ThreeMfImportDecision::Geometry => current_config(input, request)?,
     };
+    // Capture the embedded gate verdict before overrides merge into the
+    // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
+    let embedded_post_process_nonempty = crate::project_slice::embedded_post_process_nonempty(&raw);
     request.overrides.apply(&mut raw)?;
     raw.handle_legacy();
     raw.normalize_wire_vector_shapes()
@@ -133,6 +136,7 @@ pub(in crate::project) fn import_archive(
     let documents = ProjectDocuments {
         model_settings,
         project_settings_raw: raw,
+        embedded_post_process_nonempty,
         config_substitutions,
         slice_info: if paths.contains(&PackagePath::entry(super::SLICE_INFO_PATH.as_bytes())?) {
             read_xml(&mut archive, super::SLICE_INFO_PATH, XmlRole::SliceInfo)?

@@ -220,6 +220,10 @@ fn load_project_from_archive(
     project_settings_raw
         .normalize_loaded_composites()
         .map_err(SliceError::InvalidInput)?;
+    // Capture the embedded gate verdict before `resolve` merges overrides
+    // into the raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
+    let embedded_post_process_nonempty =
+        crate::project_slice::embedded_post_process_nonempty(&project_settings_raw);
     // CLI:1704 captures the old configuration before user edits.
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project_settings_raw,
@@ -279,6 +283,7 @@ fn load_project_from_archive(
         settings,
         ProjectDocuments {
             project_settings_raw,
+            embedded_post_process_nonempty,
             config_substitutions: substitutions,
             model_settings,
             slice_info,
