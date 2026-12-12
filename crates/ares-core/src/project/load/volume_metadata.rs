@@ -1,9 +1,9 @@
 use crate::{
     SliceError,
-    options::RegionOptionOverrides,
+    options::{RegionOptionOverrides, deserialize_region_model_field},
     project::{
-        ProjectVolumeType, Transform3d,
-        model_settings::{MeshStatistics, Metadata, PartSettings},
+        PreciseSeamType, ProjectVolumeType, Transform3d,
+        model_settings::{MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings},
     },
 };
 
@@ -13,6 +13,7 @@ pub(crate) struct SelectedVolumeMetadata {
     pub(crate) id: u32,
     pub(crate) name: String,
     pub(crate) volume_type: ProjectVolumeType,
+    pub(crate) precise_seam: Option<PreciseSeamType>,
     pub(crate) region_overrides: RegionOptionOverrides,
     pub(crate) source_transform: Transform3d,
     pub(crate) mesh_shared_id: Option<i32>,
@@ -35,6 +36,7 @@ pub(super) fn select(
                 id: leaf_id,
                 name: String::new(),
                 volume_type: ProjectVolumeType::ModelPart,
+                precise_seam: None,
                 region_overrides: RegionOptionOverrides::default(),
                 source_transform: Transform3d::IDENTITY,
                 mesh_shared_id: None,
@@ -55,12 +57,16 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
     let mut volume_type = parse_volume_type("subtype", &part.subtype)?;
     let (source_transform, mesh_shared_id) = matrix_and_sharing_key(&part.retained_metadata)?;
 
+    let mut seam_candidate: Option<&str> = None;
     for entry in &part.retained_metadata {
         match entry.key.as_str() {
             "name" => name.clone_from(&entry.value),
             "volume_type" | "part_type" => {
                 volume_type = parse_volume_type(&entry.key, &entry.value)?;
             }
+            // Recorded wherever it appears; applied after the loop
+            // (bbs_3mf.cpp:5436-5465).
+            "precise_seam_type" => seam_candidate = Some(&entry.value),
             "source_file" | "source_object_id" | "source_volume_id" | "source_offset_x"
             | "source_offset_y" | "source_offset_z" | "source_in_inches" | "source_in_meters"
             | "matrix" | "mesh_shared" => {}
@@ -68,11 +74,32 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         }
     }
 
+    // Missing or unknown seam modes retain the ordinary modifier
+    // fallback; seam metadata on other base types is ignored
+    // (bbs_3mf.cpp:5464-5465).
+    let precise_seam = if volume_type == ProjectVolumeType::ParameterModifier {
+        seam_candidate.and_then(PreciseSeamType::from_wire)
+    } else {
+        None
+    };
+    let mut region_overrides = part.region_overrides.clone();
+    if precise_seam.is_some() {
+        for (key, value) in part.dormant_metadata.iter().filter_map(|entry| {
+            entry
+                .key
+                .strip_prefix(PRECISE_SEAM_CONFIG_PREFIX)
+                .filter(|key| !key.is_empty())
+                .map(|key| (key, &entry.value))
+        }) {
+            deserialize_region_model_field(key.to_owned(), value.clone(), &mut region_overrides)?;
+        }
+    }
     Ok(SelectedVolumeMetadata {
         id: part.id,
         name,
         volume_type,
-        region_overrides: part.region_overrides.clone(),
+        precise_seam,
+        region_overrides,
         source_transform,
         mesh_shared_id,
 
