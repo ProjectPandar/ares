@@ -27,8 +27,8 @@ pub(super) fn invalid(reason: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(reason.into())
 }
 
-type Vertex = [f32; 3];
-type Face = [usize; 3];
+pub(super) type Vertex = [f32; 3];
+pub(super) type Face = [usize; 3];
 
 pub(super) fn coordinate_key(vertex: Vertex) -> [u32; 3] {
     vertex.map(|value| if value == 0.0 { 0 } else { value.to_bits() })
