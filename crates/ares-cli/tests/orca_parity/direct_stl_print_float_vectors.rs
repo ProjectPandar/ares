@@ -119,3 +119,8 @@ fn compare_density(actions: &[&str], value: &str) {
         &[],
     );
 }
+
+#[test]
+fn trailing_comma_float_vector_matches_native() {
+    compare_density(&["--filament-density=1.31,", "--slice", "0"], "1.31");
+}

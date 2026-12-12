@@ -33,6 +33,11 @@ fn load_settings_saved_slice_strings_print_option_matches_native() {
 }
 
 #[test]
+fn load_settings_saved_slice_trailing_comma_percent_print_option_matches_native() {
+    run_case(&["--filament-shrink=99.5%,"], "; filament_shrink = 99.5%");
+}
+
+#[test]
 fn load_settings_saved_slice_bool_print_option_matches_native() {
     run_case(&["--gcode-comments=1"], "; gcode_comments = 1");
 }
