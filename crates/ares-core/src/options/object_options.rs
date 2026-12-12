@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::SliceError;
 
-use super::config_export::value::serialize_config_value;
+use super::config_export::value::serialize_option;
 use super::{
     FloatOrPercent, OrcaBool, OrcaFloat, OrcaFloatOrPercentsNullable, OrcaFloatsNullable, OrcaInt,
     OrcaString, Percent, ProcessBrimType, ProcessExtraBridgeLayer, ProcessGapFillTarget,
@@ -13,15 +13,6 @@ use super::{
 };
 
 mod overrides;
-
-fn serialize_option<T>(value: &T) -> Result<String, SliceError>
-where
-    T: serde::Serialize,
-{
-    serialize_config_value(value)
-        .map(|serialized| serialized.token)
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))
-}
 
 macro_rules! overlay_field {
     ($result:ident, $source:ident, $indices:ident, support_speed) => {
