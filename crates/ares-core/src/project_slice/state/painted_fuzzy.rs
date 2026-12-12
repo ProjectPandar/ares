@@ -1,6 +1,6 @@
 //! Admission boundary for the bounded PrintApply/MMS/FuzzySkin painted rewrite.
 use crate::{
-    ProcessNoiseType, ProcessPerimeterGenerator, Project, ProjectVolumeType, SliceError,
+    ProcessNoiseType, Project, ProjectVolumeType, SliceError,
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -32,7 +32,6 @@ pub(super) fn validate(
                 volume.volume_type() != ProjectVolumeType::ModelPart
                     || !volume.mesh().mmu_segmentation_facets.mapping.is_empty()
             })
-            || options.wall_generator != ProcessPerimeterGenerator::Classic
             || options.interlocking_beam.0
             || options.enable_support.0
             || options.enforce_support_layers.0 > 0
@@ -53,6 +52,6 @@ pub(super) fn validate(
 
 fn deferred() -> SliceError {
     SliceError::InvalidInput(
-        "painted fuzzy-skin composition is outside the bounded classic/Ripple domain".to_owned(),
+        "painted fuzzy-skin composition is outside the bounded Ripple domain".to_owned(),
     )
 }
