@@ -58,6 +58,8 @@ mod saved_modifier_volume;
 mod saved_multi_instance;
 #[path = "export_3mf_sliced/saved_negative_volume.rs"]
 mod saved_negative_volume;
+#[path = "export_3mf_sliced/saved_painted_color_seam.rs"]
+mod saved_painted_color_seam;
 #[path = "export_3mf_sliced/saved_painted_supports.rs"]
 mod saved_painted_supports;
 #[cfg(target_os = "linux")]

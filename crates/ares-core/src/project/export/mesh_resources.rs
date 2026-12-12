@@ -34,7 +34,10 @@ impl MeshResources {
     /// admits one object of at least two split parts over any number of
     /// printable instances; the saved route admits any number of ordinary
     /// parts per object over any number of objects on any number of plates;
-    /// the map has no plate barrier (`bbs_3mf.cpp:7371-7392`).
+    /// the map has no plate barrier (`bbs_3mf.cpp:7371-7392`). Painted
+    /// ordinary volumes participate on both routes: reuse still requires
+    /// equal facet annotations (`:7377-7382`); the gate refuses kinds that
+    /// are not admitted on the route before the writer runs.
     pub(super) fn for_project(project: &Project, saved_route: bool) -> Option<Self> {
         let objects = project.objects();
         if objects.is_empty() || (!saved_route && project.plates().len() != 1) {
@@ -63,7 +66,7 @@ impl MeshResources {
                 // on the saved route that keeps the plan for the remaining
                 // volumes, while the sliced route keeps aborting to no plan.
                 let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
-                let slot = match slot_for(volume, index, &slots, &mut owners, saved_route) {
+                let slot = match slot_for(volume, index, &slots, &mut owners, true) {
                     Some(slot) => slot,
                     None if saved_route && non_ordinary => Slot {
                         offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
@@ -164,6 +167,9 @@ fn slot_for<'a>(
     })
 }
 
+// bbs_3mf.cpp:7377-7382 compares every facet annotation. Texture slots
+// have no Ares loader storage and the gate refuses texture paint on
+// both routes, so admitted meshes carry empty texture facets here.
 fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
     let mesh = volume.mesh();
     [
