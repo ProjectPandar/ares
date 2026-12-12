@@ -161,6 +161,14 @@ pub(super) fn load_project_source(
             None => project,
         };
     }
+    if let ProjectInput::SavedCliBytes {
+        ensure_on_bed: true,
+        ..
+    } = source.input
+    {
+        // OrcaSlicer.cpp:6272–6281 grounds every object after arranging.
+        project.ensure_import_objects_on_bed();
+    }
     Ok((project, preparation))
 }
 

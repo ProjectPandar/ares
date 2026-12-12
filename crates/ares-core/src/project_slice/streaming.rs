@@ -153,6 +153,7 @@ pub(super) fn slice_cli_project_to_sink(
             force_arrange: context.cli_force_arrange,
             allow_rotations: context.cli_arrange_rotations,
             transforms: context.cli_saved_transforms,
+            ensure_on_bed: context.cli_ensure_on_bed,
         },
         // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
         Some(_)
@@ -166,6 +167,7 @@ pub(super) fn slice_cli_project_to_sink(
                 force_arrange: true,
                 allow_rotations: context.cli_arrange_rotations,
                 transforms: &[],
+                ensure_on_bed: false,
             }
         }
         Some(_) => ProjectInput::Bytes(input),

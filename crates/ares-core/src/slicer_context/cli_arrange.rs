@@ -29,7 +29,18 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    /// Lifts saved-project objects to the bed after transforms and arranging.
+    #[must_use]
+    pub fn with_cli_ensure_on_bed(mut self, enabled: bool) -> Self {
+        self.cli_ensure_on_bed = enabled;
+        self
+    }
+
     pub(crate) fn cli_saved_transforms(&self) -> &'a [CliSavedProjectTransform] {
         self.cli_saved_transforms
+    }
+
+    pub(crate) fn cli_ensure_on_bed(&self) -> bool {
+        self.cli_ensure_on_bed
     }
 }

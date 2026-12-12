@@ -324,6 +324,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             force_arrange: false,
             allow_rotations: false,
             transforms: &[],
+            ensure_on_bed: false,
         }
     } else {
         super::ProjectInput::Bytes(input)

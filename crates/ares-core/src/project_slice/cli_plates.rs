@@ -171,6 +171,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         report: upward_report,
     } = upward;
     let transforms = context.cli_saved_transforms();
+    let ensure_on_bed = context.cli_ensure_on_bed();
     upward_report.clear();
     let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
     let mut current = 0;
@@ -302,6 +303,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     force_arrange: false,
                     allow_rotations: false,
                     transforms,
+                    ensure_on_bed,
                 },
                 max_triangle_count: 0,
                 plate: selected,
@@ -315,6 +317,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     force_arrange,
                     allow_rotations,
                     transforms,
+                    ensure_on_bed,
                 },
                 plate: selected,
                 overrides,

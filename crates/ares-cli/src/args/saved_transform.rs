@@ -83,7 +83,10 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
-    if args.ensure_on_bed.is_some() && !args.supports_single_loaded_stl_slice() {
+    if args.ensure_on_bed.is_some()
+        && !args.supports_single_loaded_stl_slice()
+        && !supports_saved_slice(args)
+    {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
             "--ensure-on-bed requires one STL with loaded presets, --slice 0 and --outputdir",

@@ -135,6 +135,7 @@ pub(crate) enum ProjectInput<'a> {
         force_arrange: bool,
         allow_rotations: bool,
         transforms: &'a [CliSavedProjectTransform],
+        ensure_on_bed: bool,
     },
     Model(&'a crate::Project),
     ImportedThreeMf(&'a crate::Project, crate::ThreeMfImportDecision),
