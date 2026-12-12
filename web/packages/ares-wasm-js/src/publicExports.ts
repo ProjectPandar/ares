@@ -21,6 +21,7 @@ export {
 export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
+export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./types.js";
 
