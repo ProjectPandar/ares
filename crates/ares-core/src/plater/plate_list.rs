@@ -247,7 +247,13 @@ impl PlateList {
             .iter()
             .position(|plate| plate.instances.contains(&key))
         {
-            if self.intersects(&self.plates[index], true, &bbox) {
+            // Session instance boxes are plate-local (the stored
+            // coordinates), so the holding plate's test is its box at the
+            // origin: an instance still intersecting the bed shape keeps
+            // its plate (`PartPlate::intersect_instance` in the plate's
+            // own frame).
+            let (min, max) = self.plate_box([0.0, 0.0]);
+            if (0..3).all(|axis| min[axis] < bbox.1[axis] && max[axis] > bbox.0[axis]) {
                 return;
             }
             self.plates[index].instances.remove(&key);
