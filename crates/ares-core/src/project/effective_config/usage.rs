@@ -22,6 +22,7 @@ pub(crate) struct ObjectUsageInput<'a> {
     pub(crate) object_extruder: Option<i32>,
     pub(crate) model_part_extruders: Vec<Option<i32>>,
     pub(crate) layer_range_extruders: Vec<i32>,
+    pub(crate) has_brim_points: bool,
 }
 
 pub(crate) fn collect_bounded_project_usage(
@@ -70,6 +71,7 @@ pub(crate) fn object_usage_input<'a>(
             .iter()
             .filter_map(|range| range.region_overrides().extruder.map(|value| value.0))
             .collect(),
+        has_brim_points: object.has_brim_points(),
     }
 }
 
@@ -96,7 +98,9 @@ pub(crate) fn collect_usage(
     logical_filament_count: usize,
     custom_tool_changes: &[u32],
 ) -> BoundedProjectUsage {
-    let has_brim = objects.iter().any(|input| supported_brim(input.object));
+    let has_brim = objects
+        .iter()
+        .any(|input| has_brim(input.object, input.has_brim_points));
     let mut object_filaments = Vec::new();
     let mut support_filaments = Vec::new();
     let mut support_uses_current = false;
@@ -153,10 +157,12 @@ pub(crate) fn collect_usage(
     }
 }
 
-pub(crate) fn supported_brim(object: &crate::ObjectOptions) -> bool {
+/// `Print.hpp:419-423`, `PrintObject::has_brim`.
+pub(crate) fn has_brim(object: &crate::ObjectOptions, has_brim_points: bool) -> bool {
     object.raft_layers.0 <= 0
         && (object.brim_type == ProcessBrimType::AutoBrim
-            || (object.brim_type != ProcessBrimType::NoBrim && object.brim_width.0 > 0.0))
+            || (object.brim_type != ProcessBrimType::NoBrim && object.brim_width.0 > 0.0)
+            || (object.brim_type == ProcessBrimType::Painted && has_brim_points))
 }
 
 pub(crate) fn append_region_filaments(

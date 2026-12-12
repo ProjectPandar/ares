@@ -249,10 +249,10 @@ pub(super) fn append(
     (entries, owner_forbidden)
 }
 
-pub(super) fn painted_points(
+pub(super) fn source_object(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-) -> Vec<([f32; 2], f32)> {
+) -> &crate::ProjectObject {
     let source_index = traversal.objects[object_index]
         .predecessor
         .predecessor
@@ -261,5 +261,19 @@ pub(super) fn painted_points(
         .object
         .identity()
         .0;
-    traversal.project.objects()[source_index].brim_ear_centers()
+    &traversal.project.objects()[source_index]
+}
+
+pub(super) fn has_brim_points(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> bool {
+    source_object(traversal, object_index).has_brim_points()
+}
+
+pub(super) fn painted_points(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> Vec<([f32; 2], f32)> {
+    source_object(traversal, object_index).brim_ear_centers()
 }

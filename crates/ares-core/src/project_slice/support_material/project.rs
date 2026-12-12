@@ -17,9 +17,9 @@ use super::{
     toolpaths::{ToolpathInput, generate_grid_support_toolpaths},
 };
 use crate::{
-    FloatOrPercent, ProcessBrimType, ProcessSupportStyle, ProcessSupportType, ProjectVolumeType,
-    SliceError,
+    FloatOrPercent, ProcessSupportStyle, ProcessSupportType, ProjectVolumeType, SliceError,
     geometry::support_grid::SupportGridParams,
+    project::effective_config::usage::has_brim,
     project_slice::{
         extruders::collect_project_object_extruders,
         fill_entities::PreparedPostFillEntities,
@@ -204,9 +204,7 @@ pub(in crate::project_slice) fn generate(
         }
         let counts =
             InterfaceCounts::new(object, slicing, &settings.filament.gcode.filament_soluble);
-        let has_brim = object.raft_layers.0 <= 0
-            && (object.brim_type == ProcessBrimType::AutoBrim
-                || (object.brim_type != ProcessBrimType::NoBrim && object.brim_width.0 > 0.0));
+        let has_brim = has_brim(object, source_object.has_brim_points());
         let frame = frame::SupportFrame::new(plan, &settings.printer.remaining);
         if tree {
             let bottom_bridges = data
@@ -286,6 +284,7 @@ pub(in crate::project_slice) fn generate(
                     &tree_input,
                     &tree_input::ProjectInputs {
                         source: source_object,
+                        sources: traversal.project.objects(),
                         resolved: resolved_object,
                         printing_objects: &traversal.resolved.objects,
                         plan,
