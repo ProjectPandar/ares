@@ -47,6 +47,30 @@ impl PlaterSession {
             wipe_tower: self.wipe_tower.clone(),
             instances: self.instance_changes(),
             deleted_objects: self.deleted_objects(),
+            printable: self
+                .project
+                .objects()
+                .iter()
+                .flat_map(|object| {
+                    object.instances().iter().map(move |instance| {
+                        ((object.id(), instance.instance_id()), instance.printable())
+                    })
+                })
+                .collect(),
+            auto_drop: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| {
+                    (
+                        object.id(),
+                        object
+                            .instances()
+                            .first()
+                            .is_none_or(crate::ProjectInstance::auto_drop),
+                    )
+                })
+                .collect(),
             added_objects: self
                 .project
                 .objects()

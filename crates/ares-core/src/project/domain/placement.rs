@@ -140,28 +140,42 @@ impl Project {
         self.ground_objects(|object| object.instances.iter().all(|instance| instance.auto_drop));
     }
 
-    fn ground_objects(&mut self, should_drop: impl Fn(&super::ProjectObject) -> bool) {
-        for object in self.objects.iter_mut().filter(|object| should_drop(object)) {
-            let Some(first) = object.instances.first() else {
-                continue;
-            };
-            let mut min_z = f64::INFINITY;
-            for point in world_vertices(object, first.transform) {
-                min_z = min_z.min(point.z);
-            }
-            if !min_z.is_finite() {
-                continue;
-            }
-            for instance in object
-                .instances
-                .iter_mut()
-                .chain(&mut object.import_instances)
-            {
-                instance.transform = instance
-                    .transform
-                    .pretranslated(Point3d::new(0.0, 0.0, -min_z));
+    /// `ModelObject::ensure_on_bed(false)` (`Model.cpp:1896-1919`) for the
+    /// listed objects: each shifts by its first instance's minimum Z.
+    pub(crate) fn ensure_objects_on_bed(&mut self, objects: &[usize]) {
+        for &object in objects {
+            if let Some(object) = self.objects.get_mut(object) {
+                ground_object(object);
             }
         }
+    }
+
+    fn ground_objects(&mut self, should_drop: impl Fn(&super::ProjectObject) -> bool) {
+        for object in self.objects.iter_mut().filter(|object| should_drop(object)) {
+            ground_object(object);
+        }
+    }
+}
+
+fn ground_object(object: &mut super::ProjectObject) {
+    let Some(first) = object.instances.first() else {
+        return;
+    };
+    let mut min_z = f64::INFINITY;
+    for point in world_vertices(object, first.transform) {
+        min_z = min_z.min(point.z);
+    }
+    if !min_z.is_finite() {
+        return;
+    }
+    for instance in object
+        .instances
+        .iter_mut()
+        .chain(&mut object.import_instances)
+    {
+        instance.transform = instance
+            .transform
+            .pretranslated(Point3d::new(0.0, 0.0, -min_z));
     }
 }
 
