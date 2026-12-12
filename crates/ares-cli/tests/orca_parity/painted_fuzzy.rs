@@ -8,7 +8,7 @@ use crate::runner::{
 use serde_json::{Value, json};
 use std::fs;
 
-const UPSTREAM: &[&str] = &[
+pub(super) const UPSTREAM: &[&str] = &[
     "Format/bbs_3mf.cpp:330,3824,5058-5078,7339-7346",
     "PrintApply.cpp:1081-1110",
     "MultiMaterialSegmentation.cpp:1955-2194,2211-2226",
@@ -93,7 +93,7 @@ const CASES: [(&str, &str, &str, &str, &str, bool); 9] = [
     ),
 ];
 
-fn input(label: &str) -> Vec<u8> {
+pub(super) fn input(label: &str) -> Vec<u8> {
     fs::read(
         crate::runner::repo_root()
             .join("tests/parity/painted-fuzzy")

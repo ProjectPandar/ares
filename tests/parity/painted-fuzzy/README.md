@@ -78,4 +78,14 @@ above the first layer carrying Ripple-subdivided points (the bare open
 junction path has only a handful of points), proving painted fuzzification
 acted on the open path. All other clauses of the frozen domain are retained.
 
-Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, and broader scope.
+The five multifilament projects are Native-round-tripped resaves (classic
+Ripple displacement, a single volume per object, support/raft/XY off) extending the
+admitted domain: a prism with two distinct filament diameters; the stock
+painted cube plus a second cube object on extruder 2 with the prime tower
+on; a prism with MMU-painted facets plus fuzzy paint; the same prism with
+the interlocking beam on; and the same prism with two diameters, prime
+tower and MMU facets together. Exact input identities, sources and
+effective settings are in manifest. All other clauses (one volume per
+object, no custom plate G-codes, no support/raft, zero XY) are retained.
+
+Deferred: nonzero XY and broader scope.

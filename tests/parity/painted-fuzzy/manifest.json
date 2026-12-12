@@ -1063,6 +1063,321 @@
    },
    "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
    "expected_public_result": "API and CLI must both succeed and match seeded Native completely (generator allowance only) in the seeded lane; official repeats are nondeterministic for non-Ripple noises; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-prism-two-diameters",
+   "file": "stock-fuzzy-painted-prism-two-diameters.3mf",
+   "SHA256": "dc54a4f7e27e4e1fc1b0983777f57a64592e4ac0f6c191b5e4368d46da866bd4",
+   "source_stock": "tests/parity/interface-shells/two-region-prism.3mf",
+   "source_stock_SHA256": "c7bb54e7ee9d907648a96a8c71f3ec025e872878bf60f2ff635a9c8ec4c14887",
+   "provenance": "Native-round-tripped resave of the two-region-prism project with the overlay volume removed, fuzzy keys from stock-fuzzy-painted-face, filament_diameter=[1.75, 2.85], enable_prime_tower=0, and paint_fuzzy_skin on base-box triangles (6,1,0) and (4,0,2)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     5,
+     11
+    ],
+    "paint_color_triangle_indices": [],
+    "face": "base-box diagonal triangles (6,1,0) and (4,0,2)",
+    "model_member": "3D/Objects/two-region-prism_1.model"
+   },
+   "settings_delta": {
+    "filament_diameter": {
+     "before": [
+      "1.75",
+      "1.75"
+     ],
+     "after": [
+      "1.75",
+      "2.85"
+     ]
+    },
+    "enable_prime_tower": {
+     "before": "1",
+     "after": "0"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75",
+     "2.85"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-prime-tower-two-filaments",
+   "file": "stock-fuzzy-painted-prime-tower-two-filaments.3mf",
+   "SHA256": "2f10de58d730a6417cd5657797a4cab24f6b83349cc82c907d16656a8d903acf",
+   "source_stock": "tests/parity/painted-fuzzy/stock-fuzzy-painted-face.3mf",
+   "source_stock_SHA256": "3d3401362eb9904e84999b2e2ab6368137e521702f4ebb26dec779608ada0f22",
+   "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face cube project with a second unpainted cube object on extruder 2, filament_diameter=[1.75, 2.85] and enable_prime_tower=1, so two filaments are used and the prime tower emits",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     10,
+     11
+    ],
+    "paint_color_triangle_indices": [],
+    "face": "local+x vertical complete face",
+    "model_member": "3D/Objects/cube10.stl_1.model"
+   },
+   "settings_delta": {
+    "filament_diameter": {
+     "before": [
+      "1.75",
+      "1.75"
+     ],
+     "after": [
+      "1.75",
+      "2.85"
+     ]
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75",
+     "2.85"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "1",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-prism-mmu-fuzzy",
+   "file": "stock-fuzzy-painted-prism-mmu-fuzzy.3mf",
+   "SHA256": "2dd6430f617dfa762813837dfd342238269b12e6fd4a09fdd2fbefbfc3249f42",
+   "source_stock": "tests/parity/interface-shells/two-region-prism.3mf",
+   "source_stock_SHA256": "c7bb54e7ee9d907648a96a8c71f3ec025e872878bf60f2ff635a9c8ec4c14887",
+   "provenance": "Native-round-tripped resave of the same one-volume prism project with enable_prime_tower=0, filament_diameter=[1.75, 2.85], paint_fuzzy_skin on base-box triangles (6,1,0) and (4,0,2), and paint_color on triangles (3,1,7) and (7,1,5)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     5,
+     11
+    ],
+    "paint_color_triangle_indices": [
+     8,
+     9
+    ],
+    "face": "base-box diagonal triangles (6,1,0) and (4,0,2)",
+    "model_member": "3D/Objects/two-region-prism_1.model"
+   },
+   "settings_delta": {
+    "filament_diameter": {
+     "before": [
+      "1.75",
+      "1.75"
+     ],
+     "after": [
+      "1.75",
+      "2.85"
+     ]
+    },
+    "enable_prime_tower": {
+     "before": "1",
+     "after": "0"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75",
+     "2.85"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-prism-beam-mmu",
+   "file": "stock-fuzzy-painted-prism-beam-mmu.3mf",
+   "SHA256": "bfac28e35894bbb2462ed672e0a1667962fa62a55debd89ea99e9db2c6d2358c",
+   "source_stock": "tests/parity/interface-shells/two-region-prism.3mf",
+   "source_stock_SHA256": "c7bb54e7ee9d907648a96a8c71f3ec025e872878bf60f2ff635a9c8ec4c14887",
+   "provenance": "Native-round-tripped resave of the one-volume MMU+fuzzy prism project with interlocking_beam=1",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     5,
+     11
+    ],
+    "paint_color_triangle_indices": [
+     8,
+     9
+    ],
+    "face": "base-box diagonal triangles (6,1,0) and (4,0,2)",
+    "model_member": "3D/Objects/two-region-prism_1.model"
+   },
+   "settings_delta": {
+    "filament_diameter": {
+     "before": [
+      "1.75",
+      "1.75"
+     ],
+     "after": [
+      "1.75",
+      "2.85"
+     ]
+    },
+    "enable_prime_tower": {
+     "before": "1",
+     "after": "0"
+    },
+    "interlocking_beam": {
+     "before": "0",
+     "after": "1"
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75",
+     "2.85"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "0",
+    "interlocking_beam": "1",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-prism-prime-tower-mmu",
+   "file": "stock-fuzzy-painted-prism-prime-tower-mmu.3mf",
+   "SHA256": "a4891b44eb6baf3575aa49300a5828795335a7c39a231ff4d62b0f522f2a9950",
+   "source_stock": "tests/parity/interface-shells/two-region-prism.3mf",
+   "source_stock_SHA256": "c7bb54e7ee9d907648a96a8c71f3ec025e872878bf60f2ff635a9c8ec4c14887",
+   "provenance": "Native-round-tripped resave of the one-volume MMU+fuzzy prism project with enable_prime_tower=1",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_indices": [
+     5,
+     11
+    ],
+    "paint_color_triangle_indices": [
+     8,
+     9
+    ],
+    "face": "base-box diagonal triangles (6,1,0) and (4,0,2)",
+    "model_member": "3D/Objects/two-region-prism_1.model"
+   },
+   "settings_delta": {
+    "filament_diameter": {
+     "before": [
+      "1.75",
+      "1.75"
+     ],
+     "after": [
+      "1.75",
+      "2.85"
+     ]
+    }
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75",
+     "2.85"
+    ],
+    "enable_support": "0",
+    "enable_prime_tower": "1",
+    "interlocking_beam": "0",
+    "xy_hole_compensation": "0",
+    "xy_contour_compensation": "0",
+    "elefant_foot_compensation": "0.1"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
   }
  ]
 }
