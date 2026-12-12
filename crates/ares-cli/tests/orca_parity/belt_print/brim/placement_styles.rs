@@ -174,7 +174,7 @@ fn additional_styles_reject_enforced_support() {
 }
 
 #[test]
-fn additional_styles_reject_an_idle_second_slot() {
+fn auto_brim_with_an_idle_second_slot_on_both_copies() {
     let input = rewrite_project(&solid(ACROSS, "auto_brim", "0"), |name, bytes| {
         if name != SETTINGS {
             return bytes;
@@ -183,5 +183,5 @@ fn additional_styles_reject_an_idle_second_slot() {
         multi_filament::configure_filaments(&mut config, 2);
         serde_json::to_vec(&config).unwrap()
     });
-    rejects_project(Some("multi_placement_brim"), input);
+    compare_across("placement-auto-brim-idle-slot", input, [89; 2]);
 }
