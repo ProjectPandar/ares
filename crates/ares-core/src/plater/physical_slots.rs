@@ -24,6 +24,13 @@ pub enum FilamentSlotEdit {
         components: [i32; 2],
         ratios: [i32; 2],
     },
+    /// Edit Mixed Filament's OK (`Sidebar::edit_mixed_filament`, `Plater.cpp:5188-5343`): a two-component mixed
+    /// slot's new physical slots and whole percentages, written in place.
+    EditMixed {
+        slot: i32,
+        components: [i32; 2],
+        ratios: [i32; 2],
+    },
     Delete {
         slot: i32,
     },
@@ -62,6 +69,8 @@ pub struct FilamentSlot {
     /// `filament_colour_type` "0" with more than one colour.
     pub gradient: bool,
     pub is_mixed: bool,
+    /// A mixed slot's `filament_mixed_gradient`.
+    pub mixed_gradient: bool,
     pub components: Vec<i32>,
     /// A mixed slot's component percentages as its row shows them.
     pub percentages: Vec<i32>,
@@ -219,6 +228,11 @@ impl PlaterSession {
                 multipliers,
             } => return self.store_flushing_volumes(matrices, multipliers),
             FilamentSlotEdit::Recalculate { slot } => return self.recalculate_flush(slot),
+            FilamentSlotEdit::EditMixed {
+                slot,
+                components,
+                ratios,
+            } => return self.edit_mixed_slot(slot, components, ratios),
             edit => edit,
         };
         let view = self.filament_slots();

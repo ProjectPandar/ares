@@ -38,6 +38,7 @@ impl Project {
             match edit {
                 SlotEdit::Slots(change) => self.apply_slot_options(*change)?,
                 SlotEdit::Colour(colour) => self.apply_slot_colour(colour)?,
+                SlotEdit::Mixed(edit) => self.apply_mixed_edit(*edit)?,
                 SlotEdit::Flush(edit) => self.apply_flush_edit(edit)?,
                 SlotEdit::Recalculate(slot) => self.recalculate_flush(*slot),
             }

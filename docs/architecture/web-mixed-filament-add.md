@@ -100,8 +100,8 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
    - The edit appends the slot as `create_mixed_filament_from_result` does.
    - The new slot takes `components[0]`'s preset and per-filament values.
    - It gets the flush pair and matrix fill of `update_multi_material_filament_presets`, without `initialize_slot`.
-   - It records one slot edit, so the slice replay, Save and the session's undo snapshots carry it like the other slot
-     edits.
+   - It records one slot edit, so the slice replay, Save and the session's saved state carry it like the other slot
+     edits. It takes no undo step (`web-mixed-filament-edit.md`).
 3. **The button** "Add Mixed Filament" under the filament rows, shown under the upstream rule. It is disabled while
    slicing, like the slot buttons.
 4. **The dialog** "Add Mixed Filament".
@@ -159,8 +159,9 @@ Tests:
   - a 4x4 flush matrix with 280 in the new row and column.
 - **Assign.** The cube on filament 4 slices with T0 and T1 alternating by layer. The browser G-code equals Native on
   the saved project, in the official and the seeded lane.
-- **Table colours.** The measured and interpolated colours of the witness table, through typed ratios, including "33%".
-- **Undo.** Undo removes slot 4 and brings back the button.
+- **Table colours.** The interpolated colour over tied anchors, through the typed ratio "33%".
+- **No undo step.** Undo leaves slot 4 and its colour (`web-mixed-filament-edit.md`). The edit spec covers the other
+  table colours.
 - **Visibility.** There is no button with one physical filament.
 
 Each new test fails on the current shell at the missing "Add Mixed Filament" button.
