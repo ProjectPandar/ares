@@ -142,10 +142,12 @@ pub(super) fn load(
     }))
 }
 
+pub(super) fn solid_volume(input: &[u8]) -> Result<f32, SliceError> {
+    Ok(crate::stl::load_closed(input)?.1)
+}
+
 pub(super) fn infer_unit(input: &[u8]) -> Result<Option<StlUnit>, SliceError> {
-    Ok(StlUnit::infer_from_solid_volume(
-        crate::stl::load_closed(input)?.1,
-    ))
+    Ok(StlUnit::infer_from_solid_volume(solid_volume(input)?))
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {

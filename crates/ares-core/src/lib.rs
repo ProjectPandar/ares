@@ -173,9 +173,9 @@ pub use project::{
     export_project_3mf, export_project_settings, export_project_settings_with_catalog,
     export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_sliced_3mf, export_stl,
     export_stl_with_unit_conversion, export_stls, export_stls_arranged,
-    export_stls_arranged_with_unit_conversion, import_three_mf, load_project, paint_summary,
-    paint_summary_json, print_object_id, project_config_substitutions, replace_invalid_utf8,
-    validate_project_version,
+    export_stls_arranged_with_unit_conversion, export_stls_with_unit_conversion, import_three_mf,
+    load_project, paint_summary, paint_summary_json, print_object_id, project_config_substitutions,
+    replace_invalid_utf8, validate_project_version,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

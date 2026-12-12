@@ -27,6 +27,19 @@ impl StlUnit {
         }
     }
 
+    pub(in crate::project) fn infer_from_solid_volumes(solid_volumes: &[f32]) -> Option<Self> {
+        if solid_volumes
+            .iter()
+            .any(|volume| f64::from(*volume) < 0.008)
+        {
+            Some(Self::Meters)
+        } else if solid_volumes.iter().any(|volume| f64::from(*volume) < 8.0) {
+            Some(Self::Inches)
+        } else {
+            None
+        }
+    }
+
     pub(in crate::project) fn millimeter_scale(self) -> f32 {
         match self {
             Self::Meters => 1000.0,

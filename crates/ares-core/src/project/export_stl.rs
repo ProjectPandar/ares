@@ -1,6 +1,7 @@
 mod geometry;
 mod repair;
 
+use crate::project::StlUnit;
 use crate::{
     ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
     SliceError, SlicedPlate,
@@ -35,13 +36,16 @@ pub fn export_stls<'a>(
     export_models(inputs, repair, false)
 }
 
-/// Export a single STL, applying inferred meter or inch conversion before writing.
-/// An STL that meets neither threshold is exported unchanged.
-pub fn export_stl_with_unit_conversion(
-    input: &[u8],
-    filename: &str,
+/// Export the merged objects of positional STL models, applying the
+/// inferred meter or inch conversion before writing. The unit is
+/// decided once over every input: meter-scale inputs convert when any
+/// input is meter-scale, otherwise imperial-scale inputs convert, and
+/// an input above both thresholds is exported unchanged. Each input
+/// pairs its contents with its source basename.
+pub fn export_stls_with_unit_conversion<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models([(input, filename)], false, true)
+    export_models(inputs, false, true)
 }
 
 /// Export STL inputs with the default arranged placement applied, in
@@ -162,16 +166,36 @@ fn export_models<'a>(
     repair: bool,
     convert_unit: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
+    let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     let mut objects = Vec::new();
-    // OrcaSlicer.cpp:4040–4055 appends the objects of each model before dispatch.
-    for (input, filename) in inputs {
+    // OrcaSlicer.cpp:4040-4055 merges every model into one before
+    // dispatch, so the convert_unit transform at :4961-4972 decides
+    // the unit once over all objects (meters first, else inches).
+    let volumes = if convert_unit {
+        let mut volumes = Vec::with_capacity(inputs.len());
+        for (input, _) in &inputs {
+            volumes.push(geometry::solid_volume(input)?);
+        }
+        Some(volumes)
+    } else {
+        None
+    };
+    let merged_unit = volumes
+        .as_deref()
+        .and_then(StlUnit::infer_from_solid_volumes);
+    for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
-        let unit = if convert_unit {
-            geometry::infer_unit(input)?
-        } else {
-            None
+        let unit = match (convert_unit, merged_unit) {
+            (true, Some(unit))
+                if StlUnit::infer_from_solid_volume(
+                    volumes.as_ref().expect("collected above")[index],
+                ) == Some(unit) =>
+            {
+                Some(unit)
+            }
+            _ => None,
         };
         objects.extend(geometry::load(input, filename, unit)?);
     }
