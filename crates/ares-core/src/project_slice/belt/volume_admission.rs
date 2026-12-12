@@ -42,6 +42,22 @@ pub(super) fn admits_volumes(
                     source,
                     settings.printer.remaining.belt_slice_rotation,
                 )));
+    // PrintObjectSlice.cpp:497-510 subtracts each negative region from the
+    // preceding regions, and Support/SupportMaterial.cpp:1741-1762 adds
+    // enforcer contacts independently, so one cutter with one enforcer on a
+    // single placement is admitted beside the enforcer pair above.
+    let admits_negative_enforcer = placements == 1
+        && volumes.len() == 3
+        && volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
+            .count()
+            == 1
+        && volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::SupportEnforcer)
+            .count()
+            == 1;
     let has_two_cutters_or_modifiers = volumes.len() == 3
         && volumes
             .iter()
@@ -57,11 +73,14 @@ pub(super) fn admits_volumes(
         && !volumes.iter().any(|volume| match volume.volume_type() {
             ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
             ProjectVolumeType::NegativeVolume => {
-                placements == 1 && volumes.len() != 2 && !has_two_cutters_or_modifiers
+                placements == 1
+                    && volumes.len() != 2
+                    && !has_two_cutters_or_modifiers
+                    && !admits_negative_enforcer
             }
             annotation @ (ProjectVolumeType::SupportEnforcer
             | ProjectVolumeType::SupportBlocker) => {
-                (volumes.len() != 2 && !admits_enforcer_pair)
+                (volumes.len() != 2 && !admits_enforcer_pair && !admits_negative_enforcer)
                     || !admits_support(settings, &object.object, source, Some(annotation))
             }
         })
