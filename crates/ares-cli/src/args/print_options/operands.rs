@@ -6,11 +6,8 @@ pub(super) fn parse_scalar_float_operand(operand: &str) -> Result<String, String
 }
 
 pub(super) fn parse_scalar_int_operand(operand: &str) -> Result<String, String> {
-    let token = operand.trim();
-    token
-        .parse::<i32>()
-        .is_ok()
-        .then(|| token.to_owned())
+    // ConfigOptionInt (`Config.hpp:1040-1050`): in-range decimal prefix wins.
+    ares_core::scalar_int_prefix(operand)
         .ok_or_else(|| "expected a single signed 32-bit integer".to_owned())
 }
 
