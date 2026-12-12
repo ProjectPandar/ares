@@ -46,6 +46,8 @@ mod saved_archive_assets;
 mod saved_brim_ear_points;
 #[path = "export_3mf_sliced/saved_build_transforms.rs"]
 mod saved_build_transforms;
+#[path = "export_3mf_sliced/saved_layer_config_ranges.rs"]
+mod saved_layer_config_ranges;
 #[path = "export_3mf_sliced/saved_layer_height_profile.rs"]
 mod saved_layer_height_profile;
 #[path = "export_3mf_sliced/saved_mesh_stat.rs"]

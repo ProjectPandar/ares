@@ -25,25 +25,16 @@ where
 
 macro_rules! declare_region_option_overrides {
     ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
-        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+        #[derive(Clone, Debug, Default, PartialEq)]
         pub struct RegionOptionOverrides {
-            $(#[serde(rename = $key, skip_serializing_if = "Option::is_none")]
-            pub(crate) $field: Option<$ty>),*,
-            #[serde(rename = "top_surface_fill_order", skip_serializing_if = "Option::is_none")]
+            $(pub(crate) $field: Option<$ty>),*,
             pub(crate) top_surface_fill_order: Option<ProcessSurfaceFillOrder>,
-            #[serde(rename = "bottom_surface_fill_order", skip_serializing_if = "Option::is_none")]
             pub(crate) bottom_surface_fill_order: Option<ProcessSurfaceFillOrder>,
-            #[serde(skip_serializing_if = "Option::is_none")]
             pub(crate) center_of_surface_pattern: Option<crate::ProcessCenterOfSurfacePattern>,
-            #[serde(skip_serializing_if = "Option::is_none")]
             pub(crate) separated_infills: Option<OrcaBool>,
-            #[serde(rename = "adaptive_infill_mode", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_mode: Option<ProcessAdaptiveInfillMode>,
-            #[serde(rename = "adaptive_infill_interior_density", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_interior_density: Option<Percent>,
-            #[serde(rename = "adaptive_infill_gradient", skip_serializing_if = "Option::is_none")]
             pub(crate) adaptive_infill_gradient: Option<ProcessAdaptiveInfillGradient>,
-            #[serde(skip_serializing_if = "Option::is_none")]
             pub(crate) extruder: Option<OrcaInt>,
         }
 
@@ -100,3 +91,50 @@ macro_rules! declare_region_option_overrides {
 }
 
 region_option_fields!(declare_region_option_overrides);
+
+macro_rules! declare_region_option_overrides_serialize {
+    ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
+        impl serde::Serialize for RegionOptionOverrides {
+            fn serialize<S>(
+                &self,
+                serializer: S,
+            ) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                use serde::ser::SerializeMap;
+                let mut map = serializer.serialize_map(None)?;
+                $(if let Some(value) = &self.$field {
+                    map.serialize_entry($key, value)?;
+                })*
+                if let Some(value) = &self.top_surface_fill_order {
+                    map.serialize_entry("top_surface_fill_order", value)?;
+                }
+                if let Some(value) = &self.bottom_surface_fill_order {
+                    map.serialize_entry("bottom_surface_fill_order", value)?;
+                }
+                if let Some(value) = &self.center_of_surface_pattern {
+                    map.serialize_entry("center_of_surface_pattern", value)?;
+                }
+                if let Some(value) = &self.separated_infills {
+                    map.serialize_entry("separated_infills", value)?;
+                }
+                if let Some(value) = &self.adaptive_infill_mode {
+                    map.serialize_entry("adaptive_infill_mode", value)?;
+                }
+                if let Some(value) = &self.adaptive_infill_interior_density {
+                    map.serialize_entry("adaptive_infill_interior_density", value)?;
+                }
+                if let Some(value) = &self.adaptive_infill_gradient {
+                    map.serialize_entry("adaptive_infill_gradient", value)?;
+                }
+                if let Some(value) = &self.extruder {
+                    map.serialize_entry("extruder", value)?;
+                }
+                map.end()
+            }
+        }
+    };
+}
+
+region_option_fields!(declare_region_option_overrides_serialize);

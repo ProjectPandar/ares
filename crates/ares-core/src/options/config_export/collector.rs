@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{
     Serialize, Serializer,
     ser::{Impossible, SerializeMap},
@@ -38,6 +40,25 @@ pub(crate) fn collect_config_entries(
     );
     append_group(&settings.project, &mut entries, None)?;
     finish(entries)
+}
+
+/// Serializes one options group through the same direct serializer
+/// path as `collect_config_entries` (`GroupSerializer` into
+/// `ConfigEntry` key/token pairs), collected into a key-ordered map.
+pub(crate) fn collect_option_entries<T>(
+    value: &T,
+) -> Result<BTreeMap<String, String>, ConfigValueError>
+where
+    T: Serialize + ?Sized,
+{
+    let entries = value.serialize(GroupSerializer { active_count: None })?;
+    let mut map = BTreeMap::new();
+    for entry in entries {
+        if map.insert(entry.key.clone(), entry.token).is_some() {
+            return Err(error(format_args!("duplicate config key {}", entry.key)));
+        }
+    }
+    Ok(map)
 }
 
 fn append_group<T>(
