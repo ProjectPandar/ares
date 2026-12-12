@@ -9,7 +9,7 @@ use super::{compare_sliced_archives, invoke, read_members};
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::repo_root};
 
 const FIXTURE: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
-const UNSLICED_FIXTURE: &str = "tests/parity/filament-map-length/x1c-cube-too-long.3mf";
+pub(super) const UNSLICED_FIXTURE: &str = "tests/parity/filament-map-length/x1c-cube-too-long.3mf";
 const ARCHIVE: &str = "exported.3mf";
 
 #[test]
@@ -304,11 +304,11 @@ pub(super) struct Pair {
     pub(super) ares: PathBuf,
 }
 
-fn run_pair(argv: &[&str]) -> Pair {
+pub(super) fn run_pair(argv: &[&str]) -> Pair {
     run_pair_with_fixture(argv, FIXTURE)
 }
 
-fn run_pair_with_fixture(argv: &[&str], fixture_path: &str) -> Pair {
+pub(super) fn run_pair_with_fixture(argv: &[&str], fixture_path: &str) -> Pair {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         panic!("Native parity environment is required for saved-route witnesses");
     };
@@ -335,7 +335,7 @@ fn run_pair_with_fixture(argv: &[&str], fixture_path: &str) -> Pair {
     Pair { native, ares }
 }
 
-fn compare_report(native: &Path, ares: &Path, outputdir: bool) {
+pub(super) fn compare_report(native: &Path, ares: &Path, outputdir: bool) {
     let path = if outputdir {
         PathBuf::from("out/result.json")
     } else {
@@ -360,7 +360,7 @@ fn compare_gcode(native: &Path, ares: &Path, expected: &str) {
     );
 }
 
-fn assert_archive_settings(archive: &Path, key: &str, expected: Value) {
+pub(super) fn assert_archive_settings(archive: &Path, key: &str, expected: Value) {
     let members = read_members(archive);
     let settings = members
         .iter()

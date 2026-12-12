@@ -96,6 +96,7 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: raw,
+                embedded_post_process_nonempty: false,
                 config_substitutions: Vec::new(),
                 slice_info: SliceInfo {
                     header: SliceInfoHeader { items: Vec::new() },

@@ -15,17 +15,25 @@ type ArchiveReplacement<'a> = (&'a str, crate::SavedSlicedReplacement<'a>);
 /// Reject a nonempty `post_process` array in the embedded 3MF config
 /// before preset overlay (`OrcaSlicer.cpp:1800-1809`).
 pub(crate) fn validate_post_process(project: &Project) -> Result<(), SliceError> {
-    let Some(value) = project.documents().project_settings_raw.get("post_process") else {
-        return Ok(());
-    };
-    let len = match value {
-        crate::project::raw_settings::RawConfigValue::List(items) => items.len(),
-        _ => 1,
-    };
-    if len > 0 {
+    if project.documents().embedded_post_process_nonempty {
         return Err(SliceError::PostProcessNotSupported);
     }
     Ok(())
+}
+
+/// Whether a raw settings document carries a nonempty embedded
+/// `post_process` value (the `OrcaSlicer.cpp:1801-1807` gate predicate).
+pub(crate) fn embedded_post_process_nonempty(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> bool {
+    let Some(value) = raw.get("post_process") else {
+        return false;
+    };
+    match value {
+        crate::project::raw_settings::RawConfigValue::List(items) => !items.is_empty(),
+        crate::project::raw_settings::RawConfigValue::Text(text) => !text.is_empty(),
+        _ => true,
+    }
 }
 
 /// CLI report-aware entry: early errors leave the caller's empty report

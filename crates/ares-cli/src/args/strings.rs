@@ -2,13 +2,10 @@ use clap::builder::ValueParser;
 
 /// Keys whose upstream effect is not ported. Admitting them would store the
 /// value without the effect, so argument parsing refuses loudly, naming the
-/// upstream boundary instead of silently accepting a no-op.
+/// upstream boundary instead of silently accepting a no-op. `post_process`
+/// is not listed: Native CLI never runs the scripts (the execution call is
+/// commented out at OrcaSlicer.cpp:7235-7236), so storing the value matches.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "post_process",
-        "post_process is not admitted: script execution is not ported \
-         (OrcaSlicer.cpp:1800-1809)",
-    ),
     (
         "plugins",
         "plugins is not admitted: the plugin capability manifest is not \
