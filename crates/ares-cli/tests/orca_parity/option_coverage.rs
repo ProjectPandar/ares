@@ -50,6 +50,8 @@ mod project_key_presence;
 mod remaining_filament_variants;
 #[path = "option_coverage/retraction_values.rs"]
 mod retraction_values;
+#[path = "option_coverage/saved_multi_variant_override_order.rs"]
+mod saved_multi_variant_override_order;
 #[path = "option_coverage/variant_retraction.rs"]
 mod variant_retraction;
 
