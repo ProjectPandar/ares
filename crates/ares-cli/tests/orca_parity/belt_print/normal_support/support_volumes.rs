@@ -249,6 +249,33 @@ fn prints_a_negative_volume_with_enforcer_support_on_a_single_belt_placement() {
     );
 }
 
+#[test]
+fn prints_a_negative_volume_with_manual_support_on_a_single_belt_placement() {
+    let input = fixture_on(&single_placement(), Axis::X, "0", MANUAL);
+    for (name, offset) in [
+        ("negative-manual-single-placement", [6.0, -14.0, -1.0]),
+        ("negative-manual-centered-cutter", [0.0, 0.0, -1.0]),
+    ] {
+        let cutter = Volume {
+            subtype: "negative_part",
+            offset,
+            ..BLOCKER
+        };
+        super::super::compare_project_with_native(
+            name,
+            with_volumes(&input, &[cutter]),
+            |native| {
+                let copies = counts(native);
+                assert!(
+                    copies[0].walls > 0,
+                    "expected walls on the placement: {copies:?}"
+                );
+                assert_eq!(copies[1], Extrusions::default(), "unexpected second copy");
+            },
+        );
+    }
+}
+
 fn blocker(layout: &[u8], volume: Volume, full: bool) {
     verify(layout, &[], volume, |control, annotated| {
         for (copy, (before, after)) in control.into_iter().zip(annotated).enumerate() {
