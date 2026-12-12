@@ -327,6 +327,9 @@ mod cli_allow_mix_temp;
 #[path = "cli_metadata.rs"]
 mod cli_metadata;
 
+#[path = "cli_makerlab.rs"]
+mod cli_makerlab;
+
 #[path = "cli_allow_newer_file.rs"]
 mod cli_allow_newer_file;
 
