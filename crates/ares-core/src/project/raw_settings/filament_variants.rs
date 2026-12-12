@@ -112,10 +112,7 @@ impl ProjectSettingsRaw {
         // when the composed diameter vector is shorter than the slot list.
         let names_count = match self_index_rule {
             SelfIndexRule::Refresh => count,
-            SelfIndexRule::PresetBundleLoad => {
-                let colours = self.decoded_vector_len("filament_colour");
-                if colours > 0 { colours } else { count }
-            }
+            SelfIndexRule::PresetBundleLoad => self.decoded_vector_len("filament_colour"),
         };
         if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
             let mut values = values;
