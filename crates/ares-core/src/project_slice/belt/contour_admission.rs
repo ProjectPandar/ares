@@ -1,6 +1,6 @@
 use crate::{Project, SliceError, project::effective_config::types::ResolvedProjectObject};
 
-use super::{model_parts, unsupported};
+use super::{admission::unsupported, model_parts};
 
 pub(super) fn admit<'a>(
     project: &Project,
