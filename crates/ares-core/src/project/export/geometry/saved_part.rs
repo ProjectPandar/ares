@@ -12,26 +12,21 @@ pub(in crate::project::export) fn saved_part(
         .iter()
         .find(|entry| entry.id == volume.id())
         .ok_or_else(|| deferred("expected saved part settings"))?;
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart
-        && !(full_cli_slice
-            && matches!(
-                volume.volume_type(),
-                crate::ProjectVolumeType::ParameterModifier
-                    | crate::ProjectVolumeType::NegativeVolume
-                    | crate::ProjectVolumeType::SupportEnforcer
-                    | crate::ProjectVolumeType::SupportBlocker
-            ))
-    {
-        return Err(deferred("expected ordinary model parts"));
-    }
-    let mut saved = model_part(volume);
-    if matches!(
+    // bbs_3mf.cpp:8343-8344 writes every volume's own type on the unsliced
+    // route; the sliced route admits the same volumes, support blockers
+    // included (saved-sliced support-blocker slice).
+    let non_ordinary_admitted = matches!(
         volume.volume_type(),
         crate::ProjectVolumeType::ParameterModifier
             | crate::ProjectVolumeType::NegativeVolume
             | crate::ProjectVolumeType::SupportEnforcer
             | crate::ProjectVolumeType::SupportBlocker
-    ) {
+    );
+    if volume.volume_type() != crate::ProjectVolumeType::ModelPart && !non_ordinary_admitted {
+        return Err(deferred("expected ordinary model parts"));
+    }
+    let mut saved = model_part(volume);
+    if non_ordinary_admitted {
         saved.metadata.extend(part.options.iter().cloned());
         if full_cli_slice {
             saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
