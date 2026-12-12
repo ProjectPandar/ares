@@ -1,7 +1,6 @@
 use super::organic_support::{matches_reference, native_slice, project, reference};
-use super::{rewrite_project, run_ares};
+use super::rewrite_project;
 use serde_json::{Map, Value, json};
-use std::fs;
 
 #[path = "model_landing/hybrid_angles.rs"]
 mod hybrid_angles;
@@ -111,34 +110,24 @@ async fn disabled_hybrid_leaves_the_two_slot_belt_shelf_without_support() {
     matches_reference(&native, &work, &input).await;
 }
 
-#[test]
-fn hybrid_belt_model_landing_rejects_a_second_used_filament() {
-    let root = crate::artifacts::root_from_env().unwrap();
+#[tokio::test]
+async fn hybrid_landing_matches_native_with_a_second_used_filament() {
+    let Some(runner) = reference() else { return };
+    let root = runner.work_dir();
     let input = hybrid_shelf_two_slots("0", "1");
-    for setting in ["solid_infill_filament", "support_interface_filament"] {
-        assert_support_rejected(&root, setting, &project(&input, &[(setting, "2")], false));
+    for (scenario, setting) in [
+        ("hybrid-second-used-solid", "solid_infill_filament"),
+        ("hybrid-second-used-interface", "support_interface_filament"),
+    ] {
+        let work = root.join(scenario);
+        let second_used = project(&input, &[(setting, "2")], false);
+        let native = native_slice(&runner, &work, &second_used);
+        assert!(
+            support_motion(&native).base_moves > 0,
+            "Native printed no support at {work:?}"
+        );
+        matches_reference(&native, &work, &second_used).await;
     }
-}
-
-fn assert_support_rejected(root: &std::path::Path, scenario: &str, input: &[u8]) {
-    let work = tempfile::Builder::new()
-        .prefix(scenario)
-        .tempdir_in(root)
-        .unwrap()
-        .keep();
-    fs::create_dir(work.join("out")).unwrap();
-    fs::write(work.join("input.3mf"), input).unwrap();
-    let result = run_ares(&work);
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(!result.status.success(), "{work:?}");
-    assert!(
-        stderr.contains("belt_printer: support"),
-        "{work:?}: {stderr}"
-    );
-    assert!(
-        fs::read_dir(work.join("out")).unwrap().next().is_none(),
-        "{work:?}"
-    );
 }
 
 fn assert_no_support(gcode: &str) {
