@@ -2,6 +2,8 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import {
   alignBack,
+  alignCenterX,
+  alignCenterY,
   alignFront,
   alignLeft,
   alignRight,
@@ -241,6 +243,19 @@ export function ObjectMenu({
           >
             Align left
           </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2450). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the left-right center"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void alignCenterX(multiObjects);
+            }}
+          >
+            Align left-right center
+          </button>
           {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2451). */}
           <button
             type="button"
@@ -266,6 +281,19 @@ export function ObjectMenu({
             }}
           >
             Align front
+          </button>
+          {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2454). */}
+          <button
+            type="button"
+            role="menuitem"
+            title="Align the selected objects to the front-back center"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void alignCenterY(multiObjects);
+            }}
+          >
+            Align front-back center
           </button>
           {/* MenuFactory::append_menu_item_align_distribute in multi_selection_menu (GUI_Factories.cpp:2229, item :2455). */}
           <button
