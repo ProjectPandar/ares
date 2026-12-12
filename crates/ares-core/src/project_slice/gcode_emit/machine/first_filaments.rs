@@ -25,6 +25,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     first_layer_tools: Vec<usize>,
     non_support: usize,
     initial_hotend: i32,
+    initial_extruder_id: i64,
     non_support_hotend: i32,
     first: Vec<i32>,
     first_non_support: Vec<i32>,
@@ -159,6 +160,11 @@ impl InitialFilaments {
         config.insert(
             "current_hotend",
             value::Value::Integer(i64::from(self.initial_hotend)),
+        );
+        // GCode.cpp:3763-3766: the physical extruder of the initial filament.
+        config.insert(
+            "current_extruder_id",
+            value::Value::Integer(self.initial_extruder_id),
         );
     }
 }
@@ -332,6 +338,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         nozzle_ids,
         unmapped_nozzle,
         initial_hotend: hotend(initial),
+        initial_extruder_id: extruder(initial),
         non_support_hotend: hotend(non_support),
         first,
         first_non_support,
