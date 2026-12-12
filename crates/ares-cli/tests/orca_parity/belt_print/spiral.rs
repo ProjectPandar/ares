@@ -66,6 +66,34 @@ fn belt_spiral_prints_a_single_copy() {
     super::compare_project("belt-spiral-one-copy", copies(true, None, &[]));
 }
 
+#[test]
+fn belt_spiral_with_second_unused_slot_matches_native() {
+    super::compare_project(
+        "belt-spiral-two-configured-slots",
+        with_slots(&copies(true, None, &[]), 2),
+    );
+}
+
+#[test]
+fn belt_spiral_with_two_unused_slots_matches_native() {
+    super::compare_project(
+        "belt-spiral-three-configured-slots",
+        with_slots(&copies(true, None, &[]), 3),
+    );
+}
+
+fn with_slots(input: &[u8], slots: usize) -> Vec<u8> {
+    super::rewrite_project(input, |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut config: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&bytes).unwrap();
+        super::multi_filament::configure_filaments(&mut config, slots);
+        serde_json::to_vec(&config).unwrap()
+    })
+}
+
 fn copies(belt: bool, second_copy: Option<bool>, extra: &[(&str, serde_json::Value)]) -> Vec<u8> {
     const ACROSS: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across.3mf");
     super::rewrite_project(ACROSS, |name, bytes| match name {
