@@ -218,7 +218,10 @@ impl PlaterSession {
     /// path (`GLGizmoAlignment.cpp:277-445`), or to the selection bbox
     /// center of the type's coordinate (4 = `AlignType::CENTER_X`,
     /// `:2450`; 5 = `AlignType::CENTER_Y`, `:2454`), through
-    /// `GLGizmoAlignment::align_to_center` (`:136-228`).
+    /// `GLGizmoAlignment::align_to_center` (`:136-228`). The Z extremum
+    /// types (6 = `AlignType::Z_MIN` bottom, `:2457`; 7 =
+    /// `AlignType::Z_MAX` top, `:2459`) ride the same generic path and
+    /// the core Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`).
     #[wasm_bindgen(js_name = align)]
     pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
         let align_type = match align_type {
@@ -228,6 +231,8 @@ impl PlaterSession {
             3 => AlignType::XMax,
             4 => AlignType::XCenter,
             5 => AlignType::YCenter,
+            6 => AlignType::ZMin,
+            7 => AlignType::ZMax,
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
         self.session.align(&objects, align_type).map_err(js_error)

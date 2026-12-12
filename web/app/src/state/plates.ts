@@ -204,7 +204,7 @@ export async function centerObjects(objects: readonly number[]) {
 
 /** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum (or, for the center types, the selection bbox center) of the align type. */
 async function alignObjects(
-  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY",
+  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "top",
   objects: readonly number[],
 ) {
   const { plater, currentPlate } = useApp.getState();
@@ -240,6 +240,16 @@ export async function alignCenterY(objects: readonly number[]) {
 /** The menu's "Align back" (+Y): the largest back over the selection. */
 export async function alignBack(objects: readonly number[]) {
   await alignObjects("back", objects);
+}
+
+/** The menu's "Align bottom" (-Z): the smallest bottom over the selection. */
+export async function alignBottom(objects: readonly number[]) {
+  await alignObjects("bottom", objects);
+}
+
+/** The menu's "Align top" (+Z): the largest top over the selection. */
+export async function alignTop(objects: readonly number[]) {
+  await alignObjects("top", objects);
 }
 
 /** The multi-selection menu's "Align/Distribute" distribute items (`append_menu_item_align_distribute`): the interior selected instances shift to equally spaced bbox centers on the type's axis; the endpoints never move. */
