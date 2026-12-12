@@ -46,7 +46,7 @@ impl MeshResources {
         if saved_route
             && objects
                 .iter()
-                .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
+                .any(|object| object.instances().is_empty() || object.volumes().is_empty())
         {
             return None;
         }

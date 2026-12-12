@@ -154,7 +154,7 @@ pub(in crate::project::export) fn from_saved_selection(
         .enumerate()
         .map(|(object_index, object)| {
             let instances = object.instances();
-            if instances.is_empty() || (instances.len() > 1 && !full_cli_slice) {
+            if instances.is_empty() {
                 return Err(deferred("expected one saved instance per object"));
             }
             let settings = settings

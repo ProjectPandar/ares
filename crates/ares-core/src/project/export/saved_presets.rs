@@ -141,7 +141,7 @@ fn export_saved(
         || objects.is_empty()
         || objects
             .iter()
-            .any(|object| object.instances().len() != 1 || object.volumes().is_empty())
+            .any(|object| object.instances().is_empty() || object.volumes().is_empty())
     {
         return Err(refuse());
     }
@@ -156,9 +156,10 @@ fn export_saved(
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
     // assigns in build order (ObjectIdCounter::model_read starts at 4, each
     // object adds 3, Model.hpp:582–588; the first instance allocates 8).
-    // `saved_identify_id` is absent only when the plate metadata carries no
-    // non-zero identify ID for the instance; the writer then emits the
-    // allocated label, as upstream does with UseLoadedId.
+    // Only the first entry per object per plate carries a loaded label
+    // upstream (`obj_inst_map.emplace`, bbs_3mf.cpp:5002, applied at
+    // :2498; the loader mirrors this), so later instances of one object
+    // emit their allocated label here too, not the saved identify ID.
     let saved_plates = saved_plates(project).ok_or_else(refuse)?;
     let plate_maps = plate_maps(project);
     write_package(
@@ -218,18 +219,25 @@ fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
 /// refused.
 fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
     let objects = project.objects();
-    let mut by_identity: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+    let mut by_identity: BTreeMap<(u32, u32), (usize, usize)> = BTreeMap::new();
     for (index, object) in objects.iter().enumerate() {
-        let instance = &object.instances()[0];
-        if by_identity
-            .insert((instance.object_id(), instance.instance_id()), index)
-            .is_some()
-        {
-            return None;
+        for (instance_index, instance) in object.instances().iter().enumerate() {
+            if by_identity
+                .insert(
+                    (instance.object_id(), instance.instance_id()),
+                    (index, instance_index),
+                )
+                .is_some()
+            {
+                return None;
+            }
         }
     }
     let settings_plates = &project.documents().model_settings.plates;
-    let mut seen = vec![false; objects.len()];
+    let mut seen: Vec<Vec<bool>> = objects
+        .iter()
+        .map(|object| vec![false; object.instances().len()])
+        .collect();
     let mut plates = Vec::with_capacity(project.plates().len());
     for plate in project.plates() {
         let metadata = settings_plates.iter().find(|candidate| {
@@ -239,17 +247,17 @@ fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
         });
         let mut instances = Vec::with_capacity(plate.instances().len());
         for [object_id, instance_id, _identify_id] in plate.instances() {
-            let index = *by_identity.get(&(*object_id, *instance_id))?;
-            if seen[index] {
+            let (index, instance_index) = *by_identity.get(&(*object_id, *instance_id))?;
+            if seen[index][instance_index] {
                 return None;
             }
-            seen[index] = true;
-            let instance = &objects[index].instances()[0];
+            seen[index][instance_index] = true;
+            let instance = &objects[index].instances()[instance_index];
             let id = instance
-                .saved_identify_id()
+                .loaded_label_id()
                 .filter(|&id| id > 0)
                 .unwrap_or_else(|| instance.labeled_id());
-            instances.push((index, id));
+            instances.push((index, *instance_id, id));
         }
         plates.push(SavedPlate {
             instances,
@@ -280,35 +288,39 @@ fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
 /// (`reload_all_objects`, `PartPlate.cpp:7490-7544`;
 /// `PartPlate::intersect_instance`, `:4619-4638`). An instance outside
 /// every plate stays unassigned, as on the unprintable plate.
-fn assign_unlisted(project: &crate::Project, plates: &mut [SavedPlate], seen: &[bool]) {
+fn assign_unlisted(project: &crate::Project, plates: &mut [SavedPlate], seen: &[Vec<bool>]) {
     let settings = project.settings();
     let (width, depth) = super::super::plate_dimensions(settings);
     let cols = super::super::compute_colum_count(plates.len());
     let height = settings.printer.remaining.printable_height.0;
-    for (index, placed) in seen.iter().enumerate() {
-        if *placed {
-            continue;
-        }
+    for (index, object_seen) in seen.iter().enumerate() {
         let object = &project.objects()[index];
-        let Some((min, max)) = instance_bbox(object) else {
-            continue;
-        };
-        let target = (0..plates.len()).find(|&plate_index| {
-            let (x, y) = super::super::plate_origin_at(plate_index, cols, (width, depth));
-            min[0] <= x + f64::from(width)
-                && max[0] >= x
-                && min[1] <= y + f64::from(depth)
-                && max[1] >= y
-                && min[2] <= height
-                && max[2] >= 0.0
-        });
-        if let Some(plate_index) = target {
-            let instance = &object.instances()[0];
-            let id = instance
-                .saved_identify_id()
-                .filter(|&id| id > 0)
-                .unwrap_or_else(|| instance.labeled_id());
-            plates[plate_index].instances.push((index, id));
+        for (instance_index, placed) in object_seen.iter().enumerate() {
+            if *placed {
+                continue;
+            }
+            let instance = &object.instances()[instance_index];
+            let Some((min, max)) = instance_bbox(object, instance) else {
+                continue;
+            };
+            let target = (0..plates.len()).find(|&plate_index| {
+                let (x, y) = super::super::plate_origin_at(plate_index, cols, (width, depth));
+                min[0] <= x + f64::from(width)
+                    && max[0] >= x
+                    && min[1] <= y + f64::from(depth)
+                    && max[1] >= y
+                    && min[2] <= height
+                    && max[2] >= 0.0
+            });
+            if let Some(plate_index) = target {
+                let id = instance
+                    .loaded_label_id()
+                    .filter(|&id| id > 0)
+                    .unwrap_or_else(|| instance.labeled_id());
+                plates[plate_index]
+                    .instances
+                    .push((index, instance.instance_id(), id));
+            }
         }
     }
 }
@@ -317,8 +329,11 @@ fn assign_unlisted(project: &crate::Project, plates: &mut [SavedPlate], seen: &[
 /// (`ModelObject::instance_convex_hull_bounding_box` merges only
 /// `is_model_part()` volumes, `Model.cpp:1803-1813`; the transformed
 /// vertex box equals the transformed hull box).
-fn instance_bbox(object: &crate::ProjectObject) -> Option<([f64; 3], [f64; 3])> {
-    let instance = object.instances()[0].transform();
+fn instance_bbox(
+    object: &crate::ProjectObject,
+    instance: &crate::ProjectInstance,
+) -> Option<([f64; 3], [f64; 3])> {
+    let instance = instance.transform();
     let mut bounds: Option<([f64; 3], [f64; 3])> = None;
     for volume in object
         .volumes()

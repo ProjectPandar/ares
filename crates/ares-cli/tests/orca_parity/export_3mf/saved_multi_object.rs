@@ -317,3 +317,36 @@ fn unsliced_saved_multiplate_seed_export_matches_native() {
         MULTIPLATE_SEED,
     );
 }
+
+const MULTI_INSTANCE_SEED: &[u8] =
+    include_bytes!("../../../../../tests/parity/plater-scale/two-instances.3mf");
+
+/// Two instances of one object (a GUI duplicate shape:
+/// `Plater::increase_instances` adds a translation-offset copy,
+/// `src/slic3r/GUI/Plater.cpp:19298` at `:19315`; the writer emits one
+/// plate record per (object, instance), `bbs_3mf.cpp:8575-8605`).
+#[test]
+fn unsliced_saved_multi_instance_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let input = native_generated_input(
+        &runner,
+        &root.join("source-multi-instance"),
+        "tests/parity/plater-scale/two-instances.3mf",
+    );
+    check(&runner, &root.join("multi-instance"), &input);
+}
+
+#[test]
+fn unsliced_saved_multi_instance_seed_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    check(
+        &runner,
+        &runner.work_dir().join("multi-instance-seed"),
+        MULTI_INSTANCE_SEED,
+    );
+}
