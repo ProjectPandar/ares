@@ -223,11 +223,12 @@ fn ok_clamps_each_nozzle_by_its_multiplier_and_keeps_the_mixed_slots_cells() {
     let reopened = PlaterSession::load(saved).unwrap();
     assert_eq!(data(&reopened), dialog);
 
-    // Unlike upstream, the edit takes its own undo snapshot (web-flushing-volumes-dialog.md).
+    // The dialog takes no undo snapshot (`WipeTowerDialog.cpp:273-290`), and loading an earlier
+    // one restores no project config (`Plater.cpp:15415-15554`).
     session.load_snapshot(&before_edit);
-    assert_eq!(matrix(&session), fixture);
-    assert!(!session.filament_slots().edited);
-    assert_eq!(data(&session).nozzles[0].multiplier, 0.3);
+    assert_eq!(matrix(&session), expected);
+    assert!(session.filament_slots().edited);
+    assert_eq!(data(&session), dialog);
 }
 
 #[test]
