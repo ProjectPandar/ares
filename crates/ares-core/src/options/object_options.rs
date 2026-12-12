@@ -10,14 +10,27 @@ use super::{
 mod overrides;
 
 macro_rules! overlay_field {
-    ($result:ident, $source:ident, $indices:ident, support_speed) => {
-        overlay_variant!($result, $source, $indices, support_speed);
+    ($result:ident, $source:ident, $indices:ident, $field:ident, $key:tt, OrcaFloatsNullable) => {
+        overlay_nullable!($result, $source, $indices, $field, $key);
     };
-    ($result:ident, $source:ident, $indices:ident, support_interface_speed) => {
-        overlay_variant!($result, $source, $indices, support_interface_speed);
+    ($result:ident, $source:ident, $indices:ident, $field:ident, $key:tt, OrcaFloatOrPercentsNullable) => {
+        overlay_nullable!($result, $source, $indices, $field, $key);
     };
-    ($result:ident, $source:ident, $indices:ident, $field:ident) => {
+    ($result:ident, $source:ident, $_indices:ident, $field:ident, $_key:tt, $_ty:ty) => {
         if let Some(value) = &$source.$field {
+            $result.$field = value.clone();
+        }
+    };
+}
+
+// PrintConfig.cpp:12391-12413: keys in print_options_with_variant take
+// set_variant_override (PrintConfig.cpp:11392-11401); every other key is
+// a plain set.
+macro_rules! overlay_nullable {
+    ($result:ident, $source:ident, $indices:ident, $field:ident, $key:tt) => {
+        if super::registry::print_options_with_variant().contains(&$key) {
+            overlay_variant!($result, $source, $indices, $field);
+        } else if let Some(value) = &$source.$field {
             $result.$field = value.clone();
         }
     };
@@ -39,7 +52,7 @@ macro_rules! overlay_variant {
 }
 
 macro_rules! declare_object_options {
-    ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
+    ($($field:ident => $key:literal: $ty:ident = $default:expr),* $(,)?) => {
         #[derive(Clone, Debug, PartialEq)]
         pub struct ObjectOptions {
             $(pub $field: $ty),*
@@ -64,7 +77,7 @@ macro_rules! declare_object_options {
                 process_variant_indices: &[usize],
             ) -> Self {
                 let mut result = Self::from_base(base);
-                $(overlay_field!(result, overrides, process_variant_indices, $field);)*
+                $(overlay_field!(result, overrides, process_variant_indices, $field, $key, $ty);)*
                 result
             }
 
