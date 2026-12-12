@@ -69,7 +69,7 @@ pub(super) fn admits(
         ) => options.support_on_build_plate_only.0 || automatic_hybrid,
         _ => false,
     };
-    if resolved.usage.supported_used_filaments != [0] || !supported_style {
+    if !supported_style {
         return false;
     }
     let states = paint.used_states();
