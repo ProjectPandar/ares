@@ -24,6 +24,7 @@ struct CacheKey {
     first_layer_center: Option<[u64; 2]>,
     layer_count: usize,
     temperatures: (i32, i32),
+    non_support: usize,
 }
 
 type CachedBase = (CacheKey, Arc<HashMap<String, Value>>);
@@ -44,7 +45,11 @@ pub(super) fn base_config(
         Option<[f64; 2]>,
     ),
     rng: Option<&value::TemplateRng>,
-    (layer_count, writer_temperatures): (usize, super::machine::WriterTemperatures),
+    (layer_count, writer_temperatures, non_support): (
+        usize,
+        super::machine::WriterTemperatures,
+        usize,
+    ),
 ) -> Result<value::Config, SliceError> {
     let key = CacheKey {
         timestamp: metadata.timestamp(),
@@ -56,6 +61,7 @@ pub(super) fn base_config(
             writer_temperatures.minimum_vitrification,
             writer_temperatures.overall_chamber,
         ),
+        non_support,
     };
     if let Some((cached_key, base)) = traversal.placeholder_cache.cached.lock().unwrap().as_ref()
         && *cached_key == key
@@ -153,7 +159,7 @@ pub(super) fn base_config(
         first_layer_center,
         traversal.project.plate_origin(),
     );
-    insert_outer_wall_volumetric_speed(&mut config, traversal)?;
+    insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
     bounds::insert_head_wrap_detect_zone(&mut config, traversal);
     let base = config.into_shared_map();
@@ -308,6 +314,7 @@ fn insert_runtime_placeholders(
 fn insert_outer_wall_volumetric_speed(
     config: &mut value::Config,
     traversal: &PreparedPostClassicTraversal,
+    non_support: usize,
 ) -> Result<(), SliceError> {
     let full = &traversal.resolved.views.full;
     let region = &full.process.region;
@@ -317,8 +324,8 @@ fn insert_outer_wall_volumetric_speed(
     } else {
         region.outer_wall_line_width
     };
-    // GCode.cpp:760-774,4034-4037: physical nozzle for the initial filament.
-    let physical = crate::options::mapped_extruder_id(full, 0);
+    // GCode.cpp:760-774,4059-4062: the initial non-support filament.
+    let physical = crate::options::mapped_extruder_id(full, non_support);
     let diameters = &full.project.print.nozzle_diameter.0;
     let nozzle = diameters.get(physical).unwrap_or(&diameters[0]).0 as f32;
     let flow = crate::project_slice::perimeters::flow::build_nonbridging_flow(
@@ -326,12 +333,10 @@ fn insert_outer_wall_volumetric_speed(
         object.layer_height.0 as f32,
         nozzle,
     )?;
-    let maximum = full
-        .filament
-        .gcode
-        .filament_max_volumetric_speed
-        .0
-        .first()
+    let maxima = &full.filament.gcode.filament_max_volumetric_speed.0;
+    let maximum = maxima
+        .get(traversal.resolved.filament_config_index(non_support))
+        .or_else(|| maxima.first())
         .map_or(0.0, |speed| speed.0);
     config.insert(
         "outer_wall_volumetric_speed",

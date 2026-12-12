@@ -311,12 +311,15 @@ fn append_filament(
     } else {
         false
     };
+    let layer_count = state.total_layer_count;
+    let writer_temperatures = state.writer_temperatures;
+    let non_support = state.initial_filaments.non_support();
     let mut config = placeholders::base_config(
         context.traversal,
         context.metadata,
         (context.first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (state.total_layer_count, state.writer_temperatures),
+        (layer_count, writer_temperatures, non_support),
     )?;
     motion::refresh_writer_state(&mut config, state);
     config.insert(

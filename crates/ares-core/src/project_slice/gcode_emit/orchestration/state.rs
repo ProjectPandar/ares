@@ -42,6 +42,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         sliced_layer_count,
         tail_layer_count,
     } = inputs;
+    let non_support = initial_filaments.non_support();
     // GCode.cpp:3585: one stream per emission, seeded in the GCode constructor, so it
     // is available to file start (:4230-4231) before machine start (:4381) and is not
     // the fuzzy stream.
@@ -157,7 +158,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                         metadata,
                         (first_layer_bounds, first_layer_center),
                         Some(&template_rng),
-                        (sliced_layer_count, writer_temperatures),
+                        (sliced_layer_count, writer_temperatures, non_support),
                     )
                 })
                 .transpose()?

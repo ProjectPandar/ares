@@ -41,7 +41,11 @@ pub(super) fn append(
         context.metadata,
         (context.first_layer_bounds, state.first_layer_center),
         Some(&state.template_rng),
-        (state.total_layer_count, state.writer_temperatures),
+        (
+            state.total_layer_count,
+            state.writer_temperatures,
+            state.initial_filaments.non_support(),
+        ),
     )?;
     dynamic::insert(&mut config, state, old, filament, context);
     dynamic::insert_retractions(&mut config, state, old, filament, context);
