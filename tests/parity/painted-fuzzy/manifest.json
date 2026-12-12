@@ -96,6 +96,100 @@
         "xy_contour_compensation": "0",
         "elefant_foot_compensation": "0.1"
       }
+    },
+    {
+      "case": "stock-fuzzy-painted-face-ripple-extrusion",
+      "file": "stock-fuzzy-painted-face-ripple-extrusion.3mf",
+      "SHA256": "988b5c231c7ae6bd4e11a4ca2eec8db7d5b8c93af69c1f9af6def11cae30426c",
+      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+      "annotation": {
+        "attribute": "paint_fuzzy_skin",
+        "whole_unsplit_leaf_state": 1,
+        "canonical_wire_code": "4",
+        "painted_triangle_indices": [
+          10,
+          11
+        ],
+        "face": "local+x vertical complete face",
+        "model_member": "3D/Objects/cube10.stl_1.model"
+      },
+      "settings_delta": {
+        "fuzzy_skin": {
+          "before": "disabled_fuzzy",
+          "after": "none"
+        }
+      },
+      "settings": {
+        "wall_generator": "classic",
+        "fuzzy_skin": "none",
+        "fuzzy_skin_noise_type": "ripple",
+        "fuzzy_skin_thickness": "0.2",
+        "fuzzy_skin_point_distance": "0.3",
+        "fuzzy_skin_first_layer": "0",
+        "fuzzy_skin_mode": "extrusion",
+        "fuzzy_skin_ripples_per_layer": "15",
+        "fuzzy_skin_ripple_offset": "50%",
+        "fuzzy_skin_layers_between_ripple_offset": "1",
+        "use_relative_e_distances": "1",
+        "filament_diameter": [
+          "1.75"
+        ],
+        "enable_support": "0",
+        "enable_prime_tower": "0",
+        "interlocking_beam": "0",
+        "xy_hole_compensation": "0",
+        "xy_contour_compensation": "0",
+        "elefant_foot_compensation": "0.1"
+      },
+      "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
+    },
+    {
+      "case": "stock-fuzzy-painted-face-ripple-combined",
+      "file": "stock-fuzzy-painted-face-ripple-combined.3mf",
+      "SHA256": "c781df35707df5282d2c9cefac0680d8d1d3f1415a6c31ca659266573ae053ca",
+      "source_stock": "tests/parity/legacy-brim-ears/outer-only-legacy-disabled.3mf",
+      "source_stock_SHA256": "72bc653d1eee964032dc2a8a33f7c6cd070685e9a8385e9f3d083584281673ec",
+      "annotation": {
+        "attribute": "paint_fuzzy_skin",
+        "whole_unsplit_leaf_state": 1,
+        "canonical_wire_code": "4",
+        "painted_triangle_indices": [
+          10,
+          11
+        ],
+        "face": "local+x vertical complete face",
+        "model_member": "3D/Objects/cube10.stl_1.model"
+      },
+      "settings_delta": {
+        "fuzzy_skin": {
+          "before": "disabled_fuzzy",
+          "after": "none"
+        }
+      },
+      "settings": {
+        "wall_generator": "classic",
+        "fuzzy_skin": "none",
+        "fuzzy_skin_noise_type": "ripple",
+        "fuzzy_skin_thickness": "0.2",
+        "fuzzy_skin_point_distance": "0.3",
+        "fuzzy_skin_first_layer": "0",
+        "fuzzy_skin_mode": "combined",
+        "fuzzy_skin_ripples_per_layer": "15",
+        "fuzzy_skin_ripple_offset": "50%",
+        "fuzzy_skin_layers_between_ripple_offset": "1",
+        "use_relative_e_distances": "1",
+        "filament_diameter": [
+          "1.75"
+        ],
+        "enable_support": "0",
+        "enable_prime_tower": "0",
+        "interlocking_beam": "0",
+        "xy_hole_compensation": "0",
+        "xy_contour_compensation": "0",
+        "elefant_foot_compensation": "0.1"
+      },
+      "provenance": "Native-round-tripped resave of the stock-fuzzy-painted-face project with only fuzzy_skin_mode changed"
     }
   ]
 }
