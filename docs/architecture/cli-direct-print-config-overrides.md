@@ -441,3 +441,43 @@ Witnesses, both lanes and whole G-code after only the producer banner is masked,
 
 Deferred: print-option admission on the `--export-stl` route (upstream applies the config at `:4168` before arrange (`:5051-5066,5346,5619`) and validation (`:4277`), so keys can reach placement or exit status there even though the measured representative keys leave the STL bytes unchanged; the direct-route default-arrange export is not byte-parity yet); `--uptodate` combined with load files; single-dash spellings; load-filaments-only and plate-0 witnesses beyond the shared downstream predicate.
 
+
+## Trailing comma on comma-separated vector operands
+
+The Floats, Percents, Ints and Bools vector parsers in
+`crates/ares-cli/src/args/print_options.rs` share the one
+`split_terminator` item split already used by
+`parse_nullable_vector_operand` and by `resolve()`, instead of a plain
+`split(',')` per parser. Upstream `ConfigOptionFloatsTempl::deserialize`
+(`Config.hpp:932-953`, inherited by `ConfigOptionPercentsTempl`),
+`ConfigOptionIntsTempl::deserialize` (`Config.hpp:1116-1136`) and
+`ConfigOptionBoolsTempl::deserialize_with_substitutions`
+(`Config.hpp:2016-2043`) all enumerate items with
+`std::getline(is, item_str, ',')`, reached from `read_cli`
+(`Config.cpp:1873-1896`) with append semantics. `std::getline` enumerates
+every comma-separated field that is present in the operand:
+
+- a trailing comma (`1.31,`) yields one item: after the delimiter is
+  extracted the stream is at EOF, so the next `getline` fails without
+  producing an item. The vector is `[1.31]`, and Ares admits it.
+- an empty operand yields no items (`getline` fails on the empty stream
+  immediately), a leading comma yields an empty first item, and `1,,2`
+  yields an empty interior item. Ares keeps rejecting all three shapes at
+  the CLI parser: the shared splitter collects the enumerated items, an
+  operand with no items fails, and every enumerated item must validate, so
+  the enumerated empty item fails. No refusal tests are added for these
+  shapes; the existing parser posture is unchanged.
+
+Witnesses, both lanes and whole G-code after only the producer banner is
+masked: trailing-comma `--filament-density=1.31,` (footer `1.31`),
+`--filament-shrink=99.5%,` (footer `99.5%`) on the direct-STL route and the
+load-settings saved-slice route, `--nozzle-temperature=220,` (footer
+`220`), and `--enable-pressure-advance=1,` on the direct-STL route. The
+code commit touches no test files.
+
+Deferred: registration of the `Point`, `FloatsNullable` and
+`PercentsNullable` kinds in the same dispatch (measured separately), the
+saved-lane `nil` float-or-percent feedrate divergence, and the empty
+attached operand shape (`--key=`), which upstream `read_cli` resolves by
+consuming the next argv token for non-bool kinds (`Config.cpp:1843-1849`)
+and which binding stays rejected.
