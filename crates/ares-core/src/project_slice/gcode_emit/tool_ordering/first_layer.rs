@@ -14,7 +14,13 @@ pub(super) fn resolve_tools(
     scope: OrderingScope,
 ) -> Result<(), SliceError> {
     match scope {
-        OrderingScope::ObjectPrescan {
+        // `ToolOrdering.cpp:538-545`: with a seed the adhesion order is
+        // not generated; only the seeded dontcare handling runs.
+        OrderingScope::Object {
+            seed_extruder: Some(seed),
+            ..
+        }
+        | OrderingScope::ObjectPrescan {
             seed_extruder: Some(seed),
             ..
         } => handle_dontcare(layers, &[], traversal, Some(seed + 1)),
@@ -40,13 +46,6 @@ pub(super) fn resolve_tools(
             };
             let order = generate(traversal, scoped)?;
             handle_dontcare(layers, &order, traversal, None);
-            if let OrderingScope::Object {
-                seed_extruder: Some(seed),
-                ..
-            } = scope
-            {
-                handle_dontcare_seed(layers, Some(seed));
-            }
         }
     }
     Ok(())
@@ -292,41 +291,4 @@ fn prefer_first_layer(tools: &mut [usize], traversal: &PreparedPostClassicTraver
         tools.swap(0, index);
     }
     apply_configured_order(tools, traversal);
-}
-
-/// `ToolOrdering::handle_dontcare_extruder(last_extruder_id)`
-/// (`ToolOrdering.cpp:253-300`), the per-object seed path of
-/// `ToolOrdering(object, first_extruder)` (`ToolOrdering.cpp:396-436`):
-/// the seeded extruder leads every layer's tool order and resolves the
-/// dontcare placeholder. Ares stores 0-based ids (upstream is 1-based
-/// with 0 as dontcare), so the caller's `++` conversion is absorbed.
-fn handle_dontcare_seed(layers: &mut [LayerTools], seed: Option<usize>) {
-    // `ToolOrdering.cpp:258-271`: an unset seed resolves to the first
-    // extruder used anywhere in the print; with none, nothing changes.
-    let seed = match seed {
-        Some(seed) => seed,
-        None => {
-            let found = layers
-                .iter()
-                .flat_map(|layer| layer.extruders.iter().copied())
-                .find(|id| *id != 0);
-            let Some(found) = found else { return };
-            found
-        }
-    };
-    for layer in layers.iter_mut() {
-        if layer.extruders.is_empty() {
-            continue;
-        }
-        if layer.extruders.len() == 1 && layer.extruders[0] == 0 {
-            layer.extruders[0] = seed;
-        } else {
-            if layer.extruders[0] == 0 {
-                layer.extruders.remove(0);
-            }
-            if let Some(position) = layer.extruders.iter().position(|&id| id == seed) {
-                layer.extruders[..=position].rotate_right(1);
-            }
-        }
-    }
 }

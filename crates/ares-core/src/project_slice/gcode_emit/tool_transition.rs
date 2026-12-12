@@ -230,11 +230,9 @@ pub(super) fn set_extruder(
     temperature::preheat_for_tower(output, state, filament, context);
     let custom = change::append(output, state, filament, context)?;
     motion::tool_selection::toolchange(output, state, context.traversal, filament, &custom);
-    // `GCode.cpp:8000-8004` (`set_extruder` tail): SEMM without a prime
+    // `GCode.cpp:11399-11405` (`set_extruder` tail): SEMM without a prime
     // tower re-emits the nozzle temperature after every filament change —
-    // the initial-layer value while `m_layer_index <= 0`, the ordinary one
-    // after — through the writer overload that drops the tool index for
-    // SEMM (`GCodeWriter.cpp:159-164`).
+    // initial-layer while `m_layer_index <= 0`, ordinary after.
     if state.options.single_extruder_multi_material
         && !context
             .traversal
@@ -247,11 +245,10 @@ pub(super) fn set_extruder(
             .0
     {
         let filament_settings = &context.traversal.resolved.views.full.filament.print;
-        // `m_layer_index <= 0` covers the pre-first-layer (-1) and first
-        // layer (0) states; Ares' `layer_index` is a `usize` whose 0 covers
-        // both (the startup toolchange emits the initial-layer value under
-        // `== 0`, matching the native `<= 0` behavior).
-        let values = if state.layer_index == 0 {
+        // `m_layer_index` is global across objects, so a later object's
+        // first layer takes the ordinary value; `layer_chunk_index` is
+        // that counter, unlike the per-object `layer_index`.
+        let values = if state.layer_chunk_index == 0 {
             &filament_settings.nozzle_temperature_initial_layer
         } else {
             &filament_settings.nozzle_temperature

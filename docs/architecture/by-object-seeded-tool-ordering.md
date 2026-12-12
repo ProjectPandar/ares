@@ -76,6 +76,14 @@ ordered layers as collected layers).
 - The emission handoff already matches upstream
   (`gcode_emit/layers/transition.rs` compares the active tool with
   `tool_ordering.first_extruder`); it is not changed.
+- One adjacent selection the witnesses expose: the SEMM temperature
+  re-emitted after a filament change (`GCode.cpp:11399-11405`) keys on
+  the global layer counter (`m_layer_index <= 0`), so a later object's
+  first layer takes the ordinary temperature even though its physical
+  layer id is 0. The Ares port keyed on the per-object layer index;
+  it now keys on `layer_chunk_index`, the global chunk counter the
+  emission state already maintains for `m_layer_index`
+  (`tool_transition.rs`).
 
 ## Verification
 

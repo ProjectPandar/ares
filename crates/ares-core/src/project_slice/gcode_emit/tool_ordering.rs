@@ -225,9 +225,14 @@ pub(super) fn build(
     scope: OrderingScope,
 ) -> Result<ToolOrdering, crate::SliceError> {
     let scoped = !matches!(scope, OrderingScope::All);
+    let seeded = match scope {
+        OrderingScope::Object { seed_extruder, .. }
+        | OrderingScope::ObjectPrescan { seed_extruder, .. } => seed_extruder.is_some(),
+        OrderingScope::All => false,
+    };
     let (layers, bottom_z, max_height) =
         collect_layers(traversal, objects, support, (raft, &[]), scope)?;
-    finish_layers(traversal, layers, bottom_z, max_height, scoped)
+    finish_layers(traversal, layers, bottom_z, max_height, (scoped, seeded))
 }
 
 fn collect_layers(
@@ -362,14 +367,14 @@ fn finish_layers(
     mut layers: Vec<LayerTools>,
     object_bottom_z: f64,
     max_object_layer_height: f64,
-    scoped: bool,
+    (scoped, seeded): (bool, bool),
 ) -> Result<ToolOrdering, crate::SliceError> {
-    reorder::apply(&mut layers, traversal, scoped);
+    reorder::apply(&mut layers, traversal, scoped, seeded);
     let settings = &traversal.resolved.views.full;
     let max_height = max_layer_height(settings, max_object_layer_height);
     partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     if partitions::insert_extruder(&mut layers, settings) {
-        reorder::apply(&mut layers, traversal, scoped);
+        reorder::apply(&mut layers, traversal, scoped, seeded);
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }
     let requested =
