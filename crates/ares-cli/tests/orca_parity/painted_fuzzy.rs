@@ -104,7 +104,7 @@ pub(super) fn input(label: &str) -> Vec<u8> {
 
 // Monofilament stock G-code need not emit T0; do not use the MMU tool counter.
 // This is only an activity diagnostic; NativeCase compares complete ordered bytes.
-fn wall_activity(gcode: &str) -> Value {
+pub(super) fn wall_activity(gcode: &str) -> Value {
     let mut relative = false;
     let mut role = "";
     let mut walls = Vec::new();

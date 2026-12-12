@@ -48,9 +48,10 @@ before ANY public test calls. Replays/control/resource failures STOP/non-gate;
 no normalization expansion or retries.
 
 Tests register under painted_cases::painted_fuzzy (and painted_cases::painted_fuzzy_plate
-for the plate-cardinality cases), via a grouping submodule.
+for the plate-cardinality cases, painted_cases::painted_fuzzy_composition for the
+volume/custom-code/raft/XY cases), via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
-Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, non-Ripple
+Deferred: MMU+fuzzy, beam+fuzzy, non-Ripple
 noise types on painted regions, and broader scope.
 
 Five Arachne cases (all Ripple, Native-resaved, same stock geometry except
@@ -72,3 +73,15 @@ second carries per-object fuzzy thickness 0.35 and point distance 0.45
 overrides against the project 0.2 / 0.3, so registration produces
 distinct fuzzy configurations per object; and the painted cube placed
 as two instances. All other clauses of the bounded domain are retained.
+
+Eight composition cases (all Ripple, classic, displacement,
+Native-resaved) extend the painted cases: a holed annulus block with
+the outer and inner +X faces painted and zero compensation (control);
+two model parts on one object, both painted; a modifier volume
+overlapping the painted face carrying fuzzy thickness 0.35 and point
+distance 0.45 overrides; a negative volume carving the same object; a
+per-plate PausePrint custom G-code at z=5 (the Native output carries
+the pause tag and machine pause code); a two-layer raft with support
+off; xy contour compensation 0.15 on the painted cube; and xy hole
+compensation 0.15 on the holed block. All other clauses of the bounded
+domain are retained.
