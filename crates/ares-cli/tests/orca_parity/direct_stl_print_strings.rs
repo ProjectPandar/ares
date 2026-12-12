@@ -254,3 +254,33 @@ fn rejects_strings_at_setup(options: &[&str], reason: &str) {
         "Ares at {root:?}"
     );
 }
+
+#[test]
+fn filament_dev_ams_drying_strings_matches_native() {
+    compare(
+        &[
+            "--filament-dev-ams-drying-ams-limitations=1",
+            "--slice",
+            "0",
+        ],
+        "filament_dev_ams_drying_ams_limitations",
+        "1",
+        ";filament_dev_ams_drying_ams_limitations;filament_dev_ams_drying_ams_limitations;",
+        &[],
+    );
+}
+
+#[test]
+fn parallel_printheads_bed_exclude_areas_strings_matches_native() {
+    compare(
+        &[
+            "--parallel-printheads-bed-exclude-areas=0x0,10x0,10x10,0x10",
+            "--slice",
+            "0",
+        ],
+        "parallel_printheads_bed_exclude_areas",
+        "0x0,10x0,10x10,0x10",
+        ";;;parallel_printheads_bed_exclude_areas",
+        &[],
+    );
+}
