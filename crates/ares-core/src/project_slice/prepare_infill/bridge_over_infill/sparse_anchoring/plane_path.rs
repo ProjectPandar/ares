@@ -47,6 +47,7 @@ pub(super) fn append(
         // `calibration_pattern_order` only applies to top-surface
         // (ironing) fill — sparse internal infill never takes it.
         calibration_order: false,
+        fill_order: params.fill_order,
     };
     for expolygon in fill.expolygons {
         let mut fill_params = fill_params;
