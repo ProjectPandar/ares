@@ -92,17 +92,21 @@ impl InitialFilaments {
         for name in ["initial_nozzle_id", "current_nozzle_id"] {
             config.insert(name, value::Value::Integer(self.initial_nozzle));
         }
-        config.insert(
-            "bed_temperature_initial_layer_single",
-            value::Value::Integer(i64::from(self.initial_bed_temperature)),
-        );
+        // GCode.cpp:3763-3764: persistent parser state at print start.
+        for (name, id) in [
+            ("current_filament_id", self.initial as i64),
+            ("current_extruder_id", self.extruder_id(self.initial)),
+            (
+                "bed_temperature_initial_layer_single",
+                i64::from(self.initial_bed_temperature),
+            ),
+            ("total_toolchanges", self.total_toolchanges as i64),
+        ] {
+            config.insert(name, value::Value::Integer(id));
+        }
         if let Some(used) = &self.used_extruders {
             config.insert("is_extruder_used", used.clone());
         }
-        config.insert(
-            "total_toolchanges",
-            value::Value::Integer(self.total_toolchanges as i64),
-        );
         config.insert(
             "nozzle_diameter_at_nozzle_id",
             value::Value::List(
@@ -155,7 +159,6 @@ impl InitialFilaments {
         for name in [
             "current_extruder",
             "filament_extruder_id",
-            "current_filament_id",
             "initial_filament_id",
         ] {
             config.insert(name, value::Value::Integer(self.initial as i64));
@@ -163,11 +166,6 @@ impl InitialFilaments {
         config.insert(
             "current_hotend",
             value::Value::Integer(i64::from(self.initial_hotend)),
-        );
-        // GCode.cpp:3763-3766: the physical extruder of the initial filament.
-        config.insert(
-            "current_extruder_id",
-            value::Value::Integer(self.extruder_id(self.initial)),
         );
     }
 }
