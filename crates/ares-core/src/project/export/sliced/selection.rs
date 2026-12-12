@@ -32,7 +32,7 @@ impl CliSavedSlicedProject<'_> {
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
         let selected = (selected != 0).then_some(selected);
-        let cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
+        let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
         if let Some(id) = selected
@@ -89,6 +89,19 @@ impl CliSavedSlicedProject<'_> {
             .collect();
         let (model, mut extras) =
             geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
+        // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
+        // cover relationships only fill absent items (already merged into
+        // `model.thumbnails` by `cover_thumbnails`).
+        for (slot, key) in ["Thumbnail_Middle", "Thumbnail_Small"].iter().enumerate() {
+            if let Some(value) = model
+                .thumbnails
+                .iter()
+                .find(|thumbnail| &thumbnail.key == key)
+                .map(|thumbnail| thumbnail.value.clone())
+            {
+                cover_targets[slot] = Some(value);
+            }
+        }
         let custom_gcodes = extras
             .custom_gcodes
             .then(|| custom_gcodes::write(full))
