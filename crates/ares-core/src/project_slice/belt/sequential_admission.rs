@@ -6,7 +6,7 @@ pub(super) fn admits(
     marked_count: usize,
 ) -> bool {
     let settings = &resolved.views.full;
-    resolved.logical_filament_count == 1
+    resolved.usage.supported_used_filaments.len() == 1
         && marked_count == 0
         && !settings.process.print.spiral_mode.0
         && project.curr_plate_custom_gcodes().gcodes.is_empty()
