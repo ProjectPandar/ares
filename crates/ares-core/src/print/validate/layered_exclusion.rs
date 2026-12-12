@@ -54,7 +54,7 @@ pub(super) fn validate(
         ProjectFilamentMapMode::Manual | ProjectFilamentMapMode::NozzleManual
     );
     if automatic && is_bbl {
-        validate_auto(project, settings, &groups, plate_index)
+        validate_auto(project, resolved, &groups, plate_index)
     } else {
         validate_per_filament(project, resolved, &groups, is_bbl, plate_index)
     }
@@ -62,32 +62,39 @@ pub(super) fn validate(
 
 fn validate_auto(
     project: &Project,
-    settings: &ProjectSettings,
+    resolved: &BoundedResolvedProjectConfig,
     groups: &[Vec<BedExcludeRegion>],
     plate_index: u32,
 ) -> Result<(), SliceError> {
-    for object in project.objects() {
-        for instance in object.instances().iter().filter(|i| i.printable()) {
-            if intersects_any(object, instance.transform(), &groups[0], false) {
+    let settings = &resolved.views.full;
+    for object in &resolved.objects {
+        let source = &project.objects()[object.source_object_index];
+        for index in object
+            .print_objects
+            .iter()
+            .flat_map(|print_object| &print_object.instance_indices)
+        {
+            let instance = &source.instances()[*index];
+            if intersects_any(source, instance.transform(), &groups[0], false) {
                 return Err(message(
                     settings,
                     plate_index,
                     &format!(
                         "{} is too close to exclusion area. There may be collisions when printing.\n",
-                        object.name()
+                        source.name()
                     ),
                 ));
             }
             if groups
                 .iter()
-                .all(|group| intersects_any(object, instance.transform(), group, true))
+                .all(|group| intersects_any(source, instance.transform(), group, true))
             {
                 return Err(message(
                     settings,
                     plate_index,
                     &format!(
                         "{} intersects collision volumes for every available extruder.\n",
-                        object.name()
+                        source.name()
                     ),
                 ));
             }
@@ -131,7 +138,12 @@ fn validate_per_filament(
                 "mixed filament bed-exclusion expansion".to_owned(),
             ));
         }
-        for instance in source.instances().iter().filter(|i| i.printable()) {
+        for index in object
+            .print_objects
+            .iter()
+            .flat_map(|print_object| &print_object.instance_indices)
+        {
+            let instance = &source.instances()[*index];
             if intersects_any(source, instance.transform(), &groups[0], false) {
                 return Err(message(
                     settings,
