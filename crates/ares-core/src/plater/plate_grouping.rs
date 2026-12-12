@@ -88,7 +88,7 @@ impl PlaterSession {
         let zones = self.plates.imex_zones(&self.project, &config);
         let used = self
             .plates
-            .plate_extruders(plate, (&self.project, &config, &zones))?;
+            .plate_extruders(plate, (&self.project, &config, &zones), true)?;
         Ok(PlateFilamentGrouping { grouping, used })
     }
 

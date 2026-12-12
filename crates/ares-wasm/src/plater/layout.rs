@@ -74,6 +74,14 @@ impl PlaterSession {
             .map_err(super::js_error)
     }
 
+    /// Whether the object menu shows Flush Options for the object at `object`.
+    #[wasm_bindgen(js_name = showsFlushOptions)]
+    pub fn shows_flush_options(&self, object: usize) -> Result<bool, JsValue> {
+        self.session
+            .shows_flush_options(object)
+            .map_err(super::js_error)
+    }
+
     /// The edited instance matrices, plates and tower positions as JSON
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
     pub fn layout(&self) -> String {
