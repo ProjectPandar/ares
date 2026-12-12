@@ -199,3 +199,28 @@ Build with the pinned toolchain using `drop.nix` and
 `ORCA_BUILD_TASKSET=0-3`. Set `ORCA_DROP_SEEDED=1` and
 `ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts
 `drop-actions control|drop input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## center-multi.cpp — source-level multi-object Center oracle
+
+`center-multi.cpp` loads a Bambu 3MF through `Model::read_from_archive`,
+unions every object's instance bounding box (the box
+`Selection::get_bounding_box` merges per selected volume,
+`Selection.cpp:994-1006`), and applies the Center displacement of
+`Selection::center` (`Selection.cpp:539-552`) — selected plate centre
+(`Selection.cpp:541`) minus the union centre in XY — to every object's
+instances with `ModelObject::translate_instances` (`Model.cpp:1923-1935`),
+the write-back `move_to_center` ends in for fully selected instances
+(`Selection.cpp:1246-1277`). It stores the result with `store_bbs_3mf`,
+reloads that archive, and slices the whole model through `Print`.
+`center-multi-fixture.py` writes the two-object archive from the tracked
+single-object Center fixture (a second cut-prism object on the same plate);
+the committed fixture is that archive's Native resave (`store_bbs_3mf` is
+the GUI Save Project writer), probe-verified to the identical model with
+saved items at (80, 50, 6) and (120, 80, 6). A `control` mode stores and
+slices without the action. Snapshot, selection and notification work is
+GUI-only and skipped.
+
+Build with the pinned toolchain using `center-multi.nix` and
+`ORCA_BUILD_TASKSET=0-3`. Set `ORCA_CENTER_MULTI_SEEDED=1` and
+`ORCA_REPLAY_SEED=0` for the deterministic seeded lane. The binary accepts:
+`center-multi-actions control|center-multi input.3mf resources data-dir output.3mf output.gcode output.json`.

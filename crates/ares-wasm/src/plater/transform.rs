@@ -199,6 +199,14 @@ impl PlaterSession {
         self.session.center_object(object).map_err(js_error)
     }
 
+    /// The multi-selection menu's "Center" (`MenuFactory::multi_selection_menu`,
+    /// `GUI_Factories.cpp:2224`): one shared `Selection::center` displacement
+    /// (`Selection.cpp:539-552`) over the selected objects.
+    #[wasm_bindgen(js_name = centerObjects)]
+    pub fn center_objects(&mut self, objects: Vec<usize>) -> Result<(), JsValue> {
+        self.session.center_objects(&objects).map_err(js_error)
+    }
+
     /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).
     #[wasm_bindgen(js_name = dropObject)]
     pub fn drop_object(&mut self, object: usize) -> Result<(), JsValue> {

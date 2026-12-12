@@ -18,7 +18,12 @@ NIXPKGS_URL="github:NixOS/nixpkgs/dc56dcbed57fa354b45a3a68a4eedd74663ae5ce"
 nixpkgs="${ORCA_PROCGCODE_NIXPKGS:-$(nix eval --raw --expr "(builtins.getFlake \"$NIXPKGS_URL\").outPath")}"
 
 case "$variant" in
-  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|cut-groove|split|split-seeded|center|center-seeded|drop|drop-seeded)
+  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|cut-groove|split|split-seeded|center|center-seeded|drop|drop-seeded|center-multi|center-multi-seeded)
+    if [ "$variant" = "center-multi-seeded" ]; then
+      ORCA_CENTER_MULTI_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
+        exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
+        --file "$repo/tools/chain-probe/center-multi.nix"
+    fi
     if [ "$variant" = "drop-seeded" ]; then
       ORCA_DROP_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
         exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
