@@ -4,7 +4,7 @@ mod scalar;
 mod substitutions;
 
 pub(crate) use substitutions::{
-    normalize_unknown_wire_substitutions, reset_malformed_embedded_values,
+    normalize_unknown_wire_substitutions, reset_malformed_embedded_values, substitute_bool_wire,
 };
 
 use std::{borrow::Cow, collections::BTreeMap};
