@@ -48,6 +48,11 @@ fn deserialize_model_field(
     let Some((target, value)) = normalize_model_field(&source, value)? else {
         return Ok(None);
     };
+    // The upstream bool substitution (`Config.cpp:668-681`,
+    // `:690-694`) runs before the typed assignment, so the
+    // substituted wire feeds both the override and the retained
+    // pair below.
+    let value = substitute_model_bool_value(target, value);
 
     let assigned = match &mut owners {
         Owners::Object { object, region } => object
@@ -70,6 +75,13 @@ fn deserialize_model_field(
     validate_model_config_value(target, &value)
         .map(|_| None)
         .map_err(|error| legacy_error(&source, target, error))
+}
+
+fn substitute_model_bool_value(target: &str, value: String) -> String {
+    let Some(definition) = option_definition(target) else {
+        return value;
+    };
+    crate::options::json_deserialize::substitute_bool_wire(definition, &value).unwrap_or(value)
 }
 
 fn normalize_model_field(
