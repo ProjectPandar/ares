@@ -1,6 +1,7 @@
 //! `WipeTower.hpp::WipeTowerInfo`; `WipeTower.cpp:3107–3195,4690–4800`.
 use super::super::estimate::nozzle_change_perimeter_width;
-use super::{blocks::Block, category_depths::Depths};
+use super::blocks::Block;
+use crate::geometry::GccIntHashMap;
 use crate::{Nullable, NullableFloats, ProjectSettings};
 use std::collections::BTreeMap;
 
@@ -195,7 +196,7 @@ impl Plan {
 
     fn calc_block_infill_gap(&mut self) {
         let mut depths = BTreeMap::<i32, CategoryDepth>::new();
-        let mut order = Depths::default();
+        let mut order = GccIntHashMap::default();
         for layer in self.layers.iter().rev() {
             for change in &layer.changes {
                 self.record_nozzle_depth(change, (&mut depths, &mut order));
@@ -249,7 +250,7 @@ impl Plan {
     fn record_nozzle_depth(
         &self,
         change: &Change,
-        (depths, order): (&mut BTreeMap<i32, CategoryDepth>, &mut Depths),
+        (depths, order): (&mut BTreeMap<i32, CategoryDepth>, &mut GccIntHashMap),
     ) {
         if !self.needs_ramming(change.old, change.new) {
             return;
