@@ -228,14 +228,25 @@ fn support_volumes_reject_mixed_annotations_and_printable_regions() {
 }
 
 #[test]
-fn a_single_belt_placement_rejects_combining_a_negative_volume_with_an_enforcer() {
+fn prints_a_negative_volume_with_enforcer_support_on_a_single_belt_placement() {
     let input = fixture_on(&single_placement(), Axis::X, "0", MANUAL);
     let cutter = Volume {
         subtype: "negative_part",
         offset: [6.0, -14.0, -1.0],
         ..BLOCKER
     };
-    rejects_project(Some("volumes"), with_volumes(&input, &[cutter, ENFORCER]));
+    super::super::compare_project_with_native(
+        "negative-enforcer-single-placement",
+        with_volumes(&input, &[cutter, ENFORCER]),
+        |native| {
+            let copies = counts(native);
+            assert!(
+                copies[0].walls > 0 && copies[0].support.into_iter().all(|moves| moves > 0),
+                "expected walls, support, and interface on the placement: {copies:?}"
+            );
+            assert_eq!(copies[1], Extrusions::default(), "unexpected second copy");
+        },
+    );
 }
 
 fn blocker(layout: &[u8], volume: Volume, full: bool) {
