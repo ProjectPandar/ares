@@ -15,22 +15,18 @@ pub(super) fn validate(
     {
         return Ok(());
     }
-    if !project.curr_plate_custom_gcodes().gcodes.is_empty() {
-        return Err(deferred());
-    }
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let options = &object.object;
-        if source.volumes().len() != 1
-            || source
-                .volumes()
-                .iter()
-                .any(|volume| volume.volume_type() != ProjectVolumeType::ModelPart)
-            || options.enable_support.0
+        if source.volumes().iter().any(|volume| {
+            !matches!(
+                volume.volume_type(),
+                ProjectVolumeType::ModelPart
+                    | ProjectVolumeType::NegativeVolume
+                    | ProjectVolumeType::ParameterModifier
+            )
+        }) || options.enable_support.0
             || options.enforce_support_layers.0 > 0
-            || options.raft_layers.0 != 0
-            || options.xy_contour_compensation.0 != 0.0
-            || options.xy_hole_compensation.0 != 0.0
         {
             return Err(deferred());
         }
