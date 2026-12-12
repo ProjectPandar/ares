@@ -57,8 +57,8 @@ pub use export::{
     export_sliced_3mf, print_object_id,
 };
 pub use export_stl::{
-    StlExport, export_stl, export_stl_with_unit_conversion, export_stls, export_stls_arranged,
-    export_stls_arranged_with_unit_conversion,
+    StlExport, export_stl, export_stls, export_stls_arranged,
+    export_stls_arranged_with_unit_conversion, export_stls_with_unit_conversion,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
