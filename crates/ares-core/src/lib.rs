@@ -100,7 +100,7 @@ pub use options::{
 };
 pub use options::{
     decode_config_value, decode_config_value_by_key, decode_float_or_percent_vector,
-    decode_numeric_vector, encode_config_value, encode_config_value_by_key,
+    decode_numeric_vector, encode_config_value, encode_config_value_by_key, scalar_float_prefix,
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove,

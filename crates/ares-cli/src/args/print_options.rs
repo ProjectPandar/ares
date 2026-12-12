@@ -111,11 +111,7 @@ pub(super) fn command() -> Command {
 }
 
 fn parse_scalar_float_operand(operand: &str) -> Result<String, String> {
-    let token = operand.trim();
-    token
-        .parse::<f64>()
-        .is_ok_and(f64::is_finite)
-        .then(|| token.to_owned())
+    ares_core::scalar_float_prefix(operand)
         .ok_or_else(|| "expected a single finite number".to_owned())
 }
 
@@ -129,14 +125,10 @@ fn parse_scalar_int_operand(operand: &str) -> Result<String, String> {
 }
 
 fn parse_scalar_percent_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1253,1262-1273: an optional input suffix is always serialized as `%`.
-    let token = operand.trim();
-    let number = token.strip_suffix('%').unwrap_or(token).trim_end();
-    number
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite())
-        .map(|_| format!("{number}%"))
+    // ConfigOptionPercent (Config.hpp:1237-1273) inherits the scalar float
+    // prefix extraction; serialize always appends `%`.
+    ares_core::scalar_float_prefix(operand)
+        .map(|number| format!("{number}%"))
         .ok_or_else(|| "expected a single finite percentage".to_owned())
 }
 
