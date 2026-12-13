@@ -187,7 +187,7 @@ fn apply_objects(
                     traversal.scale,
                 )
             });
-        let precise_slices = precise_seam::strong_modifier_slices(
+        let (precise_slices, weak_slices) = precise_seam::modifier_slices(
             &traversal.project.objects()[source.source_object_index],
             precise_transform,
             traversal.scale,
@@ -203,6 +203,7 @@ fn apply_objects(
                 visibility,
                 paint: paint.as_ref(),
                 precise: &precise_slices,
+                weak: &weak_slices,
                 cancel,
             },
         )?;

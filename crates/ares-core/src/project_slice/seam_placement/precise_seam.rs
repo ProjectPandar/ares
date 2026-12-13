@@ -6,13 +6,15 @@ mod bind;
 mod cache;
 mod extract;
 mod insert;
+mod weak;
 
 use crate::{
-    geometry::{BoundingBox, ExPolygon, Point, Polyline},
+    SliceError,
+    geometry::{BoundingBox, CoordinateScale, ExPolygon, Point, Polyline},
     project::PreciseSeamType,
 };
 
-pub(in crate::project_slice) use cache::strong_modifier_slices;
+pub(in crate::project_slice) use cache::modifier_slices;
 
 /// One strong precise-seam volume: its mode plus one region list per
 /// object layer (`SeamPlacer.cpp:2138-2141` cache shape).
@@ -22,6 +24,49 @@ pub(in crate::project_slice) struct StrongModifier {
 }
 
 pub(in crate::project_slice) use insert::insert_strong_seam_point;
+
+/// One weak precise-seam volume: its mode plus one region list per
+/// object layer (`SeamPlacer.cpp:2138-2147` cache shape). Weak lists
+/// are in application order (reversed model order,
+/// `PreciseSeam.cpp:549-566`).
+pub(in crate::project_slice) struct WeakModifier {
+    pub(super) mode: PreciseSeamType,
+    pub(super) layers: Vec<ModifierRegions>,
+}
+
+pub(in crate::project_slice) use weak::{WeakModifierSegment, apply_weak_zones};
+
+/// `SeamPlacer.cpp:524-533,687-710`: normalize the candidate polygon,
+/// insert the strong seam point when a strong modifier hits, else
+/// collect weak zones into the same polygon. Returns the strong
+/// point plus the weak segments (empty when strong hit).
+pub(in crate::project_slice) fn prepare_precise_polygon(
+    strong: &[StrongModifier],
+    weak: &[WeakModifier],
+    points: &mut Vec<Point>,
+    layer_id: usize,
+    scale: CoordinateScale,
+) -> Result<(Option<Point>, Vec<WeakModifierSegment>), SliceError> {
+    normalize_precise_polygon(points);
+    let prepared = PreparedPerimeter::new(points);
+    let precise_point = insert_strong_seam_point(strong, points, &prepared, layer_id)?;
+    if precise_point.is_some() {
+        return Ok((precise_point, Vec::new()));
+    }
+    let weak_segments =
+        weak::collect_weak_modifier_segments(weak, points, &prepared, layer_id, scale)?;
+    Ok((None, weak_segments))
+}
+
+/// `SeamPlacer.cpp:524-533`: extrusion loops repeat their start point;
+/// remove only consecutive duplicates (preserving distinct visits to a
+/// self-touching contour point) and the closing repeat.
+fn normalize_precise_polygon(points: &mut Vec<Point>) {
+    points.dedup();
+    while points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+}
 
 /// Squared on-edge tolerance in coordinate units: Clipper truncates cuts to
 /// whole units, under 1 unit per axis, so under sqrt(2) from the edge

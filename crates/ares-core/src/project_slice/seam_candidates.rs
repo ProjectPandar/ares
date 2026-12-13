@@ -1,6 +1,6 @@
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
 use super::seam_placement::precise_seam::{
-    PreparedPerimeter, StrongModifier, insert_strong_seam_point,
+    StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones, prepare_precise_polygon,
 };
 use crate::{
     SliceError,
@@ -76,6 +76,7 @@ pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
     pub(in crate::project_slice) angle_arm_mm: f32,
     pub(in crate::project_slice) paint: Option<&'a SeamPaint>,
     pub(in crate::project_slice) strong: &'a [StrongModifier],
+    pub(in crate::project_slice) weak: &'a [WeakModifier],
     pub(in crate::project_slice) layer_id: usize,
 }
 
@@ -212,6 +213,7 @@ fn process_polygon(
         angle_arm_mm,
         paint,
         strong,
+        weak,
         layer_id,
     } = *input;
     let mut points = source.points;
@@ -219,16 +221,13 @@ fn process_polygon(
     if was_clockwise {
         points.reverse();
     }
-    // Strong precise seam (`SeamPlacer.cpp:524-533,687-710`): with precise
-    // modifiers present, normalize the candidate polygon (consecutive
-    // duplicates and the closing repeat removed), prepare it, and insert
-    // the strong seam point plus its refine neighbours before angles and
-    // candidates are computed from the polygon.
+    // Precise seam (`SeamPlacer.cpp:687-710`): strong insertion first,
+    // weak zones only when it yields no point (strong short-circuit).
     let mut precise_point: Option<Point> = None;
-    if !strong.is_empty() {
-        normalize_precise_polygon(&mut points);
-        let prepared = PreparedPerimeter::new(&points);
-        precise_point = insert_strong_seam_point(strong, &mut points, &prepared, layer_id)?;
+    let mut weak_segments: Vec<WeakModifierSegment> = Vec::new();
+    if !strong.is_empty() || !weak.is_empty() {
+        (precise_point, weak_segments) =
+            prepare_precise_polygon(strong, weak, &mut points, layer_id, scale)?;
     }
     let lengths = edge_lengths(&points, scale);
     let angles = vertex_angles(&points, &lengths, angle_arm_mm);
@@ -259,13 +258,27 @@ fn process_polygon(
             .iter()
             .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
             .collect::<Vec<_>>();
-        let (samples, exact) = paint_candidates(paint, candidates, &xy, source.flow_width)?;
+        // `ignore_full_paint` eligibility (`SeamPlacer.cpp:754-755`):
+        // full-paint normalization requires !inserted_seam_position
+        // && weak_segments.empty().
+        let (samples, exact) = paint_candidates(
+            paint,
+            candidates,
+            &xy,
+            source.flow_width,
+            precise_point.is_none() && weak_segments.is_empty(),
+        )?;
         output.points.extend(samples);
         Some(exact)
     } else {
         output.points.extend(candidates);
         None
     };
+    // Weak zones retype candidates after paint sampling
+    // (`SeamPlacer.cpp:882-962`).
+    if precise_point.is_none() && !weak_segments.is_empty() {
+        apply_weak_zones(&weak_segments, &mut output.points[start_index..], scale);
+    }
     let precise_seam = precise_point.map(|point| {
         let position = SeamCandidatePosition {
             x: scale.unscale(point.x()) as f32,
@@ -299,16 +312,6 @@ fn process_polygon(
         precise_seam,
     });
     Ok(())
-}
-
-/// `SeamPlacer.cpp:524-533`: extrusion loops repeat their start point;
-/// remove only consecutive duplicates (preserving distinct visits to a
-/// self-touching contour point) and the closing repeat.
-fn normalize_precise_polygon(points: &mut Vec<Point>) {
-    points.dedup();
-    while points.len() > 1 && points.first() == points.last() {
-        points.pop();
-    }
 }
 
 fn edge_lengths(points: &[Point], scale: CoordinateScale) -> Vec<f32> {
