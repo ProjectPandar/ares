@@ -62,8 +62,11 @@ Orientation admission, all on the cleaned faces (exact weld by lowest
 original index, degenerate faces dropped, same-parity duplicates
 dropped — the existing `cleaned_faces` semantics):
 
-- one vertex-connected component over the cleaned faces (multi-partition
-  volumes keep today's multi-shell decisions and refusals);
+- any number of vertex-connected components over the cleaned faces;
+  each component is oriented by its own parity part and area vote
+  below, and the per-component classification checks further down
+  decide admission (multi-part volumes no longer keep the refusal
+  outright);
 - every undirected edge is used exactly twice: no boundary edge, no
   non-manifold edge (any other use count refuses, keeping today's
   closed-shell error);
@@ -74,7 +77,25 @@ dropped — the existing `cleaned_faces` semantics):
 - no part's area vote is zero (a tie would make the kept orientation
   seed-dependent; refuse instead);
 - after swapping, `closed_shell` accepts the result (this also rejects
-  pinched-vertex soups upstream's fan splitting would duplicate).
+  pinched-vertex soups upstream's fan splitting would duplicate);
+- for a multi-component result, each component independently passes
+  the per-shell checks of the single-shell path (closed and
+  unpinched, enclosing volume, self-intersection bail allowance),
+  and the oriented components then take the upstream classification
+  (`resolve_shells`, `MeshRepair.cpp:946-971`) applied, not refused:
+  crossing components are solids kept at positive sign, other
+  components must separate zero from nonzero winding, components
+  classified empty are removed and components whose target sign
+  differs from their oriented sign are reversed whole. Removed
+  components drop their faces and provenance groups with them;
+  reversed or kept faces keep their cleaned-face provenance. A
+  component whose winding sample lands on a surface keeps today's
+  refusal, matching the multi-shell classification check. Export
+  order follows upstream: components already closed and consistent
+  in the cleaned soup come first (`take_closed_shells`,
+  `MeshRepair.cpp:340-366`), repaired components follow in component
+  order; a component the classification reverses exports without the
+  closing-halfedge rotation, kept components with it.
 
 Ported steps, named after the upstream function so a later combined
 "orient before hole fill" slice can reuse them (`repair/orient.rs`):
@@ -110,11 +131,8 @@ restore does; only split or conflicting provenance groups refuse).
 
 ## Deferred
 
-- Multi-component volumes (the two-shell ears geometry): upstream
-  orients each part, then `resolve_shells` reverses whole shells to
-  their nonzero-winding target sign; the Ares multi-shell path also
-  refuses the repaired result at its cross-shell intersection check.
-  Both need their own slices.
+- Multi-component soups needing fan splitting or the CGAL
+  orientation fallback before classification: kept refused below.
 - The CGAL `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`,
   `:1051-1057`) and upstream's fan-splitting vertex duplication for
   pinched vertices (`MeshRepair.cpp:560-585`): inputs needing either
@@ -132,5 +150,9 @@ Parity tests `cli_repair_winding_*` (child module
 against Native in both lanes: the tracked subdivided-cube and
 inner-only representatives whose undirected geometry is closed but
 inconsistently wound, plus a synthetic cube with a flipped face patch.
-Each fails at the base commit with the closed-shell refusal on the
+Multi-part witnesses (`cli_repair_winding_multipart_*`) cover tracked
+two-component inputs from distinct project configurations and
+synthetic meshes of two and three disjoint boxes of different sizes
+with flipped patches on some shells only, so each part's area majority
+must be decided independently. Each fails at the base commit with the closed-shell refusal on the
 Ares side.
