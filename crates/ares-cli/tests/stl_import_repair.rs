@@ -108,24 +108,13 @@ fn closed_remainder_with_isolated_facet_matches_native() {
 }
 
 #[test]
-fn excluded_domains_preserve_all_original_facets() {
-    for case in ["excluded-degenerate", "excluded-high-valence"] {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/parity/stl-closed-import-repair")
-            .join(format!("{case}.stl"));
-        let input = fs::read(path).unwrap();
-        let expected = raw_binary_facets(&input);
-        let model = load_model(&input).unwrap();
-        let actual: Vec<Facet> = model
-            .triangles()
-            .iter()
-            .map(|triangle| triangle.vertices().map(|point| [point.x, point.y, point.z]))
-            .collect();
-        assert_eq!(
-            actual, expected,
-            "excluded domain was partially repaired: {case}"
-        );
-    }
+fn collinear_isolated_facet_import_matches_native() {
+    compare_import("excluded-degenerate");
+}
+
+#[test]
+fn third_copy_isolated_facet_import_matches_native() {
+    compare_import("excluded-high-valence");
 }
 
 #[test]
@@ -144,7 +133,7 @@ fn repeated_corner_only_mesh_fails_to_load() {
 }
 
 #[test]
-fn repeated_corner_with_unrepairable_remainder_fails_to_load() {
+fn repeated_corner_with_isolated_remainder_import_matches_native() {
     // The excluded-degenerate remainder plus one repeated-corner facet.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/parity/stl-closed-import-repair/excluded-degenerate.stl");
@@ -156,11 +145,18 @@ fn repeated_corner_with_unrepairable_remainder_fails_to_load() {
         input.extend_from_slice(&coordinate.to_le_bytes());
     }
     input.extend_from_slice(&[0u8; 2]);
-    let error = load_model(&input).unwrap_err();
-    assert!(error.to_string().contains("degenerate"), "{error}");
+    compare_import_bytes("excluded-degenerate-repeated", &input);
 }
 
 fn compare_import(case: &str) {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/stl-closed-import-repair")
+        .join(format!("{case}.stl"));
+    let input = fs::read(fixture).unwrap();
+    compare_import_bytes(case, &input);
+}
+
+fn compare_import_bytes(case: &str, input: &[u8]) {
     let Some(native) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
@@ -176,12 +172,8 @@ fn compare_import(case: &str) {
         .unwrap()
         .keep();
     eprintln!("STL import artifacts: {}", directory.display());
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/parity/stl-closed-import-repair")
-        .join(format!("{case}.stl"));
-    let input = fs::read(fixture).unwrap();
     let input_path = directory.join(format!("{case}.stl"));
-    fs::write(&input_path, &input).unwrap();
+    fs::write(&input_path, input).unwrap();
     let exported = directory.join("exported");
     let output = directory.join("output");
     fs::create_dir(&exported).unwrap();
@@ -209,7 +201,7 @@ fn compare_import(case: &str) {
             "argv": command.get_args().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>(),
             "cwd": directory,
             "environment": {"ORCA_JOB_APPDIR": appdir, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
-            "input_sha256": Sha256::digest(&input).iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+            "input_sha256": Sha256::digest(input).iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
         }))
         .unwrap(),
     )
@@ -226,7 +218,7 @@ fn compare_import(case: &str) {
     assert!(status.success(), "Native STL export failed: {status}");
     let native_bytes = fs::read(exported.join(format!("obj_1_{case}.stl"))).unwrap();
     let expected = raw_binary_facets(&native_bytes);
-    let model = load_model(&input).unwrap();
+    let model = load_model(input).unwrap();
     let actual: Vec<Facet> = model
         .triangles()
         .iter()

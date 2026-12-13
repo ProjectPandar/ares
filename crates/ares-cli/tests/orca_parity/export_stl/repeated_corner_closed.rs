@@ -9,38 +9,36 @@ use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
 fn export_stl_removes_repeated_corner_at_tail_matches_native() {
-    compare("repeat-tail");
+    compare_in("stl-exact-repeated-corners", "repeat-tail");
 }
 
 #[test]
 fn export_stl_removes_repeated_corner_in_middle_matches_native() {
-    compare("repeat-middle");
+    compare_in("stl-exact-repeated-corners", "repeat-middle");
 }
 
 #[test]
 fn export_stl_removes_repeated_corners_with_recheck_matches_native() {
-    compare("repeat-chain");
+    compare_in("stl-exact-repeated-corners", "repeat-chain");
 }
 
 #[test]
 fn export_stl_closed_clean_matches_native() {
-    compare("clean");
+    compare_in("stl-exact-repeated-corners", "clean");
 }
 
 #[test]
 fn export_stl_closed_clean_last_swapped_matches_native() {
-    compare("clean-last-swapped");
+    compare_in("stl-exact-repeated-corners", "clean-last-swapped");
 }
 
-fn compare(case: &str) {
+pub(super) fn compare_in(dir: &str, case: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     write_native_presets(root);
-    let source = repo_root().join(format!(
-        "tests/parity/stl-exact-repeated-corners/{case}.stl"
-    ));
+    let source = repo_root().join(format!("tests/parity/{dir}/{case}.stl"));
     fs::copy(&source, root.join(format!("{case}.stl"))).unwrap();
     for (plural, arrange_zero, label) in [
         (false, false, "stl-plain"),
