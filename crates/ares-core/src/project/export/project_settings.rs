@@ -27,6 +27,16 @@ pub(super) fn write_secure(
 ) -> Result<Vec<u8>, SliceError> {
     let mut raw = raw.clone();
     erase_private_print_host_fields(&mut raw);
+    // The GUI's save_to_json rebuilds the manifest through the capability
+    // resolver it always installs and erases it when no reference resolves
+    // (Config.cpp:1596-1601). An attached plugin's manifest stays (ARD-0112).
+    if let Some(RawConfigValue::List(references)) = raw.get("plugins")
+        && references
+            .iter()
+            .all(|reference| matches!(reference, RawConfigValue::Text(text) if text.is_empty()))
+    {
+        raw.remove("plugins");
+    }
     write_raw(&raw, false)
 }
 
