@@ -1,0 +1,133 @@
+# Spec — `--repair` reorients inconsistently wound shells on the sliced routes only
+
+## Gap
+
+After exact cleanup, the single-shell repair branch
+(`crates/ares-core/src/project/export_stl/repair.rs`, `closed_shell`)
+refuses every shell whose faces are not already consistently wound.
+64 corpus inputs are refused for exactly this reason and no other:
+every undirected edge is used exactly twice, but some edge pairs run in
+the same direction (no boundary edges, no non-manifold edges). Native
+repairs these by reorienting faces. Upstream's orientation step is the
+local `orient_soup` (`MeshRepair.cpp:499-601`), reached from
+`repair_unit` (`MeshRepair.cpp:1028-1075`) when the soup is not already
+oriented-manifold; CGAL `PMP::orient_polygon_soup` (`MeshRepair.cpp:
+255-263`) is only the fallback when `orient_soup` reports the result
+still invalid, and `orient_to_bound_a_volume` is not on the repair path
+at all (`MeshBoolean.cpp:183-191`).
+
+## Why reorientation cannot be skipped or approximated on the slice route
+
+Measurement at the base commit (premise): Ares slicing byte-matches
+Native on both the unoriented mesh (no `--repair`) and Native's
+repaired mesh in every cross-checked representative, so slice parity is
+exactly "produce Native's oriented mesh". Reorienting is observable:
+on the subdivided-cube representative, Native's repair-vs-control
+G-code differs (12802 vs 12801 stripped lines; perimeter loops run in
+the opposite direction), while on the inner representative it is
+byte-identical. Admitting the unoriented mesh would emit the control
+stream under `--repair`, which is wrong whenever face normals affect
+loop direction.
+
+The orientation result itself has no freedom: `orient_soup` assigns
+each face a parity by DFS over twin edges, then keeps, per connected
+part, the orientation most of the part's area had (area vote, strict
+`< 0`). For a closed two-use soup the parity system has exactly two
+solutions per part (global flip or not), and the vote picks one, so the
+final directed face set is uniquely determined by the geometry —
+independent of seed or DFS order (a vote tie keeps the seed parity;
+that case is refused below rather than guessed). Exported meshes are
+more demanding: they also carry face order and the starting vertex of
+each face. On the measured single-component representatives Native's
+exported sequence equals the cleaned input sequence with flips applied
+and a uniform `rotate_right(1)` per face (CGAL's closing-halfedge
+export, `MeshRepair.cpp:1175-1177` — the rule the existing weld path
+already mirrors). This slice nevertheless wires orientation only into
+the sliced repair path: the export-3MF route applies no repair
+transform today, and multi-component renumbering (whole-shell reversal
+in `resolve_shells`, `MeshRepair.cpp:898-972`) is not yet reproduced.
+
+## Included behavior (sliced routes only)
+
+Wired through `project/domain/repair.rs` (`repair_geometry`) via the
+sliced-route entry point shared with the planar hole fill
+(`exact_cleanup_indexed_sliced` / `exact_cleanup_sliced`):
+exact cleanup runs first; only when it refuses with the closed-shell
+reason is orientation attempted, on the cleaned faces. `exact_cleanup`
+itself is untouched, so the STL export route
+(`project/export_stl.rs:311`, direct call) and the export-3MF route
+keep their current behavior exactly.
+
+Orientation admission, all on the cleaned faces (exact weld by lowest
+original index, degenerate faces dropped, same-parity duplicates
+dropped — the existing `cleaned_faces` semantics):
+
+- one vertex-connected component over the cleaned faces (multi-partition
+  volumes keep today's multi-shell decisions and refusals);
+- every undirected edge is used exactly twice: no boundary edge, no
+  non-manifold edge (any other use count refuses, keeping today's
+  closed-shell error);
+- the parity assignment (`orient_soup` steps below) produces no
+  conflict corner: every edge's two faces agree on the required flip
+  parity (a conflict refuses, keeping today's error — the CGAL
+  fallback is not ported in this slice);
+- no part's area vote is zero (a tie would make the kept orientation
+  seed-dependent; refuse instead);
+- after swapping, `closed_shell` accepts the result (this also rejects
+  pinched-vertex soups upstream's fan splitting would duplicate).
+
+Ported steps, named after the upstream function so a later combined
+"orient before hole fill" slice can reuse them (`repair/orient.rs`):
+
+1. `sorted_edge_uses`: for each face corner in order, the undirected
+   edge `(min, max)` with its corner index; sorted by
+   `(a, b, corner)` (`MeshRepair.cpp:172-184`). The corner tiebreak
+   makes the order total and deterministic.
+2. `twin`: edges used exactly twice pair their corners; any other count
+   is recorded but, under the admission above, cannot occur
+   (`MeshRepair.cpp:505-514`).
+3. `assign_parity`: seeds in ascending face order get flip 0; a LIFO
+   stack walks twins, requiring `flip[g] = flip[f]` when the two faces
+   traverse their shared edge in opposite directions and
+   `flip[g] != flip[f]` when they traverse it in the same direction
+   (`MeshRepair.cpp:521-550`); disagreement with an assigned face marks
+   a conflict.
+4. `majority_vote`: per part, sum `+area` for flip 0 faces and `-area`
+   for flip 1 faces, `area = sqrt(squared_area)` in f64
+   (`MeshRepair.cpp:527-532`); the part is kept when the vote is
+   positive, reversed when negative, refused when zero.
+5. `apply_flips`: in ascending face order, swap corners `[1]` and `[2]`
+   of every face whose flip disagrees with the part vote
+   (`MeshRepair.cpp:551-558`).
+
+The result then flows through the existing gates unchanged (flat-shell
+refusal, overly self-intersecting refusal, weld detection with the
+`rotate_right(1)` export rotation, and the domain paint-remap refusal
+for volumes carrying facet paint state).
+
+## Deferred
+
+- Multi-component volumes (the two-shell ears geometry): upstream
+  orients each part, then `resolve_shells` reverses whole shells to
+  their nonzero-winding target sign; the Ares multi-shell path also
+  refuses the repaired result at its cross-shell intersection check.
+  Both need their own slices.
+- The CGAL `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`,
+  `:1051-1057`) and upstream's fan-splitting vertex duplication for
+  pinched vertices (`MeshRepair.cpp:560-585`): inputs needing either
+  keep today's refusal.
+- Export routes: STL export keeps refusing (shared `exact_cleanup`
+  untouched); export-3MF keeps applying no transform (existing spec).
+- Boundary-plus-inconsistent soups (16 files): orientation runs before
+  hole filling in a later combined slice, reusing this module.
+
+## Witnesses
+
+Parity tests `cli_repair_winding_*` (child module
+`cli_repair_sliced/winding.rs`) slice Native-resaved meshes with
+`--repair --slice 1` and compare exit, streams, inventory and G-code
+against Native in both lanes: the tracked subdivided-cube and
+inner-only representatives whose undirected geometry is closed but
+inconsistently wound, plus a synthetic cube with a flipped face patch.
+Each fails at the base commit with the closed-shell refusal on the
+Ares side.
