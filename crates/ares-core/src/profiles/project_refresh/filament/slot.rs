@@ -59,6 +59,11 @@ pub(super) fn apply(
             if values.is_empty() {
                 values.resize(length, RawConfigValue::Text(String::new()));
             }
+            // Stored-short groups grow like ConfigOptionVector::set_at
+            // (Config.hpp:455-458): resize to the slot, copying the first entry.
+            if values.len() <= index {
+                values.resize(index + 1, values[0].clone());
+            }
             values[index] = source.clone();
             result.insert(group.to_owned(), RawConfigValue::List(values));
             continue;
