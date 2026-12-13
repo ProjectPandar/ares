@@ -1,0 +1,137 @@
+# Export STL from a saved project: single object, single part volume
+
+## Upstream boundary
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) loads a first-file
+saved `.3mf` with full configuration (`src/OrcaSlicer.cpp:1749`, `:1758`:
+`LoadModel | LoadConfig | AddDefaultInstances | LoadAuxiliary` into
+`Model::read_from_file`), which dispatches `.3mf` to `load_bbs_3mf`
+(`src/libslic3r/Model.cpp:472`). The BBS importer
+(`src/libslic3r/Format/bbs_3mf.cpp:9569`, `:1482`, `:1794`) reads the model XML
+plus `Metadata/project_settings.config` (`:230`), `Metadata/model_settings.config`
+(`:231`), and `Metadata/cut_information.xml` (`:250`) by member name, creates
+objects in build-item order (`_handle_start_item` `:4118-4133`,
+`_create_object_instance` `:4361-4448`), and generates volumes from the
+components and part metadata (`_generate_volumes_new` `:5212`, volume type from
+`ModelVolume::type_from_string`, `Model.cpp:2910-2938`). A saved Bambu/Orca
+project disarms arrangement by default (`OrcaSlicer.cpp:1768`).
+
+The `--export-stl` and `--export-stls` actions (`OrcaSlicer.cpp:6398`, `:6405`)
+run in the actions loop (`:6297`) after every transform, and both call
+`CLI::export_models(IO::STL[ , dir])` (`:6401`, `:6409`). `export_models`
+(`:8332`) writes one file per model object in object order (`:8351`) via
+`Slic3r::store_stl(path, model_object, true)` (`:8358`), named
+`obj_<index>_<object name>.stl` (`output_filepath`, `:8440-8468`; the two
+actions differ only in the output directory, `:8471-8480`).
+`store_stl(ModelObject*)` (`src/libslic3r/Format/STL.cpp:53-56`) exports
+`model_object->mesh()` (`Model.cpp:1675-1685`): the sum of model-part volumes
+only (`raw_mesh`, `Model.cpp:1690-1702`; `is_model_part`, `Model.hpp:1025`),
+each under its volume matrix, merged once per instance under the instance
+matrix (`ModelInstance::transform_mesh`, `Model.cpp:3184`). The binary writer
+(`TriangleMesh::write_binary`, `TriangleMesh.cpp:241`; `its_write_stl_binary`
+`:1793-1825`) emits an 80-byte zero header, the facet count, and 50-byte
+facets in index order, and `store_stl` cannot refuse on mesh state
+(`STL.cpp:43-50`).
+
+## Rust destination
+
+A saved-input branch of the existing STL export in
+`crates/ares-core/src/project/export_stl.rs`, beside the plain-3MF loader in
+`export_stl/geometry.rs` (`plain()`, `:129`, which today refuses every archive
+carrying saved-project members). The branch consumes the already-ported saved
+project loader, `load_project` (`crates/ares-core/src/project/load.rs:71`):
+object order is build-item first-encounter order
+(`project/load/assemble.rs:30`, `:61`, `:95`), volumes are collected over
+components with accumulated transforms (`project/load/assemble/volumes.rs:12`),
+meshes are unit-scaled, winding-flipped when negative, and bbox-centred with
+the shift carried in the volume transform (`project/load/mesh_prepare.rs:14`,
+`:34`, `:96`), shared meshes are materialised (`domain/shared_mesh.rs:39`),
+and single-volume offsets are normalised (`domain/volume_offsets.rs:5`,
+mirroring `bbs_3mf.cpp:2337`). The unsliced-3MF re-writer adapter
+(`project/export/saved.rs:52`) is not reused: its painted-mesh, extra-member,
+and single-nozzle refusals have no counterpart on the upstream STL route.
+No new archive or model reader is introduced.
+
+The branch builds its mesh from the loaded `ProjectVolume` vertices without
+the plain-import recentring/grounding (`export_stl/geometry/mesh.rs`
+`Mesh::imported`), composes volume-then-instance transforms with a float32
+round between them (the `oriented_vertices` pattern, `geometry/mesh.rs:75`),
+and writes with the existing `write_binary`
+(`export_stl/helpers.rs:67`). CLI routing in
+`crates/ares-cli/src/export_stl.rs` sends saved inputs to this raw branch
+instead of the arranged route, mirroring the upstream arrangement default
+for saved projects (`OrcaSlicer.cpp:1768`).
+
+## Included behaviour
+
+A saved `.3mf` input (archive carries `Metadata/model_settings.config`) with
+exactly this loaded shape exports on the plain `--export-stl` and
+`--export-stls` routes (no `--orient`, `--arrange`, `--repair`, or
+`--convert-unit`):
+
+- one project object, one volume, that volume a plain model part
+  (`ProjectVolumeType::ModelPart` with no precise-seam marker), one instance;
+- instance and volume transforms translation-only (identity linear part);
+- no painted facets on the volume, no cut connector, no unsupported cut
+  information on the project.
+
+The single emitted file is named `obj_1_<object name>.stl` (`.stl` appended
+unless the name already ends with it), matching `output_filepath` above.
+Object names come from the loaded project: `model_settings.config` supplies
+the name for saved objects (the root model XML objects are unnamed), and
+when no saved metadata entry exists for the object the loader's fallback
+applies at load (`bbs_3mf.cpp:2301-2304`: the XML name, else
+`Object_<index+1>` in build order; `project/load/assemble.rs` object
+metadata). Export uses the loaded name directly; it assigns no fallback of
+its own.
+
+## Deferred behaviour
+
+Everything outside the included shape stays refused by name on the STL route,
+each with its upstream reason:
+
+- saved inputs without `model_settings.config` (fallback volume generation
+  and the non-BBL multi-instance object split, `bbs_3mf.cpp:2140-2190`);
+- negative, modifier, support-enforcer/blocker, and precise-seam volumes,
+  which upstream drops instead of merging (`Model.cpp:1694`), and
+  multi-volume objects, whose parts merge in volume order
+  (`Model.cpp:1690-1702`);
+- multiple instances (one merged copy per instance, `Model.cpp:1675-1685`),
+  multiple objects or plates (per-object files in build order,
+  `OrcaSlicer.cpp:8351-8358` with plates ignored at export);
+- general (non-translation) build, component, or part transforms, applied
+  upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
+  `TriangleMesh.cpp:353-363`);
+- painted volumes (facet annotations are loaded at `bbs_3mf.cpp:5212` ff. but
+  never reach the merged mesh) and cut-information inputs
+  (`Metadata/cut_information.xml`, `bbs_3mf.cpp:250`, applied `:2321-2334`);
+- a saved object whose `model_settings.config` name is present but empty:
+  upstream assigns it verbatim with no fallback in that branch
+  (`bbs_3mf.cpp:2272-2275`; the `Object_<n>` fallback at `:2301-2304` covers
+  only the no-metadata-entry branch), leaving the name empty so
+  `output_filepath` falls back to the input file path
+  (`OrcaSlicer.cpp:8463`), which the binary writer cannot open — measured
+  Native behaviour is exit 0 with no file written. The Ares route refuses
+  such an object by name instead of reproducing the silent no-write.
+- `--orient`, `--arrange`, `--repair`, and `--convert-unit` combined with a
+  saved input: upstream applies them before the STL action
+  (`OrcaSlicer.cpp:4973-5066`, `:5246-5283`, `:5345`, actions at `:6297`), so
+  each is a separate later slice, as are the unsliced `--export-3mf`
+  orient/arrange routes.
+
+Existing plain-3MF and STL-input behaviour (arranged, oriented, repair, and
+unit-conversion routes) is unchanged.
+
+## Verification
+
+Public-API E2E parity cases under the existing `export_stl` test module,
+using committed saved-project inputs already in the corpus (no generated
+Native outputs). The witnesses cover the included shape's variation: a
+non-zero instance translation, a non-zero component (volume) translation, an
+object name ending in `.stl` from `model_settings.config`, and a name that
+falls back to the saved settings / loader fallback with `.stl` appended.
+For each witness and each of `--export-stl` / `--export-stls`, the whole
+emitted `.stl` file (name and bytes) is compared against live Native output
+in both the official and seeded parity lanes. Native output on this route
+is deterministic (verified by repeated runs byte-compared before this
+slice), so a whole-file comparison is a stable oracle.
