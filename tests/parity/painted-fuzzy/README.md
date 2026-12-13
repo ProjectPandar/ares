@@ -65,7 +65,8 @@ Qualification must run the Native-only preflight in both official/seeded modes
 before ANY public test calls. Replays/control/resource failures STOP/non-gate;
 no normalization expansion or retries.
 
-Tests register under painted_cases::painted_fuzzy, via a grouping submodule.
+Tests register under painted_cases::painted_fuzzy (and painted_cases::painted_fuzzy_plate
+for the plate-cardinality cases), via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
 Five Arachne cases (all Ripple, Native-resaved, same stock geometry except
 thinwall) extend CASES: painted cube in displacement/extrusion/combined,
@@ -86,3 +87,12 @@ trimmed to one entry) and Native-resaved; they use the same retained
 classic/Ripple/displacement settings as the cube pair above. See
 `docs/architecture/painted-fuzzy-ripple-anchor-spec.md`.
 Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, and broader scope.
+
+Three plate-cardinality cases (all Ripple, classic, displacement,
+Native-resaved, project settings unchanged from the painted stock
+except where noted) extend the painted cases: two cube objects on one
+plate with only the first painted; two painted cube objects where the
+second carries per-object fuzzy thickness 0.35 and point distance 0.45
+overrides against the project 0.2 / 0.3, so registration produces
+distinct fuzzy configurations per object; and the painted cube placed
+as two instances. All other clauses of the bounded domain are retained.

@@ -3,5 +3,8 @@
 #[path = "painted_fuzzy.rs"]
 mod painted_fuzzy;
 
+#[path = "painted_fuzzy_plate.rs"]
+mod painted_fuzzy_plate;
+
 #[path = "color_penetration_layers.rs"]
 mod color_penetration_layers;
