@@ -16,6 +16,9 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
+#[path = "cli_repair_sliced/facet_meshes.rs"]
+mod facet_meshes;
+
 use meshes::{
     U_POLYGON, box_and_holed_box, corner_pushed_cube, double_holed_box, exported_mesh,
     flipped_cube, folded_cube, holed_box, l_prism, mesh_fixture, prism,
@@ -249,6 +252,9 @@ fn cli_repair_flipped_saved_volume_matches_native() {
     let fixture = materialize("flipped.3mf", &mesh_fixture(flipped_cube()));
     compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }
+
+#[path = "cli_repair_sliced/facet_paint.rs"]
+mod facet_paint;
 
 #[test]
 fn cli_repair_direct_stl_with_stock_presets_matches_native() {
