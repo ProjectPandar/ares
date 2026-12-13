@@ -40,6 +40,11 @@ impl InstalledSupportLayer {
             support_fills: Vec::new(),
         }
     }
+
+    /// Synthetic wipe-tower layer installed by `_make_wipe_tower` (source id -1).
+    pub(in crate::project_slice) fn is_wipe_tower(&self) -> bool {
+        self.id == usize::MAX
+    }
 }
 
 struct LayerView<'a> {
