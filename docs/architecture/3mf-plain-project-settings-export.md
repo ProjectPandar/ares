@@ -88,7 +88,10 @@ Extend only the plain route, only for this shape:
    `src/OrcaSlicer.cpp:4255-4256`), apply CLI overrides through that same
    materialization, then insert the typed defaults the sparse form lacks:
    the flush-volumes matrix from the resolved typed settings when absent,
-   the preset-group columns sized by the resolved filament count + 2, and
+   the preset-group columns sized by the loaded filament count + 2 (the
+   `filament_settings_id` entries in the embedded member, absent = 0;
+   upstream `filament_count` at `src/OrcaSlicer.cpp:1893` and the column
+   resize at `:3204-3205`), and
    `upward_compatible_machine` from the resolved typed settings when the
    input is bbl-family (`src/OrcaSlicer.cpp:1894`). The resolved typed
    settings must be single-nozzle FFF, checked with the existing
@@ -97,6 +100,14 @@ Extend only the plain route, only for this shape:
    as the option-definition loop drops them.
 5. Inputs without the member keep the existing CLI-preset settings path
    unchanged, including its completeness requirement.
+6. Placement follows the upstream arrange flag: `need_arrange` starts true
+   (`src/OrcaSlicer.cpp:1545`) and a bbl-family first file clears it
+   (`:1768`). A bbl-family input therefore keeps its build-item placement
+   (volume-offset transfer only; no bed grounding). A non-bbl input in
+   scope takes the single-object arrange outcome instead: the instance is
+   grounded to the bed and its footprint is centered on the plate from the
+   resolved printable area, and the exported model settings carry the
+   plate instance record. Multi-object arranging stays out of scope.
 
 ## Included and deferred behavior
 
