@@ -49,7 +49,15 @@ fn repaired_links(facets: &mut Vec<Facet>, mode: RepairMode) -> Option<ImportTop
     let mut candidate = facets.clone();
     if !nearby::connect(&mut candidate, &mut links)? {
         return match mode {
-            RepairMode::ClosedExport => None,
+            // connect.cpp:508,641-650: after the exact and nearby passes,
+            // facets with no neighbors are removed; a closed remainder exports.
+            RepairMode::ClosedExport => {
+                remove_isolated(facets, &mut links)?;
+                links
+                    .iter()
+                    .all(is_closed)
+                    .then_some(ImportTopology::Closed(links))
+            }
             RepairMode::Import if links.iter().all(|n| n.facet != ISOLATED) => {
                 Some(ImportTopology::Open { candidate, links })
             }
@@ -59,9 +67,8 @@ fn repaired_links(facets: &mut Vec<Facet>, mode: RepairMode) -> Option<ImportTop
             }
         };
     }
-    if let RepairMode::Import = mode {
-        remove_isolated(&mut candidate, &mut links)?;
-    }
+    // connect.cpp:508,641-650: unconnected facets are removed after the weld passes.
+    remove_isolated(&mut candidate, &mut links)?;
     // Keep the authored mesh unless the surviving weld links form a closed two-use mesh.
     if !links.iter().all(is_closed) || classify_exact(&candidate)? != links {
         return None;
@@ -104,9 +111,12 @@ pub(super) fn is_closed(neighbors: &Neighbors) -> bool {
     !neighbors.facet.contains(&OPEN_EDGE)
 }
 
-// admesh/connect.cpp: HashEdge::load_exact and record_neighbors, two-use domain.
+// admesh/connect.cpp:54-86,177-246: every facet enters the exact hash
+// table (no zero-area exclusion); an edge pairs only with a waiting edge
+// of a different facet, the matched edge leaves the table, and later uses
+// of the same edge insert fresh and pair separately.
 fn classify_exact(facets: &[Facet]) -> Option<Vec<Neighbors>> {
-    let mut edges = HashMap::with_capacity(facets.len() * 3);
+    let mut edges: HashMap<_, Vec<Edge>> = HashMap::with_capacity(facets.len() * 3);
     let mut neighbors = vec![
         Neighbors {
             facet: ISOLATED,
@@ -115,19 +125,14 @@ fn classify_exact(facets: &[Facet]) -> Option<Vec<Neighbors>> {
         facets.len()
     ];
     for (index, facet) in facets.iter().enumerate() {
-        if degenerate(facet) {
-            return None;
-        }
         for slot in 0..3 {
             let (key, edge) = exact_edge(&facet.vertices, index, slot);
-            match edges.entry(key) {
-                Entry::Vacant(entry) => {
-                    entry.insert(Some(edge));
-                }
-                Entry::Occupied(mut entry) => {
-                    let previous = entry.get_mut().take().filter(|edge| edge.facet != index)?;
-                    record_neighbors(previous, edge, &mut neighbors);
-                }
+            let waiting = edges.entry(key).or_default();
+            if let Some(position) = waiting.iter().position(|e| e.facet != index) {
+                let previous = waiting.remove(position);
+                record_neighbors(previous, edge, &mut neighbors);
+            } else {
+                waiting.push(edge);
             }
         }
     }
@@ -210,17 +215,4 @@ fn coordinate_key(point: [f32; 3]) -> [u32; 3] {
 
 pub(super) fn coordinates(point: Point3) -> [f32; 3] {
     [point.x, point.y, point.z]
-}
-
-fn degenerate(facet: &Facet) -> bool {
-    let [a, b, c] = facet
-        .vertices
-        .map(|point| coordinates(point).map(f64::from));
-    let u: [f64; 3] = std::array::from_fn(|axis| b[axis] - a[axis]);
-    let v: [f64; 3] = std::array::from_fn(|axis| c[axis] - a[axis]);
-    [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ] == [0.0; 3]
 }
