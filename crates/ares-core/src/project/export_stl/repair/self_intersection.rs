@@ -13,6 +13,8 @@
 
 use std::collections::HashMap;
 
+mod exact;
+
 type Point = [f32; 3];
 type Face = [usize; 3];
 
@@ -52,6 +54,7 @@ struct Index<'a> {
     big: &'a [usize],
     is_big: &'a [bool],
     seen: Vec<usize>,
+    involved: Vec<bool>,
 }
 
 impl Index<'_> {
@@ -60,34 +63,46 @@ impl Index<'_> {
             return false;
         }
         self.seen[j] = i + 1;
-        properly_intersect(
+        let hit = properly_intersect(
             self.shell.vertices,
             self.shell.faces[i],
             self.shell.faces[j],
-        )
+        );
+        if hit {
+            self.involved[i] = true;
+            self.involved[j] = true;
+        }
+        hit
     }
 
     fn cell_hits(&mut self, cell: Cell, i: usize) -> bool {
         let len = self.grid.get(&cell).map_or(0, Vec::len);
-        (0..len).any(|k| {
+        (0..len).fold(false, |hit, k| {
             let j = self.grid[&cell][k];
-            self.consider(i, j)
+            hit | self.consider(i, j)
         })
     }
 
     fn face_hits(&mut self, i: usize) -> bool {
+        let mut hit = false;
         if self.is_big[i] {
-            return (i + 1..self.shell.faces.len()).any(|j| self.consider(i, j));
+            for j in i + 1..self.shell.faces.len() {
+                hit |= self.consider(i, j);
+            }
+        } else {
+            for cell in cells(&self.spans[i]) {
+                hit |= self.cell_hits(cell, i);
+            }
+            for &j in self.big {
+                hit |= self.consider(i, j);
+            }
         }
-        if cells(&self.spans[i]).any(|cell| self.cell_hits(cell, i)) {
-            return true;
-        }
-        self.big.iter().any(|&j| self.consider(i, j))
+        hit
     }
 }
 
-/// True when no two faces of the shell properly intersect.
-pub(super) fn is_intersection_free(vertices: &[Point], faces: &[Face]) -> bool {
+/// Number of distinct faces involved in at least one proper intersection.
+pub(super) fn proper_intersecting_faces(vertices: &[Point], faces: &[Face]) -> usize {
     // Spatial hash over face bounding boxes. Faces spanning too many
     // cells are kept in a side list paired against everything.
     let boxes: Vec<([f32; 3], [f32; 3])> = faces
@@ -152,8 +167,12 @@ pub(super) fn is_intersection_free(vertices: &[Point], faces: &[Face]) -> bool {
         big: &big,
         is_big: &is_big,
         seen: vec![0; faces.len()],
+        involved: vec![false; faces.len()],
     };
-    !(0..faces.len()).any(|i| index.face_hits(i))
+    for i in 0..faces.len() {
+        index.face_hits(i);
+    }
+    index.involved.iter().filter(|&&hit| hit).count()
 }
 
 fn properly_intersect(vertices: &[Point], a: Face, b: Face) -> bool {
@@ -283,7 +302,7 @@ fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
     if value.abs() > perm * f64::EPSILON * 65536.0 {
         return sign_of(value);
     }
-    exact_orient3d(a, b, c, d).unwrap_or_else(|| sign_of(value))
+    exact::exact_orient3d(a, b, c, d).unwrap_or_else(|| sign_of(value))
 }
 
 /// Sign of orient2d(a, b, p) on axes (u, v).
@@ -295,7 +314,8 @@ fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) -> i32 {
     if value.abs() > perm * f64::EPSILON * 65536.0 {
         return sign_of(value);
     }
-    exact_orient2d([a[u], a[v]], [b[u], b[v]], [p[u], p[v]]).unwrap_or_else(|| sign_of(value))
+    exact::exact_orient2d([a[u], a[v]], [b[u], b[v]], [p[u], p[v]])
+        .unwrap_or_else(|| sign_of(value))
 }
 
 fn sign_of(value: f64) -> i32 {
@@ -306,90 +326,4 @@ fn sign_of(value: f64) -> i32 {
     } else {
         0
     }
-}
-
-/// Exact (mantissa, exponent) of an f32: value = mantissa * 2^exponent.
-fn decompose(x: f32) -> (i128, i32) {
-    if x == 0.0 {
-        return (0, 0);
-    }
-    let bits = x.to_bits();
-    let sign = if bits >> 31 == 1 { -1i128 } else { 1i128 };
-    let exp = ((bits >> 23) & 0xff) as i32;
-    let frac = (bits & 0x7f_ffff) as i128;
-    if exp == 0 {
-        (sign * frac, -149)
-    } else {
-        (sign * (frac | 0x80_0000), exp - 127 - 23)
-    }
-}
-
-fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i32> {
-    let diff = |p: Point, q: Point| -> Option<[(i128, i32); 3]> {
-        let mut out = [(0i128, 0i32); 3];
-        for k in 0..3 {
-            let (mp, ep) = decompose(p[k]);
-            let (mq, eq) = decompose(q[k]);
-            let e = ep.min(eq);
-            out[k] = (
-                mp.checked_shl((ep - e) as u32)?
-                    .checked_sub(mq.checked_shl((eq - e) as u32)?)?,
-                e,
-            );
-        }
-        Some(out)
-    };
-    let (u, v, w) = (diff(b, a)?, diff(c, a)?, diff(d, a)?);
-    let common = u
-        .iter()
-        .chain(v.iter())
-        .chain(w.iter())
-        .map(|&(_, e)| e)
-        .min()?;
-    let aligned = |rows: [(i128, i32); 3]| -> Option<[i128; 3]> {
-        let mut out = [0i128; 3];
-        for k in 0..3 {
-            out[k] = rows[k].0.checked_shl((rows[k].1 - common) as u32)?;
-        }
-        Some(out)
-    };
-    let (u, v, w) = (aligned(u)?, aligned(v)?, aligned(w)?);
-    let term = |x: i128, y: i128, z: i128| x.checked_mul(y).and_then(|t| t.checked_mul(z));
-    let det = term(u[0], v[1], w[2])?
-        .checked_sub(term(u[0], v[2], w[1])?)?
-        .checked_sub(term(u[1], v[0], w[2])?)?
-        .checked_add(term(u[1], v[2], w[0])?)?
-        .checked_add(term(u[2], v[0], w[1])?)?
-        .checked_sub(term(u[2], v[1], w[0])?)?;
-    Some(det.signum() as i32)
-}
-
-fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i32> {
-    let diff = |q: [f32; 2], r: [f32; 2]| -> Option<[(i128, i32); 2]> {
-        let mut out = [(0i128, 0i32); 2];
-        for k in 0..2 {
-            let (mq, eq) = decompose(q[k]);
-            let (mr, er) = decompose(r[k]);
-            let e = eq.min(er);
-            out[k] = (
-                mq.checked_shl((eq - e) as u32)?
-                    .checked_sub(mr.checked_shl((er - e) as u32)?)?,
-                e,
-            );
-        }
-        Some(out)
-    };
-    let (u, v) = (diff(b, a)?, diff(p, a)?);
-    let common = u.iter().chain(v.iter()).map(|&(_, e)| e).min()?;
-    let aligned = |rows: [(i128, i32); 2]| -> Option<[i128; 2]> {
-        Some([
-            rows[0].0.checked_shl((rows[0].1 - common) as u32)?,
-            rows[1].0.checked_shl((rows[1].1 - common) as u32)?,
-        ])
-    };
-    let (u, v) = (aligned(u)?, aligned(v)?);
-    let det = u[0]
-        .checked_mul(v[1])?
-        .checked_sub(u[1].checked_mul(v[0])?)?;
-    Some(det.signum() as i32)
 }
