@@ -206,18 +206,11 @@ pub(in crate::project_slice::gcode_emit) fn build(
                     super::skirt_schedule::Layer::new(z, has_object, has_object)
                 }),
         );
-        skirt_layers.extend(support[object_index].iter().map(|layer| {
-            let has_extrusions = layer.support_fills.iter().any(|entity| {
-                let role = entity.role();
-                matches!(
-                    role,
-                    crate::ExtrusionRole::SupportMaterial
-                        | crate::ExtrusionRole::SupportMaterialInterface
-                        | crate::ExtrusionRole::SupportTransition
-                )
-            });
-            super::skirt_schedule::Layer::new(layer.print_z, false, has_extrusions)
-        }));
+        skirt_layers.extend(
+            support[object_index]
+                .iter()
+                .filter_map(super::skirt_schedule::from_support_layer),
+        );
         pairs::pair_layers(&mut merged, object_index, &object_z, &support_z);
     }
     if belt_printer {
