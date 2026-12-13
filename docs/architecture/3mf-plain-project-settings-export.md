@@ -74,8 +74,11 @@ Extend only the plain route, only for this shape:
    (`ProjectSettingsRaw::from_embedded_json`). Every other non-plain member
    keeps refusing at the same site. An unparseable member keeps refusing.
 2. The advanced-metadata condition admits root entries named `Application`
-   or `OrcaSlicer` (the only names in scope) and drops them; the package
-   writer regenerates root metadata, matching the upstream writer. All other
+   or `OrcaSlicer` (the only names in scope) and hands them to the package
+   writer as loaded metadata: the writer overwrites `Application` and the
+   design slots and preserves the remaining entries at their sorted
+   positions, matching the upstream writer's handling of the loaded
+   metadata map. All other
    conditions in that check (required extensions, color groups, `pid`,
    object type, build-item printable/path, facet paint/face properties)
    keep refusing.
@@ -93,7 +96,9 @@ Extend only the plain route, only for this shape:
    upstream `filament_count` at `src/OrcaSlicer.cpp:1893` and the column
    resize at `:3204-3205`), and
    `upward_compatible_machine` from the resolved typed settings when the
-   input is bbl-family (`src/OrcaSlicer.cpp:1894`). The resolved typed
+   input is bbl-family (`src/OrcaSlicer.cpp:1894`, with
+   `print_compatible_printers` created on the next line `:1895` and
+   completed from defaults for every input). The resolved typed
    settings must be single-nozzle FFF, checked with the existing
    single-nozzle rule applied to the typed values. Serialization stays in
    `write_raw`, so unknown keys in the embedded member are dropped exactly
