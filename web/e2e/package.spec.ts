@@ -32,6 +32,7 @@ const PACKED_FILES = [
   "dist/layerTicks.d.ts",
   "dist/platerGeometry.d.ts",
   "dist/platerGrouping.d.ts",
+  "dist/platerObjectConfig.d.ts",
   "dist/platerPaint.d.ts",
   "dist/platerSequences.d.ts",
   "dist/platerSession.d.ts",

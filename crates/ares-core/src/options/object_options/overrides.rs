@@ -42,6 +42,15 @@ macro_rules! implement_object_option_overrides {
                     _ => Ok(false),
                 }
             }
+
+            /// Erases `key` (`DynamicConfig::erase`); false when no field holds it.
+            pub(crate) fn erase_known_field(&mut self, key: &str) -> bool {
+                match key {
+                    $($key => self.$field = None,)*
+                    _ => return false,
+                }
+                true
+            }
         }
     };
 }
