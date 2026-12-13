@@ -58,6 +58,15 @@ async fn secure_save(label: &str, configured: bool) {
         assert!(native_config.get(key).is_none(), "Native leaked {key}");
     }
     fs::write(case.artifact("native-project_settings.config"), reference).unwrap();
+    // The probe serializes without the capability resolver the GUI installs, which
+    // erases a manifest that resolves nothing (Config.cpp:1596-1601).
+    const EMPTY_MANIFEST: &str = "\t\"plugins\": [],\n";
+    assert_eq!(
+        reference.matches(EMPTY_MANIFEST).count(),
+        1,
+        "Native's empty manifest"
+    );
+    let reference = reference.replacen(EMPTY_MANIFEST, "", 1);
 
     let session = case.open_session().await.unwrap();
     let saved = ares_core::export_project_3mf(session.project()).unwrap();
