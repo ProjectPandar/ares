@@ -13,6 +13,9 @@ use crate::OrcaRunner;
 #[path = "plate_filaments.rs"]
 mod plate_filaments;
 
+#[path = "layer_filaments.rs"]
+mod layer_filaments;
+
 const SLICED_ARGV: [&str; 7] = [
     "--slice",
     "1",

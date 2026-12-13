@@ -1,5 +1,4 @@
 use super::{BAMBU_VERSION, DECL, ORCA_VERSION};
-use crate::gcode_processor::SavedSlotProjection;
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive};
 
 pub(in crate::project::export) fn slice_info(
@@ -7,7 +6,7 @@ pub(in crate::project::export) fn slice_info(
     processed: &ProcessedGCode,
     plate: u32,
     filament_map: &[i32],
-    (slot, catalog): (Option<SavedSlotProjection>, Option<&PresetCatalogHandle>),
+    catalog: Option<&PresetCatalogHandle>,
 ) -> String {
     // PartPlate.cpp:8470–8481: integer seconds and std::to_string(float).
     let prediction = processed.result.print_statistics.normal_time as u32;
@@ -19,7 +18,6 @@ pub(in crate::project::export) fn slice_info(
     } else {
         format!("{weight:.2}")
     };
-    let layer_filament = slot.map_or(0, |slot| slot.logical_filament);
     // bbs_3mf.cpp:8905-8928: one <filament> line per used-filament
     // record, in record order. OrcaSlicer.cpp:7417-7426 translates
     // the tray id of each plate record, not the project config.
@@ -42,7 +40,6 @@ pub(in crate::project::export) fn slice_info(
             info.used_for_support,
         ));
     }
-    let last_layer = archive.layer_count.saturating_sub(1);
     let filament_maps = archive
         .saved_filament_maps
         .as_deref()
@@ -84,8 +81,30 @@ pub(in crate::project::export) fn slice_info(
     }
     let timelapse_type = if timelapse_code & 3 != 0 { -1 } else { 0 };
     let support_used = archive.support_used;
+    // bbs_3mf.cpp:8967-8989: emitted only when the plate carries
+    // layer entries (GCode.cpp:4964-5015), one line per entry.
+    let mut layer_lists = String::new();
+    if !archive.layer_filaments.is_empty() {
+        layer_lists.push_str("    <layer_filament_lists>\n");
+        for (filaments, ranges) in &archive.layer_filaments {
+            let list = filaments
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let ranges = ranges
+                .iter()
+                .map(|(first, last)| format!("{first} {last}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            layer_lists.push_str(&format!(
+                "      <layer_filament_list filament_list=\"{list}\" layer_ranges=\"{ranges}\" />\n"
+            ));
+        }
+        layer_lists.push_str("    </layer_filament_lists>\n");
+    }
     format!(
-        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"{timelapse_type}\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}{filament_lines}{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n    <layer_filament_lists>\n      <layer_filament_list filament_list=\"{layer_filament}\" layer_ranges=\"0 {last_layer}\" />\n    </layer_filament_lists>\n  </plate>\n</config>\n",
+        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"{timelapse_type}\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}{filament_lines}{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n{layer_lists}  </plate>\n</config>\n",
         archive.nozzle_diameter, archive.nozzle_diameter,
     )
 }
