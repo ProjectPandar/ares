@@ -175,7 +175,7 @@ pub(super) fn proper_intersecting_faces(vertices: &[Point], faces: &[Face]) -> u
     index.involved.iter().filter(|&&hit| hit).count()
 }
 
-fn properly_intersect(vertices: &[Point], a: Face, b: Face) -> bool {
+pub(super) fn properly_intersect(vertices: &[Point], a: Face, b: Face) -> bool {
     let t = |f: Face| [vertices[f[0]], vertices[f[1]], vertices[f[2]]];
     let (t1, t2) = (t(a), t(b));
     let s1 = [0, 1, 2].map(|i| orient3d_sign(t2[0], t2[1], t2[2], t1[i]));
