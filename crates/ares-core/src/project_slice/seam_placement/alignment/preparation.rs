@@ -22,12 +22,15 @@ use super::{
     contour_continuation::{Contour, Layers},
     is_better,
 };
-use crate::project_slice::seam_placement::{candidate_penalty, paint::SeamPaint, visibility};
+use crate::project_slice::seam_placement::{
+    candidate_penalty, paint::SeamPaint, precise_seam::StrongModifier, visibility,
+};
 
 pub(in crate::project_slice::seam_placement) struct PreparationInput<'a> {
     pub(in crate::project_slice::seam_placement) visibility:
         Option<&'a visibility::GlobalVisibility>,
     pub(in crate::project_slice::seam_placement) paint: Option<&'a SeamPaint>,
+    pub(in crate::project_slice::seam_placement) precise: &'a [StrongModifier],
     pub(in crate::project_slice::seam_placement) cancel: &'a CancelToken,
 }
 
@@ -42,6 +45,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
     let PreparationInput {
         visibility,
         paint,
+        precise,
         cancel,
     } = input;
     let placement = traversal
@@ -74,7 +78,12 @@ pub(in crate::project_slice::seam_placement) fn prepare(
             layer_zs[index],
             traversal.scale,
             (nozzle_diameter, max_nozzle_diameter),
-            (placement, paint),
+            LayerPreparation {
+                placement,
+                paint,
+                precise,
+                layer_id: index,
+            },
         )
     })?;
     // SeamPlacer.cpp:1668-1680 scores candidate visibility; its independent loop is :1672.
@@ -190,13 +199,26 @@ fn layer_regions<'a>(
         .collect()
 }
 
+struct LayerPreparation<'a> {
+    placement: ProcessSeamPosition,
+    paint: Option<&'a SeamPaint>,
+    precise: &'a [StrongModifier],
+    layer_id: usize,
+}
+
 fn prepare_layer(
     regions: &[seam_candidates::RegionPerimeters<'_>],
     z: f32,
     scale: CoordinateScale,
     (nozzle_diameter, max_nozzle_diameter): (f32, f64),
-    (placement, paint): (ProcessSeamPosition, Option<&SeamPaint>),
+    preparation: LayerPreparation<'_>,
 ) -> Result<LayerPlan, SliceError> {
+    let LayerPreparation {
+        placement,
+        paint,
+        precise,
+        layer_id,
+    } = preparation;
     let collections = regions
         .iter()
         .map(|region| region.collection.expect("printing perimeter collection"))
@@ -210,7 +232,17 @@ fn prepare_layer(
             external_flow_width: regions[index].external_flow_width,
         })
         .collect::<Vec<_>>();
-    let candidates = seam_candidates::generate_regions(&regions, z, scale, nozzle_diameter, paint)?;
+    let candidates = seam_candidates::generate_regions(
+        &regions,
+        z,
+        scale,
+        seam_candidates::SeamCandidatesInput {
+            angle_arm_mm: nozzle_diameter,
+            paint,
+            strong: precise,
+            layer_id,
+        },
+    )?;
     let candidate_count = candidates.points.len();
     let scores = vec![0.0; candidate_count];
     let positions = candidates

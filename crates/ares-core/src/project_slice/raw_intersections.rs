@@ -306,12 +306,13 @@ fn project_volumes(source: &ProjectObject) -> Vec<ProjectedVolume> {
                 .and_then(|index| index.checked_add(1))
                 .and_then(NonZeroU32::new)
                 .expect("component expansion bounds nonempty volume ordinals");
-            matches!(
+            // Precise-seam helpers are never sliced into layer regions
+            // (`PrintObjectSlice.cpp:173`); plain modifiers are.
+            (matches!(
                 volume.volume_type(),
-                ProjectVolumeType::ModelPart
-                    | ProjectVolumeType::NegativeVolume
-                    | ProjectVolumeType::ParameterModifier
-            )
+                ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+            ) || (volume.volume_type() == ProjectVolumeType::ParameterModifier
+                && volume.precise_seam().is_none()))
             .then_some(ProjectedVolume {
                 source_volume_index,
                 volume_ordinal: VolumeOrdinal(ordinal),

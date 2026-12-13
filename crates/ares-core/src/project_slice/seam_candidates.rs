@@ -1,4 +1,7 @@
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
+use super::seam_placement::precise_seam::{
+    PreparedPerimeter, StrongModifier, insert_strong_seam_point,
+};
 use crate::{
     SliceError,
     geometry::{CoordinateScale, Point},
@@ -24,6 +27,15 @@ pub(in crate::project_slice) struct SeamPerimeter {
     pub(in crate::project_slice) is_hole: bool,
     pub(in crate::project_slice) contour_reliable: bool,
     pub(in crate::project_slice) exact_paint_ends: Option<ExactPaintEnds>,
+    /// Strong precise-seam point on this perimeter, if a modifier placed
+    /// one (`SeamPlacer.hpp:65-66` `precise_seam_point/index`).
+    pub(in crate::project_slice) precise_seam: Option<PreciseSeamPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::project_slice) struct PreciseSeamPoint {
+    pub(in crate::project_slice) index: usize,
+    pub(in crate::project_slice) position: SeamCandidatePosition,
 }
 
 #[derive(Debug, PartialEq)]
@@ -60,17 +72,23 @@ pub(in crate::project_slice) struct RegionPerimeters<'a> {
     pub(in crate::project_slice) external_flow_width: f32,
 }
 
+pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
+    pub(in crate::project_slice) angle_arm_mm: f32,
+    pub(in crate::project_slice) paint: Option<&'a SeamPaint>,
+    pub(in crate::project_slice) strong: &'a [StrongModifier],
+    pub(in crate::project_slice) layer_id: usize,
+}
+
 pub(in crate::project_slice) fn generate_regions(
     regions: &[RegionPerimeters<'_>],
     z: f32,
     scale: CoordinateScale,
-    angle_arm_mm: f32,
-    paint: Option<&SeamPaint>,
+    input: SeamCandidatesInput<'_>,
 ) -> Result<LayerSeamCandidates, SliceError> {
     let polygons = extract_perimeter_polygons(regions);
     let mut output = LayerSeamCandidates::default();
     for polygon in polygons {
-        process_polygon(polygon, z, scale, (angle_arm_mm, paint), &mut output)?;
+        process_polygon(polygon, z, scale, &input, &mut output)?;
     }
     Ok(output)
 }
@@ -184,16 +202,33 @@ fn process_polygon(
     source: SourcePerimeterPolygon,
     z: f32,
     scale: CoordinateScale,
-    (angle_arm_mm, paint): (f32, Option<&SeamPaint>),
+    input: &SeamCandidatesInput<'_>,
     output: &mut LayerSeamCandidates,
 ) -> Result<(), SliceError> {
     if source.points.is_empty() {
         return Ok(());
     }
+    let SeamCandidatesInput {
+        angle_arm_mm,
+        paint,
+        strong,
+        layer_id,
+    } = *input;
     let mut points = source.points;
     let was_clockwise = signed_area(&points) < 0.0;
     if was_clockwise {
         points.reverse();
+    }
+    // Strong precise seam (`SeamPlacer.cpp:524-533,687-710`): with precise
+    // modifiers present, normalize the candidate polygon (consecutive
+    // duplicates and the closing repeat removed), prepare it, and insert
+    // the strong seam point plus its refine neighbours before angles and
+    // candidates are computed from the polygon.
+    let mut precise_point: Option<Point> = None;
+    if !strong.is_empty() {
+        normalize_precise_polygon(&mut points);
+        let prepared = PreparedPerimeter::new(&points);
+        precise_point = insert_strong_seam_point(strong, &mut points, &prepared, layer_id)?;
     }
     let lengths = edge_lengths(&points, scale);
     let angles = vertex_angles(&points, &lengths, angle_arm_mm);
@@ -212,20 +247,47 @@ fn process_polygon(
             local_ccw_angle: if was_clockwise { -angle } else { angle },
             paint: PaintState::Neutral,
             central_enforcer: false,
-        });
-    let exact_paint_ends = if let Some(paint) = paint {
+        })
+        .collect::<Vec<_>>();
+    // Precise seam is authoritative over facet paint for this perimeter
+    // (`SeamPlacer.cpp:965-980`): a strong hit skips paint sampling and
+    // retypes every candidate below.
+    let exact_paint_ends = if precise_point.is_none()
+        && let Some(paint) = paint
+    {
         let xy = points
             .iter()
             .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
             .collect::<Vec<_>>();
-        let (samples, exact) =
-            paint_candidates(paint, candidates.collect(), &xy, source.flow_width)?;
+        let (samples, exact) = paint_candidates(paint, candidates, &xy, source.flow_width)?;
         output.points.extend(samples);
         Some(exact)
     } else {
         output.points.extend(candidates);
         None
     };
+    let precise_seam = precise_point.map(|point| {
+        let position = SeamCandidatePosition {
+            x: scale.unscale(point.x()) as f32,
+            y: scale.unscale(point.y()) as f32,
+            z,
+        };
+        let index = start_index
+            + output.points[start_index..]
+                .iter()
+                .position(|candidate| candidate.position == position)
+                .expect("precise seam point is a candidate");
+        for (offset, candidate) in output.points[start_index..].iter_mut().enumerate() {
+            if start_index + offset == index {
+                candidate.paint = PaintState::Enforced;
+                candidate.central_enforcer = true;
+            } else {
+                candidate.paint = PaintState::Blocked;
+                candidate.central_enforcer = false;
+            }
+        }
+        PreciseSeamPoint { index, position }
+    });
     output.perimeters.push(SeamPerimeter {
         start_index,
         end_index: output.points.len(),
@@ -234,8 +296,19 @@ fn process_polygon(
         is_hole: source.boundary_hole.unwrap_or(was_clockwise),
         contour_reliable: source.boundary_hole.is_some(),
         exact_paint_ends,
+        precise_seam,
     });
     Ok(())
+}
+
+/// `SeamPlacer.cpp:524-533`: extrusion loops repeat their start point;
+/// remove only consecutive duplicates (preserving distinct visits to a
+/// self-touching contour point) and the closing repeat.
+fn normalize_precise_polygon(points: &mut Vec<Point>) {
+    points.dedup();
+    while points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
 }
 
 fn edge_lengths(points: &[Point], scale: CoordinateScale) -> Vec<f32> {
