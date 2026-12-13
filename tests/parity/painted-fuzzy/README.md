@@ -29,6 +29,24 @@ of the painted project with only `fuzzy_skin_mode` changed to `extrusion` /
 branches return before the mode switch); these cases pin that admission and
 full ordered output.
 
+The six `stock-fuzzy-painted-face-noise-*` projects are Native-round-tripped
+resaves of the painted project with only `fuzzy_skin_noise_type` changed
+(`classic`, `perlin`, `billow`, `ridgedmulti`, `voronoi`, plus a
+classic-noise `extrusion`-mode witness). Point placement for these noises
+draws from the thread-local stream in the upstream source, so official
+repeats differ; these cases are seeded-lane byte witnesses only (seeded
+oracle as authority, excluded from the official profile), using the same
+recorded boundary as the global fuzzy cases.
+
+The six `stock-fuzzy-painted-face-arachne-noise-*` projects are
+Native-round-tripped resaves of the same painted project with
+`wall_generator=arachne` in addition (`classic`, `perlin`, `billow`,
+`ridgedmulti`, `voronoi` in displacement mode, plus a classic-noise
+`extrusion`-mode witness). On the junction path the point-placement
+draws and, for classic noise, the uniform value draw from the same
+thread-local stream (`fuzzy_extrusion_line`); these cases are likewise
+seeded-lane byte witnesses only.
+
 The Native-only preflight test runs reference/replay for BOTH cases, checks all
 listed Native settings, positive model wall XY+extrusion and active paint motion.
 Monofilament need not emit T0; a local wall-motion diagnostic checks real relative
@@ -49,9 +67,6 @@ no normalization expansion or retries.
 
 Tests register under painted_cases::painted_fuzzy, via a grouping submodule.
 Existing test paths remain unchanged; root registry397LOC, no squeezed blank lines.
-Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, non-Ripple
-noise types on painted regions, and broader scope.
-
 Five Arachne cases (all Ripple, Native-resaved, same stock geometry except
 thinwall) extend CASES: painted cube in displacement/extrusion/combined,
 painted cube with spiral_mode=1 (upstream spiral dispatch falls back to the
@@ -70,3 +85,4 @@ Both inputs are single-volume, single-filament (every per-filament list
 trimmed to one entry) and Native-resaved; they use the same retained
 classic/Ripple/displacement settings as the cube pair above. See
 `docs/architecture/painted-fuzzy-ripple-anchor-spec.md`.
+Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, and broader scope.

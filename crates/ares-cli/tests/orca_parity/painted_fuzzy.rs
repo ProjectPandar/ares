@@ -248,6 +248,7 @@ fn open_wall_proof(gcode: &str) -> Value {
 fn assert_native(
     reference: &NativeCase,
     replay: &NativeCase,
+    noise: &str,
     (mode, generator, spiral, thin): (&str, &str, &str, bool),
 ) -> Value {
     let mut observed = Vec::new();
@@ -256,7 +257,7 @@ fn assert_native(
             ("wall_generator", generator),
             ("spiral_mode", spiral),
             ("fuzzy_skin", "none"),
-            ("fuzzy_skin_noise_type", "ripple"),
+            ("fuzzy_skin_noise_type", noise),
             ("fuzzy_skin_thickness", "0.2"),
             ("fuzzy_skin_point_distance", "0.3"),
             ("fuzzy_skin_first_layer", "0"),
@@ -306,6 +307,7 @@ fn painted_fuzzy_native_preflight() {
         activities.push(assert_native(
             &reference,
             &replay,
+            "ripple",
             (mode, generator, spiral, thin),
         ));
         qualified.push(json!({"case":label,"input_sha256":sha(&project),
@@ -333,7 +335,7 @@ fn check(index: usize) {
         &input(label),
         digest,
         (false, move |reference, replay| {
-            assert_native(reference, replay, (mode, generator, spiral, thin));
+            assert_native(reference, replay, "ripple", (mode, generator, spiral, thin));
         }),
     );
 }
@@ -392,3 +394,5 @@ fn painted_fuzzy_diagonal_prism() {
 fn painted_fuzzy_diagonal_prism_small() {
     check(10);
 }
+#[path = "painted_fuzzy_noise.rs"]
+mod noise;
