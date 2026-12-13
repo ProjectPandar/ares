@@ -87,11 +87,19 @@ intersections at or below 5% stay refused; the widespread bail is
 unchanged). Failure of any check returns the original closed-shell
 reason, so the refusal surface only shrinks by the admitted class.
 
-Facet paint: filling always changes the face list, so the domain
-adapter's existing gate applies unchanged — a volume with facet
-state refuses with the paint-remap reason instead of dropping its
-annotations (upstream reassigns painting through its saved state at
-`Model.cpp:3038-3045`; that remap is a later slice).
+Facet paint: the exact cleanup returns one provenance group per
+output face (the source faces that mapped to it). Surviving faces
+keep their group, so leaf facet paint transplants by provenance
+(split paint and conflicting duplicate paint keep refusing, as on
+the unchanged cleanup path). Filled faces have no source face and
+carry an empty group: the annotation remap (`FacetsAnnotation::remap_onto`,
+`group_leaf_entry` over an empty group yields no entry) leaves
+them unannotated, and the face-property remap gives them the
+default empty property. Upstream instead reassigns painting
+geometrically through its saved state (`Model.cpp:3038-3045`,
+`restore_painting` at `Model.cpp:2179-2202`); new faces there can
+receive paint from neighbouring source triangles, which the
+provenance remap does not reproduce.
 
 ## Deferred (stays refused)
 
