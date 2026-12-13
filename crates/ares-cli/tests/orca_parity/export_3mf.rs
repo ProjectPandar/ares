@@ -30,6 +30,8 @@ mod loaded_config;
 mod plain_build_transform;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
+#[path = "export_3mf/plain_project_settings.rs"]
+mod plain_project_settings;
 #[path = "export_3mf/plate_membership.rs"]
 mod plate_membership;
 #[path = "export_3mf/record_tuples.rs"]
