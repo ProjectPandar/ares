@@ -3,7 +3,7 @@
 //! `ares_core::PlaterSession`).
 
 use ares_core::ScaleEdit;
-use ares_core::plater::{AlignType, DistributeType};
+use ares_core::plater::{AlignParent, AlignType, DistributeType};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -223,9 +223,18 @@ impl PlaterSession {
     /// `AlignType::Z_MAX` top, `:2459`) ride the same generic path and
     /// the Z center type (8 = `AlignType::CENTER_Z` top-bottom center,
     /// `:2458`) rides the center path; all three carry the core
-    /// Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`).
+    /// Auto-Drop gate (`GLGizmoAlignment.cpp:749-750`). The parent code
+    /// selects the reference box (`align_parent`): 0 = the selection
+    /// (the menu items above), 1 = the holding plate (the Move gizmo
+    /// panel's plate mode, `GizmoObjectManipulation.cpp:954-975`,
+    /// X/Y types only there).
     #[wasm_bindgen(js_name = align)]
-    pub fn align(&mut self, objects: Vec<usize>, align_type: u32) -> Result<(), JsValue> {
+    pub fn align(
+        &mut self,
+        objects: Vec<usize>,
+        align_type: u32,
+        align_parent: u32,
+    ) -> Result<(), JsValue> {
         let align_type = match align_type {
             0 => AlignType::YMin,
             1 => AlignType::YMax,
@@ -238,7 +247,14 @@ impl PlaterSession {
             8 => AlignType::ZCenter,
             other => return Err(js_error(format!("unknown align type {other}"))),
         };
-        self.session.align(&objects, align_type).map_err(js_error)
+        let align_parent = match align_parent {
+            0 => AlignParent::Selection,
+            1 => AlignParent::Plate,
+            other => return Err(js_error(format!("unknown align parent {other}"))),
+        };
+        self.session
+            .align(&objects, align_type, align_parent)
+            .map_err(js_error)
     }
 
     /// The multi-selection menu's "Align/Distribute" submenu distribute items

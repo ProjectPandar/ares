@@ -104,6 +104,12 @@ const plater = {
       "centerZ",
       objects,
     ),
+  alignToPlate: (alignType: AlignTypeName, objects: number[]) =>
+    (
+      session as unknown as {
+        align: (alignType: AlignTypeName, objects: number[], parent: string) => Promise<unknown>;
+      }
+    ).align(alignType, objects, "plate"),
   distributeX: (objects: number[]) =>
     (
       session as unknown as {
