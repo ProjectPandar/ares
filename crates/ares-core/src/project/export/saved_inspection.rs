@@ -1,11 +1,18 @@
 use super::{SliceError, invalid};
 
-// Single admitted-kind lists shared by both saved-export routes
-// (bbs_3mf.cpp:355-363,7763-7810 writes every paint_* kind).
-// Unsliced admits colour, seam and fuzzy skin; the sliced route
-// admits colour, seam and support paint (its slice pipeline
-// consumes all three).
-const UNSLICED_ADMITTED: [&[u8]; 3] = [b"paint_color", b"paint_seam", b"paint_fuzzy_skin"];
+// Single admitted-kind lists shared by both saved-export routes.
+// The writer emits support, seam, colour and fuzzy-skin painting on
+// both routes (bbs_3mf.cpp:7763-7798). Unsliced admits all four kinds;
+// the sliced route admits colour, seam and support paint (its slice
+// pipeline consumes all three) and keeps refusing fuzzy skin. Texture
+// painting (bbs_3mf.cpp:7800-7812) has no destination here and stays
+// refused on both routes.
+const UNSLICED_ADMITTED: [&[u8]; 4] = [
+    b"paint_color",
+    b"paint_seam",
+    b"paint_fuzzy_skin",
+    b"paint_supports",
+];
 const SLICED_ADMITTED: [&[u8]; 3] = [b"paint_color", b"paint_seam", b"paint_supports"];
 
 pub(super) fn has_painted_triangles(
