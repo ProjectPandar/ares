@@ -92,7 +92,7 @@ pub fn export_arranged_sliced_3mf(
                 &source.processed,
                 *plate,
                 DEFAULT_SLICED_FILAMENT_MAP,
-                (None, catalog),
+                catalog,
             )
             .into_bytes(),
             filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
