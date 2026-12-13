@@ -52,6 +52,16 @@ pub(super) fn emit(
     }
     if let (Some(entry), Some(plan)) = (entries.first(), skirt) {
         let object = entry.object_index;
+        let synthetic_only = entry.object_layer.is_none()
+            && entry.raft_layer.is_none()
+            && entry.support_layer.is_some_and(|index| {
+                support[object]
+                    .get(index)
+                    .is_some_and(|layer| layer.is_wipe_tower())
+            });
+        if synthetic_only {
+            return Ok(());
+        }
         let Some((skirt_plan_index, skirt_height)) = schedule.next(print_z, plan.layer_count)
         else {
             return Ok(());

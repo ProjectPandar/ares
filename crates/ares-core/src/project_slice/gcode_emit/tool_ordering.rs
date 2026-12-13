@@ -70,7 +70,8 @@ fn count_layer_extruders(distinct: &mut Vec<usize>, counts: &mut [usize]) {
 }
 
 impl ToolOrdering {
-    /// `Print.cpp:3409–3443`: install the first contiguous tower-only layer run.
+    /// `Print.cpp:5257-5289`: install a synthetic support layer for every
+    /// tower-only entry, not only the first contiguous run.
     pub(super) fn install_tower_support_layers(
         &mut self,
         support: &mut [Vec<InstalledSupportLayer>],
@@ -80,17 +81,12 @@ impl ToolOrdering {
         }
         let tower_only =
             |layer: &LayerTools| layer.has_wipe_tower && !layer.has_object && !layer.has_support;
-        let Some(begin) = self.layers.iter().position(tower_only) else {
-            return;
-        };
-        let end = begin
-            + self.layers[begin..]
-                .iter()
-                .take_while(|layer| tower_only(layer))
-                .count();
         // Upstream deliberately installs these in Print::objects().front().
         let first = support.first_mut().expect("active print has an object");
-        for index in begin..end {
+        for index in 0..self.layers.len() {
+            if !tower_only(&self.layers[index]) {
+                continue;
+            }
             let previous_z = if index == 0 {
                 0.0
             } else {
@@ -98,6 +94,12 @@ impl ToolOrdering {
             };
             let layer = &mut self.layers[index];
             layer.has_support = true;
+            if first
+                .iter()
+                .any(|support| (support.print_z - layer.print_z).abs() < 1e-4)
+            {
+                continue;
+            }
             let insert = first.partition_point(|support| support.print_z < layer.print_z - 1e-4);
             first.insert(
                 insert,

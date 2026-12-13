@@ -1,5 +1,7 @@
 //! `ToolOrdering::initialize_layers`, `mark_skirt_layers` and skirt_done.
 
+use crate::project_slice::support_material::InstalledSupportLayer;
+
 const EPSILON: f64 = 1e-4;
 
 pub(super) struct Layer {
@@ -18,6 +20,25 @@ impl Layer {
             has_skirt: false,
         }
     }
+}
+
+/// Skirt-marking view of one support layer. Synthetic wipe-tower layers
+/// are excluded: upstream marks skirt layers before the virtual
+/// tower-only entries exist, so they neither receive a skirt mark nor
+/// take part in the gap walk's layer-height lookahead.
+pub(super) fn from_support_layer(layer: &InstalledSupportLayer) -> Option<Layer> {
+    if layer.is_wipe_tower() {
+        return None;
+    }
+    let has_extrusions = layer.support_fills.iter().any(|entity| {
+        matches!(
+            entity.role(),
+            crate::ExtrusionRole::SupportMaterial
+                | crate::ExtrusionRole::SupportMaterialInterface
+                | crate::ExtrusionRole::SupportTransition
+        )
+    });
+    Some(Layer::new(layer.print_z, false, has_extrusions))
 }
 
 pub(super) struct SkirtSchedule {
