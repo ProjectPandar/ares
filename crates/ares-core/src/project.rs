@@ -59,6 +59,7 @@ pub use export::{
 pub use export_stl::{
     StlExport, export_stl, export_stls, export_stls_arranged,
     export_stls_arranged_with_unit_conversion, export_stls_with_unit_conversion,
+    is_saved_project_input,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,

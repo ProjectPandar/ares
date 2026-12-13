@@ -43,6 +43,12 @@ pub fn export_stls<'a>(
     export_models(inputs, repair, false, orient)
 }
 
+/// Whether the input is a saved-project 3MF (its archive carries
+/// `Metadata/model_settings.config`), as opposed to a plain 3MF or STL.
+pub fn is_saved_project_input(input: &[u8], filename: &str) -> bool {
+    geometry::is_saved_project(input, filename)
+}
+
 /// Export the merged objects of positional STL models, applying the
 /// inferred meter or inch conversion before writing. The unit is
 /// decided once over every input: meter-scale inputs convert when any
@@ -135,6 +141,9 @@ fn export_stls_arranged_inner<'a>(
             _ => None,
         };
         let input_objects = geometry::load(input, filename, unit)?;
+        if input_objects.iter().any(|mesh| mesh.from_saved_project) {
+            return Err(unsupported("saved STL export does not support arrangement"));
+        }
         if is_stl {
             let mut model = ImportedStl::read(input, filename)?;
             if let Some(unit) = unit {
@@ -267,6 +276,9 @@ fn export_models<'a>(
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
             let meshes = geometry::load(input, filename, unit)?;
+            if meshes.iter().any(|mesh| mesh.from_saved_project) {
+                return Err(unsupported("saved STL export does not support orientation"));
+            }
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
@@ -308,6 +320,9 @@ fn export_models<'a>(
         .enumerate()
         .map(|(index, mut mesh)| {
             if repair {
+                if mesh.from_saved_project {
+                    return Err(unsupported("saved STL export does not support repair"));
+                }
                 let _ = repair::exact_cleanup(&mesh.vertices, &mut mesh.faces)?;
             }
             let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
