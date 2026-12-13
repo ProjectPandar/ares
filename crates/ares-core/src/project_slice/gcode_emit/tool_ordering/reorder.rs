@@ -13,6 +13,7 @@ pub(super) fn apply(
     layers: &mut [LayerTools],
     traversal: &PreparedPostClassicTraversal,
     scoped: bool,
+    seeded: bool,
 ) {
     if layers.is_empty() {
         return;
@@ -35,7 +36,7 @@ pub(super) fn apply(
         })
         .collect::<Vec<_>>();
     let matrices = matrices(settings, count, bbl);
-    let custom = custom_sequences(layers, settings, scoped);
+    let custom = custom_sequences(layers, settings, scoped, seeded);
     groups::reorder(layers, &maps, &matrices, &custom);
     super::mixed::enforce_component_order(layers);
 }
@@ -87,6 +88,7 @@ fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
     scoped: bool,
+    seeded: bool,
 ) -> BTreeMap<usize, Vec<usize>> {
     let project = &settings.project.print;
     let configured = &project.other_layers_print_sequence.0;
@@ -111,14 +113,20 @@ fn custom_sequences(
             continue;
         }
         if index == 0 {
-            let mut sequence = layer.extruders.clone();
-            if let Some(order) = cyclic
+            // `ToolOrdering.cpp:2982`: a seeded ordering's first layer is
+            // decided by the flush reorder, not fixed to the dontcare
+            // order, unless the cyclic first layer is opted in.
+            let cyclic_first = cyclic
                 .as_ref()
-                .filter(|_| process.toolchange_cyclic_first_layer.0)
-            {
+                .filter(|_| process.toolchange_cyclic_first_layer.0);
+            let fixed = !seeded || cyclic_first.is_some();
+            let mut sequence = layer.extruders.clone();
+            if let Some(order) = cyclic_first {
                 sort_cyclic(&mut sequence, order);
             }
-            custom.insert(index, sequence);
+            if fixed {
+                custom.insert(index, sequence);
+            }
             continue;
         }
         let layer_number = index as i32 + 1;

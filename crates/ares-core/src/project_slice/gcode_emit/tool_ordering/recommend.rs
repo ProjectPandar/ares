@@ -197,7 +197,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             });
         }
     }
-    let mut ordering = finish_layers(traversal, layers, bottom_z, max_height, false)?;
+    let mut ordering = finish_layers(traversal, layers, bottom_z, max_height, (false, false))?;
     if let Some(group) = manual_group {
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
