@@ -15,11 +15,6 @@ pub(super) fn validate(
     {
         return Ok(());
     }
-    let full = &resolved.views.full;
-    if full.filament.gcode.filament_diameter.0.len() != 1 || full.process.print.enable_prime_tower.0
-    {
-        return Err(deferred());
-    }
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let options = &object.object;
@@ -29,9 +24,8 @@ pub(super) fn validate(
                 ProjectVolumeType::ModelPart
                     | ProjectVolumeType::NegativeVolume
                     | ProjectVolumeType::ParameterModifier
-            ) || !volume.mesh().mmu_segmentation_facets.mapping.is_empty()
-        }) || options.interlocking_beam.0
-            || options.enable_support.0
+            )
+        }) || options.enable_support.0
             || options.enforce_support_layers.0 > 0
         {
             return Err(deferred());

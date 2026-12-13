@@ -266,6 +266,39 @@ compensation on a holed block whose outer and hole faces nearest the
 hole are painted, with an uncompensated holed control showing the
 paint is active on that geometry.
 
+## Multifilament relaxation on the classic/Ripple domain
+
+The bounded painted domain extends to projects carrying more than one
+configured filament diameter, a prime tower, MMU-painted facets on a
+volume, and the interlocking beam; every other admission clause is
+unchanged (one model-part volume per object, no plate custom G-codes, no
+support or raft, zero XY compensation; the plate-cardinality, generator,
+noise and mode relaxations on this base already apply). Upstream never
+refuses these compositions for painted fuzzy skin: MMU segmentation runs
+before fuzzy segmentation only when `filament_diameter.size() > 1` and
+MMU facets exist (`PrintObjectSlice.cpp:1403-1419` at pinned
+`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`), fuzzy segmentation then runs
+whenever a volume is fuzzy-painted (`:1421-1436`), and
+`InterlockingGenerator` follows unconditionally (`:1436`; early return
+inside `Feature/Interlocking/InterlockingGenerator.cpp:48` unless the
+beam settings are valid). `normalize_fdm_2` clears `enable_prime_tower`
+for single-used-filament projects (`PrintConfig.cpp:10481-10510`), so a
+real prime tower necessarily arrives with the multi-filament shape
+rather than needing a separate refusal. The Rust mirrors that order:
+painted-region registration chains volume and MMU painted regions
+(`project/region_graph/fuzzy.rs`), and the slice stages run MMU, fuzzy
+segmentation and interlocking in the upstream order
+(`project_slice/load_stages.rs`), so admitting these compositions needs
+no new plumbing — only the four admission terms in
+`project_slice/state/painted_fuzzy.rs::validate` go.
+
+Witnesses for this relaxation are full ordered-byte comparisons in both
+lanes on Native-resaved projects (classic generator, Ripple noise,
+displacement mode, one volume each): two distinct filament diameters; a
+prime tower with two filaments; MMU-painted facets together with fuzzy
+paint; the interlocking beam together with MMU facets and fuzzy paint;
+and the combined diameter + prime tower + MMU facets composition.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -292,16 +325,13 @@ backend/normalization fixes.
 
 ## Deferred and exit
 
-Defer MMU+fuzzy and fuzzy+beam inputs, support/tower
-expansion, full stochastic/noise matrix and platform runtime.
+structural compositions outside the bounded shape (support layers); and thin-wall painted fuzzy under
 
 The deferred list after these relaxations is:
 per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
-structural compositions outside the bounded shape (multi-filament,
-prime tower, MMU-painted volumes, interlocking beam, and
-support layers); and thin-wall painted fuzzy under
+Defer support expansion, full stochastic/noise matrix and platform runtime.
 non-displacement modes on non-Ripple noises (the junction mode switch exists
 for global fuzzy, but painted thin-wall coverage on those deferred noises
 belongs to that later slice's witnesses).

@@ -8,6 +8,8 @@ mod painted_fuzzy_plate;
 
 #[path = "painted_fuzzy_composition.rs"]
 mod painted_fuzzy_composition;
+#[path = "painted_fuzzy_multifilament.rs"]
+mod painted_fuzzy_multifilament;
 
 #[path = "color_penetration_layers.rs"]
 mod color_penetration_layers;
