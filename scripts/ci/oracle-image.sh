@@ -86,6 +86,10 @@ compute_tag() {
           tools/chain-probe/extruder-clip.nix \
           tools/chain-probe/extruder-clip.cpp \
           tools/chain-probe/extruder-clip.patch \
+          tools/chain-probe/align-to-plate.nix \
+          tools/chain-probe/align-to-plate.cpp \
+          tools/chain-probe/align-to-plate.patch \
+          tools/chain-probe/align-to-plate-fixture.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -166,7 +170,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -249,6 +253,7 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-cross-plate", "align-cross-plate-seeded"), "align-cross-plate-actions", "align-cross-plate"),
         (("align-centerz-distributez", "align-centerz-distributez-seeded"), "align-centerz-distributez-actions", "align-centerz-distributez"),
         (("extruder-clip", "extruder-clip-seeded"), "extruder-clip-actions", "extruder-clip"),
+        (("align-to-plate", "align-to-plate-seeded"), "align-to-plate-actions", "align-to-plate"),
     )
     for keys, dirname, label in observers:
         if key not in keys:

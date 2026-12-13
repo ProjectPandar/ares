@@ -97,47 +97,118 @@ impl AlignType {
     }
 }
 
+/// The reference box an align targets (`align_parent`,
+/// `GLGizmoAlignment.cpp:57`): the selection itself (the object
+/// menu, `GUI_Factories.cpp:2429-2435`) or the plate holding it
+/// (the Move gizmo panel's last reference mode,
+/// `GizmoObjectManipulation.cpp:954-975`, `:1009`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlignParent {
+    /// Align within the selection: the reference is the selection
+    /// extremum (or union centre) and each instance shifts by its
+    /// own amount (`can_align(type, false)`, `:533-536`).
+    Selection,
+    /// Align to the holding plate: the reference is the plate box
+    /// (boundary `get_parent_box` `:664-691`) and every instance
+    /// shifts by the one shared displacement
+    /// (`can_align(type, true)`, `:533-536`).
+    Plate,
+}
+
 impl PlaterSession {
-    /// Aligns a whole-object selection along the type's axis: every
-    /// selected instance shifts on that axis by `reference - own
-    /// coordinate`. For the extremum types the coordinate is `bbox.min`
-    /// on the axis for the min types and `bbox.max` for the max types
-    /// and the reference is the extremum of that coordinate over the
-    /// selection (`align_objects_generic` objects branch `:411-443`
-    /// over `instance_box_in_frame` `:33-44`). For the center types both
+    /// Aligns a whole-object selection along the type's axis
+    /// against the `parent` reference box. In selection mode every
+    /// selected instance shifts on that axis by
+    /// `reference - own coordinate`. For the extremum types the
+    /// coordinate is `bbox.min` on the axis for the min types and
+    /// `bbox.max` for the max types and the reference is the
+    /// extremum of that coordinate over the selection
+    /// (`align_objects_generic` objects branch `:411-443` over
+    /// `instance_box_in_frame` `:33-44`). For the center types both
     /// are bbox centers: the reference is the union bbox center
-    /// (`align_to_center` `:211` over `get_current_coord` `:544-568`)
-    /// and each instance moves by `selection_center - own center`
-    /// (`:221-223`). Each move is written per instance
-    /// (`Selection::translate`, `Selection.cpp:1758-1772`, then the
-    /// `GLCanvas3D::do_move` write-back). The other axes are unchanged.
-    /// Extremum shifts at or below `MIN_DISPLACEMENT` do not move
-    /// (`:437-439`); center shifts translate unconditionally
-    /// (`align_to_center` has no gate). Fewer than two selected
-    /// instances is rejected (the `can_align` predicate,
-    /// `GLGizmoAlignment.cpp:533-536`). There is no plate
-    /// constraint: `can_align` counts through
-    /// `get_items_count(type, false)` (`:719-764`), whose
-    /// same-plate check (`:752-761`) sits only in the
-    /// `align_parent` branch, so a selection spanning plates
+    /// (`align_to_center` `:211` over `get_current_coord`
+    /// `:544-568`) and each instance moves by
+    /// `selection_center - own center` (`:221-223`). Each move is
+    /// written per instance (`Selection::translate`,
+    /// `Selection.cpp:1758-1772`, then the `GLCanvas3D::do_move`
+    /// write-back). The other axes are unchanged. Extremum shifts
+    /// at or below `MIN_DISPLACEMENT` do not move (`:437-439`);
+    /// center shifts translate unconditionally (`align_to_center`
+    /// has no gate). Fewer than two selected instances is rejected
+    /// (the `can_align` predicate, `GLGizmoAlignment.cpp:533-536`).
+    /// There is no plate constraint in selection mode:
+    /// `can_align` counts through `get_items_count(type, false)`
+    /// (`:719-764`), whose same-plate check (`:752-761`) sits only
+    /// in the `align_parent` branch, so a selection spanning plates
     /// aligns as one set, like `distribute` below. The Z types
-    /// additionally refuse while any selected object has Auto-Drop on (the `is_z`
-    /// gate in `get_items_count`, `:749-750`): Auto-Drop is one bool
-    /// per object upstream (loaded from object metadata, else the
-    /// legacy build item, `bbs_3mf.cpp:2263-2270`), read here the way
-    /// export derives the object-wide carrier (the first instance's
-    /// flag). The refusal returns the same error as the `< 2`
-    /// `can_align == false` case. With Auto-Drop off no post-move
-    /// drop re-grounds the result (`GLCanvas3D::do_move`'s drop is
-    /// gated on the same flag, `GLCanvas3D.cpp:5768`), so the direct
-    /// translate is the whole mutation for every type here.
-    pub fn align(&mut self, objects: &[usize], align_type: AlignType) -> Result<(), SliceError> {
+    /// additionally refuse while any selected object has Auto-Drop
+    /// on (the `is_z` gate in `get_items_count`, `:749-750`):
+    /// Auto-Drop is one bool per object upstream (loaded from
+    /// object metadata, else the legacy build item,
+    /// `bbs_3mf.cpp:2263-2270`), read here the way export derives
+    /// the object-wide carrier (the first instance's flag). The
+    /// refusal returns the same error as the `< 2` `can_align ==
+    /// false` case. With Auto-Drop off no post-move drop re-grounds
+    /// the result (`GLCanvas3D::do_move`'s drop is gated on the
+    /// same flag, `GLCanvas3D.cpp:5768`), so the direct translate
+    /// is the whole mutation for every type here.
+    ///
+    /// In plate mode the reference is the holding plate's box
+    /// (`get_parent_box` non-parts branch, `:664-691`): every
+    /// selected instance must sit on the one plate holding the
+    /// selection (the `:752-761` same-plate check, first instance's
+    /// plate) and the six X/Y types are the only reachable ones
+    /// (`is_z && align_parent` refuses at `:740-741`). One selected
+    /// instance suffices (`can_align(type, true)`). The reference
+    /// coordinate is the parent box's min/max/centre on the axis
+    /// (`get_current_coord` `:544-568` over `get_parent_box`), the
+    /// current coordinate the same over the union bbox, and every
+    /// selected instance shifts by the one shared displacement
+    /// (the align_parent objects branches `:317-325` extremum,
+    /// `:174-179` centre), gated exactly as in selection mode.
+    /// The parent box is the plate's `plate_box` (`plate_list.rs`,
+    /// the `PartPlate::get_build_volume` port) at its origin with
+    /// `max.z` taken from the union bbox (`:685`) and every axis
+    /// inset by 0.1 (`:686-688`).
+    pub fn align(
+        &mut self,
+        objects: &[usize],
+        align_type: AlignType,
+        parent: AlignParent,
+    ) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
-        let any_auto_drop = self.selected_auto_drop_on(&instances);
-        if instances.len() < 2 || (align_type.is_z() && any_auto_drop) {
-            return Err(SliceError::InvalidInput(
+        let refusal = || {
+            SliceError::InvalidInput(
                 "aligning requires at least two selected instances".to_string(),
-            ));
+            )
+        };
+        // The holding plate for plate mode (`get_parent_box` reads
+        // the first selected instance's plate, `:672-683`); `None`
+        // in selection mode and when the check below refuses.
+        let plate = match parent {
+            AlignParent::Selection => None,
+            AlignParent::Plate => {
+                if align_type.is_z() {
+                    return Err(refusal());
+                }
+                let first = self.plates.holding_plate(instances[0]);
+                match first {
+                    Some(held)
+                        if instances
+                            .iter()
+                            .all(|&key| self.plates.holding_plate(key) == Some(held)) =>
+                    {
+                        Some(held)
+                    }
+                    _ => return Err(refusal()),
+                }
+            }
+        };
+        let any_auto_drop = self.selected_auto_drop_on(&instances);
+        if (parent == AlignParent::Selection && instances.len() < 2)
+            || (align_type.is_z() && any_auto_drop)
+        {
+            return Err(refusal());
         }
         let boxes: Vec<_> = instances
             .iter()
@@ -164,11 +235,26 @@ impl PlaterSession {
                 }
             })
             .collect();
-        // The reference is the extremum of the per-instance coordinate
-        // (`align_objects_generic` objects branch, `:422-430`) for the
-        // extremum types and the union bbox center on the axis
-        // (`align_to_center`, `:211`) for the center types.
-        let reference = if is_center {
+        // The reference coordinate over a box: the selection
+        // extremum or union centre in selection mode (`:422-430`,
+        // `:211`), the parent box coordinate in plate mode
+        // (`get_current_coord` over `get_parent_box`, `:282-283`,
+        // `:143-144,174`).
+        let reference = if let Some(held) = plate {
+            let (mut lo, mut hi) = self.plates.plate_box(self.plates.plates[held].origin);
+            hi[2] = boxes.iter().map(|(_, max)| max[2]).fold(f64::MIN, f64::max);
+            for axis in 0..3 {
+                lo[axis] += 0.1;
+                hi[axis] -= 0.1;
+            }
+            match align_type {
+                AlignType::XMin | AlignType::YMin | AlignType::ZMin => lo[axis],
+                AlignType::XMax | AlignType::YMax | AlignType::ZMax => hi[axis],
+                AlignType::XCenter | AlignType::YCenter | AlignType::ZCenter => {
+                    (lo[axis] + hi[axis]) * 0.5
+                }
+            }
+        } else if is_center {
             let lo = boxes
                 .iter()
                 .map(|(min, _)| min[axis])
@@ -183,8 +269,37 @@ impl PlaterSession {
         } else {
             coordinates.iter().copied().fold(f64::MIN, f64::max)
         };
+        // The union bbox coordinate on the axis (`big_bb`), the
+        // plate mode's current coordinate (`:317`, `:174`).
+        let union = if is_center {
+            let lo = boxes
+                .iter()
+                .map(|(min, _)| min[axis])
+                .fold(f64::MAX, f64::min);
+            let hi = boxes
+                .iter()
+                .map(|(_, max)| max[axis])
+                .fold(f64::MIN, f64::max);
+            (lo + hi) * 0.5
+        } else if is_min {
+            boxes
+                .iter()
+                .map(|(min, _)| min[axis])
+                .fold(f64::MAX, f64::min)
+        } else {
+            boxes
+                .iter()
+                .map(|(_, max)| max[axis])
+                .fold(f64::MIN, f64::max)
+        };
         for (&key, &coordinate) in instances.iter().zip(&coordinates) {
-            let shift = reference - coordinate;
+            // Plate mode shifts by the one shared displacement
+            // (`reference - union coordinate`, `:317-322`,
+            // `:174-178`); selection mode shifts per instance.
+            let shift = match plate {
+                Some(_) => reference - union,
+                None => reference - coordinate,
+            };
             // The extremum path gates sub-threshold shifts
             // (`align_objects_generic`, `:437-439`); `align_to_center`
             // translates unconditionally (`:221-223`).
@@ -199,10 +314,10 @@ impl PlaterSession {
         Ok(())
     }
 
-    /// Aligns a whole-object selection to the front, the `Y_MIN` call
-    /// of [`align`](Self::align).
+    /// Aligns a whole-object selection to the front, the `Y_MIN`
+    /// selection call of [`align`](Self::align).
     pub fn align_front(&mut self, objects: &[usize]) -> Result<(), SliceError> {
-        self.align(objects, AlignType::YMin)
+        self.align(objects, AlignType::YMin, AlignParent::Selection)
     }
 
     /// Whether any selected object has Auto-Drop on: the Z Auto-Drop
@@ -226,120 +341,9 @@ impl PlaterSession {
         }
         any_auto_drop
     }
-
-    /// Distributes a whole-object selection equally along the type's
-    /// axis: the selected instances are sorted by bbox center on the
-    /// axis (`distribute_objects_generic` objects branch `:508-511`
-    /// over `get_selected_objects_info` `:594-619` and
-    /// `instance_box_in_frame` `:33-44`; the coordinate is
-    /// `obj.center.x()` for `DISTRIBUTE_X` (`distribute_x`, `:258-266`),
-    /// `obj.center.y()` for `DISTRIBUTE_Y` (`distribute_y`, `:249-257`) or
-    /// `obj.center.z()` for `DISTRIBUTE_Z` (`distribute_z`, `:267-274`)),
-    /// `min_coord`/`max_coord` are the first/last sorted
-    /// centers and `interval = (max_coord - min_coord) / (n - 1)`
-    /// (`:513-516`), and only the interior entries (`i = 1..n-2`,
-    /// `:517-526`) move, to `min_coord + i * interval`, when the offset
-    /// exceeds `1e-6` (`:522`). The endpoints never move. Each move is
-    /// written per instance (`apply_transformation`, `:704-707` =
-    /// `Selection::translate`, then the `GLCanvas3D::do_move`
-    /// write-back). The other axes are unchanged. Fewer than three
-    /// selected instances is rejected (the `can_distribute` predicate,
-    /// `GLGizmoAlignment.cpp:538-542`, and the objects-branch check at
-    /// `:500`). There is no plate constraint: `can_distribute` counts
-    /// through `get_items_count(type, false)` (`:719-764`), whose
-    /// same-plate check (`:752-761`) sits only in the `align_parent`
-    /// branch, so a selection spanning plates distributes as one set.
-    /// The Z type additionally refuses while any selected object has
-    /// Auto-Drop on (the `is_z` condition in `get_items_count`,
-    /// `:749-750`, read through the same `selected_auto_drop_on`
-    /// predicate as `align`); the refusal returns the same error as
-    /// the `< 3` `can_distribute == false` case, and with Auto-Drop
-    /// off no post-move drop re-grounds the result
-    /// (`GLCanvas3D.cpp:5768`, same flag).
-    /// An instance with no model-part volume keeps the upstream
-    /// empty-box center (the origin): `instance_box_in_frame`
-    /// (`:33-44`) merges only model parts into the default zero box
-    /// (`BoundingBox.hpp:24`) and `get_selected_objects_info`
-    /// (`:594-619`) imposes no rejection; here the empty box
-    /// (`f64::MAX`/`f64::MIN` per axis) likewise midpoints to 0.0.
-    pub fn distribute(
-        &mut self,
-        objects: &[usize],
-        distribute_type: DistributeType,
-    ) -> Result<(), SliceError> {
-        let instances = self.selected_instances(objects)?;
-        if instances.len() < 3 || (distribute_type.is_z() && self.selected_auto_drop_on(&instances))
-        {
-            return Err(SliceError::InvalidInput(
-                "distributing requires at least three selected instances".to_string(),
-            ));
-        }
-        let axis = distribute_type.axis();
-        // The per-instance axis coordinate is the bbox center
-        // (`obj.center`, `get_selected_objects_info` `:594-619`),
-        // collected before any move (`:498-506`), so later moves cannot
-        // perturb the sort or the targets.
-        let mut entries: Vec<((usize, usize), f64)> = Vec::with_capacity(instances.len());
-        for &key in &instances {
-            let (min, max) = selection::instance_bounding_box(&self.project, key);
-            entries.push((key, (min[axis] + max[axis]) * 0.5));
-        }
-        // Upstream sorts with unstable `std::sort` (`:508-511`), so tied
-        // centers have unspecified relative order there; this stable
-        // `total_cmp` sort keeps selection order for ties.
-        entries.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let min_coord = entries[0].1;
-        let max_coord = entries[entries.len() - 1].1;
-        let total_distance = max_coord - min_coord;
-        let interval = total_distance / (entries.len() - 1) as f64;
-        for (i, &(key, coord)) in entries.iter().enumerate().skip(1).take(entries.len() - 2) {
-            let target_coord = min_coord + i as f64 * interval;
-            let offset = target_coord - coord;
-            if offset.abs() > MIN_DISPLACEMENT {
-                let mut displacement = [0.0; 3];
-                displacement[axis] = offset;
-                selection::translate(&mut self.project, key, displacement);
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
-            }
-        }
-        Ok(())
-    }
 }
 
-/// The ported `DISTRIBUTE_X` / `DISTRIBUTE_Y` / `DISTRIBUTE_Z` values
-/// of the upstream `GLGizmoAlignment::AlignType` (menu items at
-/// `GUI_Factories.cpp:2445`, `:2446` and `:2447`, dispatch
-/// `distribute_objects`, `GLGizmoAlignment.cpp:78-94`): `distribute_x`
-/// (`:258-266`) reads `obj.center.x()`, `distribute_y` (`:249-257`)
-/// reads `obj.center.y()`, `distribute_z` (`:267-274`) reads
-/// `obj.center.z()`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DistributeType {
-    /// Distribute left-right (X): equally spaced bbox centers on X.
-    X,
-    /// Distribute front-back (Y): equally spaced bbox centers on Y.
-    Y,
-    /// Distribute top-bottom (Z): equally spaced bbox centers on Z.
-    Z,
-}
+#[path = "align/distribute.rs"]
+mod distribute;
 
-impl DistributeType {
-    /// The distribution axis (`obj.center.x()` for X, `obj.center.y()`
-    /// for Y, `obj.center.z()` for Z in `distribute_x` / `distribute_y` /
-    /// `distribute_z`).
-    fn axis(self) -> usize {
-        match self {
-            Self::X => 0,
-            Self::Y => 1,
-            Self::Z => 2,
-        }
-    }
-
-    /// Whether the type is the Z distribute (`DISTRIBUTE_Z`): the `is_z`
-    /// type of `get_items_count` (`GLGizmoAlignment.cpp:737-738`) that
-    /// carries the Auto-Drop condition (`:749-750`).
-    fn is_z(self) -> bool {
-        matches!(self, Self::Z)
-    }
-}
+pub use distribute::DistributeType;
