@@ -53,9 +53,6 @@ impl Project {
     /// (`PartPlateList::delete_plate`, `PartPlate.cpp:4554-4660`, leaves it)
     /// and takes the slider's committed sets (`Plater.cpp:8200`).
     pub(crate) fn apply_plater_edits(&mut self, edits: &PlaterEdits) {
-        if let Some(gcodes) = &edits.plate_custom_gcodes {
-            self.plates_custom_gcodes = gcodes.clone();
-        }
         for id in &edits.deleted_objects {
             if let Some(object) = self.objects.iter().position(|o| o.id() == *id) {
                 self.delete_object(object);
@@ -74,6 +71,11 @@ impl Project {
         }
         for &change in &edits.slot_remaps {
             self.remap_slot_references(change);
+        }
+        // The edits hold the live ticks, which the slot changes already renumbered
+        // (Plater.cpp:21504-21519 renumbers them once).
+        if let Some(gcodes) = &edits.plate_custom_gcodes {
+            self.plates_custom_gcodes = gcodes.clone();
         }
         self.replay_filament_edits(&edits.filament);
         self.replay_paint_edits(&edits.paint);
