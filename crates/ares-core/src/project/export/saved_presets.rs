@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
+use super::{
+    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
+};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -127,15 +129,37 @@ impl<'a> CliUnsliced3mf<'a> {
         if arrange.0 {
             return Err(orient::refusal("--arrange"));
         }
-        let object = geometry::load(self.input, self.filename)?;
-        let settings = project_settings::write(&presets)?;
+        let (mut object, embedded) = geometry::load(self.input, self.filename)?;
+        let arranged = embedded
+            .as_ref()
+            .is_some_and(|embedded| !embedded.bbl_family);
+        let mut loaded_metadata = BTreeMap::new();
+        let settings = match embedded {
+            Some(embedded) => {
+                loaded_metadata = embedded.metadata;
+                project_settings::write_embedded(
+                    embedded.settings,
+                    embedded.bbl_family,
+                    overrides,
+                    &mut object,
+                )?
+            }
+            None => project_settings::write(&presets)?,
+        };
+        // The arranged single instance carries the first allocated label
+        // (see the allocation note in `export_saved`).
+        let saved_plates = if arranged {
+            vec![SavedPlate::plain(vec![(0, 0, 8)])]
+        } else {
+            Vec::new()
+        };
         write_package(
             &[object],
             settings,
             None,
             (
-                &BTreeMap::new(),
-                Vec::new(),
+                &loaded_metadata,
+                saved_plates,
                 None,
                 (None, None),
                 Vec::new(),

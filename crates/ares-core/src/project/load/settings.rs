@@ -21,7 +21,7 @@ pub(super) fn saved_filament_limit(raw: &ProjectSettingsRaw) -> i32 {
         .unwrap_or(i32::MAX)
 }
 
-pub(super) fn normalize_embedded(
+pub(crate) fn normalize_embedded(
     raw: &mut ProjectSettingsRaw,
     substitutions: &mut Vec<ConfigSubstitution>,
 ) {
@@ -129,10 +129,30 @@ fn embedded_strings(value: Option<&RawConfigValue>) -> Option<Vec<String>> {
 }
 
 pub(super) fn resolve(
-    mut project_settings_raw: ProjectSettingsRaw,
+    project_settings_raw: ProjectSettingsRaw,
     overrides: &ConfigOverrides,
     retained_defaults: Option<crate::profiles::RetainedConnectionFields>,
 ) -> Result<(ProjectSettingsRaw, ProjectSettings), SliceError> {
+    let (sparse, _, settings) = resolve_parts(project_settings_raw, overrides, retained_defaults)?;
+    Ok((sparse, settings))
+}
+
+/// Materialize embedded settings to the full raw map the typed settings were
+/// built from, with no retained connection fields (the export load's
+/// `RetainedConnectionFields::None` counterpart).
+pub(crate) fn materialize_embedded(
+    project_settings_raw: ProjectSettingsRaw,
+    overrides: &ConfigOverrides,
+) -> Result<(ProjectSettingsRaw, ProjectSettings), SliceError> {
+    let (_, materialized, settings) = resolve_parts(project_settings_raw, overrides, None)?;
+    Ok((materialized, settings))
+}
+
+fn resolve_parts(
+    mut project_settings_raw: ProjectSettingsRaw,
+    overrides: &ConfigOverrides,
+    retained_defaults: Option<crate::profiles::RetainedConnectionFields>,
+) -> Result<(ProjectSettingsRaw, ProjectSettingsRaw, ProjectSettings), SliceError> {
     if let Some(connection_fields) = retained_defaults {
         connection_fields.apply_defaults(&mut project_settings_raw)?;
     }
@@ -166,10 +186,10 @@ pub(super) fn resolve(
             Ok(())
         })?;
     let settings = <crate::options::ProjectSettingsBuilder as serde::Deserialize>::deserialize(
-        materialized_settings_raw.into_object(),
+        materialized_settings_raw.clone().into_object(),
     )
     .map_err(|error| SliceError::InvalidInput(format!("invalid project settings JSON: {error}")))?
     .resolve();
 
-    Ok((project_settings_raw, settings))
+    Ok((project_settings_raw, materialized_settings_raw, settings))
 }
