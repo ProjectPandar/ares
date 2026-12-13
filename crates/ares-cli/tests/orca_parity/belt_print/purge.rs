@@ -145,8 +145,8 @@ fn lone_marked_prism_without_tool_changes_matches_native() {
 }
 
 #[test]
-fn rejects_a_marked_multi_slot_purge_prism_without_gcode() {
-    // The event-bearing prism is not part of the no-tool-change slice.
+fn prints_a_marked_multi_slot_purge_prism_with_toolchange_events() {
+    // The event-bearing prism plans its toolchanges like any other object.
     let input = super::multi_filament::project(
         2,
         1,
@@ -154,7 +154,12 @@ fn rejects_a_marked_multi_slot_purge_prism_without_gcode() {
         super::multi_filament::SWITCHES,
         &[("enable_belt_purge_tower", json!("1"))],
     );
-    super::rejects_project(None, input);
+    super::compare_project_with_native("marked-prism-toolchange-events", input, |native| {
+        assert!(
+            native.lines().any(|line| line == ";TYPE:Outer wall"),
+            "expected prism walls in the reference output"
+        );
+    });
 }
 
 const ACROSS: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/across.3mf");
