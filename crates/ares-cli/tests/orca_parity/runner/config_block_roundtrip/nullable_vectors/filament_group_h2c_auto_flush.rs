@@ -79,7 +79,7 @@ fn h2c_auto_flush_uses_flush_cost_for_a_nontrivial_multicolor_split() {
 }
 
 #[test]
-fn h2c_auto_flush_rejects_thirteen_used_filaments_that_need_kmedoids() {
+fn h2c_auto_flush_thirteen_used_filaments_match_native() {
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("Native harness required");
@@ -90,18 +90,31 @@ fn h2c_auto_flush_rejects_thirteen_used_filaments_that_need_kmedoids() {
         json!({}),
     );
     let native = slice(runner.bin(), &case, "native");
+    let actual = slice(Path::new(env!("CARGO_BIN_EXE_ares")), &case, "ares");
     assert!(native.contains("G1 X250 Y265 F12000"));
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .args(ARGV)
-        .current_dir(&case)
-        .output()
-        .unwrap();
-    fs::write(case.join("ares.stderr"), &output.stderr).unwrap();
-    assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("unsupported automatic filament grouping context")
+    assert_eq!(maps(&actual), maps(&native));
+}
+
+#[test]
+fn h2c_manual_thirteen_used_filaments_match_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = prepare(
+        runner.work_dir(),
+        "thirteen-manual-used-filaments",
+        THIRTEEN_FILAMENT_PROJECT,
+        json!({
+            "filament_map_mode": "Manual",
+            "filament_map": [
+                "1", "2", "1", "2", "1", "2", "1", "2", "1", "2", "1", "2", "1"
+            ],
+        }),
     );
+    let native = slice(runner.bin(), &case, "native");
+    let actual = slice(Path::new(env!("CARGO_BIN_EXE_ares")), &case, "ares");
+    assert!(native.contains("\n; filament_map_mode = Manual\n"));
+    assert_eq!(maps(&actual), maps(&native));
 }
 
 #[test]
