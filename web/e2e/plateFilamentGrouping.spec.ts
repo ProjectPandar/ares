@@ -17,6 +17,8 @@ const SINGLE_EXTRUDER = `${repositoryRoot}tests/parity/custom-gcode-overview/two
 
 const status = (page: Page) => page.getByTestId("status");
 const plateRow = (page: Page, id: number) => page.getByRole("treeitem", { name: new RegExp(`^Plate ${id}\\b`) });
+/** Selects by the name label: a click at the row's centre lands on the arrange icon, not the row. */
+const selectPlateRow = (page: Page, id: number) => plateRow(page, id).locator(".object-name").click();
 const groupingIcon = (page: Page, id: number) =>
   page.getByRole("button", { name: `Filament grouping of plate ${id}`, exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Filament grouping" });
@@ -162,7 +164,7 @@ test("Custom grouping on one plate is that plate's, slices and saves like OrcaSl
   await openGrouping(page, 2, "Auto");
   await cancel(page);
 
-  await plateRow(page, 1).click();
+  await selectPlateRow(page, 1);
   await action(page, "Slice plate").click();
   await expect(status(page)).toContainText("Slice complete", { timeout: 240_000 });
   const [gcodeDownload] = await Promise.all([
