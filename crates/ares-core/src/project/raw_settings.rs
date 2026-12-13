@@ -9,6 +9,7 @@
 
 mod deserialize;
 mod filament_variants;
+mod grown;
 pub(crate) use filament_variants::SelfIndexRule;
 mod numeric;
 
@@ -20,9 +21,12 @@ use serde::Deserialize;
 
 /// Raw project settings keyed for the config block; `None` tokens keep the
 /// key known (`nil`, `null`, and object placeholders) without an export value.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, serde::Serialize)]
-#[serde(transparent)]
-pub(crate) struct ProjectSettingsRaw(BTreeMap<String, RawConfigValue>);
+/// The second field is load-local state, never serialized: whether the
+/// load routes already grew a short or absent `filament_colour` palette
+/// (`OrcaSlicer.cpp:3855-3862`), which the flush-matrix rebuild gate must
+/// still see (`OrcaSlicer.cpp:3866`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ProjectSettingsRaw(BTreeMap<String, RawConfigValue>, bool);
 type RawEntry = (String, RawConfigValue);
 
 fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
