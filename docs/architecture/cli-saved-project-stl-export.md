@@ -72,8 +72,14 @@ exactly this loaded shape exports on the plain `--export-stl` and
 - one project object, one volume, that volume a plain model part
   (`ProjectVolumeType::ModelPart` with no precise-seam marker), one instance;
 - instance and volume transforms translation-only (identity linear part);
-- no painted facets on the volume, no cut connector, no unsupported cut
-  information on the project.
+- no cut connector, no unsupported cut information on the project.
+
+Painted facets may be present on the volume (support, seam, colour, or
+fuzzy-skin painting). The loader recreates them as facet annotations on the
+volume (`_generate_volumes_new`, `bbs_3mf.cpp:5212` ff.), but the merge the
+STL writer performs copies vertices and indices only (`TriangleMesh::merge`
+→ `its_merge`, `TriangleMesh.cpp:422`), so paint never reaches the emitted
+file and the bytes match the same volume unpainted.
 
 The single emitted file is named `obj_1_<object name>.stl` (`.stl` appended
 unless the name already ends with it), matching `output_filepath` above.
@@ -102,8 +108,7 @@ each with its upstream reason:
 - general (non-translation) build, component, or part transforms, applied
   upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
   `TriangleMesh.cpp:353-363`);
-- painted volumes (facet annotations are loaded at `bbs_3mf.cpp:5212` ff. but
-  never reach the merged mesh) and cut-information inputs
+- cut-information inputs
   (`Metadata/cut_information.xml`, `bbs_3mf.cpp:250`, applied `:2321-2334`);
 - a saved object whose `model_settings.config` name is present but empty:
   upstream assigns it verbatim with no fallback in that branch
@@ -128,8 +133,10 @@ Public-API E2E parity cases under the existing `export_stl` test module,
 using committed saved-project inputs already in the corpus (no generated
 Native outputs). The witnesses cover the included shape's variation: a
 non-zero instance translation, a non-zero component (volume) translation, an
-object name ending in `.stl` from `model_settings.config`, and a name that
-falls back to the saved settings / loader fallback with `.stl` appended.
+object name ending in `.stl` from `model_settings.config`, a name that
+falls back to the saved settings / loader fallback with `.stl` appended,
+and each painted facet kind (support, seam, colour, fuzzy-skin) on the
+included shape.
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
