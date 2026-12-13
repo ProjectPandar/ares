@@ -102,8 +102,7 @@ pub(super) fn admit(
         return Err(unsupported("instances"));
     }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
-    let lone_prism = active_purge && placements == 1;
-    let purge_with_models = active_purge && !lone_prism;
+    let purge_with_models = active_purge && placements != 1;
     if slots > 1 {
         let independent_heads = settings.project.print.nozzle_diameter.0.len() == 2
             && !active_purge
@@ -113,16 +112,8 @@ pub(super) fn admit(
             .filter(|object| !purge_with_models || !object.object.belt_purge_tower_object.0)
         {
             let source = &project.objects()[object.source_object_index];
-            // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
-            if lone_prism
-                && (resolved.usage.supported_used_filaments.len() != 1
-                    || !project.curr_plate_custom_gcodes().gcodes.is_empty()
-                    || object.object.enable_support.0
-                    || !source.layer_height_profile().is_empty()
-                    || !source.layer_config_ranges().is_empty())
-            {
-                return Err(unsupported("active_purge"));
-            }
+            // BeltPurge.cpp:109–123,170–183: with no non-prism object or no
+            // toolchange anywhere, a lone prism slices as an ordinary object.
             if !independent_heads && !admits_multiple_filaments(project, resolved, source) {
                 return Err(unsupported("materials"));
             }
