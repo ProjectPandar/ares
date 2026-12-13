@@ -68,18 +68,16 @@ impl SeamPaint {
             return Ok(None);
         }
         // SeamPlacer.cpp:1142–1153: only green paint requires a coverage proof.
-        let mut non_enforcers = if enforcers.triangles.is_empty() {
+        let non_enforcers = if enforcers.triangles.is_empty() {
             PaintFacets::default()
         } else {
             let mut non_enforcers = painted_non_green;
-            for volume in object.volumes() {
-                let paintable = matches!(
+            for volume in object.volumes().iter().filter(|volume| {
+                matches!(
                     volume.volume_type(),
                     ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
-                );
-                if !paintable || !volume.mesh().seam_facets.mapping.is_empty() {
-                    continue;
-                }
+                ) && volume.mesh().seam_facets.mapping.is_empty()
+            }) {
                 let transform = object_transform.then(volume.transform());
                 let selector =
                     FacetSelector::deserialize(volume.mesh(), &volume.mesh().seam_facets)?;
