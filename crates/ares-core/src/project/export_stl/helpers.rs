@@ -12,22 +12,9 @@ pub(super) fn unsupported(reason: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(reason.to_owned())
 }
 
-/// Exact cleanup of one indexed shell (`MeshRepair.cpp::repair_its`
-/// single-shell exact branch), shared with the sliced-route repair.
-/// Vertices are only read for coincidence and convexity classification;
-/// `faces` is rewritten in place when cleanup changes it. Returns the
-/// provenance group of each output face: the source face indices that
-/// mapped to it (degenerate sources map nowhere).
-pub(crate) fn exact_cleanup_indexed(
-    vertices: &[[f32; 3]],
-    faces: &mut Vec<[usize; 3]>,
-) -> Result<Vec<Vec<usize>>, SliceError> {
-    repair::exact_cleanup(vertices, faces)
-}
-
 /// Sliced-route variant (`docs/architecture/cli-repair-planar-hole-fill.md`):
 /// exact cleanup plus the exact-planar hole fill. Only the sliced
-/// repair path calls this; STL export stays on `exact_cleanup_indexed`.
+/// repair path calls this; STL export stays on `repair::exact_cleanup`.
 pub(crate) fn exact_cleanup_indexed_sliced(
     vertices: &[[f32; 3]],
     faces: &mut Vec<[usize; 3]>,

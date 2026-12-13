@@ -2,8 +2,8 @@ mod geometry;
 mod helpers;
 mod repair;
 
+pub(crate) use helpers::exact_cleanup_indexed_sliced;
 use helpers::*;
-pub(crate) use helpers::{exact_cleanup_indexed, exact_cleanup_indexed_sliced};
 
 use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{
