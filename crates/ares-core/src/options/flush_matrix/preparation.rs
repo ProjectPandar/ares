@@ -142,19 +142,24 @@ pub(crate) fn rebuild_matrix(
             (0..colors.len()).any(|to| from != to && !support.get(to).unwrap_or(first).0)
         })
     });
-    let covered = types.len() >= nozzle_count
-        && settings.printer.gcode.printer_extruder_variant.0.len() >= nozzle_count
-        && settings.printer.gcode.printer_extruder_id.0.len() >= nozzle_count;
     settings
         .project
         .print
         .flush_multiplier
         .0
         .resize(nozzle_count, OrcaFloat(1.0));
+    // A short stored type vector with a malformed supplied matrix is the
+    // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
+    // and let the downstream matrix-size authority reject the preserved
+    // matrix. A well-formed supplied matrix reconstructs with the clamped
+    // per-nozzle selector in `dataset`, matching the composed CLI context.
+    let malformed_supplied = raw.contains_key("flush_volumes_matrix")
+        && settings.project.print.flush_volumes_matrix.0.len()
+            != nozzle_count * colors.len() * colors.len();
+    if requires_dataset && malformed_supplied && context.current_volume_types.len() < nozzle_count {
+        return Ok(());
+    }
     let datasets = if requires_dataset {
-        if !covered {
-            return Ok(());
-        }
         let Some(datasets) = (0..nozzle_count)
             .map(|nozzle| dataset(settings, raw, nozzle))
             .collect::<Option<Vec<_>>>()
