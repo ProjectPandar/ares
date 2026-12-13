@@ -2,7 +2,9 @@
 //! (`OrcaSlicer.cpp:4909,5246-5261`; `Model.cpp:3029-3048`).
 //!
 //! Every volume is offered to the existing single-shell exact cleanup
-//! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export).
+//! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export),
+//! plus the exact-planar hole fill that only this sliced route admits
+//! (`docs/architecture/cli-repair-planar-hole-fill.md`).
 //! Branches that port does not cover refuse loudly here instead of
 //! silently slicing the unrepaired mesh.
 
@@ -11,7 +13,7 @@ use std::{collections::HashMap, sync::Arc};
 use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
 use crate::{
     SliceError,
-    project::{export_stl::exact_cleanup_indexed, facets_annotation::FacetsAnnotation},
+    project::{export_stl::exact_cleanup_indexed_sliced, facets_annotation::FacetsAnnotation},
 };
 
 impl Project {
@@ -87,7 +89,13 @@ fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> 
     }
     provenance
         .iter()
-        .map(|group| properties[group[0]].clone())
+        .map(|group| match group.first() {
+            Some(&source) => properties[source].clone(),
+            // Filled faces have no source face; they carry the
+            // default (empty) property. Facet annotations treat an
+            // empty group the same way (no entry is remapped).
+            None => Box::default(),
+        })
         .collect()
 }
 
@@ -109,7 +117,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    let provenance = exact_cleanup_indexed(&vertices, &mut faces)?;
+    let provenance = exact_cleanup_indexed_sliced(&vertices, &mut faces)?;
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
         .map(|face| {

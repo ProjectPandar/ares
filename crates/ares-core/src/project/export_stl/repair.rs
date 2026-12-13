@@ -4,7 +4,11 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
 mod multi;
+mod planar;
 mod self_intersection;
+
+pub(super) const OPEN_SHELL: &str =
+    "STL repair requires one closed consistently wound shell after exact cleanup";
 
 pub(super) fn exact_cleanup(
     vertices: &[Vertex],
@@ -18,6 +22,32 @@ pub(super) fn exact_cleanup(
     exact_single(vertices, faces)
 }
 
+/// Sliced-route entry point: the exact cleanup above, plus the
+/// exact-planar hole fill (`planar.rs`) when the only refusal is the
+/// closed-shell reason. The STL export route keeps calling
+/// `exact_cleanup` directly and never fills holes. Returns one
+/// provenance group per output face; filled faces have no source
+/// face and carry an empty group.
+pub(super) fn exact_cleanup_sliced(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
+    let original = faces.clone();
+    match exact_cleanup(vertices, faces) {
+        Ok(provenance) => Ok(provenance),
+        Err(error) => {
+            *faces = original.clone();
+            match planar::fill_planar_holes(vertices, faces) {
+                Ok(provenance) => Ok(provenance),
+                Err(_) => {
+                    *faces = original;
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
 fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<usize>>, SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
@@ -28,9 +58,7 @@ fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<us
     let merged = merged_indices(vertices);
     let (mut cleaned, provenance) = cleaned_faces(faces, &merged)?;
     let Some(used) = closed_shell(&cleaned) else {
-        return Err(unsupported(
-            "STL repair requires one closed consistently wound shell after exact cleanup",
-        ));
+        return Err(unsupported(OPEN_SHELL));
     };
     let (convex, flat) = outward_convex(vertices, &cleaned, used);
     if flat {

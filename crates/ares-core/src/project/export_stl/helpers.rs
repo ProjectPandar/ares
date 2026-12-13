@@ -25,6 +25,16 @@ pub(crate) fn exact_cleanup_indexed(
     repair::exact_cleanup(vertices, faces)
 }
 
+/// Sliced-route variant (`docs/architecture/cli-repair-planar-hole-fill.md`):
+/// exact cleanup plus the exact-planar hole fill. Only the sliced
+/// repair path calls this; STL export stays on `exact_cleanup_indexed`.
+pub(crate) fn exact_cleanup_indexed_sliced(
+    vertices: &[[f32; 3]],
+    faces: &mut Vec<[usize; 3]>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
+    repair::exact_cleanup_sliced(vertices, faces)
+}
+
 pub(super) fn invalid(reason: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(reason.into())
 }
