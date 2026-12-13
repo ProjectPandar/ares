@@ -1,5 +1,4 @@
 use super::fuzzy_skin::FuzzySkinConfig;
-use crate::Point2;
 
 pub(super) fn ripple_scaled_closed_polyline(
     points: &[crate::geometry::Point],
@@ -14,9 +13,11 @@ pub(super) fn ripple_scaled_closed_polyline(
     let scaled_step = scale.checked_scale(config.point_distance_mm).unwrap();
     let amplitude = scale.unscale(scaled_thickness);
     let step = scale.unscale(scaled_step);
+    // Upstream carries millimetre points as raw `unscale_` doubles
+    // (`FuzzySkin.cpp:120-121`); no grid quantization is applied.
     let mm_points = points
         .iter()
-        .map(|point| Point2::new(scale.unscale(point.x()), scale.unscale(point.y())))
+        .map(|point| (scale.unscale(point.x()), scale.unscale(point.y())))
         .collect::<Vec<_>>();
     // `FuzzySkin.cpp:164-166`: `perimeter_mm += unscale_(norm(scaled))` —
     // the norm is taken in scaled-i64 space and THEN unscaled per segment;
@@ -85,57 +86,56 @@ fn ripple_phase_shift_rad(config: FuzzySkinConfig, layer_id: usize) -> f64 {
         % std::f64::consts::TAU
 }
 
-fn ripple_anchor_arc_mm(points: &[Point2]) -> f64 {
+fn ripple_anchor_arc_mm(points: &[(f64, f64)]) -> f64 {
     closest_arc_mm(points, ripple_anchor_point(points))
 }
 
-fn ripple_anchor_point(points: &[Point2]) -> Point2 {
+fn ripple_anchor_point(points: &[(f64, f64)]) -> (f64, f64) {
     let mut crossing = None;
     for index in 0..points.len() {
         let start = points[index];
         let end = points[(index + 1) % points.len()];
-        if (start.y() <= 0.0 && end.y() >= 0.0) || (start.y() >= 0.0 && end.y() <= 0.0) {
+        if (start.1 <= 0.0 && end.1 >= 0.0) || (start.1 >= 0.0 && end.1 <= 0.0) {
             // `FuzzySkin.cpp:116-118`: `t = |yb-ya| < 1e-9 ? 0 : ya/(ya-yb)`;
             // a segment lying flat on Y=0 yields t=0 → x_cross = xa, not the
             // minimum of the endpoints.
-            let t = if (end.y() - start.y()).abs() < 1e-9 {
+            let t = if (end.1 - start.1).abs() < 1e-9 {
                 0.0
             } else {
-                start.y() / (start.y() - end.y())
+                start.1 / (start.1 - end.1)
             };
-            let x = start.x() + t.clamp(0.0, 1.0) * (end.x() - start.x());
-            if crossing.is_none_or(|point: Point2| x < point.x()) {
-                crossing = Some(Point2::new(x, 0.0));
+            let x = start.0 + t.clamp(0.0, 1.0) * (end.0 - start.0);
+            if crossing.is_none_or(|point: (f64, f64)| x < point.0) {
+                crossing = Some((x, 0.0));
             }
         }
     }
     crossing.unwrap_or_else(|| {
-        points
+        *points
             .iter()
-            .copied()
-            .min_by(|first, second| first.y().abs().total_cmp(&second.y().abs()))
+            .min_by(|first, second| first.1.abs().total_cmp(&second.1.abs()))
             .unwrap()
     })
 }
 
-fn closest_arc_mm(points: &[Point2], anchor: Point2) -> f64 {
+fn closest_arc_mm(points: &[(f64, f64)], anchor: (f64, f64)) -> f64 {
     let mut best_arc_mm = 0.0;
     let mut best_distance_squared = f64::INFINITY;
     let mut accumulated_mm = 0.0;
     for index in 0..points.len() {
         let start = points[index];
         let end = points[(index + 1) % points.len()];
-        let dx = end.x() - start.x();
-        let dy = end.y() - start.y();
+        let dx = end.0 - start.0;
+        let dy = end.1 - start.1;
         // Upstream divides by `seg_len * seg_len` where `seg_len` is the
         // square root (`FuzzySkin.cpp:135-150`); `sqrt(x)^2` rounds
         // differently than `dx*dx + dy*dy` at ulp boundaries.
         let seg_len_mm = (dx * dx + dy * dy).sqrt();
         if seg_len_mm > 1e-9 {
-            let t = (((anchor.x() - start.x()) * dx + (anchor.y() - start.y()) * dy)
+            let t = (((anchor.0 - start.0) * dx + (anchor.1 - start.1) * dy)
                 / (seg_len_mm * seg_len_mm))
                 .clamp(0.0, 1.0);
-            let projection = Point2::new(start.x() + dx * t, start.y() + dy * t);
+            let projection = (start.0 + dx * t, start.1 + dy * t);
             let distance_squared = squared_distance(anchor, projection);
             if distance_squared < best_distance_squared {
                 best_distance_squared = distance_squared;
@@ -147,8 +147,8 @@ fn closest_arc_mm(points: &[Point2], anchor: Point2) -> f64 {
     best_arc_mm
 }
 
-fn squared_distance(first: Point2, second: Point2) -> f64 {
-    let dx = first.x() - second.x();
-    let dy = first.y() - second.y();
+fn squared_distance(first: (f64, f64), second: (f64, f64)) -> f64 {
+    let dx = first.0 - second.0;
+    let dy = first.1 - second.1;
     dx * dx + dy * dy
 }
