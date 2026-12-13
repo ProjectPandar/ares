@@ -85,6 +85,8 @@ fn repeated_corner(&[a, b, c]: &[Point3; 3]) -> bool {
 }
 
 pub(super) fn into_closed_triangles(mut facets: Vec<Facet>) -> Option<(Vec<Triangle>, f32)> {
+    // connect.cpp:441-456 removes repeated-corner facets before neighbor hashing.
+    remove_repeated_corners(&mut facets);
     let neighbors = connectivity::closed_neighbors(&mut facets)?;
     let volume = finish_repair(&mut facets, neighbors);
     Some((triangles(facets), volume))
