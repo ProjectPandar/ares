@@ -10,6 +10,9 @@ use crate::{
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
+#[path = "saved_presets/orient.rs"]
+mod orient;
+
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
     input: &'a [u8],
@@ -80,7 +83,7 @@ impl<'a> CliUnsliced3mf<'a> {
             (presets, &ConfigOverrides::default()),
             refresh,
             catalog,
-            refresh_options,
+            (refresh_options.0, refresh_options.1, false),
         )
     }
 
@@ -90,7 +93,7 @@ impl<'a> CliUnsliced3mf<'a> {
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes): (bool, bool),
+        (uptodate, skip_modified_gcodes, orient): (bool, bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog =
             catalog.filter(|_| refresh.is_none() && self.uses_retained_filament_catalog(&presets));
@@ -99,13 +102,22 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
-            let project = crate::profiles::project_for_3mf_export(
+            let mut project = crate::profiles::project_for_3mf_export(
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
                 catalog,
             )?;
+            if orient && !orient::supported(&project) {
+                return Err(orient::refusal());
+            }
+            if orient {
+                crate::plater::apply_cli_orientation(&mut project, None)?;
+            }
             return export_saved(archive, self.filename, &project);
+        }
+        if orient {
+            return Err(orient::refusal());
         }
         let object = geometry::load(self.input, self.filename)?;
         let settings = project_settings::write(&presets)?;
