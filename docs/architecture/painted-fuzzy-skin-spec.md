@@ -299,6 +299,49 @@ prime tower with two filaments; MMU-painted facets together with fuzzy
 paint; the interlocking beam together with MMU facets and fuzzy paint;
 and the combined diameter + prime tower + MMU facets composition.
 
+## Support relaxation
+
+The bounded painted domain extends to support compositions: enabled
+support (normal and tree, automatic and manual), enforced support
+layers, support enforcer and blocker volumes, and painted support
+facets. On this base the only remaining admission terms are the two
+support settings and the volume-type check; after this relaxation the
+painted fuzzy admission gate goes away entirely: every
+`ProjectVolumeType` variant is admitted (model part, negative volume,
+parameter modifier, support enforcer, support blocker), so no
+composition is refused for painted fuzzy skin and the gate module is
+deleted rather than kept as a dead check. Upstream never refuses support
+for painted fuzzy skin: support generation switches on per object from
+`enable_support || enforce_support_layers > 0` alone
+(`Support/SupportMaterial.hpp:30` at pinned `40ecc66f78`), with the
+enforced layers taking the forced full-support branch that ignores the
+overhang angle (`Support/SupportMaterial.cpp:1525-1540`; tree support
+applies the same first-layers rule, `Support/TreeSupport.cpp:905,923`).
+Enforcer and blocker volumes form no model region: their slices are
+consumed purely as support annotations (`Print.hpp:526-527`, used at
+`SupportMaterial.cpp:1407`), and the Rust mirrors that by registering
+no region for those volume types (`project/region_graph.rs`), so they
+can never become fuzzy parents. Painted support facets are a facet set
+independent of `paint_fuzzy_skin` on the same mesh
+(`Format/bbs_3mf.cpp:355-358`; consumed at `PrintObject.cpp:5502`), and
+fuzzy segmentation (`PrintObjectSlice.cpp:1421-1436`) reads no support
+setting, so admitting support needs no new plumbing — the two
+support terms and the volume-type check in `validate` go, and with
+every volume type admitted the gate has no remaining condition and
+is deleted.
+
+Witnesses are full ordered-byte comparisons in both lanes on
+Native-resaved projects (classic generator, Ripple noise, displacement
+mode, `independent_support_layer_height=0`, objects on the plate):
+normal support and tree support under a painted overhanging cap;
+enforced layers with support enabled and with support otherwise off;
+an enforcer volume and a blocker volume beside the cap underside;
+painted enforcer and blocker facets on the cap underside; and a
+shallow-sloped frustum whose per-layer widening (0.1 mm) is below the
+automatic-support offset, where enforced layers generate the support
+shell that automatic support does not — the test asserts the Native
+motion of the enforced case differs from the unenforced control.
+
 ## Public RED
 
 Freeze these exact inputs; reuse shared NativeCase/native_stream_case and existing
@@ -325,13 +368,17 @@ backend/normalization fixes.
 
 ## Deferred and exit
 
-structural compositions outside the bounded shape (support layers); and thin-wall painted fuzzy under
+Defer full stochastic/noise matrix and platform runtime.
 
 The deferred list after these relaxations is:
 per-object/per-volume/per-layer-range fuzzy
 overrides that resolve to any still-refused composition (they follow the
 resolved-region admission once the underlying composition is admitted);
-Defer support expansion, full stochastic/noise matrix and platform runtime.
+structural compositions outside the bounded shape (support
+compositions that need
+independent support layer heights with floating objects — a general
+support-grid gap independent of fuzzy painting, deferred until that
+general support behavior lands); and thin-wall painted fuzzy under
 non-displacement modes on non-Ripple noises (the junction mode switch exists
 for global fuzzy, but painted thin-wall coverage on those deferred noises
 belongs to that later slice's witnesses).

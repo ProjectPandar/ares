@@ -1981,6 +1981,430 @@
    },
    "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
    "expected_public_result": "API and CLI must both succeed; rejection is real RED, never PASS"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-control",
+   "file": "stock-fuzzy-painted-support-control.3mf",
+   "SHA256": "585998b2f7630d229125f65f45db33fe444391a20f72a855472fdbb34c13d124",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-normal",
+   "file": "stock-fuzzy-painted-support-normal.3mf",
+   "SHA256": "2401d1fd6233488c14328d1e00442a438dae880f2382ae7a431c5c654165d0b7",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-tree",
+   "file": "stock-fuzzy-painted-support-tree.3mf",
+   "SHA256": "8c9aaca51f07f1ddbc9675ffffe366dceaf02a8475caf3e67f7038777611419c",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "tree(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-enforced",
+   "file": "stock-fuzzy-painted-support-enforced.3mf",
+   "SHA256": "860608b67518c15825ec897bc1ba48bc8ae870b4988a4e4f7b40885c52323ec6",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "3",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-enforce-only",
+   "file": "stock-fuzzy-painted-support-enforce-only.3mf",
+   "SHA256": "5d1f974787600e007d725ed4848edf0bad16bdcadc4eafde60adb2df00f2afa9",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "0",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "3",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-enforce-branch",
+   "file": "stock-fuzzy-painted-support-enforce-branch.3mf",
+   "SHA256": "e33fdc0e56a42ab32e9520aceba5337fe49d930c9dc917d709edcf80f4733141",
+   "geometry": "square skirt 10x10 widening to 20x20 over 10 mm (0.1 mm per side per layer)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "skirt front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "60",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-enforce-branch-control",
+   "file": "stock-fuzzy-painted-support-enforce-branch-control.3mf",
+   "SHA256": "3346b23e8c4ca7db0bb31b75e5bf62bec4c30bf37153a040127d6e3d9129b699",
+   "geometry": "square skirt 10x10 widening to 20x20 over 10 mm (0.1 mm per side per layer)",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "skirt front vertical face",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-volume-enforcer",
+   "file": "stock-fuzzy-painted-support-volume-enforcer.3mf",
+   "SHA256": "98cf8a93cc1d34b17187f4db9be3abe045aa9b49081af7f81b76607408efd98a",
+   "geometry": "T profile with a support enforcer box volume below the left cap underside",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "extra_part_subtype": "support_enforcer",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(manual)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-volume-blocker",
+   "file": "stock-fuzzy-painted-support-volume-blocker.3mf",
+   "SHA256": "aa5493c6d46a9f99a47c9fc37bb9daea866bb68b8eb24d8fe8bcfa85c8f4ef42",
+   "geometry": "T profile with a support blocker box volume below the left cap underside",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "extra_part_subtype": "support_blocker",
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-painted-enforcer",
+   "file": "stock-fuzzy-painted-support-painted-enforcer.3mf",
+   "SHA256": "56835d7993d086a14616c74e6064fe54505578fe96224cc26a987eef2c81ab57",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "paint_supports_code": "4",
+    "paint_supports_triangle_count": 4,
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(manual)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
+  },
+  {
+   "case": "stock-fuzzy-painted-support-painted-blocker",
+   "file": "stock-fuzzy-painted-support-painted-blocker.3mf",
+   "SHA256": "cabc3f731e85792189c2be3dbb2f2e9a878a949544ca41f2021ffd1b90810006",
+   "geometry": "T profile: 5x5 pillar on the plate with a 15x5 overhanging cap",
+   "annotation": {
+    "attribute": "paint_fuzzy_skin",
+    "whole_unsplit_leaf_state": 1,
+    "canonical_wire_code": "4",
+    "painted_triangle_count": 2,
+    "face": "pillar front vertical face",
+    "paint_supports_code": "8",
+    "paint_supports_triangle_count": 4,
+    "model_member": "3D/Objects/half.stl_1.model"
+   },
+   "settings": {
+    "wall_generator": "classic",
+    "fuzzy_skin": "none",
+    "fuzzy_skin_noise_type": "ripple",
+    "fuzzy_skin_thickness": "0.2",
+    "fuzzy_skin_point_distance": "0.3",
+    "fuzzy_skin_first_layer": "0",
+    "fuzzy_skin_mode": "displacement",
+    "fuzzy_skin_ripples_per_layer": "15",
+    "fuzzy_skin_ripple_offset": "50%",
+    "fuzzy_skin_layers_between_ripple_offset": "1",
+    "spiral_mode": "0",
+    "use_relative_e_distances": "1",
+    "filament_diameter": [
+     "1.75"
+    ],
+    "enable_support": "1",
+    "support_type": "normal(auto)",
+    "enforce_support_layers": "0",
+    "independent_support_layer_height": "0",
+    "enable_prime_tower": "0"
+   },
+   "comparator": "complete ordered golden::compare_ordered_bytes_generator_only; raw API==CLI",
+   "expected_public_result": "API and CLI must both succeed; rejection is a real failure"
   }
  ]
 }
