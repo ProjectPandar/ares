@@ -147,6 +147,48 @@ fn saved_settings_export_keeps_slots_without_a_resolvable_preset() {
 }
 
 #[cfg(unix)]
+const TWO_SLOTS: &[u8] =
+    include_bytes!("../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf");
+
+#[cfg(unix)]
+#[test]
+fn stored_short_process_group_is_recomputed_from_filament_presets() {
+    // The input is the Native-resaved two-slot base above with a single targeted
+    // edit of its stored process group: one entry ("", then "COND") for two
+    // slots. Native recomputes the group from each filament preset
+    // (OrcaSlicer.cpp:3723-3729, with set_at growing the vector), so neither
+    // stored value may short-circuit or truncate the recompute.
+    for stored in [&[""][..], &["COND"][..]] {
+        let input = with_stored_process_group(TWO_SLOTS, stored, None);
+        let (root, native, ares) = run_installed_pair(
+            |root, _| fs::write(root.join("input.3mf"), &input).unwrap(),
+            &["--slice", "1", "--outputdir", "out", "input.3mf"],
+            Stage::Slice,
+            "out/plate_1.gcode",
+        );
+        crate::golden::compare_ordered_bytes_generator_only(&native, &ares)
+            .unwrap_or_else(|error| panic!("stored {stored:?}; {error}; {root:?}"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn kept_singular_condition_keeps_the_stored_process_group() {
+    // Control: with the singular condition in the project, the stored
+    // one-entry group is kept as-is (`= ""`) and nothing is recomputed per
+    // slot; Native and Ares agree on that line too.
+    let input = with_stored_process_group(TWO_SLOTS, &[""], Some("KEEP"));
+    let (root, native, ares) = run_installed_pair(
+        |root, _| fs::write(root.join("input.3mf"), &input).unwrap(),
+        &["--slice", "1", "--outputdir", "out", "input.3mf"],
+        Stage::Slice,
+        "out/plate_1.gcode",
+    );
+    crate::golden::compare_ordered_bytes_generator_only(&native, &ares)
+        .unwrap_or_else(|error| panic!("{error}; {root:?}"));
+}
+
+#[cfg(unix)]
 fn compare_saved_settings(project: &[u8]) {
     use serde_json::{Map, Value};
 
@@ -231,6 +273,32 @@ fn with_unknown_filament_id(source: &[u8]) -> Vec<u8> {
         if file.name() == "Metadata/project_settings.config" {
             let mut settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             settings["filament_settings_id"] = serde_json::json!(["unresolvable filament"]);
+            bytes = serde_json::to_vec(&settings).unwrap();
+        }
+        output
+            .start_file(
+                file.name(),
+                zip::write::SimpleFileOptions::DEFAULT.compression_method(file.compression()),
+            )
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+fn with_stored_process_group(source: &[u8], stored: &[&str], singular: Option<&str>) -> Vec<u8> {
+    let mut input = zip::ZipArchive::new(Cursor::new(source)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let mut file = input.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            settings["compatible_process_expression_group"] = serde_json::json!(stored);
+            if let Some(singular) = singular {
+                settings["compatible_prints_condition"] = serde_json::json!(singular);
+            }
             bytes = serde_json::to_vec(&settings).unwrap();
         }
         output
