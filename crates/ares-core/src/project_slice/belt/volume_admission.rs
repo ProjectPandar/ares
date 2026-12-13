@@ -16,8 +16,16 @@ pub(super) fn admits_volumes(
     let volumes = source.volumes();
     let slots = resolved.logical_filament_count;
     let settings = &resolved.views.full;
+    // PrintObjectSlice.cpp:482-513 subtracts negative volumes over the
+    // volume regions independently of the configured slot inventory, so
+    // model parts beside cutters share the unused-slot shape.
     let admits_unused_slot = volumes.len() >= 2
-        && model_parts(source).count() == volumes.len()
+        && volumes.iter().all(|volume| {
+            matches!(
+                volume.volume_type(),
+                ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+            ) && !volume.mesh().triangles().is_empty()
+        })
         && settings.project.print.nozzle_diameter.0.len() == 1
         && matches!(
             (slots, resolved.usage.supported_used_filaments.as_slice()),
