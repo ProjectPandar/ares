@@ -147,6 +147,25 @@ pub(super) fn admits_negative_manual(
             .any(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
 }
 
+/// PrintObjectSlice.cpp:170-175,482-496 slices modifier volumes through
+/// the shared belt transform and partitions the model regions by them,
+/// independently of manual support: one modifier beside the model part
+/// on one placement is admitted beside the single-volume shape.
+pub(super) fn admits_modifier_manual(
+    placements: usize,
+    options: &ObjectOptions,
+    source: &ProjectObject,
+) -> bool {
+    placements == 1
+        && options.support_type == ProcessSupportType::NormalManual
+        && source.volumes().len() == 2
+        && model_parts(source).count() == 1
+        && source
+            .volumes()
+            .iter()
+            .any(|volume| volume.volume_type() == ProjectVolumeType::ParameterModifier)
+}
+
 pub(super) fn admits_support(
     settings: &ProjectSettings,
     object: &ObjectOptions,
