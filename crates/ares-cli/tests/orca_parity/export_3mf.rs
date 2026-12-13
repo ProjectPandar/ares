@@ -56,6 +56,8 @@ mod saved_seam_painted;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
+#[path = "export_3mf/unreachable_splits.rs"]
+mod unreachable_splits;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
 
