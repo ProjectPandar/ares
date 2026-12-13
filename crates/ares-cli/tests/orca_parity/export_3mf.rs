@@ -78,6 +78,8 @@ mod saved_supports_painted;
 mod stl_orient;
 #[path = "export_3mf/stl_orient_default.rs"]
 mod stl_orient_default;
+#[path = "export_3mf/unreachable_splits.rs"]
+mod unreachable_splits;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
 
