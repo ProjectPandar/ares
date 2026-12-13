@@ -6,10 +6,10 @@ mod manual;
 pub(super) use manual::solve as solve_manual;
 
 #[derive(Clone)]
-struct Remembered {
-    labels: Vec<usize>,
-    score: f64,
-    preference: usize,
+pub(super) struct Remembered {
+    pub(super) labels: Vec<usize>,
+    pub(super) score: f64,
+    pub(super) preference: usize,
 }
 
 impl Remembered {
@@ -22,10 +22,10 @@ impl Remembered {
 // std::priority_queue<MemoryedGroup, vector<MemoryedGroup>, greater<MemoryedGroup>>.
 // Preserve libstdc++ push/pop equal-key traversal rather than adding a map/serial tie-break.
 #[derive(Default)]
-struct Memory(Vec<Remembered>);
+pub(super) struct Memory(Vec<Remembered>);
 
 impl Memory {
-    fn push(&mut self, item: Remembered) {
+    pub(super) fn push(&mut self, item: Remembered) {
         self.0.push(item);
         let mut hole = self.0.len() - 1;
         while hole > 0 {
@@ -38,7 +38,7 @@ impl Memory {
         }
     }
 
-    fn pop(&mut self) -> Option<Remembered> {
+    pub(super) fn pop(&mut self) -> Option<Remembered> {
         let value = self.0.pop()?;
         if self.0.is_empty() {
             return Some(value);
@@ -69,7 +69,7 @@ impl Memory {
         Some(result)
     }
 
-    fn remember(&mut self, item: Remembered, one_change_budget: f64) {
+    pub(super) fn remember(&mut self, item: Remembered, one_change_budget: f64) {
         let Some(best) = self.0.first() else {
             self.push(item);
             return;
@@ -117,7 +117,7 @@ fn nozzle_hash(volume: i32, head: usize) -> u64 {
     hash
 }
 
-fn calc_one_change_budget(context: &Context) -> f64 {
+pub(super) fn calc_one_change_budget(context: &Context) -> f64 {
     let n = context.used.len();
     if n < 2 {
         return 0.0;
