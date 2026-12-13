@@ -9,7 +9,10 @@
 use std::{collections::HashMap, sync::Arc};
 
 use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
-use crate::{SliceError, project::export_stl::exact_cleanup_indexed};
+use crate::{
+    SliceError,
+    project::{export_stl::exact_cleanup_indexed, facets_annotation::FacetsAnnotation},
+};
 
 impl Project {
     /// Repair every object volume (`OrcaSlicer.cpp:5247-5260` iterates all
@@ -31,51 +34,64 @@ impl ImportedStl {
     }
 }
 
-type FaceCache = HashMap<usize, Vec<[u32; 3]>>;
+type CleanedGeometry = (Vec<[u32; 3]>, Vec<Vec<usize>>);
+
+type FaceCache = HashMap<usize, CleanedGeometry>;
 
 impl ProjectVolume {
     fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<(), SliceError> {
         let geometry = self.mesh.geometry.clone();
         let key = std::ptr::from_ref(geometry.as_ref()) as usize;
-        let faces = match cache.get(&key) {
-            Some(faces) => faces.clone(),
+        let (faces, provenance) = match cache.get(&key) {
+            Some(cached) => cached.clone(),
             None => {
-                let faces = repair_geometry(&geometry)?;
-                cache.insert(key, faces.clone());
-                faces
+                let cleaned = repair_geometry(&geometry)?;
+                cache.insert(key, cleaned.clone());
+                cleaned
             }
         };
         if faces == geometry.triangles {
             return Ok(());
         }
-        // Cleanup dropped or reordered faces. The port cannot remap
-        // per-facet paint state, so refuse instead of misaligning it
-        // (upstream remaps through its saved painting instead).
-        if has_facet_state(self) || !geometry.face_properties.is_empty() {
-            return Err(unsupported(
-                "mesh repair cannot remap facet paint state of a modified volume",
-            ));
-        }
-        let replacement = Arc::new(geometry.with_triangles(faces));
+        // Cleanup dropped faces. Leaf facet paint transplants by face
+        // provenance (upstream remaps through its saved painting instead);
+        // split paint and conflicting duplicate paint keep the refusal.
+        let supported = remap_annotation(&self.mesh.supported_facets, &provenance)?;
+        let mmu = remap_annotation(&self.mesh.mmu_segmentation_facets, &provenance)?;
+        let fuzzy = remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance)?;
+        let seam = remap_annotation(&self.mesh.seam_facets, &provenance)?;
+        let face_properties = remap_face_properties(&geometry.face_properties, &provenance);
+        let replacement = Arc::new(geometry.with_triangles(faces, face_properties));
+        self.mesh.supported_facets = supported;
+        self.mesh.mmu_segmentation_facets = mmu;
+        self.mesh.fuzzy_skin_facets = fuzzy;
+        self.mesh.seam_facets = seam;
         self.mesh.geometry = replacement.clone();
         self.mesh_preparation.set_geometry(replacement);
         Ok(())
     }
 }
 
-fn has_facet_state(volume: &ProjectVolume) -> bool {
-    let mesh = &volume.mesh;
-    [
-        &mesh.supported_facets,
-        &mesh.mmu_segmentation_facets,
-        &mesh.fuzzy_skin_facets,
-        &mesh.seam_facets,
-    ]
-    .iter()
-    .any(|annotation| !annotation.mapping.is_empty() || !annotation.codes.is_empty())
+fn remap_annotation(
+    annotation: &FacetsAnnotation,
+    provenance: &[Vec<usize>],
+) -> Result<FacetsAnnotation, SliceError> {
+    annotation.remap_onto(provenance).ok_or_else(|| {
+        unsupported("mesh repair cannot remap facet paint state of a modified volume")
+    })
 }
 
-fn repair_geometry(geometry: &MeshGeometry) -> Result<Vec<[u32; 3]>, SliceError> {
+fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> Vec<Box<str>> {
+    if properties.is_empty() {
+        return Vec::new();
+    }
+    provenance
+        .iter()
+        .map(|group| properties[group[0]].clone())
+        .collect()
+}
+
+fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceError> {
     if geometry
         .vertices
         .iter()
@@ -93,8 +109,8 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Vec<[u32; 3]>, SliceError>
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    exact_cleanup_indexed(&vertices, &mut faces)?;
-    faces
+    let provenance = exact_cleanup_indexed(&vertices, &mut faces)?;
+    let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
         .map(|face| {
             face.iter()
@@ -106,7 +122,8 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Vec<[u32; 3]>, SliceError>
                 .collect::<Result<Vec<u32>, SliceError>>()
                 .map(|indices| [indices[0], indices[1], indices[2]])
         })
-        .collect()
+        .collect();
+    Ok((faces?, provenance))
 }
 
 fn unsupported(reason: &str) -> SliceError {

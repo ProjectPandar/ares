@@ -15,19 +15,13 @@ use crate::case_support::cli_no_check::run;
 pub(super) mod tunnels;
 
 pub(super) use tunnels::{box_and_holed_box, double_holed_box, holed_box};
-
-pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
-    let mut archive_in =
-        ZipArchive::new(Cursor::new(fs::read(tracked_fixture()).unwrap())).unwrap();
+pub(super) fn splice_model(base: &Path, vertices: &[[f32; 3]], triangles: &str) -> Vec<u8> {
+    let mut archive_in = ZipArchive::new(Cursor::new(fs::read(base).unwrap())).unwrap();
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default();
     let vertices = vertices
         .iter()
         .map(|[x, y, z]| format!("     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>\n"))
-        .collect::<String>();
-    let triangles = triangles
-        .iter()
-        .map(|[a, b, c]| format!("     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"))
         .collect::<String>();
     for index in 0..archive_in.len() {
         let mut entry = archive_in.by_index(index).unwrap();
@@ -48,17 +42,21 @@ pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]
                     after = &xml[close..]
                 )
             }
-            let body = splice(
-                &splice(&xml, "vertices", &vertices),
-                "triangles",
-                &triangles,
-            );
+            let body = splice(&splice(&xml, "vertices", &vertices), "triangles", triangles);
             out.write_all(body.as_bytes()).unwrap();
         } else {
             io::copy(&mut entry, &mut out).unwrap();
         }
     }
     out.finish().unwrap().into_inner()
+}
+
+pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
+    let triangles = triangles
+        .iter()
+        .map(|[a, b, c]| format!("     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"))
+        .collect::<String>();
+    splice_model(&tracked_fixture(), &vertices, &triangles)
 }
 
 /// Closed prism over a CCW polygon extruded from z=-5 to z=5, wound outward,
