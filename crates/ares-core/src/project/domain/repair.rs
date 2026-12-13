@@ -2,14 +2,16 @@
 //! (`OrcaSlicer.cpp:4909,5246-5261`; `Model.cpp:3029-3048`).
 //!
 //! Every volume is offered to the existing single-shell exact cleanup
-//! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export).
+//! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export),
+//! plus the exact-planar hole fill that only this sliced route admits
+//! (`docs/architecture/cli-repair-planar-hole-fill.md`).
 //! Branches that port does not cover refuse loudly here instead of
 //! silently slicing the unrepaired mesh.
 
 use std::{collections::HashMap, sync::Arc};
 
 use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
-use crate::{SliceError, project::export_stl::exact_cleanup_indexed};
+use crate::{SliceError, project::export_stl::exact_cleanup_indexed_sliced};
 
 impl Project {
     /// Repair every object volume (`OrcaSlicer.cpp:5247-5260` iterates all
@@ -93,7 +95,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Vec<[u32; 3]>, SliceError>
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    exact_cleanup_indexed(&vertices, &mut faces)?;
+    exact_cleanup_indexed_sliced(&vertices, &mut faces)?;
     faces
         .into_iter()
         .map(|face| {
