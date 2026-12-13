@@ -1,12 +1,15 @@
 use std::{
     collections::HashMap,
+    ffi::OsString,
     fs,
     io::{self, Cursor, Read, Write},
+    path::Path,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::{MODEL_MEMBER, tracked_fixture};
+use crate::case_support::cli_no_check::run;
 
 pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
     let mut archive_in =
@@ -328,4 +331,59 @@ impl FoldBuilder {
             }
         }
     }
+}
+
+pub(super) fn exported_mesh(
+    bin: &Path,
+    root: &Path,
+    label: &str,
+    input: &Path,
+) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let out = root.join(format!("{label}-export.3mf"));
+    let argv: Vec<OsString> = vec![
+        "--export-3mf".into(),
+        out.as_os_str().to_owned(),
+        input.as_os_str().to_owned(),
+    ];
+    let result = run(bin, root, label, &argv);
+    assert_eq!(result.status.code(), Some(0), "{root:?}");
+    let mut archive = zip::ZipArchive::new(Cursor::new(fs::read(&out).unwrap())).unwrap();
+    let mut xml = String::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        if !entry.name().ends_with(".model") {
+            continue;
+        }
+        let mut body = String::new();
+        entry.read_to_string(&mut body).unwrap();
+        if body.len() > xml.len() && body.contains("<vertex") {
+            xml = body;
+        }
+    }
+    assert!(!xml.is_empty(), "{root:?}");
+    let vertices = xml
+        .split("<vertex ")
+        .skip(1)
+        .map(|part| {
+            let part = &part[..part.find('>').unwrap()];
+            [attr(part, "x"), attr(part, "y"), attr(part, "z")]
+        })
+        .collect();
+    let triangles = xml
+        .split("<triangle ")
+        .skip(1)
+        .map(|part| {
+            let part = &part[..part.find('>').unwrap()];
+            [
+                attr(part, "v1") as usize,
+                attr(part, "v2") as usize,
+                attr(part, "v3") as usize,
+            ]
+        })
+        .collect();
+    (vertices, triangles)
+}
+pub(super) fn attr(part: &str, key: &str) -> f32 {
+    let start = part.find(&format!("{key}=\"")).unwrap() + key.len() + 2;
+    part[start..].split('"').next().unwrap().parse().unwrap()
 }
