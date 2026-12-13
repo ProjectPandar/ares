@@ -39,7 +39,7 @@ pub(super) fn sliced_member(
             logical_filament,
             plate_setting,
         ),
-        slice_info: xml::slice_info(&archive, &processed, plate, filament_map, (slot, catalog))
+        slice_info: xml::slice_info(&archive, &processed, plate, filament_map, catalog)
             .into_bytes(),
         filament_map: filament_map.to_vec(),
         logical_filament,
