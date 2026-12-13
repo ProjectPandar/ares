@@ -22,6 +22,9 @@ mod facet_meshes;
 #[path = "cli_repair_sliced/holes.rs"]
 mod holes;
 
+#[path = "cli_repair_sliced/winding.rs"]
+mod winding;
+
 use meshes::{
     U_POLYGON, box_and_holed_box, corner_pushed_cube, double_holed_box, exported_mesh,
     flipped_cube, folded_cube, holed_box, l_prism, mesh_fixture, prism,
