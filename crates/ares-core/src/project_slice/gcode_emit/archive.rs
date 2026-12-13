@@ -134,6 +134,11 @@ pub(super) fn facts(
             (raw, Some(model))
         }
     };
+    // GCode.cpp:3284: the sequential by-object pass, only without a
+    // wipe tower (mirrors the emission drive in layers.rs).
+    let by_object = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
+        && schedule.tower.is_none();
+    let layer_filaments = super::layer_filaments::layer_filaments(schedule, by_object);
     // PrintApply.cpp:1389-1392,2273: the plate record is support-used when
     // the full config or any object config enables support.
     let support_used = settings.process.object.enable_support.0
@@ -159,6 +164,7 @@ pub(super) fn facts(
         filament_map_mode,
         extruder_count,
         saved_logical_filament,
+        layer_filaments,
         project_settings,
         stl_model,
     })
@@ -320,6 +326,7 @@ pub(super) fn sliced_archive(
         saved_slot_projection: facts
             .saved_logical_filament
             .and_then(|filament| slot_projection(filament, statistics, settings)),
+        layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings),
         project_settings: write_project_settings_raw(
             &facts.project_settings,

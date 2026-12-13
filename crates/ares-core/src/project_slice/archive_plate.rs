@@ -37,6 +37,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) filament_map_mode: crate::ProjectFilamentMapMode,
     pub(crate) extruder_count: usize,
     pub(crate) saved_logical_filament: Option<u32>,
+    pub(crate) layer_filaments: crate::LayerFilaments,
     pub(crate) project_settings: ProjectSettingsRaw,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
 }
