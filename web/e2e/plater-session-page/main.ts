@@ -148,6 +148,13 @@ const plater = {
       objects,
       value,
     ),
+  cloneObject: (object: number, count: number, arrange: boolean, settings: unknown) =>
+    (
+      session as unknown as {
+        cloneObject: (object: number, count: number, arrange: boolean, settings: unknown) => Promise<unknown>;
+      }
+    ).cloneObject(object, count, arrange, settings),
+  defaultArrangeSettings: async () => (await session.arrangeSettings()).defaults,
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),
   setPosition: (object: number, instance: number, axis: 0 | 1 | 2, value: number) =>
