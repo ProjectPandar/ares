@@ -7,9 +7,9 @@ use crate::project_slice::belt::support_admission::{
     admits_modifier_manual, admits_negative_manual, admits_support_style, tree_support_layouts,
 };
 use crate::{
-    PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessPrintSequence,
-    ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType, SliceError,
-    project::effective_config::types::BoundedResolvedProjectConfig,
+    BeltRotationAxis, PrintValidationKind, ProcessBrimType, ProcessDraftShield,
+    ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType,
+    SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 fn unsupported(feature: &str) -> SliceError {
@@ -99,6 +99,11 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
     }
 
     let support_brim = brim::admits_support_brim(resolved, objects.clone());
+    // Print.cpp:857-868: only an X/Y rotation tilts the belt floor.
+    let tilted_belt = matches!(
+        settings.printer.remaining.belt_slice_rotation,
+        BeltRotationAxis::X | BeltRotationAxis::Y
+    );
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -159,7 +164,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                         organic_layout,
                     },
                 )
-                || (!support_brim && brim::enabled(settings, options)))
+                || (tilted_belt && !support_brim && brim::enabled(settings, options)))
         {
             return Err(unsupported("support"));
         }
