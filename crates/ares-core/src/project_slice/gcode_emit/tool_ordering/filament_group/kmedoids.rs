@@ -336,9 +336,9 @@ impl Clustering<'_> {
                 labels[l_nodes[idx] as usize] = r_nodes[matched as usize];
             }
         }
-        for idx in 0..n {
-            if labels[idx] == -1 {
-                labels[idx] = self.fallback(idx) as i32;
+        for (idx, label) in labels.iter_mut().enumerate() {
+            if *label == -1 {
+                *label = self.fallback(idx) as i32;
             }
         }
         labels.into_iter().map(|label| label as usize).collect()

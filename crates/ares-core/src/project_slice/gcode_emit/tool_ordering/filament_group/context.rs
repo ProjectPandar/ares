@@ -33,6 +33,7 @@ pub(super) struct Context {
     pub requested_volumes: Vec<i32>,
     pub manual_multi_nozzle: bool,
     pub auto_multi_nozzle: bool,
+    pub use_kmedoids: bool,
 }
 
 impl Context {
@@ -148,14 +149,8 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        if auto_multi_nozzle {
-            if !inventory.fits_small_enumeration(used.len()) {
-                return Err(unsupported());
-            }
-        } else if used.len() >= 14 {
-            return Err(unsupported());
-        }
         let nozzle_groups = inventory.expand(&print.nozzle_diameter);
+        let use_kmedoids = super::enumeration::use_kmedoids(&nozzle_groups, used.len());
         let matrices = prepare_flush_matrices(settings, total);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
         for &id in &used {
@@ -254,6 +249,7 @@ impl Context {
             requested_volumes,
             manual_multi_nozzle,
             auto_multi_nozzle,
+            use_kmedoids,
         })
     }
 }

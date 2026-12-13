@@ -4,7 +4,6 @@
 use super::{Edge, FlowLimits, INF, INVALID_ID, MCMF_MAX_EDGE_COST};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-type Limits<'a> = &'a BTreeMap<usize, Vec<usize>>;
 pub(crate) struct MinCostMaxFlow {
     matrix: Vec<Vec<f32>>,
     l_nodes: Vec<i32>,

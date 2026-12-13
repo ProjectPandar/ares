@@ -4,7 +4,7 @@ use super::{
     sequence,
 };
 use crate::{NozzleVolumeType, SliceError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceError> {
     let k = context.nozzle_groups.len();
@@ -14,7 +14,14 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         .iter()
         .map(|nozzle| nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0)))
         .collect::<Vec<_>>();
-    let total = enumeration_count(context.used.len(), &hashes)?;
+    if context.use_kmedoids {
+        return Ok(super::super::kmedoids::solve(
+            context,
+            &nozzle_limits(context),
+        ));
+    }
+    // Enumeration branch: the dispatch estimate bounds the raw count.
+    let total = k.pow(context.used.len() as u32);
     let limits = nozzle_limits(context);
     let one_change_budget = calc_one_change_budget(context);
     let mut seen = BTreeSet::new();
@@ -73,30 +80,6 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         );
     }
     Ok(select_best_group_for_ams(context, primary, memory))
-}
-
-fn enumeration_count(n: usize, hashes: &[u64]) -> Result<usize, SliceError> {
-    let mut total = 1_usize;
-    for _ in 0..n {
-        total = total.saturating_mul(hashes.len());
-        if total > 10_000_000 {
-            return Err(super::super::context::unsupported());
-        }
-    }
-    let mut types = BTreeMap::<u64, usize>::new();
-    for &hash in hashes {
-        *types.entry(hash).or_default() += 1;
-    }
-    let mut divisor = 1_usize;
-    for count in types.into_values() {
-        for factor in 2..=count {
-            divisor = divisor.saturating_mul(factor);
-        }
-    }
-    if total / divisor >= 10000 {
-        return Err(super::super::context::unsupported());
-    }
-    Ok(total)
 }
 
 fn nozzle_limits(context: &Context) -> Vec<BTreeSet<usize>> {

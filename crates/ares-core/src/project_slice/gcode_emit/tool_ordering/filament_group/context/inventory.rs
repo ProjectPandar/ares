@@ -80,31 +80,4 @@ impl Inventory {
         }
         groups
     }
-
-    // FilamentGroup.cpp:215–243,955–976: bound the raw search before deduplication.
-    pub(super) fn fits_small_enumeration(&self, used: usize) -> bool {
-        let candidates = self
-            .by_head
-            .iter()
-            .flatten()
-            .filter(|&&(_, count)| count != 0);
-        let nozzles = candidates.clone().map(|&(_, count)| count).sum::<usize>();
-        let raw = nozzles.saturating_pow(used as u32);
-        if raw > 10_000_000 {
-            return false;
-        }
-        if nozzles <= 1 || used == 0 {
-            return true;
-        }
-        // Nozzle zero is its own class; all other nozzles are equivalent by volume.
-        let mut equivalent = BTreeMap::new();
-        for (index, &(volume, count)) in candidates.enumerate() {
-            *equivalent.entry(volume).or_insert(0) += count - usize::from(index == 0);
-        }
-        equivalent
-            .into_values()
-            .flat_map(|count| 2..=count)
-            .try_fold(1_i32, |divisor, factor| divisor.checked_mul(factor as i32))
-            .is_some_and(|divisor| raw / (divisor as usize) < 10_000)
-    }
 }
