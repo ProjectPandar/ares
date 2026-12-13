@@ -16,8 +16,7 @@ pub(super) fn validate(
         return Ok(());
     }
     let full = &resolved.views.full;
-    if resolved.objects.len() != 1
-        || full.filament.gcode.filament_diameter.0.len() != 1
+    if full.filament.gcode.filament_diameter.0.len() != 1
         || full.process.print.enable_prime_tower.0
         || !project.curr_plate_custom_gcodes().gcodes.is_empty()
     {
@@ -26,8 +25,7 @@ pub(super) fn validate(
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let options = &object.object;
-        if source.instances().len() != 1
-            || source.volumes().len() != 1
+        if source.volumes().len() != 1
             || source.volumes().iter().any(|volume| {
                 volume.volume_type() != ProjectVolumeType::ModelPart
                     || !volume.mesh().mmu_segmentation_facets.mapping.is_empty()
