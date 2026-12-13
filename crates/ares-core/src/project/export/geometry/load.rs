@@ -1,8 +1,17 @@
 use super::*;
 
-pub(crate) fn load(input: &[u8], filename: &str) -> Result<Object, SliceError> {
+pub(crate) struct PlainEmbedded {
+    pub settings: crate::project::raw_settings::ProjectSettingsRaw,
+    pub bbl_family: bool,
+    pub metadata: std::collections::BTreeMap<String, String>,
+}
+
+pub(crate) fn load(
+    input: &[u8],
+    filename: &str,
+) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
-        return stl(input, filename);
+        return stl(input, filename).map(|object| (object, None));
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
         return Err(deferred("expected an STL or a plain 3MF"));
@@ -49,12 +58,14 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     ))
 }
 
-fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
+fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    if let Some(part) = archive
-        .paths()
-        .find(|path| !matches!(path.as_str(), MODEL | "_rels/.rels" | "[Content_Types].xml"))
-    {
+    if let Some(part) = archive.paths().find(|path| {
+        !matches!(
+            path.as_str(),
+            MODEL | SETTINGS | "_rels/.rels" | "[Content_Types].xml"
+        )
+    }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
     }
     let relationships = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
@@ -87,7 +98,10 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         return Err(deferred("object components"));
     };
     if !doc.required_extensions.is_empty()
-        || !doc.metadata.is_empty()
+        || doc
+            .metadata
+            .iter()
+            .any(|entry| !matches!(entry.name.as_str(), "Application" | "OrcaSlicer"))
         || !doc.resources.color_groups.is_empty()
         || object.pid != 0
         || object.object_type != super::super::super::model_xml::ModelObjectType::Model
@@ -103,9 +117,28 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     {
         return Err(deferred("advanced model metadata or facet properties"));
     }
+    let embedded = if archive.paths().any(|path| path.as_str() == SETTINGS) {
+        let bytes = archive.read(&PackagePath::entry(SETTINGS.as_bytes())?)?;
+        let (settings, _) =
+            crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
+                .map_err(|error| invalid(format!("invalid project settings JSON: {error}")))?;
+        Some(PlainEmbedded {
+            settings,
+            bbl_family: crate::project::load::is_bbl_family_metadata(&doc.metadata),
+            metadata: doc
+                .metadata
+                .iter()
+                .map(|entry| (entry.name.clone(), entry.value.clone()))
+                .collect(),
+        })
+    } else {
+        None
+    };
     let factor = doc.unit.millimeter_factor();
+    // bbs_3mf.cpp:2304 names an unnamed object "Object_" + (model_object_idx + 1);
+    // the index is 0 here (:3914, :4388) because this route admits one object.
     let name = if object.name.is_empty() {
-        filename
+        "Object_1"
     } else {
         &object.name
     };
@@ -135,11 +168,13 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     };
     indexed_winding::flip_if_negative(&mesh.vertices, &mut mesh.triangles, std::convert::identity);
     mesh.source_offset = mesh.center()?;
-    let transform = item.transform.place(&mesh);
-    Ok(Object::unsliced(
-        mesh,
-        Instance::from_transform(transform),
-        filename,
+    let ground = !embedded
+        .as_ref()
+        .is_some_and(|embedded| embedded.bbl_family);
+    let transform = item.transform.place(&mesh, ground);
+    Ok((
+        Object::unsliced(mesh, Instance::from_transform(transform), filename),
+        embedded,
     ))
 }
 

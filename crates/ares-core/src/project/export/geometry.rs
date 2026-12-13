@@ -5,7 +5,7 @@ use super::super::{
     model_settings::Metadata,
     model_xml::{Build, ModelDocument},
 };
-use super::{MODEL, deferred, invalid};
+use super::{MODEL, SETTINGS, deferred, invalid};
 use crate::SliceError;
 use crate::project::facets_annotation::FacetsAnnotation;
 
