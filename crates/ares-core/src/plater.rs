@@ -15,6 +15,8 @@ mod arrange_job;
 mod arrange_settings;
 mod cad;
 mod center;
+mod clone;
+mod clone_sort;
 mod current_plate;
 mod custom_gcodes;
 pub use custom_gcodes::LayerSliderMode;
