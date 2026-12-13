@@ -5,6 +5,7 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod multi;
 mod planar;
+mod quad;
 mod self_intersection;
 
 pub(super) const OPEN_SHELL: &str =
@@ -220,6 +221,38 @@ fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
         && edges.values().all(Option::is_none)
         && (0..faces.len()).all(|i| find(&mut parents, i) == 0))
     .then_some(used)
+}
+
+/// Vertices used by `faces` when every edge is paired exactly twice
+/// in opposite directions. Unlike `closed_shell` this does not
+/// require one fan per vertex: upstream accepts a filled mesh by
+/// edge pairing (`CGAL::is_closed`) even when a vertex carries two
+/// fans after filling.
+pub(super) fn closed_edges(faces: &[Face]) -> Option<HashSet<usize>> {
+    if faces.len() < 4 {
+        return None;
+    }
+    let mut edges: HashMap<(usize, usize), Option<bool>> = HashMap::new();
+    let mut used = HashSet::new();
+    for &[a, b, c] in faces {
+        used.extend([a, b, c]);
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            if from == to {
+                return None;
+            }
+            let forward = from < to;
+            match edges.entry((from.min(to), from.max(to))) {
+                Entry::Vacant(entry) => {
+                    entry.insert(Some(forward));
+                }
+                Entry::Occupied(mut entry) => match entry.get_mut().take() {
+                    Some(previous) if previous != forward => {}
+                    _ => return None,
+                },
+            }
+        }
+    }
+    edges.values().all(Option::is_none).then_some(used)
 }
 
 fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> (bool, bool) {
