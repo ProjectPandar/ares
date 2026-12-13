@@ -52,7 +52,11 @@ test("the object menu deletes an object, and the other plate slices like OrcaSli
   await expect(tree.getByRole("treeitem")).toHaveCount(3);
   await page.screenshot({ path: `${artifacts}deleted.png` });
 
-  await tree.getByRole("treeitem", { name: /^Plate 2\b/ }).click();
+  // Select by the name label: a click at the row's centre lands on the arrange icon, not the row.
+  await tree
+    .getByRole("treeitem", { name: /^Plate 2\b/ })
+    .locator(".object-name")
+    .click();
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
   const [download] = await Promise.all([
