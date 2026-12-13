@@ -12,11 +12,14 @@ sends every remaining loop to `PMP::triangulate_hole`
 `Exact_predicates_inexact_constructions_kernel` (`MeshRepair.cpp:80`):
 predicates are exact, constructions use double arithmetic.
 
-This document specifies only the first phase of that call, the 2D
-constrained Delaunay phase, as a candidate for the sliced repair
-route (`project/domain/repair.rs`, through
-`repair::exact_cleanup_sliced`). The dynamic-program fallback phases
-stay refused, as does every export route.
+This document first specifies the 2D constrained Delaunay phase
+(step by step below), then defines the admitted class for the
+sliced repair route (`project/domain/repair.rs`, through
+`repair::exact_cleanup_sliced`): exact-planar loops (shipped
+earlier) plus four-point loops where exactly one diagonal passes
+the shared validity predicate, a class whose patch every upstream
+phase agrees on. The general dynamic-program phases stay refused
+outside that class, as does every export route.
 
 ## The CDT2 phase, step by step
 
@@ -153,40 +156,97 @@ diamond) are exact-planar and already admitted by the shipped
 planar fill.
 
 Each shell of the reference mesh is also a separate vertex set in
-the member scan, so a volume holding both shells would need
-per-shell filling in addition to the phase port; the dynamic
-program blocker already decides this family on its own.
+the member scan, so a volume holding both shells needs per-shell
+filling in addition to the phase port.
+
+## Phase-independent quadrilateral admission
+
+For a loop of four points there are exactly two triangulations:
+diagonal (0,2) with triangles (0,1,2) and (0,2,3), or diagonal
+(1,3) with triangles (0,1,3) and (1,2,3), in loop-index order.
+Validity (step 7 above) is the only filter every upstream phase
+shares: the CDT2 phase checks it and fails the phase on any
+invalid triangle (`Triangulate_hole_polyline.h:1535-1540`), and
+the dynamic program only searches triangulations whose triangles
+pass it. So when exactly one diagonal passes validity, every
+phase that succeeds upstream produces that diagonal: CDT2 either
+picks it or fails validity and the dynamic program still has only
+that candidate. The result then relies on neither the Delaunay
+tie behaviour of step 5 nor the dynamic program weight rules.
+
+Admission for a non-planar loop is therefore:
+
+- the loop has exactly four points;
+- exactly one of the two diagonals passes the validity predicate
+  ported faithfully from `Is_valid_existing_edges` plus the 3D
+  degenerate (collinear) check (`Triangulate_hole_polyline.h:176-243`),
+  with existing edges collected as in
+  `Triangulate_hole_polygon_mesh.h:150-182`.
+
+Zero passing diagonals means every upstream phase fails validity
+(the remaining search spaces are the Delaunay facet space, which
+for four points has the same two triangulations, and the caller
+fan); two passing diagonals means the choice between them needs
+the phase machinery itself. Both stay refused, as do non-planar
+loops with more than four points.
+
+The reversed-pair lookup at `Triangulate_hole_polyline.h:206`
+cannot change which diagonal passes for four points. For diagonal
+(0,2), triangle (0,1,2) checks the diagonal only through the
+reversed pair (2,0), which the sorted container of (min, max)
+pairs never holds, but triangle (0,2,3) checks it as its
+(v0, v1) side. Symmetrically for diagonal (1,3): triangle
+(1,2,3) misses it through the reversed pair while triangle
+(0,1,3) checks it as its (v1, v2) side. Each diagonal is checked
+exactly once either way, under any rotation of the loop indices.
+The port keeps the literal three-sided check anyway, so the
+behaviour matches even outside the counted class.
+
+Patch orientation follows the loop order: triangles are emitted
+in cycle order, which traverses every boundary edge opposite its
+sole existing face, matching the tracer in step 8.
+
+Per-shell admission: a volume may hold several vertex-disjoint
+shells, each with its own loops. Filling runs per shell (exact-
+planar ear clipping, or the quadrilateral rule above), then each
+filled shell must pass the same closed, volume, and
+self-intersection checks as the single-shell path, and shells
+must not properly intersect each other. Shells that only touch
+(interface contact with no proper crossing) stay admitted, as
+upstream keeps both shells in `resolve_shells`; properly
+crossing shells stay refused, matching the multi-shell path.
+The unchanged multi-shell admission is untouched.
 
 ## Included and deferred behaviour
 
-Included in this specification (no implementation follows from it
-yet): the phase steps 1–8 above as the exact admission predicate
-for a non-planar loop on the sliced route, and the statement that
-exact-planar loops keep the shipped ear-clipping path.
+Included: exact-planar loops keep the shipped ear-clipping path;
+non-planar four-point loops are admitted exactly when one
+diagonal passes validity, per the section above, with per-shell
+filling and checks when a volume holds several shells. All of it
+runs only on the sliced repair route; export routes keep refusing
+hole inputs.
 
 Deferred, unchanged:
 
-- Loops whose CDT2 candidate fails step 7 (`Is_valid` existing-edge
-  or degenerate checks), including the whole 117-file family above:
-  upstream closes them through the dynamic program, which a
-  faithful port would need to reproduce including its weight
-  function (`Weight_min_max_dihedral_and_area`) and tie-breaking.
+- Four-point loops with zero or two validity-passing diagonals,
+  and non-planar loops with more than four points: upstream
+  closes them through the dynamic program, which a faithful port
+  would need to reproduce including its weight function
+  (`Weight_min_max_dihedral_and_area`) and tie-breaking.
+- The general CDT2 phase of steps 1–8 (fitted plane, insertion
+  order, cocircular ties) for loops outside the class above.
 - Cocircular configurations in the fitted projection, where the
   diagonal depends on spatial-sort insertion history plus
   constraint order (step 5), and near-boundary predicate signs
   under the repair path's point type.
-- Loops over the dynamic program and fan fallbacks, nested planar
-  groups, non-simple loops, inconsistent winding, non-manifold
-  edges, and every export route.
+- Nested planar groups, non-simple loops beyond four points,
+  inconsistent winding, non-manifold edges, and every export route.
 
 ## Witness status
 
-No witness mesh from the distinct ten can pass with a CDT2-only
-implementation: the eight non-planar meshes take the dynamic
-program upstream, and the two planar meshes are already covered.
-Synthetic bent loops can be made CDT2-valid only by removing every
-mesh edge between non-consecutive loop vertices, a shape with no
-instance in the counted corpus. Coding the phase now would
-therefore change no corpus outcome while adding a second fill
-path whose only reachable class is already admitted; the decision
-needed first is whether the dynamic program enters scope.
+The counted family supplies the witnesses: the 68-file mesh
+(`3mf-resource-build/positive.3mf` geometry) plus two further
+distinct meshes from the same family at different scales, each
+native-resaved and slice-compared in both lanes. Both loops of
+each mesh have exactly one validity-passing diagonal, so the
+admission above decides them without phase machinery.
