@@ -10,6 +10,38 @@ impl TriangleBvh {
     ) -> bool {
         in_radius(&self.nodes, mesh, 0, point, radius * radius)
     }
+
+    /// `AABBTreeIndirect.hpp:914-925`: any node box intersecting the query box.
+    pub(in crate::project_slice::seam_placement) fn any_intersecting_box(
+        &self,
+        low: Vec3,
+        high: Vec3,
+    ) -> bool {
+        !self.nodes.is_empty() && intersects_box(&self.nodes, 0, low, high)
+    }
+}
+
+fn intersects_box(nodes: &[Node], node: usize, low: Vec3, high: Vec3) -> bool {
+    let Some(bounds) = nodes[node].bounds else {
+        return false;
+    };
+    if bounds.min.x > high.x || bounds.max.x < low.x {
+        return false;
+    }
+    if bounds.min.y > high.y || bounds.max.y < low.y {
+        return false;
+    }
+    if bounds.min.z > high.z || bounds.max.z < low.z {
+        return false;
+    }
+    match nodes[node].kind {
+        NodeKind::Empty => false,
+        NodeKind::Leaf(_) => true,
+        NodeKind::Branch => {
+            intersects_box(nodes, node * 2 + 1, low, high)
+                || intersects_box(nodes, node * 2 + 2, low, high)
+        }
+    }
 }
 
 fn in_radius(nodes: &[Node], mesh: &TriangleMesh, node: usize, point: Vec3, limit: f32) -> bool {

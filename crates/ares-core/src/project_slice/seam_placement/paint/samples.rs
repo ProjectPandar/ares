@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    SeamPaint, Vec3, deferred,
+    SeamPaint, Vec3,
     intervals::{ArcLoop, Interval, TOLERANCE, includes},
 };
 
@@ -24,22 +24,19 @@ pub(in crate::project_slice) fn paint_candidates(
     let length = loop_arc.length();
     let green = loop_arc.intervals(width, &paint.enforcers.contour);
     let red = loop_arc.intervals(width, &paint.blockers.contour);
-    // A loop with no exact green ends and all vertices near green could require
-    // the full coverage proof, which is outside this slice.
-    if green.is_empty()
-        && vertices.len() >= 3
-        && vertices
-            .iter()
-            .all(|vertex| paint.enforcers.near(as_vec(vertex.position), width))
-    {
-        return Err(deferred());
-    }
+    // SeamPlacer.cpp:754-755: normalize ordinary full paint only. No loop
+    // reaching this point carries a precise-seam point or weak segments
+    // (precise-seam volumes are refused at slicing admission).
+    let ignore_full_paint =
+        green.is_empty() && fully_enforced_loop(xy, vertices[0].position.z, width, paint);
     let ends = ExactPaintEnds {
         enforced: !green.is_empty(),
         blocked: !red.is_empty(),
     };
     let mut marks = interval_marks(&green, &red, length);
-    if !red.is_empty() && green.is_empty() {
+    // SeamPlacer.cpp:777,810-819: legacy green oversampling is skipped when
+    // the full paint is ignored.
+    if !ignore_full_paint && !red.is_empty() && green.is_empty() {
         for i in 0..vertices.len() {
             let edge = loop_arc.arc[i + 1] - loop_arc.arc[i];
             oversample(
@@ -66,7 +63,10 @@ pub(in crate::project_slice) fn paint_candidates(
     let classify = |point, at| {
         if includes(&red, at, length) && paint.blockers.near(point, width) {
             PaintState::Blocked
-        } else if includes(&green, at, length) && paint.enforcers.near(point, width) {
+        } else if !ignore_full_paint
+            && includes(&green, at, length)
+            && paint.enforcers.near(point, width)
+        {
             PaintState::Enforced
         } else {
             PaintState::Neutral
@@ -102,7 +102,7 @@ pub(in crate::project_slice) fn paint_candidates(
                     .take_while(|&s| s < end - TOLERANCE)
                     .map(|s| inserted(loop_arc.point_at(s), s)),
             );
-        } else {
+        } else if !ignore_full_paint {
             let delta = as_vec(vertices[(i + 1) % vertices.len()].position) - start;
             let direction = delta.normalized();
             oversample(paint, start, delta.norm(), |step| {
@@ -112,6 +112,68 @@ pub(in crate::project_slice) fn paint_candidates(
     }
     select_center(&mut points, &loop_arc, &green);
     Ok((points, ends))
+}
+
+/// SeamPlacer.cpp:557–595: prove complete paint coverage before sampling.
+fn fully_enforced_loop(xy: &[[f64; 2]], z: f32, reach: f32, paint: &SeamPaint) -> bool {
+    if xy.len() < 3 || paint.enforcers.mesh.triangles.is_empty() {
+        return false;
+    }
+    if paint.non_enforcers.mesh.triangles.is_empty() {
+        return true; // Every relevant model surface is green.
+    }
+    if f64::from(reach) <= TOLERANCE {
+        return false;
+    }
+    let (mut min, mut max) = (xy[0], xy[0]);
+    for point in xy {
+        min = [min[0].min(point[0]), min[1].min(point[1])];
+        max = [max[0].max(point[0]), max[1].max(point[1])];
+    }
+    let reach = f64::from(reach);
+    let z = f64::from(z);
+    let low = Vec3::new(
+        (min[0] - reach) as f32,
+        (min[1] - reach) as f32,
+        (z - reach) as f32,
+    );
+    let high = Vec3::new(
+        (max[0] + reach) as f32,
+        (max[1] + reach) as f32,
+        (z + reach) as f32,
+    );
+    if paint.non_enforcers.intersects_box(low, high) {
+        return false;
+    }
+    (0..xy.len()).all(|index| {
+        let a = xy[index];
+        let b = xy[(index + 1) % xy.len()];
+        covered(paint, ([a[0], a[1], z], [b[0], b[1], z]), reach as f32, 0)
+    })
+}
+
+/// SeamPlacer.cpp:579–588: recursive midpoint coverage, depth at most 8.
+fn covered(paint: &SeamPaint, segment: ([f64; 3], [f64; 3]), reach: f32, depth: u32) -> bool {
+    let (a, b) = segment;
+    let middle = [
+        (a[0] + b[0]) * 0.5,
+        (a[1] + b[1]) * 0.5,
+        (a[2] + b[2]) * 0.5,
+    ];
+    let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+    let radius = f64::from(reach) - 0.5 * length - TOLERANCE;
+    if radius > 0.0
+        && paint.enforcers.near(
+            Vec3::new(middle[0] as f32, middle[1] as f32, middle[2] as f32),
+            radius as f32,
+        )
+    {
+        return true;
+    }
+    if depth == 8 {
+        return false; // A bounded proof failure keeps the conservative paint behavior.
+    }
+    covered(paint, (a, middle), reach, depth + 1) && covered(paint, (middle, b), reach, depth + 1)
 }
 
 fn interval_marks(green: &[Interval], red: &[Interval], length: f64) -> Vec<f64> {

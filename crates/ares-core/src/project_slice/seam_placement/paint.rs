@@ -29,13 +29,10 @@ fn painted_volumes(object: &ProjectObject) -> impl Iterator<Item = &ProjectVolum
     })
 }
 
-fn deferred() -> SliceError {
-    SliceError::InvalidInput("seam painting is outside the supported domain".to_owned())
-}
-
 pub(in crate::project_slice) struct SeamPaint {
     enforcers: PaintSurface,
     blockers: PaintSurface,
+    non_enforcers: PaintSurface,
 }
 
 impl SeamPaint {
@@ -51,6 +48,7 @@ impl SeamPaint {
         let object_transform = centered_transform(object, group, scale);
         let mut enforcers = PaintFacets::default();
         let mut blockers = PaintFacets::default();
+        let mut painted_non_green = PaintFacets::default();
         for volume in volumes {
             let mesh = volume.mesh();
             let annotation = &mesh.seam_facets;
@@ -59,20 +57,43 @@ impl SeamPaint {
             if !states[1] && !states[2] {
                 continue;
             }
-            if annotation.mapping.len() == mesh.triangles().len() && !states[0] && !states[2] {
-                return Err(deferred());
-            }
             let selector = FacetSelector::deserialize(mesh, annotation)?;
             let transform = object_transform.then(volume.transform());
             enforcers.append(&selector, 1, transform);
             blockers.append(&selector, 2, transform);
+            // SeamPlacer.cpp:1135–1137: none-state facets prove missing paint ends.
+            painted_non_green.append(&selector, 0, transform);
         }
         if enforcers.triangles.is_empty() && blockers.triangles.is_empty() {
             return Ok(None);
         }
+        // SeamPlacer.cpp:1142–1153: only green paint requires a coverage proof.
+        let mut non_enforcers = if enforcers.triangles.is_empty() {
+            PaintFacets::default()
+        } else {
+            let mut non_enforcers = painted_non_green;
+            for volume in object.volumes() {
+                let paintable = matches!(
+                    volume.volume_type(),
+                    ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+                );
+                if !paintable || !volume.mesh().seam_facets.mapping.is_empty() {
+                    continue;
+                }
+                let transform = object_transform.then(volume.transform());
+                let selector =
+                    FacetSelector::deserialize(volume.mesh(), &volume.mesh().seam_facets)?;
+                non_enforcers.append(&selector, 0, transform);
+            }
+            non_enforcers
+                .triangles
+                .extend(blockers.triangles.iter().copied());
+            non_enforcers
+        };
         Ok(Some(Self {
             enforcers: enforcers.into_surface(),
             blockers: blockers.into_surface(),
+            non_enforcers: non_enforcers.into_surface(),
         }))
     }
 }
@@ -145,5 +166,9 @@ struct PaintSurface {
 impl PaintSurface {
     fn near(&self, position: Vec3, radius: f32) -> bool {
         self.tree.any_in_radius(&self.mesh, position, radius)
+    }
+
+    fn intersects_box(&self, low: Vec3, high: Vec3) -> bool {
+        self.tree.any_intersecting_box(low, high)
     }
 }
