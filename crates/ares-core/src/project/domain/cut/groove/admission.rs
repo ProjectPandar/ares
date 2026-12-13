@@ -21,18 +21,31 @@ pub(super) fn lines_hit(
     let y = 0.5 * (1.5 * (1.5 * radius));
     let taper = y * groove.groove_angle_radians().tan();
     let z = 0.5 * depth;
+    let groove_width = super::calculate_groove_width(groove, radius);
+    let gap = groove.gap as f32;
     let point = |x: f32, y: f32, z: f32| {
         let p = local_frame.transform_point(Point3d::new(x.into(), y.into(), z.into()));
         [p.x, p.y, p.z]
     };
     let eps = triangle_epsilon(mesh);
-    [-1.0, 1.0].into_iter().all(|side| {
-        [
-            (mouth + taper, neck - taper, z),
-            (neck + taper, mouth + taper, -z),
-        ]
-        .into_iter()
-        .all(|(x0, x1, h)| line_hits(mesh, point(side * x0, -y, h), point(side * x1, y, h), eps))
+    (0..groove.count).all(|index| {
+        let factor = -0.5 * (groove.count - 1) as f32 + index as f32;
+        let offset = factor * (gap + groove_width);
+        [-1.0, 1.0].into_iter().all(|side| {
+            [
+                (mouth + taper, neck - taper, z),
+                (neck + taper, mouth + taper, -z),
+            ]
+            .into_iter()
+            .all(|(x0, x1, h)| {
+                line_hits(
+                    mesh,
+                    point(side * x0 + offset, -y, h),
+                    point(side * x1 + offset, y, h),
+                    eps,
+                )
+            })
+        })
     })
 }
 

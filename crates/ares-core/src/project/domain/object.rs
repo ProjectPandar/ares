@@ -16,6 +16,7 @@ impl ProjectObject {
             id,
             backup_id: None,
             cut_identity: None,
+            multi_groove: false,
             name: metadata.0,
             module: metadata.1,
             object_overrides: metadata.2,

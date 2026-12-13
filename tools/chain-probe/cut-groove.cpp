@@ -119,9 +119,9 @@ static Json object_json(const ModelObject &object)
             {"bed_z_min", object.min_z()}, {"bed_z_max", object.max_z()}};
 }
 
-// Single centered groove: the four preview lines used by has_valid_groove.
+// Preview lines for each groove used by GLGizmoCut3D::has_valid_groove.
 static Json groove_line_hits(const ModelObject &source, const Transform3d &plane,
-                             const Cut::Groove &groove, float radius)
+                             const Cut::Groove &groove, float radius, int count, float gap)
 {
     const auto &volume = *source.volumes.front();
     const Transform3d local = (source.instances.front()->get_matrix() * volume.get_matrix()).inverse() * plane;
@@ -131,16 +131,22 @@ static Json groove_line_hits(const ModelObject &source, const Transform3d &plane
     const float y = 0.5f * (1.5f * (1.5f * radius));
     const float taper = y * tan(groove.angle);
     const float z = 0.5f * groove.depth;
+    const float outer = std::max(mouth + taper, neck + taper);
     Json hits = Json::array();
-    for (float side : {-1.f, 1.f}) {
-        const auto line = [&](float x0, float x1, float h) {
-            const Vec3d origin = local * Vec3f(side * x0, -y, h).cast<double>();
-            const Vec3d end = local * Vec3f(side * x1, y, h).cast<double>();
-            const Vec3d dir = (end - origin).normalized();
-            return !mesh.query_ray_hits(origin, dir).empty() || !mesh.query_ray_hits(origin, -dir).empty();
-        };
-        hits.push_back(line(mouth + taper, neck - taper, z));
-        hits.push_back(line(neck + taper, mouth + taper, -z));
+    for (int i = 0; i < count; ++i) {
+        const float factor_start = -.5 * (count - 1);
+        const float factor = factor_start + i;
+        const float shift = factor * (gap + 2 * outer);
+        for (float side : {-1.f, 1.f}) {
+            const auto line = [&](float x0, float x1, float h) {
+                const Vec3d origin = local * Vec3f(side * x0 + shift, -y, h).cast<double>();
+                const Vec3d end = local * Vec3f(side * x1 + shift, y, h).cast<double>();
+                const Vec3d dir = (end - origin).normalized();
+                return !mesh.query_ray_hits(origin, dir).empty() || !mesh.query_ray_hits(origin, -dir).empty();
+            };
+            hits.push_back(line(mouth + taper, neck - taper, z));
+            hits.push_back(line(neck + taper, mouth + taper, -z));
+        }
     }
     return hits;
 }
@@ -242,8 +248,8 @@ int main(int argc, char **argv)
         groove.width_tolerance = input.value("width_tolerance", 0.1f);
         const int groove_count = input.value("count", 1);
         const float groove_gap = input.value("gap", 10.f);
-        if (groove_count != 1)
-            throw std::runtime_error("fixture adapter only checks single-groove admission");
+        if (groove_count < 1 || groove_count > 100)
+            throw std::runtime_error("Count outside GUI range");
         result["groove"] = {{"depth", groove.depth}, {"width", groove.width},
                              {"flaps_angle_degrees", groove.flaps_angle * 180.f / float(PI)},
                              {"angle_degrees", groove.angle * 180.f / float(PI)},
@@ -252,7 +258,7 @@ int main(int argc, char **argv)
                              {"inverse_zoom", inverse_zoom}, {"bbox_radius", radius},
                              {"calculated_width", Cut::calculate_groove_width(groove, radius)}};
         const bool flaps_fit = -2.f * groove.depth / tan(groove.flaps_angle) <= groove.width;
-        const Json hits = groove_line_hits(*source, Geometry::translation_transform(center) * rotation, groove, radius);
+        const Json hits = groove_line_hits(*source, Geometry::translation_transform(center) * rotation, groove, radius, groove_count, groove_gap);
         const bool admitted = flaps_fit && std::all_of(hits.begin(), hits.end(), [](const Json &hit) { return hit.get<bool>(); });
         result["admission"] = {{"flaps_fit", flaps_fit}, {"line_hits", hits}, {"allowed", admitted}};
         if (!admitted) {

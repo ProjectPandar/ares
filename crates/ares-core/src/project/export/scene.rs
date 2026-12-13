@@ -4,7 +4,7 @@ use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{Project, ProjectVolumeType, SliceError};
+use crate::{Point3d, Project, ProjectVolumeType, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
 
@@ -82,6 +82,11 @@ pub(crate) fn write(
             if let Some(extruder) = object.region_overrides().extruder {
                 metadata.push(field("extruder", extruder.0.to_string()));
             }
+            let cut_shift = object
+                .multi_groove
+                .then(|| geometry::cut_mesh_center_shift(object))
+                .flatten()
+                .unwrap_or(0.0);
             let parts = object
                 .volumes()
                 .iter()
@@ -123,6 +128,12 @@ pub(crate) fn write(
                         part.metadata
                             .push(field("extruder", extruder.0.to_string()));
                     }
+                    if object.multi_groove {
+                        part.mesh.use_f32_vertices = true;
+                    }
+                    if cut_shift != 0.0 {
+                        shift_mesh_z(&mut part.mesh, cut_shift);
+                    }
                     Ok(part)
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
@@ -133,7 +144,9 @@ pub(crate) fn write(
                     .instances()
                     .iter()
                     .map(|instance| geometry::Instance {
-                        transform: instance.transform(),
+                        transform: instance
+                            .transform()
+                            .pretranslated(Point3d::new(0.0, 0.0, cut_shift)),
                         printable: instance.printable(),
                         assemble: instance.assemble(),
                     })
@@ -164,6 +177,12 @@ pub(crate) fn write(
         ),
         Some(&scene),
     )
+}
+
+fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
+    for vertex in &mut mesh.vertices {
+        vertex[2] -= shift as f32;
+    }
 }
 
 fn retain_part_settings(
