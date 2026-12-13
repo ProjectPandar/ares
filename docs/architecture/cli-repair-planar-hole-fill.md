@@ -97,7 +97,9 @@ annotations (upstream reassigns painting through its saved state at
 
 - Non-planar loops (bent or curved), including the CDT2-eligible but
   non-exact-planar class: a faithful CDT2-connectivity port is the
-  follow-up slice, with per-mesh proof against Native.
+  follow-up slice, with per-mesh proof against Native. (Shape of the
+  class: a cube with top and one side face removed has one bent loop;
+  upstream fills it, this port keeps refusing it.)
 - Loops over the Delaunay/cubic fallbacks in `triangulate_hole`,
   fan fills, and nested planar groups (`fill_planar_region`).
 - Inconsistent winding and non-manifold edges (orientation repair
@@ -125,9 +127,6 @@ the tracked fixture member:
   loop whose fill the layer planes cross): admitted, G-code
   byte-equal — the triangulation-independence witness, since the
   ear-clipping diagonal need not be CGAL's;
-- cube with top and one side face removed (bent, non-planar loop):
-  refused with the closed-shell reason, no G-code, while Native
-  slices its filled mesh.
 
 Census reach of the admitted class at the base: 7 of the 249 remaining
 refusals (2 distinct meshes, both horizontal caps in the corpus; the
