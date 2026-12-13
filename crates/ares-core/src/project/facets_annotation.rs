@@ -14,6 +14,19 @@ pub(crate) use selector::{
 /// `ObjectBase::s_last_timestamp` (`ObjectID.hpp:135`).
 static LAST_TIMESTAMP: AtomicU64 = AtomicU64::new(0);
 
+/// True when one annotation entry is a single leaf node consuming the whole
+/// entry (no split sides).
+fn is_leaf_entry(entry: &[u8]) -> bool {
+    let Some(&code) = entry.first() else {
+        return false;
+    };
+    if code & 3 != 0 {
+        return false;
+    }
+    let mut cursor = 1;
+    leaf_state(code, entry, &mut cursor).is_some() && cursor == entry.len()
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct TriangleCodes<const MAX_STATE: u8 = 16>(Vec<u8>);
 
@@ -172,6 +185,53 @@ impl FacetsAnnotation {
                 })
                 .collect(),
         )
+    }
+
+    fn entry(&self, triangle: usize) -> Option<&[u8]> {
+        let index = self
+            .mapping
+            .binary_search_by_key(&triangle, |entry| entry.0)
+            .ok()?;
+        let end = self
+            .mapping
+            .get(index + 1)
+            .map_or(self.codes.len(), |entry| entry.1);
+        Some(&self.codes[self.mapping[index].1..end])
+    }
+
+    /// Rebuild this annotation over replacement faces from exact-cleanup
+    /// provenance groups (output face -> source faces). A group contributes
+    /// its entry only when every painted member carries the same single-leaf
+    /// entry; splits and conflicts return `None`.
+    pub(crate) fn remap_onto(&self, provenance: &[Vec<usize>]) -> Option<Self> {
+        let mut annotation = Self::default();
+        for (triangle, group) in provenance.iter().enumerate() {
+            let entry = self.group_leaf_entry(group)?;
+            if let Some(entry) = entry {
+                annotation.mapping.push((triangle, annotation.codes.len()));
+                annotation.codes.extend_from_slice(entry);
+            }
+        }
+        if !annotation.mapping.is_empty() {
+            annotation.touch();
+        }
+        Some(annotation)
+    }
+
+    fn group_leaf_entry(&self, group: &[usize]) -> Option<Option<&[u8]>> {
+        let mut entry: Option<&[u8]> = None;
+        for &source in group {
+            let Some(source_entry) = self.entry(source) else {
+                continue;
+            };
+            if !is_leaf_entry(source_entry)
+                || entry.is_some_and(|existing| existing != source_entry)
+            {
+                return None;
+            }
+            entry = Some(source_entry);
+        }
+        Some(entry)
     }
 
     pub(crate) fn used_states(&self) -> [bool; 17] {

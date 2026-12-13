@@ -6,15 +6,19 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 mod multi;
 mod self_intersection;
 
-pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
+pub(super) fn exact_cleanup(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
     let components = multi::partition(vertices.len(), faces);
     if components.len() > 1 {
-        return multi::admit_unchanged(vertices, faces, &components);
+        return multi::admit_unchanged(vertices, faces, &components)
+            .map(|()| (0..faces.len()).map(|i| vec![i]).collect());
     }
     exact_single(vertices, faces)
 }
 
-fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
+fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<usize>>, SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
             "STL repair requires one vertex-connected input shell",
@@ -22,7 +26,7 @@ fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceE
     }
     // clean_soup uses the lowest original index for exact coincident vertices.
     let merged = merged_indices(vertices);
-    let mut cleaned = cleaned_faces(faces, &merged)?;
+    let (mut cleaned, provenance) = cleaned_faces(faces, &merged)?;
     let Some(used) = closed_shell(&cleaned) else {
         return Err(unsupported(
             "STL repair requires one closed consistently wound shell after exact cleanup",
@@ -65,7 +69,7 @@ fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceE
         }
         *faces = cleaned;
     }
-    Ok(())
+    Ok(provenance)
 }
 
 pub(super) fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
@@ -77,10 +81,18 @@ pub(super) fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
         .collect()
 }
 
-pub(super) fn cleaned_faces(faces: &[Face], merged: &[usize]) -> Result<Vec<Face>, SliceError> {
+pub(super) fn cleaned_faces(
+    faces: &[Face],
+    merged: &[usize],
+) -> Result<(Vec<Face>, Vec<Vec<usize>>), SliceError> {
     let mut cleaned = Vec::with_capacity(faces.len());
+    let mut provenance: Vec<Vec<usize>> = Vec::new();
     let mut seen = HashMap::new();
-    for face in faces.iter().map(|face| face.map(|i| merged[i])) {
+    for (source, face) in faces
+        .iter()
+        .enumerate()
+        .map(|(source, face)| (source, face.map(|i| merged[i])))
+    {
         let [a, b, c] = face;
         if a == b || b == c || a == c {
             continue;
@@ -90,16 +102,20 @@ pub(super) fn cleaned_faces(faces: &[Face], merged: &[usize]) -> Result<Vec<Face
         let odd = (a > b) ^ (b > c) ^ (a > c);
         match seen.entry(key) {
             Entry::Vacant(entry) => {
-                entry.insert(odd);
+                entry.insert((odd, cleaned.len()));
                 cleaned.push(face);
+                provenance.push(vec![source]);
             }
-            Entry::Occupied(entry) if *entry.get() != odd => {
+            Entry::Occupied(entry) if entry.get().0 != odd => {
                 return Err(unsupported("STL repair of opposite coincident faces"));
             }
-            Entry::Occupied(_) => {}
+            Entry::Occupied(entry) => {
+                let kept = entry.get().1;
+                provenance[kept].push(source);
+            }
         }
     }
-    Ok(cleaned)
+    Ok((cleaned, provenance))
 }
 
 fn find(parents: &mut [usize], mut i: usize) -> usize {
