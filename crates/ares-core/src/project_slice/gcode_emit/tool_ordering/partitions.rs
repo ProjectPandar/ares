@@ -65,7 +65,7 @@ pub(super) fn fill(
     let smooth = settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
     let belt = settings.printer.remaining.belt_printer.0;
     for layer in layers.iter_mut() {
-        layer.has_wipe_tower |= ((layer.has_object || (belt && layer.has_support))
+        layer.has_wipe_tower |= ((layer.has_object || layer.has_support)
             && (smooth || layer.wipe_tower_partitions > 0))
             || (!belt && layer.print_z < object_bottom_z + EPSILON);
     }
