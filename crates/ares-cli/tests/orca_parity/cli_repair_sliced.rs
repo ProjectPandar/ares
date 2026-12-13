@@ -17,8 +17,8 @@ fn tracked_fixture() -> PathBuf {
 mod meshes;
 
 use meshes::{
-    U_POLYGON, corner_pushed_cube, exported_mesh, flipped_cube, folded_cube, l_prism, mesh_fixture,
-    prism,
+    U_POLYGON, box_and_holed_box, corner_pushed_cube, double_holed_box, exported_mesh,
+    flipped_cube, folded_cube, holed_box, l_prism, mesh_fixture, prism,
 };
 
 #[test]
@@ -86,6 +86,43 @@ fn cli_repair_inverted_inner_saved_volume_matches_native() {
 #[test]
 fn cli_repair_two_l_prisms_saved_volume_matches_native() {
     compare_resaved("two-lprisms.3mf", two_l_prisms());
+}
+
+#[test]
+fn cli_repair_holed_box_saved_volume_matches_native() {
+    compare_resaved("holed-box.3mf", holed_box());
+}
+
+#[test]
+fn cli_repair_double_holed_box_saved_volume_matches_native() {
+    compare_resaved("double-holed-box.3mf", double_holed_box());
+}
+
+#[test]
+fn cli_repair_box_and_holed_box_saved_volume_matches_native() {
+    compare_resaved("box-and-holed-box.3mf", box_and_holed_box());
+}
+
+#[test]
+fn cli_repair_export_3mf_holed_box_mesh_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-repair-export3mf-holed-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let fixture = materialize("holed.3mf", &mesh_fixture(holed_box()));
+    let resaved = resaved_by_native(&runner, &root, &fixture);
+    let expected = exported_mesh(runner.bin(), &root, "native", &resaved);
+    let actual = exported_mesh(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        "ares",
+        &resaved,
+    );
+    assert_eq!(actual, expected, "{root:?}");
 }
 
 #[test]

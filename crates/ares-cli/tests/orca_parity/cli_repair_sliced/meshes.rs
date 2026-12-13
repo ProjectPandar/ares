@@ -11,6 +11,11 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use super::{MODEL_MEMBER, tracked_fixture};
 use crate::case_support::cli_no_check::run;
 
+#[path = "tunnels.rs"]
+pub(super) mod tunnels;
+
+pub(super) use tunnels::{box_and_holed_box, double_holed_box, holed_box};
+
 pub(super) fn mesh_fixture((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> {
     let mut archive_in =
         ZipArchive::new(Cursor::new(fs::read(tracked_fixture()).unwrap())).unwrap();
