@@ -214,7 +214,7 @@ fn prepare_weak_modifier_segments(
     }
     // Split enforced edges into segments of at most the oversampling
     // step, with truncating casts like upstream's `cast<coord_t>()`.
-    let step_scaled = ENFORCER_OVERSAMPLING_MM * scale.factor();
+    let step_scaled = scale.scaled_delta(ENFORCER_OVERSAMPLING_MM);
     let count = perimeter.len();
     let mut new_points = Vec::with_capacity(count * 10);
     for i in 0..count {
