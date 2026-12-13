@@ -8,7 +8,6 @@ use crate::{
 };
 
 mod manual_filament;
-mod painted_fuzzy;
 mod print_volume;
 mod report;
 pub(crate) use print_volume::{
@@ -281,7 +280,6 @@ pub(super) fn apply_plate(
         None => resolve_bounded_project_config(&project)?,
     };
     super::belt::admit(&project, &resolved)?;
-    painted_fuzzy::validate(&project, &resolved)?;
     let validation_warnings = if validation.print {
         crate::print::validate::validate_applied_project(
             &project,
