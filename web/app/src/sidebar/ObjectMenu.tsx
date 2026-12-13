@@ -42,7 +42,7 @@ const INSTANCE_ITEMS = [
 ] as const;
 
 /**
- * The object list's right-click menu, as far as ported: "Delete", the instance items, "Center", "Drop", the
+ * The object list's right-click menu, as far as ported: "Clone", "Delete", the instance items, "Center", "Drop", the
  * transform submenu's "Mirror" items and "Scale to build volume" of the object menu (GUI_Factories.cpp:1765). Mirror and scale act on the object's first instance, as the object
  * panel does; Center and Drop act on the whole object, and Center also heads the multi-object
  * selection menu (GUI_Factories.cpp:2224). Closes on a pick, Escape or a click elsewhere.
@@ -54,6 +54,7 @@ export function ObjectMenu({
   position,
   onClose,
   onCopies,
+  onClone,
 }: {
   objectId: number;
   /** Opened on an instance item: "Delete" removes that instance. */
@@ -63,6 +64,8 @@ export function ObjectMenu({
   onClose: () => void;
   /** Opens the "Set number of instances" dialog. */
   onCopies: () => void;
+  /** Opens the "Clone" dialog. */
+  onClone: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const selected = useApp((state) => state.filamentSelection);
@@ -137,6 +140,23 @@ export function ObjectMenu({
       )}
       {volume === undefined && targets.length === 1 && (
         <>
+          {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385):
+              an object item only; an instance item's clone is deferred. */}
+          {instance === undefined && (
+            <button
+              type="button"
+              role="menuitem"
+              title="Clone the selected object"
+              aria-keyshortcuts="Control+K"
+              disabled={slicing || object < 0}
+              onClick={() => {
+                onClose();
+                onClone();
+              }}
+            >
+              Clone
+            </button>
+          )}
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"

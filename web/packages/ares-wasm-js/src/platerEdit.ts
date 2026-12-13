@@ -89,6 +89,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.toggleAutoDrop(Uint32Array.from(edit.objects));
     case "setAutoDrop":
       return session.setAutoDrop(Uint32Array.from(edit.objects), edit.value);
+    case "cloneObject":
+      return session.cloneObject(edit.object, edit.count, edit.arrange, JSON.stringify(edit.settings));
     case "deleteInstance":
       return session.deleteInstance(edit.object, edit.instance);
     case "deleteAllObjects":
