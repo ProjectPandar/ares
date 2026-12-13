@@ -56,6 +56,9 @@ mod saved_precise_seam;
 #[path = "export_3mf/saved_seam_painted.rs"]
 mod saved_seam_painted;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_supports_painted.rs"]
+mod saved_supports_painted;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
 #[path = "export_3mf/unsliced_previews.rs"]
