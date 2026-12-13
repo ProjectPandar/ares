@@ -46,7 +46,7 @@ pub(super) fn admit_unchanged(
     let mut shells = Vec::with_capacity(components.len());
     for component in components {
         let original: Vec<Face> = component.iter().map(|&index| faces[index]).collect();
-        let cleaned = cleaned_faces(&original, &merged)?;
+        let (cleaned, _) = cleaned_faces(&original, &merged)?;
         let Some(used) = closed_shell(&cleaned) else {
             return Err(unsupported(
                 "STL repair requires one closed consistently wound shell after exact cleanup",
