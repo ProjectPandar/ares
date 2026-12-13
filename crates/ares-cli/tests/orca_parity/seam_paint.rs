@@ -7,7 +7,7 @@ use crate::{
 
 const UPSTREAM: &[&str] = &[
     "Format/bbs_3mf.cpp:357,4041,5389-5390,7773-7780",
-    "GCode/SeamPlacer.cpp:601-979,1077-1156,1176-1275,1498-1627,2005-2083",
+    "GCode/SeamPlacer.cpp:557-979,1077-1156,1176-1275,1498-1627,2005-2083",
 ];
 const VARIANTS: [&str; 5] = ["plain", "front", "rear", "both", "side"];
 
@@ -135,3 +135,29 @@ printer_cases!(
     mk4_both_annotations,
     mk4_side_paint
 );
+
+const SEAMDIFFER: &[u8] =
+    include_bytes!("../../../../tests/parity/saved-seam-painted/seamdiffer.3mf");
+const SEAMGAP: &[u8] = include_bytes!("../../../../tests/parity/saved-seam-painted/seamgap.3mf");
+
+#[test]
+fn fully_enforcer_painted_object_slices_with_paint_normalized() {
+    native_stream_case::check(
+        ("seam-paint", UPSTREAM),
+        "seamdiffer",
+        SEAMDIFFER,
+        "3112f7d08cfd3b50f91e1958822ff7cea95138cee068a0c07951fe0d66c79c08",
+        (false, |_, _| {}),
+    );
+}
+
+#[test]
+fn mid_edge_paint_gap_keeps_painted_seam_placement() {
+    native_stream_case::check(
+        ("seam-paint", UPSTREAM),
+        "seamgap",
+        SEAMGAP,
+        "134d341f2b96973da705539dae86fd0709a484888edf480e6aa2ff6cded649be",
+        (false, |_, _| {}),
+    );
+}
