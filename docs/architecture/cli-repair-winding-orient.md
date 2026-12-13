@@ -102,8 +102,11 @@ Ported steps, named after the upstream function so a later combined
 
 The result then flows through the existing gates unchanged (flat-shell
 refusal, overly self-intersecting refusal, weld detection with the
-`rotate_right(1)` export rotation, and the domain paint-remap refusal
-for volumes carrying facet paint state).
+`rotate_right(1)` export rotation, and the domain provenance paint
+remap: a flip swaps two corners of one face and the rotation is
+cyclic, so each output face keeps its cleaned-face provenance group
+and facet paint transplants exactly as upstream's saved-painting
+restore does; only split or conflicting provenance groups refuse).
 
 ## Deferred
 
