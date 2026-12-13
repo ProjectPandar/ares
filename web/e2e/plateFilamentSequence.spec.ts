@@ -18,6 +18,8 @@ const OTHERS = "Other layer filament sequence";
 
 const status = (page: Page) => page.getByTestId("status");
 const plateRow = (page: Page, id: number) => page.getByRole("treeitem", { name: new RegExp(`^Plate ${id}\\b`) });
+/** Selects by the name label: a click at the row's centre lands on the arrange icon, not the row. */
+const selectPlateRow = (page: Page, id: number) => plateRow(page, id).locator(".object-name").click();
 const settingsIcon = (page: Page, id: number) =>
   page.getByRole("button", { name: `Customize plate ${id}`, exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Plate Settings" });
@@ -125,7 +127,7 @@ function savedPlateSequences(project: string) {
 
 /** Slices plate 1, exports its G-code, and returns the capture's path and lines. */
 async function slicePlate1(page: Page, work: string) {
-  await plateRow(page, 1).click();
+  await selectPlateRow(page, 1);
   await action(page, "Slicing options").click();
   await page.getByRole("menuitemradio", { name: "Slice plate" }).click();
   await action(page, "Slice plate").click();
