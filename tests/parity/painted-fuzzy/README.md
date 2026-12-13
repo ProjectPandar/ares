@@ -87,7 +87,6 @@ Both inputs are single-volume, single-filament (every per-filament list
 trimmed to one entry) and Native-resaved; they use the same retained
 classic/Ripple/displacement settings as the cube pair above. See
 `docs/architecture/painted-fuzzy-ripple-anchor-spec.md`.
-Deferred: MMU+fuzzy, beam+fuzzy, nonzero XY, and broader scope.
 
 Three plate-cardinality cases (all Ripple, classic, displacement,
 Native-resaved, project settings unchanged from the painted stock
@@ -109,3 +108,14 @@ the pause tag and machine pause code); a two-layer raft with support
 off; xy contour compensation 0.15 on the painted cube; and xy hole
 compensation 0.15 on the holed block. All other clauses of the bounded
 domain are retained.
+
+The five multifilament projects are Native-round-tripped resaves (classic
+Ripple displacement, a single volume per object, support/raft/XY off) extending the
+admitted domain: a prism with two distinct filament diameters; the stock
+painted cube plus a second cube object on extruder 2 with the prime tower
+on; a prism with MMU-painted facets plus fuzzy paint; the same prism with
+the interlocking beam on; and the same prism with two diameters, prime
+tower and MMU facets together. Exact input identities, sources and
+effective settings are in manifest. All other clauses (one volume per
+object, no custom plate G-codes, no support/raft, zero XY) are retained.
+
