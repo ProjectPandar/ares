@@ -62,3 +62,11 @@ asserts, from the Native G-code itself, non-closed outer/inner wall blocks
 above the first layer carrying Ripple-subdivided points (the bare open
 junction path has only a handful of points), proving painted fuzzification
 acted on the open path. All other clauses of the frozen domain are retained.
+
+The diagonal-prism cases paint triangles 5 and 11 of a prism mesh: the
+painted boundary crosses two adjacent vertical walls diagonally, so the
+classic masked Ripple segments have a moving endpoint at every layer.
+Both inputs are single-volume, single-filament (every per-filament list
+trimmed to one entry) and Native-resaved; they use the same retained
+classic/Ripple/displacement settings as the cube pair above. See
+`docs/architecture/painted-fuzzy-ripple-anchor-spec.md`.

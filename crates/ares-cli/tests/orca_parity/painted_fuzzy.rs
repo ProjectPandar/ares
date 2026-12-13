@@ -18,7 +18,7 @@ const UPSTREAM: &[&str] = &[
     "PerimeterGenerator.cpp:407-424,2645-2647",
 ];
 // (label, input sha256, fuzzy_skin_mode, wall_generator, spiral_mode, thin-wall)
-const CASES: [(&str, &str, &str, &str, &str, bool); 9] = [
+const CASES: [(&str, &str, &str, &str, &str, bool); 11] = [
     (
         "stock-fuzzy-unpainted",
         "603c3228513e194c6fccabea843ba3640b3b96aefa7b4728ea902c9f59fa8357",
@@ -89,6 +89,22 @@ const CASES: [(&str, &str, &str, &str, &str, bool); 9] = [
         "displacement",
         "arachne",
         "1",
+        false,
+    ),
+    (
+        "diagonal-prism-painted",
+        "5f7bb0a06703c5f67c273f321aaa4034573a8d6bea7446d092381aa3e55ccb41",
+        "displacement",
+        "classic",
+        "0",
+        false,
+    ),
+    (
+        "diagonal-prism-small-painted",
+        "7288c86ce88e0a5e7c04edbc78309e763bfea5f4b3ea7e0d8417362a0052fe77",
+        "displacement",
+        "classic",
+        "0",
         false,
     ),
 ];
@@ -365,4 +381,14 @@ fn painted_fuzzy_arachne_thinwall_open_path() {
 #[test]
 fn painted_fuzzy_arachne_spiral_vase() {
     check(8);
+}
+
+#[test]
+fn painted_fuzzy_diagonal_prism() {
+    check(9);
+}
+
+#[test]
+fn painted_fuzzy_diagonal_prism_small() {
+    check(10);
 }
