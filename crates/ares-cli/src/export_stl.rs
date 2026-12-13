@@ -20,6 +20,7 @@ struct ExportRequest<'a> {
     convert_unit: bool,
     orient: bool,
     arrange_default: bool,
+    arrange_forced: bool,
     arrange_options: (bool, Option<bool>),
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
@@ -68,6 +69,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
         convert_unit: false,
         orient: false,
         arrange_default: false,
+        arrange_forced: false,
         arrange_options: (false, None),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
@@ -183,6 +185,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         convert_unit: args.convert_unit,
         orient: args.orient == Some(1),
         arrange_default,
+        arrange_forced: args.arrange.forced(),
         arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
@@ -250,7 +253,16 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     {
         crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
     }
-    let artifacts = if args.arrange_default && !files.is_empty() {
+    let saved_any = files
+        .iter()
+        .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    if saved_any && args.arrange_forced {
+        return Err(failure(
+            StlExportFailure::Unsupported,
+            "unsupported STL export option --arrange".to_owned(),
+        ));
+    }
+    let artifacts = if args.arrange_default && !saved_any && !files.is_empty() {
         validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
         let settings_files = crate::preset_sources::read_preset_files(&args.load_settings)?;
         let filament_files = crate::preset_sources::read_preset_files(&args.load_filaments)?;
@@ -303,7 +315,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    if !(args.arrange_default && !files.is_empty()) {
+    if !(args.arrange_default && !saved_any && !files.is_empty()) {
         validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
     }
     let dir = args
