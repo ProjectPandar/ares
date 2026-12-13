@@ -3,6 +3,8 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod self_intersection;
+
 pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<(), SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
@@ -42,9 +44,19 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
             "STL repair requires one closed consistently wound shell after exact cleanup",
         ));
     };
-    if !outward_convex(vertices, &cleaned, used) {
+    let (convex, flat) = outward_convex(vertices, &cleaned, used);
+    if flat {
         return Err(unsupported(
             "STL repair requires an outward convex shell enclosing volume",
+        ));
+    }
+    // Closed oriented shells Native takes unchanged
+    // (`MeshRepair.cpp:340-366`) are admitted without the convexity gate
+    // only when proven free of proper self-intersections; shells Native
+    // would repair locally (`MeshRepair.cpp:850-874`) stay refused here.
+    if !convex && !self_intersection::is_intersection_free(vertices, &cleaned) {
+        return Err(unsupported(
+            "STL repair requires a self-intersection-free shell",
         ));
     }
     if cleaned != *faces {
@@ -119,7 +131,7 @@ fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
     .then_some(used)
 }
 
-fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> bool {
+fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> (bool, bool) {
     let used: Vec<_> = used
         .into_iter()
         .map(|i| (i, vertices[i].map(f64::from)))
@@ -127,15 +139,21 @@ fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> 
     let origin = vertices[faces[0][0]].map(f64::from);
     let mut area = 0.0;
     let mut volume = 0.0;
+    let mut convex = true;
     for face in faces {
         let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
         let normal = cross(minus(b, a), minus(c, a));
-        if normal == [0.0; 3]
-            || used
-                .iter()
-                .any(|&(i, p)| !face.contains(&i) && dot(normal, minus(p, a)) > 0.0)
+        if normal == [0.0; 3] {
+            // A zero-area face keeps the shell on the refusal path.
+            convex = false;
+            area = f64::NAN;
+            continue;
+        }
+        if used
+            .iter()
+            .any(|&(i, p)| !face.contains(&i) && dot(normal, minus(p, a)) > 0.0)
         {
-            return false;
+            convex = false;
         }
         area += dot(normal, normal).sqrt() * 0.5;
         volume += dot(normal, minus(a, origin)) / 6.0;
@@ -149,5 +167,7 @@ fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> 
         f64::from(max) - f64::from(min)
     });
     // Same dimension-scaled flat-shell cutoff as repair_soup.
-    volume > 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area
+    let cutoff = 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area;
+    let flat = volume.partial_cmp(&cutoff) != Some(std::cmp::Ordering::Greater);
+    (convex, flat)
 }
