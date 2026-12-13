@@ -15,6 +15,7 @@ import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
+import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
@@ -97,6 +98,7 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
+  const [clone, setClone] = useState<number | null>(null);
   const theme = useApp((state) => state.theme);
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
@@ -174,6 +176,14 @@ export function ViewportView({
       if (!cmdDown(event) && key === "v") {
         event.preventDefault();
         void togglePrintableSelection();
+        return;
+      }
+      // CloneSelected (`Shortcuts.cpp:86`, Ctrl+K): the object menu's Clone
+      // dialog for the selected object (`Plater::clone_selection`).
+      if (cmdDown(event) && key === "k") {
+        event.preventDefault();
+        const chosen = useApp.getState().selectedObject;
+        if (chosen !== null) setClone(chosen);
         return;
       }
       const mode = GIZMO_KEYS[key];
@@ -285,6 +295,7 @@ export function ViewportView({
     gizmoOpen.current = gizmo !== null;
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
+  const cloneIndex = loaded?.objects.findIndex(({ id }) => id === clone) ?? -1;
   useEffect(
     () => viewport?.setSelected(selected, editable && shown ? (layerHeightOverlay ?? null) : null),
     [viewport, selected, layerHeightOverlay, editable, shown],
@@ -363,6 +374,7 @@ export function ViewportView({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(menu.objectId)}
+          onClone={() => setClone(menu.objectId)}
         />
       )}
       {copiesIndex >= 0 && (
@@ -372,6 +384,7 @@ export function ViewportView({
           onClose={() => setCopies(null)}
         />
       )}
+      {cloneIndex >= 0 && <CloneDialog object={cloneIndex} onClose={() => setClone(null)} />}
       {children}
     </div>
   );
