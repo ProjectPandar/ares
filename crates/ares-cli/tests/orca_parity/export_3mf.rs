@@ -53,6 +53,9 @@ mod saved_nonordinary;
 #[path = "export_3mf/saved_nonprintable_instances.rs"]
 mod saved_nonprintable_instances;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_orient.rs"]
+mod saved_orient;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_painted.rs"]
 mod saved_painted;
 #[cfg(target_os = "linux")]
