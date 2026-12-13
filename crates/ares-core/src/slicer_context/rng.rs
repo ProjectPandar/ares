@@ -63,6 +63,54 @@ impl Mt19937 {
         (minimum as u32).wrapping_add((product >> 32) as u32) as i32
     }
 
+    /// libstdc++15 `bits/uniform_int_dist.h:252-278` (`_S_nd<uint64_t>`)
+    /// and `:318-331`: an `mt19937` engine selects the 64-bit-product
+    /// downscale with the range truncated to `u32`.
+    fn nd_range(&mut self, range: u32) -> u32 {
+        let mut product = u64::from(self.next_u32()) * u64::from(range);
+        let mut low = product as u32;
+        if low < range {
+            let threshold = range.wrapping_neg() % range;
+            while low < threshold {
+                product = u64::from(self.next_u32()) * u64::from(range);
+                low = product as u32;
+            }
+        }
+        (product >> 32) as u32
+    }
+
+    /// libstdc++15 `std::shuffle` (`bits/stl_algo.h:3734-3770`) for
+    /// `mt19937`: the pairwise fast path when the engine range covers the
+    /// squared element count, otherwise the per-element fallback.
+    pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
+        let count = items.len();
+        if count < 2 {
+            return;
+        }
+        let urange = count as u64;
+        if u64::from(u32::MAX) / urange >= urange {
+            let mut index = 1_usize;
+            if urange.is_multiple_of(2) {
+                let position = self.nd_range(2) as usize;
+                items.swap(index, position);
+                index += 1;
+            }
+            while index != count {
+                let swap_range = (index + 1) as u64;
+                let draw = u64::from(self.nd_range((swap_range * (swap_range + 1)) as u32));
+                items.swap(index, (draw / (swap_range + 1)) as usize);
+                index += 1;
+                items.swap(index, (draw % (swap_range + 1)) as usize);
+                index += 1;
+            }
+            return;
+        }
+        for index in 1..count {
+            let position = self.nd_range((index + 1) as u32) as usize;
+            items.swap(index, position);
+        }
+    }
+
     pub(crate) fn unit(&mut self) -> f64 {
         let low = f64::from(self.next_u32());
         let high = f64::from(self.next_u32());
