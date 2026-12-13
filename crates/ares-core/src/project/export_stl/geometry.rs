@@ -5,7 +5,7 @@ mod mesh;
 use quick_xml::{Reader, events::Event};
 
 use super::super::{
-    ArchiveLimits, PackagePath, Point3d, ProjectArchive, StlUnit, Transform3d,
+    ArchiveLimits, PackagePath, Point3d, ProjectArchive, ProjectVolumeType, StlUnit, Transform3d,
     model_xml::{ModelDocument, ModelObjectType, ModelUnit},
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
@@ -15,6 +15,7 @@ use super::{
 };
 
 const MODEL: &str = "3D/3dmodel.model";
+const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 
 pub(crate) use mesh::Mesh;
 
@@ -28,6 +29,9 @@ pub(super) fn load(
         return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+        if is_saved_project(input, filename) {
+            return saved(input, unit);
+        }
         return plain(input, unit);
     }
     Err(unsupported(if unit.is_some() {
@@ -42,6 +46,11 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
     if is_3mf {
+        if is_saved_project(input, filename) {
+            return Err(unsupported(
+                "saved STL export does not support unit conversion",
+            ));
+        }
         let meshes = plain(input, None)?;
         return Ok(meshes
             .iter()
@@ -124,6 +133,101 @@ pub(super) fn mesh_from_model(
         mesh.unit_converted = true;
     }
     Ok(mesh)
+}
+
+pub(super) fn is_saved_project(input: &[u8], filename: &str) -> bool {
+    if !filename
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"))
+    {
+        return false;
+    }
+    let Ok(archive) = ProjectArchive::open(input, ArchiveLimits::PROJECT) else {
+        return false;
+    };
+    archive
+        .paths()
+        .any(|path| path.as_str().eq_ignore_ascii_case(MODEL_SETTINGS))
+}
+
+fn saved(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
+    if unit.is_some() {
+        return Err(unsupported(
+            "saved STL export does not support unit conversion",
+        ));
+    }
+    let project = crate::load_project(input)?;
+    if project.plates().len() > 1 {
+        return Err(unsupported("saved STL export requires at most one plate"));
+    }
+    let [object] = project.objects() else {
+        return Err(unsupported("saved STL export requires one object"));
+    };
+    let [volume] = object.volumes() else {
+        return Err(unsupported("saved STL export requires one volume"));
+    };
+    if volume.volume_type() != ProjectVolumeType::ModelPart || volume.precise_seam().is_some() {
+        return Err(unsupported("saved STL export requires a model part volume"));
+    }
+    let [instance] = object.instances() else {
+        return Err(unsupported("saved STL export requires one instance"));
+    };
+    if instance.transform().without_translation() != Transform3d::IDENTITY
+        || volume.transform().without_translation() != Transform3d::IDENTITY
+    {
+        return Err(unsupported(
+            "saved STL export requires translation-only transforms",
+        ));
+    }
+    let mesh_data = volume.mesh();
+    let painted = [
+        &mesh_data.supported_facets,
+        &mesh_data.seam_facets,
+        &mesh_data.mmu_segmentation_facets,
+        &mesh_data.fuzzy_skin_facets,
+    ]
+    .iter()
+    .any(|facets| !facets.mapping.is_empty() || !facets.codes.is_empty());
+    if painted {
+        return Err(unsupported("saved STL export requires an unpainted volume"));
+    }
+    if project.unsupported_cut_information || volume.cut_connector.is_some() {
+        return Err(unsupported(
+            "saved STL export does not support cut information",
+        ));
+    }
+    let name = object.name().to_owned();
+    if !leaf_name(&name) {
+        return Err(unsupported("saved STL export requires a named object"));
+    }
+    let vertices: Vec<Vertex> = mesh_data
+        .vertices()
+        .iter()
+        .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+        .collect();
+    let faces: Vec<Face> = mesh_data
+        .triangles()
+        .iter()
+        .map(|triangle| triangle.map(|index| index as usize))
+        .collect();
+    if vertices.is_empty() || faces.is_empty() {
+        return Err(invalid("empty saved STL export mesh"));
+    }
+    let mut mesh = Mesh {
+        name,
+        vertices,
+        faces,
+        center: [0.0; 3],
+        offset: [0.0; 3],
+        unit_converted: false,
+        from_plain_3mf: false,
+        from_saved_project: true,
+    };
+    mesh.vertices = mesh.oriented_vertices(
+        instance.transform().to_column_major(),
+        volume.transform().to_column_major(),
+    );
+    Ok(vec![mesh])
 }
 
 fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
