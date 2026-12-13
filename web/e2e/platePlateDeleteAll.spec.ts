@@ -53,7 +53,11 @@ test("the plate menu's Delete All empties the plate, and the other plate slices 
   await expect(tree.getByRole("treeitem")).toHaveCount(3);
   await page.screenshot({ path: `${artifacts}deleted.png` });
 
-  await tree.getByRole("treeitem", { name: /^Plate 1\b/ }).click();
+  // Select by the name label: a click at the row's centre lands on the arrange icon, not the row.
+  await tree
+    .getByRole("treeitem", { name: /^Plate 1\b/ })
+    .locator(".object-name")
+    .click();
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
   const [download] = await Promise.all([

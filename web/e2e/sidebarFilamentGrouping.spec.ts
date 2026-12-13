@@ -17,6 +17,8 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/sidebar-filament-g
 
 const status = (page: Page) => page.getByTestId("status");
 const plateRow = (page: Page, id: number) => page.getByRole("treeitem", { name: new RegExp(`^Plate ${id}\\b`) });
+/** Selects by the name label: a click at the row's centre lands on the arrange icon, not the row. */
+const selectPlateRow = (page: Page, id: number) => plateRow(page, id).locator(".object-name").click();
 /** The notebook's SideButtons. */
 const action = (page: Page, name: string) => page.getByRole("navigation").getByRole("button", { name, exact: true });
 
@@ -79,7 +81,7 @@ async function groupBothLeft(page: Page) {
 }
 
 async function slicePlate(page: Page, id: number, work: string) {
-  await plateRow(page, id).click();
+  await selectPlateRow(page, id);
   await action(page, "Slice plate").click();
   await expect(status(page)).toContainText("Slice complete", { timeout: 240_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
@@ -149,10 +151,10 @@ test("a grouping picked in the sidebar is the current plate's, and the sidebar f
   await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
 
   // The panel shows the current plate: plate 2 keeps Auto For Flush, and plate 1 its own Custom Mode.
-  await plateRow(page, 2).click();
+  await selectPlateRow(page, 2);
   await expect(mode(page, "Filament-Saving Mode")).toBeChecked();
   await expect(nozzles(page)).toHaveCount(0);
-  await plateRow(page, 1).click();
+  await selectPlateRow(page, 1);
   await expect(mode(page, "Custom Mode")).toBeChecked();
   expect(await nozzle(page, "Left Nozzle")).toEqual([1, 2]);
   expect(await nozzle(page, "Right Nozzle")).toEqual([]);

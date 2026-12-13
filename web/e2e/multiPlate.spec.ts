@@ -15,6 +15,8 @@ const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
 const STRIDE = 220 * 1.2;
 
 const plateRow = (page: Page, id: number) => page.getByRole("treeitem", { name: new RegExp(`^Plate ${id}\\b`) });
+/** Selects by the name label: a click at the row's centre lands on the arrange icon, not the row. */
+const selectPlateRow = (page: Page, id: number) => plateRow(page, id).locator(".object-name").click();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 /** The notebook's SideButtons. */
 const action = (page: Page, name: string) => page.getByRole("navigation").getByRole("button", { name, exact: true });
@@ -85,7 +87,7 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   const plate1 = await slice(page, "two-plates_plate_1.gcode");
   compare("plate 1", plate1, project, 1);
   await page.getByRole("link", { name: "Prepare" }).click();
-  await plateRow(page, 2).click();
+  await selectPlateRow(page, 2);
   expect(await canvasPlates(page)).toEqual({
     origins: [
       [0, 0],
@@ -168,7 +170,7 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
     ],
     current: 3,
   });
-  await plateRow(page, 1).click();
+  await selectPlateRow(page, 1);
   const tree = await page
     .getByTestId("object-list")
     .getByRole("treeitem")
