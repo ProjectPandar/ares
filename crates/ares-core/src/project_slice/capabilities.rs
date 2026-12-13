@@ -1,8 +1,12 @@
-use crate::{ProjectObject, SliceError, project::effective_config::types::ResolvedProjectObject};
+use crate::{
+    ProjectObject, SliceError,
+    project::{PreciseSeamType, effective_config::types::ResolvedProjectObject},
+};
 
 pub(super) fn validate(
     source_objects: &[ProjectObject],
     resolved_objects: &[ResolvedProjectObject],
+    belt_printer: bool,
 ) -> Result<(), SliceError> {
     if resolved_objects.iter().any(|resolved| {
         source_objects[resolved.source_object_index]
@@ -21,13 +25,24 @@ pub(super) fn validate(
         // this rejection if a nonempty stored profile must regenerate.
         return unsupported("layer_config_ranges");
     }
-    // Precise-seam placement (SeamPlacer.cpp) is not ported; refuse
-    // instead of slicing a precise-seam helper as a plain modifier.
-    if resolved_objects.iter().any(|resolved| {
+    // Strong precise seam is ported (`GCode/PreciseSeam.cpp` strong half);
+    // weak precise-seam types and any precise volume on a belt printer
+    // stay refused instead of slicing a precise-seam helper as a plain
+    // modifier (belt interaction unmeasured).
+    let precise_volumes = |resolved: &ResolvedProjectObject| {
         source_objects[resolved.source_object_index]
             .volumes()
             .iter()
-            .any(|volume| volume.precise_seam().is_some())
+            .filter_map(|volume| volume.precise_seam())
+    };
+    if resolved_objects.iter().any(|resolved| {
+        precise_volumes(resolved).any(|mode| {
+            belt_printer
+                || matches!(
+                    mode,
+                    PreciseSeamType::Enforced | PreciseSeamType::Blocked | PreciseSeamType::Neutral
+                )
+        })
     }) {
         return unsupported("precise_seam");
     }

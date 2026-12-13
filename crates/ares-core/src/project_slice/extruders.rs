@@ -26,10 +26,13 @@ pub(super) fn collect_project_object_extruders(
             let source = &source_objects[resolved.source_object_index];
             let object_extruder = source.region_overrides().extruder;
             for volume in source.volumes().iter().filter(|volume| {
-                matches!(
-                    volume.volume_type(),
-                    ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
-                )
+                // Precise-seam helpers are non-printing (`Model.cpp:2719`):
+                // they contribute no extruder (`PrintObjectSlice.cpp:173`).
+                volume.precise_seam().is_none()
+                    && matches!(
+                        volume.volume_type(),
+                        ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
+                    )
             }) {
                 let volume_extruder = volume.region_overrides().extruder;
                 let selected = match volume_extruder {

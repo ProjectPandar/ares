@@ -175,10 +175,12 @@ fn default_perimeter_spacing(
         );
     }
     for volume in source.volumes().iter().filter(|volume| {
-        matches!(
-            volume.volume_type(),
-            crate::ProjectVolumeType::ModelPart | crate::ProjectVolumeType::ParameterModifier
-        )
+        // Precise-seam helpers are non-printing: no extruder contribution.
+        volume.precise_seam().is_none()
+            && matches!(
+                volume.volume_type(),
+                crate::ProjectVolumeType::ModelPart | crate::ProjectVolumeType::ParameterModifier
+            )
     }) {
         let selector = match volume.region_overrides().extruder {
             Some(selector) if selector.0 != 0 => selector.0,

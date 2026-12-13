@@ -140,13 +140,21 @@ fn build_region_graph(
                     region_id: None,
                     bbox,
                 }),
-                ProjectVolumeType::ParameterModifier => add_modifier(
-                    records,
-                    &mut graph.all_regions,
-                    (source_volume_index, volume, bbox),
-                    (filament, logical_count, process_variant_indices),
-                ),
-                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker => {}
+                // Precise-seam helpers are non-printing geometry
+                // (`PrintObjectSlice.cpp:173` admits only model, negative
+                // and plain modifier volumes): no region record, and their
+                // dormant config never applies as a region override.
+                ProjectVolumeType::ParameterModifier if volume.precise_seam().is_none() => {
+                    add_modifier(
+                        records,
+                        &mut graph.all_regions,
+                        (source_volume_index, volume, bbox),
+                        (filament, logical_count, process_variant_indices),
+                    );
+                }
+                ProjectVolumeType::ParameterModifier
+                | ProjectVolumeType::SupportEnforcer
+                | ProjectVolumeType::SupportBlocker => {}
             }
         }
     }
