@@ -8,6 +8,7 @@ mod filament_id_admission;
 mod filament_slots;
 mod guide;
 mod includes;
+pub(crate) use includes::is_print_option;
 mod installed_printers;
 mod model_info;
 mod preset_values;

@@ -1,4 +1,4 @@
-import { PlaterSequenceMethods } from "./platerSequences.js";
+import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
@@ -32,7 +32,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterSequenceMethods {
+export class PlaterSession extends PlaterObjectConfigMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -293,8 +293,5 @@ export class PlaterSession extends PlaterSequenceMethods {
   /** Changes one filament cell; an object choice clears all of its volume overrides. */
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
-  }
-  setObjectSupport(object: number, enabled: boolean | undefined): Promise<PlaterLayout> {
-    return this.edit({ op: "setObjectSupport", object, enabled });
   }
 }

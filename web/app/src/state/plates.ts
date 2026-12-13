@@ -35,18 +35,21 @@ export function applyLayout(
   useApp.setState(({ scene, slice }) => ({
     scene: {
       ...scene!,
-      objects: layout.objects.map(({ id, instances, filament, enableSupport, usedFilaments, mmPainted, volumes }) => {
-        const object = objects.find((candidate) => candidate.id === id)!;
-        return {
-          ...object,
-          instances,
-          filament,
-          enableSupport,
-          usedFilaments,
-          mmPainted,
-          volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
-        };
-      }),
+      objects: layout.objects.map(
+        ({ id, instances, filament, enableSupport, usedFilaments, mmPainted, options, volumes }) => {
+          const object = objects.find((candidate) => candidate.id === id)!;
+          return {
+            ...object,
+            instances,
+            filament,
+            enableSupport,
+            usedFilaments,
+            mmPainted,
+            options,
+            volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
+          };
+        },
+      ),
       plates: layout.plates,
       wipeTower: layout.wipeTower,
       filamentSlots: layout.filamentSlots,
