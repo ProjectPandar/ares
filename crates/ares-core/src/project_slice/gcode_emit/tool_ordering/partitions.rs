@@ -72,6 +72,7 @@ pub(super) fn fill(
     if !belt {
         raft_gap(layers, object_bottom_z, max_layer_height);
     }
+    continuity(layers, max_layer_height);
     for i in 0..layers.len() - 1 {
         if layers[i].extruders.is_empty() || layers[i + 1].extruders.is_empty() {
             break;
@@ -96,6 +97,61 @@ pub(super) fn fill(
     for layer in layers.iter_mut().filter(|layer| layer.has_wipe_tower) {
         layer.wipe_tower_layer_height = layer.print_z - last_z;
         last_z = layer.print_z;
+    }
+}
+
+fn continuity(layers: &mut Vec<LayerTools>, max_layer_height: f64) {
+    // `ToolOrdering.cpp:1135-1211`: entries sandwiched between wipe-tower layers
+    // are marked and seeded with a neighbouring extruder when empty, so a layer
+    // that must run does not produce empty extruders; oversized gaps between
+    // marked neighbours gain virtual layers at the midpoint, re-evaluating the
+    // same index after each insertion.
+    let Some(first) = layers.iter().position(|layer| layer.has_wipe_tower) else {
+        return;
+    };
+    let last = layers
+        .iter()
+        .rposition(|layer| layer.has_wipe_tower)
+        .expect("first marked layer exists");
+    for index in first + 1..last {
+        layers[index].has_wipe_tower = true;
+        if layers[index].extruders.is_empty() {
+            let seed = layers[..index]
+                .iter()
+                .rev()
+                .find_map(|layer| layer.extruders.last().copied())
+                .or_else(|| {
+                    layers[index + 1..]
+                        .iter()
+                        .find_map(|layer| layer.extruders.first().copied())
+                });
+            if let Some(seed) = seed {
+                layers[index].extruders.push(seed);
+            }
+        }
+    }
+    let mut index = 0;
+    while index + 1 < layers.len() {
+        let gap = layers[index + 1].print_z - layers[index].print_z;
+        if !layers[index].has_wipe_tower
+            || !layers[index + 1].has_wipe_tower
+            || gap <= max_layer_height + EPSILON
+        {
+            index += 1;
+            continue;
+        }
+        let mut layer = LayerTools {
+            print_z: 0.5 * (layers[index].print_z + layers[index + 1].print_z),
+            has_wipe_tower: true,
+            wipe_tower_partitions: layers[index + 1].wipe_tower_partitions,
+            ..Default::default()
+        };
+        if let Some(&extruder) = layers[index + 1].extruders.first() {
+            layer.extruders.push(extruder);
+        } else if let Some(&extruder) = layers[index].extruders.last() {
+            layer.extruders.push(extruder);
+        }
+        layers.insert(index + 1, layer);
     }
 }
 
