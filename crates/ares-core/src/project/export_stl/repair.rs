@@ -128,31 +128,51 @@ fn one_soup(vertices: usize, faces: &[Face]) -> bool {
 
 fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
     let mut parents: Vec<_> = (0..faces.len()).collect();
+    let mut fans: Vec<_> = (0..3 * faces.len()).collect();
     let mut edges = HashMap::new();
     let mut used = HashSet::new();
     for (i, &[a, b, c]) in faces.iter().enumerate() {
         used.extend([a, b, c]);
-        for (from, to) in [(a, b), (b, c), (c, a)] {
+        for (pos, (from, to)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
             if from == to {
                 return None;
             }
             let forward = from < to;
             match edges.entry((from.min(to), from.max(to))) {
                 Entry::Vacant(entry) => {
-                    entry.insert(Some((i, forward)));
+                    entry.insert(Some((i, forward, pos)));
                 }
                 Entry::Occupied(mut entry) => {
-                    let (other, _) = entry.get_mut().take().filter(|&(_, dir)| dir != forward)?;
+                    let (other, _, other_pos) = entry
+                        .get_mut()
+                        .take()
+                        .filter(|&(_, dir, _)| dir != forward)?;
                     union(&mut parents, i, other);
+                    // Fans join corners across a paired edge
+                    // (`MeshRepair.cpp:234-236`).
+                    let (c1, c2) = (3 * i + pos, 3 * other + other_pos);
+                    union(&mut fans, c1, c2 - c2 % 3 + (c2 + 1) % 3);
+                    union(&mut fans, c1 - c1 % 3 + (c1 + 1) % 3, c2);
                 }
             }
         }
     }
-    // A convex shell has Euler characteristic two. With one edge-connected
-    // oriented component this also excludes pinched vertex fans: splitting any
-    // such fan would raise the characteristic above two.
+    // Closed parts have no open or bad faces and no pinched vertex
+    // (`MeshRepair.cpp:340-366,243-250`); genus is not restricted.
+    let mut fan_of = HashMap::new();
+    for (i, face) in faces.iter().enumerate() {
+        for (pos, &v) in face.iter().enumerate() {
+            let root = find(&mut fans, 3 * i + pos);
+            match fan_of.entry(v) {
+                Entry::Vacant(entry) => {
+                    entry.insert(root);
+                }
+                Entry::Occupied(entry) if *entry.get() != root => return None,
+                Entry::Occupied(_) => {}
+            }
+        }
+    }
     (faces.len() >= 4
-        && used.len() + faces.len() == edges.len() + 2
         && edges.values().all(Option::is_none)
         && (0..faces.len()).all(|i| find(&mut parents, i) == 0))
     .then_some(used)
