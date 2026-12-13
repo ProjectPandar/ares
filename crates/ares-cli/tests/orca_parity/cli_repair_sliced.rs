@@ -16,6 +16,9 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
+#[path = "cli_repair_sliced/holes.rs"]
+mod holes;
+
 use meshes::{
     U_POLYGON, box_and_holed_box, corner_pushed_cube, double_holed_box, exported_mesh,
     flipped_cube, folded_cube, holed_box, l_prism, mesh_fixture, prism,
@@ -23,28 +26,28 @@ use meshes::{
 
 #[test]
 fn cli_repair_sliced_route_control_matches_native() {
-    compare(&["--slice", "1"], false);
+    compare(&["--slice", "1"]);
 }
 
 #[test]
 fn cli_repair_before_slice_matches_native() {
-    compare(&["--repair", "--slice", "1"], false);
+    compare(&["--repair", "--slice", "1"]);
 }
 
 #[test]
 fn cli_repair_after_slice_matches_native() {
-    compare(&["--slice", "1", "--repair"], false);
+    compare(&["--slice", "1", "--repair"]);
 }
 
 #[test]
 fn cli_repair_false_matches_native() {
-    compare(&["--repair=false", "--slice", "1"], false);
+    compare(&["--repair=false", "--slice", "1"]);
 }
 
 #[test]
 fn cli_repair_nonconvex_saved_volume_matches_native() {
     let fixture = materialize("lprism.3mf", &mesh_fixture(l_prism()));
-    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+    compare_input(&fixture, &["--repair", "--slice", "1"]);
 }
 
 #[test]
@@ -60,7 +63,7 @@ fn cli_repair_ushape_saved_volume_matches_native() {
     let fixture = root.join("ushape.3mf");
     fs::write(&fixture, mesh_fixture(prism(&U_POLYGON))).unwrap();
     let resaved = resaved_by_native(&runner, &root, &fixture);
-    compare_input(&resaved, &["--repair", "--slice", "1"], None);
+    compare_input(&resaved, &["--repair", "--slice", "1"]);
 }
 
 #[test]
@@ -241,13 +244,13 @@ fn compare_resaved(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
     let fixture = root.join(name);
     fs::write(&fixture, mesh_fixture(mesh)).unwrap();
     let resaved = resaved_by_native(&runner, &root, &fixture);
-    compare_input(&resaved, &["--repair", "--slice", "1"], None);
+    compare_input(&resaved, &["--repair", "--slice", "1"]);
 }
 
 #[test]
 fn cli_repair_flipped_saved_volume_matches_native() {
     let fixture = materialize("flipped.3mf", &mesh_fixture(flipped_cube()));
-    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+    compare_input(&fixture, &["--repair", "--slice", "1"]);
 }
 
 #[test]
@@ -299,16 +302,8 @@ fn cli_repair_direct_stl_with_stock_presets_matches_native() {
     );
 }
 
-fn compare(slice_args: &[&str], refusal: bool) {
-    if refusal {
-        compare_input(
-            &materialize("nonconvex.3mf", &mesh_fixture(l_prism())),
-            slice_args,
-            Some("outward convex"),
-        );
-    } else {
-        compare_input(&tracked_fixture(), slice_args, None);
-    }
+fn compare(slice_args: &[&str]) {
+    compare_input(&tracked_fixture(), slice_args);
 }
 
 fn materialize(name: &str, bytes: &[u8]) -> PathBuf {
@@ -334,7 +329,7 @@ fn resaved_by_native(runner: &OrcaRunner, root: &Path, fixture: &Path) -> PathBu
     out
 }
 
-fn compare_input(fixture: &Path, slice_args: &[&str], refusal_reason: Option<&str>) {
+fn compare_input(fixture: &Path, slice_args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -360,18 +355,6 @@ fn compare_input(fixture: &Path, slice_args: &[&str], refusal_reason: Option<&st
 
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     let ares_cwd = root.join("ares/cwd");
-    if let Some(reason) = refusal_reason {
-        assert_eq!(ares.status.code(), Some(1), "{root:?}");
-        let stderr = String::from_utf8_lossy(&ares.stderr);
-        assert!(stderr.contains(reason), "{stderr} at {root:?}");
-        assert!(
-            !inventory(&ares_cwd)
-                .iter()
-                .any(|path| path == "out/plate_1.gcode"),
-            "{root:?}"
-        );
-        return;
-    }
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "{root:?}");
