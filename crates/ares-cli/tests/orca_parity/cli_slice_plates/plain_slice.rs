@@ -112,7 +112,7 @@ fn cube_3mf() -> Vec<u8> {
     plain_3mf(&[(1, "cube", (10, 10, 10), (0, 0, 0))], &[(1, None)])
 }
 
-fn plain_3mf(objects: &[ObjectSpec], items: &[(u32, Option<&str>)]) -> Vec<u8> {
+pub(super) fn plain_3mf(objects: &[ObjectSpec], items: &[(u32, Option<&str>)]) -> Vec<u8> {
     let mut objects_xml = String::new();
     for &(id, name, (sx, sy, sz), (ox, oy, oz)) in objects {
         let vertices = [

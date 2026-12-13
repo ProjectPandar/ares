@@ -6,6 +6,7 @@ mod estimated_tower;
 mod extrusion_width;
 mod identity;
 mod imex;
+mod layered_exclusion;
 mod layered_wrapping;
 mod mixed_temperature;
 mod sequential_clearance;
@@ -100,16 +101,17 @@ pub(crate) fn validate_applied_project(
     let settings = &resolved.views.full;
     let into_validate = |error: SliceError| into_validate_message(error, settings);
     mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
-    layered_wrapping::validate(project, resolved, plate_number)?;
-    // Belt admission runs the same check after checking for active brim.
-    if !settings.printer.remaining.belt_printer.0 {
-        validate_spiral_copies(resolved, plate_number)?;
-    }
     let bbl = project_is_bbl(
         settings,
         &project.documents().project_settings_raw,
         selected_printer,
     )?;
+    layered_wrapping::validate(project, resolved, plate_number)?;
+    layered_exclusion::validate(project, resolved, plate_number, bbl)?;
+    // Belt admission runs the same check after checking for active brim.
+    if !settings.printer.remaining.belt_printer.0 {
+        validate_spiral_copies(resolved, plate_number)?;
+    }
     sequential_clearance::validate(project, resolved, plate_number, bbl)?;
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
     extrusion_width::applied(resolved).map_err(into_validate)?;
