@@ -2,6 +2,7 @@
 mod context;
 mod enumeration;
 mod flow;
+mod kmedoids;
 mod sequence;
 
 use super::super::{LayerTools, NozzleGroup};
