@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs,
     io::{self, Cursor, Read, Write},
 };
@@ -180,4 +181,151 @@ pub(super) fn flipped_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
     ];
     let triangles = outward.iter().map(|&[a, b, c]| [a, c, b]).collect();
     (vertices, triangles)
+}
+
+/// Cube at +/-5 with corner vertex 6 (5,5,5) pushed to (5,5,-8), through
+/// the bottom face. Any intersecting pair exceeds 5% of the 12 faces.
+pub(super) fn corner_pushed_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = [
+        [-5.0, -5.0, -5.0],
+        [5.0, -5.0, -5.0],
+        [5.0, 5.0, -5.0],
+        [-5.0, 5.0, -5.0],
+        [-5.0, -5.0, 5.0],
+        [5.0, -5.0, 5.0],
+        [5.0, 5.0, -8.0],
+        [-5.0, 5.0, 5.0],
+    ]
+    .to_vec();
+    let triangles = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ]
+    .to_vec();
+    (vertices, triangles)
+}
+
+/// Subdivided cube (4x4 per face) with four top interior vertices folded
+/// through the bottom face. 32 of 192 faces properly intersect (>5%).
+pub(super) fn folded_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut builder = FoldBuilder::default();
+    let s = 10.0 / FOLD_N as f32;
+    builder.add_face(
+        [-5.0, -5.0, 5.0],
+        [s, 0.0, 0.0],
+        [0.0, s, 0.0],
+        [0.0, 0.0, 1.0],
+    );
+    builder.add_face(
+        [-5.0, -5.0, -5.0],
+        [s, 0.0, 0.0],
+        [0.0, s, 0.0],
+        [0.0, 0.0, -1.0],
+    );
+    builder.add_face(
+        [-5.0, -5.0, -5.0],
+        [s, 0.0, 0.0],
+        [0.0, 0.0, s],
+        [0.0, -1.0, 0.0],
+    );
+    builder.add_face(
+        [-5.0, 5.0, -5.0],
+        [s, 0.0, 0.0],
+        [0.0, 0.0, s],
+        [0.0, 1.0, 0.0],
+    );
+    builder.add_face(
+        [-5.0, -5.0, -5.0],
+        [0.0, s, 0.0],
+        [0.0, 0.0, s],
+        [-1.0, 0.0, 0.0],
+    );
+    builder.add_face(
+        [5.0, -5.0, -5.0],
+        [0.0, s, 0.0],
+        [0.0, 0.0, s],
+        [1.0, 0.0, 0.0],
+    );
+    for (from, to) in [
+        ([2.5, 2.5, 5.0], [2.3, 2.6, -5.5]),
+        ([2.5, -2.5, 5.0], [2.2, -2.4, -5.5]),
+        ([-2.5, 2.5, 5.0], [-2.4, 2.2, -5.5]),
+        ([-2.5, -2.5, 5.0], [-2.6, -2.3, -5.5]),
+    ] {
+        let from: [f32; 3] = from;
+        let key = [from[0].to_bits(), from[1].to_bits(), from[2].to_bits()];
+        builder.vertices[builder.ids[&key]] = to;
+    }
+    (builder.vertices, builder.triangles)
+}
+
+const FOLD_N: i32 = 4;
+
+#[derive(Default)]
+struct FoldBuilder {
+    vertices: Vec<[f32; 3]>,
+    triangles: Vec<[usize; 3]>,
+    ids: HashMap<[u32; 3], usize>,
+}
+
+fn grid_point(origin: [f32; 3], u: [f32; 3], v: [f32; 3], a: i32, b: i32) -> [f32; 3] {
+    [
+        origin[0] + a as f32 * u[0] + b as f32 * v[0],
+        origin[1] + a as f32 * u[1] + b as f32 * v[1],
+        origin[2] + a as f32 * u[2] + b as f32 * v[2],
+    ]
+}
+
+impl FoldBuilder {
+    fn vid(&mut self, point: [f32; 3]) -> usize {
+        let key = [point[0].to_bits(), point[1].to_bits(), point[2].to_bits()];
+        match self.ids.get(&key) {
+            Some(&index) => index,
+            None => {
+                self.vertices.push(point);
+                let index = self.vertices.len() - 1;
+                self.ids.insert(key, index);
+                index
+            }
+        }
+    }
+
+    fn quad(&mut self, corners: ([f32; 3], [f32; 3], [f32; 3], [f32; 3]), outward: [f32; 3]) {
+        let (a, b, c, d) = corners;
+        let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let normal = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let swapped =
+            normal[0] * outward[0] + normal[1] * outward[1] + normal[2] * outward[2] < 0.0;
+        let (b, d) = if swapped { (d, b) } else { (b, d) };
+        let (ia, ib, ic, id) = (self.vid(a), self.vid(b), self.vid(c), self.vid(d));
+        self.triangles.push([ia, ib, ic]);
+        self.triangles.push([ia, ic, id]);
+    }
+
+    fn add_face(&mut self, origin: [f32; 3], u: [f32; 3], v: [f32; 3], outward: [f32; 3]) {
+        for i in 0..FOLD_N {
+            for j in 0..FOLD_N {
+                let a = grid_point(origin, u, v, i, j);
+                let b = grid_point(origin, u, v, i + 1, j);
+                let c = grid_point(origin, u, v, i + 1, j + 1);
+                let d = grid_point(origin, u, v, i, j + 1);
+                self.quad((a, b, c, d), outward);
+            }
+        }
+    }
 }

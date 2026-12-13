@@ -54,10 +54,19 @@ pub(super) fn exact_cleanup(vertices: &[Vertex], faces: &mut Vec<Face>) -> Resul
     // (`MeshRepair.cpp:340-366`) are admitted without the convexity gate
     // only when proven free of proper self-intersections; shells Native
     // would repair locally (`MeshRepair.cpp:850-874`) stay refused here.
-    if !convex && !self_intersection::is_intersection_free(vertices, &cleaned) {
-        return Err(unsupported(
-            "STL repair requires a self-intersection-free shell",
-        ));
+    // The one exception mirrors upstream's own bail: when over 5% of
+    // faces properly intersect, upstream leaves the shell to slicing
+    // (`MeshRepair.cpp:858-862`). CGAL's pair set is a superset of the
+    // proper pairs counted here (closed contact included), so a proper
+    // count over 5% implies the CGAL count is over 5% too and upstream
+    // bails, leaving the mesh unchanged.
+    if !convex {
+        let distinct = self_intersection::proper_intersecting_faces(vertices, &cleaned);
+        if distinct > 0 && 20 * distinct <= cleaned.len() {
+            return Err(unsupported(
+                "STL repair requires a self-intersection-free shell",
+            ));
+        }
     }
     if cleaned != *faces {
         if closed_shell(faces).is_some() {
