@@ -1,10 +1,19 @@
 use std::{
-    fs::{self, File},
-    path::Path,
-    process::{Command, Stdio},
+    fs::{self, File, OpenOptions},
+    io::{self, Read},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::mpsc,
+    thread,
+    time::Duration,
 };
 
 use serde_json::Value;
+
+/// Bounded wait for reader EOF after the writer exits. This is the bound
+/// previously applied to the reader from spawn, re-anchored to writer exit:
+/// reader completion is writer exit followed by pipe EOF.
+const READER_EOF_GRACE: Duration = Duration::from_secs(30);
 
 pub(crate) fn run(
     bin: &Path,
@@ -34,25 +43,46 @@ pub(crate) fn run(
                 .success()
         );
         command.arg("--pipe").arg(&fifo);
-        Command::new("timeout")
-            .args(["30s", "cat"])
-            .arg(fifo)
-            .stdout(Stdio::from(File::create(&progress).unwrap()))
-            .spawn()
-            .unwrap()
+        start_reader(fifo)
     });
+    // Rendezvous: the writer is spawned only after the reader holds the
+    // FIFO open, so the writer's nonblocking open always finds a reader.
+    if let Some(reader) = &reader {
+        match reader.ready.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => panic!("FIFO reader at {cwd:?}: {error}"),
+            Err(error) => panic!("FIFO reader at {cwd:?}: {error}"),
+        }
+    }
     command.arg(project);
     fs::write(cwd.join("argv"), format!("{command:?}\n")).unwrap();
     let output = command.output().unwrap();
     fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
     fs::write(cwd.join("stdout"), &output.stdout).unwrap();
     fs::write(cwd.join("stderr"), &output.stderr).unwrap();
-    if let Some(mut reader) = reader {
-        let status = reader.wait().unwrap();
-        fs::write(cwd.join("reader-exit"), format!("{:?}\n", status.code())).unwrap();
+    if let Some(reader) = reader {
+        let (reader_ok, status) = match reader.data.recv_timeout(READER_EOF_GRACE) {
+            Ok(Ok(bytes)) => {
+                fs::write(&progress, &bytes).unwrap();
+                (true, "exit status: 0".to_owned())
+            }
+            Ok(Err(error)) => {
+                fs::write(&progress, b"").unwrap();
+                (false, error)
+            }
+            Err(error) => {
+                fs::write(&progress, b"").unwrap();
+                (false, format!("{error} (grace {READER_EOF_GRACE:?})"))
+            }
+        };
+        fs::write(
+            cwd.join("reader-exit"),
+            format!("{:?}\n", reader_ok.then_some(0)),
+        )
+        .unwrap();
         fs::remove_file(cwd.join("progress.fifo")).unwrap();
         assert!(
-            output.status.code() != Some(expected_exit) || status.success(),
+            output.status.code() != Some(expected_exit) || reader_ok,
             "FIFO reader at {cwd:?}: {status}"
         );
     }
@@ -70,4 +100,111 @@ pub(crate) fn run(
     data.lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
+}
+
+struct FifoReader {
+    data: mpsc::Receiver<Result<Vec<u8>, String>>,
+    ready: mpsc::Receiver<Result<(), String>>,
+}
+
+/// Spawns the reader thread. The ready channel yields once the reader
+/// holds the FIFO open; the data channel yields the collected records
+/// at EOF, when the last writer closes.
+fn start_reader(fifo: PathBuf) -> FifoReader {
+    let (data_tx, data_rx) = mpsc::channel();
+    let (ready_tx, ready_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let result = collect(&fifo, &ready_tx);
+        let _ = data_tx.send(result);
+    });
+    FifoReader {
+        data: data_rx,
+        ready: ready_rx,
+    }
+}
+
+fn collect(fifo: &Path, ready: &mpsc::Sender<Result<(), String>>) -> Result<Vec<u8>, String> {
+    // Presence handle: a nonblocking read-side open that succeeds at
+    // once, so the writer's nonblocking open finds a reader. Reads go
+    // through this same fd; there is no second open to rendezvous.
+    let mut presence = match reader_presence(fifo) {
+        Ok(presence) => presence,
+        Err(error) => {
+            let error = error.to_string();
+            let _ = ready.send(Err(error.clone()));
+            return Err(error);
+        }
+    };
+    let _ = ready.send(Ok(()));
+    read_all(&mut presence)
+}
+
+#[cfg(unix)]
+fn read_all(presence: &mut File) -> Result<Vec<u8>, String> {
+    use std::os::fd::AsRawFd;
+
+    let mut bytes = Vec::new();
+    loop {
+        let mut pfd = libc::pollfd {
+            fd: presence.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let rc = unsafe { libc::poll(&mut pfd, 1, 100) };
+        if rc < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(error.to_string());
+        }
+        if rc == 0 {
+            continue;
+        }
+        // POLLHUP arrives only after a writer has connected and left
+        // (kernel pipe_poll depends on the writer counter), so a
+        // zero-length read before hangup is not EOF.
+        let hangup = pfd.revents & (libc::POLLHUP | libc::POLLERR) != 0;
+        if drain(presence, &mut bytes, hangup)? {
+            return Ok(bytes);
+        }
+    }
+}
+
+/// Reads all currently available records. Returns true when a
+/// zero-length read follows hangup (EOF).
+fn drain(presence: &mut File, bytes: &mut Vec<u8>, hangup: bool) -> Result<bool, String> {
+    let mut buf = [0u8; 8192];
+    loop {
+        match presence.read(&mut buf) {
+            Ok(0) => return Ok(hangup),
+            Ok(n) => bytes.extend_from_slice(&buf[..n]),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn read_all(presence: &mut File) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    presence
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn reader_presence(fifo: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(fifo)
+}
+
+#[cfg(not(unix))]
+fn reader_presence(fifo: &Path) -> io::Result<File> {
+    OpenOptions::new().read(true).open(fifo)
 }
