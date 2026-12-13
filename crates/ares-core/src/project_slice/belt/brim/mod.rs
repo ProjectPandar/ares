@@ -81,13 +81,22 @@ pub(super) fn admits_placements<'a>(
     if active.peek().is_none() {
         return true;
     }
-    if objects.clone().any(|owner| owner.object.enable_support.0) {
-        return false;
-    }
     if slots == 1 {
+        // Print.cpp:857-868: a non-tilted belt generates no brim, so
+        // support with a brim setting slices there.
+        let tilted_belt = matches!(
+            settings.printer.remaining.belt_slice_rotation,
+            BeltRotationAxis::X | BeltRotationAxis::Y
+        );
+        if tilted_belt && objects.clone().any(|owner| owner.object.enable_support.0) {
+            return false;
+        }
         // Preserve outer-only admission when support layers are enforced.
         return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
             || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
+    }
+    if objects.clone().any(|owner| owner.object.enable_support.0) {
+        return false;
     }
     (two_slot_outer_brim || idle_slot_auto_brim)
         && objects.all(|owner| {
