@@ -19,16 +19,20 @@ pub(in crate::project_slice) fn paint_candidates(
     vertices: Vec<SeamCandidate>,
     xy: &[[f64; 2]],
     width: f32,
+    normalize_full_paint: bool,
 ) -> Result<(Vec<SeamCandidate>, ExactPaintEnds), SliceError> {
     let loop_arc = ArcLoop::new(xy, vertices[0].position.z);
     let length = loop_arc.length();
     let green = loop_arc.intervals(width, &paint.enforcers.contour);
     let red = loop_arc.intervals(width, &paint.blockers.contour);
-    // SeamPlacer.cpp:754-755: normalize ordinary full paint only. No loop
-    // reaching this point carries a precise-seam point or weak segments
-    // (precise-seam volumes are refused at slicing admission).
-    let ignore_full_paint =
-        green.is_empty() && fully_enforced_loop(xy, vertices[0].position.z, width, paint);
+    // SeamPlacer.cpp:754-755: ignore_full_paint also requires
+    // !inserted_seam_position && weak_segments.empty(); the caller
+    // (process_polygon) passes exactly those terms as
+    // `normalize_full_paint`, so a loop carrying a precise point or
+    // weak segments keeps ordinary paint typing.
+    let ignore_full_paint = normalize_full_paint
+        && green.is_empty()
+        && fully_enforced_loop(xy, vertices[0].position.z, width, paint);
     let ends = ExactPaintEnds {
         enforced: !green.is_empty(),
         blocked: !red.is_empty(),

@@ -23,7 +23,10 @@ use super::{
     is_better,
 };
 use crate::project_slice::seam_placement::{
-    candidate_penalty, paint::SeamPaint, precise_seam::StrongModifier, visibility,
+    candidate_penalty,
+    paint::SeamPaint,
+    precise_seam::{StrongModifier, WeakModifier},
+    visibility,
 };
 
 pub(in crate::project_slice::seam_placement) struct PreparationInput<'a> {
@@ -31,6 +34,7 @@ pub(in crate::project_slice::seam_placement) struct PreparationInput<'a> {
         Option<&'a visibility::GlobalVisibility>,
     pub(in crate::project_slice::seam_placement) paint: Option<&'a SeamPaint>,
     pub(in crate::project_slice::seam_placement) precise: &'a [StrongModifier],
+    pub(in crate::project_slice::seam_placement) weak: &'a [WeakModifier],
     pub(in crate::project_slice::seam_placement) cancel: &'a CancelToken,
 }
 
@@ -46,6 +50,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
         visibility,
         paint,
         precise,
+        weak,
         cancel,
     } = input;
     let placement = traversal
@@ -82,6 +87,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
                 placement,
                 paint,
                 precise,
+                weak,
                 layer_id: index,
             },
         )
@@ -203,6 +209,7 @@ struct LayerPreparation<'a> {
     placement: ProcessSeamPosition,
     paint: Option<&'a SeamPaint>,
     precise: &'a [StrongModifier],
+    weak: &'a [WeakModifier],
     layer_id: usize,
 }
 
@@ -217,6 +224,7 @@ fn prepare_layer(
         placement,
         paint,
         precise,
+        weak,
         layer_id,
     } = preparation;
     let collections = regions
@@ -240,6 +248,7 @@ fn prepare_layer(
             angle_arm_mm: nozzle_diameter,
             paint,
             strong: precise,
+            weak,
             layer_id,
         },
     )?;

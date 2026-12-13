@@ -18,7 +18,7 @@ fn squared_distance(a: Point, b: Point) -> i64 {
 /// Inserts a point on edge `edge_start_idx`, or reuses a vertex closer than
 /// TOLERANCE_LINEAR. Returns `{final coordinates, index}`. Requires at
 /// least three vertices (`PreciseSeam.cpp:570-614`).
-fn insert_point_into_perimeter(
+pub(super) fn insert_point_into_perimeter(
     point: Point,
     edge_start_idx: usize,
     perimeter: &mut Vec<Point>,
@@ -53,7 +53,7 @@ fn insert_point_into_perimeter(
 /// Adds a helper point TOLERANCE_LINEAR after (+1) or before (-1) vertex
 /// `point_idx`; skips edges shorter than 2 * TOLERANCE_LINEAR
 /// (`PreciseSeam.cpp:618-674`).
-fn refine_at_vertex(point_idx: usize, direction: i32, perimeter: &mut Vec<Point>) {
+pub(super) fn refine_at_vertex(point_idx: usize, direction: i32, perimeter: &mut Vec<Point>) {
     debug_assert!(perimeter.len() >= 3);
     debug_assert!(direction == 1 || direction == -1);
     let perim_max = perimeter.len();
