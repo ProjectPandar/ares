@@ -53,7 +53,14 @@ impl ProjectVolume {
         // Cleanup dropped or reordered faces. The port cannot remap
         // per-facet paint state, so refuse instead of misaligning it
         // (upstream remaps through its saved painting instead).
-        if has_facet_state(self) || !geometry.face_properties.is_empty() {
+        // The 3MF loader stores one (usually empty) property string per
+        // triangle, so only a non-empty entry is paint state to remap.
+        if has_facet_state(self)
+            || geometry
+                .face_properties
+                .iter()
+                .any(|property| !property.is_empty())
+        {
             return Err(unsupported(
                 "mesh repair cannot remap facet paint state of a modified volume",
             ));

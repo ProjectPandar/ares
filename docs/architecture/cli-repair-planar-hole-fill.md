@@ -88,10 +88,14 @@ unchanged). Failure of any check returns the original closed-shell
 reason, so the refusal surface only shrinks by the admitted class.
 
 Facet paint: filling always changes the face list, so the domain
-adapter's existing gate applies unchanged — a volume with facet
-state refuses with the paint-remap reason instead of dropping its
-annotations (upstream reassigns painting through its saved state at
-`Model.cpp:3038-3045`; that remap is a later slice).
+adapter's existing gate applies — a volume with facet state refuses
+with the paint-remap reason instead of dropping its annotations
+(upstream reassigns painting through its saved state at
+`Model.cpp:3038-3045`; that remap is a later slice). The gate tests
+per-triangle property strings for emptiness: the loader stores one
+default-empty entry per triangle, which carries no state to remap
+(the same per-entry test the export loader already uses,
+`project/export/geometry/load.rs:101`).
 
 ## Deferred (stays refused)
 
