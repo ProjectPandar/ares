@@ -18,7 +18,7 @@ fn stock_ir3_v2_active_prism_purges_for_two_ordinary_belt_placements() {
 }
 
 #[test]
-fn lone_marked_belt_model_with_role_tool_changes_is_rejected() {
+fn lone_marked_belt_prism_purges_for_role_tool_changes() {
     let input = super::super::multi_filament::project(
         2,
         1,
@@ -31,7 +31,45 @@ fn lone_marked_belt_model_with_role_tool_changes_is_rejected() {
             ("internal_solid_filament_id", json!("2")),
         ],
     );
-    super::super::rejects_project(Some("active_purge"), input);
+    super::super::compare_project_with_native(
+        "belt-prism-lone-role-toolchanges",
+        input,
+        |native| {
+            assert!(
+                native.lines().any(|line| line == ";TYPE:Outer wall"),
+                "expected prism walls in the reference output"
+            );
+        },
+    );
+}
+
+#[test]
+fn lone_marked_belt_prism_prints_automatic_support() {
+    compare_stock_prism(
+        "belt-prism-lone-support",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-lone-purge-prism-support.3mf"
+        ),
+    );
+}
+
+#[test]
+fn lone_marked_belt_prism_purges_for_second_filament() {
+    compare_stock_prism(
+        "belt-prism-lone-second-filament",
+        include_bytes!(
+            "../../../../../../tests/parity/belt-placement/ir3-v2-lone-purge-prism-second-filament.3mf"
+        ),
+    );
+}
+
+fn compare_stock_prism(name: &str, fixture: &[u8]) {
+    super::super::compare_project_with_native(name, fixture.to_vec(), |native| {
+        assert!(
+            native.lines().any(|line| line.starts_with(";TYPE:Support")),
+            "expected support extrusion in the reference output for {name}"
+        );
+    });
 }
 
 fn compare(label: &str, stock_settings: Option<&str>) {
