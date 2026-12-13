@@ -78,13 +78,16 @@ fn box_stl(bounds: (Point, Point), name: &str) -> Vec<u8> {
     stl.into_bytes()
 }
 
+type SettingPairs<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)]);
+
 fn export_box_case(
     runner: &OrcaRunner,
     label: &str,
     stl_name: &str,
     stl: &[u8],
-    settings: &[(&str, &str)],
+    settings: SettingPairs<'_>,
 ) -> ExportedCase {
+    let (settings, array_settings) = settings;
     let profiles = VendorProfiles::load(
         &repo_root().join("OrcaSlicer/resources/profiles"),
         "Creality",
@@ -97,6 +100,9 @@ fn export_box_case(
     parity::normalize_process_defaults(&machine, &mut process);
     for &(key, value) in settings {
         process.insert(key.into(), json!(value));
+    }
+    for &(key, value) in array_settings {
+        process.insert(key.into(), json!([value]));
     }
     let mut filaments = selection
         .filaments
@@ -121,6 +127,9 @@ fn export_box_case(
     for &(key, value) in settings {
         application::verify_value(&exported.project, key, &json!(value)).unwrap();
     }
+    for &(key, value) in array_settings {
+        application::verify_value(&exported.project, key, &json!([value])).unwrap();
+    }
     exported
 }
 
@@ -129,6 +138,7 @@ struct BoxCase<'a> {
     stl_name: &'a str,
     stl: &'a [u8],
     settings: &'a [(&'a str, &'a str)],
+    array_settings: &'a [(&'a str, &'a str)],
     expect_support: bool,
 }
 
@@ -138,9 +148,10 @@ fn verify_complete_output(runner: &OrcaRunner, case: BoxCase<'_>) {
         stl_name,
         stl,
         settings,
+        array_settings,
         expect_support,
     } = case;
-    let exported = export_box_case(runner, label, stl_name, stl, settings);
+    let exported = export_box_case(runner, label, stl_name, stl, (settings, array_settings));
     let sliced = runner.slice_case(&exported).unwrap();
     let outcome = parity::compare_case(&sliced);
     if expect_support {
@@ -155,7 +166,7 @@ fn verify_complete_output(runner: &OrcaRunner, case: BoxCase<'_>) {
 
 const FLOATING: (&str, &str) = ("independent_support_layer_height", "1");
 
-fn verify_fixture_output(runner: &OrcaRunner, label: &str, fixture: &str) {
+fn verify_fixture_output(runner: &OrcaRunner, label: &str, fixture: &str, expect_support: bool) {
     let project = std::fs::read(
         repo_root()
             .join("tests/parity/support-continuity")
@@ -175,10 +186,12 @@ fn verify_fixture_output(runner: &OrcaRunner, label: &str, fixture: &str) {
         })
         .unwrap();
     let native = std::str::from_utf8(&sliced.reference).unwrap();
-    assert!(
-        crate::option_coverage::normal_support_output::has_support_extrusion(native),
-        "{label}: reference must contain support extrusions"
-    );
+    if expect_support {
+        assert!(
+            crate::option_coverage::normal_support_output::has_support_extrusion(native),
+            "{label}: reference must contain support extrusions"
+        );
+    }
     let outcome = parity::compare_case(&sliced);
     assert_eq!(outcome.status, "PASS", "{label}: {}", outcome.detail);
 }
@@ -194,6 +207,7 @@ fn floating_normal_support_independent_layers_preserve_complete_output() {
         &runner,
         "support-continuity/floating-indep1",
         "floating-indep1.3mf",
+        true,
     );
 }
 
@@ -206,6 +220,7 @@ fn floating_normal_support_synchronized_layers_preserve_complete_output() {
         &runner,
         "support-continuity/floating-indep0",
         "floating-indep0.3mf",
+        true,
     );
 }
 
@@ -232,7 +247,66 @@ fn raft_on_plate_preserves_complete_output() {
                 ("support_interface_top_layers", "3"),
                 ("support_interface_bottom_layers", "-1"),
             ],
+            array_settings: &[],
             expect_support: false,
         },
+    );
+}
+
+fn verify_raft_smooth_tower(runner: &OrcaRunner, label: &str, max_layer_height: &str) {
+    let stl = box_stl(((-5.0, -5.0, 0.0), (5.0, 5.0, 10.0)), "plate_box");
+    verify_complete_output(
+        runner,
+        BoxCase {
+            label,
+            stl_name: "plate_box.stl",
+            stl: &stl,
+            settings: &[
+                ("enable_support", "1"),
+                ("support_type", "normal(auto)"),
+                ("support_style", "grid"),
+                FLOATING,
+                ("raft_layers", "3"),
+                ("support_top_z_distance", "0.15"),
+                ("support_bottom_z_distance", "0.2"),
+                ("support_interface_top_layers", "3"),
+                ("support_interface_bottom_layers", "-1"),
+                ("timelapse_type", "1"),
+                ("enable_prime_tower", "1"),
+            ],
+            array_settings: &[("max_layer_height", max_layer_height)],
+            expect_support: false,
+        },
+    );
+}
+
+#[test]
+fn raft_smooth_tower_inserted_layers_preserve_complete_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    verify_raft_smooth_tower(&runner, "support-continuity/raft28-smooth-tower", "0.28");
+}
+
+#[test]
+fn raft_smooth_tower_wider_max_layer_height_preserve_complete_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    verify_raft_smooth_tower(&runner, "support-continuity/raft36-smooth-tower", "0.36");
+}
+
+#[test]
+fn raft_type1_smooth_tower_isolated_entries_preserve_complete_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    // Two-filament type1 tower with smooth timelapse over the same raft
+    // inserts: every inserted entry is planned and must be scheduled.
+    verify_fixture_output(
+        &runner,
+        "support-continuity/raft28-type1-smooth-tower",
+        "raft28-type1-smooth-tower.3mf",
+        false,
     );
 }
