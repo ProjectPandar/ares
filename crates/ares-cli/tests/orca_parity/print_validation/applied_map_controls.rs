@@ -57,24 +57,98 @@ fn print_applied_map_invalid_input_still_rejected_before_print() {
     }
 }
 
+/// A used filament past filament_map reads the first entry (`get_at`, Print.cpp:2565-2571), so Native
+/// reports the next check or slices; it never rejects the map.
 #[test]
-fn print_applied_map_flat_missing_map_lookup_guard_is_preserved() {
-    let fields = json!({"nozzle_diameter":["0.4"],"filament_diameter":["1.75","1.75"],"filament_map":["1"],"enable_support":"1","support_filament":"2","support_interface_filament":"2"});
-    let settings: ProjectSettings = serde_json::from_value(fields.clone()).unwrap();
-    let actual = ares_core::validate_print(&settings, false);
+fn print_applied_map_flat_missing_map_entry_reads_the_first_like_native() {
+    let input = include_bytes!("../../../../../tests/parity/export-stl-plain-raw/plain.3mf");
+    let hash = "707e3d77745212e4eaa688dd2198783c98e31865f1f03a96a32e83d595cd9c44";
+    assert_eq!(super::sha256(input), hash);
     let directory = super::evidence_directory("print-map-missing-");
-    std::fs::write(
-        directory.join("result.json"),
-        serde_json::to_vec_pretty(
-            &json!({"settings":fields,"actual":actual.as_ref().map_err(ToString::to_string)}),
+    let path = directory.join("input.3mf");
+    std::fs::write(&path, input).unwrap();
+    let runner = crate::runner::OrcaRunner::from_env().unwrap().unwrap();
+    for (label, reset, expected) in [
+        ("no-reset", None, Some(super::RELATIVE_ERROR)),
+        ("reset", Some("G92 E0"), None),
+    ] {
+        let mut fields = json!({"nozzle_diameter":["0.4"],"filament_diameter":["1.75","1.75"],"filament_map":["1"],"enable_support":"1","support_filament":"2","support_interface_filament":"2"});
+        let mut arguments = [
+            "--nozzle-diameter",
+            "0.4",
+            "--filament-diameter",
+            "1.75,1.75",
+            "--filament-map",
+            "1",
+            "--enable-support=1",
+            "--support-filament",
+            "2",
+            "--support-interface-filament",
+            "2",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        if let Some(reset) = reset {
+            fields["layer_change_gcode"] = json!(reset);
+            arguments.extend(["--layer-change-gcode".to_owned(), reset.to_owned()]);
+        }
+        let output = directory.join(label);
+        std::fs::create_dir(&output).unwrap();
+        arguments.extend([
+            "--slice".to_owned(),
+            "0".to_owned(),
+            "--outputdir".to_owned(),
+        ]);
+        arguments.extend([
+            output.to_string_lossy().into_owned(),
+            path.to_string_lossy().into_owned(),
+        ]);
+        let native = crate::runner::stages::run(
+            runner.bin(),
+            arguments,
+            crate::runner::stages::Stage::Slice,
+            &output,
+        );
+        match expected {
+            Some(message) => {
+                let error = native.unwrap_err();
+                let captured = error.captured.as_ref().unwrap();
+                assert_eq!(
+                    captured.code,
+                    Some(if cfg!(unix) { 205 } else { -51 }),
+                    "{error}"
+                );
+                assert_eq!(
+                    captured.stderr,
+                    format!("{message}\n").as_bytes(),
+                    "{error}"
+                );
+                assert!(!output.join("plate_1.gcode").exists());
+            }
+            None => {
+                native.unwrap();
+                assert!(output.join("plate_1.gcode").exists());
+            }
+        }
+        let settings: ProjectSettings = serde_json::from_value(fields.clone()).unwrap();
+        let actual = ares_core::validate_print(&settings, false);
+        std::fs::write(
+            output.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "input_sha256":hash,"settings":fields,"native_error":expected,
+                "actual":actual.as_ref().map_err(ToString::to_string),
+            }))
+            .unwrap(),
         )
-        .unwrap(),
-    )
-    .unwrap();
-    assert!(
-        matches!(actual,Err(SliceError::Validate { message: ref text, .. }) if text=="invalid filament_map"),
-        "{actual:?}; {directory:?}"
-    );
+        .unwrap();
+        match expected {
+            Some(message) => assert!(
+                matches!(actual, Err(SliceError::Validate { message: ref text, .. }) if text == message),
+                "{actual:?}; {output:?}"
+            ),
+            None => assert!(actual.is_ok(), "{actual:?}; {output:?}"),
+        }
+    }
 }
 
 #[test]
