@@ -3,6 +3,7 @@ pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
 mod cli_transform;
+mod clone_object;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
