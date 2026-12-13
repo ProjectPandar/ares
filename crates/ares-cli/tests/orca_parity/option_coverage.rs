@@ -48,6 +48,8 @@ mod preset_extruder_normalization;
 mod printed_mass_limit;
 #[path = "option_coverage/project_key_presence.rs"]
 mod project_key_presence;
+#[path = "option_coverage/region_variant_override.rs"]
+mod region_variant_override;
 #[path = "option_coverage/remaining_filament_variants.rs"]
 mod remaining_filament_variants;
 #[path = "option_coverage/retraction_values.rs"]
