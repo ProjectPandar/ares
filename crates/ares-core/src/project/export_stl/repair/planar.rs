@@ -1,5 +1,7 @@
 //! Exact-planar hole fill for the sliced repair route
-//! (`MeshRepair.cpp:761-837` `fill_holes`, planar-loop case).
+//! (`MeshRepair.cpp:761-837` `fill_holes`, planar-loop case), plus
+//! the single-diagonal quadrilateral rule (`quad.rs`) and per-shell
+//! admission when a volume holds several shells.
 //!
 //! A loop whose points lie in one plane is filled by upstream through
 //! the 2D constrained Delaunay phase of `triangulate_hole`
@@ -13,8 +15,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, find, merged_indices, outward_convex,
-    self_intersection, union, unsupported,
+    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_edges, merged_indices, outward_convex,
+    self_intersection, unsupported,
 };
 
 type Point = [f64; 3];
@@ -33,42 +35,54 @@ pub(super) fn fill_planar_holes(
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
-    let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
-    let Some(mut filled) = plan_fill(vertices, &cleaned) else {
+    let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
+    let Some((mut filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
-    let Some(used) = closed_shell(&filled) else {
-        return Err(unsupported(OPEN_SHELL));
-    };
-    let (convex, flat) = outward_convex(vertices, &filled, used);
-    if flat {
-        return Err(unsupported(
-            "STL repair requires an outward convex shell enclosing volume",
-        ));
-    }
-    if !convex {
-        let distinct = self_intersection::proper_intersecting_faces(vertices, &filled);
-        if distinct > 0 && 20 * distinct <= filled.len() {
+    // Each shell is filled by `plan_fill` and must then close by
+    // edge pairing and pass the flat-shell and self-intersection
+    // checks of the single-shell path, per shell.
+    for component in super::multi::partition(vertices.len(), &filled) {
+        let shell: Vec<Face> = component.iter().map(|&index| filled[index]).collect();
+        let Some(used) = closed_edges(&shell) else {
+            return Err(unsupported(OPEN_SHELL));
+        };
+        let (convex, flat) = outward_convex(vertices, &shell, used);
+        if flat {
             return Err(unsupported(
-                "STL repair requires a self-intersection-free shell",
+                "STL repair requires an outward convex shell enclosing volume",
             ));
+        }
+        if !convex {
+            let distinct = self_intersection::proper_intersecting_faces(vertices, &shell);
+            if distinct > 0 && 20 * distinct <= shell.len() {
+                return Err(unsupported(
+                    "STL repair requires a self-intersection-free shell",
+                ));
+            }
         }
     }
     for face in &mut filled {
         face.rotate_right(1);
     }
-    // Patch faces appended by `plan_fill` have no source face; they
-    // carry an empty provenance group, so the paint remap leaves
-    // them at the default state (see `domain/repair.rs`).
-    provenance.resize(filled.len(), Vec::new());
+    // `plan_fill` groups faces per shell (cleaned faces of the shell,
+    // then its patch faces) to match upstream's per-shell export
+    // order. Patch faces have no source face; they carry an empty
+    // provenance group, so the paint remap leaves them at the
+    // default state (see `domain/repair.rs`).
+    let mut grouped = Vec::with_capacity(filled.len());
+    for (component, count) in super::multi::partition(vertices.len(), &cleaned)
+        .iter()
+        .zip(&patch_counts)
+    {
+        grouped.extend(component.iter().map(|&index| provenance[index].clone()));
+        grouped.resize(grouped.len() + count, Vec::new());
+    }
     *faces = filled;
-    Ok(provenance)
+    Ok(grouped)
 }
 
-fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<Vec<Face>> {
-    if !one_component(vertices.len(), cleaned) {
-        return None;
-    }
+fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<usize>)> {
     let mut directed: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
     for &[a, b, c] in cleaned {
         for (from, to) in [(a, b), (b, c), (c, a)] {
@@ -90,9 +104,26 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<Vec<Face>> {
         return None;
     }
     let tol = tolerance(vertices, cleaned);
+    let components = super::multi::partition(vertices.len(), cleaned);
+    let mut component_of: HashMap<usize, usize> = HashMap::new();
+    for (index, component) in components.iter().enumerate() {
+        for &face_index in component {
+            for vertex in cleaned[face_index] {
+                component_of.insert(vertex, index);
+            }
+        }
+    }
+    let mut patches: Vec<Vec<Face>> = vec![Vec::new(); components.len()];
     let mut cycles = Vec::new();
     for ring in cycles_of(&boundary)? {
-        cycles.push(prepare(vertices, &ring, tol)?);
+        if let Some(cycle) = prepare(vertices, &ring, tol) {
+            cycles.push(cycle);
+        } else if ring.len() == 4 {
+            let index = component_of[&ring[0]];
+            patches[index].extend(super::quad::quad_patch(vertices, cleaned, &ring)?);
+        } else {
+            return None;
+        }
     }
     for (i, a) in cycles.iter().enumerate() {
         for b in &cycles[i + 1..] {
@@ -101,24 +132,20 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<Vec<Face>> {
             }
         }
     }
-    let mut filled = cleaned.to_vec();
     for cycle in &cycles {
-        filled.extend(ear_clip(cycle)?);
+        let index = component_of[&cycle.verts[0]];
+        patches[index].extend(ear_clip(cycle)?);
     }
-    Some(filled)
-}
-
-fn one_component(vertex_count: usize, faces: &[Face]) -> bool {
-    if faces.is_empty() {
-        return false;
-    }
-    let mut parents: Vec<usize> = (0..vertex_count).collect();
-    for &[a, b, c] in faces {
-        union(&mut parents, a, b);
-        union(&mut parents, a, c);
-    }
-    let root = find(&mut parents, faces[0][0]);
-    faces.iter().all(|face| find(&mut parents, face[0]) == root)
+    let mut filled = Vec::new();
+    let mut patch_counts = Vec::new();
+    super::quad::assemble(
+        &components,
+        cleaned,
+        &mut patches,
+        &mut filled,
+        &mut patch_counts,
+    );
+    Some((filled, patch_counts))
 }
 
 fn tolerance(vertices: &[Vertex], faces: &[Face]) -> f64 {
