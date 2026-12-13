@@ -40,6 +40,8 @@ mod raw_convert_unit;
 mod raw_orient;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
+#[path = "export_stl/repeated_corner_closed.rs"]
+mod repeated_corner_closed;
 #[path = "export_stl/rotation.rs"]
 mod rotation;
 #[path = "export_stl/saved_project.rs"]
