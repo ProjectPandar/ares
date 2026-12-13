@@ -94,7 +94,8 @@ pub(crate) fn prepare_palette(
     } = json_deserialize::deserialize_preset_config(palette_raw.into_object()).map_err(
         |error| SliceError::InvalidInput(format!("invalid project settings JSON: {error}")),
     )?;
-    let grown = filament_count > 0 && (!has_palette || filament_colour.0.len() < filament_count);
+    let grown = raw.palette_grown()
+        || (filament_count > 0 && (!has_palette || filament_colour.0.len() < filament_count));
     if !has_palette && !grown {
         return Ok(None);
     }

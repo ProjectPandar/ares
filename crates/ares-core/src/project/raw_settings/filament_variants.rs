@@ -196,6 +196,10 @@ impl ProjectSettingsRaw {
         if filament_count == 0 || self.decoded_vector_len("filament_colour") >= filament_count {
             return Ok(());
         }
+        // Record the growth for the flush-matrix rebuild gate
+        // (OrcaSlicer.cpp:3855-3862 sets filament_colors_grown here);
+        // the padded palette alone would hide it from prepare_palette.
+        self.note_palette_grown();
         let definition = crate::option_definition("filament_colour")
             .expect("filament_colour has a definition default");
         let mut values = match self.get("filament_colour") {
