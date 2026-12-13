@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use super::super::{graph::ModelGraph, mesh_prepare, volume_metadata};
 use super::ObjectIdentity;
@@ -14,7 +14,7 @@ pub(super) fn collect_volumes(
     root: &ObjectIdentity,
     parts: &[PartSettings],
     object_name: &str,
-) -> Result<Vec<ProjectVolume>, SliceError> {
+) -> Result<(Vec<ProjectVolume>, BTreeSet<String>), SliceError> {
     let mut pending = VecDeque::from([(
         graph.import_namespace(&root.0).to_owned(),
         root.1,
@@ -22,6 +22,7 @@ pub(super) fn collect_volumes(
     )]);
     let mut component_references = 0_usize;
     let mut output = Vec::new();
+    let mut files = BTreeSet::new();
     let mut unnamed_count = 0_usize;
 
     while let Some((path, object_id, accumulated)) = pending.pop_front() {
@@ -29,6 +30,7 @@ pub(super) fn collect_volumes(
             // bbs_3mf.cpp:4867-4891: absent literal importer IDs do not expand.
             continue;
         };
+        files.insert(model.path.as_str().to_owned());
         if let Some(mesh) = &object.mesh {
             if mesh.vertices.vertices.is_empty() || mesh.triangles.triangles.is_empty() {
                 continue;
@@ -89,7 +91,7 @@ pub(super) fn collect_volumes(
     if let [volume] = output.as_mut_slice() {
         volume.clear_extruder();
     }
-    Ok(output)
+    Ok((output, files))
 }
 
 fn volume_name(name: String, object_name: &str, unnamed_count: &mut usize) -> String {

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{OrcaInt, SliceError};
 
@@ -24,6 +24,7 @@ type ObjectIdentity = (PackagePath, u32);
 struct ObjectBuilder {
     metadata: (String, String, ObjectOptionOverrides, RegionOptionOverrides),
     volumes: Vec<ProjectVolume>,
+    component_files: BTreeSet<String>,
     instances: Vec<ProjectInstance>,
 }
 
@@ -82,13 +83,15 @@ pub(super) fn project_domain(
                 object_ordinal,
                 &group_extruders,
             );
+            let (volumes, component_files) = collect_volumes(
+                graph,
+                &identity,
+                source_settings.map_or(&[], |object| object.parts.as_slice()),
+                &object_metadata.0,
+            )?;
             entry.insert(ObjectBuilder {
-                volumes: collect_volumes(
-                    graph,
-                    &identity,
-                    source_settings.map_or(&[], |object| object.parts.as_slice()),
-                    &object_metadata.0,
-                )?,
+                volumes,
+                component_files,
                 metadata: object_metadata,
                 instances: Vec::new(),
             });
@@ -177,6 +180,7 @@ pub(super) fn project_domain(
             if identity.0 == root.path {
                 object.backup_id = graph.root_backup_ids.get(&identity.1).copied();
             }
+            object.component_model_files = builder.component_files;
             object
         })
         .collect();

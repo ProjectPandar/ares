@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::super::super::{PackagePath, Project, ProjectArchive};
 use super::{PREVIEW_REFERENCES, SMALL_PREVIEW};
 use crate::SliceError;
@@ -28,15 +30,27 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
     Ok(admitted)
 }
 
-/// Drop the empty split member upstream writes for a fully shared object
-/// (`bbs_3mf.cpp:7360-7362,7657-7659`): it is admitted only when the member
-/// has no mesh definitions and an imported reuse in the project explains it.
-/// Every other additional member keeps its existing treatment.
-pub(in crate::project::export) fn drop_explained_empty_splits(
+/// Drop split members the exporter does not write
+/// (`bbs_3mf.cpp:1867-1953,5171-5209,6685`): model objects are
+/// instantiated only from root-model build items, following
+/// components, and splits are written only for live objects, so a
+/// `.model` member no build item reaches never reappears. The
+/// loader keeps the files it traversed per object; the file of
+/// every volume is already excluded from the additional set. The
+/// previously admitted empty split for a fully shared object
+/// (`bbs_3mf.cpp:7360-7362,7657-7659`) is kept: it is dropped when
+/// an imported reuse explains it, even if a component references
+/// it. Every other additional member keeps its existing treatment.
+pub(in crate::project::export) fn drop_unreachable_splits(
     archive: &mut ProjectArchive<'_>,
     project: &Project,
     additional: Vec<PackagePath>,
 ) -> Result<Vec<PackagePath>, SliceError> {
+    let reachable: BTreeSet<&str> = project
+        .objects()
+        .iter()
+        .flat_map(|object| object.component_model_files().iter().map(String::as_str))
+        .collect();
     let mut admitted = Vec::with_capacity(additional.len());
     for path in additional {
         let name = path.as_str();
@@ -44,7 +58,8 @@ pub(in crate::project::export) fn drop_explained_empty_splits(
             && name.ends_with(".model")
             && has_no_mesh(&archive.read(&path)?)
             && explains(project, name);
-        if !explained {
+        let unreachable = name.ends_with(".model") && !reachable.contains(name);
+        if !explained && !unreachable {
             admitted.push(path);
         }
     }
