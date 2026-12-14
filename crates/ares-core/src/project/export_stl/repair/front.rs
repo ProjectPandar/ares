@@ -93,7 +93,7 @@ fn take_closed_inner(
         // With nothing dropped the existing paths keep ownership of
         // all-closed soups (their shell classification decides
         // reversals); a drop is what makes this take the repair.
-        if dropped_any && !taken_faces.is_empty() {
+        if dropped_any {
             *faces = taken_faces;
             return Ok(taken_provenance);
         }
@@ -113,9 +113,6 @@ fn take_closed_inner(
         })
         .collect();
     taken_faces.extend(rem);
-    if taken_faces.is_empty() {
-        return Err(unsupported(OPEN_SHELL));
-    }
     taken_provenance.extend(mapped);
     *faces = taken_faces;
     Ok(taken_provenance)
