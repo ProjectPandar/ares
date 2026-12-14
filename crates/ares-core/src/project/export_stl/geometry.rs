@@ -6,7 +6,7 @@ mod saved;
 use quick_xml::{Reader, events::Event};
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, StlUnit, Transform3d,
+    ArchiveLimits, PackagePath, ProjectArchive, StlUnit,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
 use super::{
