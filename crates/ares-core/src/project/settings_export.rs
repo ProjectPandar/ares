@@ -219,11 +219,16 @@ fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
             RawConfigValue::Text("0.001".to_owned()),
         );
     }
-    if !raw
+    // ConfigOptionBool::deserialize (Config.hpp:1927–1948) reads the first
+    // comma segment trimmed, so authored wire such as " 1" is still spiral
+    // mode; tokens the bool rule rejects stay non-spiral.
+    let spiral = raw
         .get("spiral_mode")
         .and_then(RawConfigValue::token)
-        .is_some_and(|value| value == "1")
-    {
+        .is_some_and(|token| {
+            json_deserialize::scalar_token(Kind::Bool, &token).is_ok_and(|token| token == "1")
+        });
+    if !spiral {
         return;
     }
     for key in [
