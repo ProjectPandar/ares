@@ -1,15 +1,19 @@
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use std::{fs, path::Path};
 
 use super::{ares, compare, native, write_native_presets};
 use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
-fn cli_repair_stl_route_duplicate_minimal_refused() {
-    compare_refused("tests/parity/arrange-hull/duplicate-minimal.stl");
+fn cli_repair_no_volume_preserves_original_stl_quietly() {
+    compare_no_volume(&["arrange-hull/duplicate-minimal.stl"]);
+}
+
+#[test]
+fn cli_repair_no_volume_still_repairs_the_next_input() {
+    compare_no_volume(&[
+        "arrange-hull/duplicate-minimal.stl",
+        "stl-closed-import-repair/contradiction-rollback.stl",
+    ]);
 }
 
 #[test]
@@ -341,52 +345,44 @@ fn compare_covered(relative: &str) {
     }
 }
 
-/// Native exports a repaired mesh; Ares keeps refusing by name.
-fn compare_refused(relative: &str) {
+fn compare_no_volume(paths: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     write_native_presets(root);
-    let name = Path::new(relative)
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    fs::copy(repo_root().join(relative), root.join(&name)).unwrap();
+    let mut inputs = Vec::new();
+    for path in paths {
+        let name = Path::new(path).file_name().unwrap().to_str().unwrap();
+        fs::copy(repo_root().join("tests/parity").join(path), root.join(name)).unwrap();
+        inputs.push(name);
+    }
     for plural in [false, true] {
-        let _ = fs::remove_dir_all(root.join("native-true"));
-        let _ = fs::remove_dir_all(root.join("ares-true"));
-        let expected = native(&runner, &name, plural, true);
-        assert!(!expected.is_empty(), "{}", root.display());
-        let out_root = root.join(format!("ares-refused-{plural}"));
-        fs::create_dir_all(&out_root).unwrap();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ares"));
-        cmd.current_dir(&out_root)
-            .args(["--arrange", "0", "--orient", "0", "--outputdir"])
-            .arg(&out_root);
-        if plural {
-            cmd.arg("--export-stls").arg(out_root.join("custom/deep"));
-        } else {
-            cmd.arg("--export-stl");
+        for dir in ["native-false", "native-true", "ares-true"] {
+            let _ = fs::remove_dir_all(root.join(dir));
         }
-        let Output { status, stderr, .. } =
-            cmd.arg("--repair").arg(root.join(&name)).output().unwrap();
-        assert!(
-            !status.success(),
-            "ares unexpectedly succeeded: {}",
-            out_root.display()
+        let control = super::native_inputs(&runner, &inputs, plural, false);
+        let expected = super::native_inputs(&runner, &inputs, plural, true);
+        assert_eq!(expected.len(), inputs.len());
+        assert_eq!(control[0], expected[0], "failed volume must be unchanged");
+        if inputs.len() == 2 {
+            assert_ne!(control[1].1, expected[1].1, "second input must change");
+        }
+        let actual = super::export(
+            root,
+            super::ares_command(root),
+            &inputs,
+            plural,
+            ("ares", true),
         );
-        let stderr = String::from_utf8_lossy(&stderr);
-        assert!(
-            stderr.contains("unsupported STL repair"),
-            "{stderr} at {}",
-            out_root.display()
-        );
-        assert!(
-            !out_root.join("stl").exists() && !out_root.join("custom").exists(),
-            "{}",
-            out_root.display()
-        );
+        compare(&expected, &actual);
+        // Qhull diagnostics already occur at import. Compare exactly what
+        // explicit repair adds to the default Native stream.
+        let baseline = fs::read(root.join("native-false/stderr.log")).unwrap();
+        let repaired = fs::read(root.join("native-true/stderr.log")).unwrap();
+        let actual = fs::read(root.join("ares-true/stderr.log")).unwrap();
+        let added = repaired.strip_prefix(baseline.as_slice()).unwrap();
+        assert_eq!(actual, added);
+        assert!(actual.is_empty());
     }
 }
