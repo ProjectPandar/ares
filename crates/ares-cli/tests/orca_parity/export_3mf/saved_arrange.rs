@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use super::saved_multi_object::sorted_object_block;
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};
 
@@ -32,6 +33,41 @@ fn unsliced_saved_single_object_export_arrange_matches_native_unrotated_auto() {
 #[test]
 fn unsliced_saved_single_object_export_arrange_matches_native_three_holes() {
     check("tests/parity/classic_three_hole_wall_order/three_holes.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_contoured_control() {
+    check("tests/parity/belt-contoured-toolpaths/control.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_staggered() {
+    check("tests/parity/belt-placement/staggered.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_by_object() {
+    check("tests/parity/belt-placement/by-object.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_across() {
+    check("tests/parity/belt-placement/across.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_crosshatch_target() {
+    check("tests/parity/crosshatch-ordering/target.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_crosshatch_decim() {
+    check("tests/parity/crosshatch-ordering/target-decim.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_overlap_auto() {
+    check("tests/parity/auto-brim-exact-group-assignment/overlap-auto.3mf");
 }
 
 #[test]
@@ -85,7 +121,7 @@ fn run_compare(runner: &OrcaRunner, root: &Path, path: &str, arrange: &[&str]) {
         );
         archive_members(&cwd.join("export.3mf"))
     };
-    let native = export(runner.bin(), "native");
-    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    let native = sorted_object_block(export(runner.bin(), "native"));
+    let ares = sorted_object_block(export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares"));
     compare_archive_members(&native, &ares, &root.join("ares/export.3mf"));
 }
