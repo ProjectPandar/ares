@@ -1,4 +1,4 @@
-use super::{Mesh, Transform3d};
+use super::{Part, Transform3d};
 use crate::{Point3d, SliceError, project::model_xml::build_transform::BuildTransform};
 
 #[derive(Debug, Default, PartialEq)]
@@ -11,18 +11,23 @@ impl BuildTransform for PlainBuildTransform {
 }
 
 impl PlainBuildTransform {
-    pub(super) fn ground(instance: Transform3d, mesh: &Mesh) -> Transform3d {
-        let [a, b, c, shift] = instance.as_matrix()[2];
-        // Model.cpp:1644–1672 scans the transformed vertex Z coordinates before adding the offset.
-        let min_z = mesh
-            .vertices
+    pub(super) fn ground(instance: Transform3d, parts: &[Part]) -> Transform3d {
+        // Model.cpp:1644-1672,1896-1920 applies one Z correction to the whole object.
+        let min_z = parts
             .iter()
-            .map(|p| {
-                let [x, y, z] = p.map(f64::from);
-                a * x + b * y + c * z
+            .map(|part| {
+                let [a, b, c, shift] = instance.then(part.transform).as_matrix()[2];
+                part.mesh
+                    .vertices
+                    .iter()
+                    .map(|p| {
+                        let [x, y, z] = p.map(f64::from);
+                        a * x + b * y + c * z
+                    })
+                    .fold(f64::INFINITY, f64::min)
+                    + shift
             })
-            .fold(f64::INFINITY, f64::min)
-            + shift;
+            .fold(f64::INFINITY, f64::min);
         if min_z == 0.0 {
             instance
         } else {

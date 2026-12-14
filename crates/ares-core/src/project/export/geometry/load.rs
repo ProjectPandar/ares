@@ -20,7 +20,7 @@ pub(crate) fn load(
         return stl(input, filename).map(|object| PlainLoad {
             objects: vec![object],
             embedded: None,
-            sharing_keys: None,
+            mesh_resources: None,
             plates: Vec::new(),
         });
     }
@@ -201,34 +201,26 @@ fn plain(
     // then run the loaded project through the existing plain-project
     // arrange and read transforms and arrange order from its result.
     let arrange_enabled = ground && !arrange_disabled;
-    let mut fresh = std::collections::BTreeMap::new();
-    if ground {
+    let mut copy_count = 0;
+    if ground
+        && project
+            .objects()
+            .iter()
+            .any(|object| object.instances().len() > 1)
+    {
         let mut roots: Vec<_> = project.objects().iter().collect();
         roots.sort_by_key(|object| object.id());
-        for loaded_object in &roots {
-            if loaded_object.volumes().len() != 1 {
-                return Err(deferred("expected one object"));
-            }
-        }
-        let root_keys: std::collections::BTreeMap<u32, u32> = roots
+        let labels = identify_labels(&doc, &roots, ground);
+        let xml_names = doc
+            .resources
+            .objects
             .iter()
-            .map(|object| (object.id(), object.volumes()[0].mesh_sharing_key()))
+            .map(|object| (object.id, object.name.clone()))
             .collect();
-        let root_ids: Vec<u32> = roots.iter().map(|object| object.id()).collect();
-        let mut copies = Vec::new();
-        if roots.iter().any(|object| object.instances().len() > 1) {
-            let labels = identify_labels(&doc, &roots, ground);
-            let xml_names: std::collections::BTreeMap<u32, String> = doc
-                .resources
-                .objects
-                .iter()
-                .map(|object| (object.id, object.name.clone()))
-                .collect();
-            copies =
-                project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels);
-        }
-        fresh = fresh_volumes(&root_keys, &root_ids, &copies);
+        copy_count =
+            project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels);
     }
+    let fresh = fresh_volumes(project.objects(), copy_count);
     let (project, orders) = if arrange_enabled {
         crate::plater::arrange_cli_plain_project_with_order(
             project,
@@ -244,55 +236,33 @@ fn plain(
         return Err(deferred("expected one object"));
     }
     let mut objects = Vec::with_capacity(loaded.len());
-    for (position, loaded_object) in loaded.iter().enumerate() {
-        let [volume] = loaded_object.volumes() else {
-            return Err(deferred("expected one object"));
-        };
+    for (position, loaded_object) in loaded.into_iter().enumerate() {
         let [instance] = loaded_object.instances() else {
-            return Err(deferred("expected one object"));
+            return Err(deferred("expected one instance per object"));
         };
-        let mesh = Mesh {
-            name: loaded_object.name().to_owned(),
-            vertices: volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect(),
-            triangles: volume
-                .mesh()
-                .triangles()
-                .iter()
-                .map(|tri| tri.map(|i| i as usize))
-                .collect(),
-            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
-            paint_supports: volume.mesh().supported_facets.clone(),
-            paint_seam: volume.mesh().seam_facets.clone(),
-            paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
-            use_f32_vertices: true,
-            source_offset: if fresh.get(&loaded_object.id()).copied().unwrap_or(true) {
-                volume.local_mesh_center_shift()
-            } else {
-                [0.0; 3]
-            },
-        };
-        // The shared build-item parse already applied `_apply_transform`
-        // (`bbs_3mf.cpp:4464-4472`) and the loader fold (`:2337-2358`)
-        // transferred the volume offset, keeping any volume rotation
-        // on the volume: the instance carries its own rotation with
-        // the grounded offset, the part carries the volume transform.
-        let merged = instance.transform().then(volume.transform());
-        let grounded = if ground {
-            super::build_transform::PlainBuildTransform::ground(merged, &mesh)
+        let mut parts = Vec::with_capacity(loaded_object.volumes().len());
+        for (index, volume) in loaded_object.volumes().iter().enumerate() {
+            let mut part = model_part(volume);
+            part.mesh.paint_seam = volume.mesh().seam_facets.clone();
+            part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+            if fresh.contains(&(loaded_object.id(), index)) {
+                part.mesh.source_offset = volume.local_mesh_center_shift();
+            }
+            part.source_file = filename.to_owned();
+            part.source_object = position as i32;
+            part.source_volume = index as i32;
+            parts.push(part);
+        }
+        if parts.is_empty() {
+            return Err(deferred("object has no mesh volumes"));
+        }
+        // The loader already folded the sole volume's offset into the instance
+        // (bbs_3mf.cpp:2337-2358). Multiple parts retain their own translations.
+        let transform = if ground {
+            PlainBuildTransform::ground(instance.transform(), &parts)
         } else {
-            merged
+            instance.transform()
         };
-        let mut rows = *instance.transform().as_matrix();
-        let grounded_rows = grounded.as_matrix();
-        rows[0][3] = grounded_rows[0][3];
-        rows[1][3] = grounded_rows[1][3];
-        rows[2][3] = grounded_rows[2][3];
-        let transform = Transform3d::from_rows(rows);
         let order = orders
             .get(&(loaded_object.id(), instance.instance_id()))
             .copied()
@@ -302,34 +272,38 @@ fn plain(
             printable: instance.printable(),
             assemble: None,
         };
-        let mut object = Object::unsliced(mesh, placed, filename);
+        let mut object = Object {
+            name: loaded_object.name().to_owned(),
+            backup_id: None,
+            instances: vec![placed],
+            parts,
+            metadata: cli_object_metadata(),
+            auto_drop: true,
+        };
         if let Some(extruder) = loaded_object.region_overrides().extruder {
             object.metadata = vec![Metadata {
                 key: "extruder".into(),
                 value: extruder.0.to_string(),
             }];
         }
-        object.parts[0].transform = volume.transform();
-        object.parts[0].matrix = volume.transform();
-        object.parts[0].source_object = position as i32;
-        objects.push((order, volume.mesh_sharing_key(), loaded_object.id(), object));
+        objects.push((order, loaded_object, object));
     }
     // `rebuild_plates_after_arrangement` sorts by arrange order
     // (`PartPlate.cpp:8381`); the stable sort keeps loaded-id order for
     // objects the job did not arrange.
-    objects.sort_by_key(|(order, _, _, _)| *order);
-    let mut keys = Vec::with_capacity(objects.len());
+    objects.sort_by_key(|(order, _, _)| *order);
+    let mesh_resources =
+        super::super::MeshResources::for_plain(objects.iter().map(|(_, loaded, _)| *loaded));
     let mut indices = HashMap::with_capacity(objects.len());
     let mut sorted_objects = Vec::with_capacity(objects.len());
-    for (_, key, id, object) in objects {
-        keys.push(key);
-        indices.insert(id, sorted_objects.len());
+    for (_, loaded, object) in objects {
+        indices.insert(loaded.id(), sorted_objects.len());
         sorted_objects.push(object);
     }
     Ok(PlainLoad {
         objects: sorted_objects,
         embedded,
-        sharing_keys: Some(keys),
+        mesh_resources,
         plates: if arrange_enabled {
             arranged_plates(&project, &indices)
         } else {
