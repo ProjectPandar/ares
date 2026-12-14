@@ -3,7 +3,7 @@
 //! (`:4562-4601`) or else the legacy area boxes (`:4603-4612`), and the IMEX zones
 //! (`:4615-4621`). See `docs/architecture/web-plater-arrange-imex.md`, "A2b2" and "A2c2".
 
-use super::{InstanceKey, OutsideInputs, PlateList};
+use super::{BoundingBox, InstanceKey, OutsideInputs, PlateList};
 use crate::arrangement::imex_zones::imex_hull_violates_zones;
 use crate::bed_exclusion::intersection::{part_intersects, triangulated_prism_footprints, z_slab};
 use crate::bed_exclusion::{
@@ -93,6 +93,35 @@ fn exclude_boxes(config: &DynamicPrintConfig, origin: [f64; 2]) -> Vec<Polygon> 
 }
 
 impl PlateList {
+    /// `PartPlate::contains(const BoundingBoxf3&)` (`PartPlate.cpp:5304-5315`): the plate shape's
+    /// box in X and Y widened by `BedEpsilon`, any depth below the bed up to 1000 mm, and Y open
+    /// on an infinite-Y belt (`open_belt_y`).
+    pub(in crate::plater) fn contains(
+        &self,
+        index: usize,
+        bbox: &BoundingBox,
+        open_y: bool,
+    ) -> bool {
+        // `BuildVolume::BedEpsilon`: `3. * EPSILON`.
+        const BED_EPSILON: f64 = 3.0 * 1e-4;
+        let origin = self.plates[index].origin;
+        let (shape_min, shape_max) = self.shape;
+        let mut min = [
+            shape_min[0] + origin[0] - BED_EPSILON,
+            shape_min[1] + origin[1] - BED_EPSILON,
+            -1e10,
+        ];
+        let mut max = [
+            shape_max[0] + origin[0] + BED_EPSILON,
+            shape_max[1] + origin[1] + BED_EPSILON,
+            1e3,
+        ];
+        if open_y {
+            (min[1], max[1]) = (-1e5, 1e5);
+        }
+        (0..3).all(|axis| min[axis] <= bbox.0[axis] && bbox.1[axis] <= max[axis])
+    }
+
     /// `check_outside`.
     pub(super) fn outside(
         &self,

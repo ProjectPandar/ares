@@ -29,6 +29,7 @@ mod delete_object;
 mod drop;
 mod edits;
 mod filament;
+mod flush_options;
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;

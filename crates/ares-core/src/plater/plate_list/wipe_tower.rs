@@ -75,7 +75,7 @@ impl Towers<'_> {
     ) -> Result<Footprint, SliceError> {
         let (plates, project, config) = (self.plates, self.project, self.config);
         let inputs = (project, config, self.zones);
-        let mut extruders = plates.plate_extruders(index, inputs)?;
+        let mut extruders = plates.plate_extruders(index, inputs, true)?;
         let mut id = 1;
         while extruders.len() < plate_extruder_size {
             if !extruders.contains(&id) {
