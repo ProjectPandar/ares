@@ -53,9 +53,9 @@ second filament is configured, even when that slot is never used.
 
 ## Remaining conditions and deferred upstream paths
 
-- Modifier volumes with spare configured slots: refused by the same
-  final clause; a modifier creates a real second region and is a
-  separate admission question.
+- [Modifiers with spare slots](belt-modifier-spare-slot.md) are admitted
+  on one placement with one nozzle and one used filament. Multiple
+  placements with modifiers and spare slots remain deferred.
 - Support enforcer/blocker volumes with spare configured slots: the
   annotation arms and the final clause refuse exactly as at base.
 - Multiple used slots with negative volumes: the single-used-slot term
