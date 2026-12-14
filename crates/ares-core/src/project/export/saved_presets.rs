@@ -4,6 +4,7 @@ use super::{MeshResources, deferred, geometry, invalid, project_settings, write_
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
+    options::flush_matrix::PreparationContext,
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
@@ -104,14 +105,14 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
-            let project = crate::profiles::project_for_3mf_export(
+            let (project, preparation) = crate::profiles::project_for_3mf_export(
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
                 catalog,
             )?;
             let project = orient::apply(project, orient, arrange)?;
-            return export_saved(archive, self.filename, &project);
+            return export_saved(archive, self.filename, &project, &preparation, overrides);
         }
         if orient {
             return Err(orient::refusal("--orient"));
@@ -195,6 +196,8 @@ fn export_saved(
     archive: ProjectArchive<'_>,
     filename: &str,
     project: &crate::Project,
+    preparation: &PreparationContext,
+    overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
@@ -214,12 +217,7 @@ fn export_saved(
     if !extras.auxiliary.is_empty() {
         return Err(deferred("additional saved archive members"));
     }
-    project_settings::require_single_nozzle(raw)?;
-    let mut raw = raw.clone();
-    // `OrcaSlicer.cpp:4226`: the composed config is normalized whole, at
-    // zero slice-time filaments, before the full-default completion.
-    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
-    project_settings::complete_preset_groups(&mut raw, project.cli_filament_count());
+    let raw = project_settings::saved_settings(project, preparation, overrides)?;
     let settings = project_settings::write_raw(&raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
