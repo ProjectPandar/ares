@@ -5,6 +5,7 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod cdt2;
 mod front;
+mod merge_vertices;
 mod multi;
 mod orient;
 mod planar;
@@ -60,6 +61,7 @@ pub(super) fn exact_cleanup_sliced(
             match planar::fill_planar_holes(vertices, faces) {
                 Ok(provenance) if !provenance.is_empty() => Ok(provenance),
                 _ => {
+                    vertices.truncate(vertex_count);
                     *faces = original;
                     Err(error)
                 }

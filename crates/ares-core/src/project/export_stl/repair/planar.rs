@@ -28,12 +28,14 @@ struct Cycle {
 }
 
 pub(super) fn fill_planar_holes(
-    vertices: &[Vertex],
+    vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
-    let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
+    let (mut cleaned, provenance) = cleaned_faces(faces, &merged)?;
+    let rings = super::merge_vertices::prepare_open(vertices, &mut cleaned)
+        .ok_or_else(|| unsupported(OPEN_SHELL))?;
+    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned, rings) else {
         return Err(unsupported(OPEN_SHELL));
     };
     // Upstream order after the per-unit fill: flat shells drop
@@ -68,25 +70,12 @@ pub(super) fn fill_planar_holes(
     Ok(grouped)
 }
 
-fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<usize>)> {
-    let mut directed: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
-    for &[a, b, c] in cleaned {
-        for (from, to) in [(a, b), (b, c), (c, a)] {
-            directed
-                .entry((from.min(to), from.max(to)))
-                .or_default()
-                .push((from, to));
-        }
-    }
-    let mut boundary: Vec<(usize, usize)> = Vec::new();
-    for uses in directed.values() {
-        match uses.as_slice() {
-            [(from, to)] => boundary.push((*from, *to)),
-            [x, y] if x.0 == y.1 && x.1 == y.0 => {}
-            _ => return None,
-        }
-    }
-    if boundary.is_empty() {
+fn plan_fill(
+    vertices: &[Vertex],
+    cleaned: &[Face],
+    rings: Vec<Vec<usize>>,
+) -> Option<(Vec<Face>, Vec<usize>)> {
+    if rings.is_empty() {
         return None;
     }
     let tol = tolerance(vertices, cleaned);
@@ -101,7 +90,7 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<us
     }
     let mut patches: Vec<Vec<Face>> = vec![Vec::new(); components.len()];
     let mut cycles = Vec::new();
-    for ring in cycles_of(&boundary)? {
+    for ring in rings {
         let ring = super::quad::upstream_start(cleaned, &ring)?;
         if let Some(cycle) = prepare(vertices, &ring, tol) {
             cycles.push(cycle);
@@ -164,43 +153,6 @@ fn tolerance(vertices: &[Vertex], faces: &[Face]) -> f64 {
         .sum::<f64>()
         .sqrt();
     1e-4 * diag
-}
-
-/// Directed boundary cycles: a fill traverses each boundary edge
-/// opposite its sole face direction (the border halfedges CGAL walks
-/// at `MeshRepair.cpp:827`), so following reversed edges walks each
-/// hole exactly once.
-fn cycles_of(boundary: &[(usize, usize)]) -> Option<Vec<Vec<usize>>> {
-    let mut next: HashMap<usize, usize> = HashMap::new();
-    let mut degree: HashMap<usize, usize> = HashMap::new();
-    for &(from, to) in boundary {
-        *degree.entry(from).or_default() += 1;
-        *degree.entry(to).or_default() += 1;
-        if next.insert(to, from).is_some() {
-            return None;
-        }
-    }
-    if degree.values().any(|&d| d != 2) {
-        return None;
-    }
-    let mut visited: HashSet<usize> = HashSet::new();
-    let mut cycles = Vec::new();
-    for &start in next.keys() {
-        if visited.contains(&start) {
-            continue;
-        }
-        let mut cycle = Vec::new();
-        let mut cur = start;
-        while visited.insert(cur) {
-            cycle.push(cur);
-            cur = *next.get(&cur)?;
-        }
-        if cur != start || cycle.len() < 3 {
-            return None;
-        }
-        cycles.push(cycle);
-    }
-    Some(cycles)
 }
 
 fn point(vertices: &[Vertex], index: usize) -> Point {
@@ -286,11 +238,12 @@ fn segments_cross(p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), p4: (f64, f64)
         && d4 != 0.0
 }
 
-/// Is `inner`'s anchor inside (or on) `outer`'s polygon, coplanar
-/// within tolerance? Nested planar groups belong to
-/// `fill_planar_region` upstream and stay refused here.
+/// Only facing loops can bound one region (`MeshRepair.cpp:785–797`).
+/// Touching gaps can share an anchor while lying in different planes.
 fn nested(outer: &Cycle, inner: &Cycle, tol: f64) -> bool {
-    if (dot(inner.anchor, outer.normal) - outer.offset).abs() > tol {
+    if dot(outer.normal, inner.normal) > -0.99
+        || (dot(inner.anchor, outer.normal) - outer.offset).abs() > tol
+    {
         return false;
     }
     let p = (

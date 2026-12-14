@@ -123,6 +123,9 @@ fn take_closed_inner(
         })
         .collect();
     taken_faces.extend(rem);
+    if taken_faces.is_empty() {
+        return Err(unsupported(OPEN_SHELL));
+    }
     taken_provenance.extend(mapped);
     *faces = taken_faces;
     Ok(taken_provenance)

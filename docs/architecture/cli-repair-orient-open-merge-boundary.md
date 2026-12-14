@@ -32,8 +32,10 @@ links, separating the touching gaps into individual loops.
 
 ## Repair entry and limits
 
-Keep the closed orientation entry separate. For open repair, preserve the
-existing fill path whenever the cleaned edges already describe consistently
+Keep the closed orientation entry separate. Open repair requires at least
+one single-use edge before orientation. Loops created solely by cutting a
+closed soup, as in `contradiction-rollback.stl`, need further triangulation
+work. Preserve the existing fill path whenever the cleaned edges describe consistently
 oriented, simple boundary loops. This preserves the existing-edge constraint
 on bent quadrilaterals. On the stacked boxes the column endpoint has a
 closed fan and an open fan. Splitting it before the existing quadrilateral
@@ -43,7 +45,11 @@ result. The general triangulation policy stays with the hole filler.
 
 When the edges do not form such loops, orient the cleaned faces, find loops
 on the split indices, then rejoin identical points within each loop and fill
-the resulting rings. Use this path for the remainder of a closed-shell take
+the resulting rings. Only facing loops (normal dot product at most −0.99,
+lines 785–797) can form a nested planar region. Perpendicular gaps can
+share a point and still fill independently.
+
+Use this path for the remainder of a closed-shell take
 as well. Original faces retain their source groups through flips and vertex
 changes. Patches get empty groups. Drop flat shells and resolve winding as
 before. A remainder can disappear alongside a surviving closed shell. A
