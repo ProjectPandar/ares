@@ -131,6 +131,12 @@ pub(super) fn write_entries(
         if matches!(key, "from" | "name" | "version") {
             continue;
         }
+        // The applied config never carries the legacy global extruder:
+        // normalization erases it after propagating it to the feature
+        // selectors (PrintConfig.cpp:10351-10352,10429-10430).
+        if key == "extruder" {
+            continue;
+        }
         // PrintConfig.cpp:10002-10035 consumes obsolete/renamed input keys.
         // Deferred bookkeeping remains part of the applied config.
         if find_explicit_rule(key).is_some_and(|rule| {
