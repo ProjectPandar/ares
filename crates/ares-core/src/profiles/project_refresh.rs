@@ -100,39 +100,11 @@ pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) placement: Placement,
     /// The plater's selection at open, which an `Always` slice applies instead of selecting.
     pub(super) opened: Option<&'a OpenedSelection>,
+    /// Machine/process complement fill only (`OrcaSlicer.cpp:3167-3200`).
+    pub(super) machine_process_only: bool,
 }
 
-pub(super) fn direct_refresh(
-    catalog: &Catalog,
-    raw: &ProjectSettingsRaw,
-    skip_modified_gcodes: bool,
-) -> Result<(ProjectSettingsRaw, bool), SliceError> {
-    preset::refresh(
-        PresetLookup::Catalog {
-            catalog,
-            skip_modified_gcodes,
-        },
-        raw,
-        false,
-        preset::RefreshScope::Project(None),
-    )
-}
-
-pub(super) fn direct_refresh_filaments(
-    catalog: &Catalog,
-    raw: &ProjectSettingsRaw,
-) -> Result<ProjectSettingsRaw, SliceError> {
-    preset::refresh(
-        PresetLookup::Catalog {
-            catalog,
-            skip_modified_gcodes: false,
-        },
-        raw,
-        false,
-        preset::RefreshScope::Filaments(None),
-    )
-    .map(|(raw, _)| raw)
-}
+pub(in crate::profiles) use preset::{direct_refresh, direct_refresh_filaments};
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn with_opened(self, opened: Option<&'a OpenedSelection>) -> Self {
@@ -174,6 +146,22 @@ impl<'a> ProjectPresetRefresh<'a> {
             filename: "",
             placement: Placement::None,
             opened: None,
+            machine_process_only: false,
+        }
+    }
+
+    /// Plain saved-route complement fill from an installed catalog.
+    pub(in crate::profiles) fn catalog_machine_process(catalog: &'a Catalog) -> Self {
+        Self {
+            source: RefreshSource::Direct {
+                catalog,
+                skip_modified_gcodes: false,
+            },
+            policy: ProjectPresetPolicy::Cli { uptodate: false },
+            filename: "",
+            placement: Placement::None,
+            opened: None,
+            machine_process_only: true,
         }
     }
 
@@ -246,7 +234,11 @@ impl<'a> ProjectPresetRefresh<'a> {
             self.lookup(),
             raw,
             uptodate,
-            preset::RefreshScope::Project(Some(selected)),
+            if self.machine_process_only {
+                preset::RefreshScope::MachineProcess(Some(selected))
+            } else {
+                preset::RefreshScope::Project(Some(selected))
+            },
         )
         .map(|(raw, _)| raw)
     }
