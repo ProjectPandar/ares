@@ -14,6 +14,8 @@ use crate::OrcaRunner;
 mod multi_object;
 #[path = "saved_project/multi_volume.rs"]
 mod multi_volume;
+#[path = "saved_project/non_part_volumes.rs"]
+mod non_part_volumes;
 #[path = "saved_project/painted.rs"]
 mod painted;
 
