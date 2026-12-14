@@ -23,6 +23,10 @@ impl ObjectIdCounter {
         self.0
     }
 
+    pub(crate) fn add_layer_height_profile(&mut self) {
+        self.0 += 1;
+    }
+
     pub(super) fn cli_stl_read() -> (Self, u32) {
         let mut read = Self::model_read();
         read.add_object();
@@ -53,7 +57,7 @@ impl ObjectIdCounter {
         self.add_object();
         self.add_volume();
         let instance = self.add_instance();
-        self.0 += 1; // layer height profile
+        self.add_layer_height_profile();
         instance
     }
 }
