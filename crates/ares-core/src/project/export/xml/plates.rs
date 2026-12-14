@@ -3,7 +3,7 @@ use std::fmt::Write;
 use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
 use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlates, SlicedMembers};
-use crate::SlicedArchiveObject;
+use crate::{ProjectFilamentMapMode, SlicedArchiveObject};
 
 // Copies are written in source instance order (bbs_3mf.cpp:8828-8845), not
 // schedule order: entries sharing one model object sort by their source
@@ -81,6 +81,7 @@ pub(crate) fn write_package_plates(
                     instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
                     previews,
                     plate_maps: None,
+                    map_mode: ProjectFilamentMapMode::AutoForFlush,
                 },
                 skip_model,
             );
@@ -101,6 +102,7 @@ pub(crate) fn write_package_plates(
                 instances: &[],
                 previews,
                 plate_maps: Some(plate_maps),
+                map_mode: ProjectFilamentMapMode::AutoForFlush,
             },
             skip_model,
         );
@@ -120,6 +122,7 @@ pub(crate) fn write_package_plates(
                 instances: &plate.instances,
                 previews: previews && index == 0,
                 plate_maps: (index == 0).then_some(plate_maps),
+                map_mode: plate.map_mode,
             },
             skip_model,
         );
@@ -136,6 +139,7 @@ struct PlateBlock<'a> {
     instances: &'a [(usize, u32, u32)],
     previews: bool,
     plate_maps: Option<&'a PlateMaps>,
+    map_mode: ProjectFilamentMapMode,
 }
 
 fn write_plate(
@@ -156,11 +160,8 @@ fn write_plate(
     if let Some(print_sequence) = block.print_sequence {
         super::metadata(out, "    ", "print_sequence", print_sequence);
     }
-    writeln!(
-        out,
-        "    <metadata key=\"filament_map_mode\" value=\"Auto For Flush\"/>"
-    )
-    .unwrap();
+    let map_mode = serde_json::to_value(block.map_mode).unwrap();
+    super::metadata(out, "    ", "filament_map_mode", map_mode.as_str().unwrap());
     if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
         let values = filament_maps
             .iter()

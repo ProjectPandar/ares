@@ -8,6 +8,7 @@ pub(super) struct SavedPlate {
     pub(super) bed_type: Option<String>,
     pub(super) name: String,
     pub(super) locked: bool,
+    pub(super) map_mode: crate::ProjectFilamentMapMode,
 }
 
 impl SavedPlate {
@@ -17,6 +18,7 @@ impl SavedPlate {
             bed_type: None,
             name: String::new(),
             locked: false,
+            map_mode: crate::ProjectFilamentMapMode::AutoForFlush,
         }
     }
 }
