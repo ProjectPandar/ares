@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 mod mesh;
+mod saved;
 
 use quick_xml::{Reader, events::Event};
 
@@ -18,6 +19,8 @@ const MODEL: &str = "3D/3dmodel.model";
 
 pub(crate) use mesh::Mesh;
 
+pub(super) use saved::is_saved_project;
+
 pub(super) fn load(
     input: &[u8],
     filename: &str,
@@ -28,6 +31,9 @@ pub(super) fn load(
         return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+        if is_saved_project(input, filename) {
+            return saved::saved_project(input, unit);
+        }
         return plain(input, unit);
     }
     Err(unsupported(if unit.is_some() {
@@ -42,6 +48,11 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
     if is_3mf {
+        if is_saved_project(input, filename) {
+            return Err(unsupported(
+                "saved STL export does not support unit conversion",
+            ));
+        }
         let meshes = plain(input, None)?;
         return Ok(meshes
             .iter()
