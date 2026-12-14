@@ -1,7 +1,7 @@
 //! Winding reorientation for the sliced repair route
 //! (`MeshRepair.cpp:499-601` `orient_soup`).
 //!
-//! A closed soup whose faces run inconsistently is given the one
+//! A soup whose faces run inconsistently is given the one
 //! consistent orientation each connected part's area majority already
 //! had: a parity assignment over twin edges decides which faces must
 //! flip relative to their neighbours, and a per-part area vote decides
@@ -9,7 +9,7 @@
 //! vertices (`fan_split` below); soups whose cut edges still share
 //! wrongly after splitting keep the refusal instead of the CGAL
 //! `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`). This
-//! path is wired only into the sliced routes (see `exact_cleanup_sliced`);
+//! path serves sliced and STL export repair (`exact_cleanup_sliced`);
 //! every check failure returns the closed-shell refusal unchanged.
 //! Returns the `cleaned_faces` provenance unchanged: a flip swaps two
 //! corners of one face and the export rotation is cyclic, so every
@@ -28,7 +28,7 @@ pub(super) fn orient_faces(
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
     let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
-    let Some(mut oriented) = orient_cleaned(vertices, &cleaned) else {
+    let Some(mut oriented) = orient_cleaned(vertices, &cleaned, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
     let components = super::multi::partition(vertices.len(), &oriented);
@@ -171,24 +171,22 @@ fn classified_faces(
     (faces, kept)
 }
 
-/// The `orient_soup` core over already cleaned faces: returns the
-/// reoriented, fan-split faces, or `None` when the soup has a
-/// boundary edge, names no non-zero area vote per part, or a cut
-/// edge still shares wrongly after splitting. Parts are the
-/// twin-edge-connected groups the upstream assignment seeds
-/// (`MeshRepair.cpp:521-550`), so a multi-component soup orients each
-/// component by its own vote. Duplicated fan vertices are appended
-/// to `vertices`. A later combined orient-then-fill slice calls this
-/// before hole filling.
-pub(super) fn orient_cleaned(vertices: &mut Vec<Vertex>, faces: &[Face]) -> Option<Vec<Face>> {
+/// Orient each twin-connected part by its own vote. Only the open entry
+/// fills holes. A cut in an initially closed soup may itself create new
+/// boundaries, whose triangulation is outside that entry.
+pub(super) fn orient_cleaned(
+    vertices: &mut Vec<Vertex>,
+    faces: &[Face],
+    open: bool,
+) -> Option<Vec<Face>> {
     if faces.is_empty() {
         return None;
     }
     let (twin, groups) = twin_corners(faces);
-    if groups.iter().any(|group| group.len() == 1) {
+    if groups.iter().any(|group| group.len() == 1) != open {
         return None;
     }
-    let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin)?;
+    let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin);
     let mut oriented = faces.to_vec();
     for (index, face) in oriented.iter_mut().enumerate() {
         if flip[index] != (vote[part_of[index]] < 0.0) {
@@ -320,15 +318,11 @@ fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, EdgeGroups) {
 type ParityAssignment = (Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>);
 
 /// Seed-ordered stack assignment of flip parities with per-part area
-/// votes (`MeshRepair.cpp:521-550`); `None` on zero vote. Parity
+/// votes (`MeshRepair.cpp:521-550`). A tie keeps the seed sign. Parity
 /// conflicts are recorded per corner (`MeshRepair.cpp:545-546`)
 /// instead of failing: the caller decides by shape whether they are
 /// cut edges (fan splitting) or a refusal.
-fn assign_parity(
-    vertices: &[Vertex],
-    faces: &[Face],
-    twin: &[Option<usize>],
-) -> Option<ParityAssignment> {
+fn assign_parity(vertices: &[Vertex], faces: &[Face], twin: &[Option<usize>]) -> ParityAssignment {
     let mut conflict = vec![false; 3 * faces.len()];
     let mut flip: Vec<Option<bool>> = vec![None; faces.len()];
     let mut part_of = vec![0; faces.len()];
@@ -351,18 +345,12 @@ fn assign_parity(
             }
         }
     }
-    if vote.iter().any(|value| {
-        value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
-            && value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Less)
-    }) {
-        return None;
-    }
-    Some((
+    (
         flip.into_iter().map(|value| value == Some(true)).collect(),
         part_of,
         vote,
         conflict,
-    ))
+    )
 }
 
 /// One DFS step across corner `k` of face `f` (`MeshRepair.cpp:534-549`):
