@@ -140,6 +140,7 @@ fn write_sliced_3mf_package(
             stored_members,
             None,
             None,
+            None,
         ),
         None,
     )

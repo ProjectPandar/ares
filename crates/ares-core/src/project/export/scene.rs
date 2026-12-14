@@ -172,6 +172,7 @@ pub(crate) fn write(
             Vec::new(),
             None,
             None,
+            None,
         ),
         Some(&scene),
     )
@@ -209,7 +210,7 @@ pub(super) fn unsupported(reason: &str) -> SliceError {
 
 /// A project config string as `DynamicPrintConfig::opt_string` reads it; a key
 /// the project does not carry reads as empty.
-fn text<'a>(raw: &'a ProjectSettingsRaw, key: &str) -> &'a str {
+pub(super) fn text<'a>(raw: &'a ProjectSettingsRaw, key: &str) -> &'a str {
     match raw.get(key) {
         Some(RawConfigValue::Text(value)) => value,
         _ => "",
