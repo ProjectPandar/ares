@@ -1,4 +1,4 @@
-//! Boundary validity and face assembly for mesh repair.
+//! Existing-edge and triangle validity for mesh repair.
 
 use std::collections::HashMap;
 
@@ -53,35 +53,4 @@ pub(super) fn triangle_valid_sorted(
         return false;
     }
     !existing.binary_search(&(v2, v0)).is_ok()
-}
-
-/// Assemble filled faces per shell: cleaned faces of the shell in
-/// cleaned order, then its patch faces. Upstream exports shells one
-/// by one; the largest shell keeps its place in the mesh and its
-/// patch faces are swapped into the removed shells' face slots
-/// during garbage compaction (reversing them), while smaller shells
-/// are copied in face order. Mirror that order here.
-pub(super) fn assemble(
-    components: &[Vec<usize>],
-    cleaned: &[Face],
-    patches: &mut [Vec<Face>],
-    filled: &mut Vec<Face>,
-    patch_counts: &mut Vec<usize>,
-) {
-    if components.len() > 1 {
-        let mut largest = 0;
-        for index in 1..components.len() {
-            if components[index].len() + patches[index].len()
-                > components[largest].len() + patches[largest].len()
-            {
-                largest = index;
-            }
-        }
-        patches[largest].reverse();
-    }
-    for (component, shell_patches) in components.iter().zip(patches.iter()) {
-        filled.extend(component.iter().map(|&index| cleaned[index]));
-        patch_counts.push(shell_patches.len());
-        filled.extend(shell_patches.iter().copied());
-    }
 }
