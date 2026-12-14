@@ -218,7 +218,7 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         let Some(object) = objects.remove(&item.object_id) else {
             return Err(unsupported("STL export requires one build item per model object"));
         };
-        if !item.printable || !item.auto_drop || item.transform.without_translation() != Transform3d::default() || object.object_type != ModelObjectType::Model {
+        if !item.printable || !item.auto_drop || object.object_type != ModelObjectType::Model {
             return Err(unsupported("STL export requires a printable mesh with translation only and automatic bed placement"));
         }
         // bbs_3mf.cpp:2298-2304: the assemble loop overwrites every
@@ -244,7 +244,7 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         // The plain decomposition (`bbs_3mf.cpp:2337-2358`) is this
         // load's origin: centered geometry, zero volume offset, and
         // the world offset on the instance.
-        mesh.from_plain_3mf = true;
+        mesh.plain_item = Some(item.transform);
         if let Some(unit) = unit
             && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
         {
@@ -258,6 +258,7 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
                 *point = point.map(|value| value * scale);
             }
             mesh.unit_converted = true;
+            mesh.require_translation_only()?;
         }
         Ok(mesh)
     }).collect()
