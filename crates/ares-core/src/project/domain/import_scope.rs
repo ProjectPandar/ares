@@ -1,10 +1,18 @@
-//! Selected importer object membership (`bbs_3mf.cpp:2058-2082`).
+//! Selected importer object membership (`bbs_3mf.cpp:2203–2222`).
 use super::{PlateMetadata, Project, ProjectObject};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ImportScope {
     All,
     Plate(u32),
+}
+
+impl PlateMetadata {
+    // Only the object ID selects geometry. A stale instance index skips label
+    // assignment later (bbs_3mf.cpp:2216,2466–2499).
+    pub(super) fn lists_object(&self, id: u32) -> bool {
+        self.instances().iter().any(|record| record[0] == id)
+    }
 }
 
 impl Project {
@@ -15,12 +23,7 @@ impl Project {
         let mut objects = self
             .objects
             .iter()
-            .filter(|object| {
-                selected
-                    .instances()
-                    .iter()
-                    .any(|identity| identity[0] == object.id())
-            })
+            .filter(|object| selected.lists_object(object.id()))
             .cloned()
             .collect::<Vec<_>>();
         for object in &mut objects {

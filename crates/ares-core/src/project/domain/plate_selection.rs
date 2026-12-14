@@ -1,6 +1,13 @@
 use super::{ImportScope, Project};
 use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
+fn empty_import_error() -> SliceError {
+    // Model::read_from_file (Model.cpp:500–501).
+    SliceError::NoSuitableObjects(
+        "The supplied file couldn't be read because it's empty.".to_owned(),
+    )
+}
+
 impl Project {
     pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
         // PartPlate::init (PartPlate.cpp:264) initializes each new plate's mode.
@@ -59,6 +66,22 @@ impl Project {
         self.curr_plate_index as usize
     }
 
+    /// Check for an empty model at import, before processing the saved settings.
+    /// Only an existing positive selection limits the objects assembled by the
+    /// importer (bbs_3mf.cpp:2203–2222,2503–2516).
+    pub fn check_selected_import(&self, plate_id: u32) -> Result<(), SliceError> {
+        if (1..=self.plates.len()).contains(&(plate_id as usize))
+            && let Some(plate) = self.plates.iter().find(|plate| plate.id() == plate_id)
+            && !self
+                .objects
+                .iter()
+                .any(|object| plate.lists_object(object.id()))
+        {
+            return Err(empty_import_error());
+        }
+        Ok(())
+    }
+
     /// Projects slice one plate at a time (OrcaSlicer exports `plate_<n>.gcode`
     /// per plate). Returns a view containing only the instances of `plate`
     /// (the first plate when `None`), selected as `Model::curr_plate_index`.
@@ -111,13 +134,7 @@ impl Project {
         };
         objects.retain(|object| !object.instances.is_empty());
         if objects.is_empty() {
-            // Model.cpp:500-501 (`read_from_file`) rejects an empty selected importer model.
-            // The CLI adapter maps this to `CLI_NO_SUITABLE_OBJECTS`
-            // (-50, Utils.hpp:61) with an empty stderr channel — the
-            // payload only feeds the legacy `Error:` detail.
-            return Err(SliceError::NoSuitableObjects(
-                "The supplied file couldn't be read because it's empty.".to_owned(),
-            ));
+            return Err(empty_import_error());
         }
         let mut documents = self.documents.clone_shallow();
         documents.plate_documents = vec![self.documents.plate_documents.get(index).cloned()]
