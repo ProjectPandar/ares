@@ -19,6 +19,7 @@ pub struct CliUnsliced3mf<'a> {
     input: &'a [u8],
     filename: &'a str,
     saved: Option<(ProjectArchive<'a>, Box<LoadedProfileProject>)>,
+    repair: bool,
 }
 
 impl<'a> CliUnsliced3mf<'a> {
@@ -44,7 +45,15 @@ impl<'a> CliUnsliced3mf<'a> {
             input,
             filename,
             saved,
+            repair: false,
         })
+    }
+
+    /// Repair the composed saved project's volumes before orientation and arrangement.
+    #[must_use]
+    pub fn with_volume_repair(mut self, repair: bool) -> Self {
+        self.repair = repair;
+        self
     }
 
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
@@ -105,12 +114,15 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
-            let (project, preparation) = crate::profiles::project_for_3mf_export(
+            let (mut project, preparation) = crate::profiles::project_for_3mf_export(
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
                 catalog,
             )?;
+            if self.repair {
+                project.repair_volumes()?;
+            }
             let project = orient::apply(project, orient, arrange)?;
             return export_saved(archive, self.filename, &project, &preparation, overrides);
         }
