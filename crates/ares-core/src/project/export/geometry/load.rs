@@ -80,19 +80,14 @@ fn plain(
     align_to_y_axis: Option<bool>,
 ) -> Result<PlainLoad, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    // bbs_3mf.cpp:227-228,2038-2041: the Slic3r_PE members have no live
-    // importer branch and fall into the final-else skip at :2132-2134;
-    // admit the names and never read their contents.
+    // Members with no live importer branch fall into the final-else
+    // skip (`bbs_3mf.cpp:2132-2134`); only sub-model parts under `3D/`
+    // stay refused here (external component targets are a separate
+    // slice, loaded through relationships upstream at `:1892`).
     if let Some(part) = archive.paths().find(|path| {
-        !matches!(
-            path.as_str(),
-            MODEL
-                | SETTINGS
-                | "Metadata/Slic3r_PE.config"
-                | "Metadata/Slic3r_PE_model.config"
-                | "_rels/.rels"
-                | "[Content_Types].xml"
-        )
+        path.as_str() != MODEL
+            && path.as_str().starts_with("3D/")
+            && path.as_str().to_ascii_lowercase().ends_with(".model")
     }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
     }
