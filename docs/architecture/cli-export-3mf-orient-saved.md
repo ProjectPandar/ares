@@ -79,3 +79,51 @@ zip entry times from the wall clock. Multi-filament inputs of the same shape
 keep the named refusal on this route (see Scope) and are not witnesses here.
 Controls: the same inputs without
 `--orient` keep the plain output.
+
+## Arrange on the same route and shape
+
+Premise (Native, official lane, argv `--arrange 1 --export-3mf export.3mf <input>`,
+two runs each, CPUs pinned): ordered archive members are identical between the
+two runs on all three representatives (`tests/adaptive/d15.3mf`,
+`tests/parity/3mf-resource-build/control.3mf`,
+`tests/parity/3mf-resource-item-ignore/control.3mf`). Against the plain output
+of the same input, arrange changes nothing on the cube (`d15`) and, on the two
+resource fixtures, changes only `3D/3dmodel.model`: the single build item's
+transform gains the packer's axis alignment (a 90° Z rotation) at the unchanged
+translation (`110 110 7.5`). `Metadata/model_settings.config` (plate/instance
+records) and `Metadata/project_settings.config` (including wipe tower
+positions) are unchanged on all three — with one object and one filament there
+is no wipe-tower polygon (`OrcaSlicer.cpp:5739-5748` needs more than one
+filament, or smooth timelapse) and plate membership is already final.
+
+Support `--arrange 1` on this route for the same shape as orient above (one
+plate, one object, one instance, one normal part, one filament) whose volume
+and source transforms are identity. The identity condition is the writer's
+single-part admission for emitting a rotated instance transform
+(`project/export/saved/transform.rs`, `supports_build_transform`); the two
+resource fixtures above carry a Z-offset volume transform, so arrange keeps
+the named refusal for them while orient (which rotates volumes, leaving
+instances translation-only) still admits them. After load
+and the shape check (non-matching shapes keep the named
+`unsupported 3MF export option --arrange` refusal, result `-2`), apply the
+existing saved-project arrange (`plater::arrange_cli_saved_project`,
+`plater/arrange_job/cli.rs:81-96`, the same call the sliced route makes at
+`project_slice/state.rs:172-185` for `OrcaSlicer.cpp:5619-6270` with plate
+rebuild at `:6093`), with the CLI arrange options, after any orient above
+(upstream order: orient at `:5270-5288` before arrange at `:5619`). The real
+`export_saved` then runs; its refusals surface unchanged. Multi-filament
+shapes keep the named refusal (tower semantics plus the pre-existing
+`filament_retract_length_nc` gap above).
+
+Witnesses: six single-filament identity-volume inputs whose Native arrange
+changes the build transform (`tests/parity/arachne-alternate-extra-wall/two-islands-off.3mf`,
+`tests/parity/arachne-extra-overhang/arachne-control.3mf`,
+`tests/parity/arachne-near-self-intersections/short-step.3mf`,
+`tests/parity/auto-brim-rotated-instance/quarter-auto.3mf`,
+`tests/parity/auto-brim-rotated-instance/unrotated-auto.3mf`, and
+`tests/parity/classic_three_hole_wall_order/three_holes.3mf`), run with
+`--arrange 1` in both lanes against live Native, ordered archive-member
+compare, plus the plain control. The arrange result's rotated instance
+transform reaches the writer through the build item
+(`project/export/saved/instances.rs:14-29` admits supported rotated instances,
+as the plain route already does for saved rotated instances).
