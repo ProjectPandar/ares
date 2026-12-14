@@ -24,13 +24,14 @@ pub(super) fn supports_build_transform(
     }
     // bbs_3mf.cpp:8324-8326,8395-8400: the writer emits each object's and
     // volume's config keys on both routes; admission does not depend on them.
-    // On the unsliced route a single volume's offset is folded into the
-    // build matrices by the writer projection (bbs_3mf.cpp:2337-2358) and
-    // the source matrix is written back verbatim (bbs_3mf.cpp:8362-8375),
-    // so neither transform has to start at identity there. Several volumes
-    // are never folded (bbs_3mf.cpp:2341); their component and source
-    // matrices are written back verbatim on the unsliced route
-    // (bbs_3mf.cpp:7555,8362-8375), linear parts included. The sliced
+    // On the unsliced route a single volume's offset was already folded
+    // into the instances at load (bbs_3mf.cpp:2337-2358,
+    // domain/volume_offsets.rs) and the source matrix is written back
+    // verbatim (bbs_3mf.cpp:8362-8375), so neither transform has to start
+    // at identity there. Several volumes are never folded
+    // (bbs_3mf.cpp:2341); their component and source matrices are written
+    // back verbatim on the unsliced route (bbs_3mf.cpp:7555,8362-8375),
+    // linear parts included. The sliced
     // route keeps the exact-identity admission for one part (multipart
     // affine instances are already refused above).
     let volume_identity = |volume: &crate::ProjectVolume| {
@@ -133,49 +134,4 @@ fn largest_pivot(lu: &[[f64; 3]; 3], start: usize) -> (usize, usize, f64) {
         }
     }
     best
-}
-
-fn transform_offset(transform: Transform3d) -> [f64; 3] {
-    let column_major = transform.to_column_major();
-    [column_major[12], column_major[13], column_major[14]]
-}
-
-fn with_transform_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
-    let mut rows = *transform.as_matrix();
-    rows[0][3] = offset[0];
-    rows[1][3] = offset[1];
-    rows[2][3] = offset[2];
-    Transform3d::from_rows(rows)
-}
-
-/// The volume transform to fold for a single-volume object on the unsliced
-/// route (bbs_3mf.cpp:2337-2358): present when composing the first instance
-/// with the volume moves its offset, which is exactly the upstream
-/// condition. The sliced route never folds.
-pub(super) fn folded_volume_transform(
-    object: &crate::ProjectObject,
-    sliced_route: bool,
-) -> Option<Transform3d> {
-    if sliced_route {
-        return None;
-    }
-    let [volume] = object.volumes() else {
-        return None;
-    };
-    let volume_transform = volume.transform();
-    let first = object.instances().first()?.transform();
-    (transform_offset(first.then(volume_transform)) != transform_offset(first))
-        .then_some(volume_transform)
-}
-
-/// One instance after the single-volume fold: linear part unchanged, offset
-/// replaced by the composed offset (bbs_3mf.cpp:2348-2355).
-pub(super) fn folded_instance_transform(
-    transform: Transform3d,
-    volume_transform: Transform3d,
-) -> Transform3d {
-    with_transform_offset(
-        transform,
-        transform_offset(transform.then(volume_transform)),
-    )
 }

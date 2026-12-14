@@ -1,4 +1,4 @@
-//! Single-volume offset redistribution (`Format/bbs_3mf.cpp:2187-2207`).
+//! Single-volume offset redistribution (`Format/bbs_3mf.cpp:2337-2358`).
 
 use super::{Point3d, ProjectObject};
 
