@@ -152,17 +152,10 @@ fn plain(
             }
         }
     }
-    if pairs.iter().any(|(object, item)| {
-        item.path.is_some()
-            || !item.printable
-            || object.mesh.as_ref().is_some_and(|geometry| {
-                geometry
-                    .triangles
-                    .triangles
-                    .iter()
-                    .any(|tri| !tri.face_property.is_empty())
-            })
-    }) {
+    if pairs
+        .iter()
+        .any(|(_object, item)| item.path.is_some() || !item.printable)
+    {
         return Err(deferred("advanced model metadata or facet properties"));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
