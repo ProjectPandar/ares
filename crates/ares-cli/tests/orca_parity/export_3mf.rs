@@ -32,10 +32,16 @@ mod plain_build_transform;
 mod plain_components;
 #[path = "export_3mf/plain_defaults.rs"]
 mod plain_defaults;
+#[path = "export_3mf/plain_dup_rels.rs"]
+mod plain_dup_rels;
+#[path = "export_3mf/plain_face.rs"]
+mod plain_face;
 #[path = "export_3mf/plain_item_path.rs"]
 mod plain_item_path;
 #[path = "export_3mf/plain_malformed_settings.rs"]
 mod plain_malformed_settings;
+#[path = "export_3mf/plain_members.rs"]
+mod plain_members;
 #[path = "export_3mf/plain_merged.rs"]
 mod plain_merged;
 #[path = "export_3mf/plain_metadata.rs"]
@@ -46,12 +52,16 @@ mod plain_metadata_names;
 mod plain_multi;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
+#[path = "export_3mf/plain_painted.rs"]
+mod plain_painted;
 #[path = "export_3mf/plain_pid.rs"]
 mod plain_pid;
 #[path = "export_3mf/plain_project_settings.rs"]
 mod plain_project_settings;
 #[path = "export_3mf/plain_reqext.rs"]
 mod plain_reqext;
+#[path = "export_3mf/plain_slash.rs"]
+mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
 #[path = "export_3mf/plain_type.rs"]

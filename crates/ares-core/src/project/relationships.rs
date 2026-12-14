@@ -60,18 +60,15 @@ impl Relationships {
             .relationships
             .iter()
             .filter(|relationship| relationship.relationship_type == relationship_type);
+        // `_handle_start_relationship` (`bbs_3mf.cpp:5155-5162`): the
+        // first matching relationship sets the start part; later ones
+        // are sub-model paths, not root-selection errors.
         let relationship = matching.next().ok_or_else(|| {
             SliceError::InvalidInput(format!(
                 "project relationships for {:?} are missing required type {relationship_type:?}",
                 owner.as_str()
             ))
         })?;
-        if matching.next().is_some() {
-            return Err(SliceError::InvalidInput(format!(
-                "project relationships for {:?} repeat required type {relationship_type:?}",
-                owner.as_str()
-            )));
-        }
         owner.resolve(&relationship.target)
     }
 }
