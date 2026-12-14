@@ -47,6 +47,9 @@ mod saved_multi_object;
 #[path = "export_3mf/saved_nonordinary.rs"]
 mod saved_nonordinary;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_nonprintable_instances.rs"]
+mod saved_nonprintable_instances;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_painted.rs"]
 mod saved_painted;
 #[cfg(target_os = "linux")]
