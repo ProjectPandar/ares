@@ -4,25 +4,7 @@ pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
 }
 
-/// The supported orient shape: the upstream orient loop
-/// (`OrcaSlicer.cpp:5268-5288`) over one plate, one object, one instance,
-/// and one normal part and one filament.
-pub(super) fn supported(project: &crate::Project) -> bool {
-    if project.plates().len() != 1 {
-        return false;
-    }
-    let [object] = project.objects() else {
-        return false;
-    };
-    if object.instances().len() != 1 {
-        return false;
-    }
-    let [volume] = object.volumes() else {
-        return false;
-    };
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
-        return false;
-    }
+fn one_filament(project: &crate::Project) -> bool {
     let filaments = project
         .documents()
         .project_settings_raw
@@ -43,27 +25,27 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
             && object.volumes().len() == 1
             && object.volumes()[0].volume_type() == crate::ProjectVolumeType::ModelPart
     });
-    let filaments = project
-        .documents()
-        .project_settings_raw
-        .get("filament_settings_id")
-        .map(|value| value.len());
-    single_parts && filaments == Some(1)
+    single_parts && one_filament(project)
 }
 
 /// Arrange additionally needs the writer to emit the arranged (rotated)
 /// instance transform, which its single-part admission requires identity
 /// volume transforms for (`saved/transform.rs`).
 pub(super) fn arrange_supported(project: &crate::Project) -> bool {
-    if !supported(project) {
+    if project.plates().len() != 1 || project.objects().is_empty() {
         return false;
     }
-    let [object] = project.objects() else {
-        return false;
-    };
-    let [volume] = object.volumes() else {
-        return false;
-    };
+    let shapes = project.objects().iter().all(|object| {
+        !object.instances().is_empty()
+            && object.volumes().len() == 1
+            && object.volumes()[0].volume_type() == crate::ProjectVolumeType::ModelPart
+            && volume_identity(object)
+    });
+    shapes && one_filament(project)
+}
+
+fn volume_identity(object: &crate::ProjectObject) -> bool {
+    let volume = &object.volumes()[0];
     volume.transform() == Transform3d::IDENTITY
         && volume.source_transform() == Transform3d::IDENTITY
 }
