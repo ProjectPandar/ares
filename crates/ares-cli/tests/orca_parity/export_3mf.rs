@@ -28,6 +28,8 @@ mod plain_build_transform;
 mod plain_defaults;
 #[path = "export_3mf/plain_malformed_settings.rs"]
 mod plain_malformed_settings;
+#[path = "export_3mf/plain_merged.rs"]
+mod plain_merged;
 #[path = "export_3mf/plain_metadata.rs"]
 mod plain_metadata;
 #[path = "export_3mf/plain_negative_winding.rs"]
