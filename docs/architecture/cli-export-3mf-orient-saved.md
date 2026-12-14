@@ -224,3 +224,34 @@ Witnesses: six inputs spanning object/instance counts — 1 object with
 `--arrange 1` in both lanes against live Native, ordered archive-member
 compare, plus the plain control. Multi-part objects keep the named
 refusal until the source-offset seeding gap above is fixed.
+
+## Source offsets for multi-part objects on the plain unsliced route
+
+Upstream, loading a saved volume centres its mesh and records the shift in
+`source.mesh_offset` (`ModelVolume::center_geometry_after_creation`,
+`src/libslic3r/Model.cpp:2793-2808`, reached from the 3MF importer via
+`object.add_volume(...)` at `src/libslic3r/Format/bbs_3mf.cpp:5346`); saved
+`source_offset_*` metadata then overwrites it where present
+(`bbs_3mf.cpp:5446-5451`). The writer emits `source.mesh_offset` whenever the
+volume has source provenance (`bbs_3mf.cpp:8384-8386`). Ares already mirrors
+this precedence (centring shift seeded first, loaded provenance overwriting
+in `saved_part.rs`), but its seeding decision
+(`project/export/source_offsets.rs::seeds`) returns no seeds for a
+multi-volume object on the unsliced route, so second and later parts write
+`source_offset_*` as `0` where Native writes the centring shift (e.g.
+`overlap-auto` part 2: Native `(5,5,1)`, Ares `(0,0,0)`; the input carries no
+source metadata for that part).
+
+Drop the unsliced multi-volume early return so the existing fresh-split
+seeding rule (`bbs_3mf.cpp:5346-5374`: shared-mesh volumes do not seed) also
+runs on the unsliced route. Single-volume and sliced behaviour are unchanged.
+Multi-object projects keep their current seeding (seeds are single-object
+only) — a separate gap.
+
+Witnesses: six single-object multi-part inputs from the tracked corpus
+(`auto-brim-exact-group-assignment/overlap-auto`,
+`seam-paint-volumes/k1-stack-plain`, `mk4-stack-plain`, `x1c-stack-plain`,
+`k1-stack-painted`, and `x1c-stack-painted` in the same directory), plain
+`--export-3mf` in both lanes against live Native, ordered archive-member
+compare. (Two further candidates were excluded: they differ from Native in
+`retract_when_changing_layer` serialization, an unrelated plain-route gap.)
