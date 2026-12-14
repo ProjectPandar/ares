@@ -267,7 +267,11 @@ fn soup_stl(vertices: &[[f32; 3]], triangles: &[[usize; 3]]) -> Vec<u8> {
     model
 }
 
-fn compare_synthetic_covered(name: &str, vertices: &[[f32; 3]], triangles: &[[usize; 3]]) {
+pub(in crate::case_support) fn compare_synthetic_covered(
+    name: &str,
+    vertices: &[[f32; 3]],
+    triangles: &[[usize; 3]],
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
