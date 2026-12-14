@@ -70,6 +70,8 @@ mod plain_slic3r_pe;
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
 mod plate_membership;
+#[path = "export_3mf/points_format.rs"]
+mod points_format;
 #[path = "export_3mf/preset_groups.rs"]
 mod preset_groups;
 #[path = "export_3mf/record_tuples.rs"]
