@@ -9,14 +9,16 @@ pub(crate) struct PlainEmbedded {
 pub(crate) fn load(
     input: &[u8],
     filename: &str,
-) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
+    allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
+) -> Result<(Vec<Object>, Option<PlainEmbedded>), SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
-        return stl(input, filename).map(|object| (object, None));
+        return stl(input, filename).map(|object| (vec![object], None));
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
         return Err(deferred("expected an STL or a plain 3MF"));
     }
-    plain(input, filename)
+    plain(input, filename, allow_rotations, align_to_y_axis)
 }
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
@@ -58,7 +60,12 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     ))
 }
 
-fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
+fn plain(
+    input: &[u8],
+    filename: &str,
+    allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
+) -> Result<(Vec<Object>, Option<PlainEmbedded>), SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     // bbs_3mf.cpp:227-228,2038-2041: the Slic3r_PE members have no live
     // importer branch and fall into the final-else skip at :2132-2134;
@@ -96,31 +103,55 @@ fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>)
         quick_xml::de::from_reader(model_bytes.as_slice())
             .map_err(|err| invalid(err.to_string()))?;
     doc.validate()?;
-    let [object] = doc.resources.objects.as_slice() else {
-        return Err(deferred("expected one object"));
-    };
-    let [item] = doc.build.items.as_slice() else {
+    if doc.build.items.is_empty() {
         return Err(deferred("expected one build item"));
-    };
-    let Some(geometry) = &object.mesh else {
-        return Err(deferred("object components"));
-    };
+    }
+    // One build item per mesh object, in build order (the plain
+    // decomposition admission the STL-export plain loader ports).
+    // Components and repeated items refuse.
+    let mut pairs = Vec::with_capacity(doc.build.items.len());
+    let mut used = std::collections::HashSet::new();
+    for item in &doc.build.items {
+        let Some(object) = doc
+            .resources
+            .objects
+            .iter()
+            .find(|object| object.id == item.object_id)
+        else {
+            return Err(deferred("expected one object"));
+        };
+        if !used.insert(item.object_id) {
+            return Err(deferred("expected one object"));
+        }
+        pairs.push((object, item));
+    }
+    if pairs.len() != doc.resources.objects.len() {
+        return Err(deferred("expected one object"));
+    }
+    let multi = pairs.len() > 1;
+    for (object, _) in &pairs {
+        if object.mesh.is_none() {
+            return Err(deferred("object components"));
+        }
+    }
     if !doc.required_extensions.is_empty()
         || doc
             .metadata
             .iter()
             .any(|entry| !matches!(entry.name.as_str(), "Application" | "OrcaSlicer"))
         || !doc.resources.color_groups.is_empty()
-        || object.pid != 0
-        || object.object_type != super::super::super::model_xml::ModelObjectType::Model
-        || item.object_id != object.id
-        || item.path.is_some()
-        || !item.printable
-        || geometry.triangles.triangles.iter().any(|tri| {
-            tri.paint_supports != Default::default()
-                || tri.paint_color != Default::default()
-                || tri.paint_fuzzy_skin != Default::default()
-                || !tri.face_property.is_empty()
+        || pairs.iter().any(|(object, item)| {
+            let geometry = object.mesh.as_ref().expect("mesh checked above");
+            object.pid != 0
+                || object.object_type != super::super::super::model_xml::ModelObjectType::Model
+                || item.path.is_some()
+                || !item.printable
+                || geometry.triangles.triangles.iter().any(|tri| {
+                    tri.paint_supports != Default::default()
+                        || tri.paint_color != Default::default()
+                        || tri.paint_fuzzy_skin != Default::default()
+                        || !tri.face_property.is_empty()
+                })
         })
     {
         return Err(deferred("advanced model metadata or facet properties"));
@@ -166,55 +197,84 @@ fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>)
     // (`Model.cpp:2793-2808`) and folds the volume offset into the
     // instance (`bbs_3mf.cpp:2337-2358`).
     let project = crate::load_project(input)?;
-    let [loaded_object] = project.objects() else {
-        return Err(deferred("expected one object"));
-    };
-    let [volume] = loaded_object.volumes() else {
-        return Err(deferred("expected one object"));
-    };
-    let [instance] = loaded_object.instances() else {
-        return Err(deferred("expected one object"));
-    };
-    let name = loaded_object.name();
-    if name.contains(['/', '\\', '\0']) {
-        return Err(deferred("object name cannot be used as a package path"));
-    }
-    let mesh = Mesh {
-        name: name.to_owned(),
-        vertices: volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-            .collect(),
-        triangles: volume
-            .mesh()
-            .triangles()
-            .iter()
-            .map(|tri| tri.map(|i| i as usize))
-            .collect(),
-        paint_color: FacetsAnnotation::default(),
-        paint_supports: FacetsAnnotation::default(),
-        paint_seam: FacetsAnnotation::default(),
-        paint_fuzzy_skin: FacetsAnnotation::default(),
-        use_f32_vertices: true,
-        source_offset: volume.local_mesh_center_shift(),
-    };
     let ground = !embedded
         .as_ref()
         .is_some_and(|embedded| embedded.bbl_family);
-    // The shared build-item parse already applied `_apply_transform`
-    // (`bbs_3mf.cpp:4464-4472`) and the loader fold (`:2337-2358`)
-    // transferred the volume offset; composing instance and volume
-    // transforms covers folded and unfolded volumes alike.
-    let merged = instance.transform().then(volume.transform());
-    let transform = if ground {
-        super::build_transform::PlainBuildTransform::ground(merged, &mesh)
+    // Several non-bbl objects take the CLI arrange outcome
+    // (`OrcaSlicer.cpp:5619`): run the loaded project through the
+    // existing plain-project arrange and read transforms and arrange
+    // order from its result.
+    let (project, orders) = if multi && ground {
+        crate::plater::arrange_cli_plain_project_with_order(
+            project,
+            allow_rotations,
+            align_to_y_axis,
+        )?
     } else {
-        merged
+        (project, std::collections::BTreeMap::new())
     };
+    let mut loaded: Vec<_> = project.objects().iter().collect();
+    loaded.sort_by_key(|object| object.id());
+    if loaded.len() != pairs.len() {
+        return Err(deferred("expected one object"));
+    }
+    let mut objects = Vec::with_capacity(loaded.len());
+    for (position, loaded_object) in loaded.iter().enumerate() {
+        let [volume] = loaded_object.volumes() else {
+            return Err(deferred("expected one object"));
+        };
+        let [instance] = loaded_object.instances() else {
+            return Err(deferred("expected one object"));
+        };
+        let name = loaded_object.name();
+        if name.contains(['/', '\\', '\0']) {
+            return Err(deferred("object name cannot be used as a package path"));
+        }
+        let mesh = Mesh {
+            name: name.to_owned(),
+            vertices: volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect(),
+            triangles: volume
+                .mesh()
+                .triangles()
+                .iter()
+                .map(|tri| tri.map(|i| i as usize))
+                .collect(),
+            paint_color: FacetsAnnotation::default(),
+            paint_supports: FacetsAnnotation::default(),
+            paint_seam: FacetsAnnotation::default(),
+            paint_fuzzy_skin: FacetsAnnotation::default(),
+            use_f32_vertices: true,
+            source_offset: volume.local_mesh_center_shift(),
+        };
+        // The shared build-item parse already applied `_apply_transform`
+        // (`bbs_3mf.cpp:4464-4472`) and the loader fold (`:2337-2358`)
+        // transferred the volume offset; composing instance and volume
+        // transforms covers folded and unfolded volumes alike.
+        let merged = instance.transform().then(volume.transform());
+        let transform = if ground {
+            super::build_transform::PlainBuildTransform::ground(merged, &mesh)
+        } else {
+            merged
+        };
+        let order = orders
+            .get(&(loaded_object.id(), instance.instance_id()))
+            .copied()
+            .unwrap_or(i32::MAX);
+        let mut object = Object::unsliced(mesh, Instance::from_transform(transform), filename);
+        object.parts[0].source_object = position as i32;
+        objects.push((order, object));
+    }
+    // `rebuild_plates_after_arrangement` sorts by arrange order
+    // (`PartPlate.cpp:8381`); the stable sort keeps loaded-id order for
+    // objects the job did not arrange.
+    objects.sort_by_key(|(order, _)| *order);
     Ok((
-        Object::unsliced(mesh, Instance::from_transform(transform), filename),
+        objects.into_iter().map(|(_, object)| object).collect(),
         embedded,
     ))
 }
