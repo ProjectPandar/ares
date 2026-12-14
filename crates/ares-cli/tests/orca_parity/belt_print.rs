@@ -9,6 +9,8 @@ mod brim;
 mod brim_fallback_advisory;
 #[path = "belt_print/contoured_toolpaths.rs"]
 mod contoured_toolpaths;
+#[path = "belt_print/gcode_remap.rs"]
+mod gcode_remap;
 #[path = "belt_print/instances.rs"]
 mod instances;
 #[path = "belt_print/model_landing.rs"]
