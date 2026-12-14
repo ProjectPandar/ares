@@ -195,11 +195,11 @@ impl ImportedStl {
     }
 
     /// Plain 3MF decomposition (`bbs_3mf.cpp:2337-2358`): the single
-    /// volume offset is zero and the instance carries the world
-    /// offset. Set only by the plain orientation-model helper.
+    /// volume is the identity and the instance carries the loaded
+    /// placement. Set only by the plain orientation-model helper.
     #[must_use]
-    pub fn with_plain_instance_offset(mut self, offset: Point3d) -> Self {
-        self.instance_transform = Transform3d::IDENTITY.pretranslated(offset);
+    pub fn with_plain_instance(mut self, instance: Transform3d) -> Self {
+        self.instance_transform = instance;
         self
     }
 

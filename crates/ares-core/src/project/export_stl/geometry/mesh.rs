@@ -1,4 +1,4 @@
-use super::super::{Face, SliceError, Vertex, invalid, unsupported};
+use super::super::{Face, SliceError, Vertex, invalid};
 use crate::Point3d;
 use crate::project::Transform3d;
 
@@ -9,8 +9,9 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
-    /// The build item matrix of a plain 3MF object (`bbs_3mf.cpp:4464-4472`).
-    pub(crate) plain_item: Option<Transform3d>,
+    /// The grounded instance matrix of a plain 3MF object, whose volume
+    /// is the identity (`bbs_3mf.cpp:2337-2358`).
+    pub(crate) plain_instance: Option<Transform3d>,
     pub(crate) from_saved_project: bool,
 }
 
@@ -47,55 +48,61 @@ impl Mesh {
             center,
             offset,
             unit_converted: false,
-            plain_item: None,
+            plain_instance: None,
             from_saved_project: false,
         })
     }
 
-    pub(crate) fn placed_vertices(&self) -> Vec<Vertex> {
-        match self.plain_item {
-            Some(item) if !self.unit_converted => self.plain_vertices(item),
-            _ => self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
+    /// A plain 3MF object from the project loader: centred vertices under
+    /// the loaded instance. `ensure_on_bed` (`OrcaSlicer.cpp:1978`) grounds
+    /// it with the minimum transformed Z (`Model.cpp:1644-1667,1896-1921`).
+    pub(crate) fn plain(
+        name: String,
+        vertices: Vec<Vertex>,
+        faces: Vec<Face>,
+        instance: Transform3d,
+    ) -> Result<Self, SliceError> {
+        if vertices.is_empty() || faces.is_empty() {
+            return Err(invalid("empty STL export mesh"));
         }
-    }
-
-    /// The plain fold (`bbs_3mf.cpp:2337-2358`) leaves one instance
-    /// matrix, `item * translate(center)`, over an identity volume.
-    /// `ensure_on_bed` (`OrcaSlicer.cpp:1978`, `Model.cpp:1644-1667,1896-1921`)
-    /// grounds it and `ModelInstance::transform_mesh` (`Model.cpp:3184`)
-    /// applies it with one binary32 cast.
-    fn plain_vertices(&self, item: Transform3d) -> Vec<Vertex> {
-        let [x, y, z] = self.center;
-        let mut m = item
-            .then(Transform3d::IDENTITY.translated(Point3d::new(x, y, z)))
-            .to_column_major();
-        let min_z = self
-            .vertices
+        let m = instance.to_column_major();
+        let min_z = vertices
             .iter()
             .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
             .fold(f64::MAX, f64::min)
             + m[14];
-        if min_z != 0.0 {
-            m[14] += -min_z;
-        }
-        self.vertices
-            .iter()
-            .map(|p| apply_column_major(&p.map(f64::from), &m))
-            .collect()
+        let z_offset = -min_z;
+        let instance = if z_offset != 0.0 {
+            // translate_instances(z_offset * Vec3d::UnitZ())
+            instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
+        } else {
+            instance
+        };
+        Ok(Self {
+            name,
+            vertices,
+            faces,
+            center: [0.0; 3],
+            offset: [0.0; 3],
+            unit_converted: false,
+            plain_instance: Some(instance),
+            from_saved_project: false,
+        })
     }
 
-    /// The orient and arranged routes place through `center`/`offset`,
-    /// which cannot carry a build item's linear part.
-    pub(crate) fn require_translation_only(&self) -> Result<(), SliceError> {
-        if self
-            .plain_item
-            .is_some_and(|item| item.without_translation() != Transform3d::default())
-        {
-            return Err(unsupported(
-                "STL export requires a printable mesh with translation only and automatic bed placement",
-            ));
+    /// `ModelInstance::transform_mesh` (`Model.cpp:3184`) applies a plain
+    /// object's instance with one binary32 cast.
+    pub(crate) fn placed_vertices(&self) -> Vec<Vertex> {
+        match self.plain_instance {
+            Some(instance) => {
+                let m = instance.to_column_major();
+                self.vertices
+                    .iter()
+                    .map(|p| apply_column_major(&p.map(f64::from), &m))
+                    .collect()
+            }
+            None => self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
         }
-        Ok(())
     }
 
     /// Vertices under an arranged instance matrix. Mirrors upstream

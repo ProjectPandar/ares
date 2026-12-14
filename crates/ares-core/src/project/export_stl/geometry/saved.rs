@@ -60,7 +60,7 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
             center: [0.0; 3],
             offset: [0.0; 3],
             unit_converted: false,
-            plain_item: None,
+            plain_instance: None,
             from_saved_project: true,
         });
     }
@@ -102,7 +102,7 @@ fn append_volume(
         center: [0.0; 3],
         offset: [0.0; 3],
         unit_converted: false,
-        plain_item: None,
+        plain_instance: None,
         from_saved_project: true,
     };
     let base = vertices.len();
