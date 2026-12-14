@@ -110,11 +110,17 @@ impl ProjectSettingsRaw {
         // its list to the filament (colour) count instead
         // (`PresetBundle.cpp:6331-6333`), never truncating authored slot names
         // when the composed diameter vector is shorter than the slot list.
+        // When the colour key is absent the CLI count comes from the authored
+        // settings list itself (`OrcaSlicer.cpp:1823`, `:1893`).
         let names_count = match self_index_rule {
             SelfIndexRule::Refresh => count,
             SelfIndexRule::PresetBundleLoad => {
                 let colours = self.decoded_vector_len("filament_colour");
-                if colours > 0 { colours } else { count }
+                if colours > 0 {
+                    colours
+                } else {
+                    self.decoded_vector_len("filament_settings_id")
+                }
             }
         };
         if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
@@ -171,6 +177,61 @@ impl ProjectSettingsRaw {
                 .collect::<Vec<_>>();
             self.insert_strings("filament_self_index", &indices);
         }
+    }
+
+    /// `OrcaSlicer.cpp:3855-3862`: grow a missing or short `filament_colour`
+    /// palette to the authored filament count (`filament_settings_id` length,
+    /// `:1823`, `:1893`). An absent key materializes the definition default
+    /// through `option(key, true)` (`Config.cpp:1725-1745`), one `#F2754E`
+    /// entry (`PrintConfig.cpp:3061-3066`); a present-but-empty key stays
+    /// empty, so the fill alone sizes it. Fill entries are `#FFFFFF`.
+    /// Existing entries and the default are read through the same decoder
+    /// `decoded_vector_len` uses, so growth and counting agree. The CLI
+    /// direct-load route calls this; the profile normalization shared with
+    /// the GUI composition does not, because there the selection already
+    /// sized the palette and the flush matrix to the selected presets
+    /// (`PresetBundle.cpp:3914-4003,8598-8669`).
+    pub(crate) fn grow_filament_colour_palette(&mut self) -> Result<(), SliceError> {
+        let filament_count = self.decoded_vector_len("filament_settings_id");
+        if filament_count == 0 || self.decoded_vector_len("filament_colour") >= filament_count {
+            return Ok(());
+        }
+        let definition = crate::option_definition("filament_colour")
+            .expect("filament_colour has a definition default");
+        let mut values = match self.get("filament_colour") {
+            None => {
+                let default = crate::options::json_deserialize::decode(
+                    definition.kind,
+                    definition.default_wire_value,
+                )
+                .map_err(SliceError::InvalidInput)?;
+                Self::colour_tokens(&default)?
+            }
+            Some(RawConfigValue::Text(token)) => {
+                let decoded = crate::options::json_deserialize::decode(definition.kind, token)
+                    .map_err(SliceError::InvalidInput)?;
+                Self::colour_tokens(&decoded)?
+            }
+            Some(value) => Self::colour_tokens(value)?,
+        };
+        values.resize(filament_count, "#FFFFFF".to_owned());
+        self.insert_strings("filament_colour", &values);
+        Ok(())
+    }
+
+    fn colour_tokens(value: &RawConfigValue) -> Result<Vec<String>, SliceError> {
+        (0..value.len())
+            .map(|index| {
+                value
+                    .element(index)
+                    .and_then(RawConfigValue::token)
+                    .ok_or_else(|| {
+                        SliceError::InvalidInput(
+                            "filament_colour entry has no colour token".to_owned(),
+                        )
+                    })
+            })
+            .collect()
     }
 
     fn decoded_vector_len(&self, key: &str) -> usize {
