@@ -16,12 +16,12 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
+#[path = "cli_repair_sliced/cubic.rs"]
+mod cubic;
 #[path = "cli_repair_sliced/facet_meshes.rs"]
 mod facet_meshes;
-
 #[path = "cli_repair_sliced/holes.rs"]
 mod holes;
-
 #[path = "cli_repair_sliced/winding.rs"]
 mod winding;
 
