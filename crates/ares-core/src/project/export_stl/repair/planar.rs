@@ -36,27 +36,17 @@ pub(super) fn fill_planar_holes(
     let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
-    // Each shell is filled by `plan_fill` and must then close by
-    // edge pairing and pass the flat-shell and self-intersection
-    // checks of the single-shell path, per shell; flat shells are
-    // dropped instead of refusing their siblings. When every shell
-    // is dropped the result is empty; the whole-soup caller treats
+    // Upstream order after the per-unit fill: flat shells drop
+    // first (`MeshRepair.cpp:1119-1122`, via `front::admitted_shells`),
+    // then `resolve_shells` classification (:952-971) drops or
+    // reverses the survivors by winding. When every shell is
+    // dropped the result is empty; the whole-soup caller treats
     // that as a refusal, while a remainder-only caller accepts it.
     let filled_components = super::multi::partition(vertices.len(), &filled);
-    let kept = super::front::admitted_shells(vertices, &filled, &filled_components)?;
+    let admitted = super::front::admitted_shells(vertices, &filled, &filled_components)?;
+    let (kept_filled, kept) =
+        super::resolve::resolve_admitted(vertices, &filled, &filled_components, &admitted)?;
     let cleaned_components = super::multi::partition(vertices.len(), &cleaned);
-    let mut kept_filled = Vec::with_capacity(
-        kept.iter()
-            .map(|&position| filled_components[position].len())
-            .sum(),
-    );
-    for &position in &kept {
-        for &index in &filled_components[position] {
-            let mut face = filled[index];
-            face.rotate_right(1);
-            kept_filled.push(face);
-        }
-    }
     // `plan_fill` groups faces per shell (cleaned faces of the shell,
     // then its patch faces) to match upstream's per-shell export
     // order, and `filled` assembles shells in cleaned-component
