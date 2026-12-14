@@ -6,8 +6,7 @@ mod saved;
 use quick_xml::{Reader, events::Event};
 
 use super::super::{
-    ArchiveLimits, PackagePath, Point3d, ProjectArchive, StlUnit, Transform3d,
-    model_xml::{ModelDocument, ModelObjectType, ModelUnit},
+    ArchiveLimits, PackagePath, ProjectArchive, StlUnit, Transform3d,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
 };
 use super::{
@@ -100,19 +99,19 @@ pub(super) fn load_orient_model(
 
 /// Orientation model for one plain mesh, with the plain
 /// decomposition (`bbs_3mf.cpp:2337-2358`): the model is built from
-/// the already-centered vertices with a zero volume offset
+/// the already-centered vertices with an identity volume
 /// (`from_plain_model` runs no second centering), and the instance
-/// carries the world offset (bbox center plus build-item offset)
-/// instead of the STL grounding default.
+/// is the loaded, grounded instance instead of the STL grounding default.
 pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
-    let model = mesh_model(mesh, [0.0; 3]);
-    let offset: [f64; 3] = std::array::from_fn(|i| mesh.center[i] + mesh.offset[i]);
     crate::ImportedStl::from_plain_model(
-        &model,
+        &mesh_model(mesh, [0.0; 3]),
         its_volume(&mesh.vertices, &mesh.faces),
         &mesh.name,
     )
-    .with_plain_instance_offset(Point3d::new(offset[0], offset[1], offset[2]))
+    .with_plain_instance(
+        mesh.plain_instance
+            .expect("plain meshes carry their loaded instance"),
+    )
 }
 
 fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
@@ -192,85 +191,64 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
             "STL export requires one root 3MF model relationship",
         ));
     }
-    let bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
-    check_plain_xml(&bytes)?;
-    let doc: ModelDocument =
-        quick_xml::de::from_reader(bytes.as_slice()).map_err(|err| invalid(err.to_string()))?;
-    doc.validate()?;
-    if doc.unit != ModelUnit::Millimeter || doc.build.items.is_empty() {
-        return Err(unsupported(
-            "STL export requires a nonempty millimetre 3MF build",
-        ));
-    }
-    let count = doc.resources.objects.len();
-    let mut objects = doc
-        .resources
-        .objects
-        .into_iter()
-        .map(|object| (object.id, object))
-        .collect::<HashMap<_, _>>();
-    if objects.len() != count || doc.build.items.len() != count {
-        return Err(unsupported(
-            "STL export requires one build item per model object",
-        ));
-    }
-    doc.build.items.into_iter().enumerate().map(|(position, item)| {
-        let Some(object) = objects.remove(&item.object_id) else {
-            return Err(unsupported("STL export requires one build item per model object"));
-        };
-        if !item.printable || !item.auto_drop || object.object_type != ModelObjectType::Model {
-            return Err(unsupported("STL export requires a printable mesh with translation only and automatic bed placement"));
-        }
-        // bbs_3mf.cpp:2298-2304: the assemble loop overwrites every
-        // metadata-free object's name with its `name` attribute, or
-        // `Object_<index + 1>` when empty. The parse-time stem rename
-        // at :3758-3763 never survives assembly.
-        let name = if object.name.is_empty() {
-            format!("Object_{}", position + 1)
-        } else {
-            object.name
-        };
-        if !leaf_name(&name) {
-            return Err(unsupported("STL export requires safe named 3MF objects"));
-        }
-        let Some(geometry) = object.mesh else {
-            return Err(unsupported("STL export requires a mesh, not components"));
-        };
-        let vertices = geometry.vertices.vertices.into_iter().map(|p| [p.x, p.y, p.z]).collect::<Vec<_>>();
-        let mut faces = geometry.triangles.triangles.into_iter().map(|f| [f.v1 as usize, f.v2 as usize, f.v3 as usize]).collect::<Vec<_>>();
-        orient_imported_mesh(&vertices, &mut faces);
-        let m = item.transform.to_column_major();
-        let mut mesh = Mesh::imported(name, vertices, faces, [m[12], m[13], m[14]])?;
-        // The plain decomposition (`bbs_3mf.cpp:2337-2358`) is this
-        // load's origin: centered geometry, zero volume offset, and
-        // the world offset on the instance.
-        mesh.plain_item = Some(item.transform);
-        if let Some(unit) = unit
-            && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
-        {
-            // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
-            // scale only sub-threshold objects. scale_mesh_after_creation
-            // (Model.cpp:1991-1998) scales the geometry; a plain volume
-            // carries no offset at center scale, so its center stays
-            // unscaled (measured Native).
-            let scale = unit.millimeter_scale();
-            for point in &mut mesh.vertices {
-                *point = point.map(|value| value * scale);
+    check_plain_xml(&archive.read(&PackagePath::entry(MODEL.as_bytes())?)?)?;
+    // The project loader names, winds and centres each object
+    // (bbs_3mf.cpp:2298-2304,5343; Model.cpp:2793-2808), applies the build
+    // item (`_apply_transform`, :4464-4472) and folds the volume offset
+    // into the instance (:2337-2358).
+    let project = crate::load_project(input)?;
+    project
+        .objects()
+        .iter()
+        .map(|object| {
+            let ([volume], [instance]) = (object.volumes(), object.instances()) else {
+                return Err(unsupported(
+                    "STL export requires one build item per model object",
+                ));
+            };
+            if !instance.printable() || !instance.auto_drop() {
+                return Err(unsupported(
+                    "STL export requires a printable mesh with automatic bed placement",
+                ));
             }
-            mesh.unit_converted = true;
-            mesh.require_translation_only()?;
-        }
-        Ok(mesh)
-    }).collect()
-}
-
-// bbs_3mf.cpp:5343, TriangleMesh.cpp:1479 (native volume test before centering).
-fn orient_imported_mesh(vertices: &[Vertex], faces: &mut [Face]) {
-    if its_volume(vertices, faces) < 0.0 {
-        for face in faces {
-            face.swap(1, 2);
-        }
-    }
+            if !leaf_name(object.name()) {
+                return Err(unsupported("STL export requires safe named 3MF objects"));
+            }
+            let vertices = volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect();
+            let faces = volume
+                .mesh()
+                .triangles()
+                .iter()
+                .map(|face| face.map(|index| index as usize))
+                .collect();
+            let mut mesh = Mesh::plain(
+                object.name().to_owned(),
+                vertices,
+                faces,
+                instance.transform().then(volume.transform()),
+            )?;
+            if let Some(unit) = unit
+                && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
+            {
+                // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
+                // scale only sub-threshold objects, after the load grounded
+                // them (OrcaSlicer.cpp:1978 before :4961-4972).
+                // scale_mesh_after_creation (Model.cpp:1991-1998) scales the
+                // geometry; the plain volume carries no offset to scale.
+                let scale = unit.millimeter_scale();
+                for point in &mut mesh.vertices {
+                    *point = point.map(|value| value * scale);
+                }
+                mesh.unit_converted = true;
+            }
+            Ok(mesh)
+        })
+        .collect()
 }
 
 // TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume
@@ -290,12 +268,23 @@ fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
 // Do not silently drop attributes or resources unknown to the shared 3MF reader.
 fn check_plain_xml(bytes: &[u8]) -> Result<(), SliceError> {
     let mut reader = Reader::from_reader(bytes);
+    let (mut objects, mut items) = (0usize, 0usize);
     loop {
         let event = reader
             .read_event()
             .map_err(|err| invalid(err.to_string()))?;
         let node = match event {
             Event::Start(node) | Event::Empty(node) => node,
+            Event::Eof if items == 0 => {
+                return Err(unsupported(
+                    "STL export requires a nonempty millimetre 3MF build",
+                ));
+            }
+            Event::Eof if objects != items => {
+                return Err(unsupported(
+                    "STL export requires one build item per model object",
+                ));
+            }
             Event::Eof => return Ok(()),
             Event::DocType(_) => {
                 return Err(unsupported(
@@ -318,12 +307,25 @@ fn check_plain_xml(bytes: &[u8]) -> Result<(), SliceError> {
                 ));
             }
         };
+        match tag.as_ref() {
+            b"object" => objects += 1,
+            b"item" => items += 1,
+            _ => {}
+        }
         for attribute in node.attributes() {
             let attr = attribute.map_err(|err| invalid(err.to_string()))?;
             if !keys.contains(&attr.key.as_ref()) {
                 return Err(unsupported(
                     "STL export does not support advanced 3MF attributes",
                 ));
+            }
+            let required: &[u8] = match (tag.as_ref(), attr.key.as_ref()) {
+                (b"model", b"unit") => b"millimeter",
+                (b"object", b"type") => b"model",
+                _ => continue,
+            };
+            if attr.value.as_ref() != required {
+                return Err(unsupported("STL export requires millimetre model objects"));
             }
         }
     }
