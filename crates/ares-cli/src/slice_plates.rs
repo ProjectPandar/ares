@@ -95,6 +95,11 @@ pub(super) fn run(
             &admitted,
             &filaments,
         )?;
+        crate::compatible_machine::prepare_replacement_upward(
+            &mut admitted,
+            args.resources_dir,
+            replacement_refresh.as_ref(),
+        )?;
         (
             CliPlatesSettings::Files {
                 settings: &settings,

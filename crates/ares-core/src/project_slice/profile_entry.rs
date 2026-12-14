@@ -101,7 +101,7 @@ fn load_with_profile_preparation(
             selected,
             project.overrides,
             (project.plate, project.edits),
-            upward_report,
+            (upward_report, None),
         ),
         super::ProjectInput::Model(model) => model
             .with_stl_profiles(selected, project.overrides)
