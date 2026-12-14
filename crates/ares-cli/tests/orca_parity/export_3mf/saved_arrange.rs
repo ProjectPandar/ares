@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::saved_multi_object::sorted_object_block;
 use super::{archive_members, compare_archive_members};
+use crate::case_support::export_3mf_sliced_rejection::rewrite_project;
 use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
@@ -82,6 +83,32 @@ fn unsliced_saved_single_object_export_without_arrange_matches_native() {
         "tests/parity/arachne-alternate-extra-wall/two-islands-off.3mf",
         &[],
     );
+}
+
+/// A saved project whose only instance is `printable="0"` and off-centre: the
+/// CLI arranges its unprintable items on their own (`OrcaSlicer.cpp:6012`)
+/// before moving them to the virtual bed after the last plate (`:6078-6087`).
+#[test]
+fn unsliced_saved_nonprintable_object_export_arrange_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("arrange-nonprintable");
+    fs::create_dir_all(&root).unwrap();
+    let saved =
+        fs::read(repo_root().join("tests/parity/arachne-alternate-extra-wall/two-islands-off.3mf"))
+            .unwrap();
+    let nonprintable = rewrite_project(&saved, |member, xml| {
+        if member != "3D/3dmodel.model" {
+            return xml.to_owned();
+        }
+        let item = " 110 110 0.6\" printable=\"1\"";
+        assert_eq!(xml.matches(item).count(), 1);
+        xml.replace(item, " 5 5 0.6\" printable=\"0\"")
+    });
+    let input = root.join("nonprintable.3mf");
+    fs::write(&input, nonprintable).unwrap();
+    run_compare(&runner, &root, input.to_str().unwrap(), &["--arrange", "1"]);
 }
 
 fn check(path: &str) {
