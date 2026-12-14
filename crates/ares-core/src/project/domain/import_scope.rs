@@ -1,10 +1,13 @@
-//! Selected importer object membership (`bbs_3mf.cpp:2058-2082`).
+//! Selected importer object membership (`bbs_3mf.cpp:2202-2221`).
 use super::{PlateMetadata, Project, ProjectObject};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ImportScope {
     All,
     Plate(u32),
+    /// The archive has no plate data (`m_plater_data`, filled at `bbs_3mf.cpp:4969`), so the
+    /// importer loads every object unscoped and model actions keep their result.
+    Unplated,
 }
 
 impl Project {
@@ -23,6 +26,9 @@ impl Project {
             })
             .cloned()
             .collect::<Vec<_>>();
+        if self.import_scope == ImportScope::Unplated {
+            return objects;
+        }
         for object in &mut objects {
             object.instances.clone_from(&object.import_instances);
         }
@@ -35,6 +41,9 @@ impl Project {
     pub(crate) fn prepare_import_scope(&mut self, plate: Option<u32>) {
         // Invalid plate errors stay at the existing final selection boundary;
         // do not move them ahead of profile/config validation.
+        if self.import_scope == ImportScope::Unplated {
+            return;
+        }
         let Some(selected) = plate.and_then(|id| self.plates.iter().find(|p| p.id() == id)) else {
             return;
         };

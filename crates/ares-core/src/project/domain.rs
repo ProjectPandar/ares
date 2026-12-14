@@ -109,10 +109,14 @@ impl Project {
         Self {
             models,
             objects,
+            import_scope: if plates.is_empty() {
+                ImportScope::Unplated
+            } else {
+                ImportScope::All
+            },
             plates,
             settings,
             documents,
-            import_scope: ImportScope::All,
             plate_view: false,
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
