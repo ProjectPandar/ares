@@ -79,26 +79,32 @@ fn merge_duplicated_in_boundary_cycles(vertices: &[Vertex], faces: &[Face]) -> V
 /// overlaps (neither disjoint nor nested), restarting the scan
 /// after each drop.
 fn sanitize(groups: &mut Vec<Vec<(usize, usize)>>) {
-    'scan: loop {
-        for first in 0..groups.len() {
-            for second in first + 1..groups.len() {
-                if partially_overlaps(&groups[first], &groups[second]) {
-                    let range = |group: &Vec<(usize, usize)>| {
-                        group.last().map_or(0, |last| last.0)
-                            - group.first().map_or(0, |head| head.0)
-                    };
-                    let drop = if range(&groups[first]) > range(&groups[second]) {
-                        first
-                    } else {
-                        second
-                    };
-                    groups.remove(drop);
-                    continue 'scan;
-                }
+    while let Some(drop) = overlapping_pair(groups) {
+        groups.remove(drop);
+    }
+}
+
+fn overlapping_pair(groups: &[Vec<(usize, usize)>]) -> Option<usize> {
+    for first in 0..groups.len() {
+        for second in first + 1..groups.len() {
+            if partially_overlaps(&groups[first], &groups[second]) {
+                return Some(larger_index(groups, first, second));
             }
         }
-        return;
     }
+    None
+}
+
+fn larger_index(groups: &[Vec<(usize, usize)>], first: usize, second: usize) -> usize {
+    if range_of(&groups[first]) > range_of(&groups[second]) {
+        first
+    } else {
+        second
+    }
+}
+
+fn range_of(group: &[(usize, usize)]) -> usize {
+    group.last().map_or(0, |last| last.0) - group.first().map_or(0, |head| head.0)
 }
 
 fn partially_overlaps(first: &[(usize, usize)], second: &[(usize, usize)]) -> bool {

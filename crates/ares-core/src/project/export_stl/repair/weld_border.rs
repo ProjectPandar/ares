@@ -127,22 +127,9 @@ fn weld_once(vertices: &[Vertex], faces: &mut [Face], border: &[usize], rung: f6
     }
     let mut parents: Vec<usize> = (0..vertices.len()).collect();
     for &vertex in border {
-        let cell = cell_of(vertex);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    let neighbor = [cell[0] + dx, cell[1] + dy, cell[2] + dz];
-                    if let Some(candidates) = grid.get(&neighbor) {
-                        for &other in candidates {
-                            if other < vertex
-                                && squared_distance(point(vertices[other]), point(vertices[vertex]))
-                                    <= radius[other].min(radius[vertex]).powi(2)
-                            {
-                                union(&mut parents, other, vertex);
-                            }
-                        }
-                    }
-                }
+        for neighbor in neighbor_cells(cell_of(vertex)) {
+            if let Some(candidates) = grid.get(&neighbor) {
+                union_candidates(&mut parents, vertices, &radius, candidates, vertex);
             }
         }
     }
@@ -175,4 +162,33 @@ pub(super) fn remap_provenance(
                 .collect()
         })
         .collect()
+}
+
+fn neighbor_cells(cell: [i64; 3]) -> Vec<[i64; 3]> {
+    let mut cells = Vec::with_capacity(27);
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            for dz in -1..=1 {
+                cells.push([cell[0] + dx, cell[1] + dy, cell[2] + dz]);
+            }
+        }
+    }
+    cells
+}
+
+fn union_candidates(
+    parents: &mut [usize],
+    vertices: &[Vertex],
+    radius: &[f64],
+    candidates: &[usize],
+    vertex: usize,
+) {
+    for &other in candidates {
+        if other < vertex
+            && squared_distance(point(vertices[other]), point(vertices[vertex]))
+                <= radius[other].min(radius[vertex]).powi(2)
+        {
+            union(parents, other, vertex);
+        }
+    }
 }
