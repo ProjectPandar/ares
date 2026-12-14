@@ -47,7 +47,7 @@ mod raw_orient;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
 #[path = "export_stl/repair_route.rs"]
-mod repair_route;
+pub(super) mod repair_route;
 #[path = "export_stl/repeated_corner_closed.rs"]
 mod repeated_corner_closed;
 #[path = "export_stl/rotation.rs"]
