@@ -133,9 +133,17 @@ fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>)
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let embedded = if archive.paths().any(|path| path.as_str() == SETTINGS) {
         let bytes = archive.read(&PackagePath::entry(SETTINGS.as_bytes())?)?;
-        let (settings, _) =
-            crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
-                .map_err(|error| invalid(format!("invalid project settings JSON: {error}")))?;
+        // bbs_3mf.cpp:2806-2810: a failed load_from_json records the error
+        // and returns; the caller at :2042-2044 continues with the config
+        // as it stands (empty here, completed from defaults downstream at
+        // OrcaSlicer.cpp:4255-4256). The recorded error is not observable
+        // on this route (Native exits 0 silently), so the parse attempt
+        // is abandoned and the empty config stands.
+        let settings = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
+            .map_or_else(
+                |_| crate::project::raw_settings::ProjectSettingsRaw::default(),
+                |(settings, _)| settings,
+            );
         Some(PlainEmbedded {
             settings: Some(settings),
             bbl_family,
