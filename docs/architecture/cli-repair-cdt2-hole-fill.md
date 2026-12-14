@@ -84,9 +84,36 @@ upstream build.
    operations, so patch faces are oriented opposite the boundary
    edge directions of the existing faces.
 
-If any step fails, upstream falls through to the Delaunay/cubic
-dynamic program (or, for loops over 200, to a fan at the caller in
-`MeshRepair.cpp:750-759,833-836`). Neither fallback is in scope here.
+## Deferred Delaunay, cubic and fan fallbacks
+
+After a failed CDT2 attempt, the number of border halfedges selects
+the remaining searches (`MeshRepair.cpp:820-834` and
+`Triangulate_hole_polyline.h:1565-1614`).
+
+| Halfedges | Searches in order, stopping on success |
+| --- | --- |
+| Up to 100 | Cubic |
+| 101 to 200 | 3D Delaunay, then cubic |
+| Over 200 | 3D Delaunay |
+
+Both searches minimize the maximum dihedral penalty, then total area.
+An exact tie keeps the first candidate. Delaunay visits incident
+facets, while cubic visits apex indices in increasing order
+(`Triangulate_hole_polyline.h:247-338,895-961,1138-1176,1227-1270`).
+The tracer emits both subpatches before their parent triangle
+(`Triangulate_hole_polygon_mesh.h:34-95`). For **any** loop size, if
+the patch is empty and the halfedge remains on the border, the caller
+adds a centroid and a triangle per edge in cycle order
+(`MeshRepair.cpp:751-759,832-833`).
+
+The general searches and centroid fan remain deferred until a corpus
+case makes their choice observable. At loader precision the decimated
+cube has no open edge, and border welding closes both slits in
+`target-zeronormal.3mf` before hole filling. The 17-edge sheet in
+`mirror-minimal.3mf` encloses no volume after filling, so the flat
+shell check discards it. None distinguishes a general patch in the
+repaired output. The quadrilateral rules below and in
+[the quadrilateral spec](cli-repair-cdt2-quad.md) still apply.
 
 ## Which observable makes this byte-relevant on the slice route
 
@@ -183,12 +210,10 @@ Admission for a non-planar loop is therefore:
   with existing edges collected as in
   `Triangulate_hole_polygon_mesh.h:150-182`.
 
-Zero passing diagonals means every upstream phase fails validity
-(the remaining search spaces are the Delaunay facet space, which
-for four points has the same two triangulations, and the caller
-fan); two passing diagonals means the choice between them needs
-the phase machinery itself. Both stay refused, as do non-planar
-loops with more than four points.
+With zero passing diagonals neither CDT2 nor cubic can triangulate
+the quadrilateral using just its vertices. The caller can still add a
+centroid. With two passing diagonals the choice needs the phase
+machinery described in the quadrilateral spec.
 
 The reversed-pair lookup at `Triangulate_hole_polyline.h:206`
 cannot change which diagonal passes for four points. For diagonal
@@ -228,11 +253,8 @@ hole inputs.
 
 Deferred, unchanged:
 
-- Four-point loops with zero or two validity-passing diagonals,
-  and non-planar loops with more than four points: upstream
-  closes them through the dynamic program, which a faithful port
-  would need to reproduce including its weight function
-  (`Weight_min_max_dihedral_and_area`) and tie-breaking.
+- The general Delaunay and cubic searches and the centroid fan
+  described above, including the zero-valid-diagonal case.
 - The general CDT2 phase of steps 1–8 (fitted plane, insertion
   order, cocircular ties) for loops outside the class above.
 - Cocircular configurations in the fitted projection, where the
