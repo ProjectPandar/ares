@@ -1,54 +1,32 @@
-# Saved plate records supply plates, not instance tuples
+# Saved plate object membership and instance labels
 
 ## Native boundary
 
-In OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`), the
-`<plate>` records of `Metadata/model_settings.config` are parsed into
-per-plate instance maps with first-wins semantics
-(`_BBS_3MF_Importer`, `src/libslic3r/Format/bbs_3mf.cpp:5002`
-`obj_inst_map.emplace`, plate emplace at `:4969`); a repeated
-(object, instance) tuple does not overwrite the first entry, and a
-tuple naming an unknown object is skipped with a warning when the
-arrange order is rebuilt (`bbs_3mf.cpp:2466-2499`). The records then
-only supply the plate list — count, names, locks, configs — to
-`PartPlateList::load_from_3mf_structure`
-(`src/slic3r/GUI/PartPlate.cpp:8537`, called from
-`src/OrcaSlicer.cpp:4701`), which rebuilds membership geometrically
-(`reload_all_objects`, `PartPlate.cpp:7490-7544`, called at `:8690`).
-Unknown or repeated instance tuples therefore never refuse a load or
-an export upstream.
+OrcaSlicer 2.5.0 stores a map for each plate keyed by object ID
+(`bbs_3mf.hpp:100`). The first XML entry supplies that object's instance
+index and label, even if the label is zero (`bbs_3mf.cpp:4986–5004`).
+The selected-plate importer tests just the object ID (`:2202–2222`).
+An unknown object or instance skips the loaded label assignment
+(`:2466–2499`). The object remains listed on its plate.
 
-## Rust destination
+## Rust boundary
 
-Ares currently refuses both shapes in two places, neither of which
-exists upstream:
+Keep the original plate instance records for public inspection and plate
+selection. Build the loaded label index from the first record for each
+object on each plate. Assembly looks up that assignment only for actual
+build instances. An invalid first index cannot promote a later record.
 
-- `project/load/metadata.rs` refuses a repeated (object, instance)
-  tuple carrying a nonzero `identify_id` ("repeated plate instance
-  identity") while building the saved-label map.
-- `saved_plates` (`project/export/saved_presets/plates.rs`) refuses
-  any record tuple naming an unknown instance, and any repeated
-  tuple that reaches it (the `identify_id == 0` duplicates the loader
-  lets through).
-
-This slice removes both refusals, following the importer:
-
-- The loader keeps the first entry per (object, instance) tuple —
-  for the saved-label map and for the stored plate instance list —
-  and drops later duplicates, mirroring `emplace` first-wins.
-- After objects are assembled, plate instance tuples naming unknown
-  instances are dropped from the stored plate records, mirroring the
-  importer's skip. Every consumer of `PlateMetadata::instances` then
-  only sees known, unique tuples.
-- `saved_plates` no longer validates tuples at all: records supply
-  plate count, names, locks, bed types and filament maps, and
-  membership is the geometric assignment from the previous slice.
+Unsliced saved export rebuilds membership from geometry
+(`OrcaSlicer.cpp:4701`, `PartPlate.cpp:7490–7544,8537–8690`).
+Repeated and unknown records are accepted. After a cross-plate deletion,
+a remaining object can still have a saved instance index of one even
+though its only build item now has index zero. The selected plate must
+still load and slice that object.
 
 ## Included and deferred behaviour
 
-Included: saved projects whose plate records contain unknown
-instance tuples or repeated instance tuples (with any `identify_id`),
-on the unsliced export route.
+This covers saved projects with stale or repeated instance records
+on selected-plate import and unsliced export.
 
 Out of scope: the two corrupt validation fixtures
 `print-volume-circle-sparse-*-read-failure.3mf`. They are truncated
@@ -60,8 +38,13 @@ IDs and other loader validations are also unchanged.
 
 ## Verification
 
-End-to-end cases in both parity lanes against live Native
-(`--arrange 0 --export-3mf export.3mf INPUT`): the single-nozzle
+After deleting the first instance of an object with a second instance
+on another plate, export the session and compare both plates' ordered
+G-code with live Native. Check that both original records of a repeated
+object remain available and only its first entry supplies a loaded label.
+
+For unsliced export in both parity lanes, run
+`--arrange 0 --export-3mf export.3mf INPUT` on the single-nozzle
 tracked project `selected-plate-absent.3mf` with one targeted
 in-test edit per case — an unknown instance tuple (object 99), a
 repeated tuple with its loaded label, and a repeated tuple with

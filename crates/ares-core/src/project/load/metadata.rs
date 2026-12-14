@@ -36,15 +36,12 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
 
     let mut plates = Vec::with_capacity(settings.plates.len());
     let mut plate_ids = BTreeSet::new();
-    let mut seen_tuples = BTreeSet::new();
-    let mut saved_labels = BTreeMap::new();
     for plate in &settings.plates {
         let id = parse_u32(required_value(&plate.metadata, "plater_id")?, "plate ID")?;
         if id == 0 || !plate_ids.insert(id) {
             return Err(invalid(format!("invalid or repeated plate ID {id}")));
         }
         let mut instances = Vec::with_capacity(plate.model_instances.len());
-        let mut first_objects = BTreeSet::new();
         for instance in &plate.model_instances {
             let object_id = parse_u32(
                 required_value(&instance.metadata, "object_id")?,
@@ -58,22 +55,6 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
                 required_value(&instance.metadata, "identify_id")?,
                 "loaded label ID",
             )?;
-            // `bbs_3mf.cpp:4986-5004,2466-2499`: the first entry claims the
-            // object even with ID zero; only that entry can assign a loaded label.
-            // Later entries for the same instance are dropped, as
-            // `obj_inst_map.emplace` keeps the first (`:5002`).
-            let loaded = first_objects.insert(object_id);
-            if !seen_tuples.insert((object_id, instance_id)) {
-                continue;
-            }
-            if identify_id != 0 {
-                saved_labels
-                    .entry((object_id, instance_id))
-                    .or_insert(SavedLabel {
-                        identify_id,
-                        loaded,
-                    });
-            }
             instances.push([object_id, instance_id, identify_id]);
         }
         plates.push(PlateMetadata::new(id, instances));
@@ -83,10 +64,45 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
     // index), regardless of the XML document order.
     plates.sort_by_key(|plate| plate.id());
     Ok(MetadataIndex {
+        saved_labels: index_labels(&plates),
         plates,
-        saved_labels,
         object_settings,
     })
+}
+
+fn index_labels(plates: &[PlateMetadata]) -> BTreeMap<(u32, u32), SavedLabel> {
+    let mut labels = BTreeMap::new();
+    for plate in plates {
+        // bbs_3mf.hpp:100, bbs_3mf.cpp:5002: the first record claims the object
+        // on this plate, including a zero label or a stale instance index.
+        let mut by_object = BTreeMap::new();
+        for &[object, instance, identify_id] in plate.instances() {
+            by_object.entry(object).or_insert((instance, identify_id));
+            if identify_id != 0 {
+                labels.entry((object, instance)).or_insert(SavedLabel {
+                    identify_id,
+                    loaded: false,
+                });
+            }
+        }
+        // Assembly looks up only real build instances (:2466–2499). Plate
+        // selection still needs the object's record regardless of index (:2216).
+        for (object, (instance, identify_id)) in by_object {
+            let key = (object, instance);
+            if identify_id == 0 {
+                labels.remove(&key);
+            } else {
+                labels.insert(
+                    key,
+                    SavedLabel {
+                        identify_id,
+                        loaded: true,
+                    },
+                );
+            }
+        }
+    }
+    labels
 }
 
 pub(super) fn validate_plate_document(document: &PlateJson) -> Result<(), SliceError> {
