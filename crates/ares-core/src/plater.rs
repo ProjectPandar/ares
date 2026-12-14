@@ -62,6 +62,8 @@ mod plate_grouping;
 mod plate_list;
 mod plate_lock;
 pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
+mod nozzle_stats;
+pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
 mod plate_sequences;

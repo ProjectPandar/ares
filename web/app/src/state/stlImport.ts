@@ -1,6 +1,7 @@
 import type { PlaterSession, StlImportOptions } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
+import { keepNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -38,6 +39,8 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       loadWarning: undefined,
     });
     candidate = undefined;
+    // A model load keeps the edited printer's nozzle stats.
+    await keepNozzleCount(plater, previous);
     void previous?.free();
     await loadArrangeSettings(plater);
     if (useApp.getState().presetSelection) await updateCompatible();

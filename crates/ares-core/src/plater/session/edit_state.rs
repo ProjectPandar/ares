@@ -71,6 +71,10 @@ impl PlaterSession {
             slot_remaps: self.slot_remaps.clone(),
             purge_mode: self.purge_mode,
             plate_custom_gcodes: Some(self.project.plates_custom_gcodes().clone()),
+            nozzle_stats: self
+                .nozzle_stats
+                .as_ref()
+                .map(super::super::nozzle_stats::NozzleStats::wire),
         }
     }
 }

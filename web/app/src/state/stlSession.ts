@@ -1,5 +1,6 @@
 import type { PlaterSession, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
+import { keepNozzleCount } from "./nozzleCount";
 import { presetCatalog } from "./presetCatalog";
 import { type CatalogSources, profileRequest } from "./presetSlice";
 import { slicer } from "./slicer";
@@ -105,6 +106,8 @@ async function openSession(
   }));
   openedSession = { plater, file, selection, sources, placed };
   await loadArrangeSettings(plater);
+  // A model load or a preset change keeps the edited printer's nozzle stats.
+  await keepNozzleCount(plater, previous);
   void previous?.free();
   return placed;
 }

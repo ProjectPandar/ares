@@ -44,7 +44,12 @@ export async function updatePrinterPanel(stillSelected = () => true) {
     ? await plater.syncPurgeMode(selection ? values : undefined)
     : await slicer.printerPurgeMode(values);
   if (!panelStillSelected()) return;
-  useApp.setState({ printerPanel: printerPanel(values, info, bbl, defaultBedType, { show, options }) });
+  useApp.setState({
+    printerPanel: {
+      ...printerPanel(values, info, bbl, defaultBedType, { show, options }),
+      options: selection ? values : undefined,
+    },
+  });
 }
 
 /**

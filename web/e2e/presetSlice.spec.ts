@@ -7,7 +7,7 @@ import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
-import { withDifferences, withoutCliGroups, withPlaterBedType, withPlaterTower } from "./platerExport";
+import { withDifferences, withoutCliGroups, withPlaterProjectOptions, withPlaterTower } from "./platerExport";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import {
   bedCenter,
@@ -101,8 +101,13 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
     inputs.filaments.join(";"),
   ];
   // The session's picks run load_selections, which replaces the 3MF's curr_bed_type with the selected printer's
-  // (PresetBundle.cpp:4046-4055, Preset.cpp:1140-1171); the 3MF references slice with the session's.
-  const platerBed = withPlaterBedType(session, `${work}profile-entry.3mf`, `${work}profile-entry-plater-bed.3mf`);
+  // (PresetBundle.cpp:4046-4055, Preset.cpp:1140-1171), and seed extruder_nozzle_stats; the 3MF references slice
+  // with the session's.
+  const platerBed = withPlaterProjectOptions(
+    session,
+    `${work}profile-entry.3mf`,
+    `${work}profile-entry-plater-bed.3mf`,
+  );
   mkdirSync(`${work}selected-system-reference`);
   execFileSync(
     launcher,
@@ -120,11 +125,15 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   mkdirSync(`${centerWork}selected-system-reference`);
   // With no project open the plater's project config holds the selected printer's bed type (load_selections,
   // PresetBundle.cpp:4046-4055) and the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload
-  // pair per filament (update_multi_material_filament_presets, PresetBundle.cpp:8623-8635); the CLI takes both
-  // project options from the command line, which records no preset column for them (OrcaSlicer.cpp:4168-4220).
+  // pair per filament (update_multi_material_filament_presets, PresetBundle.cpp:8623-8635), and the printer load
+  // seeds extruder_nozzle_stats (Tab.cpp:6512-6520); the CLI takes these project options from the command line,
+  // which records no preset column for them (OrcaSlicer.cpp:4168-4220).
+  const plater = JSON.parse(session.full_fff_config) as { curr_bed_type: string; extruder_nozzle_stats: string[] };
   const stlProject = [
     "--curr-bed-type",
-    (JSON.parse(session.full_fff_config) as { curr_bed_type: string }).curr_bed_type,
+    plater.curr_bed_type,
+    "--extruder-nozzle-stats",
+    plater.extruder_nozzle_stats.join(";"),
     "--flush-volumes-vector",
     selection.filaments.flatMap(() => ["140", "140"]).join(","),
   ];

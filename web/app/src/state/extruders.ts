@@ -5,6 +5,7 @@
 import { filamentNames, firstString, stringList } from "../sidebar/options";
 import { setOverride } from "./actions";
 import { saveConfig, storedConfig } from "./persistence";
+import { switchNozzleVolume } from "./nozzleCount";
 import { saveSelection } from "./presets";
 import type { PrinterPanel } from "./printerPanel";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
@@ -19,11 +20,19 @@ export const isDual = (panel: PrinterPanel | null): panel is PrinterPanel =>
 
 /**
  * Volume types the extruder offers: those whose get_extruder_variant_string (PrintConfig.cpp:588-606),
- * `extruder_type + " " + nozzle_volume_type`, is in its `extruder_variant_list` entry.
+ * `extruder_type + " " + nozzle_volume_type`, is in its `extruder_variant_list` entry, and Hybrid where
+ * core offers it (Plater.cpp:4045-4064).
  */
-export function volumeTypeOptions(panel: PrinterPanel, extruder: number, volumeTypes: readonly string[]): string[] {
+export function volumeTypeOptions(
+  panel: PrinterPanel,
+  extruder: number,
+  volumeTypes: readonly string[],
+  hybrid: boolean,
+): string[] {
   const variants = (panel.extruderVariants[extruder] ?? "").split(",");
-  return volumeTypes.filter((type) => variants.includes(`${panel.extruderTypes[extruder]} ${type}`));
+  return volumeTypes.filter(
+    (type) => variants.includes(`${panel.extruderTypes[extruder]} ${type}`) || (type === "Hybrid" && hybrid),
+  );
 }
 
 export interface ExtruderState {
@@ -90,6 +99,7 @@ export function setVolumeType(extruder: number, type: string) {
   const printer = useApp.getState().presetSelection?.printer;
   if (printer) saveConfig({ nozzleVolumeTypes: { ...storedConfig.nozzleVolumeTypes, [printer]: volumeTypes } });
   update({ nozzleVolumeTypes: volumeTypes }, { nozzle_volume_type: volumeTypes });
+  void switchNozzleVolume(extruder);
 }
 
 /** The stored preference of the mode in FilamentGroupPopup (FilamentGroupPopup.cpp:61-71), which is Ares-owned. */
