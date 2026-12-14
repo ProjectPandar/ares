@@ -5,7 +5,10 @@ use std::{
 };
 
 use super::super::cli_no_check::{gcode, inventory, run};
-use super::{box_mesh, compare_input, compare_resaved, joined_mesh, resaved_by_native};
+use super::{
+    box_mesh, compare_input, compare_resaved, joined_mesh, materialize, mesh_fixture,
+    resaved_by_native,
+};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 /// Closed cube whose top patch (both faces) and one side face are
@@ -225,5 +228,69 @@ fn cli_repair_winding_decimated_cube_saved_volume_matches_native() {
     compare_tracked_resaved(
         "cli-repair-winding-decimated-cube-",
         "../../tests/parity/crosshatch-ordering/target-decim.3mf",
+    );
+}
+
+fn open_cube_with_reversed_front() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, mut triangles) = box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]);
+    triangles.retain(|face| *face != [4, 5, 6] && *face != [4, 6, 7]);
+    for face in &mut triangles {
+        if *face == [0, 5, 4] {
+            face.swap(1, 2);
+        }
+    }
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_open_flipped_face_saved_volume_matches_native() {
+    let fixture = materialize(
+        "flipped-face-cube.3mf",
+        &mesh_fixture(open_cube_with_reversed_front()),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_touching_holes_saved_volume_matches_native() {
+    // The top and the missing front triangle meet only at vertex 5.
+    let (vertices, mut triangles) = open_cube_with_reversed_front();
+    triangles.retain(|face| *face != [0, 1, 5]);
+    let fixture = materialize("touching-holes.3mf", &mesh_fixture((vertices, triangles)));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_equal_area_vote_saved_volume_matches_native() {
+    let (vertices, mut triangles) = open_cube_with_reversed_front();
+    // Four more reversals give five equal-area triangles of each sign.
+    for face in &mut triangles[6..] {
+        face.swap(1, 2);
+    }
+    let fixture = materialize("equal-area-vote.3mf", &mesh_fixture((vertices, triangles)));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_odd_original_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-original-",
+        "../../tests/parity/mesh-edge-pairing/odd-original.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_reverse_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-reverse-",
+        "../../tests/parity/mesh-edge-pairing/odd-reverse.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_rotated_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-rotated-",
+        "../../tests/parity/mesh-edge-pairing/odd-rotated.3mf",
     );
 }
