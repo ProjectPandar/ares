@@ -124,7 +124,10 @@ pub(super) fn model_settings(
         let id = object.id;
         let auto_drop = u8::from(object.object.auto_drop);
         writeln!(out, "  <object id=\"{id}\" auto_drop=\"{auto_drop}\">").unwrap();
-        metadata(&mut out, "    ", "name", &object.object.name);
+        // bbs_3mf.cpp:8318-8319: the name entry is written only when non-empty.
+        if !object.object.name.is_empty() {
+            metadata(&mut out, "    ", "name", &object.object.name);
+        }
         write_metadata(&mut out, "    ", &object.object.metadata);
         for (id, _, _, part) in object.parts() {
             let name = quick_xml::escape::escape(&part.mesh.name);
@@ -146,7 +149,11 @@ pub(super) fn model_settings(
                 )
                 .unwrap();
             }
-            writeln!(out, "      <metadata key=\"name\" value=\"{name}\"/>\n      <metadata key=\"matrix\" value=\"{matrix}\"/>").unwrap();
+            // bbs_3mf.cpp:8351-8352: the part name entry likewise.
+            if !name.is_empty() {
+                writeln!(out, "      <metadata key=\"name\" value=\"{name}\"/>").unwrap();
+            }
+            writeln!(out, "      <metadata key=\"matrix\" value=\"{matrix}\"/>").unwrap();
             if !filename.is_empty() {
                 writeln!(out, "      <metadata key=\"source_file\" value=\"{filename}\"/>\n      <metadata key=\"source_object_id\" value=\"{source_object}\"/>\n      <metadata key=\"source_volume_id\" value=\"{source_volume}\"/>\n      <metadata key=\"source_offset_x\" value=\"{x}\"/>\n      <metadata key=\"source_offset_y\" value=\"{y}\"/>\n      <metadata key=\"source_offset_z\" value=\"{z}\"/>").unwrap();
             }
