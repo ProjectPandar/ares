@@ -22,11 +22,10 @@ pub(super) fn admits_volumes(
     let admits_unused_slot = volumes.len() >= 2
         && volumes.iter().all(|volume| {
             matches!(
-                (placements, volume.volume_type()),
-                (
-                    _,
-                    ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
-                ) | (1, ProjectVolumeType::ParameterModifier)
+                volume.volume_type(),
+                ProjectVolumeType::ModelPart
+                    | ProjectVolumeType::NegativeVolume
+                    | ProjectVolumeType::ParameterModifier
             ) && !volume.mesh().triangles().is_empty()
         })
         && settings.project.print.nozzle_diameter.0.len() == 1
@@ -100,16 +99,20 @@ pub(super) fn admits_volumes(
 }
 
 fn admits_copy_overrides(volumes: &[ProjectVolume]) -> bool {
-    let parts_only = volumes
+    let has_cutter = volumes
         .iter()
-        .all(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
+        .any(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume);
     volumes.iter().all(|volume| {
         let overrides = volume.region_overrides();
-        let mut allowed = RegionOptionOverrides::default();
-        if parts_only {
-            // PrintObject.cpp:4410-4419 applies each part's settings in every copy.
-            allowed.wall_loops = overrides.wall_loops;
+        if has_cutter {
+            return volume.volume_type() != ProjectVolumeType::ParameterModifier
+                && *overrides == RegionOptionOverrides::default();
         }
-        *overrides == allowed
+        // PrintObject.cpp:4395-4419 applies the part or modifier settings in each copy.
+        *overrides
+            == RegionOptionOverrides {
+                wall_loops: overrides.wall_loops,
+                ..Default::default()
+            }
     })
 }
