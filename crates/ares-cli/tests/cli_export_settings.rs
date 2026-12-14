@@ -51,6 +51,11 @@ fn exports_normalized_spiral_vase_settings_from_whitespace_bool_wire() {
 }
 
 #[test]
+fn exports_spiral_settings_with_absent_filament_retract_completion() {
+    compare("-", ProjectMutation::SpiralFilamentRetractAbsent);
+}
+
+#[test]
 fn exports_settings_with_legacy_extruder_spread_to_selectors() {
     compare("-", ProjectMutation::LegacyExtruder);
 }
@@ -60,6 +65,7 @@ enum ProjectMutation {
     None,
     SpiralVase,
     SpiralVaseWhitespace,
+    SpiralFilamentRetractAbsent,
     LegacyExtruder,
 }
 
@@ -95,6 +101,14 @@ fn compare(destination: &str, mutation: ProjectMutation) {
         ProjectMutation::SpiralVaseWhitespace => {
             let path = root.join("spiral-whitespace.3mf");
             rewrite_project_settings(&input, &path, |settings| apply_spiral_vase(settings, " 1"));
+            path
+        }
+        ProjectMutation::SpiralFilamentRetractAbsent => {
+            let path = root.join("spiral-filament-retract-absent.3mf");
+            rewrite_project_settings(&input, &path, |settings| {
+                apply_spiral_vase(settings, "1");
+                settings.remove("filament_retract_when_changing_layer");
+            });
             path
         }
         ProjectMutation::LegacyExtruder => {
