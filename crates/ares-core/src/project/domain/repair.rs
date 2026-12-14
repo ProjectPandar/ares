@@ -118,6 +118,30 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
     let provenance = exact_cleanup_indexed_sliced(&mut vertices, &mut faces)?;
+    // Repaired faces may no longer reference every loaded vertex
+    // (cancelled duplicates, dropped shells); placement bounds must
+    // follow the referenced vertices only, as upstream compacts
+    // its point set in `clean_soup` (`MeshRepair.cpp:446-458`).
+    let mut used = vec![false; vertices.len()];
+    for face in &faces {
+        for &index in face {
+            used[index] = true;
+        }
+    }
+    let mut remap = vec![0; vertices.len()];
+    let mut compacted: Vec<[f32; 3]> = Vec::new();
+    for (index, vertex) in vertices.iter().enumerate() {
+        if used[index] {
+            remap[index] = compacted.len();
+            compacted.push(*vertex);
+        }
+    }
+    for face in &mut faces {
+        for index in face.iter_mut() {
+            *index = remap[*index];
+        }
+    }
+    vertices = compacted;
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
         .map(|face| {

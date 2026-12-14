@@ -14,10 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_edges, merged_indices, outward_convex,
-    self_intersection, unsupported,
-};
+use super::{Face, OPEN_SHELL, Vertex, cleaned_faces, merged_indices, unsupported};
 
 type Point = [f64; 3];
 
@@ -36,49 +33,48 @@ pub(super) fn fill_planar_holes(
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
     let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some((mut filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
+    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
     // Each shell is filled by `plan_fill` and must then close by
     // edge pairing and pass the flat-shell and self-intersection
-    // checks of the single-shell path, per shell.
-    for component in super::multi::partition(vertices.len(), &filled) {
-        let shell: Vec<Face> = component.iter().map(|&index| filled[index]).collect();
-        let Some(used) = closed_edges(&shell) else {
-            return Err(unsupported(OPEN_SHELL));
-        };
-        let (convex, flat) = outward_convex(vertices, &shell, used);
-        if flat {
-            return Err(unsupported(
-                "STL repair requires an outward convex shell enclosing volume",
-            ));
+    // checks of the single-shell path, per shell; flat shells are
+    // dropped instead of refusing their siblings. When every shell
+    // is dropped the result is empty; the whole-soup caller treats
+    // that as a refusal, while a remainder-only caller accepts it.
+    let filled_components = super::multi::partition(vertices.len(), &filled);
+    let kept = super::front::admitted_shells(vertices, &filled, &filled_components)?;
+    let cleaned_components = super::multi::partition(vertices.len(), &cleaned);
+    let mut kept_filled = Vec::with_capacity(
+        kept.iter()
+            .map(|&position| filled_components[position].len())
+            .sum(),
+    );
+    for &position in &kept {
+        for &index in &filled_components[position] {
+            let mut face = filled[index];
+            face.rotate_right(1);
+            kept_filled.push(face);
         }
-        if !convex {
-            let distinct = self_intersection::proper_intersecting_faces(vertices, &shell);
-            if distinct > 0 && 20 * distinct <= shell.len() {
-                return Err(unsupported(
-                    "STL repair requires a self-intersection-free shell",
-                ));
-            }
-        }
-    }
-    for face in &mut filled {
-        face.rotate_right(1);
     }
     // `plan_fill` groups faces per shell (cleaned faces of the shell,
     // then its patch faces) to match upstream's per-shell export
-    // order. Patch faces have no source face; they carry an empty
-    // provenance group, so the paint remap leaves them at the
-    // default state (see `domain/repair.rs`).
-    let mut grouped = Vec::with_capacity(filled.len());
-    for (component, count) in super::multi::partition(vertices.len(), &cleaned)
-        .iter()
-        .zip(&patch_counts)
-    {
-        grouped.extend(component.iter().map(|&index| provenance[index].clone()));
-        grouped.resize(grouped.len() + count, Vec::new());
+    // order, and `filled` assembles shells in cleaned-component
+    // order, so kept positions align. Patch faces have no source
+    // face; they carry an empty provenance group, so the paint
+    // remap leaves them at the default state (see
+    // `domain/repair.rs`). Dropped shells contribute neither faces
+    // nor provenance.
+    let mut grouped = Vec::with_capacity(kept_filled.len());
+    for &position in &kept {
+        grouped.extend(
+            cleaned_components[position]
+                .iter()
+                .map(|&index| provenance[index].clone()),
+        );
+        grouped.resize(grouped.len() + patch_counts[position], Vec::new());
     }
-    *faces = filled;
+    *faces = kept_filled;
     Ok(grouped)
 }
 
