@@ -15,8 +15,8 @@
 //! output face still descends from exactly its cleaned-face sources.
 
 use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, find, merged_indices, minus,
-    outward_convex, self_intersection, union, unsupported,
+    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, merged_indices, minus,
+    outward_convex, self_intersection, unsupported,
 };
 
 /// Reorient `faces` in place when the cleaned soup is closed, two-use
@@ -26,25 +26,54 @@ pub(super) fn orient_faces(
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
-    let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
+    let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
     let Some(mut oriented) = orient_cleaned(vertices, &cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
-    let Some(used) = closed_shell(&oriented) else {
-        return Err(unsupported(OPEN_SHELL));
-    };
-    let (convex, flat) = outward_convex(vertices, &oriented, used);
-    if flat {
-        return Err(unsupported(
-            "STL repair requires an outward convex shell enclosing volume",
-        ));
-    }
-    if !convex {
-        let distinct = self_intersection::proper_intersecting_faces(vertices, &oriented);
-        if distinct > 0 && 20 * distinct <= oriented.len() {
+    let components = super::multi::partition(vertices.len(), &oriented);
+    if components.len() > 1 {
+        let shells: Vec<Vec<Face>> = components
+            .iter()
+            .map(|component| component.iter().map(|&index| oriented[index]).collect())
+            .collect();
+        let classification = super::multi::classify_shells(vertices, &shells)?;
+        let (classified, kept_provenance) = classified_faces(
+            &cleaned,
+            &oriented,
+            &provenance,
+            &components,
+            &classification,
+        );
+        if classified.is_empty() {
+            return Err(unsupported(OPEN_SHELL));
+        }
+        if classified != *faces {
+            if closed_shell(faces).is_some() {
+                return Err(unsupported(
+                    "STL repair cannot weld an already closed indexed shell",
+                ));
+            }
+            *faces = classified;
+            provenance = kept_provenance;
+        }
+        return Ok(provenance);
+    } else {
+        let Some(used) = closed_shell(&oriented) else {
+            return Err(unsupported(OPEN_SHELL));
+        };
+        let (convex, flat) = outward_convex(vertices, &oriented, used);
+        if flat {
             return Err(unsupported(
-                "STL repair requires a self-intersection-free shell",
+                "STL repair requires an outward convex shell enclosing volume",
             ));
+        }
+        if !convex {
+            let distinct = self_intersection::proper_intersecting_faces(vertices, &oriented);
+            if distinct > 0 && 20 * distinct <= oriented.len() {
+                return Err(unsupported(
+                    "STL repair requires a self-intersection-free shell",
+                ));
+            }
         }
     }
     if oriented != *faces {
@@ -63,13 +92,63 @@ pub(super) fn orient_faces(
     Ok(provenance)
 }
 
+/// Rebuild the oriented faces in export order with provenance:
+/// components already closed and consistently wound in the cleaned
+/// soup come first (`take_closed_shells`, `MeshRepair.cpp:340-366`),
+/// repaired components follow in component order, removed components
+/// drop out, and a component the classification reverses exports
+/// without the closing-halfedge rotation (reversing faces flips the
+/// representative halfedge) while kept components rotate as in the
+/// single-shell path.
+fn classified_faces(
+    cleaned: &[Face],
+    oriented: &[Face],
+    provenance: &[Vec<usize>],
+    components: &[Vec<usize>],
+    classification: &super::multi::Classification,
+) -> (Vec<Face>, Vec<Vec<usize>>) {
+    let mut order: Vec<usize> = Vec::with_capacity(components.len());
+    for taken in [true, false] {
+        for (index, component) in components.iter().enumerate() {
+            let cleaned_shell: Vec<Face> = component
+                .iter()
+                .map(|&face_index| cleaned[face_index])
+                .collect();
+            if (closed_shell(&cleaned_shell).is_some()) == taken {
+                order.push(index);
+            }
+        }
+    }
+    let mut faces = Vec::with_capacity(oriented.len());
+    let mut kept = Vec::with_capacity(provenance.len());
+    for &index in &order {
+        if classification.remove[index] {
+            continue;
+        }
+        for &face_index in &components[index] {
+            let mut face = oriented[face_index];
+            if classification.reverse[index] {
+                face.swap(1, 2);
+            } else {
+                face.rotate_right(1);
+            }
+            faces.push(face);
+            kept.push(provenance[face_index].clone());
+        }
+    }
+    (faces, kept)
+}
+
 /// The `orient_soup` core over already cleaned faces: returns the
-/// reoriented faces, or `None` when the soup is not one closed,
-/// two-use, single-component part with a conflict-free parity
-/// assignment and a non-zero area vote per part. A later combined
-/// orient-then-fill slice calls this before hole filling.
+/// reoriented faces, or `None` when the soup is not closed and
+/// two-use with a conflict-free parity assignment and a non-zero
+/// area vote per part. Parts are the twin-edge-connected groups the
+/// upstream assignment seeds (`MeshRepair.cpp:521-550`), so a
+/// multi-component soup orients each component by its own vote. A
+/// later combined orient-then-fill slice calls this before hole
+/// filling.
 pub(super) fn orient_cleaned(vertices: &[Vertex], faces: &[Face]) -> Option<Vec<Face>> {
-    if faces.is_empty() || !one_component(vertices.len(), faces) {
+    if faces.is_empty() {
         return None;
     }
     let twin = twin_corners(faces)?;
@@ -81,16 +160,6 @@ pub(super) fn orient_cleaned(vertices: &[Vertex], faces: &[Face]) -> Option<Vec<
         }
     }
     Some(oriented)
-}
-
-fn one_component(vertex_count: usize, faces: &[Face]) -> bool {
-    let mut parents: Vec<_> = (0..vertex_count).collect();
-    for &[a, b, c] in faces {
-        union(&mut parents, a, b);
-        union(&mut parents, a, c);
-    }
-    let root = find(&mut parents, faces[0][0]);
-    faces.iter().all(|face| find(&mut parents, face[0]) == root)
 }
 
 /// Sorted edge uses (`MeshRepair.cpp:172-184`) paired into twins.
