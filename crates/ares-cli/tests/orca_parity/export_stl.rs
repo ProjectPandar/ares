@@ -12,6 +12,7 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod arranged_unplaced;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
+#[cfg(target_os = "linux")]
 #[path = "export_stl/nearby_edges.rs"]
 mod nearby_edges;
 #[path = "export_stl/nest_compare.rs"]

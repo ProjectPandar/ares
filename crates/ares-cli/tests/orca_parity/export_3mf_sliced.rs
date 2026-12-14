@@ -87,28 +87,40 @@ mod two_slot_archive;
 #[path = "export_3mf_sliced/uptodate.rs"]
 mod uptodate;
 
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/replacement.rs"]
 mod replacement;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes.rs"]
 mod saved_routes;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_bool_nullable_vector.rs"]
 mod saved_routes_bool_nullable_vector;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_enum_nullable_vector.rs"]
 mod saved_routes_enum_nullable_vector;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_enum_vector.rs"]
 mod saved_routes_enum_vector;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_points_groups_vector.rs"]
 mod saved_routes_points_groups_vector;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_points_vector.rs"]
 mod saved_routes_points_vector;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_scalar_float_or_percent.rs"]
 mod saved_routes_scalar_float_or_percent;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_scalar_percent.rs"]
 mod saved_routes_scalar_percent;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_scalar_point.rs"]
 mod saved_routes_scalar_point;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_scalar_string.rs"]
 mod saved_routes_scalar_string;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes_strings_vector.rs"]
 mod saved_routes_strings_vector;
 #[cfg(target_os = "linux")]

@@ -36,6 +36,7 @@ mod cli_retained_preset_thumbnails;
 #[cfg(unix)]
 #[path = "cli_short_filament_vectors.rs"]
 mod cli_short_filament_vectors;
+#[cfg(target_os = "linux")]
 #[path = "cli_skip_modified_gcodes.rs"]
 mod cli_skip_modified_gcodes;
 #[path = "cli_slice_large_project_mesh.rs"]
@@ -59,6 +60,7 @@ mod export_3mf_model_settings;
 mod export_3mf_saved_presets;
 #[path = "export_3mf_sliced.rs"]
 mod export_3mf_sliced;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_stl.rs"]
 mod export_3mf_stl;
 #[path = "export_stl.rs"]
@@ -181,6 +183,7 @@ mod cli_non_bbl_3mf;
 mod cli_ordered_slicing_warnings;
 #[path = "cli_path_conflict.rs"]
 mod cli_path_conflict;
+#[cfg(target_os = "linux")]
 #[path = "cli_repair_sliced.rs"]
 mod cli_repair_sliced;
 #[path = "cli_saved_load_settings_remap.rs"]
