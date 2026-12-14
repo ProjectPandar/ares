@@ -56,11 +56,7 @@ pub(super) async fn run_direct(
             .as_deref()
             .unwrap_or_default()
             .is_empty();
-    let orient_stl = args.orient == Some(1)
-        && stl
-        && !sliced
-        && placement == ares_core::Placement::None
-        && !refresh_default_filament;
+    let orient_stl = args.orient == Some(1) && stl && !sliced && !refresh_default_filament;
     let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
     let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
     let arranged_stl =
