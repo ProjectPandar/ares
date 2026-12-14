@@ -16,7 +16,7 @@ pub(super) fn unsupported(reason: &str) -> SliceError {
 /// exact cleanup plus the exact-planar hole fill. Only the sliced
 /// repair path calls this; STL export stays on `repair::exact_cleanup`.
 pub(crate) fn exact_cleanup_indexed_sliced(
-    vertices: &[[f32; 3]],
+    vertices: &mut Vec<[f32; 3]>,
     faces: &mut Vec<[usize; 3]>,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     repair::exact_cleanup_sliced(vertices, faces)
