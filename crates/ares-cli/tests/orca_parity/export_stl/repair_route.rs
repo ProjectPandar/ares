@@ -28,8 +28,8 @@ fn cli_repair_stl_route_overhang_matches_native() {
 }
 
 #[test]
-fn cli_repair_stl_route_contradiction_rollback_refused() {
-    compare_refused("tests/parity/stl-closed-import-repair/contradiction-rollback.stl");
+fn cli_repair_stl_route_contradiction_rollback_matches_native() {
+    compare_covered("tests/parity/stl-closed-import-repair/contradiction-rollback.stl");
 }
 
 #[test]
