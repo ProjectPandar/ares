@@ -9,6 +9,7 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 use super::export_3mf_model_settings::object_record_permutation;
+use parallel_members::{is_object_model, parallel_span};
 
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
@@ -28,6 +29,8 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[path = "export_3mf/parallel_members.rs"]
+pub(super) mod parallel_members;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/plain_build_transform.rs"]
 mod plain_build_transform;
@@ -304,11 +307,22 @@ pub(super) fn compare_archive_members(
     actual: &[(String, Vec<u8>)],
     path: &Path,
 ) {
+    // bbs_3mf.cpp:7472 writes the object models from a parallel loop, so only
+    // their order within the span is free.
+    let [expected, actual] = [expected, actual].map(|members| {
+        let mut members = members.to_vec();
+        let span = parallel_span(
+            members.iter().map(|(name, _)| name.as_str()),
+            is_object_model,
+        );
+        members[span].sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        members
+    });
     assert_eq!(
         expected.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         actual.iter().map(|(name, _)| name).collect::<Vec<_>>()
     );
-    for ((name, expected), (_, actual)) in expected.iter().zip(actual) {
+    for ((name, expected), (_, actual)) in expected.iter().zip(&actual) {
         if expected == actual || object_record_permutation(name, expected, actual) {
             continue;
         }
