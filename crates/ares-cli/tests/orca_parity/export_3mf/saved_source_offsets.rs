@@ -39,6 +39,11 @@ fn unsliced_saved_multi_part_export_matches_native_local_id_bfs() {
     check("tests/parity/shared-mesh-centering/local-id-bfs.3mf");
 }
 
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_same_path_repeat() {
+    check("tests/parity/shared-mesh-centering/same-path-repeat.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
