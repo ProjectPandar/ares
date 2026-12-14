@@ -57,6 +57,42 @@ impl ProjectSettingsRaw {
         }
     }
 
+    /// The completion value for an absent variant key at the
+    /// project-settings writers: its definition default repeated to the
+    /// variant length (`extend_default_config_length`,
+    /// `Preset.cpp:331-368`), for non-override variant keys with a
+    /// full-config default. Override keys keep the writers' previous
+    /// nil/absent/default handling: their absent value comes from the
+    /// composed preset layer (`PresetBundle.cpp:508-518`), not from
+    /// layout alone. `None` keeps the caller's previous behaviour.
+    pub(crate) fn absent_variant_completion(&self, key: &str) -> Option<RawConfigValue> {
+        let definition = crate::option_definition(key)?;
+        if !definition.full_config_default
+            || crate::profiles::is_filament_extruder_override_key(key)
+            || !crate::filament_options_with_variant().contains(&key)
+            || !is_numeric_vector_kind(definition.kind)
+        {
+            return None;
+        }
+        let token = definition
+            .default_wire_value
+            .split_once(',')
+            .map_or(definition.default_wire_value, |(head, _)| head);
+        if token.is_empty() {
+            return None;
+        }
+        let variants = self.decoded_vector_len("filament_extruder_variant");
+        if variants == 0 {
+            return None;
+        }
+        Some(RawConfigValue::List(vec![
+            RawConfigValue::Text(
+                token.to_owned()
+            );
+            variants
+        ]))
+    }
+
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
     /// defaults, then lays the per-variant filament options out again. A composed
     /// filament preset instead contributes its bundle defaults, whose nullable
@@ -255,4 +291,22 @@ fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
         }
     }
     (max_self_index, min_self_index, present)
+}
+
+fn is_numeric_vector_kind(kind: crate::OptionValueKind) -> bool {
+    use crate::OptionValueKind as K;
+    matches!(
+        kind,
+        K::Floats
+            | K::FloatsNullable
+            | K::FloatsOrPercents
+            | K::Ints
+            | K::IntsNullable
+            | K::Percents
+            | K::PercentsNullable
+            | K::Bools
+            | K::BoolsNullable
+            | K::Enums
+            | K::EnumsNullable
+    )
 }

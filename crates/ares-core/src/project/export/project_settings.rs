@@ -168,13 +168,16 @@ pub(super) fn write_raw(
     for def in option_definitions() {
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
-            None if sliced && saved_unset_retraction(def.key) => {
-                Value::Array(vec![Value::String("nil".into())])
-            }
-            None if def.full_config_default && full_print_config_default(def.key) => {
-                from_token(def.kind, def.default_wire_value)?
-            }
-            None => continue,
+            None => match raw.absent_variant_completion(def.key) {
+                Some(value) => applied(def.key, def.kind, value)?,
+                None if sliced && saved_unset_retraction(def.key) => {
+                    Value::Array(vec![Value::String("nil".into())])
+                }
+                None if def.full_config_default && full_print_config_default(def.key) => {
+                    from_token(def.kind, def.default_wire_value)?
+                }
+                None => continue,
+            },
         };
         output.insert(def.key, value);
     }
