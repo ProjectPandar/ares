@@ -1,0 +1,186 @@
+# Unsliced 3MF export `--orient 1` for single-object saved projects
+
+## Scope
+
+Support `--orient 1` on the unsliced `--export-3mf` route for saved Bambu-family
+projects whose loaded project has exactly one plate, one object, one instance,
+one normal model part, and one filament, and which the plain unsliced writer
+already admits (901 tracked corpus inputs). `--orient 1` rotates that object's
+volumes through the existing Auto Orient port before the saved project is written.
+
+Deferred, keeping today's `unsupported 3MF export option --orient` refusal
+(result `-2`): the same shape with more than one filament (its plain-route
+settings output already differs from Native in `filament_retract_length_nc`,
+written unset by Native and filled with the default by Ares when the saved
+project lacks the key — a separate pre-existing gap), every other saved shape
+(multi-plate, multi-object,
+multi-instance, multi-part, modifier/negative/support parts), non-saved
+plain 3MF inputs, STL inputs under the default arrangement, orient values other
+than 1, and the sliced export route (already supported there). Shape-matching
+saved projects the plain writer defers (multi-nozzle, additional archive
+members, saved metadata/transforms, painted meshes, flattened preset
+selections) surface the writer's existing refusal unchanged after the shape
+check. Request load and
+configuration validation failures surface as on the plain route. `--arrange 1`
+on this route is unchanged by this spec.
+
+## Upstream behavior
+
+References are to OrcaSlicer 2.5.0 at
+`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`. A first-file `.3mf` loads with
+model, config, default instances, and auxiliary data
+(`src/OrcaSlicer.cpp:1749-1758`); Bambu-family detection sets `is_bbl_3mf`
+(`src/libslic3r/Format/bbs_3mf.cpp:4172-4188`) and clears `need_arrange`
+(`OrcaSlicer.cpp:1768`). The `--orient` transform records a per-object
+requirement (`OrcaSlicer.cpp:4973-5001`, value 1 forces, other values keep the
+original logic). After the transforms, every required object is oriented before
+arrangement and before the actions (`OrcaSlicer.cpp:5268-5288`):
+`orientation::orient(ModelObject*)` scores `ModelObject::mesh()` (all instances
+merged over model-part volumes, `src/libslic3r/Model.cpp:1675-1701`), rotates the
+selected direction to `+Z`, rotates all volumes and recentres
+(`Orient.cpp:625-636`, `Model.cpp:1967-1976`), and ensures bed contact unless
+the object's `auto_drop` is false (`Model.cpp:1896-1921`). Arrangement is a
+separate later block (`OrcaSlicer.cpp:5051-5066`, `:5619-6270`). The export
+action writes the transformed model through
+`CLI::export_project` → `Slic3r::store_bbs_3mf`
+(`OrcaSlicer.cpp:8377-8405`, `bbs_3mf.cpp:9723-9738`).
+
+## Ares boundary
+
+Reuse the existing port, as the sliced route already does
+(`project_slice/state.rs:140-142`): the unsliced export core
+(`project/export/saved_presets.rs`, `CliUnsliced3mf`) receives the orient
+request, builds the project through `project_for_3mf_export` exactly as the
+plain route does, decides after load whether the project has the supported
+shape (one plate, one object, one instance, one normal part, one filament),
+and for that shape only calls
+`plater::apply_cli_orientation` (`plater/auto_orient/project.rs:49-62`) before
+`export_saved`, whose own refusals then surface unchanged. The CLI turns the
+post-load decision back into the named
+`unsupported 3MF export option --orient` refusal for every other shape, so
+loadable non-supported inputs keep today's result code and message. Rotated
+volume transforms reach the writer through the part matrix
+(`project/export/geometry/saved_part.rs:106-107`); instances stay
+translation-only (`project/export/saved/instances.rs:11-22`).
+
+## Witness and controls
+
+Six tracked corpus inputs with a single filament
+(`tests/adaptive/d15.3mf`, `tests/adaptive/d30.3mf`,
+`tests/parity/3mf-resource-build/control.3mf`,
+`tests/parity/3mf-resource-build/positive.3mf`,
+`tests/parity/3mf-resource-item-ignore/control.3mf`, and
+`tests/parity/3mf-resource-item-ignore/positive.3mf`),
+each run as `--orient 1 --export-3mf export.3mf <input>` in both additional
+`ares` and live Native lanes (official and seeded). Compare exit status,
+result reports, output inventory, and ordered archive members (names and
+bytes, in order) — whole-archive bytes are not compared because Native stamps
+zip entry times from the wall clock. Multi-filament inputs of the same shape
+keep the named refusal on this route (see Scope) and are not witnesses here.
+Controls: the same inputs without
+`--orient` keep the plain output.
+
+## Arrange on the same route and shape
+
+Premise (Native, official lane, argv `--arrange 1 --export-3mf export.3mf <input>`,
+two runs each, CPUs pinned): ordered archive members are identical between the
+two runs on all three representatives (`tests/adaptive/d15.3mf`,
+`tests/parity/3mf-resource-build/control.3mf`,
+`tests/parity/3mf-resource-item-ignore/control.3mf`). Against the plain output
+of the same input, arrange changes nothing on the cube (`d15`) and, on the two
+resource fixtures, changes only `3D/3dmodel.model`: the single build item's
+transform gains the packer's axis alignment (a 90° Z rotation) at the unchanged
+translation (`110 110 7.5`). `Metadata/model_settings.config` (plate/instance
+records) and `Metadata/project_settings.config` (including wipe tower
+positions) are unchanged on all three — with one object and one filament there
+is no wipe-tower polygon (`OrcaSlicer.cpp:5739-5748` needs more than one
+filament, or smooth timelapse) and plate membership is already final.
+
+Support `--arrange 1` on this route for the same shape as orient above (one
+plate, one object, one instance, one normal part, one filament) whose volume
+and source transforms are identity. The identity condition is the writer's
+single-part admission for emitting a rotated instance transform
+(`project/export/saved/transform.rs`, `supports_build_transform`); the two
+resource fixtures above carry a Z-offset volume transform, so arrange keeps
+the named refusal for them while orient (which rotates volumes, leaving
+instances translation-only) still admits them; when the writer's
+single-part transform fold for such volumes lands, these shapes may become
+admissible here without further route changes. After load
+and the shape check (non-matching shapes keep the named
+`unsupported 3MF export option --arrange` refusal, result `-2`), apply the
+existing saved-project arrange (`plater::arrange_cli_saved_project`,
+`plater/arrange_job/cli.rs:81-96`, the same call the sliced route makes at
+`project_slice/state.rs:172-185` for `OrcaSlicer.cpp:5619-6270` with plate
+rebuild at `:6093`), with the CLI arrange options, after any orient above
+(upstream order: orient at `:5270-5288` before arrange at `:5619`). The real
+`export_saved` then runs; its refusals surface unchanged. Multi-filament
+shapes keep the named refusal (tower semantics plus the pre-existing
+`filament_retract_length_nc` gap above).
+
+Witnesses: six single-filament identity-volume inputs whose Native arrange
+changes the build transform (`tests/parity/arachne-alternate-extra-wall/two-islands-off.3mf`,
+`tests/parity/arachne-extra-overhang/arachne-control.3mf`,
+`tests/parity/arachne-near-self-intersections/short-step.3mf`,
+`tests/parity/auto-brim-rotated-instance/quarter-auto.3mf`,
+`tests/parity/auto-brim-rotated-instance/unrotated-auto.3mf`, and
+`tests/parity/classic_three_hole_wall_order/three_holes.3mf`), run with
+`--arrange 1` in both lanes against live Native, ordered archive-member
+compare, plus the plain control. The arrange result's rotated instance
+transform reaches the writer through the build item
+(`project/export/saved/instances.rs:14-29` admits supported rotated instances,
+as the plain route already does for saved rotated instances).
+
+## STL inputs with `--orient 1` and default arrangement
+
+Premise: the 70 tracked STL inputs are refused on this route only because the
+STL orient admission requires `Placement::None`, while the default placement
+without `--arrange 0` is arrangement. Upstream orients before arranging for
+every input kind (`OrcaSlicer.cpp:5270-5288` before `:5619-6270`), and the
+Ares STL export branch already composes both: orient is applied before
+placement/arrangement in `load_and_place_with_preparation`
+(`project_slice/profile_entry.rs:195-215`), reached from
+`export_imported_stl_3mf_with_arrange_options`
+(`project/export/stl.rs:65-78`).
+
+Drop the placement conjunct from the STL orient admission (keeping the
+single-input, unsliced, and no-default-filament-refresh conditions). The
+sliced route, orient values other than 1, and the refresh-without-loads
+combination keep their current refusals.
+
+Witnesses: six tracked STL inputs (`tests/parity/arachne/hole.stl`,
+`neck.stl`, `short-branch.stl`, `wide.stl` in the same directory,
+`tests/parity/irregular-tetrahedron.stl`, and
+`tests/parity/non-symmetric-wedge.stl`), run as
+`--orient 1 --export-3mf export.3mf <input>` in both lanes against live
+Native with ordered archive-member compare, plus the plain control.
+
+## Multi-object saved projects with `--orient 1` (B1)
+
+Upstream orients each object independently: the loop at
+`OrcaSlicer.cpp:5270-5283` calls `orientation::orient(o)` per `ModelObject`.
+Per object, scoring uses the merged mesh over all of that object's instances
+(`Model.cpp:1675-1685`), `rotate` rotates that object's volumes and
+recentres over its raw (model-part) bounds (`Model.cpp:1692-1701`,
+`:1967-1976`), and `ensure_on_bed` shifts that object's instances by the
+object-wide `-min_z` (`Model.cpp:1896-1921`). The Ares port mirrors this per
+object (`plater/auto_orient/project.rs:49-62`, object-wide min over model-part
+volumes and instances in `project/domain/auto_orient.rs:13-37`). Versus the
+single-object shape above, the only differences are that the loop body runs
+once per object and `ensure_on_bed` is computed per object, never across
+objects.
+
+Support `--orient 1` for saved projects with one plate, at least one object
+(each with at least one instance and exactly one normal model part), and one
+filament — the multi-object extension of the shape above; arrange admission
+is unchanged. Objects with more than one part, or with modifier, negative, or
+support parts, keep the named refusal: scoring excludes non-model parts
+(`Model.cpp:1692-1701`) while rotation rotates every volume
+(`Model.cpp:1967-1976`), and the Ares recentring bounds currently span all
+volumes (`project/domain/placement.rs:186-194`) rather than only model parts,
+so that semantics is not yet covered. Multi-plate projects keep their
+deferral above.
+
+Witnesses: six two-object single-filament inputs (the tracked corpus has no
+single-part-per-object multi-object inputs with more than two objects at one
+filament), run with `--orient 1` in both lanes against live Native with
+ordered archive-member compare.
