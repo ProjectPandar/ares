@@ -10,13 +10,19 @@ use quick_xml::{Reader, events::Event};
 // :8081, :8383-8405): admit them and the inert cut record through the shared
 // saved-assets loader. The small companion is regenerated from the primary
 // and plate_1.json is slice-result metadata the unsliced writer omits.
+// Members the unsliced writer never produces are dropped instead of
+// refused: unknown members the importer skips (`bbs_3mf.cpp:2133`) and
+// the stale sliced-package members only a sliced export writes
+// (`saved_assets::is_saved_sliced_member`). Auxiliary members stay
+// refused: upstream re-emits them from the extracted directory
+// (`bbs_3mf.cpp:9136-9193`), which this route does not carry.
 pub(in crate::project::export) fn unsliced_admitted<'a>(
     additional: impl Iterator<Item = &'a PackagePath>,
 ) -> Result<Vec<PackagePath>, SliceError> {
     let mut admitted = Vec::new();
     for path in additional {
         let name = path.as_str();
-        if name == SMALL_PREVIEW || name == "Metadata/plate_1.json" {
+        if name == SMALL_PREVIEW || super::is_saved_sliced_member(name, 1) {
             continue;
         }
         if PREVIEW_REFERENCES.iter().any(|(_, entry)| *entry == name)
@@ -25,7 +31,7 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
             || name == "Metadata/layer_config_ranges.xml"
         {
             admitted.push(path.clone());
-        } else {
+        } else if name.starts_with("Auxiliaries") || name.ends_with(".model") {
             return Err(deferred("additional saved archive members"));
         }
     }
