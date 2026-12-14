@@ -63,7 +63,10 @@ fn resolve_with_observer(
     mut normalized_source: ProjectSettings,
     observer: &mut impl PhaseObserver,
 ) -> Result<BoundedResolvedProjectConfig, SliceError> {
-    normalize_fdm_1(&mut normalized_source);
+    normalize_fdm_1(
+        &mut normalized_source,
+        &project.documents().project_settings_raw,
+    );
     observer.normalize_fdm_1(&normalized_source);
     super::scarf_joint_seam::apply(&mut normalized_source, project.objects());
 
