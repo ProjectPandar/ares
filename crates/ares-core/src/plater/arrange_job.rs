@@ -182,7 +182,7 @@ impl PlaterSession {
             Some(plate) => (self.prepare_partplate(plate, &full), Vec::new()),
         };
         // Arrange.cpp skips empty contours. Keep their seeded placements for writeback.
-        let (selected, empty): (Vec<_>, Vec<_>) = prepared
+        let (mut selected, empty): (Vec<_>, Vec<_>) = prepared
             .selected
             .into_iter()
             .partition(|(_, ap)| !ap.poly.contour().points().is_empty());
@@ -205,14 +205,20 @@ impl PlaterSession {
         };
         let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
-        // check_unprintable (`ArrangeJob.cpp:697-720`)
-        let printable_height = f64::from(params.printable_height);
-        let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
-            .into_iter()
-            .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
-        prepared.unprintable.extend(too_small_or_tall);
+        // check_unprintable (`ArrangeJob.cpp:697-720`) is a GUI-job step; the
+        // CLI arrange (`OrcaSlicer.cpp:5619` ff.) classifies items by their
+        // printable flag only, so oversized items stay selected and the
+        // nester leaves them unarranged at their loaded transform.
+        if !cli_global {
+            let printable_height = f64::from(params.printable_height);
+            let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
+                .into_iter()
+                .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
+            prepared.unprintable.extend(too_small_or_tall);
+            selected = kept;
+        }
         // process (`ArrangeJob.cpp:722-805`)
-        let (keys, mut items): (Vec<_>, Vec<_>) = kept.into_iter().unzip();
+        let (keys, mut items): (Vec<_>, Vec<_>) = selected.into_iter().unzip();
         // The extrusion and hand-eye calibration region of a first-layer-scanning Bambu Lab
         // printer (`ArrangeJob.cpp:732-734`, `is_bbl_vendor`, `PresetBundle.hpp:374`).
         if self.vendor_type == VendorType::MarlinBbl
