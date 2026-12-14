@@ -77,7 +77,7 @@ fn cli_top_level_export_stl_raw_stl_control_matches_native() {
     );
 }
 
-fn compare_plain_raw(
+pub(super) fn compare_plain_raw(
     label: &str,
     inputs: &[(&str, Vec<u8>)],
     plural: bool,
