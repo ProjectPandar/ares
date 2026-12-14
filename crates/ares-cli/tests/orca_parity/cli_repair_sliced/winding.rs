@@ -278,3 +278,11 @@ fn cli_repair_winding_decimated_cube_saved_volume_matches_native() {
         "../../tests/parity/crosshatch-ordering/target-decim.3mf",
     );
 }
+
+#[test]
+fn cli_repair_snap_stitch_slit_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-snap-stitch-slit-",
+        "../../tests/parity/crosshatch-ordering/target-zeronormal.3mf",
+    );
+}
