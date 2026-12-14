@@ -308,7 +308,7 @@ fn export_models<'a>(
         .enumerate()
         .map(|(index, mut mesh)| {
             if repair {
-                let _ = repair::exact_cleanup(&mesh.vertices, &mut mesh.faces)?;
+                repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
             }
             let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
             if !filename.ends_with(".stl") {
@@ -324,4 +324,53 @@ fn export_models<'a>(
             Ok(StlExport { filename, bytes })
         })
         .collect()
+}
+
+/// Raw-route repair: the sliced entry (`exact_cleanup_sliced`), then
+/// the two byte rules from the export path (see `weld_only_faces` and
+/// the lone-patch `fill_hole` case below).
+fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
+    let original_faces = faces.clone();
+    let provenance = repair::exact_cleanup_sliced(vertices, faces)?;
+    // A lone patch face is upstream's `fill_hole` case: its
+    // representative is the border halfedge itself
+    // (`Euler_operations.h` fill_hole), one cyclic step
+    // before the closing-halfedge rotation the sliced
+    // entry applied. Multi-face patches keep that rotation.
+    let mut patch = provenance.iter().filter(|group| group.is_empty());
+    if patch.next().is_some() && patch.next().is_none() {
+        let index = provenance
+            .iter()
+            .position(|group| group.is_empty())
+            .expect("one empty provenance group");
+        faces[index].rotate_left(1);
+    }
+    if let Some(cleaned) = weld_only_faces(vertices, &original_faces, faces) {
+        *faces = cleaned;
+    }
+    Ok(())
+}
+
+/// The raw-route byte rule for a weld-only repair outcome: when the
+/// sliced entry's only change to the original faces is cyclic
+/// rotation per facet (same faces, same order, none dropped), Native
+/// exports the unrotated cleaned faces — its import weld leaves the
+/// mesh unmodified (`MeshRepair.cpp:1082`, `:1165`, `:1210`), so no
+/// rebuilt-mesh rotation (`Euler_operations.h:843`) is ever written.
+/// Any flip, fill, drop or reorder keeps the sliced entry's faces.
+fn weld_only_faces(vertices: &[Vertex], original: &[Face], repaired: &[Face]) -> Option<Vec<Face>> {
+    let merged = repair::merged_indices(vertices);
+    let (cleaned, _) = repair::cleaned_faces(original, &merged).ok()?;
+    if cleaned.len() != repaired.len() || cleaned.len() != original.len() {
+        return None;
+    }
+    let coords = |face: &Face| [vertices[face[0]], vertices[face[1]], vertices[face[2]]];
+    if cleaned.iter().zip(repaired).all(|(clean, out)| {
+        let (c, o) = (coords(clean), coords(out));
+        o == c || o == [c[1], c[2], c[0]] || o == [c[2], c[0], c[1]]
+    }) {
+        Some(cleaned)
+    } else {
+        None
+    }
 }
