@@ -30,6 +30,8 @@ mod loaded_config;
 mod plain_build_transform;
 #[path = "export_3mf/plain_defaults.rs"]
 mod plain_defaults;
+#[path = "export_3mf/plain_item_path.rs"]
+mod plain_item_path;
 #[path = "export_3mf/plain_malformed_settings.rs"]
 mod plain_malformed_settings;
 #[path = "export_3mf/plain_merged.rs"]
