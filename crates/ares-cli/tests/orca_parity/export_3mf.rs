@@ -16,6 +16,8 @@ mod comparison_tests;
 mod custom_gcodes;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
+#[path = "export_3mf/filament_layout.rs"]
+mod filament_layout;
 #[path = "export_3mf/layer_ranges.rs"]
 mod layer_ranges;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
@@ -123,11 +125,15 @@ mod saved_source_offsets;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_supports_painted.rs"]
 mod saved_supports_painted;
+#[path = "export_3mf/spiral_normalize.rs"]
+mod spiral_normalize;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
 #[path = "export_3mf/stl_orient_default.rs"]
 mod stl_orient_default;
+#[path = "export_3mf/system_fill.rs"]
+mod system_fill;
 #[path = "export_3mf/unreachable_splits.rs"]
 mod unreachable_splits;
 #[path = "export_3mf/unsliced_previews.rs"]

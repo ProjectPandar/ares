@@ -25,6 +25,10 @@ const GCODES_KEY_SET: [&str; 12] = [
 ];
 const MACHINE_GCODES: &[&str] = GCODES_KEY_SET.split_at(10).0;
 
+mod resolved;
+
+pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
+
 pub(super) fn is_gcode_key(key: &str) -> bool {
     GCODES_KEY_SET.contains(&key)
 }
@@ -195,67 +199,6 @@ pub(super) fn refresh(
     Ok((result, retained_thumbnails))
 }
 
-pub(super) fn system_config(
-    catalog: &Catalog,
-    kind: ProfileKind,
-    name: &str,
-) -> Result<Option<ProjectSettingsRaw>, SliceError> {
-    let Some(position) = catalog
-        .selectable_position(kind, name)
-        .filter(|position| !catalog.is_user_scope(*position))
-    else {
-        return Ok(None);
-    };
-    resolved_preset_config(catalog, kind, position).map(Some)
-}
-
-pub(in crate::profiles) fn resolved_preset_config(
-    catalog: &Catalog,
-    kind: ProfileKind,
-    position: usize,
-) -> Result<ProjectSettingsRaw, SliceError> {
-    let membership = keys::names(kind).collect::<BTreeSet<_>>();
-    let mut raw = ProjectSettingsRaw::default();
-    raw.extend(super::default_preset_fields(kind)?);
-    let vendor = !catalog.is_default(position);
-    for layer in catalog.resolved_layers(position)? {
-        let mut fragment = ProjectSettingsRaw::default();
-        fragment.extend(
-            layer
-                .fields
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone())),
-        );
-        fragment.handle_legacy();
-        if kind == ProfileKind::Machine {
-            normalize_authored_thumbnails(&mut fragment)?;
-        }
-        if vendor {
-            fragment
-                .normalize_authored_preset_vectors()
-                .map_err(SliceError::InvalidInput)?;
-            preset_normalization::replace_nil_from_defaults(&mut fragment, &raw)?;
-        }
-        raw.extend(
-            fragment
-                .into_entries()
-                .into_iter()
-                .filter(|(key, _)| membership.contains(key.as_str())),
-        );
-        // PresetBundle.cpp:7839–7848 completes each vendor config before it can
-        // become the parent of another preset or be adopted by the CLI merge.
-        if vendor {
-            preset_normalization::extend_default_config_length(&mut raw)?;
-        }
-    }
-    raw.normalize_wire_vector_shapes()
-        .map_err(SliceError::InvalidInput)?;
-    if kind == ProfileKind::Machine {
-        preset_normalization::normalize_machine(&mut raw)?;
-    }
-    Ok(raw)
-}
-
 // Config.cpp:1149 converts authored JSON before preset defaults and inheritance.
 pub(super) fn normalize_authored_thumbnails(
     raw: &mut ProjectSettingsRaw,
@@ -397,4 +340,36 @@ pub(crate) fn connection(key: &str) -> bool {
             | "printhost_password"
             | "printhost_port"
     )
+}
+
+pub(in crate::profiles) fn direct_refresh(
+    catalog: &Catalog,
+    raw: &ProjectSettingsRaw,
+    skip_modified_gcodes: bool,
+) -> Result<(ProjectSettingsRaw, bool), SliceError> {
+    refresh(
+        PresetLookup::Catalog {
+            catalog,
+            skip_modified_gcodes,
+        },
+        raw,
+        false,
+        RefreshScope::Project(None),
+    )
+}
+
+pub(in crate::profiles) fn direct_refresh_filaments(
+    catalog: &Catalog,
+    raw: &ProjectSettingsRaw,
+) -> Result<ProjectSettingsRaw, SliceError> {
+    refresh(
+        PresetLookup::Catalog {
+            catalog,
+            skip_modified_gcodes: false,
+        },
+        raw,
+        false,
+        RefreshScope::Filaments(None),
+    )
+    .map(|(raw, _)| raw)
 }
