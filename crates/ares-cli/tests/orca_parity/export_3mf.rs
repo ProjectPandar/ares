@@ -86,6 +86,8 @@ mod stl_orient_default;
 mod unreachable_splits;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
+#[path = "export_3mf/unwritten_members.rs"]
+mod unwritten_members;
 
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {
