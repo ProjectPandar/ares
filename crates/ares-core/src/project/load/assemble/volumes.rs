@@ -97,8 +97,5 @@ fn volume_name(name: String, object_name: &str, unnamed_count: &mut usize) -> St
         return name;
     }
     *unnamed_count += 1;
-    match *unnamed_count {
-        1 => object_name.to_owned(),
-        count => format!("{object_name}_{count}"),
-    }
+    ProjectVolume::default_name(object_name, *unnamed_count)
 }

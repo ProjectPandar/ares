@@ -272,6 +272,13 @@ pub struct ProjectVolume {
 }
 
 impl ProjectVolume {
+    pub(in crate::project) fn default_name(object_name: &str, ordinal: usize) -> String {
+        match ordinal {
+            1 => object_name.to_owned(),
+            _ => format!("{object_name}_{ordinal}"),
+        }
+    }
+
     pub(crate) fn new(
         source_model_path: String,
         id: u32,

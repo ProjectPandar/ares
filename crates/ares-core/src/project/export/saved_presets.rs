@@ -175,10 +175,6 @@ impl<'a> CliUnsliced3mf<'a> {
             )?,
             None => project_settings::write(&presets)?,
         };
-        let mesh_sharing = loaded
-            .sharing_keys
-            .as_ref()
-            .and_then(|keys| MeshResources::for_plain(&objects, keys));
         let saved_plates = if arranged { loaded.plates } else { Vec::new() };
         write_package(
             &objects,
@@ -190,7 +186,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 None,
                 (None, None),
                 Vec::new(),
-                mesh_sharing,
+                loaded.mesh_resources,
                 None,
             ),
             None,

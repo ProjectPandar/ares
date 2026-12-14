@@ -15,6 +15,16 @@ struct Slot {
     owner: Option<(usize, u32)>,
 }
 
+impl Slot {
+    fn fresh(offset: u32) -> Self {
+        Self {
+            offset,
+            fresh: true,
+            owner: None,
+        }
+    }
+}
+
 struct Owner<'a> {
     geometry: usize,
     facets: [&'a FacetsAnnotation; 4],
@@ -24,6 +34,14 @@ struct Owner<'a> {
 
 pub(super) struct MeshResources {
     objects: Vec<Vec<Slot>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Plain,
+    Saved,
+    Sliced,
+    Selection,
 }
 
 impl MeshResources {
@@ -53,89 +71,46 @@ impl MeshResources {
         {
             return None;
         }
-        let mut owners: BTreeMap<u32, Owner<'_>> = BTreeMap::new();
-        let mut plan = Vec::with_capacity(objects.len());
-        for (index, object) in objects.iter().enumerate() {
-            if !saved_route && !sliced_admits(object) {
-                return None;
-            }
-            let mut slots = Vec::with_capacity(object.volumes().len());
-            for volume in object.volumes() {
-                // bbs_3mf.cpp:7372,7392,7396: a non-ordinary volume carries
-                // its own mesh, so upstream allocates it a fresh resource;
-                // on the saved route that keeps the plan for the remaining
-                // volumes, while the sliced route keeps aborting to no plan.
-                let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
-                let slot = match slot_for(volume, index, &slots, &mut owners, true) {
-                    Some(slot) => slot,
-                    None if saved_route && non_ordinary => Slot {
-                        offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
-                        fresh: true,
-                        owner: None,
-                    },
-                    None => return None,
-                };
-                slots.push(slot);
-            }
-            plan.push(slots);
-        }
-        let any_reuse = plan.iter().flatten().any(|slot| !slot.fresh);
-        any_reuse.then_some(Self { objects: plan })
-    }
-}
-
-impl MeshResources {
-    /// Plain-route sharing plan for expanded single-part objects
-    /// (`bbs_3mf.cpp:7371-7396`): the first object carrying a sharing
-    /// key defines its mesh resource; later objects with the same key
-    /// reuse the defining object's resource.
-    pub(super) fn for_plain(objects: &[Object], keys: &[u32]) -> Option<Self> {
-        if objects.is_empty()
-            || objects.len() != keys.len()
-            || objects.iter().any(|object| object.parts.len() != 1)
-        {
+        if !saved_route && !sliced_admits(&objects[0]) {
             return None;
         }
-        let mut owners: BTreeMap<u32, usize> = BTreeMap::new();
-        let mut plan = Vec::with_capacity(objects.len());
-        for (index, key) in keys.iter().enumerate() {
-            match owners.get(key) {
-                Some(&owner) => plan.push(vec![Slot {
-                    offset: 0,
-                    fresh: false,
-                    owner: Some((owner, 0)),
-                }]),
-                None => {
-                    owners.insert(*key, index);
-                    plan.push(vec![Slot {
-                        offset: 0,
-                        fresh: true,
-                        owner: None,
-                    }]);
-                }
-            }
-        }
-        let any_reuse = plan.iter().flatten().any(|slot| !slot.fresh);
-        any_reuse.then_some(Self { objects: plan })
+        let route = if saved_route {
+            Route::Saved
+        } else {
+            Route::Sliced
+        };
+        Self::plan(objects.iter(), route)
     }
-}
 
-impl MeshResources {
-    /// Selection-scope plan (multi-plate sliced selection): every object is
-    /// planned, non-split volumes keep a fresh slot, and the plan exists
-    /// only when some volume reuses another's resource.
+    pub(super) fn for_plain<'a>(
+        objects: impl ExactSizeIterator<Item = &'a crate::ProjectObject>,
+    ) -> Option<Self> {
+        Self::plan(objects, Route::Plain)
+    }
+
     pub(super) fn for_selection(project: &Project) -> Option<Self> {
-        let mut owners: BTreeMap<u32, Owner<'_>> = BTreeMap::new();
-        let mut plan = Vec::with_capacity(project.objects().len());
-        for (index, object) in project.objects().iter().enumerate() {
+        Self::plan(project.objects().iter(), Route::Selection)
+    }
+
+    fn plan<'a>(
+        objects: impl ExactSizeIterator<Item = &'a crate::ProjectObject>,
+        route: Route,
+    ) -> Option<Self> {
+        let mut owners = BTreeMap::new();
+        let mut plan = Vec::with_capacity(objects.len());
+        for (index, object) in objects.enumerate() {
             let mut slots = Vec::with_capacity(object.volumes().len());
+            let mut next_offset = 0;
             for volume in object.volumes() {
-                let slot =
-                    slot_for(volume, index, &slots, &mut owners, false).unwrap_or_else(|| Slot {
-                        offset: slots.iter().filter(|slot| slot.fresh).count() as u32,
-                        fresh: true,
-                        owner: None,
-                    });
+                let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
+                let keep_fresh =
+                    route == Route::Selection || (route == Route::Saved && non_ordinary);
+                let slot = match slot_for(volume, index, next_offset, &mut owners, route) {
+                    Some(slot) => slot,
+                    None if keep_fresh => Slot::fresh(next_offset),
+                    None => return None,
+                };
+                next_offset += u32::from(slot.fresh);
                 slots.push(slot);
             }
             plan.push(slots);
@@ -155,11 +130,11 @@ fn sliced_admits(object: &crate::ProjectObject) -> bool {
 fn slot_for<'a>(
     volume: &'a ProjectVolume,
     object_index: usize,
-    slots: &[Slot],
+    offset: u32,
     owners: &mut BTreeMap<u32, Owner<'a>>,
-    admit_painted: bool,
+    route: Route,
 ) -> Option<Slot> {
-    if !is_shareable_part(volume, admit_painted) {
+    if !is_shareable_part(volume, route) {
         return None;
     }
     let key = volume.mesh_sharing_key();
@@ -179,14 +154,8 @@ fn slot_for<'a>(
         }
         // bbs_3mf.cpp:7379-7392: differing facets allocate a fresh resource
         // and the first owner keeps the key.
-        let offset = slots.iter().filter(|slot| slot.fresh).count() as u32;
-        return Some(Slot {
-            offset,
-            fresh: true,
-            owner: None,
-        });
+        return Some(Slot::fresh(offset));
     }
-    let offset = slots.iter().filter(|slot| slot.fresh).count() as u32;
     owners.insert(
         key,
         Owner {
@@ -196,11 +165,7 @@ fn slot_for<'a>(
             offset,
         },
     );
-    Some(Slot {
-        offset,
-        fresh: true,
-        owner: None,
-    })
+    Some(Slot::fresh(offset))
 }
 
 // bbs_3mf.cpp:7377-7382 compares every facet annotation. Texture slots
@@ -216,10 +181,11 @@ fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
     ]
 }
 
-fn is_shareable_part(volume: &ProjectVolume, admit_painted: bool) -> bool {
-    volume.source_model_path() != MODEL
+fn is_shareable_part(volume: &ProjectVolume, route: Route) -> bool {
+    // Plain components reference meshes in the start part itself.
+    (route == Route::Plain || volume.source_model_path() != MODEL)
         && volume.volume_type() == ProjectVolumeType::ModelPart
-        && (admit_painted
+        && (route != Route::Selection
             || facets(volume)
                 .into_iter()
                 .all(|annotation| annotation.mapping.is_empty()))
