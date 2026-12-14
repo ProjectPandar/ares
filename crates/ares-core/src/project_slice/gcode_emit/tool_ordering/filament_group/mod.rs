@@ -1,6 +1,8 @@
 //! Static ToolOrdering → FilamentGroup → Print::update_filament_maps_to_config.
 mod context;
 mod enumeration;
+mod flow;
+mod kmedoids;
 mod sequence;
 
 use super::super::{LayerTools, NozzleGroup};

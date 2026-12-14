@@ -1,15 +1,16 @@
 //! Final2.5 FilamentGroup.cpp:245–414,472–495,571–623,1313–1329.
 use super::{context::Context, sequence};
-use std::collections::BTreeSet;
+use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod manual;
 pub(super) use manual::solve as solve_manual;
 
 #[derive(Clone)]
-struct Remembered {
-    labels: Vec<usize>,
-    score: f64,
-    preference: usize,
+pub(super) struct Remembered {
+    pub(super) labels: Vec<usize>,
+    pub(super) score: f64,
+    pub(super) preference: usize,
 }
 
 impl Remembered {
@@ -22,10 +23,10 @@ impl Remembered {
 // std::priority_queue<MemoryedGroup, vector<MemoryedGroup>, greater<MemoryedGroup>>.
 // Preserve libstdc++ push/pop equal-key traversal rather than adding a map/serial tie-break.
 #[derive(Default)]
-struct Memory(Vec<Remembered>);
+pub(super) struct Memory(Vec<Remembered>);
 
 impl Memory {
-    fn push(&mut self, item: Remembered) {
+    pub(super) fn push(&mut self, item: Remembered) {
         self.0.push(item);
         let mut hole = self.0.len() - 1;
         while hole > 0 {
@@ -38,7 +39,7 @@ impl Memory {
         }
     }
 
-    fn pop(&mut self) -> Option<Remembered> {
+    pub(super) fn pop(&mut self) -> Option<Remembered> {
         let value = self.0.pop()?;
         if self.0.is_empty() {
             return Some(value);
@@ -69,7 +70,7 @@ impl Memory {
         Some(result)
     }
 
-    fn remember(&mut self, item: Remembered, one_change_budget: f64) {
+    pub(super) fn remember(&mut self, item: Remembered, one_change_budget: f64) {
         let Some(best) = self.0.first() else {
             self.push(item);
             return;
@@ -117,7 +118,7 @@ fn nozzle_hash(volume: i32, head: usize) -> u64 {
     hash
 }
 
-fn calc_one_change_budget(context: &Context) -> f64 {
+pub(super) fn calc_one_change_budget(context: &Context) -> f64 {
     let n = context.used.len();
     if n < 2 {
         return 0.0;
@@ -137,7 +138,76 @@ fn calc_one_change_budget(context: &Context) -> f64 {
 
 // FilamentGroup.cpp:272–416,1314–1329: enumerate physical nozzle assignments.
 // Without loaded filaments, the primary result wins over all remembered maps.
+/// `estimate_dedup_enum_count` (`FilamentGroup.cpp:215-243`) with the
+/// `ENUM_THRESHOLD` dispatch of `calc_min_flush_group` (`:955-972`): the raw
+/// product early-returns past 10,000,000 before the dedup divisor, then the
+/// divisor is the product of factorials of the `fnv_hash_nozzle` classes
+/// (`:82-101`) with no loaded filament. Factorials saturate instead of
+/// overflowing (see `ard-filament-group-kmedoids.md`).
+pub(super) fn use_kmedoids(groups: &[NozzleGroup], used_count: usize) -> bool {
+    dedup_estimate(groups, used_count) >= 10_000
+}
+
+fn dedup_estimate(groups: &[NozzleGroup], used_count: usize) -> i128 {
+    let k = groups.len();
+    if used_count == 0 || k == 0 {
+        return 0;
+    }
+    let mut total: i128 = 1;
+    for _ in 0..used_count {
+        total *= k as i128;
+        if total > 10_000_000 {
+            return total;
+        }
+    }
+    if k <= 1 {
+        return total;
+    }
+    let mut classes: BTreeMap<u64, usize> = BTreeMap::new();
+    for group in groups {
+        let hash = nozzle_hash(group.volume, usize::from(group.group_id > 0));
+        *classes.entry(hash).or_insert(0) += 1;
+    }
+    let mut divisor: i128 = 1;
+    for count in classes.into_values() {
+        divisor = divisor.saturating_mul(factorial(count));
+    }
+    total / divisor.max(1)
+}
+
+fn factorial(count: usize) -> i128 {
+    let mut result: i128 = 1;
+    for factor in 2..=count {
+        result = result.saturating_mul(factor as i128);
+    }
+    result
+}
+
+/// Per-used-filament forbidden nozzle groups (`rebuild_nozzle_unprintables`,
+/// `FilamentGroup.cpp:1379-1409`, for the auto/single context whose volume
+/// map is the hybrid wildcard): head limits plus declared volume limits.
+fn unplaceable_limits(context: &Context) -> Vec<BTreeSet<usize>> {
+    context
+        .used
+        .iter()
+        .map(|&id| {
+            context
+                .nozzle_groups
+                .iter()
+                .filter(|nozzle| {
+                    context.limits[nozzle.extruder].contains(&id)
+                        || context.volume_limits[id].contains(&nozzle.volume)
+                })
+                .map(|nozzle| nozzle.group_id)
+                .collect()
+        })
+        .collect()
+}
+
 pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
+    if context.use_kmedoids {
+        return super::kmedoids::solve(context, &unplaceable_limits(context));
+    }
     let nozzle_count = context.nozzle_groups.len();
     let hashes = context
         .nozzle_groups
@@ -211,6 +281,9 @@ fn assignment_hash((nozzle, bits): (u64, u64)) -> u64 {
 }
 
 pub(super) fn solve(context: &Context) -> Vec<usize> {
+    if context.use_kmedoids {
+        return super::kmedoids::solve(context, &unplaceable_limits(context));
+    }
     let one_change_budget = calc_one_change_budget(context);
     let mut seen = BTreeSet::new();
     let mut memory = Memory::default();
