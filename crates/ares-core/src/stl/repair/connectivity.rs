@@ -17,15 +17,8 @@ pub(super) fn exact_neighbors(facets: &[Facet]) -> Option<Vec<Neighbors>> {
     neighbors.iter().all(is_closed).then_some(neighbors)
 }
 
-pub(super) fn closed_neighbors(facets: &mut Vec<Facet>) -> Option<Vec<Neighbors>> {
-    match repaired_links(facets, RepairMode::ClosedExport)? {
-        ImportTopology::Closed(links) => Some(links),
-        ImportTopology::Open { .. } => None,
-    }
-}
-
 pub(super) fn repair_neighbors(facets: &mut Vec<Facet>) -> Option<ImportTopology> {
-    repaired_links(facets, RepairMode::Import)
+    repaired_links(facets)
 }
 
 pub(super) enum ImportTopology {
@@ -36,35 +29,21 @@ pub(super) enum ImportTopology {
     },
 }
 
-enum RepairMode {
-    ClosedExport,
-    Import,
-}
-
-fn repaired_links(facets: &mut Vec<Facet>, mode: RepairMode) -> Option<ImportTopology> {
+fn repaired_links(facets: &mut Vec<Facet>) -> Option<ImportTopology> {
     let mut links = classify_exact(facets)?;
     if links.iter().all(is_closed) {
         return Some(ImportTopology::Closed(links));
     }
     let mut candidate = facets.clone();
     if !nearby::connect(&mut candidate, &mut links)? {
-        return match mode {
-            // connect.cpp:508,641-650: after the exact and nearby passes,
-            // facets with no neighbors are removed; a closed remainder exports.
-            RepairMode::ClosedExport => {
-                remove_isolated(facets, &mut links)?;
-                links
-                    .iter()
-                    .all(is_closed)
-                    .then_some(ImportTopology::Closed(links))
-            }
-            RepairMode::Import if links.iter().all(|n| n.facet != ISOLATED) => {
-                Some(ImportTopology::Open { candidate, links })
-            }
-            RepairMode::Import => {
-                remove_isolated(facets, &mut links)?;
-                Some(ImportTopology::Closed(links))
-            }
+        // connect.cpp:508,641-650: after the exact and nearby passes,
+        // facets with no neighbors are removed; the retained mesh keeps
+        // its open edges (hole filling is compiled out upstream).
+        return if links.iter().all(|n| n.facet != ISOLATED) {
+            Some(ImportTopology::Open { candidate, links })
+        } else {
+            remove_isolated(facets, &mut links)?;
+            Some(ImportTopology::Closed(links))
         };
     }
     // connect.cpp:508,641-650: unconnected facets are removed after the weld passes.
