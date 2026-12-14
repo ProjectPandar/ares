@@ -8,6 +8,7 @@ use crate::{
 };
 
 mod manual_filament;
+mod placement;
 mod print_volume;
 mod report;
 pub(crate) use print_volume::{
@@ -38,8 +39,7 @@ pub(super) fn prepare_project_source(
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
-    let plate = source.plate;
-    let validation = PlateValidation {
+    let mut validation = PlateValidation {
         print: source.validate_print,
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
@@ -49,22 +49,30 @@ pub(super) fn prepare_project_source(
         ..Default::default()
     };
     let overrides = source.overrides;
-    let (project, preparation) = load_project_source(source)?;
+    let loaded = load_project_source(source)?;
     cancel.check()?;
+    validation.arranged_without_rotations = loaded.arranged_without_rotations;
     prepare_loaded_project_slice_with_validation(
-        project,
-        (plate, None),
+        loaded.project,
+        (loaded.plate, None),
         validation,
-        Some((&preparation, overrides)),
+        Some((&loaded.preparation, overrides)),
         cancel,
     )
 }
 
 type Preparation = crate::options::flush_matrix::PreparationContext;
 
+pub(super) struct LoadedSlice {
+    pub(super) project: Project,
+    pub(super) plate: Option<u32>,
+    pub(super) preparation: Preparation,
+    pub(super) arranged_without_rotations: bool,
+}
+
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
-) -> Result<(Project, Preparation), SliceError> {
+) -> Result<LoadedSlice, SliceError> {
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -117,6 +125,9 @@ pub(super) fn load_project_source(
     if matches!(source.input, ProjectInput::SavedCliBytes { .. })
         && !project.documents().bbl_family_3mf
     {
+        // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped.
+        source.plate = None;
+        project.ensure_import_objects_on_bed();
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(
         source.input,
@@ -141,52 +152,12 @@ pub(super) fn load_project_source(
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
-    let arrange_options = match source.input {
-        ProjectInput::SavedCliBytes {
-            arrange: crate::CliArrangeMode::Force,
-            allow_rotations,
-            allow_multicolor_oneplate,
-            align_to_y_axis,
-            ..
-        } => Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)),
-        ProjectInput::ReplacementCliBytes {
-            arrange: crate::CliArrangeMode::Force,
-            allow_rotations,
-            align_to_y_axis,
-            ..
-        } => Some((allow_rotations, None, align_to_y_axis)),
-        _ => None,
-    };
-    if let Some((allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) = arrange_options
-        && project.documents().bbl_family_3mf
-    {
-        project = match source.plate.filter(|&plate| plate > 0) {
-            Some(plate) => crate::plater::arrange_cli_project_plate(
-                project,
-                plate,
-                allow_rotations,
-                allow_multicolor_oneplate,
-                align_to_y_axis,
-            )?,
-            // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack all saved plates
-            // on the refreshed grid and rebuild membership before selecting plate views.
-            None if source.refresh.is_some() => crate::plater::arrange_cli_saved_project(
-                project,
-                allow_rotations,
-                allow_multicolor_oneplate,
-            )?,
-            None if source.refresh.is_none()
-                && matches!(source.input, ProjectInput::SavedCliBytes { .. }) =>
-            {
-                crate::plater::arrange_cli_saved_project(
-                    project,
-                    allow_rotations,
-                    allow_multicolor_oneplate,
-                )?
-            }
-            None => project,
-        };
-    }
+    let (mut project, arranged_without_rotations) = placement::arrange(
+        project,
+        source.input,
+        source.plate,
+        source.refresh.is_some(),
+    )?;
     if let ProjectInput::SavedCliBytes {
         ensure_on_bed: true,
         ..
@@ -195,7 +166,12 @@ pub(super) fn load_project_source(
         // OrcaSlicer.cpp:6272–6281 grounds every object after arranging.
         project.ensure_import_objects_on_bed();
     }
-    Ok((project, preparation))
+    Ok(LoadedSlice {
+        project,
+        preparation,
+        plate: source.plate,
+        arranged_without_rotations,
+    })
 }
 
 #[derive(Default)]
