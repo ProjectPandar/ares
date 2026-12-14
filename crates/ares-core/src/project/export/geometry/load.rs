@@ -154,7 +154,6 @@ fn plain(
     }
     if pairs.iter().any(|(object, item)| {
         item.path.is_some()
-            || !item.printable
             || object.mesh.as_ref().is_some_and(|geometry| {
                 geometry.triangles.triangles.iter().any(|tri| {
                     tri.paint_supports != Default::default()
@@ -317,6 +316,7 @@ fn plain(
             .unwrap_or(i32::MAX);
         let identify = instance.labeled_id();
         let mut object = Object::unsliced(mesh, Instance::from_transform(transform), filename);
+        object.instances[0].printable = instance.printable();
         if let Some(extruder) = loaded_object.region_overrides().extruder {
             object.metadata = vec![Metadata {
                 key: "extruder".into(),

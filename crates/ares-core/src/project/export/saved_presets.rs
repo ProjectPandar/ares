@@ -134,7 +134,7 @@ impl<'a> CliUnsliced3mf<'a> {
         // and arrange.1; the unsliced tuple carries no y-align argv, so
         // the arrange job default applies (`None`).
         let loaded = geometry::load(self.input, self.filename, arrange.2, arrange.1, None)?;
-        let (mut objects, embedded, sharing) = (loaded.objects, loaded.embedded, loaded.sharing);
+        let (objects, embedded, sharing) = (loaded.objects, loaded.embedded, loaded.sharing);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
@@ -153,12 +153,9 @@ impl<'a> CliUnsliced3mf<'a> {
             Some(embedded) => {
                 loaded_metadata = embedded.metadata;
                 match embedded.settings {
-                    Some(settings) => project_settings::write_embedded(
-                        settings,
-                        embedded.bbl_family,
-                        overrides,
-                        &mut objects,
-                    )?,
+                    Some(settings) => {
+                        project_settings::write_embedded(settings, embedded.bbl_family, overrides)?
+                    }
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
                     // (OrcaSlicer.cpp:4255-4256) unless preset files were
@@ -168,7 +165,6 @@ impl<'a> CliUnsliced3mf<'a> {
                             crate::project::raw_settings::ProjectSettingsRaw::default(),
                             embedded.bbl_family,
                             overrides,
-                            &mut objects,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -178,7 +174,6 @@ impl<'a> CliUnsliced3mf<'a> {
                 crate::project::raw_settings::ProjectSettingsRaw::default(),
                 false,
                 overrides,
-                &mut objects,
             )?,
             None => project_settings::write(&presets)?,
         };
