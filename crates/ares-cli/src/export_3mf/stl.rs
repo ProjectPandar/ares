@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use crate::direct_stl::arrange::DirectArrangeArgs;
 use ares_core::{
@@ -91,13 +91,7 @@ pub(super) async fn export_stl(
     )
     .await?;
     if let Some(path) = loose_gcode {
-        fs::write(path, &processed.gcode).map_err(|error| ares_core::SliceError::Slicing {
-            message: format!("{}: {error}", path.display()),
-            plate_index: 1,
-            layer_height: sliced_plate.layer_height,
-            wall_loops: sliced_plate.wall_loops,
-            sparse_infill_density: sliced_plate.sparse_infill_density,
-        })?;
+        super::write_loose_gcode(path, &processed.gcode, sliced_plate)?;
     }
     ares_core::export_sliced_3mf(
         &[],
