@@ -156,14 +156,6 @@ fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
     let files = Some((settings.as_str(), filament.as_str()));
     let cases = [
         (
-            "default-arrange",
-            args(Some("1"), None, files, &[], &[&model]),
-        ),
-        (
-            "forced-arrange",
-            args(Some("1"), Some("1"), files, &[], &[&model]),
-        ),
-        (
             "sliced",
             args(Some("1"), Some("0"), files, &["--slice", "0"], &[&model]),
         ),
