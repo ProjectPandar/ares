@@ -53,14 +53,14 @@ second filament is configured, even when that slot is never used.
 
 ## Remaining conditions and deferred upstream paths
 
-- [Modifiers with spare slots](belt-modifier-spare-slot.md) are admitted
-  on one placement with one nozzle and one used filament. Multiple
-  placements with modifiers and spare slots remain deferred.
+- [Modifiers with spare slots](belt-modifier-spare-slot.md) can share a
+  single placement with a cutter. Copies that combine a cutter and a
+  modifier remain deferred.
 - Support enforcer/blocker volumes with spare configured slots: the
   annotation arms and the final clause refuse exactly as at base.
 - Multiple used slots with negative volumes: the single-used-slot term
   of the unused-slot shape still refuses; multi-material subtraction
   ordering is unchanged.
 - Copies containing a cutter still require default region settings on
-  every volume. The [per-part wall count](belt-multipart-unused-filament.md)
-  exception applies only when all volumes are model parts.
+  every volume. Copies of model parts and modifiers can override the
+  [wall count](belt-modifier-spare-slot.md) when no cutter is present.
