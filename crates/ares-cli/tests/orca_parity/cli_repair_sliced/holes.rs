@@ -9,6 +9,9 @@ use crate::{
     case_support::cli_no_check::{gcode, inventory, run},
 };
 
+#[path = "saved_export.rs"]
+mod saved_export;
+
 /// Cube at +/-5 with the top face (z = 5) removed: one horizontal
 /// planar boundary cycle.
 fn open_top_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
