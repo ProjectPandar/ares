@@ -53,9 +53,10 @@ Extend only the plain route's geometry sourcing:
    record-and-continue behavior (`bbs_3mf.cpp:2806-2810`), so a malformed
    settings member still loads geometry there too; there is no plain-only
    bypass.
-3. The merged instance transform passes the `_apply_transform` check
+3. The merged instance transform is the project loader's, whose shared
+   build-item parse already applied `_apply_transform`
    (`bbs_3mf.cpp:4464-4472`): a non-finite or rank-deficient linear part
-   becomes identity before the volume transform composes.
+   became identity there, before the loader fold.
 4. Placement is unchanged: the plain route's Z grounding
    (`Model.cpp:1644-1672`) still applies on non-bbl inputs after the
    merged transform; bbl inputs keep their build placement. Settings
@@ -75,11 +76,6 @@ Deferred, each with its upstream reason:
 - Several objects and components objects: upstream assembly
   (`bbs_3mf.cpp:2257`, `:2317`) and the non-bbl instance split
   (`:2140-2185`) are separate slices on top of this merge.
-- Non-finite build matrices through the project loader's own parser
-  (`Transform3d::parse_3mf`): porting `_apply_transform` into that parser
-  is the companion change this slice stacks on; until it lands, such
-  inputs fail the project load and stay refused here, while singular
-  matrices keep the seam check in contract item 3.
 - The plain STL-export loader's placement arithmetic: separate slice.
 - `model_settings.config` without `project_settings.config`: saves route
   admission (`crates/ares-core/src/project/load.rs:205-211`). Separate
