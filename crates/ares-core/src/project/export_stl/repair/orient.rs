@@ -5,9 +5,10 @@
 //! consistent orientation each connected part's area majority already
 //! had: a parity assignment over twin edges decides which faces must
 //! flip relative to their neighbours, and a per-part area vote decides
-//! the global sign. The result is unique per part, so no CGAL
-//! `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`) is needed
-//! here; soups whose parity system conflicts keep the refusal. This
+//! the global sign. Pinched fans are separated by duplicating
+//! vertices (`fan_split` below); soups whose cut edges still share
+//! wrongly after splitting keep the refusal instead of the CGAL
+//! `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`). This
 //! path is wired only into the sliced routes (see `exact_cleanup_sliced`);
 //! every check failure returns the closed-shell refusal unchanged.
 //! Returns the `cleaned_faces` provenance unchanged: a flip swaps two
@@ -15,8 +16,8 @@
 //! output face still descends from exactly its cleaned-face sources.
 
 use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, merged_indices, minus,
-    outward_convex, self_intersection, unsupported,
+    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, find, merged_indices, minus,
+    outward_convex, self_intersection, union, unsupported,
 };
 
 /// Reorient `faces` in place when the cleaned soup is closed, two-use
@@ -172,36 +173,124 @@ fn classified_faces(
 }
 
 /// The `orient_soup` core over already cleaned faces: returns the
-/// reoriented faces, or `None` when the soup is not closed and
-/// two-use with a conflict-free parity assignment and a non-zero
-/// area vote per part. Parts are the twin-edge-connected groups the
-/// upstream assignment seeds (`MeshRepair.cpp:521-550`), so a
-/// multi-component soup orients each component by its own vote. A
-/// later combined orient-then-fill slice calls this before hole
-/// filling.
-pub(super) fn orient_cleaned(vertices: &[Vertex], faces: &[Face]) -> Option<Vec<Face>> {
+/// reoriented, fan-split faces, or `None` when the soup has a
+/// boundary edge, names no non-zero area vote per part, or a cut
+/// edge still shares wrongly after splitting. Parts are the
+/// twin-edge-connected groups the upstream assignment seeds
+/// (`MeshRepair.cpp:521-550`), so a multi-component soup orients each
+/// component by its own vote. Duplicated fan vertices are appended
+/// to `vertices`. A later combined orient-then-fill slice calls this
+/// before hole filling.
+pub(super) fn orient_cleaned(vertices: &mut Vec<Vertex>, faces: &[Face]) -> Option<Vec<Face>> {
     if faces.is_empty() {
         return None;
     }
-    let (twin, uses) = twin_corners(faces);
-    if uses.iter().any(|group| group.len() == 1 || group.len() > 2) {
+    let (twin, groups) = twin_corners(faces);
+    if groups.iter().any(|group| group.len() == 1) {
         return None;
     }
-    let (flip, part_of, vote, _conflict) = assign_parity(vertices, faces, &twin)?;
+    let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin)?;
     let mut oriented = faces.to_vec();
     for (index, face) in oriented.iter_mut().enumerate() {
         if flip[index] != (vote[part_of[index]] < 0.0) {
             face.swap(1, 2);
         }
     }
-    Some(oriented)
+    fan_split(vertices, &oriented, &twin, &groups, &conflict)
+}
+
+/// Fan splitting (`MeshRepair.cpp:560-600`): corners keep their
+/// post-flip vertex; fans joined across non-conflict twins share one
+/// vertex index, and later fans touching an already-used vertex
+/// receive an appended copy. Cut groups (edges used more than twice,
+/// plus conflicted twin pairs) are validated on the copied endpoints;
+/// a wrongly still-shared cut edge refuses.
+fn fan_split(
+    vertices: &mut Vec<Vertex>,
+    oriented: &[Face],
+    twin: &[Option<usize>],
+    groups: &EdgeGroups,
+    conflict: &[bool],
+) -> Option<Vec<Face>> {
+    let corner_of = |f: usize, v: usize| {
+        3 * f
+            + if oriented[f][0] == v {
+                0
+            } else if oriented[f][1] == v {
+                1
+            } else {
+                2
+            }
+    };
+    let mut fans: Vec<usize> = (0..3 * oriented.len()).collect();
+    for group in groups {
+        for &(a, b, corner) in group {
+            let Some(n) = twin[corner] else { continue };
+            if corner < n && !conflict[corner] {
+                let (f, g) = (corner / 3, n / 3);
+                union(&mut fans, corner_of(f, a), corner_of(g, a));
+                union(&mut fans, corner_of(f, b), corner_of(g, b));
+            }
+        }
+    }
+    let mut used = vec![false; vertices.len()];
+    let mut fan_vertex: Vec<Option<usize>> = vec![None; 3 * oriented.len()];
+    let mut split = oriented.to_vec();
+    for c in 0..3 * oriented.len() {
+        let root = find(&mut fans, c);
+        if fan_vertex[root].is_none() {
+            let v = oriented[c / 3][c % 3];
+            let copy = if used[v] {
+                vertices.push(vertices[v]);
+                vertices.len() - 1
+            } else {
+                used[v] = true;
+                v
+            };
+            fan_vertex[root] = Some(copy);
+        }
+        split[c / 3][c % 3] = fan_vertex[root].expect("fan vertex just assigned");
+    }
+    let mut cuts: Vec<&Vec<EdgeUse>> = groups.iter().filter(|group| group.len() > 2).collect();
+    for group in groups {
+        if group.len() == 2 && conflict[group[0].2] {
+            cuts.push(group);
+        }
+    }
+    for group in cuts {
+        let mut copies: Vec<(usize, usize, bool)> = Vec::with_capacity(group.len());
+        for &(a, b, corner) in group {
+            let f = corner / 3;
+            let ka = corner_of(f, a) % 3;
+            let kb = corner_of(f, b) % 3;
+            let (x, y) = (split[f][ka], split[f][kb]);
+            copies.push((x.min(y), x.max(y), (ka + 1) % 3 == kb));
+        }
+        copies.sort_unstable();
+        for k in 0..copies.len().saturating_sub(1) {
+            if copies[k].0 == copies[k + 1].0
+                && copies[k].1 == copies[k + 1].1
+                && (copies[k].2 == copies[k + 1].2
+                    || (k + 2 < copies.len()
+                        && copies[k + 2].0 == copies[k].0
+                        && copies[k + 2].1 == copies[k].1))
+            {
+                return None;
+            }
+        }
+    }
+    Some(split)
 }
 
 /// Sorted edge uses (`MeshRepair.cpp:172-184`) grouped by undirected
 /// edge, with twins paired only for edges used exactly twice
 /// (`MeshRepair.cpp:505-514`); other edges keep `None` twins and are
 /// recorded in the groups (boundary or cut edges).
-fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, Vec<Vec<(usize, usize, usize)>>) {
+type EdgeUse = (usize, usize, usize);
+
+type EdgeGroups = Vec<Vec<EdgeUse>>;
+
+fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, EdgeGroups) {
     let mut uses: Vec<(usize, usize, usize)> = Vec::with_capacity(3 * faces.len());
     for (index, face) in faces.iter().enumerate() {
         for k in 0..3 {
@@ -228,6 +317,9 @@ fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, Vec<Vec<(usize, usize, u
     (twin, groups)
 }
 
+/// (flip parity, part index, signed area vote, conflicted corner) per face.
+type ParityAssignment = (Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>);
+
 /// Seed-ordered stack assignment of flip parities with per-part area
 /// votes (`MeshRepair.cpp:521-550`); `None` on zero vote. Parity
 /// conflicts are recorded per corner (`MeshRepair.cpp:545-546`)
@@ -237,7 +329,7 @@ fn assign_parity(
     vertices: &[Vertex],
     faces: &[Face],
     twin: &[Option<usize>],
-) -> Option<(Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>)> {
+) -> Option<ParityAssignment> {
     let mut conflict = vec![false; 3 * faces.len()];
     let mut flip: Vec<Option<bool>> = vec![None; faces.len()];
     let mut part_of = vec![0; faces.len()];
