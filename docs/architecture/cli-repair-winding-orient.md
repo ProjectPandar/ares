@@ -96,6 +96,21 @@ dropped — the existing `cleaned_faces` semantics):
   `MeshRepair.cpp:340-366`), repaired components follow in component
   order; a component the classification reverses exports without the
   closing-halfedge rotation, kept components with it.
+- an unmodified volume keeps its original faces exactly: when every
+  component is already closed and consistent over the original
+  indices (the `take_closed_shells` part criteria,
+  `MeshRepair.cpp:340-366`), orientation flips nothing, and the
+  classification removes and reverses nothing, upstream writes no
+  rebuilt mesh: taking every shell empties the remaining soup
+  (`MeshRepair.cpp:1082`), removed/reversed/self-intersection counts
+  re-mark modification only when nonzero (`MeshRepair.cpp:1144`), and
+  the rebuilt mesh is assigned only when modified
+  (`MeshRepair.cpp:1165`, `MeshRepair.cpp:1210`). The sliced route
+  likewise assigns no faces in that case (no rotation, no reorder).
+  When the volume is modified, every rebuilt face passes through
+  `Euler::add_face`, which sets the face halfedge to the last edge
+  (`CGAL/boost/graph/Euler_operations.h:843`) — the rotation rule
+  above.
 
 Ported steps, named after the upstream function so a later combined
 "orient before hole fill" slice can reuse them (`repair/orient.rs`):
@@ -154,5 +169,10 @@ Multi-part witnesses (`cli_repair_winding_multipart_*`) cover tracked
 two-component inputs from distinct project configurations and
 synthetic meshes of two and three disjoint boxes of different sizes
 with flipped patches on some shells only, so each part's area majority
-must be decided independently. Each fails at the base commit with the closed-shell refusal on the
-Ares side.
+must be decided independently. The skirt-flush touching-stack input
+witnesses the unmodified-volume rule: every component is already
+closed and consistent, so Native slices the original faces; it fails
+at the base commit with rotated taken shells (G-code differs) and
+passes once the unmodified case assigns no faces. The earlier
+witnesses fail at their base commits with the closed-shell refusal
+on the Ares side.
