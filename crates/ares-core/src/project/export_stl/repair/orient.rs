@@ -17,7 +17,7 @@
 
 use super::{
     Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, find, merged_indices, minus,
-    outward_convex, self_intersection, union, unsupported,
+    union, unsupported,
 };
 
 /// Reorient `faces` in place when the cleaned soup is closed, two-use
@@ -32,6 +32,7 @@ pub(super) fn orient_faces(
         return Err(unsupported(OPEN_SHELL));
     };
     let components = super::multi::partition(vertices.len(), &oriented);
+    let reversed;
     if components.len() > 1 {
         let shells: Vec<Vec<Face>> = components
             .iter()
@@ -62,21 +63,17 @@ pub(super) fn orient_faces(
         }
         return Ok(provenance);
     } else {
-        let Some(used) = closed_shell(&oriented) else {
+        // A single shell takes the same classification as every
+        // multi-component shell (`MeshRepair.cpp:946-971`).
+        let classification =
+            super::multi::classify_shells(vertices, std::slice::from_ref(&oriented))?;
+        if classification.remove[0] {
             return Err(unsupported(OPEN_SHELL));
-        };
-        let (convex, flat) = outward_convex(vertices, &oriented, used);
-        if flat {
-            return Err(unsupported(
-                "STL repair requires an outward convex shell enclosing volume",
-            ));
         }
-        if !convex {
-            let distinct = self_intersection::proper_intersecting_faces(vertices, &oriented);
-            if distinct > 0 && 20 * distinct <= oriented.len() {
-                return Err(unsupported(
-                    "STL repair requires a self-intersection-free shell",
-                ));
+        reversed = classification.reverse[0];
+        if reversed {
+            for face in &mut oriented {
+                face.swap(1, 2);
             }
         }
     }
@@ -88,8 +85,10 @@ pub(super) fn orient_faces(
         }
         // CGAL's add_face records the closing halfedge; mirror the
         // existing weld path's rotation so exported order matches.
-        for face in &mut oriented {
-            face.rotate_right(1);
+        if !reversed {
+            for face in &mut oriented {
+                face.rotate_right(1);
+            }
         }
         *faces = oriented;
     }
