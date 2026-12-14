@@ -36,6 +36,31 @@ fn colourless_two_filament_unsliced_export_matches_native() {
 }
 
 #[test]
+fn short_palette_rebuilds_the_stored_matrix_on_unsliced_export() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let source = saved_project(runner.bin(), &root.join("source/cwd"), 2, true);
+    let project = rewrite_project(&source, |name, text| {
+        if name != SETTINGS {
+            return text.to_owned();
+        }
+        let mut config: Value = serde_json::from_str(text).unwrap();
+        config["filament_colour"] = json!(["#00FF00"]);
+        config.to_string()
+    });
+    let native = export(runner.bin(), &root.join("native/cwd"), &project, false);
+    let ares = export(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root.join("ares/cwd"),
+        &project,
+        false,
+    );
+    compare_archive_members(&archive_members(&native), &archive_members(&ares), &native);
+}
+
+#[test]
 fn colourless_one_filament_unsliced_export_matches_native() {
     compare(1, false, true);
 }
