@@ -12,6 +12,8 @@ use super::export_3mf_model_settings::object_record_permutation;
 
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
+#[path = "export_3mf/custom_gcodes.rs"]
+mod custom_gcodes;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
