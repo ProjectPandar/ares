@@ -1,4 +1,4 @@
-use super::plain_labels::{PlainLoad, PlainSharing, filename_stem, identify_labels};
+use super::plain_labels::{PlainLoad, PlainSharing, filename_stem, fresh_volumes, identify_labels};
 use super::*;
 
 pub(crate) struct PlainEmbedded {
@@ -11,6 +11,7 @@ pub(crate) fn load(
     input: &[u8],
     filename: &str,
     allow_rotations: bool,
+    arrange_disabled: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<PlainLoad, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
@@ -23,7 +24,13 @@ pub(crate) fn load(
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
         return Err(deferred("expected an STL or a plain 3MF"));
     }
-    plain(input, filename, allow_rotations, align_to_y_axis)
+    plain(
+        input,
+        filename,
+        allow_rotations,
+        arrange_disabled,
+        align_to_y_axis,
+    )
 }
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
@@ -69,6 +76,7 @@ fn plain(
     input: &[u8],
     filename: &str,
     allow_rotations: bool,
+    arrange_disabled: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<PlainLoad, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
@@ -209,25 +217,16 @@ fn plain(
     // (`Model.cpp:2793-2808`) and folds the volume offset into the
     // instance (`bbs_3mf.cpp:2337-2358`).
     let mut project = crate::load_project(input)?;
-    // Several non-bbl objects or instances take the CLI arrange outcome
-    // (`OrcaSlicer.cpp:5619`): split multi-instance objects first
-    // (`bbs_3mf.cpp:2140-2185`), then run the loaded project through
-    // the existing plain-project arrange and read transforms and
-    // arrange order from its result.
-    let total_instances: usize = project
-        .objects()
-        .iter()
-        .map(|object| object.instances().len())
-        .sum();
-    let multi = ground && (project.objects().len() > 1 || total_instances > 1);
-    // Volume generation order upstream (`bbs_3mf.cpp:2140-2185` split
-    // copies first, then originals at `:2257-2317`): the first volume
-    // per sharing key is fresh (`center_geometry_after_creation`,
-    // `Model.cpp:2793-2808`); later volumes reuse the shared mesh
-    // (`add_volume_with_shared_mesh`, `:5346-5374`) and keep a zero
-    // source offset.
-    let mut fresh_volumes: std::collections::BTreeMap<u32, bool> =
-        std::collections::BTreeMap::new();
+    // The CLI arrange outcome (`OrcaSlicer.cpp:5619`): `need_arrange`
+    // starts true (`:1545`), is cleared for bbl-family first files
+    // (`:1768`, the `ground` flag here) and by `--arrange 0`
+    // (`:5052-5064`); with no count condition upstream, every
+    // arrange-enabled ground input takes it, single instances too.
+    // Split multi-instance objects first (`bbs_3mf.cpp:2140-2185`),
+    // then run the loaded project through the existing plain-project
+    // arrange and read transforms and arrange order from its result.
+    let multi = ground && !arrange_disabled;
+    let mut fresh = std::collections::BTreeMap::new();
     if ground {
         let mut roots: Vec<_> = project.objects().iter().collect();
         roots.sort_by_key(|object| object.id());
@@ -253,15 +252,7 @@ fn plain(
             copies =
                 project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels);
         }
-        let mut seen = std::collections::HashSet::new();
-        for (copy_id, source_id) in &copies {
-            let fresh = seen.insert(root_keys[source_id]);
-            fresh_volumes.insert(*copy_id, fresh);
-        }
-        for root_id in &root_ids {
-            let fresh = seen.insert(root_keys[root_id]);
-            fresh_volumes.insert(*root_id, fresh);
-        }
+        fresh = fresh_volumes(&root_keys, &root_ids, &copies);
     }
     let (project, orders) = if multi {
         crate::plater::arrange_cli_plain_project_with_order(
@@ -308,11 +299,7 @@ fn plain(
             paint_seam: FacetsAnnotation::default(),
             paint_fuzzy_skin: FacetsAnnotation::default(),
             use_f32_vertices: true,
-            source_offset: if fresh_volumes
-                .get(&loaded_object.id())
-                .copied()
-                .unwrap_or(true)
-            {
+            source_offset: if fresh.get(&loaded_object.id()).copied().unwrap_or(true) {
                 volume.local_mesh_center_shift()
             } else {
                 [0.0; 3]
