@@ -67,14 +67,7 @@ fn analyze_topology(vertex_count: usize, faces: &[Face]) -> Topology {
             on_border[v] = true;
         }
     }
-    // clean_soup compacts points in first-use order (:441-452). Retain
-    // that order for union roots while keeping the loader's vertex IDs.
-    let border = faces
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|&v| std::mem::take(&mut on_border[v]))
-        .collect();
+    let border = super::points::first_use(faces, on_border).collect();
     let open_fraction = if uses.is_empty() {
         0.0
     } else {
