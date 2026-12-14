@@ -126,9 +126,12 @@ pub(super) fn cleaned_faces(
     faces: &[Face],
     merged: &[usize],
 ) -> Result<(Vec<Face>, Vec<Vec<usize>>), SliceError> {
-    let mut cleaned = Vec::with_capacity(faces.len());
-    let mut provenance: Vec<Vec<usize>> = Vec::new();
-    let mut seen = HashMap::new();
+    struct Entry {
+        face: Face,
+        source: usize,
+        odd: bool,
+    }
+    let mut entries: Vec<Entry> = Vec::with_capacity(faces.len());
     for (source, face) in faces
         .iter()
         .enumerate()
@@ -138,22 +141,70 @@ pub(super) fn cleaned_faces(
         if a == b || b == c || a == c {
             continue;
         }
-        let mut key = face;
+        entries.push(Entry {
+            face,
+            source,
+            odd: (a > b) ^ (b > c) ^ (a > c),
+        });
+    }
+    // Coincident groups in first-appearance order, entries in source
+    // order (`MeshRepair.cpp:368-419`): a strict majority parity keeps
+    // its first copy, an exact tie cancels every copy.
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut group_of: HashMap<Face, usize> = HashMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let mut key = entry.face;
         key.sort_unstable();
-        let odd = (a > b) ^ (b > c) ^ (a > c);
-        match seen.entry(key) {
-            Entry::Vacant(entry) => {
-                entry.insert((odd, cleaned.len()));
-                cleaned.push(face);
-                provenance.push(vec![source]);
+        let group = *group_of.entry(key).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[group].push(index);
+    }
+    let mut emit: Vec<Option<Vec<usize>>> = vec![None; entries.len()];
+    let mut cancelled: Vec<usize> = Vec::new();
+    for group in &groups {
+        let num_odd = group.iter().filter(|&&i| entries[i].odd).count();
+        if group.len() == 1 {
+            emit[group[0]] = Some(vec![entries[group[0]].source]);
+        } else if 2 * num_odd == group.len() {
+            cancelled.push(group[0]);
+        } else {
+            let odd_wins = 2 * num_odd > group.len();
+            let winners: Vec<usize> = group
+                .iter()
+                .copied()
+                .filter(|&i| entries[i].odd == odd_wins)
+                .collect();
+            emit[winners[0]] = Some(winners.iter().map(|&i| entries[i].source).collect());
+        }
+    }
+    // A tie restores its first copy when its vertex-connected region
+    // has no surviving face (a two-sided export stays one-sided).
+    if !cancelled.is_empty() {
+        let mut parents: Vec<_> = (0..merged.len()).collect();
+        for entry in &entries {
+            union(&mut parents, entry.face[0], entry.face[1]);
+            union(&mut parents, entry.face[0], entry.face[2]);
+        }
+        let mut survives = vec![false; merged.len()];
+        for (index, entry) in entries.iter().enumerate() {
+            if emit[index].is_some() {
+                survives[find(&mut parents, entry.face[0])] = true;
             }
-            Entry::Occupied(entry) if entry.get().0 != odd => {
-                return Err(unsupported("STL repair of opposite coincident faces"));
+        }
+        for &index in &cancelled {
+            if !survives[find(&mut parents, entries[index].face[0])] {
+                emit[index] = Some(vec![entries[index].source]);
             }
-            Entry::Occupied(entry) => {
-                let kept = entry.get().1;
-                provenance[kept].push(source);
-            }
+        }
+    }
+    let mut cleaned = Vec::with_capacity(entries.len());
+    let mut provenance: Vec<Vec<usize>> = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        if let Some(group) = &emit[index] {
+            cleaned.push(entry.face);
+            provenance.push(group.clone());
         }
     }
     Ok((cleaned, provenance))
