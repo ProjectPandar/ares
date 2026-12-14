@@ -36,18 +36,31 @@ pub(in crate::profiles) fn apply(
     {
         ids = (1..=last_id).collect();
     }
-    let mut groups = Vec::new();
+    // `OrcaSlicer.cpp:3550-3560`: a new group opens only when the stored
+    // index increases past the running filament; any other entry,
+    // including a trailing decrease, extends the current group. Counts
+    // start at one per slot.
+    let mut counts = vec![1usize; count];
+    let mut current = 0;
+    let mut group = 0usize;
+    let mut opened = false;
     for id in &ids {
-        if groups
-            .last()
-            .is_some_and(|(previous, _): &(i32, usize)| previous == id)
-        {
-            groups.last_mut().unwrap().1 += 1;
+        if *id > current {
+            current = *id;
+            if opened {
+                group += 1;
+            }
+            opened = true;
+            counts[group] = 1;
         } else {
-            groups.push((*id, 1));
+            counts[group] += 1;
         }
     }
-    groups.resize(count, (0, 0));
+    let mut groups: Vec<(i32, usize)> = counts
+        .into_iter()
+        .enumerate()
+        .map(|(slot, length)| ((slot + 1) as i32, length))
+        .collect();
     normalize_variants(result, filaments)?;
     let mut start = 0;
     for (slot, config) in filaments.iter().enumerate() {
