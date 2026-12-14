@@ -35,6 +35,8 @@ mod invoke;
 #[path = "export_3mf_sliced/stl_outputdir.rs"]
 mod stl_outputdir;
 pub(crate) use invoke::invoke;
+#[path = "export_3mf_sliced/absent_colour.rs"]
+mod absent_colour;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/retained_catalog.rs"]
 mod retained_catalog;
