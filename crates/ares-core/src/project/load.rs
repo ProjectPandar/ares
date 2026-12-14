@@ -10,6 +10,7 @@ mod profile_project;
 mod settings;
 mod volume_metadata;
 pub(crate) use profile_project::LoadedProfileProject;
+pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
 use std::collections::BTreeSet;
 
@@ -194,14 +195,7 @@ fn load_project_from_archive(
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
-    let is_bbl_application = |entry: &ModelMetadata| {
-        entry.name == "Application"
-            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-"))
-    };
-    let root_is_bbl_family = graph.root().document.metadata.iter().any(|entry| {
-        is_bbl_application(entry)
-            || (entry.name == "OrcaSlicer" && super::preset_version::parse(&entry.value).is_some())
-    });
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let upward_source = if !capture_cli_metadata || !root_is_bbl_family {
         Ok(None)
     } else if !project_settings_present {
@@ -238,7 +232,7 @@ fn load_project_from_archive(
         || graph
             .models
             .iter()
-            .any(|model| model.document.metadata.iter().any(is_bbl_application));
+            .any(|model| is_bbl_family_metadata(&model.document.metadata));
     let saved_filament_limit =
         bbl_family_3mf.then(|| settings::saved_filament_limit(&project_settings_raw));
     let (project_settings_raw, settings) =
@@ -330,16 +324,29 @@ fn load_project_from_archive(
     })
 }
 
+/// Whether any root metadata entry marks the document as bbl-family:
+/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
+/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
+pub(crate) fn is_bbl_family_metadata(entries: &[ModelMetadata]) -> bool {
+    entries.iter().any(|entry| {
+        (entry.name == "Application"
+            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-")))
+            || (entry.name == "OrcaSlicer" && super::preset_version::parse(&entry.value).is_some())
+    })
+}
+
 fn read_project_settings(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
-    read_optional(archive, PROJECT_SETTINGS_PATH)?
-        .map(|bytes| {
-            ProjectSettingsRaw::from_embedded_json(&bytes).map_err(|error| {
-                SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
-            })
-        })
-        .transpose()
+    // bbs_3mf.cpp:2806-2810: a failed `load_from_json` records the error
+    // and returns; the caller at :2042-2044 continues with the config as
+    // it stands (empty here, completed from defaults downstream at
+    // OrcaSlicer.cpp:4255-4256). The recorded error is only logged
+    // upstream (`log_errors`, bbs_3mf.cpp:9579); it never fails the load.
+    Ok(read_optional(archive, PROJECT_SETTINGS_PATH)?.map(|bytes| {
+        ProjectSettingsRaw::from_embedded_json(&bytes)
+            .unwrap_or_else(|_| (ProjectSettingsRaw::default(), Vec::new()))
+    }))
 }
 
 fn read_optional(

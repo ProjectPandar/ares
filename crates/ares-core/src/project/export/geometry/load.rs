@@ -1,8 +1,17 @@
 use super::*;
 
-pub(crate) fn load(input: &[u8], filename: &str) -> Result<Object, SliceError> {
+pub(crate) struct PlainEmbedded {
+    pub settings: Option<crate::project::raw_settings::ProjectSettingsRaw>,
+    pub bbl_family: bool,
+    pub metadata: std::collections::BTreeMap<String, String>,
+}
+
+pub(crate) fn load(
+    input: &[u8],
+    filename: &str,
+) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
-        return stl(input, filename);
+        return stl(input, filename).map(|object| (object, None));
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
         return Err(deferred("expected an STL or a plain 3MF"));
@@ -49,12 +58,22 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     ))
 }
 
-fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
+fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    if let Some(part) = archive
-        .paths()
-        .find(|path| !matches!(path.as_str(), MODEL | "_rels/.rels" | "[Content_Types].xml"))
-    {
+    // bbs_3mf.cpp:227-228,2038-2041: the Slic3r_PE members have no live
+    // importer branch and fall into the final-else skip at :2132-2134;
+    // admit the names and never read their contents.
+    if let Some(part) = archive.paths().find(|path| {
+        !matches!(
+            path.as_str(),
+            MODEL
+                | SETTINGS
+                | "Metadata/Slic3r_PE.config"
+                | "Metadata/Slic3r_PE_model.config"
+                | "_rels/.rels"
+                | "[Content_Types].xml"
+        )
+    }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
     }
     let relationships = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
@@ -87,7 +106,10 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         return Err(deferred("object components"));
     };
     if !doc.required_extensions.is_empty()
-        || !doc.metadata.is_empty()
+        || doc
+            .metadata
+            .iter()
+            .any(|entry| !matches!(entry.name.as_str(), "Application" | "OrcaSlicer"))
         || !doc.resources.color_groups.is_empty()
         || object.pid != 0
         || object.object_type != super::super::super::model_xml::ModelObjectType::Model
@@ -103,43 +125,97 @@ fn plain(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     {
         return Err(deferred("advanced model metadata or facet properties"));
     }
-    let factor = doc.unit.millimeter_factor();
-    let name = if object.name.is_empty() {
-        filename
+    let metadata: std::collections::BTreeMap<String, String> = doc
+        .metadata
+        .iter()
+        .map(|entry| (entry.name.clone(), entry.value.clone()))
+        .collect();
+    let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
+    let embedded = if archive.paths().any(|path| path.as_str() == SETTINGS) {
+        let bytes = archive.read(&PackagePath::entry(SETTINGS.as_bytes())?)?;
+        // bbs_3mf.cpp:2806-2810: a failed load_from_json records the error
+        // and returns; the caller at :2042-2044 continues with the config
+        // as it stands (empty here, completed from defaults downstream at
+        // OrcaSlicer.cpp:4255-4256). The recorded error is not observable
+        // on this route (Native exits 0 silently), so the parse attempt
+        // is abandoned and the empty config stands.
+        let settings = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
+            .map_or_else(
+                |_| crate::project::raw_settings::ProjectSettingsRaw::default(),
+                |(settings, _)| settings,
+            );
+        Some(PlainEmbedded {
+            settings: Some(settings),
+            bbl_family,
+            metadata,
+        })
+    } else if !metadata.is_empty() {
+        // bbs_3mf.cpp:4171-4188: the root tags only set the bbl-family flag
+        // (and, at :4255-4258, seed the writer's metadata map); with no
+        // settings member at :2042 the loaded config stays empty.
+        Some(PlainEmbedded {
+            settings: None,
+            bbl_family,
+            metadata,
+        })
     } else {
-        &object.name
+        None
     };
+    // Geometry, name, source offset, and instance come from the project
+    // loader (the saved route's loader), which centres in double
+    // (`Model.cpp:2793-2808`) and folds the volume offset into the
+    // instance (`bbs_3mf.cpp:2337-2358`).
+    let project = crate::load_project(input)?;
+    let [loaded_object] = project.objects() else {
+        return Err(deferred("expected one object"));
+    };
+    let [volume] = loaded_object.volumes() else {
+        return Err(deferred("expected one object"));
+    };
+    let [instance] = loaded_object.instances() else {
+        return Err(deferred("expected one object"));
+    };
+    let name = loaded_object.name();
     if name.contains(['/', '\\', '\0']) {
         return Err(deferred("object name cannot be used as a package path"));
     }
-    let mut mesh = Mesh {
+    let mesh = Mesh {
         name: name.to_owned(),
-        vertices: geometry
-            .vertices
-            .vertices
+        vertices: volume
+            .mesh()
+            .vertices()
             .iter()
-            .map(|p| [p.x * factor, p.y * factor, p.z * factor])
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect(),
-        triangles: geometry
-            .triangles
-            .triangles
+        triangles: volume
+            .mesh()
+            .triangles()
             .iter()
-            .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
+            .map(|tri| tri.map(|i| i as usize))
             .collect(),
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
         paint_fuzzy_skin: FacetsAnnotation::default(),
-        use_f32_vertices: false,
-        source_offset: [0.0; 3],
+        use_f32_vertices: true,
+        source_offset: volume.local_mesh_center_shift(),
     };
-    indexed_winding::flip_if_negative(&mesh.vertices, &mut mesh.triangles, std::convert::identity);
-    mesh.source_offset = mesh.center()?;
-    let transform = item.transform.place(&mesh);
-    Ok(Object::unsliced(
-        mesh,
-        Instance::from_transform(transform),
-        filename,
+    let ground = !embedded
+        .as_ref()
+        .is_some_and(|embedded| embedded.bbl_family);
+    // The shared build-item parse already applied `_apply_transform`
+    // (`bbs_3mf.cpp:4464-4472`) and the loader fold (`:2337-2358`)
+    // transferred the volume offset; composing instance and volume
+    // transforms covers folded and unfolded volumes alike.
+    let merged = instance.transform().then(volume.transform());
+    let transform = if ground {
+        super::build_transform::PlainBuildTransform::ground(merged, &mesh)
+    } else {
+        merged
+    };
+    Ok((
+        Object::unsliced(mesh, Instance::from_transform(transform), filename),
+        embedded,
     ))
 }
 

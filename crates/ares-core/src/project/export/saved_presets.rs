@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
+use super::{
+    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
+};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -127,15 +129,68 @@ impl<'a> CliUnsliced3mf<'a> {
         if arrange.0 {
             return Err(orient::refusal("--arrange"));
         }
-        let object = geometry::load(self.input, self.filename)?;
-        let settings = project_settings::write(&presets)?;
+        let (mut object, embedded) = geometry::load(self.input, self.filename)?;
+        // A plain `.3mf` with no embedded record (no settings member and
+        // no root metadata) and no preset files completes an empty config
+        // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
+        // branch is skipped); supplied presets and STL inputs keep the
+        // CLI-preset path below.
+        let defaults = embedded.is_none()
+            && presets.settings.is_empty()
+            && presets.filaments.is_empty()
+            && self.filename.to_ascii_lowercase().ends_with(".3mf");
+        let arranged = defaults
+            || embedded
+                .as_ref()
+                .is_some_and(|embedded| !embedded.bbl_family);
+        let mut loaded_metadata = BTreeMap::new();
+        let settings = match embedded {
+            Some(embedded) => {
+                loaded_metadata = embedded.metadata;
+                match embedded.settings {
+                    Some(settings) => project_settings::write_embedded(
+                        settings,
+                        embedded.bbl_family,
+                        overrides,
+                        &mut object,
+                    )?,
+                    // No settings member was loaded (bbs_3mf.cpp:2042 branch
+                    // skipped): the empty config is completed from defaults
+                    // (OrcaSlicer.cpp:4255-4256) unless preset files were
+                    // supplied, which keep the CLI-preset path.
+                    None if presets.settings.is_empty() && presets.filaments.is_empty() => {
+                        project_settings::write_embedded(
+                            crate::project::raw_settings::ProjectSettingsRaw::default(),
+                            embedded.bbl_family,
+                            overrides,
+                            &mut object,
+                        )?
+                    }
+                    None => project_settings::write(&presets)?,
+                }
+            }
+            None if defaults => project_settings::write_embedded(
+                crate::project::raw_settings::ProjectSettingsRaw::default(),
+                false,
+                overrides,
+                &mut object,
+            )?,
+            None => project_settings::write(&presets)?,
+        };
+        // The arranged single instance carries the first allocated label
+        // (see the allocation note in `export_saved`).
+        let saved_plates = if arranged {
+            vec![SavedPlate::plain(vec![(0, 0, 8)])]
+        } else {
+            Vec::new()
+        };
         write_package(
             &[object],
             settings,
             None,
             (
-                &BTreeMap::new(),
-                Vec::new(),
+                &loaded_metadata,
+                saved_plates,
                 None,
                 (None, None),
                 Vec::new(),
