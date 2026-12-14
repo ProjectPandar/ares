@@ -42,11 +42,6 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
     }
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
-        if object.volumes().is_empty() {
-            return Err(unsupported(
-                "saved STL export requires at least one volume per object",
-            ));
-        }
         let [instance] = object.instances() else {
             return Err(unsupported(
                 "saved STL export requires one instance per object",
@@ -67,7 +62,7 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
             if volume.volume_type() != ProjectVolumeType::ModelPart
                 || volume.precise_seam().is_some()
             {
-                return Err(unsupported("saved STL export requires a model part volume"));
+                continue;
             }
             if volume.transform().without_translation() != Transform3d::IDENTITY {
                 return Err(unsupported(
@@ -109,6 +104,9 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
                 volume.transform().to_column_major(),
             ));
             faces.extend(part.faces.iter().map(|face| face.map(|index| index + base)));
+        }
+        if vertices.is_empty() || faces.is_empty() {
+            return Err(invalid("empty saved STL export mesh"));
         }
         meshes.push(Mesh {
             name,
