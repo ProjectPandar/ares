@@ -287,6 +287,11 @@ fn axes(dropped: usize) -> (usize, usize) {
 
 /// Sign of orient3d(a, b, c, d): determinant of (b-a, c-a, d-a).
 fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
+    // A repeated point makes the determinant exactly zero even if the
+    // integer fallback overflows and the floating evaluation leaves a residue.
+    if d == a || d == b || d == c {
+        return 0;
+    }
     let f = |p: Point| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])];
     let (fa, fb, fc, fd) = (f(a), f(b), f(c), f(d));
     let rows = |x: [f64; 3], y: [f64; 3]| [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
