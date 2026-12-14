@@ -38,6 +38,8 @@ mod plain_raw;
 mod plain_raw_orient;
 #[path = "export_stl/plain_raw_orient_convert.rs"]
 mod plain_raw_orient_convert;
+#[path = "export_stl/planar_region.rs"]
+mod planar_region;
 #[path = "export_stl/raw_convert_unit.rs"]
 mod raw_convert_unit;
 #[path = "export_stl/raw_orient.rs"]
@@ -322,6 +324,10 @@ pub(super) fn synthetic_3mf(dirty: bool, open: bool) -> Vec<u8> {
         xml += "</triangles></mesh></object>";
     }
     xml += r#"</resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 32 44 0"/><item objectid="2" transform="1 0 0 0 1 0 0 0 1 96 55 0"/></build></model>"#;
+    model_archive(&xml)
+}
+
+fn model_archive(xml: &str) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in [
         (
@@ -332,7 +338,7 @@ pub(super) fn synthetic_3mf(dirty: bool, open: bool) -> Vec<u8> {
             "_rels/.rels",
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>"#,
         ),
-        ("3D/3dmodel.model", xml.as_str()),
+        ("3D/3dmodel.model", xml),
     ] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
         zip.write_all(body.as_bytes()).unwrap();
