@@ -80,6 +80,8 @@ mod spiral_normalize;
 mod stl_orient;
 #[path = "export_3mf/stl_orient_default.rs"]
 mod stl_orient_default;
+#[path = "export_3mf/system_fill.rs"]
+mod system_fill;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
 
