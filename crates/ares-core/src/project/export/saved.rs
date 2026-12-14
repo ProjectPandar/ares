@@ -159,14 +159,10 @@ pub(in crate::project::export) fn from_saved_selection(
                 .iter()
                 .find(|entry| entry.id == object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
-            let fold_volume = transform::folded_volume_transform(object, full_cli_slice);
             let saved_instances = instances
                 .iter()
                 .map(|instance| {
-                    instances::saved_instance(
-                        instance,
-                        (object, settings, full_cli_slice, fold_volume),
-                    )
+                    instances::saved_instance(instance, (object, settings, full_cli_slice))
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
@@ -179,7 +175,7 @@ pub(in crate::project::export) fn from_saved_selection(
                     .map_or(1, |selector| selector.0)
                     .to_string(),
             );
-            let mut parts: Vec<Part> = object
+            let parts: Vec<Part> = object
                 .volumes()
                 .iter()
                 .enumerate()
@@ -199,16 +195,6 @@ pub(in crate::project::export) fn from_saved_selection(
                     Ok(part)
                 })
                 .collect::<Result<_, SliceError>>()?;
-            // bbs_3mf.cpp:2337-2358: the folded single volume carries no
-            // offset, and its matrix rebuilds from the folded transform
-            // (bbs_3mf.cpp:8362-8375).
-            if let Some(volume_transform) = fold_volume {
-                let folded = volume_transform.without_translation();
-                let source_transform = object.volumes()[0].source_transform();
-                let part = &mut parts[0];
-                part.transform = folded;
-                part.matrix = folded.then(source_transform);
-            }
             Ok(Object {
                 name: object.name().to_owned(),
                 backup_id: object
