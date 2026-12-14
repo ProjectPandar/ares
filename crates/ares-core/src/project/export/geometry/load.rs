@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) struct PlainEmbedded {
-    pub settings: crate::project::raw_settings::ProjectSettingsRaw,
+    pub settings: Option<crate::project::raw_settings::ProjectSettingsRaw>,
     pub bbl_family: bool,
     pub metadata: std::collections::BTreeMap<String, String>,
 }
@@ -117,19 +117,30 @@ fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>)
     {
         return Err(deferred("advanced model metadata or facet properties"));
     }
+    let metadata: std::collections::BTreeMap<String, String> = doc
+        .metadata
+        .iter()
+        .map(|entry| (entry.name.clone(), entry.value.clone()))
+        .collect();
+    let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let embedded = if archive.paths().any(|path| path.as_str() == SETTINGS) {
         let bytes = archive.read(&PackagePath::entry(SETTINGS.as_bytes())?)?;
         let (settings, _) =
             crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
                 .map_err(|error| invalid(format!("invalid project settings JSON: {error}")))?;
         Some(PlainEmbedded {
-            settings,
-            bbl_family: crate::project::load::is_bbl_family_metadata(&doc.metadata),
-            metadata: doc
-                .metadata
-                .iter()
-                .map(|entry| (entry.name.clone(), entry.value.clone()))
-                .collect(),
+            settings: Some(settings),
+            bbl_family,
+            metadata,
+        })
+    } else if !metadata.is_empty() {
+        // bbs_3mf.cpp:4171-4188: the root tags only set the bbl-family flag
+        // (and, at :4255-4258, seed the writer's metadata map); with no
+        // settings member at :2042 the loaded config stays empty.
+        Some(PlainEmbedded {
+            settings: None,
+            bbl_family,
+            metadata,
         })
     } else {
         None
