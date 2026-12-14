@@ -46,6 +46,8 @@ mod plain_pid;
 mod plain_project_settings;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
+#[path = "export_3mf/plain_type.rs"]
+mod plain_type;
 #[path = "export_3mf/retained_filaments.rs"]
 mod retained_filaments;
 #[cfg(target_os = "linux")]
