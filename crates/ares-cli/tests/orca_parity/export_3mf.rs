@@ -14,6 +14,8 @@ use super::export_3mf_model_settings::object_record_permutation;
 mod comparison_tests;
 #[path = "export_3mf/custom_gcodes.rs"]
 mod custom_gcodes;
+#[path = "export_3mf/layer_ranges.rs"]
+mod layer_ranges;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
 mod legacy_array_dispatch;
 #[path = "export_3mf/legacy_feature_filament.rs"]
