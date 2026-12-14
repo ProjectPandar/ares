@@ -1,17 +1,33 @@
+use super::super::SavedPlate;
 use super::load::PlainEmbedded;
 use super::{Build, ModelDocument, Object, build_transform::PlainBuildTransform};
-
-/// Per-object sharing keys and plate `identify_id`s, aligned with the
-/// objects returned by `load` in their final (arranged) order.
-pub(crate) struct PlainSharing {
-    pub keys: Vec<u32>,
-    pub identifies: Vec<u32>,
-}
 
 pub(crate) struct PlainLoad {
     pub objects: Vec<Object>,
     pub embedded: Option<PlainEmbedded>,
-    pub sharing: Option<PlainSharing>,
+    pub sharing_keys: Option<Vec<u32>>,
+    pub(in crate::project::export) plates: Vec<SavedPlate>,
+}
+
+// PartPlate.cpp:8374-8385,8450-8455 stores the rebuilt plate membership.
+// Virtual-bed items stay in the model but have no physical plate entry.
+pub(super) fn arranged_plates(
+    project: &crate::Project,
+    indices: &std::collections::HashMap<u32, usize>,
+) -> Vec<SavedPlate> {
+    project
+        .plates()
+        .iter()
+        .map(|plate| {
+            let mut instances: Vec<_> = plate
+                .instances()
+                .iter()
+                .map(|&[object, instance, label]| (indices[&object], instance, label))
+                .collect();
+            instances.sort_unstable();
+            SavedPlate::plain(instances)
+        })
+        .collect()
 }
 
 pub(super) type InstanceLabels = std::collections::BTreeMap<(u32, usize), u32>;

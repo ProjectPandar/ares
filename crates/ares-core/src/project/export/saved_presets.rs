@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{
-    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
-};
+use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -134,7 +132,7 @@ impl<'a> CliUnsliced3mf<'a> {
         // and arrange.1; the unsliced tuple carries no y-align argv, so
         // the arrange job default applies (`None`).
         let loaded = geometry::load(self.input, self.filename, arrange.2, arrange.1, None)?;
-        let (mut objects, embedded, sharing) = (loaded.objects, loaded.embedded, loaded.sharing);
+        let (objects, embedded) = (loaded.objects, loaded.embedded);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
@@ -153,12 +151,9 @@ impl<'a> CliUnsliced3mf<'a> {
             Some(embedded) => {
                 loaded_metadata = embedded.metadata;
                 match embedded.settings {
-                    Some(settings) => project_settings::write_embedded(
-                        settings,
-                        embedded.bbl_family,
-                        overrides,
-                        &mut objects,
-                    )?,
+                    Some(settings) => {
+                        project_settings::write_embedded(settings, embedded.bbl_family, overrides)?
+                    }
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
                     // (OrcaSlicer.cpp:4255-4256) unless preset files were
@@ -168,7 +163,6 @@ impl<'a> CliUnsliced3mf<'a> {
                             crate::project::raw_settings::ProjectSettingsRaw::default(),
                             embedded.bbl_family,
                             overrides,
-                            &mut objects,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -178,40 +172,14 @@ impl<'a> CliUnsliced3mf<'a> {
                 crate::project::raw_settings::ProjectSettingsRaw::default(),
                 false,
                 overrides,
-                &mut objects,
             )?,
             None => project_settings::write(&presets)?,
         };
-        // The arranged single instance carries the first allocated label
-        // (see the allocation note in `export_saved`); several objects
-        // carry one allocated label each, allocated in build order
-        // (`source_object`), listed in the arranged order. Plain 3MF
-        // inputs carry the loader-simulated labels and sharing keys
-        // from `geometry::load`.
-        let mesh_sharing = sharing
+        let mesh_sharing = loaded
+            .sharing_keys
             .as_ref()
-            .and_then(|sharing| MeshResources::for_plain(&objects, &sharing.keys));
-        // Plate instances come from the arrange rebuild
-        // (`PartPlate.cpp:8374`, `store_to_3mf_structure` at `:8450-8455`);
-        // with `--arrange 0` that rebuild never runs and the plate
-        // record stays instance-free.
-        let saved_plates = if arranged && !arrange.1 {
-            vec![SavedPlate::plain(
-                objects
-                    .iter()
-                    .enumerate()
-                    .map(|(index, object)| {
-                        let identify = sharing.as_ref().map_or_else(
-                            || 8 + 4 * object.parts[0].source_object as u32,
-                            |sharing| sharing.identifies[index],
-                        );
-                        (index, 0, identify)
-                    })
-                    .collect(),
-            )]
-        } else {
-            Vec::new()
-        };
+            .and_then(|keys| MeshResources::for_plain(&objects, keys));
+        let saved_plates = if arranged { loaded.plates } else { Vec::new() };
         write_package(
             &objects,
             settings,
