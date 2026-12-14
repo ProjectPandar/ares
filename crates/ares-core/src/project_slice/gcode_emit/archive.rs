@@ -49,7 +49,7 @@ pub(super) fn facts(
                         .iter()
                         .map(|instance| instance.transform())
                         .collect(),
-                    ArchiveSource::DirectStl => Vec::new(),
+                    ArchiveSource::DirectStl | ArchiveSource::PlainThreeMf => Vec::new(),
                 },
                 name: projected.name().to_owned(),
                 gcode_names: copies
@@ -126,11 +126,15 @@ pub(super) fn facts(
         // Native refresh already determines which sparse options are present.
         ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
         ArchiveSource::Saved(_) => (saved_settings(raw), None),
-        ArchiveSource::DirectStl => {
+        ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
             raw.complete_filament_variant_defaults(false)?;
-            let model = crate::project::export::placed_stl_model(&traversal.project, None, false)?;
+            let model = if matches!(source, ArchiveSource::PlainThreeMf) {
+                crate::project::export::placed_plain_model(&traversal.project)?
+            } else {
+                crate::project::export::placed_stl_model(&traversal.project, None, false)?
+            };
             (raw, Some(model))
         }
     };

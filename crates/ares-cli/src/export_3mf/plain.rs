@@ -1,0 +1,82 @@
+use std::path::Path;
+
+use crate::{args::DirectSliceArgs, failure::CliFailure};
+use ares_core::{
+    CliPresetProject, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
+    SlicerContext,
+};
+
+pub(super) fn candidate(args: &DirectSliceArgs, basename: bool) -> bool {
+    let [input] = args.inputs.as_slice() else {
+        return false;
+    };
+    basename
+        && input
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && args.selection == Some(0)
+        && matches!(args.orient, Some(0 | 1))
+        && args
+            .outputdir
+            .as_ref()
+            .is_some_and(|dir| !dir.as_os_str().is_empty())
+        && matches!(args.load_settings.as_deref(), Some([m,p]) if !m.is_empty() && !p.is_empty())
+        && matches!(args.load_filaments.as_deref(), Some([f]) if !f.is_empty())
+        && !args.arrange.requested()
+        && !args.min_save
+        && !args.uptodate
+}
+
+pub(super) fn export(
+    args: &DirectSliceArgs,
+    (bytes, filename): (&[u8], &str),
+    presets: LoadSettingsRequest<'_>,
+    (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
+    output: &Path,
+) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
+    let project = match CliPresetProject::open(bytes, args.allow_newer_file) {
+        Ok(project) => project,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !project.is_plain_3mf() || ares_core::is_saved_project_input(bytes, filename) {
+        return Err(super::unsupported_option(output, "--slice"));
+    }
+    let Some(model) = project.project() else {
+        return Err(super::unsupported_option(output, "--slice"));
+    };
+    let count = model.objects().len() as u32;
+    let resources = crate::installed_resources::resolve(None)?;
+    let catalog = crate::project_presets::sliced_export_catalog(&resources, None)?;
+    let context = SlicerContext::new(0)
+        .with_cli_arrange_mode(args.arrange.core_mode())
+        .with_cli_arrange_rotations(args.arrange.allow_rotations)
+        .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
+        .with_cli_load_placement(true);
+    let processed = project.slice_plain_3mf_for_export(
+        LoadSettingsSliceRequest {
+            filename,
+            catalog_json: None,
+            loaded_sources: presets.loaded_sources,
+            uptodate: false,
+            settings: presets.settings,
+            filaments: presets.filaments,
+            plate: Some(1),
+            overrides,
+            placement: ares_core::Placement::None,
+            orient: args.orient == Some(1),
+            sliced_plate: plate,
+        },
+        context,
+    );
+    Ok(processed.and_then(|processed| {
+        let path = output.with_file_name("plate_1.gcode");
+        super::write_loose_gcode(&path, &processed.gcode, plate)?;
+        ares_core::export_sliced_3mf(
+            &[],
+            filename,
+            processed,
+            ares_core::print_object_id(count, count, false),
+            (false, catalog.as_ref(), &args.model_metadata()),
+        )
+    }))
+}

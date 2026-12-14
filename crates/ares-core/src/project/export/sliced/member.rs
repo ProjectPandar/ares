@@ -63,8 +63,17 @@ pub fn export_sliced_3mf(
         ));
     }
     let model = if let Some(archive) = processed.archive.as_mut()
-        && let Some(model) = archive.stl_model.take()
+        && let Some(mut model) = archive.stl_model.take()
     {
+        if filename.to_ascii_lowercase().ends_with(".3mf") {
+            for part in model
+                .objects
+                .iter_mut()
+                .flat_map(|object| &mut object.parts)
+            {
+                part.source_file = filename.to_owned();
+            }
+        }
         if archive.filament_color.is_empty()
             && let Some(color) = processed.result.extruder_colors.first()
         {
