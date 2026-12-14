@@ -156,12 +156,11 @@ fn plain(
         item.path.is_some()
             || !item.printable
             || object.mesh.as_ref().is_some_and(|geometry| {
-                geometry.triangles.triangles.iter().any(|tri| {
-                    tri.paint_supports != Default::default()
-                        || tri.paint_color != Default::default()
-                        || tri.paint_fuzzy_skin != Default::default()
-                        || !tri.face_property.is_empty()
-                })
+                geometry
+                    .triangles
+                    .triangles
+                    .iter()
+                    .any(|tri| !tri.face_property.is_empty())
             })
     }) {
         return Err(deferred("advanced model metadata or facet properties"));
@@ -283,10 +282,10 @@ fn plain(
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
-            paint_color: FacetsAnnotation::default(),
-            paint_supports: FacetsAnnotation::default(),
-            paint_seam: FacetsAnnotation::default(),
-            paint_fuzzy_skin: FacetsAnnotation::default(),
+            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
+            paint_supports: volume.mesh().supported_facets.clone(),
+            paint_seam: volume.mesh().seam_facets.clone(),
+            paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
             use_f32_vertices: true,
             source_offset: if fresh.get(&loaded_object.id()).copied().unwrap_or(true) {
                 volume.local_mesh_center_shift()
