@@ -69,9 +69,16 @@ exactly this loaded shape exports on the plain `--export-stl` and
 `--export-stls` routes (no `--orient`, `--arrange`, `--repair`, or
 `--convert-unit`):
 
-- one or more project objects, each with one or more volumes, every volume
-  a plain model part (`ProjectVolumeType::ModelPart` with no precise-seam
-  marker) and exactly one instance per object;
+- one or more project objects, each with one or more volumes and exactly
+  one instance, where every volume that merges is a plain model part
+  (`ProjectVolumeType::ModelPart` with no precise-seam marker); volumes
+  that are not model parts (negative, parameter modifier, support
+  enforcer/blocker, and precise-seam volumes) may also be present and are
+  dropped, matching `is_model_part` (`Model.hpp:1025`) in `raw_mesh`
+  (`Model.cpp:1690-1702`, filter at `:1694` — precise-seam volumes carry
+  their own `PRECISE_SEAM_*` types upstream, `Model.cpp:2924-2935`,
+  assigned by the loader at `bbs_3mf.cpp:5464-5465`, so they are not
+  model parts either and drop the same way);
 - every instance and volume transform translation-only (identity linear part);
 - at most one plate, and no cut connector, no unsupported cut information
   on the project.
@@ -113,8 +120,9 @@ each with its upstream reason:
 
 - saved inputs without `model_settings.config` (fallback volume generation
   and the non-BBL multi-instance object split, `bbs_3mf.cpp:2140-2190`);
-- negative, modifier, support-enforcer/blocker, and precise-seam volumes,
-  which upstream drops instead of merging (`Model.cpp:1694`);
+- objects with no model-part volume at all (the merged mesh would be
+  empty; upstream writes an empty STL via the always-true `store_stl`,
+  `STL.cpp:43-50`, and the Ares route refuses the empty mesh instead);
 - multiple instances of an object (one merged copy per instance,
   `Model.cpp:1675-1685`) and objects spread over multiple plates (upstream
   ignores plates at export, `OrcaSlicer.cpp:8351-8358`, but plate admission
@@ -154,7 +162,9 @@ included shape, several objects with distinct and with duplicated names,
 build order differing from name order, object counts from two to many,
 a later object whose name falls back at load (`Object_2`), and several
 model-part volumes in one object across part counts, including parts with
-different translation offsets and shared-mesh parts.
+different translation offsets and shared-mesh parts, and non-model-part
+volumes (modifier, negative, support blocker/enforcer, precise-seam, and
+mixed) dropped from the merge.
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
