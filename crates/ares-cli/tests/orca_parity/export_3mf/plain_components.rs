@@ -101,6 +101,13 @@ fn generated_input(base: &str) -> Vec<u8> {
             ],
             &[item(2, None)],
         ),
+        "gen-comp-single-rotitem.3mf" => generated_3mf(
+            &[
+                mesh_object(1, "cube"),
+                components_object(2, "comp", &[component(1, COMPONENT_SHIFT)]),
+            ],
+            &[item(2, Some(ROTATE))],
+        ),
         "gen-comp-nested.3mf" => generated_3mf(
             &[
                 mesh_object(1, "cube"),
@@ -227,6 +234,11 @@ fn unsliced_plain_components_single_matches_native() {
 #[test]
 fn unsliced_plain_components_single_rotated_component_matches_native() {
     check("gen-comp-single-rotcomp.3mf", false);
+}
+
+#[test]
+fn unsliced_plain_components_single_rotated_item_matches_native() {
+    check("gen-comp-single-rotitem.3mf", false);
 }
 
 #[test]
