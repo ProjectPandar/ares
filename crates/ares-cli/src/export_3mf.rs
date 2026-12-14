@@ -226,6 +226,7 @@ pub(super) async fn run_direct(
                 orient_saved,
                 (
                     arrange_saved,
+                    args.arrange.disabled(),
                     args.arrange.allow_rotations,
                     args.arrange.allow_multicolor_oneplate,
                 ),

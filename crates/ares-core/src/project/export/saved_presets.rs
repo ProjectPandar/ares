@@ -89,7 +89,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 refresh_options.0,
                 refresh_options.1,
                 false,
-                (false, false, None),
+                (false, false, false, None),
             ),
         )
     }
@@ -104,7 +104,7 @@ impl<'a> CliUnsliced3mf<'a> {
             bool,
             bool,
             bool,
-            (bool, bool, Option<bool>),
+            (bool, bool, bool, Option<bool>),
         ),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog =
@@ -130,10 +130,10 @@ impl<'a> CliUnsliced3mf<'a> {
             return Err(orient::refusal("--arrange"));
         }
         // The plain branch refuses --orient/--arrange above, so the argv
-        // rotation value reaching the loader is arrange.1; the unsliced
-        // tuple carries no y-align argv, so the arrange job default
-        // applies (`None`).
-        let loaded = geometry::load(self.input, self.filename, arrange.1, None)?;
+        // rotation and disabled values reaching the loader are arrange.2
+        // and arrange.1; the unsliced tuple carries no y-align argv, so
+        // the arrange job default applies (`None`).
+        let loaded = geometry::load(self.input, self.filename, arrange.2, arrange.1, None)?;
         let (mut objects, embedded, sharing) = (loaded.objects, loaded.embedded, loaded.sharing);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
