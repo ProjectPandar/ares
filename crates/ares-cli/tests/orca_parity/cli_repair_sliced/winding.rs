@@ -286,3 +286,34 @@ fn cli_repair_open_odd_rotated_saved_volume_matches_native() {
         "../../tests/parity/mesh-edge-pairing/odd-rotated.3mf",
     );
 }
+
+#[test]
+fn cli_repair_weld_border_slits_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-weld-border-slits-",
+        "../../tests/parity/crosshatch-ordering/target-zeronormal.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_weld_border_wider_gaps_beside_closed_box_matches_native() {
+    let (corners, faces) = box_mesh([-5.0; 3], [5.0; 3]);
+    // Each pair of opposite panels has its own vertices. After the
+    // first weld 16 of 26 edges are open in the remaining soup. The
+    // intact box must leave before that fraction is calculated.
+    let mut parts = vec![box_mesh([8.0, -2.0, -5.0], [12.0, 2.0, -1.0])];
+    for (panels, (axis, gap)) in
+        faces
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip([(2, 0.0), (1, 0.001), (0, 0.01)])
+    {
+        let mut vertices = corners.clone();
+        for vertex in &mut vertices {
+            vertex[axis] -= gap * vertex[axis].signum();
+        }
+        parts.push((vertices, panels.to_vec()));
+    }
+    compare_resaved("gapped-panels.3mf", joined_mesh(parts));
+}
