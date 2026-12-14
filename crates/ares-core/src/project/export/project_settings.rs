@@ -22,6 +22,10 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
     write_raw(&raw, false)
 }
 
+#[path = "project_settings/embedded.rs"]
+mod embedded;
+pub(super) use embedded::write_embedded;
+
 pub(super) fn write_secure(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {

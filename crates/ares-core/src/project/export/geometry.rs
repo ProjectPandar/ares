@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, Transform3d, indexed_winding,
+    ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
     model_settings::Metadata,
     model_xml::{Build, ModelDocument},
 };
-use super::{MODEL, deferred, invalid};
+use super::{MODEL, SETTINGS, deferred, invalid};
 use crate::SliceError;
 use crate::project::facets_annotation::FacetsAnnotation;
 
