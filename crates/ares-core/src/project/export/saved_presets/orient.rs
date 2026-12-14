@@ -31,6 +31,26 @@ pub(super) fn supported(project: &crate::Project) -> bool {
     filaments == Some(1)
 }
 
+/// Orient admits every object of the upstream loop
+/// (`OrcaSlicer.cpp:5270-5283`): one plate, each object with at least one
+/// instance and exactly one normal part, and one filament.
+pub(super) fn orient_supported(project: &crate::Project) -> bool {
+    if project.plates().len() != 1 || project.objects().is_empty() {
+        return false;
+    }
+    let single_parts = project.objects().iter().all(|object| {
+        !object.instances().is_empty()
+            && object.volumes().len() == 1
+            && object.volumes()[0].volume_type() == crate::ProjectVolumeType::ModelPart
+    });
+    let filaments = project
+        .documents()
+        .project_settings_raw
+        .get("filament_settings_id")
+        .map(|value| value.len());
+    single_parts && filaments == Some(1)
+}
+
 /// Arrange additionally needs the writer to emit the arranged (rotated)
 /// instance transform, which its single-part admission requires identity
 /// volume transforms for (`saved/transform.rs`).
@@ -53,7 +73,7 @@ pub(super) fn apply(
     orient: bool,
     arrange: (bool, bool, Option<bool>),
 ) -> Result<crate::Project, SliceError> {
-    if orient && !supported(&project) {
+    if orient && !orient_supported(&project) {
         return Err(refusal("--orient"));
     }
     if arrange.0 && !arrange_supported(&project) {
