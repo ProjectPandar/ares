@@ -56,6 +56,8 @@ mod plain_slic3r_pe;
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
 mod plate_membership;
+#[path = "export_3mf/preset_groups.rs"]
+mod preset_groups;
 #[path = "export_3mf/record_tuples.rs"]
 mod record_tuples;
 #[path = "export_3mf/retained_filaments.rs"]
