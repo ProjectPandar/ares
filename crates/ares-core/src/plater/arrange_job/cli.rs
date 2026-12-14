@@ -71,6 +71,31 @@ pub(crate) fn arrange_cli_plain_project(
     arrange_cli_stl(project, allow_rotations, align_to_y_axis)
 }
 
+/// Arrange order recorded by the job, keyed by `(object_id, instance_id)`.
+pub(crate) type ArrangeOrders = std::collections::BTreeMap<(u32, u32), i32>;
+
+/// `arrange_cli_plain_project` plus the arrange order recorded by the job
+/// (`ModelInstance::apply_arrange_result`, the order
+/// `PartPlate.cpp:8381` sorts model objects by), keyed by
+/// `(object_id, instance_id)`.
+pub(crate) fn arrange_cli_plain_project_with_order(
+    project: Project,
+    allow_rotations: bool,
+    align_to_y_axis: Option<bool>,
+) -> Result<(Project, ArrangeOrders), SliceError> {
+    let project = crate::plater::initialize_slice_plates(project);
+    let (project, _, orders) = arrange_cli_all_impl(
+        project,
+        AssemblyArrangeOptions {
+            allow_rotations,
+            align_to_y_axis,
+            ..AssemblyArrangeOptions::default()
+        },
+        false,
+    )?;
+    Ok((project, orders))
+}
+
 pub(crate) fn arrange_cli_assembly(
     project: Project,
     options: AssemblyArrangeOptions,
@@ -100,6 +125,15 @@ fn arrange_cli_all(
     options: AssemblyArrangeOptions,
     recycle_empty: bool,
 ) -> Result<(Project, bool), SliceError> {
+    arrange_cli_all_impl(project, options, recycle_empty)
+        .map(|(project, arranged, _)| (project, arranged))
+}
+
+fn arrange_cli_all_impl(
+    project: Project,
+    options: AssemblyArrangeOptions,
+    recycle_empty: bool,
+) -> Result<(Project, bool, ArrangeOrders), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.cli_arrange = true;
     let settings = cli_settings_with_options(&session, options);
@@ -120,7 +154,8 @@ fn arrange_cli_all(
     // OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
     edits.wipe_tower = None;
     session.project.apply_plater_edits(&edits);
-    Ok((session.project, !settings.enable_rotation))
+    let orders = session.arrange_orders.clone();
+    Ok((session.project, !settings.enable_rotation, orders))
 }
 
 fn pack_cli_plate(

@@ -9,7 +9,7 @@ pub(in crate::project::export) fn write_embedded(
     mut raw: crate::project::raw_settings::ProjectSettingsRaw,
     bbl_family: bool,
     overrides: &crate::ConfigOverrides,
-    object: &mut super::super::geometry::Object,
+    objects: &mut [super::super::geometry::Object],
 ) -> Result<Vec<u8>, SliceError> {
     crate::project::load::normalize_embedded(&mut raw, &mut Vec::new());
     // OrcaSlicer.cpp:1893: the loaded filament count sizes the preset-group
@@ -56,7 +56,9 @@ pub(in crate::project::export) fn write_embedded(
             &typed.printer.remaining.upward_compatible_machine.0,
         );
     }
-    if !bbl_family {
+    if !bbl_family && let [object] = objects {
+        // Several objects were already arranged by the project arrange
+        // job in the plain loader; one object takes the centered outcome.
         center_object_on_plate(object, &typed);
     }
     write_raw(&materialized, false)
