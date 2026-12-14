@@ -5,14 +5,15 @@ use crate::{
 };
 use ares_core::GenerationMetadata;
 use serde_json::{Map, Value, json};
-use std::{
-    fs,
-    io::{Cursor, Read, Write},
-};
+#[cfg(target_os = "linux")]
+use std::fs;
+use std::io::{Cursor, Read, Write};
 
 const VENDOR: &str = "Creality";
 const CONTROL_PRINTER: &str = "Creality K1 (0.4 nozzle)";
+#[cfg(target_os = "linux")]
 const P2S_VENDOR: &str = "BBL";
+#[cfg(target_os = "linux")]
 const P2S_PRINTER: &str = "Bambu Lab P2S 0.2 nozzle";
 
 fn with_extruder_offset(project: &[u8], extruder_offset: Value) -> Vec<u8> {

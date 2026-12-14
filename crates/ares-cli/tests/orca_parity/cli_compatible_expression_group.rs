@@ -1,7 +1,9 @@
+#[cfg(unix)]
 use crate::runner::{
     OrcaRunner, repo_root,
     stages::{self, Stage},
 };
+#[cfg(unix)]
 use std::{
     fs,
     io::{Cursor, Read, Write},
@@ -9,9 +11,11 @@ use std::{
     process::Command,
 };
 
+#[cfg(unix)]
 const PROJECT: &[u8] = include_bytes!(
     "../../../../.generated-fixtures/tests/parity/validation/modifier-wall-loops-classic.3mf"
 );
+#[cfg(unix)]
 const NO_RESOLVABLE_FILAMENT_PROJECT: &[u8] =
     include_bytes!("../../../../tests/parity/j1-used-extruder-follows-emitted-tools/both-used.3mf");
 
@@ -263,6 +267,7 @@ fn run_installed_pair(
     (root, native, fs::read(written).unwrap())
 }
 
+#[cfg(unix)]
 fn with_unknown_filament_id(source: &[u8]) -> Vec<u8> {
     let mut input = zip::ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -286,6 +291,7 @@ fn with_unknown_filament_id(source: &[u8]) -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
+#[cfg(unix)]
 fn with_stored_process_group(source: &[u8], stored: &[&str], singular: Option<&str>) -> Vec<u8> {
     let mut input = zip::ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -312,6 +318,7 @@ fn with_stored_process_group(source: &[u8], stored: &[&str], singular: Option<&s
     output.finish().unwrap().into_inner()
 }
 
+#[cfg(unix)]
 fn expression_group_lines(bytes: &[u8]) -> Vec<String> {
     std::str::from_utf8(bytes)
         .unwrap()

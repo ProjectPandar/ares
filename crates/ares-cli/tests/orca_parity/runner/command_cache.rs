@@ -233,6 +233,7 @@ fn record_in_process_repeat(digest: &str) -> bool {
         .insert((std::thread::current().id(), digest.to_owned()))
 }
 
+#[cfg(unix)]
 pub(super) fn reset_thread_repeat_for_cache_test() {
     let thread = std::thread::current().id();
     seen_thread_requests()

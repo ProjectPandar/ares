@@ -28,6 +28,7 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/plain_build_transform.rs"]
 mod plain_build_transform;
 #[path = "export_3mf/plain_components.rs"]
@@ -52,6 +53,7 @@ mod plain_metadata;
 mod plain_metadata_names;
 #[path = "export_3mf/plain_multi.rs"]
 mod plain_multi;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
 #[path = "export_3mf/plain_painted.rs"]
