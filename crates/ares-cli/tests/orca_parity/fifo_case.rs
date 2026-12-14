@@ -107,6 +107,41 @@ struct FifoReader {
     ready: mpsc::Receiver<Result<(), String>>,
 }
 
+/// Ordered-record equivalence for progress pipe streams.
+///
+/// Upstream progress is a single-slot mailbox drained by a writer
+/// thread (`OrcaSlicer.cpp:274,342,370`): the finished update
+/// (`:7241`) is followed by the final plate reset
+/// `set_plate_info(0, …)` (`:7298`) that zeroes the index/percent
+/// fields, so a late wake emits the finished message at reset fields
+/// `(0, 0)` with every other field unchanged. That reset variant
+/// matches only the final plate's finished record (index equal to the
+/// plate count, percent 100) with all remaining fields equal. Ares
+/// writes synchronously and always emits the real-plate form.
+pub(crate) fn record_matches(native: &Value, ares: &Value) -> bool {
+    native == ares || reset_finished(native, ares)
+}
+
+fn reset_finished(native: &Value, ares: &Value) -> bool {
+    if native["message"] != "Slicing finished"
+        || native["plate_index"] != 0
+        || native["plate_percent"] != 0
+        || ares["plate_percent"] != 100
+        || ares["plate_index"] != ares["plate_count"]
+    {
+        return false;
+    }
+    let masked = |record: &Value| {
+        let mut masked = record.clone();
+        if let Some(fields) = masked.as_object_mut() {
+            fields.remove("plate_index");
+            fields.remove("plate_percent");
+        }
+        masked
+    };
+    masked(native) == masked(ares)
+}
+
 /// Spawns the reader thread. The ready channel yields once the reader
 /// holds the FIFO open; the data channel yields the collected records
 /// at EOF, when the last writer closes.
