@@ -1,7 +1,7 @@
 use crate::SliceError;
 macro_rules! option_modules { ($($vis:vis $module:ident),* $(,)?) => { $($vis mod $module;)* }; }
 #[rustfmt::skip]
-option_modules!(defaults, different_extruders, extruder_count, extruder_index, extruder_variant, fdm_normalization);
+option_modules!(defaults, different_extruders, extruder_count, extruder_index, extruder_variant);
 pub mod bed_exclusion;
 mod config_export;
 pub(crate) mod flush_matrix;
