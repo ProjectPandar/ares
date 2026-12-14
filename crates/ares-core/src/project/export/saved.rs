@@ -206,10 +206,9 @@ pub(in crate::project::export) fn from_saved_selection(
             if let Some(volume_transform) = fold_volume {
                 let folded = volume_transform.without_translation();
                 let source_transform = object.volumes()[0].source_transform();
-                if let Some(part) = parts.first_mut() {
-                    part.transform = folded;
-                    part.matrix = folded.then(source_transform);
-                }
+                let part = &mut parts[0];
+                part.transform = folded;
+                part.matrix = folded.then(source_transform);
             }
             Ok(Object {
                 name: object.name().to_owned(),
