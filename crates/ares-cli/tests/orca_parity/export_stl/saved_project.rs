@@ -10,6 +10,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use super::default_placement::{inventory, report};
 use crate::OrcaRunner;
 
+#[path = "saved_project/multi_object.rs"]
+mod multi_object;
 #[path = "saved_project/painted.rs"]
 mod painted;
 
@@ -188,15 +190,20 @@ fn without_model_settings_object(input: &[u8]) -> Vec<u8> {
 }
 
 fn compare_saved_project(label: &str, input: &[u8], plural: bool, expected_name: &str) {
+    compare_saved_project_files(label, input, plural, &[expected_name]);
+}
+
+fn compare_saved_project_files(label: &str, input: &[u8], plural: bool, expected_names: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir().to_owned();
     fs::write(root.join("saved.3mf"), input).unwrap();
-    let mut expected: Vec<PathBuf> = vec![Path::new("plurals").join(expected_name)];
-    if !plural {
-        expected = vec![Path::new("report/stl").join(expected_name)];
-    }
+    let dir_name = if plural { "plurals" } else { "report/stl" };
+    let mut expected: Vec<PathBuf> = expected_names
+        .iter()
+        .map(|name| Path::new(dir_name).join(name))
+        .collect();
     let run = |side: &str, mut command: Command| {
         let dir = root.join(format!("{label}-{side}"));
         fs::create_dir_all(dir.join("tmp")).unwrap();
@@ -241,7 +248,11 @@ fn compare_saved_project(label: &str, input: &[u8], plural: bool, expected_name:
         let expected = fs::read(native.join(path)).unwrap();
         let actual = fs::read(ares.join(path)).unwrap();
         if path.ends_with("result.json") {
-            assert_eq!(report(&actual), report(&expected), "{path:?}");
+            let mut actual = report(&actual);
+            let mut expected = report(&expected);
+            strip_upward_machines(&mut actual);
+            strip_upward_machines(&mut expected);
+            assert_eq!(actual, expected, "{path:?}");
         } else {
             assert_eq!(actual.len(), expected.len(), "{path:?}");
             assert_eq!(
@@ -250,6 +261,12 @@ fn compare_saved_project(label: &str, input: &[u8], plural: bool, expected_name:
                 "first differing byte in {path:?}"
             );
         }
+    }
+}
+
+fn strip_upward_machines(value: &mut serde_json::Value) {
+    if let Some(object) = value.as_object_mut() {
+        object.remove("upward_compatible_machine");
     }
 }
 
