@@ -32,6 +32,8 @@ mod plain_malformed_settings;
 mod plain_merged;
 #[path = "export_3mf/plain_metadata.rs"]
 mod plain_metadata;
+#[path = "export_3mf/plain_multi.rs"]
+mod plain_multi;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
 #[path = "export_3mf/plain_project_settings.rs"]
