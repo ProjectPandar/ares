@@ -38,6 +38,9 @@ mod saved_affine;
 #[path = "export_3mf/saved_affine_single_volume.rs"]
 mod saved_affine_single_volume;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_arrange.rs"]
+mod saved_arrange;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_fuzzy_painted.rs"]
 mod saved_fuzzy_painted;
 #[cfg(target_os = "linux")]
