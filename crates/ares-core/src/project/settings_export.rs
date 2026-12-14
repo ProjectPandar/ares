@@ -78,47 +78,60 @@ pub(crate) fn export_prepared_settings(
 ) -> Result<Vec<u8>, SliceError> {
     // OrcaSlicer.cpp:3849–4023 prepares the missing matrix before default completion.
     if !raw.contains_key("flush_volumes_matrix") {
-        let source = project.settings();
-        let mut settings = source.clone();
-        // The typed default contains an empty name, not a loaded filament slot.
-        settings
-            .project
-            .preset
-            .filament_settings_id
-            .0
-            .truncate(filament_count);
-        flush_matrix::prepare(&mut settings, &raw, preparation, overrides)?;
-        let colours = &settings.filament.gcode.filament_colour;
-        if *colours != source.filament.gcode.filament_colour {
-            raw.insert_strings("filament_colour", &colours.0);
-        }
-        let print = &settings.project.print;
-        let original = &source.project.print;
-        if print.flush_volumes_matrix != original.flush_volumes_matrix {
-            raw.insert_strings(
-                "flush_volumes_matrix",
-                &print
-                    .flush_volumes_matrix
-                    .0
-                    .iter()
-                    .copied()
-                    .map(format_number)
-                    .collect::<Vec<_>>(),
-            );
-        }
-        if print.flush_multiplier != original.flush_multiplier {
-            raw.insert_strings(
-                "flush_multiplier",
-                &print
-                    .flush_multiplier
-                    .0
-                    .iter()
-                    .map(|value| format_number(value.0))
-                    .collect::<Vec<_>>(),
-            );
-        }
+        prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
     }
     export_loaded_settings(raw, filament_count)
+}
+
+pub(super) fn prepare_flush(
+    project: &super::Project,
+    raw: &mut ProjectSettingsRaw,
+    preparation: &flush_matrix::PreparationContext,
+    overrides: &ConfigOverrides,
+    filament_count: usize,
+) -> Result<(), SliceError> {
+    let source = project.settings();
+    let mut settings = source.clone();
+    // The typed default contains an empty name, not a loaded filament slot.
+    settings
+        .project
+        .preset
+        .filament_settings_id
+        .0
+        .truncate(filament_count);
+    flush_matrix::prepare(&mut settings, raw, preparation, overrides)?;
+    let colours = &settings.filament.gcode.filament_colour;
+    if *colours != source.filament.gcode.filament_colour {
+        raw.insert_strings("filament_colour", &colours.0);
+    }
+    let print = &settings.project.print;
+    let original = &source.project.print;
+    if print.flush_volumes_matrix != original.flush_volumes_matrix
+        || !raw.contains_key("flush_volumes_matrix")
+    {
+        raw.insert_strings(
+            "flush_volumes_matrix",
+            &print
+                .flush_volumes_matrix
+                .0
+                .iter()
+                .copied()
+                .map(format_number)
+                .collect::<Vec<_>>(),
+        );
+    }
+    if print.flush_multiplier != original.flush_multiplier {
+        raw.insert_strings(
+            "flush_multiplier",
+            &print
+                .flush_multiplier
+                .0
+                .iter()
+                .map(|value| format_number(value.0))
+                .collect::<Vec<_>>(),
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn export_loaded_settings(
