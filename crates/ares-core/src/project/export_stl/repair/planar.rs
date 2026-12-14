@@ -2,10 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{
-    Face, OPEN_SHELL, Vertex, cdt, cdt2, cleaned_faces, cross, dot, find, merged_indices, multi,
-    union, unsupported,
-};
+use super::{Face, OPEN_SHELL, Vertex, cdt, cdt2, cross, dot, find, multi, union, unsupported};
 
 type Point = [f64; 3];
 
@@ -19,12 +16,13 @@ struct Border {
 pub(super) fn fill_planar_holes(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
+    soup: super::weld_border::Soup,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    let merged = merged_indices(vertices);
-    let (mut filled, provenance) = cleaned_faces(faces, &merged)?;
+    let mut filled = soup.faces;
+    let mut provenance = soup.provenance;
     let rings = super::merge_vertices::prepare_open(vertices, &mut filled)
         .ok_or_else(|| unsupported(OPEN_SHELL))?;
-    fill_rings(vertices, faces, filled, provenance, rings)
+    fill_rings(vertices, faces, filled, &mut provenance, rings)
 }
 
 /// Both open inputs and validated fan cuts reach this point. Cleaning
@@ -33,19 +31,20 @@ pub(super) fn fill_rings(
     vertices: &[Vertex],
     faces: &mut Vec<Face>,
     mut filled: Vec<Face>,
-    mut provenance: Vec<Vec<usize>>,
+    provenance: &mut Vec<Vec<usize>>,
     rings: Vec<Vec<usize>>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
     // A planar patch may join walls that were separate when we entered
     // fill_holes. Split only now and carry the face indices through both
     // admission and resolution. Newly added faces have no source paint.
-    provenance.resize_with(filled.len(), Vec::new);
     let mut components = multi::partition(vertices.len(), &filled);
     compact_largest(&mut components);
     let admitted = super::front::admitted_shells(vertices, &filled, &components)?;
     let (resolved, kept) =
         super::resolve::resolve_admitted(vertices, &filled, &components, &admitted)?;
+    // A failed fan-cut fill leaves the welded groups for the open attempt.
+    provenance.resize_with(filled.len(), Vec::new);
     *faces = resolved;
     Ok(kept
         .into_iter()

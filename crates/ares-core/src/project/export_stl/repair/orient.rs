@@ -1,34 +1,26 @@
 //! Winding reorientation for the sliced repair route
 //! (`MeshRepair.cpp:499-601` `orient_soup`).
 //!
-//! A soup whose faces run inconsistently is given the one
-//! consistent orientation each connected part's area majority already
-//! had: a parity assignment over twin edges decides which faces must
-//! flip relative to their neighbours, and a per-part area vote decides
-//! the global sign. Pinched fans are separated by duplicating
-//! vertices (`fan_split` below); soups whose cut edges still share
-//! wrongly after splitting keep the refusal instead of the CGAL
-//! `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`). This
-//! path serves sliced and STL export repair (`exact_cleanup_sliced`);
-//! every check failure returns the closed-shell refusal unchanged.
-//! Returns the `cleaned_faces` provenance unchanged: a flip swaps two
-//! corners of one face and the export rotation is cyclic, so every
-//! output face still descends from exactly its cleaned-face sources.
+//! Twin parity fixes relative winding. An area vote per part then
+//! chooses its global sign. Fan splitting duplicates pinched vertices.
+//! Invalid cuts still refuse pending the CGAL polygon-soup fallback
+//! (MeshRepair.cpp:255-263).
+//! Flips preserve face provenance. Shell removal and reordering move
+//! the provenance groups with the corresponding faces.
 
 use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, find, merged_indices, minus,
-    outward_convex, self_intersection, union, unsupported,
+    Face, OPEN_SHELL, Vertex, closed_shell, cross, dot, find, minus, outward_convex,
+    self_intersection, union, unsupported,
 };
 
 /// Reorient an initially closed soup and fill boundaries opened by fan cuts.
 pub(super) fn orient_faces(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
-) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    let merged = merged_indices(vertices);
-    let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
+    soup: &mut super::weld_border::Soup,
+) -> Result<(), crate::SliceError> {
     let vertex_count = vertices.len();
-    let Some(mut oriented) = orient_cleaned(vertices, &cleaned, false) else {
+    let Some(mut oriented) = orient_cleaned(vertices, &soup.faces, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
     // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
@@ -36,23 +28,27 @@ pub(super) fn orient_faces(
         let rings = super::merge_vertices::prepare_split(vertices, &mut oriented)
             .ok_or_else(|| unsupported(OPEN_SHELL))?;
         if !rings.is_empty() {
-            return super::planar::fill_rings(vertices, faces, oriented, provenance, rings);
+            soup.provenance =
+                super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
+            return Ok(());
         }
     }
     let components = super::multi::partition(vertices.len(), &oriented);
-    if components.len() > 1 {
+    // A weld may leave a single inward shell. Resolve it by winding
+    // like every shell in resolve_shells (MeshRepair.cpp:952-971).
+    if components.len() > 1 || soup.welded_vertices > 0 {
         let shells: Vec<Vec<Face>> = components
             .iter()
             .map(|component| component.iter().map(|&index| oriented[index]).collect())
             .collect();
         let classification = super::multi::classify_shells(vertices, &shells)?;
-        if unmodified(vertices, faces, &oriented, &classification) {
-            return Ok(provenance);
+        if soup.welded_vertices == 0 && unmodified(vertices, faces, &oriented, &classification) {
+            return Ok(());
         }
         let (classified, kept_provenance) = classified_faces(
-            &cleaned,
+            &soup.faces,
             &oriented,
-            &provenance,
+            &soup.provenance,
             &components,
             &classification,
         );
@@ -66,9 +62,9 @@ pub(super) fn orient_faces(
                 ));
             }
             *faces = classified;
-            provenance = kept_provenance;
+            soup.provenance = kept_provenance;
         }
-        return Ok(provenance);
+        return Ok(());
     } else {
         let Some(used) = closed_shell(&oriented) else {
             return Err(unsupported(OPEN_SHELL));
@@ -101,7 +97,7 @@ pub(super) fn orient_faces(
         }
         *faces = oriented;
     }
-    Ok(provenance)
+    Ok(())
 }
 
 /// The unmodified-volume case (spec): orientation flipped nothing,
