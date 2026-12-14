@@ -1,6 +1,8 @@
 use ares_core::{
     ExtrusionRole,
-    plugin::{HookEdit, PerimeterEdit, PerimeterPath, PluginError, PreparedPerimeters},
+    plugin::{
+        HookEdit, PerimeterCopy, PerimeterEdit, PerimeterPath, PluginError, PreparedPerimeters,
+    },
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -83,9 +85,25 @@ struct Edit {
     #[serde(default, deserialize_with = "present")]
     z: Option<f64>,
     #[serde(default, deserialize_with = "present")]
+    height: Option<f32>,
+    #[serde(default, deserialize_with = "present")]
     flow_multiplier: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     order: Option<u64>,
+    #[serde(default, deserialize_with = "present")]
+    duplicate: Option<Duplicate>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Duplicate {
+    #[serde(default, deserialize_with = "present")]
+    z: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    height: Option<f32>,
+    #[serde(default, deserialize_with = "present")]
+    flow_multiplier: Option<f64>,
+    order: u64,
 }
 
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -104,10 +122,20 @@ pub(super) fn decode(bytes: &[u8]) -> Result<HookEdit, PluginError> {
             Ok(PerimeterEdit {
                 id: checked_index(edit.id)?,
                 z: edit.z,
-                height: None,
+                height: edit.height,
                 flow_multiplier: edit.flow_multiplier,
                 order: edit.order.map(checked_index).transpose()?,
-                duplicate: None,
+                duplicate: edit
+                    .duplicate
+                    .map(|copy| {
+                        Ok(PerimeterCopy {
+                            z: copy.z,
+                            height: copy.height,
+                            flow_multiplier: copy.flow_multiplier,
+                            order: checked_index(copy.order)?,
+                        })
+                    })
+                    .transpose()?,
             })
         })
         .collect::<Result<_, _>>()
