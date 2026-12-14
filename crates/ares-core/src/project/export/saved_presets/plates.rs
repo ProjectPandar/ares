@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use super::super::SavedPlate;
 use crate::project::{compute_colum_count, plate_dimensions, plate_origin_at};
 
@@ -40,29 +38,9 @@ pub(super) fn plate_maps(project: &crate::Project) -> (Option<String>, Option<St
 /// paired with each plate's name, locked state and bed type.
 /// Membership itself is rebuilt geometrically for every instance
 /// (see `assign_geometric`), as the CLI load rebuilds it; the records
-/// only supply the plates and validate instance tuples. A tuple
-/// naming an unknown or repeated instance is refused.
+/// only supply the plates.
 pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
-    let objects = project.objects();
-    let mut by_identity: BTreeMap<(u32, u32), (usize, usize)> = BTreeMap::new();
-    for (index, object) in objects.iter().enumerate() {
-        for (instance_index, instance) in object.instances().iter().enumerate() {
-            if by_identity
-                .insert(
-                    (instance.object_id(), instance.instance_id()),
-                    (index, instance_index),
-                )
-                .is_some()
-            {
-                return None;
-            }
-        }
-    }
     let settings_plates = &project.documents().model_settings.plates;
-    let mut seen: Vec<Vec<bool>> = objects
-        .iter()
-        .map(|object| vec![false; object.instances().len()])
-        .collect();
     let mut plates = Vec::with_capacity(project.plates().len());
     for plate in project.plates() {
         let metadata = settings_plates.iter().find(|candidate| {
@@ -70,13 +48,6 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
                 item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate.id())
             })
         });
-        for [object_id, instance_id, _identify_id] in plate.instances() {
-            let (index, instance_index) = *by_identity.get(&(*object_id, *instance_id))?;
-            if seen[index][instance_index] {
-                return None;
-            }
-            seen[index][instance_index] = true;
-        }
         plates.push(SavedPlate {
             instances: Vec::new(),
             bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
