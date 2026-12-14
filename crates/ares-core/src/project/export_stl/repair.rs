@@ -13,6 +13,7 @@ mod planar;
 mod quad;
 mod resolve;
 mod self_intersection;
+mod weld_border;
 
 pub(super) const OPEN_SHELL: &str =
     "STL repair requires one closed consistently wound shell after exact cleanup";
@@ -51,17 +52,7 @@ pub(super) fn exact_cleanup_sliced(
             if let Ok(provenance) = front::take_closed_repair(vertices, faces) {
                 return Ok(provenance);
             }
-            if let Ok(provenance) = orient::orient_faces(vertices, faces)
-                && !provenance.is_empty()
-            {
-                return Ok(provenance);
-            }
-            // A failed orientation may have appended duplicated
-            // vertices (fan splitting); the hole fill below works on
-            // the original vertex array.
-            vertices.truncate(vertex_count);
-            *faces = original.clone();
-            match planar::fill_planar_holes(vertices, faces) {
+            match repair_remainder(vertices, faces) {
                 Ok(provenance) if !provenance.is_empty() => Ok(provenance),
                 _ => {
                     vertices.truncate(vertex_count);
@@ -71,6 +62,22 @@ pub(super) fn exact_cleanup_sliced(
             }
         }
     }
+}
+
+// Both the whole-soup fallback and the remainder after closed-shell
+// takes weld before orientation and per-component fill (:1089-1103).
+fn repair_remainder(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
+    let mut soup = weld_border::clean(vertices, faces)?;
+    let vertex_count = vertices.len();
+    if orient::orient_faces(vertices, faces, &mut soup).is_ok() {
+        return Ok(soup.provenance);
+    }
+    // A failed fan split can append vertices. Fill the same welded soup.
+    vertices.truncate(vertex_count);
+    planar::fill_planar_holes(vertices, faces, soup)
 }
 
 fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<usize>>, SliceError> {
