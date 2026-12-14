@@ -33,6 +33,9 @@ mod cli_outputdir_parent;
 mod cli_project_plate_action_flags;
 #[path = "cli_retained_preset_thumbnails.rs"]
 mod cli_retained_preset_thumbnails;
+#[cfg(unix)]
+#[path = "cli_short_filament_vectors.rs"]
+mod cli_short_filament_vectors;
 #[path = "cli_skip_modified_gcodes.rs"]
 mod cli_skip_modified_gcodes;
 #[path = "cli_slice_large_project_mesh.rs"]
