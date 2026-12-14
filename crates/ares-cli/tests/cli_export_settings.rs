@@ -32,20 +32,32 @@ fn prefers_nonempty_job_appdir_then_versioned_job_appdir_then_fallback() {
 
 #[test]
 fn exports_complete_project_settings_to_a_file_without_stdout() {
-    compare("settings.json", false);
+    compare("settings.json", ProjectMutation::None);
 }
 
 #[test]
 fn exports_complete_project_settings_as_the_only_stdout_document() {
-    compare("-", false);
+    compare("-", ProjectMutation::None);
 }
 
 #[test]
 fn exports_normalized_spiral_vase_settings() {
-    compare("-", true);
+    compare("-", ProjectMutation::SpiralVase);
 }
 
-fn compare(destination: &str, spiral: bool) {
+#[test]
+fn exports_settings_with_legacy_extruder_spread_to_selectors() {
+    compare("-", ProjectMutation::LegacyExtruder);
+}
+
+#[derive(Clone, Copy)]
+enum ProjectMutation {
+    None,
+    SpiralVase,
+    LegacyExtruder,
+}
+
+fn compare(destination: &str, mutation: ProjectMutation) {
     let Some(binary) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
@@ -59,12 +71,36 @@ fn compare(destination: &str, spiral: bool) {
     eprintln!("artifacts: {}", root.display());
     let input =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/parity/orca_cli_ender3.3mf");
-    let input = if spiral {
-        let path = root.join("spiral.3mf");
-        enable_spiral_vase(&input, &path);
-        path
-    } else {
-        input
+    let input = match mutation {
+        ProjectMutation::None => input,
+        ProjectMutation::SpiralVase => {
+            let path = root.join("spiral.3mf");
+            rewrite_project_settings(&input, &path, |settings| {
+                settings["spiral_mode"] = "1".into();
+                settings["wall_loops"] = "3".into();
+                settings["top_shell_layers"] = "3".into();
+                settings["sparse_infill_density"] = "10%".into();
+                settings["resolution"] = "0.0001".into();
+            });
+            path
+        }
+        ProjectMutation::LegacyExtruder => {
+            let path = root.join("legacy-extruder.3mf");
+            rewrite_project_settings(&input, &path, |settings| {
+                settings.insert("extruder".to_owned(), "2".into());
+                for key in [
+                    "sparse_infill_filament_id",
+                    "outer_wall_filament_id",
+                    "inner_wall_filament_id",
+                    "internal_solid_filament_id",
+                    "top_surface_filament_id",
+                    "bottom_surface_filament_id",
+                ] {
+                    settings.insert(key.to_owned(), "0".into());
+                }
+            });
+            path
+        }
     };
     let native_dir = root.join("native");
     let ares_dir = root.join("ares");
@@ -153,7 +189,11 @@ fn result_json(dir: &Path) -> String {
     report
 }
 
-fn enable_spiral_vase(input: &Path, output: &Path) {
+fn rewrite_project_settings(
+    input: &Path,
+    output: &Path,
+    mutate: impl Fn(&mut serde_json::Map<String, Value>),
+) {
     use std::io::{Read, Write};
 
     let mut original = zip::ZipArchive::new(fs::File::open(input).unwrap()).unwrap();
@@ -164,11 +204,7 @@ fn enable_spiral_vase(input: &Path, output: &Path) {
             let mut bytes = Vec::new();
             member.read_to_end(&mut bytes).unwrap();
             let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
-            settings["spiral_mode"] = "1".into();
-            settings["wall_loops"] = "3".into();
-            settings["top_shell_layers"] = "3".into();
-            settings["sparse_infill_density"] = "10%".into();
-            settings["resolution"] = "0.0001".into();
+            mutate(settings.as_object_mut().unwrap());
             project
                 .start_file(member.name(), zip::write::SimpleFileOptions::default())
                 .unwrap();
