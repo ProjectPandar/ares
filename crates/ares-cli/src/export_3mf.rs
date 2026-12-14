@@ -62,6 +62,7 @@ pub(super) async fn run_direct(
         && placement == ares_core::Placement::None
         && !refresh_default_filament;
     let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
+    let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     if stl {
@@ -86,7 +87,10 @@ pub(super) async fn run_direct(
             sliced && !stl && args.load_filaments.is_some(),
             "--load-filaments",
         ),
-        (!stl && !sliced && args.arrange.forced(), "--arrange"),
+        (
+            !stl && !sliced && args.arrange.forced() && !arrange_saved,
+            "--arrange",
+        ),
         (!stl && args.convert_unit, "--convert-unit"),
         (
             args.orient.is_some_and(|value| value != 0) && !orient_stl && !orient_saved,
@@ -224,6 +228,11 @@ pub(super) async fn run_direct(
                 args.uptodate,
                 args.project_actions.skip_modified_gcodes,
                 orient_saved,
+                (
+                    arrange_saved,
+                    args.arrange.allow_rotations,
+                    args.arrange.allow_multicolor_oneplate,
+                ),
             ),
         )
     } else {
@@ -265,7 +274,8 @@ pub(super) async fn run_direct(
                 0,
             ),
             SliceError::InvalidInput(detail)
-                if detail == "unsupported 3MF export option --orient" =>
+                if detail == "unsupported 3MF export option --orient"
+                    || detail == "unsupported 3MF export option --arrange" =>
             {
                 CliFailure::project_export(&output, true, detail)
             }
