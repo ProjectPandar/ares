@@ -82,8 +82,11 @@ pub(super) fn admits_volumes(
         && !volumes.iter().any(|volume| match volume.volume_type() {
             ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
             ProjectVolumeType::NegativeVolume => {
+                // PrintObjectSlice.cpp:497–505 cuts each overlapping predecessor in order.
+                let cuts_two_parts = volumes.len() == 3 && model_parts(source).count() == 2;
                 placements == 1
                     && volumes.len() != 2
+                    && !cuts_two_parts
                     && !has_two_cutters_or_modifiers
                     && !admits_negative_enforcer
             }
