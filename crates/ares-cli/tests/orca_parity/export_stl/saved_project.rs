@@ -14,6 +14,8 @@ use crate::OrcaRunner;
 mod multi_instance;
 #[path = "saved_project/multi_object.rs"]
 mod multi_object;
+#[path = "saved_project/multi_plate.rs"]
+mod multi_plate;
 #[path = "saved_project/multi_volume.rs"]
 mod multi_volume;
 #[path = "saved_project/non_part_volumes.rs"]
