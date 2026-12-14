@@ -252,7 +252,7 @@ fn plain(
             return Err(deferred("expected one object"));
         };
         let name = loaded_object.name();
-        if name.contains(['/', '\\', '\0']) {
+        if name.contains('\0') {
             return Err(deferred("object name cannot be used as a package path"));
         }
         let mesh = Mesh {
