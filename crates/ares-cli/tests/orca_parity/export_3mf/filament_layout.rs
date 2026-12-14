@@ -132,6 +132,37 @@ fn submodel_tag_only_skips_filament_refresh() {
     }
 }
 
+#[test]
+fn stale_self_index_tail_entry_belongs_to_last_filament_on_saved_export() {
+    for path in [
+        "tests/parity/bbl-type1-tower/support-short.3mf",
+        "tests/parity/bbl-type1-tower/whole-cubes-on.3mf",
+        "tests/parity/type1-generated-footprint/fillet-off.3mf",
+    ] {
+        let input = fs::read(repo_root().join(path)).unwrap();
+        let Some((native, ares)) = export_pair("type1-self-index", &input) else {
+            return;
+        };
+        for (key, expected) in [
+            ("filament_self_index", json!(["1", "1", "2", "2"])),
+            (
+                "filament_extruder_variant",
+                json!([
+                    "Direct Drive Standard",
+                    "Direct Drive High Flow",
+                    "Direct Drive Standard",
+                    "Direct Drive High Flow"
+                ]),
+            ),
+            ("nozzle_temperature", json!(["220", "220", "210", "220"])),
+        ] {
+            assert_eq!(native.get(key), Some(&expected), "Native {key} {path}");
+            assert_eq!(ares.get(key), Some(&expected), "Ares {key} {path}");
+        }
+        assert_eq!(ares, native, "whole settings {path}");
+    }
+}
+
 fn remove_tag_metadata(mut text: String) -> String {
     for tag in ["Application", "OrcaSlicer"] {
         while let Some(start) = text.find(&format!(r#"<metadata name="{tag}""#)) {
