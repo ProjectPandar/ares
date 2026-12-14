@@ -72,20 +72,40 @@ pub(super) fn load_for_project(
 
 pub(super) fn load_for_replacement(
     mut inputs: RefreshInputs<'_>,
-    admitted: &CliPresetProject<'_>,
+    admitted: &mut CliPresetProject<'_>,
+    settings: &[LoadSettingsFile<'_>],
     filaments: &[LoadSettingsFile<'_>],
-) -> Result<Option<NativeRefreshPresets>, CliFailure> {
-    if inputs.settings.is_none() {
-        return Ok(None);
-    }
-    let Some(source) = admitted
-        .upward_source()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
-    else {
-        return Ok(None);
+) -> Result<(Option<NativeRefreshPresets>, bool), CliFailure> {
+    let mut refresh = if inputs.settings.is_some()
+        && let Some(source) = admitted
+            .upward_source()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
+    {
+        inputs.filaments = None;
+        Some(load(&inputs, source, &replacement_mask(filaments))?)
+    } else {
+        None
     };
-    inputs.filaments = None;
-    load(&inputs, source, &replacement_mask(filaments)).map(Some)
+    crate::compatible_machine::prepare_replacement_upward(
+        admitted,
+        inputs.resources_dir,
+        refresh.as_ref(),
+    )?;
+    let uptodate = refresh.is_some();
+    // CLI::run:2793–2817 still resolves the saved filament when only a process is supplied.
+    if inputs.settings.is_none()
+        && admitted.is_bbl_family_3mf()
+        && filaments.is_empty()
+        && let [file] = settings
+        && file.is_process()
+    {
+        let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
+        refresh = Some(NativeRefreshPresets {
+            system_catalog: Some(crate::project_presets::load_resources_catalog(&resources)?),
+            ..Default::default()
+        });
+    }
+    Ok((refresh, uptodate))
 }
 
 pub(super) fn load_for_saved_export(
