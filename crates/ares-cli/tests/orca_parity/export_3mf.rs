@@ -32,6 +32,8 @@ mod plain_build_transform;
 mod plain_negative_winding;
 #[path = "export_3mf/plate_membership.rs"]
 mod plate_membership;
+#[path = "export_3mf/record_tuples.rs"]
+mod record_tuples;
 #[path = "export_3mf/retained_filaments.rs"]
 mod retained_filaments;
 #[cfg(target_os = "linux")]
