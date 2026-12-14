@@ -101,6 +101,34 @@ fn plain_3mf_slice_arrange_zero_keeps_build_transform_pose_like_native() {
     );
 }
 
+// bbs_3mf.cpp:4464-4472 leaves the instance at identity for a build matrix
+// whose linear part is singular or that holds a non-finite value.
+#[test]
+fn plain_3mf_slice_uses_identity_for_singular_build_matrix_like_native() {
+    verify(
+        &plain_3mf(
+            &[(1, "cube", (10, 10, 10), (0, 0, 0))],
+            &[(1, Some("0 0 0 0 1 0 0 0 1 60 70 7"))],
+        ),
+        "0",
+        &[],
+        true,
+    );
+}
+
+#[test]
+fn plain_3mf_slice_uses_identity_for_nonfinite_build_matrix_like_native() {
+    verify(
+        &plain_3mf(
+            &[(1, "cube", (10, 10, 10), (0, 0, 0))],
+            &[(1, Some("1e400 0 0 0 1 0 0 0 1 60 70 7"))],
+        ),
+        "0",
+        &[],
+        true,
+    );
+}
+
 #[test]
 fn saved_3mf_slice_keeps_saved_pose_like_native() {
     verify(PROJECT, "1", &[], false);
