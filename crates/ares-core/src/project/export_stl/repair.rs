@@ -12,6 +12,7 @@ mod planar;
 mod quad;
 mod resolve;
 mod self_intersection;
+mod weld_border;
 
 pub(super) const OPEN_SHELL: &str =
     "STL repair requires one closed consistently wound shell after exact cleanup";
@@ -47,27 +48,43 @@ pub(super) fn exact_cleanup_sliced(
         Ok(provenance) => Ok(provenance),
         Err(error) => {
             *faces = original.clone();
+            // Weld-border ladder on the cleaned soup
+            // (`MeshRepair.cpp:1089-1100`): closed parts have no
+            // border vertices, so whole-soup welding reaches only
+            // the remainder, as upstream's take-then-ladder order.
+            // Attempt provenance maps back to the original faces.
+            let (ladder_faces, ladder_provenance) =
+                match weld_border::laddered_soup(vertices, &original) {
+                    Some(pair) => pair,
+                    None => (
+                        original.clone(),
+                        (0..original.len()).map(|index| vec![index]).collect(),
+                    ),
+                };
+            let map_provenance =
+                |groups: Vec<Vec<usize>>| weld_border::remap_provenance(&ladder_provenance, groups);
+            *faces = ladder_faces.clone();
             if let Ok(provenance) = front::take_closed_repair(vertices, faces) {
-                return Ok(provenance);
+                return Ok(map_provenance(provenance));
             }
             if let Ok(provenance) = orient::orient_faces(vertices, faces) {
-                return Ok(provenance);
+                return Ok(map_provenance(provenance));
             }
             // A failed orientation may have appended duplicated
             // vertices (fan splitting); the hole fill below works on
             // the original vertex array.
             vertices.truncate(vertex_count);
-            *faces = original.clone();
+            *faces = ladder_faces.clone();
             if let Ok(provenance) = merge_vertices::orient_then_fill(vertices, faces) {
-                return Ok(provenance);
+                return Ok(map_provenance(provenance));
             }
             // A failed orient-then-fill may have appended duplicated
             // vertices (fan splitting); the hole fill below works on
             // the original vertex array.
             vertices.truncate(vertex_count);
-            *faces = original.clone();
+            *faces = ladder_faces;
             match planar::fill_planar_holes(vertices, faces) {
-                Ok(provenance) if !provenance.is_empty() => Ok(provenance),
+                Ok(provenance) if !provenance.is_empty() => Ok(map_provenance(provenance)),
                 _ => {
                     *faces = original;
                     Err(error)
