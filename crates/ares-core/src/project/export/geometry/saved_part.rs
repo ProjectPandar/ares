@@ -67,7 +67,7 @@ pub(in crate::project::export) fn saved_part(
         return Ok(saved);
     }
     let source = &part.source_provenance;
-    if seed_source_offsets && (full_cli_slice || !source.input_file.is_empty()) {
+    if seed_source_offsets {
         saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
     saved.apply_loaded_source(source);

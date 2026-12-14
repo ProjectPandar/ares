@@ -23,9 +23,6 @@ pub(super) fn seeds(project: &Project, full_cli_slice: bool, seed_unsliced: bool
     if let [volume] = volumes {
         return BTreeSet::from([volume.id()]);
     }
-    if !full_cli_slice {
-        return BTreeSet::new();
-    }
     project
         .documents()
         .model_settings
