@@ -1,4 +1,6 @@
-use super::plain_labels::{PlainLoad, PlainSharing, filename_stem, fresh_volumes, identify_labels};
+use super::plain_labels::{
+    PlainLoad, arranged_plates, filename_stem, fresh_volumes, identify_labels,
+};
 use super::*;
 
 pub(crate) struct PlainEmbedded {
@@ -18,7 +20,8 @@ pub(crate) fn load(
         return stl(input, filename).map(|object| PlainLoad {
             objects: vec![object],
             embedded: None,
-            sharing: None,
+            sharing_keys: None,
+            plates: Vec::new(),
         });
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
@@ -146,11 +149,8 @@ fn plain(
             }
         }
     }
-    if pairs
-        .iter()
-        .any(|(_object, item)| item.path.is_some() || !item.printable)
-    {
-        return Err(deferred("advanced model metadata or facet properties"));
+    if pairs.iter().any(|(_, item)| item.path.is_some()) {
+        return Err(deferred("build item path"));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
         .metadata
@@ -200,7 +200,7 @@ fn plain(
     // Split multi-instance objects first (`bbs_3mf.cpp:2140-2185`),
     // then run the loaded project through the existing plain-project
     // arrange and read transforms and arrange order from its result.
-    let multi = ground && !arrange_disabled;
+    let arrange_enabled = ground && !arrange_disabled;
     let mut fresh = std::collections::BTreeMap::new();
     if ground {
         let mut roots: Vec<_> = project.objects().iter().collect();
@@ -229,7 +229,7 @@ fn plain(
         }
         fresh = fresh_volumes(&root_keys, &root_ids, &copies);
     }
-    let (project, orders) = if multi {
+    let (project, orders) = if arrange_enabled {
         crate::plater::arrange_cli_plain_project_with_order(
             project,
             allow_rotations,
@@ -251,12 +251,8 @@ fn plain(
         let [instance] = loaded_object.instances() else {
             return Err(deferred("expected one object"));
         };
-        let name = loaded_object.name();
-        if name.contains('\0') {
-            return Err(deferred("object name cannot be used as a package path"));
-        }
         let mesh = Mesh {
-            name: name.to_owned(),
+            name: loaded_object.name().to_owned(),
             vertices: volume
                 .mesh()
                 .vertices()
@@ -301,8 +297,12 @@ fn plain(
             .get(&(loaded_object.id(), instance.instance_id()))
             .copied()
             .unwrap_or(i32::MAX);
-        let identify = instance.labeled_id();
-        let mut object = Object::unsliced(mesh, Instance::from_transform(transform), filename);
+        let placed = Instance {
+            transform,
+            printable: instance.printable(),
+            assemble: None,
+        };
+        let mut object = Object::unsliced(mesh, placed, filename);
         if let Some(extruder) = loaded_object.region_overrides().extruder {
             object.metadata = vec![Metadata {
                 key: "extruder".into(),
@@ -312,27 +312,29 @@ fn plain(
         object.parts[0].transform = volume.transform();
         object.parts[0].matrix = volume.transform();
         object.parts[0].source_object = position as i32;
-        objects.push((order, volume.mesh_sharing_key(), identify, object));
+        objects.push((order, volume.mesh_sharing_key(), loaded_object.id(), object));
     }
     // `rebuild_plates_after_arrangement` sorts by arrange order
     // (`PartPlate.cpp:8381`); the stable sort keeps loaded-id order for
     // objects the job did not arrange.
     objects.sort_by_key(|(order, _, _, _)| *order);
     let mut keys = Vec::with_capacity(objects.len());
-    let mut sorted_identifies = Vec::with_capacity(objects.len());
+    let mut indices = HashMap::with_capacity(objects.len());
     let mut sorted_objects = Vec::with_capacity(objects.len());
-    for (_, key, identify, object) in objects {
+    for (_, key, id, object) in objects {
         keys.push(key);
-        sorted_identifies.push(identify);
+        indices.insert(id, sorted_objects.len());
         sorted_objects.push(object);
     }
     Ok(PlainLoad {
         objects: sorted_objects,
         embedded,
-        sharing: Some(PlainSharing {
-            keys,
-            identifies: sorted_identifies,
-        }),
+        sharing_keys: Some(keys),
+        plates: if arrange_enabled {
+            arranged_plates(&project, &indices)
+        } else {
+            Vec::new()
+        },
     })
 }
 
