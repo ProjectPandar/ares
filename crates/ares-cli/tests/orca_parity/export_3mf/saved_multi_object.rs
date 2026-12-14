@@ -175,8 +175,9 @@ pub(super) fn check_export(runner: &OrcaRunner, root: &Path, input: &[u8], repai
     fs::create_dir_all(root).unwrap();
     fs::write(&input_path, input).unwrap();
 
-    // bbs_3mf.cpp:6218,8306: object records are pointer-ordered in Native, so
-    // compare_archive_members matches them unordered; every other member,
+    // bbs_3mf.cpp:6218,8306: object records are pointer-ordered in Native, and
+    // bbs_3mf.cpp:7472 writes the object models in parallel, so
+    // compare_archive_members matches both unordered; every other member,
     // member order included, is compared byte for byte.
     let export = |bin: &Path, label: &str| {
         let cwd = root.join(label);
@@ -198,28 +199,9 @@ pub(super) fn check_export(runner: &OrcaRunner, root: &Path, input: &[u8], repai
         archive_members(&cwd.join("export.3mf"))
     };
 
-    let native = sorted_object_block(export(runner.bin(), "native"));
-    let ares = sorted_object_block(export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares"));
+    let native = export(runner.bin(), "native");
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     compare_archive_members(&native, &ares, &root.join("ares/export.3mf"));
-}
-
-/// Split object members are written by a parallel loop upstream
-/// (`bbs_3mf.cpp:7472`), so their relative order varies between runs;
-/// sort only that block and keep every other member position strict.
-pub(super) fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
-    let mut block: Vec<(String, Vec<u8>)> = members
-        .iter()
-        .filter(|(name, _)| name.starts_with("3D/Objects/"))
-        .cloned()
-        .collect();
-    block.sort_by(|left, right| left.0.cmp(&right.0));
-    let mut block = block.into_iter();
-    for member in &mut members {
-        if member.0.starts_with("3D/Objects/") {
-            *member = block.next().expect("object member count");
-        }
-    }
-    members
 }
 
 const SHARED_SEED: &[u8] =
