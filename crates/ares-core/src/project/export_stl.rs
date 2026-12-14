@@ -191,7 +191,7 @@ fn export_stls_arranged_inner<'a>(
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let mesh = pool[mesh_index].take().expect("position checked above");
-        let vertices = if orient || mesh.unit_converted || mesh.from_plain_3mf {
+        let vertices = if orient || mesh.unit_converted || mesh.plain_instance.is_some() {
             // Orientation rotates volumes, not instances
             // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
             // loaded volume transform under the instance matrix.
@@ -333,7 +333,7 @@ fn export_models<'a>(
                 let (instance, volume) = orientations[index];
                 mesh.oriented_vertices(instance, volume)
             } else {
-                mesh.placed_vertices()?
+                mesh.placed_vertices()
             };
             let bytes = write_binary(&vertices, &mesh.faces)?;
             Ok(StlExport { filename, bytes })

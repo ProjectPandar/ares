@@ -28,6 +28,8 @@ mod plain_arranged_orient_submm;
 mod plain_build_fallback;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_loader_routes.rs"]
+mod plain_loader_routes;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
 mod plain_multi_convert_unit;
 #[path = "export_stl/plain_raw.rs"]
@@ -40,6 +42,8 @@ mod plain_raw_orient_convert;
 mod raw_convert_unit;
 #[path = "export_stl/raw_orient.rs"]
 mod raw_orient;
+#[path = "export_stl/raw_single_matrix.rs"]
+mod raw_single_matrix;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
 #[path = "export_stl/repeated_corner_closed.rs"]
@@ -48,6 +52,8 @@ mod repeated_corner_closed;
 mod rotation;
 #[path = "export_stl/saved_project.rs"]
 mod saved_project;
+#[path = "export_stl/tall_arranged.rs"]
+mod tall_arranged;
 #[path = "export_stl/unconnected_closed.rs"]
 mod unconnected_closed;
 

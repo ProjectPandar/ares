@@ -2,8 +2,8 @@
 
 use crate::{
     GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
-    ProjectVolumeType, SliceError, SlicedPlate, SlicerContext, profiles::Placement,
-    profiles::entry::load_settings::with_load_settings_source,
+    ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
+    profiles::Placement, profiles::entry::load_settings::with_load_settings_source,
 };
 
 use super::{
@@ -225,11 +225,11 @@ pub fn arranged_instance_placements(
                 None,
                 (arrange_options.0, arrange_options.1, false),
             )?;
-            let project = &loaded.project;
+            // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
             let mut placements = Vec::new();
-            for plate in project.plates() {
-                for identity in plate.instances() {
-                    placements.push(placed_instance(project, identity)?);
+            for object in loaded.project.objects() {
+                for instance in object.instances() {
+                    placements.push(placed_instance(object, instance)?);
                 }
             }
             Ok(placements)
@@ -238,25 +238,16 @@ pub fn arranged_instance_placements(
 }
 
 fn placed_instance(
-    project: &Project,
-    identity: &[u32; 3],
+    object: &ProjectObject,
+    instance: &ProjectInstance,
 ) -> Result<ArrangedInstancePlacement, SliceError> {
-    let refuse = |reason: &str| SliceError::UnsupportedProjectFeature(reason.to_owned());
-    let object = project
-        .objects()
-        .iter()
-        .find(|object| object.id() == identity[0])
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
-    let instance = object
-        .instances()
-        .iter()
-        .find(|instance| instance.instance_id() == identity[1])
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
     let volume = object
         .volumes()
         .iter()
         .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
+        .ok_or_else(|| {
+            SliceError::UnsupportedProjectFeature("arranged STL export placement".to_owned())
+        })?;
     Ok(ArrangedInstancePlacement {
         name: object.name().to_owned(),
         instance: instance.transform().to_column_major(),

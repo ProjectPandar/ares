@@ -1,4 +1,6 @@
-use super::super::{Face, SliceError, Vertex, invalid, unsupported};
+use super::super::{Face, SliceError, Vertex, invalid};
+use crate::Point3d;
+use crate::project::Transform3d;
 
 pub(crate) struct Mesh {
     pub name: String,
@@ -7,7 +9,9 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
-    pub(crate) from_plain_3mf: bool,
+    /// The grounded instance matrix of a plain 3MF object, whose volume
+    /// is the identity (`bbs_3mf.cpp:2337-2358`).
+    pub(crate) plain_instance: Option<Transform3d>,
     pub(crate) from_saved_project: bool,
 }
 
@@ -44,13 +48,61 @@ impl Mesh {
             center,
             offset,
             unit_converted: false,
-            from_plain_3mf: false,
+            plain_instance: None,
             from_saved_project: false,
         })
     }
 
-    pub(crate) fn placed_vertices(&self) -> Result<Vec<Vertex>, SliceError> {
-        self.vertices.iter().map(|p| self.place_vertex(p)).collect()
+    /// A plain 3MF object from the project loader: centred vertices under
+    /// the loaded instance. `ensure_on_bed` (`OrcaSlicer.cpp:1978`) grounds
+    /// it with the minimum transformed Z (`Model.cpp:1644-1667,1896-1921`).
+    pub(crate) fn plain(
+        name: String,
+        vertices: Vec<Vertex>,
+        faces: Vec<Face>,
+        instance: Transform3d,
+    ) -> Result<Self, SliceError> {
+        if vertices.is_empty() || faces.is_empty() {
+            return Err(invalid("empty STL export mesh"));
+        }
+        let m = instance.to_column_major();
+        let min_z = vertices
+            .iter()
+            .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
+            .fold(f64::MAX, f64::min)
+            + m[14];
+        let z_offset = -min_z;
+        let instance = if z_offset != 0.0 {
+            // translate_instances(z_offset * Vec3d::UnitZ())
+            instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
+        } else {
+            instance
+        };
+        Ok(Self {
+            name,
+            vertices,
+            faces,
+            center: [0.0; 3],
+            offset: [0.0; 3],
+            unit_converted: false,
+            plain_instance: Some(instance),
+            from_saved_project: false,
+        })
+    }
+
+    /// `ModelInstance::transform_mesh` (`Model.cpp:3184`) applies a plain
+    /// object's instance with one binary32 cast.
+    pub(crate) fn placed_vertices(&self) -> Vec<Vertex> {
+        match self.plain_instance {
+            Some(instance) => {
+                let m = instance.to_column_major();
+                self.vertices
+                    .iter()
+                    .map(|p| apply_column_major(&p.map(f64::from), &m))
+                    .collect()
+            }
+            None => self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
+        }
     }
 
     /// Vertices under an arranged instance matrix. Mirrors upstream
@@ -86,21 +138,13 @@ impl Mesh {
             .collect()
     }
 
-    fn place_vertex(&self, p: &Vertex) -> Result<Vertex, SliceError> {
-        let mut out = [0.0; 3];
-        for (i, component) in out.iter_mut().enumerate() {
-            let restored = f64::from(p[i]) + self.center[i];
-            let raw = restored as f32;
-            // Unit conversion uses Native's two binary32 rounds (Model.cpp:1675–1703).
-            // Keep the existing exact-restoration restriction for unconverted meshes.
-            if !self.unit_converted && self.offset[i] != 0.0 && f64::from(raw) != restored {
-                return Err(unsupported(
-                    "STL export placement requires exact volume restoration",
-                ));
-            }
-            *component = (f64::from(raw) + self.offset[i]) as f32;
-        }
-        Ok(out)
+    /// The volume matrix `translate(center)` and the grounded instance each
+    /// cast once (`Model.cpp:1675-1703`, `stl.h:362-366`).
+    fn place_vertex(&self, p: &Vertex) -> Vertex {
+        std::array::from_fn(|i| {
+            let raw = (f64::from(p[i]) + self.center[i]) as f32;
+            (f64::from(raw) + self.offset[i]) as f32
+        })
     }
 }
 
