@@ -12,6 +12,10 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod default_placement;
 #[path = "export_stl/nearby_edges.rs"]
 mod nearby_edges;
+#[path = "export_stl/nest_compare.rs"]
+mod nest_compare;
+#[path = "export_stl/open_retained.rs"]
+mod open_retained;
 #[path = "export_stl/plain_arranged.rs"]
 mod plain_arranged;
 #[path = "export_stl/plain_arranged_convert_unit.rs"]
@@ -40,8 +44,12 @@ mod raw_convert_unit;
 mod raw_orient;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
+#[path = "export_stl/repeated_corner_closed.rs"]
+mod repeated_corner_closed;
 #[path = "export_stl/rotation.rs"]
 mod rotation;
+#[path = "export_stl/unconnected_closed.rs"]
+mod unconnected_closed;
 
 const FACE: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
 const POINT: [[f32; 3]; 4] = [[1., 2., 3.], [11., 2., 3.], [1., 12., 3.], [1., 2., 13.]];

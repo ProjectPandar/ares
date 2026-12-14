@@ -249,7 +249,7 @@ fn export_models<'a>(
         if orient && is_stl {
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
-            let (model, solid_volume) = geometry::load_closed_model(input)?;
+            let (model, solid_volume) = geometry::load_orient_model(input, filename)?;
             objects.push(geometry::mesh_from_model(&model, filename, unit)?);
             let mut imported = ImportedStl::from_model(&model, solid_volume, filename);
             if let Some(unit) = unit {

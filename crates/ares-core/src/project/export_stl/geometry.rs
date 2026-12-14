@@ -48,11 +48,43 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
             .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
             .collect());
     }
-    Ok(vec![crate::stl::load_closed(input)?.1])
+    // Unit conversion decides from the repaired mesh volume over the
+    // `Model.cpp:978,1016` thresholds (signed `its_volume` stats,
+    // `TriangleMesh.cpp:61-64`): closed repairs return their solid
+    // volume; retained open meshes use the signed volume of the
+    // repaired triangles (`TriangleMesh.cpp:1479`).
+    let (model, volume) = crate::stl::load(input)?;
+    Ok(vec![repaired_volume(&model, volume, filename)?])
 }
 
-pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
-    crate::stl::load_closed(input)
+/// Solid volume for routes that read repaired mesh stats: the
+/// closed-shell repair volume when present, else the signed
+/// `its_volume` of the retained (open) repaired triangles
+/// (`TriangleMesh.cpp:1479`).
+fn repaired_volume(
+    model: &crate::Model,
+    volume: Option<f32>,
+    filename: &str,
+) -> Result<f32, SliceError> {
+    match volume {
+        Some(volume) => Ok(volume),
+        None => {
+            let mesh = mesh_from_model(model, filename, None)?;
+            Ok(its_volume(&mesh.vertices, &mesh.faces))
+        }
+    }
+}
+
+/// Orientation scoring runs on the repaired mesh whatever its
+/// topology (`Orient.cpp:625-636` has no closedness gate); the
+/// returned volume is the repaired mesh's signed stats volume.
+pub(super) fn load_orient_model(
+    input: &[u8],
+    filename: &str,
+) -> Result<(crate::Model, f32), SliceError> {
+    let (model, volume) = crate::stl::load(input)?;
+    let volume = repaired_volume(&model, volume, filename)?;
+    Ok((model, volume))
 }
 
 /// Orientation model for one plain mesh, with the plain
@@ -89,7 +121,7 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = load_closed_model(input)?;
+    let (model, _solid_volume) = crate::stl::load(input)?;
     mesh_from_model(&model, filename, unit)
 }
 
