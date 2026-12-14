@@ -286,6 +286,68 @@ impl PlaterSession {
         self.session.drop_object(object).map_err(js_error)
     }
 
+    /// The object menu's "Printable" check item toggle
+    /// (`ObjectList::toggle_printable_state`, `GUI_ObjectList.cpp:7172-7227`):
+    /// no instance for an object item, one instance for an instance item.
+    #[wasm_bindgen(js_name = togglePrintable)]
+    pub fn toggle_printable(
+        &mut self,
+        object: usize,
+        instance: Option<usize>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .toggle_printable(object, instance)
+            .map_err(js_error)
+    }
+
+    /// The multi-selection menu's "Printable" setter
+    /// (`Selection::set_printable`, `Selection.cpp:606-635`).
+    #[wasm_bindgen(js_name = setPrintable)]
+    pub fn set_printable(&mut self, objects: Vec<usize>, value: bool) -> Result<(), JsValue> {
+        self.session
+            .set_printable(&objects, value)
+            .map_err(js_error)
+    }
+
+    /// The object menu's "Auto Drop" check item toggle
+    /// (`ObjectList::toggle_auto_drop`, `GUI_ObjectList.cpp:7229-7266`):
+    /// enabling grounds the objects (`ensure_on_bed`).
+    #[wasm_bindgen(js_name = toggleAutoDrop)]
+    pub fn toggle_auto_drop(&mut self, objects: Vec<usize>) -> Result<(), JsValue> {
+        self.session.toggle_auto_drop(&objects).map_err(js_error)
+    }
+
+    /// The multi-selection menu's "Auto Drop" setter
+    /// (`Selection::set_auto_drop`, `Selection.cpp:658-685`): no grounding.
+    #[wasm_bindgen(js_name = setAutoDrop)]
+    pub fn set_auto_drop(&mut self, objects: Vec<usize>, value: bool) -> Result<(), JsValue> {
+        self.session
+            .set_auto_drop(&objects, value)
+            .map_err(js_error)
+    }
+
+    /// The object menu's "Clone" item (`Plater::clone_selection`,
+    /// `Plater.cpp:22529-22535`): `count` pasted copies of the object
+    /// at `object`, then the current plate's arrange when `arrange`
+    /// (the settings in use, as the arrange popup passes them).
+    #[wasm_bindgen(js_name = cloneObject)]
+    pub fn clone_object(
+        &mut self,
+        object: usize,
+        count: u32,
+        arrange: bool,
+        settings_json: &str,
+    ) -> Result<(), JsValue> {
+        let settings = if arrange {
+            Some(super::SettingsJson::parse(settings_json)?)
+        } else {
+            None
+        };
+        self.session
+            .clone_object((object, count, settings))
+            .map_err(js_error)
+    }
+
     /// The object menu's "Mirror" along `axis` (0 X, 1 Y, 2 Z) (`Plater::mirror`).
     pub fn mirror(&mut self, object: usize, instance: usize, axis: usize) -> Result<(), JsValue> {
         self.session

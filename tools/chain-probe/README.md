@@ -489,3 +489,62 @@ Build with the pinned toolchain using `align-to-plate.nix` (which references
 `ORCA_ALIGN_TO_PLATE_SEEDED=1` and `ORCA_REPLAY_SEED=0` for the deterministic
 seeded lane. The binary accepts:
 `align-to-plate-actions control|align-left-to-plate|align-right-to-plate|align-front-to-plate|align-back-to-plate|align-centerx-to-plate|align-centery-to-plate input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## printable-auto-drop.cpp — source-level Printable / Auto-Drop oracle
+
+`printable-auto-drop.cpp` loads a Bambu 3MF through
+`Model::read_from_archive`, applies one mode's check-item mutation,
+stores with `store_bbs_3mf`, reloads, and slices the whole model through
+`Print` where the result is printable (a floating or fully unprintable
+result records a slice error entry instead). The toggle modes reproduce
+the object-menu bodies: `ObjectList::toggle_printable_state`
+(`GUI_ObjectList.cpp:7172-7227`, negating the first target instance and
+setting every instance of an object item / only the target instance) and
+`ObjectList::toggle_auto_drop` (`GUI_ObjectList.cpp:7229-7266`, negated
+`Selection::get_auto_drop`, shared object flag, `ensure_on_bed(false)`
+grounding when enabling, `Model.cpp:1896-1921`). The setter modes
+reproduce the multi-object menu bodies: `Selection::set_printable`
+(`Selection.cpp:606-635`) and `Selection::set_auto_drop`
+(`Selection.cpp:658-685`, no grounding). `printable-auto-drop-fixture.py`
+writes the four archives from the grounded two-object fixture; the
+committed fixtures are those archives' Native resaves (official oracle
+control mode; `store_bbs_3mf` is the GUI Save Project writer),
+probe-verified to the identical model: the `auto_drop="0"` metadata
+carriers, the `printable="0"` build item and both instances of the
+two-instance object survive the resave.
+Snapshot, selection and notification work is GUI-only and skipped.
+
+Build with the pinned toolchain using `printable-auto-drop.nix` (which
+references `./orca-release/seed.patch` for the seeded lane). Set
+`ORCA_PRINTABLE_AUTO_DROP_SEEDED=1` and `ORCA_REPLAY_SEED=0` for the
+deterministic seeded lane. The binary accepts:
+`printable-auto-drop-actions control|toggle-printable-object0|toggle-printable-instance0-1|toggle-auto-drop-object0|set-printable-all-true|set-printable-all-false|set-auto-drop-all-true|set-auto-drop-all-false input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## clone-selection.cpp — source-level Clone selection oracle
+
+`clone-selection.cpp` loads a Bambu 3MF through
+`Model::read_from_archive`, applies one mode's clone mutation,
+stores with `store_bbs_3mf`, reloads, and slices the whole model
+through `Print`. The mutation reproduces the model-data half of the
+object menu's Clone item (`Plater::clone_selection`,
+`Plater.cpp:22529-22535`): `Selection::copy_to_clipboard`
+(`Selection.cpp:2113-2162`) snapshots object 0 whole (all instances,
+all volumes, the stage-1 field resets at fresh-object defaults),
+then each of the 1 or 2 copies is `Model::add_object(*snapshot)`
+(`Model.cpp:649-670`) placed at the nearest empty cell of
+`GLCanvas3D::get_nearest_empty_cell` (`GLCanvas3D.cpp:6240-6304`)
+over the plate-0 build volume, every instance taking the one
+displacement (`Selection.cpp:3324-3349`). Snapshot, selection and
+notification work is GUI-only and skipped.
+`clone-selection-fixture.py` writes the five archives (single,
+two-instance, multi-volume with a negative part, per-object
+configured, and painting grafted onto the single variant's mesh
+triangles); the committed fixtures are those archives' Native
+resaves (official oracle control mode; `store_bbs_3mf` is the GUI
+Save Project writer), probe-verified to the identical model.
+
+Build with the pinned toolchain using `clone-selection.nix` (which
+references `./orca-release/seed.patch` for the seeded lane). Set
+`ORCA_CLONE_SELECTION_SEEDED=1` and `ORCA_REPLAY_SEED=0` for the
+deterministic seeded lane. The binary accepts:
+`clone-selection-actions control|clone1|clone2 input.3mf resources data-dir output.3mf output.gcode output.json`.
