@@ -99,9 +99,11 @@ fn plain(
         return Err(deferred("expected one root model relationship"));
     }
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
+    // The shared model parse (`XmlRole::Model`) applies the `p:path`
+    // literal-view mapping the loader reads (`bbs_3mf.cpp:327`,
+    // `:4118-4134`); a bare reader parse would miss build-item paths.
     let doc: ModelDocument<Build<PlainBuildTransform>> =
-        quick_xml::de::from_reader(model_bytes.as_slice())
-            .map_err(|err| invalid(err.to_string()))?;
+        deserialize_xml(&model_bytes, XmlRole::Model)?;
     doc.validate()?;
     if doc.build.items.is_empty() {
         return Err(deferred("expected one build item"));
