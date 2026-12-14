@@ -1,6 +1,10 @@
 use super::super::{compare_project, compare_project_with_native};
 use super::{Volume, with_volumes};
 
+#[cfg(target_os = "linux")]
+#[path = "stock_multipart_slots/cutters.rs"]
+mod cutters;
+
 const SINGLE_PART_TWO_SLOTS: &[u8] = include_bytes!(
     "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf"
 );
