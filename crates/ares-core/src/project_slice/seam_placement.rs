@@ -4,6 +4,7 @@ pub(in crate::project_slice) mod kdtree;
 mod mesh;
 pub(super) mod paint;
 mod placement;
+pub(super) mod precise_seam;
 mod runtime;
 mod sampling;
 mod short_edge_collapse;
@@ -173,6 +174,26 @@ fn apply_objects(
             group,
             traversal.scale,
         )?;
+        // Precise seam modifier slices (`SeamPlacer.cpp:2138-2141`): sliced
+        // once per object in the same centered frame as the occlusion mesh
+        // above (belt transforms included; belt + precise is refused at
+        // admission, so the centered frame is the operative one here).
+        let precise_transform = traversal.objects[object_index]
+            .belt_slice_transform()
+            .unwrap_or_else(|| {
+                mesh::centered_transform(
+                    &traversal.project.objects()[source.source_object_index],
+                    group,
+                    traversal.scale,
+                )
+            });
+        let (precise_slices, weak_slices) = precise_seam::modifier_slices(
+            &traversal.project.objects()[source.source_object_index],
+            precise_transform,
+            traversal.scale,
+            &layer_zs,
+            cancel,
+        )?;
         let mut plans = alignment::prepare(
             (layers, &layer_zs),
             traversal,
@@ -181,6 +202,8 @@ fn apply_objects(
             alignment::PreparationInput {
                 visibility,
                 paint: paint.as_ref(),
+                precise: &precise_slices,
+                weak: &weak_slices,
                 cancel,
             },
         )?;
@@ -204,6 +227,7 @@ fn apply_objects(
                 continue;
             }
         }
+        restore_precise_seam(&mut plans);
         let staggered = traversal
             .print_object_config(object_index)
             .0
@@ -216,6 +240,33 @@ fn apply_objects(
         }
     }
     Ok(())
+}
+
+/// `PreciseSeam::restore_precise_seam_positions`
+/// (`SeamPlacer.cpp:2206-2208`, `PreciseSeam.cpp:1039-1058`): after
+/// alignment/random choices are final, perimeters with a strong precise
+/// point take that seam index and final position back.
+fn restore_precise_seam(plans: &mut [alignment::LayerPlan]) {
+    for plan in plans.iter_mut() {
+        if plan.choices.len() != plan.candidates.perimeters.len() {
+            continue;
+        }
+        for (perimeter, choice) in plan
+            .candidates
+            .perimeters
+            .iter()
+            .zip(plan.choices.iter_mut())
+        {
+            if let Some(precise) = perimeter.precise_seam {
+                choice.seam_index = precise.index;
+                choice.final_position = Some(mesh::Vec3::new(
+                    precise.position.x,
+                    precise.position.y,
+                    precise.position.z,
+                ));
+            }
+        }
+    }
 }
 
 fn nearest_seam_data(
