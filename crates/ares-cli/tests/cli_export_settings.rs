@@ -46,6 +46,11 @@ fn exports_normalized_spiral_vase_settings() {
 }
 
 #[test]
+fn exports_normalized_spiral_vase_settings_from_whitespace_bool_wire() {
+    compare("-", ProjectMutation::SpiralVaseWhitespace);
+}
+
+#[test]
 fn exports_settings_with_legacy_extruder_spread_to_selectors() {
     compare("-", ProjectMutation::LegacyExtruder);
 }
@@ -54,7 +59,16 @@ fn exports_settings_with_legacy_extruder_spread_to_selectors() {
 enum ProjectMutation {
     None,
     SpiralVase,
+    SpiralVaseWhitespace,
     LegacyExtruder,
+}
+
+fn apply_spiral_vase(settings: &mut serde_json::Map<String, Value>, spiral_mode: &str) {
+    settings["spiral_mode"] = spiral_mode.into();
+    settings["wall_loops"] = "3".into();
+    settings["top_shell_layers"] = "3".into();
+    settings["sparse_infill_density"] = "10%".into();
+    settings["resolution"] = "0.0001".into();
 }
 
 fn compare(destination: &str, mutation: ProjectMutation) {
@@ -75,13 +89,12 @@ fn compare(destination: &str, mutation: ProjectMutation) {
         ProjectMutation::None => input,
         ProjectMutation::SpiralVase => {
             let path = root.join("spiral.3mf");
-            rewrite_project_settings(&input, &path, |settings| {
-                settings["spiral_mode"] = "1".into();
-                settings["wall_loops"] = "3".into();
-                settings["top_shell_layers"] = "3".into();
-                settings["sparse_infill_density"] = "10%".into();
-                settings["resolution"] = "0.0001".into();
-            });
+            rewrite_project_settings(&input, &path, |settings| apply_spiral_vase(settings, "1"));
+            path
+        }
+        ProjectMutation::SpiralVaseWhitespace => {
+            let path = root.join("spiral-whitespace.3mf");
+            rewrite_project_settings(&input, &path, |settings| apply_spiral_vase(settings, " 1"));
             path
         }
         ProjectMutation::LegacyExtruder => {
