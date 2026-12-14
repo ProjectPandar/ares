@@ -267,17 +267,49 @@ fn soup_stl(vertices: &[[f32; 3]], triangles: &[[usize; 3]]) -> Vec<u8> {
     model
 }
 
+#[test]
+fn cli_repair_cracks_flat_fans_beside_solid_match_native() {
+    let (vertices, faces) = tetra_mesh([30.0, 0.0, 0.0]);
+    let solid = soup_stl(&vertices, &faces);
+    let mut model =
+        fs::read(repo_root().join("tests/parity/arrange-hull/duplicate-minimal.stl")).unwrap();
+    model.extend_from_slice(&solid[84..]);
+    let count = u32::try_from((model.len() - 84) / 50).unwrap();
+    model[80..84].copy_from_slice(&count.to_le_bytes());
+    compare_soup("flat-fans-beside-solid.stl", &model);
+}
+
+#[test]
+fn cli_repair_cracks_t_junction_matches_native() {
+    // The two short edges meet just off the long edge of the first face.
+    let vertices = [
+        [0.0, 0.0, 0.0],
+        [0.0, 8.0, 0.0],
+        [8.0, 0.0, 0.0],
+        [3.0, 0.0001, 0.0002],
+        // Keep the shortest edge below the gap to either endpoint so
+        // the STL importer's nearby-edge pass leaves the junction open.
+        [0.0, 0.0, 2.0],
+    ];
+    let faces = [[0, 1, 2], [0, 3, 4], [3, 2, 4], [0, 4, 1], [2, 1, 4]];
+    compare_synthetic_covered("t-junction.stl", &vertices, &faces);
+}
+
 pub(in crate::case_support) fn compare_synthetic_covered(
     name: &str,
     vertices: &[[f32; 3]],
     triangles: &[[usize; 3]],
 ) {
+    compare_soup(name, &soup_stl(vertices, triangles));
+}
+
+fn compare_soup(name: &str, bytes: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     write_native_presets(root);
-    fs::write(root.join(name), soup_stl(vertices, triangles)).unwrap();
+    fs::write(root.join(name), bytes).unwrap();
     for plural in [false, true] {
         let _ = fs::remove_dir_all(root.join("native-true"));
         let _ = fs::remove_dir_all(root.join("ares-true"));
