@@ -4,6 +4,7 @@ use super::super::{
     ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
     model_settings::Metadata,
     model_xml::{Build, ModelDocument},
+    xml::{XmlRole, deserialize_xml},
 };
 use super::{MODEL, SETTINGS, deferred, invalid};
 use crate::SliceError;
