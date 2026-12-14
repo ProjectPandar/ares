@@ -8,6 +8,7 @@ pub(crate) mod geometry;
 pub(crate) mod item;
 pub(crate) mod placer;
 pub(crate) mod selection;
+mod wide;
 
 use geometry::{NBox, distance, shape_box};
 use item::Item;

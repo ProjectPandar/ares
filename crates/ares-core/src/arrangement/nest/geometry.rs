@@ -8,6 +8,8 @@ use crate::geometry::{
     union_expolygons,
 };
 
+use super::wide::{cmp_wide, mul_u128};
+
 /// `_Box` with its `defined` flag: a box from two corners is defined; a shape's envelope
 /// (`boost::geometry::envelope`) is not, so merging with it keeps the other box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -354,12 +356,28 @@ fn edge_before(e1: (Point, Point), e2: (Point, Point)) -> bool {
     if q1 != q2 {
         return q1 < q2;
     }
-    // pcos = sign * cos² / |p|², compared exactly by cross-multiplying.
-    let sign: i128 = if q1 == 1 || q1 == 2 { -1 } else { 1 };
-    let magnitude =
-        |p: Point| i128::from(p.x()) * i128::from(p.x()) + i128::from(p.y()) * i128::from(p.y());
-    let (c1, c2) = (i128::from(p1.x()), i128::from(p2.x()));
-    let lhs = sign * c1 * c1 * magnitude(p2);
-    let rhs = sign * c2 * c2 * magnitude(p1);
-    if q1 < 2 { lhs > rhs } else { lhs < rhs }
+    // pcos = sign * cos² / |p|², compared exactly by cross-multiplying the
+    // squared factors as full 256-bit products (upstream rational compare).
+    let negative = q1 == 1 || q1 == 2;
+    let magnitude = |p: Point| -> u128 {
+        let x = i128::from(p.x()).unsigned_abs();
+        let y = i128::from(p.y()).unsigned_abs();
+        x * x + y * y
+    };
+    let squared = |p: Point| -> u128 {
+        let c = i128::from(p.x()).unsigned_abs();
+        c * c
+    };
+    let lhs = mul_u128(squared(p1), magnitude(p2));
+    let rhs = mul_u128(squared(p2), magnitude(p1));
+    let ordered = if negative {
+        cmp_wide(&rhs, &lhs)
+    } else {
+        cmp_wide(&lhs, &rhs)
+    };
+    if q1 < 2 {
+        ordered == std::cmp::Ordering::Greater
+    } else {
+        ordered == std::cmp::Ordering::Less
+    }
 }
