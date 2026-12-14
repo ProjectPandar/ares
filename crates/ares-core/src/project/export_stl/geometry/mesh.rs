@@ -47,8 +47,11 @@ impl Mesh {
         })
     }
 
-    pub(crate) fn placed_vertices(&self) -> Result<Vec<Vertex>, SliceError> {
-        self.vertices.iter().map(|p| self.place_vertex(p)).collect()
+    pub(crate) fn placed_vertices(&self, repair: bool) -> Result<Vec<Vertex>, SliceError> {
+        self.vertices
+            .iter()
+            .map(|p| self.place_vertex(p, self.unit_converted || repair))
+            .collect()
     }
 
     /// Vertices under an arranged instance matrix. Mirrors upstream
@@ -84,14 +87,15 @@ impl Mesh {
             .collect()
     }
 
-    fn place_vertex(&self, p: &Vertex) -> Result<Vertex, SliceError> {
+    fn place_vertex(&self, p: &Vertex, round_volume: bool) -> Result<Vertex, SliceError> {
         let mut out = [0.0; 3];
         for (i, component) in out.iter_mut().enumerate() {
             let restored = f64::from(p[i]) + self.center[i];
             let raw = restored as f32;
-            // Unit conversion uses Native's two binary32 rounds (Model.cpp:1675–1703).
-            // Keep the existing exact-restoration restriction for unconverted meshes.
-            if !self.unit_converted && self.offset[i] != 0.0 && f64::from(raw) != restored {
+            // Dropping a shell leaves the pre-repair center in the volume transform.
+            // Model.cpp:1675-1703,3029-3048 rounds that transform to binary32
+            // before applying the instance offset, as for unit conversion.
+            if !round_volume && self.offset[i] != 0.0 && f64::from(raw) != restored {
                 return Err(unsupported(
                     "STL export placement requires exact volume restoration",
                 ));

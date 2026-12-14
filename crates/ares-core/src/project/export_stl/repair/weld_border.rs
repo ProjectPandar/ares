@@ -105,7 +105,7 @@ fn radii(vertices: &[Vertex], faces: &[Face], tolerance: f64) -> Vec<f64> {
 
 type Cell = [i64; 3];
 
-fn neighbors([x, y, z]: Cell) -> impl Iterator<Item = Cell> {
+pub(super) fn neighbors([x, y, z]: Cell) -> impl Iterator<Item = Cell> {
     let adjacent = |c: i64| c.saturating_sub(1)..=c.saturating_add(1);
     adjacent(x)
         .flat_map(move |i| adjacent(y).flat_map(move |j| adjacent(z).map(move |k| [i, j, k])))

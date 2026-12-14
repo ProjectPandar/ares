@@ -24,14 +24,13 @@ pub(super) fn orient_faces(
         return Err(unsupported(OPEN_SHELL));
     };
     // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
-    if vertices.len() > vertex_count {
-        let rings = super::merge_vertices::prepare_split(vertices, &mut oriented)
-            .ok_or_else(|| unsupported(OPEN_SHELL))?;
-        if !rings.is_empty() {
-            soup.provenance =
-                super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
-            return Ok(());
-        }
+    if vertices.len() > vertex_count && !super::front::edge_closed(&oriented) {
+        let rings =
+            super::merge_vertices::prepare_split(vertices, &mut oriented, &mut soup.provenance)
+                .ok_or_else(|| unsupported(OPEN_SHELL))?;
+        soup.provenance =
+            super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
+        return Ok(());
     }
     let components = super::multi::partition(vertices.len(), &oriented);
     // A weld may leave a single inward shell. Resolve it by winding

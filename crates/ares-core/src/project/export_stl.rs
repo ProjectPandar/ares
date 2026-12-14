@@ -318,7 +318,7 @@ fn export_models<'a>(
                 let (instance, volume) = orientations[index];
                 mesh.oriented_vertices(instance, volume)
             } else {
-                mesh.placed_vertices()?
+                mesh.placed_vertices(repair)?
             };
             let bytes = write_binary(&vertices, &mesh.faces)?;
             Ok(StlExport { filename, bytes })
