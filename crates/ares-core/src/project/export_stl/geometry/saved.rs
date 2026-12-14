@@ -1,8 +1,8 @@
 use crate::project::ProjectVolumeType;
 
 use super::{
-    ArchiveLimits, Face, Mesh, ProjectArchive, SliceError, StlUnit, Transform3d, Vertex, invalid,
-    leaf_name, unsupported,
+    ArchiveLimits, Face, Mesh, ProjectArchive, SliceError, StlUnit, Vertex, invalid, leaf_name,
+    unsupported,
 };
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
@@ -46,11 +46,6 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut faces: Vec<Face> = Vec::new();
         for instance in object.instances() {
-            if instance.transform().without_translation() != Transform3d::IDENTITY {
-                return Err(unsupported(
-                    "saved STL export requires translation-only transforms",
-                ));
-            }
             for volume in object.volumes() {
                 append_volume(&mut vertices, &mut faces, instance, volume)?;
             }
@@ -80,11 +75,6 @@ fn append_volume(
 ) -> Result<(), SliceError> {
     if volume.volume_type() != ProjectVolumeType::ModelPart || volume.precise_seam().is_some() {
         return Ok(());
-    }
-    if volume.transform().without_translation() != Transform3d::IDENTITY {
-        return Err(unsupported(
-            "saved STL export requires translation-only transforms",
-        ));
     }
     if volume.cut_connector.is_some() {
         return Err(unsupported(
