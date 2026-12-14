@@ -27,18 +27,21 @@ pub(super) fn supports_build_transform(
     // On the unsliced route a single volume's offset is folded into the
     // build matrices by the writer projection (bbs_3mf.cpp:2337-2358) and
     // the source matrix is written back verbatim (bbs_3mf.cpp:8362-8375),
-    // so neither transform has to start at identity there. The sliced route
-    // keeps the exact-identity admission for one part; for several parts
-    // the loaded volume transforms are translations over centered meshes,
-    // so only their linear parts must vanish.
+    // so neither transform has to start at identity there. Several volumes
+    // are never folded (bbs_3mf.cpp:2341); their component and source
+    // matrices are written back verbatim on the unsliced route
+    // (bbs_3mf.cpp:7555,8362-8375), linear parts included. The sliced
+    // route keeps the exact-identity admission for one part (multipart
+    // affine instances are already refused above).
     let volume_identity = |volume: &crate::ProjectVolume| {
         if volumes.len() == 1 {
             !sliced_route
                 || (volume.transform() == Transform3d::IDENTITY
                     && volume.source_transform() == Transform3d::IDENTITY)
         } else {
-            volume.transform().without_translation() == Transform3d::IDENTITY
-                && volume.source_transform().without_translation() == Transform3d::IDENTITY
+            !sliced_route
+                || (volume.transform().without_translation() == Transform3d::IDENTITY
+                    && volume.source_transform().without_translation() == Transform3d::IDENTITY)
         }
     };
     settings
