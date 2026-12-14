@@ -60,10 +60,18 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
 
 fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>), SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    // bbs_3mf.cpp:227-228,2038-2041: the Slic3r_PE members have no live
+    // importer branch and fall into the final-else skip at :2132-2134;
+    // admit the names and never read their contents.
     if let Some(part) = archive.paths().find(|path| {
         !matches!(
             path.as_str(),
-            MODEL | SETTINGS | "_rels/.rels" | "[Content_Types].xml"
+            MODEL
+                | SETTINGS
+                | "Metadata/Slic3r_PE.config"
+                | "Metadata/Slic3r_PE_model.config"
+                | "_rels/.rels"
+                | "[Content_Types].xml"
         )
     }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
