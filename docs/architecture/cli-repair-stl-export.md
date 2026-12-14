@@ -32,7 +32,14 @@ Measured coverage on the 14-input corpus (premise): the sliced entry
 already succeeds on 10 inputs (9 upstream-modified — planar fills and
 multi-shell reversals — plus the unmodified bridge), and refuses 4 by name.
 Byte equality of the exported repaired STL against Native is the witness
-contract for the 10; the 4 keep refusing.
+contract for the 10; the 4 keep refusing. Two byte rules from the export
+path itself apply on top of the sliced entry's faces: a weld-only outcome
+(every repaired facet a cyclic rotation of the cleaned facet, same order)
+exports the unrotated cleaned faces, because an unmodified volume writes
+no rebuilt mesh (`MeshRepair.cpp:1082`, `:1165`, `:1210`); and a lone patch
+face exports through its border halfedge (`Euler::fill_hole` sets the face
+halfedge to `h`, `CGAL/boost/graph/Euler_operations.h:1186-1198`), one
+cyclic step before the closing-halfedge rotation the sliced entry applied.
 
 ## Deferred
 
