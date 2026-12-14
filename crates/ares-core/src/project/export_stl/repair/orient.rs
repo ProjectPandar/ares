@@ -172,22 +172,19 @@ fn classified_faces(
 }
 
 /// The `orient_soup` core over already cleaned faces: returns the
-/// reoriented, fan-split faces, or `None` when the soup has a
-/// boundary edge, names no non-zero area vote per part, or a cut
-/// edge still shares wrongly after splitting. Parts are the
+/// reoriented, fan-split faces, or `None` when a cut edge still
+/// shares wrongly after splitting. Open soups orient like closed
+/// ones (boundary edges carry no twin, upstream :505-514), and a
+/// zero area vote keeps the seed sign (:553-564). Parts are the
 /// twin-edge-connected groups the upstream assignment seeds
 /// (`MeshRepair.cpp:521-550`), so a multi-component soup orients each
 /// component by its own vote. Duplicated fan vertices are appended
-/// to `vertices`. A later combined orient-then-fill slice calls this
-/// before hole filling.
+/// to `vertices`.
 pub(super) fn orient_cleaned(vertices: &mut Vec<Vertex>, faces: &[Face]) -> Option<Vec<Face>> {
     if faces.is_empty() {
         return None;
     }
     let (twin, groups) = twin_corners(faces);
-    if groups.iter().any(|group| group.len() == 1) {
-        return None;
-    }
     let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin)?;
     let mut oriented = faces.to_vec();
     for (index, face) in oriented.iter_mut().enumerate() {
@@ -320,7 +317,8 @@ fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, EdgeGroups) {
 type ParityAssignment = (Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>);
 
 /// Seed-ordered stack assignment of flip parities with per-part area
-/// votes (`MeshRepair.cpp:521-550`); `None` on zero vote. Parity
+/// votes (`MeshRepair.cpp:521-550`); a zero vote keeps the seed sign
+/// in the caller's flip pass. Parity
 /// conflicts are recorded per corner (`MeshRepair.cpp:545-546`)
 /// instead of failing: the caller decides by shape whether they are
 /// cut edges (fan splitting) or a refusal.
@@ -350,12 +348,6 @@ fn assign_parity(
                 visit_neighbour(faces, twin, (&mut flip, &mut stack, &mut conflict), f, k);
             }
         }
-    }
-    if vote.iter().any(|value| {
-        value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
-            && value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Less)
-    }) {
-        return None;
     }
     Some((
         flip.into_iter().map(|value| value == Some(true)).collect(),

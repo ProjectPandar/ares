@@ -40,7 +40,7 @@ In `crates/ares-core/src/project/export_stl/repair/`:
 - `orient.rs`: drop the boundary-group refusal in `orient_cleaned` (edges used once
   no longer refuse; they already carry no twin) and the zero-vote refusal in
   `assign_parity` (zero vote → seed sign, as upstream). The closed-soup entry
-  `orient_faces` keeps its closed/classify gates, so closed behaviour is unchanged
+  `orient_faces` keeps its closed/classify checks, so closed behaviour is unchanged
   except for the zero-vote case now orienting upstream-style.
 - New `merge_vertices.rs`: `merge_duplicated_in_boundary_cycles` over hole-directed
   boundary cycles (single-use edges walked in reverse, following vertex identity
@@ -62,31 +62,36 @@ failure the caller truncates/restores as today.
 ## Stacking dependency
 
 This slice stacks on the front-phase slice (duplicate-triangle cancellation,
-take-closed extraction, flat/<4 shell drop in place of refusal). The odd-family
-witnesses need the flat drop: orienting fan-splits a singleton face off the main
-shell, the planar fill closes its 3-loop into a two-face shell, and only the drop
-admits the remaining closed shell. Until that branch lands, development bases on
-`0e29313d76` and failing-first is re-run on the final stacked base.
+take-closed extraction, flat/<4 shell drop in place of refusal) and on the
+post-fill resolution and CDT2 quadrilateral slices. The odd-family witnesses
+need the flat drop: orienting fan-splits a singleton face off the main shell,
+the planar fill closes its 3-loop into a two-face shell, and only the drop
+admits the remaining closed shell. Failing-first was run on this stacked base.
 
 ## Witnesses
 
 Parity against live Native in both lanes:
 
 - Sliced route (`cli_repair_sliced`, resaved-by-Native corpus inputs):
-  `mesh-edge-pairing/odd-original.3mf`, `odd-reverse.3mf`, `odd-rotated.3mf`,
-  `crossing-gaps.3mf` — Native repairs 13→12 triangles (a filled two-face shell is
-  dropped); Ares refuses before this slice.
+  `mesh-edge-pairing/odd-original.3mf`, `odd-reverse.3mf`, `odd-rotated.3mf`
+  — Native repairs 13→12 triangles (a filled two-face shell is
+  dropped); Ares refuses before this slice. (`crossing-gaps.3mf` is
+  not a sliced witness: Native itself exits 155 slicing it, repaired
+  or not, so no sliced parity case exists for it at this slice.)
 - Sliced route, synthetic: open-top cube with one side face flipped
   (`flipped-face-cube`) — orienting flips the face back but fan-splitting duplicates
   the top-loop corners it touches, branching the boundary cycle; the merge step is
   what rejoins the loop for the planar fill. Refused before, byte-equal after.
-- Raw route, synthetic STL of the same flipped-face open cube: exported bytes equal
-  Native's repaired bytes on both `--export-stl` routes. (The corpus `.3mf`
-  witnesses cannot ride the raw route yet: Ares raw STL export refuses auxiliary
-  archive members before repair — a separate entry slice, not this one.)
+- Raw route, synthetic STLs (`export_stl` repair-route tests): the same
+  flipped-face open cube (its quad patch diagonal is decided by the stacked
+  CDT2 phase) and the `crossing-gaps` mesh as a synthetic STL — Native
+  completes its raw repair export (13→12 triangles) even though slicing it
+  exits 155, so the export route is its parity witness. The corpus `.3mf`
+  files themselves cannot ride the raw route (Ares raw STL export refuses
+  auxiliary archive members before repair — a separate entry slice).
 - Negative controls stay refused: `contradiction-rollback.stl` (needs general fill
   after merge-dup; still refused), `duplicate-minimal` inputs (still refused).
 
 Deferred (stay named refusals): CGAL orient fallback (above), `close_cracks`
 stitch/snap staging, nested facing planar groups and general `triangulate_hole`
-loops, post-fill reversal of inward filled shells.
+loops.

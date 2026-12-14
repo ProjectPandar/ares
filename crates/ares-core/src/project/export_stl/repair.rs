@@ -5,6 +5,7 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod cdt2;
 mod front;
+mod merge_vertices;
 mod multi;
 mod orient;
 mod planar;
@@ -53,6 +54,14 @@ pub(super) fn exact_cleanup_sliced(
                 return Ok(provenance);
             }
             // A failed orientation may have appended duplicated
+            // vertices (fan splitting); the hole fill below works on
+            // the original vertex array.
+            vertices.truncate(vertex_count);
+            *faces = original.clone();
+            if let Ok(provenance) = merge_vertices::orient_then_fill(vertices, faces) {
+                return Ok(provenance);
+            }
+            // A failed orient-then-fill may have appended duplicated
             // vertices (fan splitting); the hole fill below works on
             // the original vertex array.
             vertices.truncate(vertex_count);

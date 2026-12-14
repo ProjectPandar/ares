@@ -1,16 +1,10 @@
 //! Exact-planar hole fill for the sliced repair route
 //! (`MeshRepair.cpp:761-837` `fill_holes`, planar-loop case), plus
 //! the single-diagonal quadrilateral rule (`quad.rs`) and per-shell
-//! admission when a volume holds several shells.
-//!
-//! A loop whose points lie in one plane is filled by upstream through
-//! the 2D constrained Delaunay phase of `triangulate_hole`
-//! (`MeshRepair.cpp:827-831`); every triangulation of the loop spans
-//! the same planar region, so the deterministic ear clipping here
-//! produces the same sliced surface without replicating CGAL's
-//! connectivity. Exported meshes would expose the connectivity
-//! itself, so this path is wired only into the sliced routes; every
-//! check failure returns the closed-shell refusal unchanged.
+//! admission when a volume holds several shells. Upstream fills a
+//! planar loop through the CDT2 phase of `triangulate_hole`
+//! (:827-831); ear clipping matches the sliced surface. Failure
+//! returns the closed-shell refusal unchanged.
 
 use std::collections::{HashMap, HashSet};
 
@@ -33,28 +27,30 @@ pub(super) fn fill_planar_holes(
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
     let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
+    let (filled, grouped) = fill_cleaned(vertices, &cleaned, &provenance)?;
+    *faces = filled;
+    Ok(grouped)
+}
+
+/// `fill_planar_holes` over already-cleaned faces (orient-then-fill passes oriented, rejoined faces).
+pub(super) fn fill_cleaned(
+    vertices: &[Vertex],
+    cleaned: &[Face],
+    provenance: &[Vec<usize>],
+) -> Result<(Vec<Face>, Vec<Vec<usize>>), crate::SliceError> {
+    let Some((filled, patch_counts)) = plan_fill(vertices, cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
-    // Upstream order after the per-unit fill: flat shells drop
-    // first (`MeshRepair.cpp:1119-1122`, via `front::admitted_shells`),
-    // then `resolve_shells` classification (:952-971) drops or
-    // reverses the survivors by winding. When every shell is
-    // dropped the result is empty; the whole-soup caller treats
-    // that as a refusal, while a remainder-only caller accepts it.
+    // Upstream order after filling: flat shells drop first (:1119-1122,
+    // via `front::admitted_shells`), then resolution (:952-971) by winding.
+    // Empty result: whole-soup callers refuse it, remainder-only accept it.
     let filled_components = super::multi::partition(vertices.len(), &filled);
     let admitted = super::front::admitted_shells(vertices, &filled, &filled_components)?;
     let (kept_filled, kept) =
         super::resolve::resolve_admitted(vertices, &filled, &filled_components, &admitted)?;
-    let cleaned_components = super::multi::partition(vertices.len(), &cleaned);
-    // `plan_fill` groups faces per shell (cleaned faces of the shell,
-    // then its patch faces) to match upstream's per-shell export
-    // order, and `filled` assembles shells in cleaned-component
-    // order, so kept positions align. Patch faces have no source
-    // face; they carry an empty provenance group, so the paint
-    // remap leaves them at the default state (see
-    // `domain/repair.rs`). Dropped shells contribute neither faces
-    // nor provenance.
+    let cleaned_components = super::multi::partition(vertices.len(), cleaned);
+    // Per-shell grouping matches upstream export order; patch faces carry
+    // an empty group (see `domain/repair.rs`). Dropped shells drop both.
     let mut grouped = Vec::with_capacity(kept_filled.len());
     for &position in &kept {
         grouped.extend(
@@ -64,8 +60,7 @@ pub(super) fn fill_planar_holes(
         );
         grouped.resize(grouped.len() + patch_counts[position], Vec::new());
     }
-    *faces = kept_filled;
-    Ok(grouped)
+    Ok((kept_filled, grouped))
 }
 
 fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<usize>)> {
