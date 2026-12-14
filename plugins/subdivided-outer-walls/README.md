@@ -1,6 +1,6 @@
-# Subdivided outer walls (Rust sample)
+# Subdivided outer walls (Rust and JavaScript samples)
 
-This sample uses the public Rust `Perimeters` hook to print each outer wall
+This sample uses the public `Perimeters` hook to print each outer wall
 above the first layer as two half-height passes on the same XY outline. On a
 0.20 mm layer with nominal top Z, the lower pass prints at Z minus 0.10 mm,
 then the full-height inner wall prints at Z, then the upper pass prints at Z.
@@ -22,6 +22,20 @@ selects the capability through its `plugins` and `slicing_pipeline_plugin`
 entries; those settings do not install the code. Without an attached session,
 or with the capability registered but unselected, the sample does not change
 the export bytes.
+
+## JavaScript attachment
+
+[`subdivided.js`](subdivided.js) applies the same edits to the same prism.
+Use [`declaration.json`](declaration.json) with the fixture's existing
+capability selection. For a one-shot CLI slice, pass
+`--ares-js-plugin subdivided.js` and `--ares-plugin-declaration
+declaration.json`, using the paths to these files. The CLI expects the pinned
+`ares-gcode-js-runner.wasm` beside the executable. In the browser, pass the
+source and declaration text as `jsGCodePlugin: { source, declarationJson }`
+to `sliceProject`. See the
+[JavaScript subdivided specification](../../docs/architecture/plugin-p4-js-subdivided-walls.md).
+The JavaScript and Rust samples produce byte-identical exports on the
+fixture.
 
 ## Run locally
 
