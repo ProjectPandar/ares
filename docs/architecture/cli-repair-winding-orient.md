@@ -84,11 +84,14 @@ dropped — the existing `cleaned_faces` semantics):
   closed and unpinched (`closed_shell` accepts it; pinched vertices
   upstream's fan splitting would duplicate are separated by the
   duplication instead);
-- for a multi-component result, each component independently passes
-  the per-shell checks of the single-shell path (closed and
-  unpinched, enclosing volume, self-intersection bail allowance),
-  and the oriented components then take the upstream classification
-  (`resolve_shells`, `MeshRepair.cpp:946-971`) applied, not refused:
+- every resulting shell, one or several, then takes the upstream
+  classification (`resolve_shells`, `MeshRepair.cpp:946-971`) applied,
+  not refused. Each shell independently passes the per-shell checks
+  (closed and unpinched, enclosing volume under the absolute-volume
+  flat test of `MeshRepair.cpp:1120`, self-intersection bail
+  allowance); a single resulting shell has no enclosing shell and
+  no crossing partner, so its target sign is positive and it is
+  reversed exactly when the area vote left it at negative sign:
   crossing components are solids kept at positive sign, other
   components must separate zero from nonzero winding, components
   classified empty are removed and components whose target sign
@@ -158,9 +161,11 @@ Ported steps, named after the upstream function so a later combined
    refuses, keeping today's closed-shell error instead of upstream's
    CGAL fallback (`MeshRepair.cpp:1051-1055`).
 
-The result then flows through the existing gates unchanged (flat-shell
-refusal, overly self-intersecting refusal, weld detection with the
-`rotate_right(1)` export rotation, and the domain provenance paint
+The result then flows through the classification checks (flat-shell
+refusal under the absolute-volume test, overly self-intersecting
+refusal, weld detection with the export rotation of the classification
+path — reversed shells without the closing-halfedge rotation, kept
+shells with it — and the domain provenance paint
 remap: a flip swaps two corners of one face and the rotation is
 cyclic, so each output face keeps its cleaned-face provenance group
 and facet paint transplants exactly as upstream's saved-painting
