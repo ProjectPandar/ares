@@ -36,6 +36,7 @@ mod seam_visibility;
 mod skirt;
 #[path = "belt_print/spiral.rs"]
 mod spiral;
+#[cfg(target_os = "linux")]
 #[path = "belt_print/support_necessity.rs"]
 mod support_necessity;
 #[path = "belt_print/tree_styles.rs"]
