@@ -152,12 +152,7 @@ fn plain(
             }
         }
     }
-    if doc.metadata.iter().any(|entry| {
-        !matches!(
-            entry.name.as_str(),
-            "Application" | "OrcaSlicer" | "slic3rpe:Version3mf"
-        )
-    }) || pairs.iter().any(|(object, item)| {
+    if pairs.iter().any(|(object, item)| {
         item.path.is_some()
             || !item.printable
             || object.mesh.as_ref().is_some_and(|geometry| {
