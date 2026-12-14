@@ -38,6 +38,9 @@ mod saved_affine;
 #[path = "export_3mf/saved_affine_single_volume.rs"]
 mod saved_affine_single_volume;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_arrange.rs"]
+mod saved_arrange;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_fuzzy_painted.rs"]
 mod saved_fuzzy_painted;
 #[cfg(target_os = "linux")]
@@ -52,6 +55,9 @@ mod saved_nonordinary;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_nonprintable_instances.rs"]
 mod saved_nonprintable_instances;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_orient.rs"]
+mod saved_orient;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_painted.rs"]
 mod saved_painted;
@@ -70,6 +76,8 @@ mod saved_supports_painted;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
+#[path = "export_3mf/stl_orient_default.rs"]
+mod stl_orient_default;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
 
