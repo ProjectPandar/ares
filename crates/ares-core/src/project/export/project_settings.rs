@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Value, ser::PrettyFormatter};
 
-use crate::options::{flush_matrix, format_number, json_deserialize::decode};
+use crate::options::{
+    canonical_point, canonical_point_group, canonical_scalar_point, flush_matrix, format_number,
+    json_deserialize::decode,
+};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions};
 
@@ -285,6 +288,9 @@ fn wire_element(kind: OptionValueKind, value: RawConfigValue) -> Result<Value, S
         return Ok(Value::String(format_number(value)));
     }
     Ok(Value::String(match kind {
+        _ if text.is_empty() || text == "nil" => text,
+        OptionValueKind::Points => canonical_point(&text),
+        OptionValueKind::PointsGroups => canonical_point_group(&text),
         OptionValueKind::Percent
         | OptionValueKind::Percents
         | OptionValueKind::PercentsNullable
@@ -292,7 +298,7 @@ fn wire_element(kind: OptionValueKind, value: RawConfigValue) -> Result<Value, S
         {
             format!("{text}%")
         }
-        OptionValueKind::Point => text.replace('x', ","),
+        OptionValueKind::Point => canonical_scalar_point(&text).map_err(invalid)?,
         _ => text,
     }))
 }
