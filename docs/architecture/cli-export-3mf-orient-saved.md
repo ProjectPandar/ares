@@ -103,7 +103,9 @@ single-part admission for emitting a rotated instance transform
 (`project/export/saved/transform.rs`, `supports_build_transform`); the two
 resource fixtures above carry a Z-offset volume transform, so arrange keeps
 the named refusal for them while orient (which rotates volumes, leaving
-instances translation-only) still admits them. After load
+instances translation-only) still admits them; when the writer's
+single-part transform fold for such volumes lands, these shapes may become
+admissible here without further route changes. After load
 and the shape check (non-matching shapes keep the named
 `unsupported 3MF export option --arrange` refusal, result `-2`), apply the
 existing saved-project arrange (`plater::arrange_cli_saved_project`,
@@ -127,3 +129,27 @@ compare, plus the plain control. The arrange result's rotated instance
 transform reaches the writer through the build item
 (`project/export/saved/instances.rs:14-29` admits supported rotated instances,
 as the plain route already does for saved rotated instances).
+
+## STL inputs with `--orient 1` and default arrangement
+
+Premise: the 70 tracked STL inputs are refused on this route only because the
+STL orient admission requires `Placement::None`, while the default placement
+without `--arrange 0` is arrangement. Upstream orients before arranging for
+every input kind (`OrcaSlicer.cpp:5270-5288` before `:5619-6270`), and the
+Ares STL export branch already composes both: orient is applied before
+placement/arrangement in `load_and_place_with_preparation`
+(`project_slice/profile_entry.rs:195-215`), reached from
+`export_imported_stl_3mf_with_arrange_options`
+(`project/export/stl.rs:65-78`).
+
+Drop the placement conjunct from the STL orient admission (keeping the
+single-input, unsliced, and no-default-filament-refresh conditions). The
+sliced route, orient values other than 1, and the refresh-without-loads
+combination keep their current refusals.
+
+Witnesses: six tracked STL inputs (`tests/parity/arachne/hole.stl`,
+`neck.stl`, `short-branch.stl`, `wide.stl` in the same directory,
+`tests/parity/irregular-tetrahedron.stl`, and
+`tests/parity/non-symmetric-wedge.stl`), run as
+`--orient 1 --export-3mf export.3mf <input>` in both lanes against live
+Native with ordered archive-member compare, plus the plain control.
