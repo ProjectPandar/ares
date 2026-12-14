@@ -117,12 +117,27 @@ impl<'a> CliUnsliced3mf<'a> {
         let settings = match embedded {
             Some(embedded) => {
                 loaded_metadata = embedded.metadata;
-                project_settings::write_embedded(
-                    embedded.settings,
-                    embedded.bbl_family,
-                    overrides,
-                    &mut object,
-                )?
+                match embedded.settings {
+                    Some(settings) => project_settings::write_embedded(
+                        settings,
+                        embedded.bbl_family,
+                        overrides,
+                        &mut object,
+                    )?,
+                    // No settings member was loaded (bbs_3mf.cpp:2042 branch
+                    // skipped): the empty config is completed from defaults
+                    // (OrcaSlicer.cpp:4255-4256) unless preset files were
+                    // supplied, which keep the CLI-preset path.
+                    None if presets.settings.is_empty() && presets.filaments.is_empty() => {
+                        project_settings::write_embedded(
+                            crate::project::raw_settings::ProjectSettingsRaw::default(),
+                            embedded.bbl_family,
+                            overrides,
+                            &mut object,
+                        )?
+                    }
+                    None => project_settings::write(&presets)?,
+                }
             }
             None => project_settings::write(&presets)?,
         };
