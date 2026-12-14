@@ -200,9 +200,19 @@ pub(in crate::project::export) fn from_saved_selection(
                     .iter()
                     .enumerate()
                     .map(|(volume_index, volume)| {
+                        let occurrence = object.volumes()[..volume_index]
+                            .iter()
+                            .filter(|prior| prior.id() == volume.id())
+                            .count();
+                        let part_settings = settings
+                            .parts
+                            .iter()
+                            .filter(|entry| entry.id == volume.id())
+                            .nth(occurrence)
+                            .ok_or_else(|| deferred("expected saved part settings"))?;
                         let mut part = saved_part(
                             volume,
-                            &settings.parts,
+                            part_settings,
                             full_cli_slice,
                             offset_seeds.contains(&volume.id()),
                         )?;
