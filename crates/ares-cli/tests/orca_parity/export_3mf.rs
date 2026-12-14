@@ -44,6 +44,8 @@ mod plain_negative_winding;
 mod plain_pid;
 #[path = "export_3mf/plain_project_settings.rs"]
 mod plain_project_settings;
+#[path = "export_3mf/plain_reqext.rs"]
+mod plain_reqext;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
 #[path = "export_3mf/plain_type.rs"]
