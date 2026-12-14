@@ -36,6 +36,7 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
 
     let mut plates = Vec::with_capacity(settings.plates.len());
     let mut plate_ids = BTreeSet::new();
+    let mut seen_tuples = BTreeSet::new();
     let mut saved_labels = BTreeMap::new();
     for plate in &settings.plates {
         let id = parse_u32(required_value(&plate.metadata, "plater_id")?, "plate ID")?;
@@ -59,19 +60,19 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
             )?;
             // `bbs_3mf.cpp:4986-5004,2466-2499`: the first entry claims the
             // object even with ID zero; only that entry can assign a loaded label.
+            // Later entries for the same instance are dropped, as
+            // `obj_inst_map.emplace` keeps the first (`:5002`).
             let loaded = first_objects.insert(object_id);
-            if identify_id != 0
-                && saved_labels
-                    .insert(
-                        (object_id, instance_id),
-                        SavedLabel {
-                            identify_id,
-                            loaded,
-                        },
-                    )
-                    .is_some()
-            {
-                return Err(invalid("repeated plate instance identity"));
+            if !seen_tuples.insert((object_id, instance_id)) {
+                continue;
+            }
+            if identify_id != 0 {
+                saved_labels
+                    .entry((object_id, instance_id))
+                    .or_insert(SavedLabel {
+                        identify_id,
+                        loaded,
+                    });
             }
             instances.push([object_id, instance_id, identify_id]);
         }
