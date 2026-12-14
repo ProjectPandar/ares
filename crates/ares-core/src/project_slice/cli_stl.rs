@@ -1,5 +1,7 @@
 //! Native CLI's apply and process passes for arranged STL inputs.
 
+use std::collections::HashSet;
+
 use crate::{
     GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
     ProjectVolumeType, SliceError, SlicedPlate, SlicerContext, profiles::Placement,
@@ -227,14 +229,46 @@ pub fn arranged_instance_placements(
             )?;
             let project = &loaded.project;
             let mut placements = Vec::new();
+            let mut covered = HashSet::new();
             for plate in project.plates() {
                 for identity in plate.instances() {
+                    covered.insert((identity[0], identity[1]));
                     placements.push(placed_instance(project, identity)?);
                 }
             }
+            // Instances the arrangement left off every plate still export
+            // (`export_models` writes every object, `OrcaSlicer.cpp:8332`)
+            // at the transform the arrange left them with: the setter
+            // applies only arranged items (`ModelArrange.cpp:105-118`), so
+            // unplaced instances keep their loaded transform.
+            placements.extend(missing_placements(project, &covered)?);
             Ok(placements)
         },
     )
+}
+
+fn missing_placements(
+    project: &Project,
+    covered: &HashSet<(u32, u32)>,
+) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
+    let mut placements = Vec::new();
+    for object in project.objects() {
+        for instance in object.instances() {
+            let key = (object.id(), instance.instance_id());
+            if covered.contains(&key) {
+                continue;
+            }
+            let identity = [
+                object.id(),
+                instance.instance_id(),
+                instance
+                    .saved_identify_id()
+                    .unwrap_or_else(|| instance.labeled_id()),
+            ];
+            placements.push(placed_instance(project, &identity)?);
+        }
+    }
+    Ok(placements)
 }
 
 fn placed_instance(
