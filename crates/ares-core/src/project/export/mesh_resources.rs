@@ -85,6 +85,42 @@ impl MeshResources {
 }
 
 impl MeshResources {
+    /// Plain-route sharing plan for expanded single-part objects
+    /// (`bbs_3mf.cpp:7371-7396`): the first object carrying a sharing
+    /// key defines its mesh resource; later objects with the same key
+    /// reuse the defining object's resource.
+    pub(super) fn for_plain(objects: &[Object], keys: &[u32]) -> Option<Self> {
+        if objects.is_empty()
+            || objects.len() != keys.len()
+            || objects.iter().any(|object| object.parts.len() != 1)
+        {
+            return None;
+        }
+        let mut owners: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut plan = Vec::with_capacity(objects.len());
+        for (index, key) in keys.iter().enumerate() {
+            match owners.get(key) {
+                Some(&owner) => plan.push(vec![Slot {
+                    offset: 0,
+                    fresh: false,
+                    owner: Some((owner, 0)),
+                }]),
+                None => {
+                    owners.insert(*key, index);
+                    plan.push(vec![Slot {
+                        offset: 0,
+                        fresh: true,
+                        owner: None,
+                    }]);
+                }
+            }
+        }
+        let any_reuse = plan.iter().flatten().any(|slot| !slot.fresh);
+        any_reuse.then_some(Self { objects: plan })
+    }
+}
+
+impl MeshResources {
     /// Selection-scope plan (multi-plate sliced selection): every object is
     /// planned, non-split volumes keep a fresh slot, and the plan exists
     /// only when some volume reuses another's resource.
