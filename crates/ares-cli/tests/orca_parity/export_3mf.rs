@@ -16,6 +16,8 @@ mod comparison_tests;
 mod custom_gcodes;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
+#[path = "export_3mf/layer_ranges.rs"]
+mod layer_ranges;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
 mod legacy_array_dispatch;
 #[path = "export_3mf/legacy_feature_filament.rs"]
