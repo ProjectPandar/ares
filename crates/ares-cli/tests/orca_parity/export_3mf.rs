@@ -36,6 +36,8 @@ mod plain_metadata;
 mod plain_negative_winding;
 #[path = "export_3mf/plain_project_settings.rs"]
 mod plain_project_settings;
+#[path = "export_3mf/plain_slic3r_pe.rs"]
+mod plain_slic3r_pe;
 #[path = "export_3mf/plate_membership.rs"]
 mod plate_membership;
 #[path = "export_3mf/record_tuples.rs"]
