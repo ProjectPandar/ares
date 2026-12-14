@@ -137,11 +137,6 @@ fn export_stls_arranged_inner<'a>(
         let input_objects = geometry::load(input, filename, unit)?;
         if is_stl {
             let mut model = ImportedStl::read(input, filename)?;
-            if orient && model.repaired_solid_volume().is_none() {
-                return Err(unsupported(
-                    "STL export orientation requires a closed import mesh",
-                ));
-            }
             if let Some(unit) = unit {
                 model.convert_to_millimeters(unit);
             }
@@ -254,7 +249,7 @@ fn export_models<'a>(
         if orient && is_stl {
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
-            let (model, solid_volume) = geometry::load_orient_model(input)?;
+            let (model, solid_volume) = geometry::load_orient_model(input, filename)?;
             objects.push(geometry::mesh_from_model(&model, filename, unit)?);
             let mut imported = ImportedStl::from_model(&model, solid_volume, filename);
             if let Some(unit) = unit {
