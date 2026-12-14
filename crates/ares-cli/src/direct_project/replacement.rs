@@ -17,6 +17,7 @@ pub(super) struct Options<'a> {
     pub datadir: Option<&'a Path>,
     pub overrides: &'a ConfigOverrides,
     pub refresh_settings: Option<&'a str>,
+    pub orient: bool,
 }
 
 pub(super) fn slice(
@@ -69,7 +70,7 @@ pub(super) fn slice(
             plate: Some(plate),
             overrides: options.overrides,
             placement: Placement::None,
-            orient: false,
+            orient: options.orient,
             sliced_plate,
         },
         refresh.as_ref(),
