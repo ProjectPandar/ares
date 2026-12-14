@@ -46,6 +46,8 @@ mod raw_convert_unit;
 mod raw_orient;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
+#[path = "export_stl/repair_route.rs"]
+mod repair_route;
 #[path = "export_stl/repeated_corner_closed.rs"]
 mod repeated_corner_closed;
 #[path = "export_stl/rotation.rs"]
@@ -132,11 +134,6 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
             &["--export-stl", "--arrange", "1", "Valid.stl"][..],
             254,
             "--arrange",
-        ),
-        (
-            &["--export-stl", "--repair", "Open.3mf"][..],
-            254,
-            "unsupported STL repair",
         ),
         (
             &["--export-stls", "not-dir", "Valid.stl"][..],

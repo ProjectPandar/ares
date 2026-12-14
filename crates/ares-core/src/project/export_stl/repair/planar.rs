@@ -116,6 +116,7 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<us
     let mut patches: Vec<Vec<Face>> = vec![Vec::new(); components.len()];
     let mut cycles = Vec::new();
     for ring in cycles_of(&boundary)? {
+        let ring = super::quad::upstream_start(cleaned, &ring)?;
         if let Some(cycle) = prepare(vertices, &ring, tol) {
             cycles.push(cycle);
         } else if ring.len() == 4 {
