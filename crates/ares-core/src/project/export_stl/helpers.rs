@@ -12,9 +12,10 @@ pub(super) fn unsupported(reason: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(reason.to_owned())
 }
 
-/// Sliced-route variant (`docs/architecture/cli-repair-planar-hole-fill.md`):
-/// exact cleanup plus the exact-planar hole fill. Only the sliced
-/// repair path calls this; STL export stays on `repair::exact_cleanup`.
+/// Sliced-entry variant (`docs/architecture/cli-repair-planar-hole-fill.md`):
+/// exact cleanup plus closed takes, reorientation and the exact-planar
+/// hole fill. Both the sliced repair path and the raw STL export route
+/// call this entry.
 pub(crate) fn exact_cleanup_indexed_sliced(
     vertices: &mut Vec<[f32; 3]>,
     faces: &mut Vec<[usize; 3]>,
