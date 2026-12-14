@@ -140,7 +140,7 @@ fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        let input_objects = geometry::load(input, filename, unit)?;
+        let input_objects = geometry::load(input, filename, unit, false)?;
         if input_objects.iter().any(|mesh| mesh.from_saved_project) {
             return Err(unsupported("saved STL export does not support arrangement"));
         }
@@ -275,14 +275,14 @@ fn export_models<'a>(
             // plain-decomposition orientation models. The inferred unit
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
-            let meshes = geometry::load(input, filename, unit)?;
+            let meshes = geometry::load(input, filename, unit, false)?;
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
             }
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            objects.extend(geometry::load(input, filename, unit)?);
+            objects.extend(geometry::load(input, filename, unit, repair)?);
         }
     }
     // Orientation rotates volumes, then recenters and grounds
@@ -319,10 +319,7 @@ fn export_models<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, mut mesh)| {
-            if repair {
-                if mesh.from_saved_project {
-                    return Err(unsupported("saved STL export does not support repair"));
-                }
+            if repair && !mesh.from_saved_project {
                 repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
             }
             let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
