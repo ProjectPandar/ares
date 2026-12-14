@@ -42,6 +42,8 @@ mod plain_metadata_names;
 mod plain_multi;
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
+#[path = "export_3mf/plain_painted.rs"]
+mod plain_painted;
 #[path = "export_3mf/plain_pid.rs"]
 mod plain_pid;
 #[path = "export_3mf/plain_project_settings.rs"]
