@@ -94,22 +94,9 @@ fn compare_fifo(input: &[u8], selection: &str, advisories: &[bool]) {
     let terminal = json!({"message":"All done, Success","plate_count":advisories.len(),"plate_index":0,"plate_percent":100,"total_percent":100});
     assert_eq!(native.last(), Some(&terminal), "{root:?}");
     assert_eq!(ares.last(), Some(&terminal), "{root:?}");
-    // OrcaSlicer.cpp:7241 publishes the finished update on the last plate,
-    // :7298 resets plate info to plate zero (progress reset at :306), and
-    // :8114 publishes All done. Native's callback thread samples the
-    // shared fields when it wakes, so its final finished record is either
-    // (last plate, 100) or the reset (0, 0); accept exactly those two
-    // variants for that record. Ares writes synchronously and always
-    // emits (last plate, 100), enforced by the exact-match arm.
-    let final_finished = native
-        .iter()
-        .rposition(|record| record["message"] == "Slicing finished");
     let mut remaining = ares.iter();
-    for (index, record) in native.iter().enumerate() {
-        let matched = remaining.any(|candidate| {
-            *candidate == *record
-                || (Some(index) == final_finished && reset_finished(record, candidate))
-        });
+    for record in &native {
+        let matched = remaining.any(|candidate| fifo_case::record_matches(record, candidate));
         assert!(matched, "missing ordered record {record} at {root:?}");
     }
 }
@@ -186,19 +173,4 @@ fn check_fifo_artifacts(
         );
     }
     compare_slice_artifacts(control, pipe, generator, count);
-}
-
-/// The reset variant of Native's final finished record (see the
-/// OrcaSlicer.cpp:7241/:7298/:8114 note in `compare_fifo`): plate fields
-/// reset to zero, everything else equal to the Ares (last plate, 100)
-/// record it must still match.
-fn reset_finished(native: &Value, ares: &Value) -> bool {
-    native["message"] == "Slicing finished"
-        && native["plate_index"] == 0
-        && native["plate_percent"] == 0
-        && ares["message"] == "Slicing finished"
-        && ares["plate_count"] == native["plate_count"]
-        && ares["total_percent"] == native["total_percent"]
-        && ares["plate_percent"] == 100
-        && ares["plate_index"] == ares["plate_count"]
 }
