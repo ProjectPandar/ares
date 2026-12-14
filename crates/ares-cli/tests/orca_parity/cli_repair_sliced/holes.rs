@@ -1,4 +1,13 @@
-use super::{box_mesh, compare_resaved, joined_mesh};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+use super::{box_mesh, compare_input, compare_resaved, joined_mesh, materialize, mesh_fixture};
+use crate::{
+    OrcaRunner, artifacts,
+    case_support::cli_no_check::{gcode, inventory, run},
+};
 
 /// Cube at +/-5 with the top face (z = 5) removed: one horizontal
 /// planar boundary cycle.
@@ -133,4 +142,100 @@ fn two_open_top_cubes() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
 #[test]
 fn cli_repair_planar_two_shells_saved_volume_matches_native() {
     compare_resaved("open-two-shells.3mf", two_open_top_cubes());
+}
+
+fn duplicate_box(extra: &[[usize; 3]]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, mut triangles) = box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]);
+    triangles.extend(extra.iter().copied());
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_majority_opposite_duplicate_saved_volume_matches_native() {
+    let fixture = materialize(
+        "majority-opposite.3mf",
+        &mesh_fixture(duplicate_box(&[[0, 2, 1], [0, 1, 2]])),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_tie_duplicate_in_surviving_region_saved_volume_matches_native() {
+    let fixture = materialize(
+        "tie-surviving.3mf",
+        &mesh_fixture(duplicate_box(&[[0, 1, 2]])),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_tie_duplicate_own_region_saved_volume_matches_native() {
+    let sheet = (
+        vec![[15.0, -5.0, -5.0], [15.0, 5.0, -5.0], [15.0, 0.0, 5.0]],
+        vec![[0, 1, 2], [0, 2, 1]],
+    );
+    let mesh = joined_mesh(vec![box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]), sheet]);
+    let fixture = materialize("tie-own-region.3mf", &mesh_fixture(mesh));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_flat_shell_beside_voluminous_saved_volume_matches_native() {
+    let mesh = joined_mesh(vec![
+        box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]),
+        box_mesh([8.0, -5.0, -5.0], [18.0, 5.0, -4.9996]),
+    ]);
+    let fixture = materialize("flat-beside.3mf", &mesh_fixture(mesh));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_excluded_high_valence_direct_stl_matches_native() {
+    let input = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/stl-closed-import-repair/excluded-high-valence.stl");
+    compare_direct_stl(&input);
+}
+
+fn compare_direct_stl(input: &Path) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-repair-front-direct-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let profiles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OrcaSlicer/resources/profiles");
+    let machine = profiles.join("Snapmaker/machine/Snapmaker U1 (0.4 nozzle).json");
+    let process = profiles.join("Snapmaker/process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
+    let filament = profiles.join("Snapmaker/filament/Generic PETG @U1 0.4 nozzle.json");
+    let mut argv: Vec<OsString> = [
+        "--debug".into(),
+        "0".into(),
+        "--load-settings".into(),
+        format!("{};{}", machine.display(), process.display()).into(),
+        "--load-filaments".into(),
+        filament.into_os_string(),
+        "--repair".into(),
+        "--arrange".into(),
+        "1".into(),
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+    ]
+    .to_vec();
+    argv.push(input.as_os_str().to_owned());
+    let native = run(runner.bin(), &root, "native", &argv);
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(ares.status.code(), Some(0), "{root:?}");
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    assert!(
+        !gcode(&native_cwd).is_empty() && gcode(&ares_cwd) == gcode(&native_cwd),
+        "G-code differs: {root:?}"
+    );
 }

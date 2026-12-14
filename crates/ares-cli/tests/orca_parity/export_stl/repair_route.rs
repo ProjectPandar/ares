@@ -73,8 +73,123 @@ fn cli_repair_stl_route_float_volume_matches_native() {
 }
 
 #[test]
-fn cli_repair_stl_route_excluded_high_valence_refused() {
-    compare_refused("tests/parity/stl-closed-import-repair/excluded-high-valence.stl");
+fn cli_repair_stl_route_excluded_high_valence_matches_native() {
+    compare_covered("tests/parity/stl-closed-import-repair/excluded-high-valence.stl");
+}
+
+#[test]
+fn cli_repair_stl_route_excluded_open_matches_native() {
+    compare_covered("tests/parity/stl-closed-import-repair/excluded-open.stl");
+}
+
+#[test]
+fn cli_repair_stl_route_excluded_degenerate_matches_native() {
+    compare_covered("tests/parity/stl-closed-import-repair/excluded-degenerate.stl");
+}
+
+#[test]
+fn cli_repair_stl_route_majority_opposite_duplicate_matches_native() {
+    let (vertices, mut triangles) = tetra_mesh([0.0, 0.0, 0.0]);
+    triangles.push([0, 2, 1]);
+    triangles.push([0, 1, 2]);
+    compare_synthetic_covered("majority-opposite.stl", &vertices, &triangles);
+}
+
+#[test]
+fn cli_repair_stl_route_tie_duplicate_in_surviving_region_matches_native() {
+    let (vertices, mut triangles) = tetra_mesh([0.0, 0.0, 0.0]);
+    triangles.push([0, 1, 2]);
+    compare_synthetic_covered("tie-surviving.stl", &vertices, &triangles);
+}
+
+#[test]
+fn cli_repair_stl_route_tie_duplicate_own_region_matches_native() {
+    let (mut vertices, mut triangles) = tetra_mesh([20.0, 0.0, 0.0]);
+    vertices.extend([[0.0, 0.0, 0.0], [0.0, 9.0, 0.0], [12.0, 0.0, 0.0]]);
+    triangles.push([4, 5, 6]);
+    triangles.push([4, 6, 5]);
+    compare_synthetic_covered("tie-own-region.stl", &vertices, &triangles);
+}
+
+#[test]
+fn cli_repair_stl_route_flat_shell_beside_voluminous_matches_native() {
+    let (vertices, triangles) = joined_mesh(vec![
+        tetra_mesh([0.0, 0.0, 0.0]),
+        flat_tetra_mesh([20.0, 0.0, 0.0]),
+    ]);
+    compare_synthetic_covered("flat-beside.stl", &vertices, &triangles);
+}
+
+/// Outward tetrahedron with vertices A, B, C, D at +shift, +x, +y, +z arms.
+fn tetra_mesh(shift: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let [x, y, z] = shift;
+    let vertices = vec![
+        [x, y, z],
+        [x + 10.0, y, z],
+        [x, y + 10.0, z],
+        [x, y, z + 10.0],
+    ];
+    let triangles = vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+    (vertices, triangles)
+}
+
+/// Tetrahedron squashed to 0.001 height: encloses volume far below the
+/// flat-shell cutoff for its area at this scale.
+fn flat_tetra_mesh(shift: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let [x, y, z] = shift;
+    let vertices = vec![
+        [x, y, z],
+        [x + 10.0, y, z],
+        [x, y + 10.0, z],
+        [x, y, z + 0.001],
+    ];
+    let triangles = vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+    (vertices, triangles)
+}
+
+type Mesh = (Vec<[f32; 3]>, Vec<[usize; 3]>);
+
+fn joined_mesh(parts: Vec<Mesh>) -> Mesh {
+    let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+    for (part_vertices, part_triangles) in parts {
+        let offset = vertices.len();
+        vertices.extend(part_vertices);
+        triangles.extend(
+            part_triangles
+                .into_iter()
+                .map(|[a, b, c]| [a + offset, b + offset, c + offset]),
+        );
+    }
+    (vertices, triangles)
+}
+
+fn soup_stl(vertices: &[[f32; 3]], triangles: &[[usize; 3]]) -> Vec<u8> {
+    let mut model = vec![b'X'; 80];
+    model.extend(u32::try_from(triangles.len()).unwrap().to_le_bytes());
+    for face in triangles {
+        model.extend([0; 12]);
+        for point in face.map(|i| vertices[i]) {
+            model.extend(point.into_iter().flat_map(f32::to_le_bytes));
+        }
+        model.extend([0x12, 0x34]);
+    }
+    model
+}
+
+fn compare_synthetic_covered(name: &str, vertices: &[[f32; 3]], triangles: &[[usize; 3]]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    write_native_presets(root);
+    fs::write(root.join(name), soup_stl(vertices, triangles)).unwrap();
+    for plural in [false, true] {
+        let _ = fs::remove_dir_all(root.join("native-true"));
+        let _ = fs::remove_dir_all(root.join("ares-true"));
+        let expected = native(&runner, name, plural, true);
+        let actual = ares(&runner, name, plural, true);
+        compare(&expected, &actual);
+    }
 }
 
 /// Raw `--repair` export bytes equal Native's on both routes.
