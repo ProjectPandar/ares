@@ -238,12 +238,6 @@ impl ImportedStl {
         outcome
     }
 
-    /// Solid volume from closed-shell import repair; `None` when the
-    /// retained mesh is open or preserved authored geometry.
-    pub(crate) fn repaired_solid_volume(&self) -> Option<f32> {
-        self.solid_volume
-    }
-
     /// Infer from solid volume, testing meters first (`Model.cpp:975–1041`).
     pub fn infer_unit(&self) -> Option<StlUnit> {
         if self.volume.stl_conversion.is_some() {
