@@ -50,6 +50,8 @@ mod repeated_corner_closed;
 mod rotation;
 #[path = "export_stl/saved_project.rs"]
 mod saved_project;
+#[path = "export_stl/tall_arranged.rs"]
+mod tall_arranged;
 #[path = "export_stl/unconnected_closed.rs"]
 mod unconnected_closed;
 
