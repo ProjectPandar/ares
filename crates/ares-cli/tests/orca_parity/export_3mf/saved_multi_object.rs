@@ -6,12 +6,43 @@ use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
+use super::super::export_3mf_sliced_rejection::rewrite_project;
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const EXTRUDER_ONE: &str = "key=\"extruder\" value=\"1\"";
 const ARGV: [&str; 5] = ["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"];
+
+#[test]
+fn saved_export_preserves_disabled_auto_drop_on_two_aligned_objects() {
+    check_disabled_auto_drop("align-z-two-objects");
+}
+
+#[test]
+fn saved_export_preserves_disabled_auto_drop_on_three_distributed_objects() {
+    check_disabled_auto_drop("align-centerz-distributez-three-objects");
+}
+
+fn check_disabled_auto_drop(stem: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let path = repo_root().join(format!("tests/parity/planar-cut/{stem}.3mf"));
+    let input = fs::read(path).unwrap();
+    // Keep the original objects and build items while selecting one nozzle.
+    let edited = rewrite_project(&input, |name, text| {
+        if name != "Metadata/project_settings.config" {
+            return text.to_owned();
+        }
+        let mut settings: Value = serde_json::from_str(text).unwrap();
+        let diameters = settings["nozzle_diameter"].as_array_mut().unwrap();
+        assert_eq!(diameters.len(), 4);
+        diameters.truncate(1);
+        serde_json::to_string(&settings).unwrap()
+    });
+    check(&runner, &runner.work_dir().join(stem), &edited);
+}
 
 #[test]
 fn unsliced_saved_two_object_export_matches_native() {
