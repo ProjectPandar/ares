@@ -194,14 +194,17 @@ fn shell_measure(vertices: &[Vertex], faces: &[Face], used: &HashSet<usize>) -> 
         area += dot(normal, normal).sqrt() * 0.5;
         volume += dot(normal, minus(a, origin)) / 6.0;
     }
+    // The tolerance comes from the whole input, as upstream
+    // computes it once for the soup (`MeshRepair.cpp:1079`): a shell
+    // beside a much larger one is flat by this cutoff even when its
+    // own diagonal would pass it.
     let diagonal = std::array::from_fn(|k| {
-        let (min, max) = used
+        let (min, max) = vertices
             .iter()
-            .map(|&(_, p)| p[k])
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), value| {
-                (min.min(value), max.max(value))
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), p| {
+                (min.min(p[k]), max.max(p[k]))
             });
-        max - min
+        f64::from(max) - f64::from(min)
     });
     let cutoff = 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area;
     let flat = volume.abs().partial_cmp(&cutoff) != Some(std::cmp::Ordering::Greater);
