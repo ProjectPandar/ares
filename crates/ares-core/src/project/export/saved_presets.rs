@@ -251,6 +251,7 @@ fn export_saved(
     // `OrcaSlicer.cpp:4226`: the composed config is normalized whole, at
     // zero slice-time filaments, before the full-default completion.
     crate::project::normalize_fdm(&mut raw, 0);
+    project_settings::complete_preset_groups(&mut raw, project.cli_filament_count());
     let settings = project_settings::write_raw(&raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
