@@ -22,13 +22,17 @@ pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
         .any(|path| path.as_str().eq_ignore_ascii_case(MODEL_SETTINGS))
 }
 
-pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
+pub(super) fn saved_project(
+    input: &[u8],
+    unit: Option<StlUnit>,
+    repair: bool,
+) -> Result<Vec<Mesh>, SliceError> {
     if unit.is_some() {
         return Err(unsupported(
             "saved STL export does not support unit conversion",
         ));
     }
-    let project = crate::load_project(input)?;
+    let mut project = crate::load_project(input)?;
     if project.objects().is_empty() {
         return Err(unsupported("saved STL export requires at least one object"));
     }
@@ -36,6 +40,11 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
         return Err(unsupported(
             "saved STL export does not support cut information",
         ));
+    }
+    // OrcaSlicer.cpp:5246–5259 repairs each volume before Model.cpp:1675–1702
+    // merges parts and instances, so shell selection stays local to each volume.
+    if repair {
+        project.repair_volumes()?;
     }
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
