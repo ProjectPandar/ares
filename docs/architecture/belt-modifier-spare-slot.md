@@ -1,15 +1,19 @@
 # Belt modifiers with unused filament slots
 
-On a belt printer, configuring spare filaments must preserve slicing of a
-single placement with a parameter modifier. The project uses one nozzle
-and one filament, which may occupy any configured slot. This applies to
-both ordinary modifiers and precise-seam helpers.
+On a belt printer, spare filament slots must preserve slicing of a single
+placement or by-layer copies of one object with a parameter modifier. The
+project uses one nozzle and one filament, which may occupy any configured
+slot. This applies to ordinary modifiers and precise-seam helpers.
 
 ## OrcaSlicer behavior
 
 Paths refer to `src/libslic3r` at OrcaSlicer v2.5.0
 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`).
 
+- `PrintApply.cpp:193-218,1956-1959` gives each belt instance a separate
+  print object so its layer heights reflect its position. Each copy uses
+  the same source volumes. `PrintObject.cpp:4395-4419` applies the
+  modifier's settings to its parent region's configuration.
 - `PrintApply.cpp:1174-1197` associates a modifier with overlapping parent
   regions. A changed setting creates a region. An unchanged setting reuses
   the parent's region. `PrintObjectSlice.cpp:170-174,199-206,226-246` slices
@@ -23,23 +27,29 @@ Paths refer to `src/libslic3r` at OrcaSlicer v2.5.0
 
 ## Rust boundary
 
-In `crates/ares-core/src/project_slice/belt/volume_admission.rs`, extend
-`admits_volumes` to accept `ParameterModifier` in the unused-slot check
-only for one printable placement. Keep the nonempty mesh check for every
-volume, one nozzle, and exactly one used filament within the configured
-range. This compatibility check surrounds the existing region and seam
-paths. `project/region_graph.rs` handles ordinary modifiers and
+In `crates/ares-core/src/project_slice/belt/volume_admission.rs`,
+`admits_volumes` requires nonempty meshes, one nozzle and exactly one
+used filament within the configured range for a project with spare slots.
+`project/region_graph.rs` handles ordinary modifiers and
 `project_slice/seam_placement.rs` slices precise helpers separately.
 
-Multiple placements with modifiers and spare slots, multiple used
-filaments, multiple nozzles and support annotations remain outside this
-change. The existing rules for model parts and negative volumes still
-apply to copies.
+For by-layer copies of one printable source object, require one print
+object per placement. Model parts and parameter modifiers may inherit
+region settings or override only `wall_loops`. A copy with a cutter still
+requires default region settings and cannot include a modifier. Single
+placements retain their existing rules, including the [combined cutter
+and modifier](belt-negative-volume-and-modifier.md).
+
+Support annotations, separate source objects, by-object printing, multiple
+used filaments and multiple nozzles remain outside this change.
 
 ## CLI verification
 
 Slice the same saved projects in Ares and live OrcaSlicer. Cover an
 unchanged modifier, a wall-count override, and center and blocked seam
 helpers. Exercise both the first and second filament as the only used
-slot. Compare the complete ordered G-code, including tool selections and
-filament usage, with only the generator line normalized.
+slot. For two lateral copies using the second slot, compare an unchanged
+modifier, a modifier reducing the wall count from two to one, and a
+precise-center helper. Compare the complete ordered API and CLI G-code,
+including tool selections and filament usage, with only the generator
+line normalized.
