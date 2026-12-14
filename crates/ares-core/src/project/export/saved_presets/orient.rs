@@ -71,7 +71,7 @@ pub(super) fn arrange_supported(project: &crate::Project) -> bool {
 pub(super) fn apply(
     mut project: crate::Project,
     orient: bool,
-    arrange: (bool, bool, Option<bool>),
+    arrange: (bool, bool, bool, Option<bool>),
 ) -> Result<crate::Project, SliceError> {
     if orient && !orient_supported(&project) {
         return Err(refusal("--orient"));
@@ -83,7 +83,7 @@ pub(super) fn apply(
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
     if arrange.0 {
-        project = crate::plater::arrange_cli_saved_project(project, arrange.1, arrange.2)?;
+        project = crate::plater::arrange_cli_saved_project(project, arrange.2, arrange.3)?;
     }
     Ok(project)
 }

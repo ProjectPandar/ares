@@ -16,6 +16,29 @@ pub(crate) struct PlainLoad {
 
 pub(super) type InstanceLabels = std::collections::BTreeMap<(u32, usize), u32>;
 
+/// Fresh/reuse per final object id in upstream generation order
+/// (`bbs_3mf.cpp:2140-2185` split copies first, then originals at
+/// `:2257-2317`): the first volume per sharing key is fresh
+/// (`center_geometry_after_creation`, `Model.cpp:2793-2808`); later
+/// volumes reuse the shared mesh (`:5346-5374`) and keep zero offset.
+pub(super) fn fresh_volumes(
+    root_keys: &std::collections::BTreeMap<u32, u32>,
+    root_ids: &[u32],
+    copies: &[(u32, u32)],
+) -> std::collections::BTreeMap<u32, bool> {
+    let mut seen = std::collections::HashSet::new();
+    let mut fresh: std::collections::BTreeMap<u32, bool> = std::collections::BTreeMap::new();
+    for (copy_id, source_id) in copies {
+        let is_fresh = seen.insert(root_keys[source_id]);
+        fresh.insert(*copy_id, is_fresh);
+    }
+    for root_id in root_ids {
+        let is_fresh = seen.insert(root_keys[root_id]);
+        fresh.insert(*root_id, is_fresh);
+    }
+    fresh
+}
+
 pub(super) fn filename_stem(filename: &str) -> String {
     let end = if filename.to_ascii_lowercase().ends_with(".3mf") {
         filename.len() - 4
