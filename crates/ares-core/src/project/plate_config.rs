@@ -9,6 +9,8 @@
 //! `filament_map_mode = Manual` is overridden by the plate's
 //! `Auto For Flush` and the G-code config block dumps the plate value.
 
+use serde::{Deserialize, de::value::StrDeserializer};
+
 use crate::options::{
     NozzleInventory, NozzleVolumeType, OrcaBool, OrcaInt, OrcaInts, OrcaString,
     ProcessPrintSequence, ProjectBedType, ProjectFilamentMapMode, ProjectSettings,
@@ -199,6 +201,24 @@ pub(super) fn own_locked(metadata: &[Metadata]) -> bool {
         .iter()
         .rfind(|item| item.key == "locked")
         .is_some_and(|item| item.value.trim_ascii_start().starts_with("true"))
+}
+
+/// The plate's `filament_map_mode` as the archive writer emits it
+/// (`bbs_3mf.cpp:8507-8510`): the `PartPlate::init` default
+/// (`PartPlate.cpp:264`), replaced by each stored value except legacy
+/// "Auto"; a name `from_string` rejects stores the default
+/// (`bbs_3mf.cpp:4674-4682`).
+pub(super) fn own_map_mode(metadata: &[Metadata]) -> ProjectFilamentMapMode {
+    metadata
+        .iter()
+        .rfind(|item| item.key == "filament_map_mode" && item.value != "Auto")
+        .and_then(|item| {
+            ProjectFilamentMapMode::deserialize(StrDeserializer::<serde::de::value::Error>::new(
+                &item.value,
+            ))
+            .ok()
+        })
+        .unwrap_or(ProjectFilamentMapMode::AutoForFlush)
 }
 
 fn parse_map_mode(value: &str) -> Option<ProjectFilamentMapMode> {
