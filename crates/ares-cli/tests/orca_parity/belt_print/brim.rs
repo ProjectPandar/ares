@@ -3,6 +3,9 @@
 #[path = "brim/placement_styles.rs"]
 mod placement_styles;
 
+#[path = "brim/multi_placement.rs"]
+mod multi_placement;
+
 use crate::{OrcaRunner, golden, runner::stages};
 use serde_json::{Value, json};
 use std::{

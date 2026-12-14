@@ -5,6 +5,8 @@ use crate::object_emission_cases::belt_print;
 mod installed_support;
 #[path = "brim/tilted_floor.rs"]
 mod tilted_floor;
+#[path = "brim/z_axis.rs"]
+mod z_axis;
 
 pub(super) const ACROSS: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
