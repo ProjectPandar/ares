@@ -1,4 +1,4 @@
-# Border welding before mesh orientation
+# Border welding and crack repair
 
 ## Repair order
 
@@ -47,21 +47,36 @@ the sides. Counting unique endpoints or including the intact box
 would stop the ladder early. Both witnesses compare the repaired
 slice with Native, including the complete G-code.
 
-## Deferred crack repair
+## Crack repair after orientation
 
-After orientation, `repair_unit` calls `close_cracks` only if the mesh
-is still open (`MeshRepair.cpp:1028-1065`). Reversible component merging,
-exact stitching, and snapping followed by a second stitch
-(`:634-643`) remain deferred. The two witnesses close before this point.
-Existing boundary merging and hole filling remain available downstream.
-The following notes describe the CGAL 6.2 calls for that later phase.
+When a mesh remains open after orientation or a fan cut, run
+`close_cracks` (`MeshRepair.cpp:634-643,1059-1065`) before merging
+repeated vertices within each boundary. In `project/export_stl/repair`,
+`merge_vertices.rs` supplies the oriented boundaries. The new
+`cracks` module fits between that reconstruction and duplicate merging.
+Only remaining holes reach the existing filler. Keep face order and
+paint origins across reversal, stitching and edge splits. Any failed
+attempt must leave the caller's original coordinates intact.
 
-## `stitch_borders`, step by step
+### Reversible components
 
-Entry: `stitch_borders(pmesh, np)` (`stitch_borders.h:1306-1522`)
-collects border halfedges per face-connected component and stitches
-each boundary cycle (`stitch_boundary_cycle`, `stitch_borders.h:1071-1120`:
-first `zip_boundary_cycle`, then collect-and-stitch the remainder).
+CGAL 6.2 `orientation.h:1456-1619` groups faces by shared edges. Within
+each boundary cycle it filters every repeated undirected geometric edge.
+Among the remaining directed edges, exactly two identical occurrences on
+different components link those components. A same-component match or a
+larger multiplicity excludes the affected cycles from reversal selection.
+Take eligible components in decreasing face count, breaking ties by
+component index. Reverse each still eligible neighbour, removing it from
+consideration. The default face limit is zero (unlimited). Any reversal
+triggers an internal stitch. Then run the unconditional first stitch of
+`close_cracks`. A closed mesh skips snapping and the final stitch.
+
+### Exact stitching
+
+`stitch_borders.h:1329-1388,1438-1448` stitches each cycle first,
+then matches across the surviving boundaries, then stitches the new
+cycles again. Within a cycle, zip before collecting the remaining pairs
+(`:1091-1116`).
 
 1. **Zip within a cycle** (`zip_boundary_cycle`, `stitch_borders.h:892-1050`):
    walk the cycle; two consecutive border halfedges of the *same* cycle
@@ -103,33 +118,41 @@ f32 points) exact stitch pairs only arise between fan-split vertex
 copies carrying identical coordinates; a boundary edge whose two
 geometric copies are the same indexed edge is already internal.
 
-## `snap_borders`, step by step (self-snapping, constant tolerance)
+### Self-snapping
 
-Upstream passes a constant tolerance map, selecting the single-mesh
-overload (`snap.h:1530-1548`): collect border halfedges, then
-`snap_non_conformal(..., is_self_snapping=true)` (`snap.h:1216-1463`):
+The single-mesh overload in `internal/Snapping/snap.h:1530-1544` uses
+the original soup tolerance for every vertex. Border simplification is
+off. The following sequence uses CGAL's default isotropic metric.
 
-1. **Simplify borders — skipped.** `do_simplify_border` defaults to
-   false and upstream passes no named parameters, so `simplify_range`
-   (`snap.h:77-240`) never runs.
-2. **Two-way vertex-vertex snapping** (`snap_vertices_two_way`,
-   `snap_vertices.h:687-1379`): unique border positions are boxed by
-   `1.01 * tolerance` (`snap_vertices.h:552-590`), intersecting box
-   pairs are proximity-filtered to position pairs within the summed
-   tolerances, grouped through `Unique_vertex` classes, and moved
-   together; stitchable pairs and their vertices are reported as
-   locked so the next phase does not re-split them
-   (`snap.h:1363-1402`). Equal constant tolerances give a midpoint for a movable pair
-   (`snap_vertices.h:969-975`).
-3. **One-way vertex-edge snapping (A to B only)** — the B-to-A pass is
-   skipped for self-snapping (`snap.h:1439-1445`). Each unlocked
-   source border vertex is projected onto the closest target border
-   edge (AABB search, `snap.h:959-1214`): candidates rank by
-   anisotropic squared distance with the lambda-4 scalar-product
-   tiebreak (`snap.h:332-349`); a vertex may move only within its
-   tolerance (`snap.h:466`); the target edge is split at the
-   projection and the source vertex moved onto it
-   (`edges_to_split`, `snap.h:508-528`).
+1. Group border vertices by position, exclude self matches and pair the
+   nearest available groups first. The maximum distance is half the sum
+   of their tolerances. Equal tolerances place both groups at the midpoint.
+   Skip a move that makes an incident triangle collinear. Lock stitchable
+   edges and the shorter side of collinear pairs. Lock the matched vertices
+   when both sides are collinear (`snap_vertices.h:217-265,762-817,894-1144`).
+2. For each unlocked vertex, project to unlocked border segments excluding
+   incident endpoints. A fourfold advantage in squared distance wins.
+   Otherwise prefer the segment more parallel to the incoming edge
+   (`snap.h:332-349,387-467,569-625,1006-1065`). Self-snapping uses one
+   vertex-to-edge pass. Process split points along each edge, reprojecting
+   as the segment shrinks. Keep a split only if it preserves the incident
+   normals and produces nondegenerate triangles. Choose the diagonal by
+   the dot product of the new face normals (`:725-929,1417-1448`).
+3. Stitch again. Keep the surface mesh's representative halfedges for
+   binary export (`MeshRepair.cpp:1175-1177`).
 
-After snapping, upstream stitches again (`MeshRepair.cpp:642`).
-Snapping itself never closes the mesh: the second stitch does.
+### Raw export witnesses and limits
+
+On `duplicate-minimal.stl` one reversed component triggers a stitch that
+reduces a seven-edge boundary to five. A single midpoint match moves 16
+border vertices. All 16 holes close. The 48 resulting triangles belong to
+16 flat shells. In a single STL with an additional closed tetrahedron,
+only the tetrahedron survives. A second tetrahedron has a T-junction near
+a long border. Projection, splitting and two stitches close it with six
+faces. Compare both raw STL export modes with Native byte for byte.
+
+Whole-volume failure and its warning belong to the raw export caller and
+are deferred here. The existing hole triangulation and shell checks retain
+responsibility for any remaining boundaries. General polygon-soup fallback,
+self-intersection correction and independent repair-unit scheduling remain
+outside this change.
