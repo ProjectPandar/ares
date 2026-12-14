@@ -2,17 +2,17 @@ use super::repeated_corner_closed::compare_in;
 
 #[test]
 fn export_stl_retains_open_cube_facets_matches_native() {
-    compare_in("tests/parity/cli-info", "cube10-open", false, false);
+    compare_in("tests/parity/cli-info", "cube10-open", false, true);
 }
 
 #[test]
 fn export_stl_retains_open_remainder_after_degenerate_removal_matches_native() {
-    compare_in("tests/parity/cli-info", "cube10-degenerate", false, false);
+    compare_in("tests/parity/cli-info", "cube10-degenerate", false, true);
 }
 
 #[test]
 fn export_stl_retains_open_overhang_facets_matches_native() {
-    compare_in("tests/parity", "overhang", false, false);
+    compare_in("tests/parity", "overhang", false, true);
 }
 
 #[test]
@@ -21,7 +21,7 @@ fn export_stl_retains_open_sparse_facets_matches_native() {
         "tests/profiles/filament-gcode-slots",
         "sparse-runtime",
         false,
-        false,
+        true,
     );
 }
 
@@ -36,6 +36,6 @@ fn export_stl_retains_open_duplicate_minimal_facets_matches_native() {
         "tests/parity/arrange-hull",
         "duplicate-minimal",
         false,
-        false,
+        true,
     );
 }
