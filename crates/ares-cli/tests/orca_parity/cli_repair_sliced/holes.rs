@@ -157,3 +157,26 @@ fn cli_repair_filled_inward_pyramid_saved_volume_matches_native() {
     let fixture = materialize("inward-pyramid.3mf", &mesh_fixture(inward_open_pyramid()));
     compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }
+
+/// Open-top cube with one front face flipped: orienting flips it
+/// back but fan-splitting duplicates the top-loop corners it
+/// touches, branching the boundary cycle until duplicated
+/// vertices in the cycle are merged.
+fn flipped_face_open_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, mut triangles) = open_top_cube();
+    for face in &mut triangles {
+        if *face == [0, 5, 4] {
+            *face = [0, 4, 5];
+        }
+    }
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_flipped_face_open_cube_saved_volume_matches_native() {
+    let fixture = materialize(
+        "flipped-face-cube.3mf",
+        &mesh_fixture(flipped_face_open_cube()),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
