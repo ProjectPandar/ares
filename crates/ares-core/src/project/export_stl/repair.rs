@@ -56,8 +56,8 @@ pub(super) fn exact_cleanup_sliced(
             vertices.truncate(vertex_count);
             *faces = original.clone();
             match planar::fill_planar_holes(vertices, faces) {
-                Ok(provenance) => Ok(provenance),
-                Err(_) => {
+                Ok(provenance) if !provenance.is_empty() => Ok(provenance),
+                _ => {
                     *faces = original;
                     Err(error)
                 }
