@@ -81,9 +81,16 @@ constraint recovery. Check the existing sparse-runtime and bent-quadrilateral
 cases too. Probe the cube missing its front and top before admitting that
 bent hexagon. Its projection must pass the upstream checks.
 
-For grouped loops, compare the repaired mesh of an open square frame
-and the block-hole family in both reference modes. Check the sliced
-frame as well. Slicing alone cannot distinguish diagonals on a flat cap.
-A failed group, a failed single-loop CDT and a successful region fill
-must be distinguished when attributing coverage. The dynamic programs
-and the centroid fan after CDT failure are separate phases.
+For grouped loops, compare complete binary STL exports of a plain 3MF
+square frame in both reference modes. Its two wall components become
+one shell. Each pair of loops bounds an annulus and the channel must
+remain open. Also compare the saved frame after slicing. Slicing alone
+cannot distinguish diagonals on a flat cap.
+
+The block-hole family exercises the fallback after a failed group.
+Its two coincident sets of projected corners fail the vertex-count
+check at MeshRepair.cpp:720-723. The 68-point boundaries on the inner
+component produce folded patches with non-Delaunay diagonals in the
+reference mesh. They need the subsequent cubic search at this size
+(MeshRepair.cpp:825-833). Repaired mesh comparisons on this family
+therefore also depend on that separate phase.
