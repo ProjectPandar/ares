@@ -205,12 +205,19 @@ impl PlaterSession {
         };
         let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
-        // check_unprintable (`ArrangeJob.cpp:697-720`)
-        let printable_height = f64::from(params.printable_height);
-        let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
-            .into_iter()
-            .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
-        prepared.unprintable.extend(too_small_or_tall);
+        let kept = match origin {
+            // check_unprintable (`ArrangeJob.cpp:697-720`)
+            ArrangeOrigin::Gui => {
+                let printable_height = f64::from(params.printable_height);
+                let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
+                    .into_iter()
+                    .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
+                prepared.unprintable.extend(too_small_or_tall);
+                kept
+            }
+            // The CLI arranges every printable instance (`OrcaSlicer.cpp:5691-5711`).
+            ArrangeOrigin::Cli => selected,
+        };
         // process (`ArrangeJob.cpp:722-805`)
         let (keys, mut items): (Vec<_>, Vec<_>) = kept.into_iter().unzip();
         // The extrusion and hand-eye calibration region of a first-layer-scanning Bambu Lab
@@ -226,10 +233,11 @@ impl PlaterSession {
         update_unselected_items_inflation(&mut unselected, &config, &params);
         update_selected_items_axis_align(&mut items, &config, &params);
         // Keep the parts on IDEX/IQEX plates in their primary zones (`ArrangeJob.cpp:743-746`).
+        let shrink_bed = get_shrink_bedpts(&config, &params);
         let imex = ImexArranger::new(
             &imex::prepare_imex_zones(&self.plates, &zones, current, &full),
             &params,
-            &get_shrink_bedpts(&config, &params),
+            &shrink_bed,
         );
         let bed = Bed::from_points(&imex.bed_shape());
         imex.add_keep_outs(&mut unselected);
@@ -241,6 +249,20 @@ impl PlaterSession {
             Vec::new()
         };
         arrange(&mut items, &unselected, &bed, &params);
+        if matches!(origin, ArrangeOrigin::Cli) {
+            // The CLI arranges its unprintable items too (`OrcaSlicer.cpp:6012`).
+            let (keys, mut unprintable): (Vec<_>, Vec<_>) =
+                std::mem::take(&mut prepared.unprintable)
+                    .into_iter()
+                    .unzip();
+            arrange(
+                &mut unprintable,
+                &[],
+                &Bed::from_points(&shrink_bed),
+                &params,
+            );
+            prepared.unprintable = keys.into_iter().zip(unprintable).collect();
+        }
         imex.finish(&mut items, &before, &unselected, &params);
         prepared.selected = keys.into_iter().zip(items).chain(empty).collect();
         fixed_gcc_sort_by(&mut prepared.selected, |a, b| a.1.itemid < b.1.itemid);
