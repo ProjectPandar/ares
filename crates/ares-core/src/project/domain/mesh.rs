@@ -10,15 +10,17 @@ pub(super) struct MeshGeometry {
 }
 
 impl MeshGeometry {
-    /// Same vertices and repair statistics, replacement triangles and face
+    /// Replacement vertices (the originals plus any duplicated by
+    /// repair), repair statistics, replacement triangles and face
     /// properties (one per replacement triangle).
     pub(super) fn with_triangles(
         &self,
+        vertices: Vec<Point3d>,
         triangles: Vec<[u32; 3]>,
         face_properties: Vec<Box<str>>,
     ) -> Self {
         Self {
-            vertices: self.vertices.clone(),
+            vertices,
             triangles,
             face_properties,
             repair_statistics: self.repair_statistics.clone(),
