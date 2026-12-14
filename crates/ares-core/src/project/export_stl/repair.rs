@@ -4,7 +4,13 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
 mod multi;
+mod orient;
+mod planar;
+mod quad;
 mod self_intersection;
+
+pub(super) const OPEN_SHELL: &str =
+    "STL repair requires one closed consistently wound shell after exact cleanup";
 
 pub(super) fn exact_cleanup(
     vertices: &[Vertex],
@@ -18,6 +24,38 @@ pub(super) fn exact_cleanup(
     exact_single(vertices, faces)
 }
 
+/// Sliced-route entry point: the exact cleanup above, plus winding
+/// reorientation (`orient.rs`, upstream's first repair step) and the
+/// exact-planar hole fill (`planar.rs`) when the only refusal is the
+/// closed-shell reason. The STL export route keeps calling
+/// `exact_cleanup` directly and never reaches either. Returns one
+/// provenance group per output face; filled faces have no source
+/// face and carry an empty group, while reoriented faces keep their
+/// cleaned-face group (flips move no face between groups).
+pub(super) fn exact_cleanup_sliced(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
+    let original = faces.clone();
+    match exact_cleanup(vertices, faces) {
+        Ok(provenance) => Ok(provenance),
+        Err(error) => {
+            *faces = original.clone();
+            if let Ok(provenance) = orient::orient_faces(vertices, faces) {
+                return Ok(provenance);
+            }
+            *faces = original.clone();
+            match planar::fill_planar_holes(vertices, faces) {
+                Ok(provenance) => Ok(provenance),
+                Err(_) => {
+                    *faces = original;
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
 fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<usize>>, SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
@@ -28,9 +66,7 @@ fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<us
     let merged = merged_indices(vertices);
     let (mut cleaned, provenance) = cleaned_faces(faces, &merged)?;
     let Some(used) = closed_shell(&cleaned) else {
-        return Err(unsupported(
-            "STL repair requires one closed consistently wound shell after exact cleanup",
-        ));
+        return Err(unsupported(OPEN_SHELL));
     };
     let (convex, flat) = outward_convex(vertices, &cleaned, used);
     if flat {
@@ -192,6 +228,38 @@ fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
         && edges.values().all(Option::is_none)
         && (0..faces.len()).all(|i| find(&mut parents, i) == 0))
     .then_some(used)
+}
+
+/// Vertices used by `faces` when every edge is paired exactly twice
+/// in opposite directions. Unlike `closed_shell` this does not
+/// require one fan per vertex: upstream accepts a filled mesh by
+/// edge pairing (`CGAL::is_closed`) even when a vertex carries two
+/// fans after filling.
+pub(super) fn closed_edges(faces: &[Face]) -> Option<HashSet<usize>> {
+    if faces.len() < 4 {
+        return None;
+    }
+    let mut edges: HashMap<(usize, usize), Option<bool>> = HashMap::new();
+    let mut used = HashSet::new();
+    for &[a, b, c] in faces {
+        used.extend([a, b, c]);
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            if from == to {
+                return None;
+            }
+            let forward = from < to;
+            match edges.entry((from.min(to), from.max(to))) {
+                Entry::Vacant(entry) => {
+                    entry.insert(Some(forward));
+                }
+                Entry::Occupied(mut entry) => match entry.get_mut().take() {
+                    Some(previous) if previous != forward => {}
+                    _ => return None,
+                },
+            }
+        }
+    }
+    edges.values().all(Option::is_none).then_some(used)
 }
 
 fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> (bool, bool) {

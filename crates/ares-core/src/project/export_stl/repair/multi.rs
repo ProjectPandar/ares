@@ -6,8 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    Face, SliceError, Vertex, cleaned_faces, closed_shell, cross, dot, merged_indices, minus,
-    self_intersection, unsupported,
+    Face, OPEN_SHELL, SliceError, Vertex, cleaned_faces, closed_shell, cross, dot, merged_indices,
+    minus, self_intersection, unsupported,
 };
 
 struct Component {
@@ -47,25 +47,7 @@ pub(super) fn admit_unchanged(
     for component in components {
         let original: Vec<Face> = component.iter().map(|&index| faces[index]).collect();
         let (cleaned, _) = cleaned_faces(&original, &merged)?;
-        let Some(used) = closed_shell(&cleaned) else {
-            return Err(unsupported(
-                "STL repair requires one closed consistently wound shell after exact cleanup",
-            ));
-        };
-        let (convex, flat, volume) = shell_measure(vertices, &cleaned, &used);
-        if flat {
-            return Err(unsupported(
-                "STL repair requires an outward convex shell enclosing volume",
-            ));
-        }
-        if !convex {
-            let distinct = self_intersection::proper_intersecting_faces(vertices, &cleaned);
-            if distinct > 0 && 20 * distinct <= cleaned.len() {
-                return Err(unsupported(
-                    "STL repair requires a self-intersection-free shell",
-                ));
-            }
-        }
+        let shell = build_shell(vertices, &cleaned)?;
         if cleaned != original {
             if closed_shell(&original).is_some() {
                 return Err(unsupported(
@@ -76,14 +58,112 @@ pub(super) fn admit_unchanged(
                 "STL repair requires unchanged shells in a multi-shell mesh",
             ));
         }
-        shells.push(Component {
-            bbox: bbox_of(vertices, &used),
-            faces: original,
-            volume,
-        });
+        shells.push(shell);
     }
     cross_check(vertices, &shells)?;
-    resolve_check(vertices, &shells)
+    let classification = classify(vertices, &shells, &vec![false; shells.len()])?;
+    for index in 0..shells.len() {
+        if classification.remove[index] {
+            return Err(unsupported(
+                "STL repair cannot remove a shell in a multi-shell mesh",
+            ));
+        }
+        if classification.reverse[index] {
+            return Err(unsupported(
+                "STL repair cannot reverse a shell in a multi-shell mesh",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// One shell's checks (closed and unpinched, flat test,
+/// self-intersection bail allowance) over `faces`, as a `Component`
+/// for classification.
+fn build_shell(vertices: &[Vertex], faces: &[Face]) -> Result<Component, SliceError> {
+    let Some(used) = closed_shell(faces) else {
+        return Err(unsupported(OPEN_SHELL));
+    };
+    let (convex, flat, volume) = shell_measure(vertices, faces, &used);
+    if flat {
+        return Err(unsupported(
+            "STL repair requires an outward convex shell enclosing volume",
+        ));
+    }
+    if !convex {
+        let distinct = self_intersection::proper_intersecting_faces(vertices, faces);
+        if distinct > 0 && 20 * distinct <= faces.len() {
+            return Err(unsupported(
+                "STL repair requires a self-intersection-free shell",
+            ));
+        }
+    }
+    Ok(Component {
+        bbox: bbox_of(vertices, &used),
+        faces: faces.to_vec(),
+        volume,
+    })
+}
+
+/// Shells the `resolve_shells` classification removes or reverses.
+pub(super) struct Classification {
+    pub(super) remove: Vec<bool>,
+    pub(super) reverse: Vec<bool>,
+}
+
+/// Per-shell checks plus the applied `resolve_shells` classification
+/// for reoriented shells (`orient.rs`); see `Classification`.
+pub(super) fn classify_shells(
+    vertices: &[Vertex],
+    shells_faces: &[Vec<Face>],
+) -> Result<Classification, SliceError> {
+    let mut shells = Vec::with_capacity(shells_faces.len());
+    for faces in shells_faces {
+        shells.push(build_shell(vertices, faces)?);
+    }
+    let mut crossing = vec![false; shells.len()];
+    for (index, a) in shells.iter().enumerate() {
+        for (other_index, b) in shells.iter().enumerate().skip(index + 1) {
+            if boxes_overlap(a.bbox, b.bbox) && shells_cross(vertices, a, b) {
+                crossing[index] = true;
+                crossing[other_index] = true;
+            }
+        }
+    }
+    classify(vertices, &shells, &crossing)
+}
+
+/// The `resolve_shells` classification (`MeshRepair.cpp:952-971`) as
+/// remove/reverse vectors: crossing shells target positive sign,
+/// other shells must separate zero from nonzero winding.
+fn classify(
+    vertices: &[Vertex],
+    shells: &[Component],
+    crossing: &[bool],
+) -> Result<Classification, SliceError> {
+    let signs: Vec<i32> = shells
+        .iter()
+        .map(|s| if s.volume < 0.0 { -1 } else { 1 })
+        .collect();
+    let mut remove = vec![false; shells.len()];
+    let mut reverse = vec![false; shells.len()];
+    for index in 0..shells.len() {
+        let target = if crossing[index] {
+            1
+        } else {
+            let winding =
+                enclosing_winding(vertices, shells, (&signs, crossing), index, &shells[index])?;
+            let solid_outside = winding != 0;
+            let solid_inside = winding + signs[index] != 0;
+            if solid_outside == solid_inside {
+                remove[index] = true;
+                continue;
+            }
+            if solid_inside { 1 } else { -1 }
+        };
+        reverse[index] = target != signs[index];
+    }
+    Ok(Classification { remove, reverse })
 }
 
 /// Convex half-plane test, absolute-volume flat test, and signed
@@ -222,39 +302,14 @@ fn closed_touch(vertices: &[Vertex], a: Face, b: Face) -> bool {
     })
 }
 
-/// `resolve_shells` classification (`MeshRepair.cpp:952-971`) as a
-/// decision: any drop or reversal refuses.
-fn resolve_check(vertices: &[Vertex], shells: &[Component]) -> Result<(), SliceError> {
-    let signs: Vec<i32> = shells
-        .iter()
-        .map(|shell| if shell.volume < 0.0 { -1 } else { 1 })
-        .collect();
-    for (index, shell) in shells.iter().enumerate() {
-        let winding = enclosing_winding(vertices, shells, &signs, index, shell)?;
-        let sign = signs[index];
-        let solid_outside = winding != 0;
-        let solid_inside = winding + sign != 0;
-        if solid_outside == solid_inside {
-            return Err(unsupported(
-                "STL repair cannot remove a shell in a multi-shell mesh",
-            ));
-        }
-        if (if solid_inside { 1 } else { -1 }) != sign {
-            return Err(unsupported(
-                "STL repair cannot reverse a shell in a multi-shell mesh",
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn enclosing_winding(
     vertices: &[Vertex],
     shells: &[Component],
-    signs: &[i32],
+    signs_crossing: (&[i32], &[bool]),
     index: usize,
     shell: &Component,
 ) -> Result<i32, SliceError> {
+    let (signs, crossing) = signs_crossing;
     let enclosing: Vec<usize> = shells
         .iter()
         .enumerate()
@@ -268,7 +323,7 @@ fn enclosing_winding(
     let mut winding = 0;
     for other in enclosing {
         winding += if winding_number(sample, vertices, &shells[other].faces)? != 0 {
-            signs[other]
+            if crossing[other] { 1 } else { signs[other] }
         } else {
             0
         };
