@@ -4,6 +4,7 @@ use super::super::{
     ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
     model_settings::Metadata,
     model_xml::{Build, ModelDocument},
+    xml::{XmlRole, deserialize_xml},
 };
 use super::{MODEL, SETTINGS, deferred, invalid};
 use crate::SliceError;
@@ -202,5 +203,6 @@ mod build_transform;
 use build_transform::PlainBuildTransform;
 
 mod load;
+mod plain_labels;
 
 pub(crate) use load::load;
