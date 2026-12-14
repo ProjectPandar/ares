@@ -125,7 +125,12 @@ pub(crate) fn export_loaded_settings(
     // OrcaSlicer.cpp:4250–4259: apply FullPrintConfig before the final layout of
     // per-variant vectors. The retained preset values already loaded take precedence.
     for definition in option_definitions() {
-        if definition.full_config_default && !raw.contains_key(definition.key) {
+        if raw.contains_key(definition.key) {
+            continue;
+        }
+        if let Some(value) = raw.absent_variant_completion(definition.key) {
+            raw.insert(definition.key.to_owned(), value);
+        } else if definition.full_config_default {
             let value = json_deserialize::decode(definition.kind, definition.default_wire_value)
                 .map_err(|error| {
                     SliceError::InvalidInput(format!("{}: {error}", definition.key))

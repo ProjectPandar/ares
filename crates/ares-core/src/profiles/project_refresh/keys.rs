@@ -100,7 +100,7 @@ fn parsed(key: &str, kind: OptionValueKind, wire: &str) -> Result<RawConfigValue
 
 /// `is_filament_extruder_override_key` (`PrintConfig.cpp:130-139`) over
 /// `filament_extruder_override_keys` (`PrintConfig.cpp:97-122`).
-pub(in crate::profiles) fn is_filament_extruder_override_key(key: &str) -> bool {
+pub(crate) fn is_filament_extruder_override_key(key: &str) -> bool {
     matches!(
         key,
         "filament_retraction_length"
