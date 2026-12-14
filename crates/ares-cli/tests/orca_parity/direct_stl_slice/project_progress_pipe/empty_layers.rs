@@ -171,7 +171,7 @@ fn check_streams(native: &[Value], ares: &[Value], no_check: bool, root: &Path) 
     let mut remaining = ares.iter();
     for record in native {
         assert!(
-            remaining.any(|candidate| candidate == record),
+            remaining.any(|candidate| fifo_case::record_matches(record, candidate)),
             "missing ordered record {record} at {root:?}"
         );
     }
