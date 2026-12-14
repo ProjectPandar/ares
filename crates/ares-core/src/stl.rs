@@ -16,15 +16,6 @@ pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
     Ok((Model::new(InputFormat::Stl, triangles), volume))
 }
 
-pub(crate) fn load_closed(input: &[u8]) -> Result<(Model, f32), SliceError> {
-    let (triangles, volume) = repair::into_closed_triangles(parse(input)?).ok_or_else(|| {
-        SliceError::UnsupportedProjectFeature(
-            "STL export requires a closed two-use import mesh".to_owned(),
-        )
-    })?;
-    Ok((Model::new(InputFormat::Stl, triangles), volume))
-}
-
 fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
     // admesh/stlinit.cpp:65–69 rejects an incomplete format probe.
     if input.len() < BINARY_PREFIX_LEN + FORMAT_PROBE_LEN {
