@@ -133,7 +133,8 @@ impl<'a> CliUnsliced3mf<'a> {
         // rotation value reaching the loader is arrange.1; the unsliced
         // tuple carries no y-align argv, so the arrange job default
         // applies (`None`).
-        let (mut objects, embedded) = geometry::load(self.input, self.filename, arrange.1, None)?;
+        let loaded = geometry::load(self.input, self.filename, arrange.1, None)?;
+        let (mut objects, embedded, sharing) = (loaded.objects, loaded.embedded, loaded.sharing);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
@@ -184,13 +185,24 @@ impl<'a> CliUnsliced3mf<'a> {
         // The arranged single instance carries the first allocated label
         // (see the allocation note in `export_saved`); several objects
         // carry one allocated label each, allocated in build order
-        // (`source_object`), listed in the arranged order.
+        // (`source_object`), listed in the arranged order. Plain 3MF
+        // inputs carry the loader-simulated labels and sharing keys
+        // from `geometry::load`.
+        let mesh_sharing = sharing
+            .as_ref()
+            .and_then(|sharing| MeshResources::for_plain(&objects, &sharing.keys));
         let saved_plates = if arranged {
             vec![SavedPlate::plain(
                 objects
                     .iter()
                     .enumerate()
-                    .map(|(index, object)| (index, 0, 8 + 4 * object.parts[0].source_object as u32))
+                    .map(|(index, object)| {
+                        let identify = sharing.as_ref().map_or_else(
+                            || 8 + 4 * object.parts[0].source_object as u32,
+                            |sharing| sharing.identifies[index],
+                        );
+                        (index, 0, identify)
+                    })
                     .collect(),
             )]
         } else {
@@ -206,7 +218,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 None,
                 (None, None),
                 Vec::new(),
-                None,
+                mesh_sharing,
                 None,
             ),
             None,
