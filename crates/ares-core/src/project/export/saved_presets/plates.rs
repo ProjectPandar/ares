@@ -98,6 +98,9 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
                 .unwrap_or_default(),
             locked: metadata
                 .is_some_and(|plate| crate::project::plate_config::own_locked(&plate.metadata)),
+            map_mode: crate::project::plate_config::own_map_mode(
+                metadata.map_or(&[], |plate| plate.metadata.as_slice()),
+            ),
         });
     }
     assign_unlisted(project, &mut plates, &seen);
