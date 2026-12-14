@@ -29,25 +29,36 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
 }
 
 /// Arrange additionally needs the writer to emit the arranged (rotated)
-/// instance transform, which its single-part admission requires identity
-/// volume transforms for (`saved/transform.rs`).
+/// instance transforms, which its per-object admission requires identity
+/// volume transforms for (`saved/transform.rs`): exact identity for
+/// single-volume objects, identity linear parts otherwise.
 pub(super) fn arrange_supported(project: &crate::Project) -> bool {
     if project.plates().len() != 1 || project.objects().is_empty() {
         return false;
     }
     let shapes = project.objects().iter().all(|object| {
         !object.instances().is_empty()
-            && object.volumes().len() == 1
-            && object.volumes()[0].volume_type() == crate::ProjectVolumeType::ModelPart
+            && !object.volumes().is_empty()
+            && object
+                .volumes()
+                .iter()
+                .all(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
             && volume_identity(object)
     });
     shapes && one_filament(project)
 }
 
 fn volume_identity(object: &crate::ProjectObject) -> bool {
-    let volume = &object.volumes()[0];
-    volume.transform() == Transform3d::IDENTITY
-        && volume.source_transform() == Transform3d::IDENTITY
+    if object.volumes().len() == 1 {
+        let volume = &object.volumes()[0];
+        volume.transform() == Transform3d::IDENTITY
+            && volume.source_transform() == Transform3d::IDENTITY
+    } else {
+        object.volumes().iter().all(|volume| {
+            volume.transform().without_translation() == Transform3d::IDENTITY
+                && volume.source_transform().without_translation() == Transform3d::IDENTITY
+        })
+    }
 }
 
 pub(super) fn apply(
