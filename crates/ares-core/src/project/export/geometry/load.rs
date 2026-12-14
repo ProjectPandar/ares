@@ -161,44 +161,58 @@ fn plain(input: &[u8], filename: &str) -> Result<(Object, Option<PlainEmbedded>)
     } else {
         None
     };
-    let factor = doc.unit.millimeter_factor();
-    // bbs_3mf.cpp:2304 names an unnamed object "Object_" + (model_object_idx + 1);
-    // the index is 0 here (:3914, :4388) because this route admits one object.
-    let name = if object.name.is_empty() {
-        "Object_1"
-    } else {
-        &object.name
+    // Geometry, name, source offset, and instance come from the project
+    // loader (the saved route's loader), which centres in double
+    // (`Model.cpp:2793-2808`) and folds the volume offset into the
+    // instance (`bbs_3mf.cpp:2337-2358`).
+    let project = crate::load_project(input)?;
+    let [loaded_object] = project.objects() else {
+        return Err(deferred("expected one object"));
     };
+    let [volume] = loaded_object.volumes() else {
+        return Err(deferred("expected one object"));
+    };
+    let [instance] = loaded_object.instances() else {
+        return Err(deferred("expected one object"));
+    };
+    let name = loaded_object.name();
     if name.contains(['/', '\\', '\0']) {
         return Err(deferred("object name cannot be used as a package path"));
     }
-    let mut mesh = Mesh {
+    let mesh = Mesh {
         name: name.to_owned(),
-        vertices: geometry
-            .vertices
-            .vertices
+        vertices: volume
+            .mesh()
+            .vertices()
             .iter()
-            .map(|p| [p.x * factor, p.y * factor, p.z * factor])
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect(),
-        triangles: geometry
-            .triangles
-            .triangles
+        triangles: volume
+            .mesh()
+            .triangles()
             .iter()
-            .map(|tri| [tri.v1 as usize, tri.v2 as usize, tri.v3 as usize])
+            .map(|tri| tri.map(|i| i as usize))
             .collect(),
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
         paint_fuzzy_skin: FacetsAnnotation::default(),
-        use_f32_vertices: false,
-        source_offset: [0.0; 3],
+        use_f32_vertices: true,
+        source_offset: volume.local_mesh_center_shift(),
     };
-    indexed_winding::flip_if_negative(&mesh.vertices, &mut mesh.triangles, std::convert::identity);
-    mesh.source_offset = mesh.center()?;
     let ground = !embedded
         .as_ref()
         .is_some_and(|embedded| embedded.bbl_family);
-    let transform = item.transform.place(&mesh, ground);
+    // The shared build-item parse already applied `_apply_transform`
+    // (`bbs_3mf.cpp:4464-4472`) and the loader fold (`:2337-2358`)
+    // transferred the volume offset; composing instance and volume
+    // transforms covers folded and unfolded volumes alike.
+    let merged = instance.transform().then(volume.transform());
+    let transform = if ground {
+        super::build_transform::PlainBuildTransform::ground(merged, &mesh)
+    } else {
+        merged
+    };
     Ok((
         Object::unsliced(mesh, Instance::from_transform(transform), filename),
         embedded,

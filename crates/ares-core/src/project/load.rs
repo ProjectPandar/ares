@@ -316,13 +316,15 @@ pub(crate) fn is_bbl_family_metadata(entries: &[ModelMetadata]) -> bool {
 fn read_project_settings(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
-    read_optional(archive, PROJECT_SETTINGS_PATH)?
-        .map(|bytes| {
-            ProjectSettingsRaw::from_embedded_json(&bytes).map_err(|error| {
-                SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
-            })
-        })
-        .transpose()
+    // bbs_3mf.cpp:2806-2810: a failed `load_from_json` records the error
+    // and returns; the caller at :2042-2044 continues with the config as
+    // it stands (empty here, completed from defaults downstream at
+    // OrcaSlicer.cpp:4255-4256). The recorded error is only logged
+    // upstream (`log_errors`, bbs_3mf.cpp:9579); it never fails the load.
+    Ok(read_optional(archive, PROJECT_SETTINGS_PATH)?.map(|bytes| {
+        ProjectSettingsRaw::from_embedded_json(&bytes)
+            .unwrap_or_else(|_| (ProjectSettingsRaw::default(), Vec::new()))
+    }))
 }
 
 fn read_optional(
