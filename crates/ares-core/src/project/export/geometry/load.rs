@@ -80,19 +80,14 @@ fn plain(
     align_to_y_axis: Option<bool>,
 ) -> Result<PlainLoad, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    // bbs_3mf.cpp:227-228,2038-2041: the Slic3r_PE members have no live
-    // importer branch and fall into the final-else skip at :2132-2134;
-    // admit the names and never read their contents.
+    // Members with no live importer branch fall into the final-else
+    // skip (`bbs_3mf.cpp:2132-2134`); only sub-model parts under `3D/`
+    // stay refused here (external component targets are a separate
+    // slice, loaded through relationships upstream at `:1892`).
     if let Some(part) = archive.paths().find(|path| {
-        !matches!(
-            path.as_str(),
-            MODEL
-                | SETTINGS
-                | "Metadata/Slic3r_PE.config"
-                | "Metadata/Slic3r_PE_model.config"
-                | "_rels/.rels"
-                | "[Content_Types].xml"
-        )
+        path.as_str() != MODEL
+            && path.as_str().starts_with("3D/")
+            && path.as_str().to_ascii_lowercase().ends_with(".model")
     }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
     }
@@ -100,14 +95,13 @@ fn plain(
     let relationships: super::super::super::relationships::Relationships =
         quick_xml::de::from_reader(relationships.as_slice())
             .map_err(|err| invalid(err.to_string()))?;
-    if relationships.relationships.len() != 1
-        || relationships
-            .resolve_required(
-                &PackagePath::root(),
-                super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
-            )?
-            .as_str()
-            != MODEL
+    if relationships
+        .resolve_required(
+            &PackagePath::root(),
+            super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
+        )?
+        .as_str()
+        != MODEL
     {
         return Err(deferred("expected one root model relationship"));
     }
@@ -152,18 +146,10 @@ fn plain(
             }
         }
     }
-    if pairs.iter().any(|(object, item)| {
-        item.path.is_some()
-            || !item.printable
-            || object.mesh.as_ref().is_some_and(|geometry| {
-                geometry.triangles.triangles.iter().any(|tri| {
-                    tri.paint_supports != Default::default()
-                        || tri.paint_color != Default::default()
-                        || tri.paint_fuzzy_skin != Default::default()
-                        || !tri.face_property.is_empty()
-                })
-            })
-    }) {
+    if pairs
+        .iter()
+        .any(|(_object, item)| item.path.is_some() || !item.printable)
+    {
         return Err(deferred("advanced model metadata or facet properties"));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
@@ -266,7 +252,7 @@ fn plain(
             return Err(deferred("expected one object"));
         };
         let name = loaded_object.name();
-        if name.contains(['/', '\\', '\0']) {
+        if name.contains('\0') {
             return Err(deferred("object name cannot be used as a package path"));
         }
         let mesh = Mesh {
@@ -283,10 +269,10 @@ fn plain(
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
-            paint_color: FacetsAnnotation::default(),
-            paint_supports: FacetsAnnotation::default(),
-            paint_seam: FacetsAnnotation::default(),
-            paint_fuzzy_skin: FacetsAnnotation::default(),
+            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
+            paint_supports: volume.mesh().supported_facets.clone(),
+            paint_seam: volume.mesh().seam_facets.clone(),
+            paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
             use_f32_vertices: true,
             source_offset: if fresh.get(&loaded_object.id()).copied().unwrap_or(true) {
                 volume.local_mesh_center_shift()
