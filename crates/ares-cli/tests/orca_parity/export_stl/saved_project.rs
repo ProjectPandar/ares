@@ -10,6 +10,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use super::default_placement::{inventory, report};
 use crate::OrcaRunner;
 
+#[path = "saved_project/painted.rs"]
+mod painted;
+
 const COMMENT_CONTROL: &[u8] = include_bytes!(
     "../../../../../tests/parity/custom-temperature-command-scan/comment-control.3mf"
 );
@@ -24,7 +27,6 @@ const BAMBU_MODEL_CONFIG: &[u8] =
     include_bytes!("../../../../../tests/parity/three-mf-geometry-import/bambu-model-config.3mf");
 const CUBE_CONTROL: &[u8] =
     include_bytes!("../../../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
-
 #[test]
 fn cli_export_stl_saved_project_instance_translation_matches_native() {
     compare_saved_project(
