@@ -102,8 +102,7 @@ pub(super) fn admit(
         return Err(unsupported("instances"));
     }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
-    let lone_prism = active_purge && placements == 1;
-    let purge_with_models = active_purge && !lone_prism;
+    let purge_with_models = active_purge && placements != 1;
     if slots > 1 {
         let independent_heads = settings.project.print.nozzle_diameter.0.len() == 2
             && !active_purge
@@ -113,16 +112,8 @@ pub(super) fn admit(
             .filter(|object| !purge_with_models || !object.object.belt_purge_tower_object.0)
         {
             let source = &project.objects()[object.source_object_index];
-            // BeltPurge.cpp:109–123,170–183 leaves a lone prism intact without a tool change.
-            if lone_prism
-                && (resolved.usage.supported_used_filaments.len() != 1
-                    || !project.curr_plate_custom_gcodes().gcodes.is_empty()
-                    || object.object.enable_support.0
-                    || !source.layer_height_profile().is_empty()
-                    || !source.layer_config_ranges().is_empty())
-            {
-                return Err(unsupported("active_purge"));
-            }
+            // BeltPurge.cpp:109–123,170–183: with no non-prism object or no
+            // toolchange anywhere, a lone prism slices as an ordinary object.
             if !independent_heads && !admits_multiple_filaments(project, resolved, source) {
                 return Err(unsupported("materials"));
             }
@@ -155,8 +146,8 @@ pub(super) fn admit(
                 | ProcessSupportStyle::Grid
                 | ProcessSupportStyle::Snug,
             ) => true,
-            (ProcessSupportType::NormalAuto, _)
-            | (
+            (ProcessSupportType::NormalAuto, _) => true,
+            (
                 ProcessSupportType::TreeAuto,
                 ProcessSupportStyle::TreeHybrid
                 | ProcessSupportStyle::Organic
@@ -169,8 +160,9 @@ pub(super) fn admit(
         }
         let (hybrid_landing_layout, organic_layout) =
             tree_support_layouts(resolved, object, source, placements);
-        let ordinary_multipart_grid = options.support_type == ProcessSupportType::NormalAuto
-            && options.support_style == ProcessSupportStyle::Grid
+        // PrintObject.cpp:5095-5127 + PrintApply.cpp:1956-1959: per-PrintObject
+        // normal generation, no volume-count or style condition upstream.
+        let ordinary_multipart = options.support_type == ProcessSupportType::NormalAuto
             && source.volumes().len() > 1
             && source
                 .volumes()
@@ -180,7 +172,7 @@ pub(super) fn admit(
             || admits_modifier_manual(placements, options, source);
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1 && !ordinary_multipart_grid && !admits_manual_volume
+            && (source.volumes().len() != 1 && !ordinary_multipart && !admits_manual_volume
                 || (options.support_type != ProcessSupportType::NormalManual
                     && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
                 || !painted_support::admits(
