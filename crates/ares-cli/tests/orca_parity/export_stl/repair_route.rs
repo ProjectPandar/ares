@@ -87,6 +87,56 @@ fn cli_repair_stl_route_excluded_degenerate_matches_native() {
     compare_covered("tests/parity/stl-closed-import-repair/excluded-degenerate.stl");
 }
 
+/// The reversed front triangle leaves a square opening after orientation.
+/// Its two legal diagonals distinguish the cocircular tie-break.
+fn open_flipped_cube_mesh() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [-5.0, -5.0, -5.0],
+        [5.0, -5.0, -5.0],
+        [5.0, 5.0, -5.0],
+        [-5.0, 5.0, -5.0],
+        [-5.0, -5.0, 5.0],
+        [5.0, -5.0, 5.0],
+        [5.0, 5.0, 5.0],
+        [-5.0, 5.0, 5.0],
+    ];
+    let triangles = vec![
+        [0, 2, 1],
+        [0, 3, 2],
+        [0, 1, 5],
+        [0, 4, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_stl_route_open_flipped_face_matches_native() {
+    let (vertices, triangles) = open_flipped_cube_mesh();
+    compare_synthetic_covered("open-flipped-face.stl", &vertices, &triangles);
+}
+
+#[test]
+fn cli_repair_stl_route_concave_hexagon_matches_native() {
+    // The notch splits the cap into two subtrees of the hole tracer.
+    let vertices = [
+        [-6.0, -5.0, 5.0],
+        [6.0, -5.0, 5.0],
+        [6.0, 0.0, 5.0],
+        [1.0, 0.0, 5.0],
+        [1.0, 5.0, 5.0],
+        [-6.0, 5.0, 5.0],
+        [0.0, -2.0, -5.0],
+    ];
+    let sides: Vec<_> = (0..6).map(|i| [(i + 1) % 6, i, 6]).collect();
+    compare_synthetic_covered("concave-hexagon.stl", &vertices, &sides);
+}
+
 /// The `mesh-edge-pairing/crossing-gaps.3mf` mesh as a synthetic STL:
 /// Native cannot slice it (exit 155 either way) but its raw repair
 /// export completes (13→12 triangles), so the raw route is its
