@@ -3,6 +3,9 @@
 #[path = "arachne_unsupported_wall_last.rs"]
 mod arachne_unsupported_wall_last;
 
+#[path = "option_coverage/absent_filament_completion.rs"]
+mod absent_filament_completion;
+
 #[path = "option_coverage/acceleration_jerk_variants.rs"]
 mod acceleration_jerk_variants;
 
