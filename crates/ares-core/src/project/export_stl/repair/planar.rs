@@ -1,16 +1,4 @@
-//! Exact-planar hole fill for the sliced repair route
-//! (`MeshRepair.cpp:761-837` `fill_holes`, planar-loop case), plus
-//! the single-diagonal quadrilateral rule (`quad.rs`) and per-shell
-//! admission when a volume holds several shells.
-//!
-//! A loop whose points lie in one plane is filled by upstream through
-//! the 2D constrained Delaunay phase of `triangulate_hole`
-//! (`MeshRepair.cpp:827-831`); every triangulation of the loop spans
-//! the same planar region, so the deterministic ear clipping here
-//! produces the same sliced surface without replicating CGAL's
-//! connectivity. Exported meshes would expose the connectivity
-//! itself, so this path is wired only into the sliced routes; every
-//! check failure returns the closed-shell refusal unchanged.
+//! MeshRepair.cpp:761-837, fill remaining boundary loops in mesh order.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,7 +7,6 @@ use super::{Face, OPEN_SHELL, Vertex, cleaned_faces, merged_indices, unsupported
 type Point = [f64; 3];
 
 struct Cycle {
-    verts: Vec<usize>,
     anchor: Point,
     normal: Point,
     offset: f64,
@@ -89,23 +76,10 @@ fn plan_fill(
         }
     }
     let mut patches: Vec<Vec<Face>> = vec![Vec::new(); components.len()];
-    let mut cycles = Vec::new();
-    for ring in rings {
-        let ring = super::quad::upstream_start(cleaned, &ring)?;
-        if let Some(cycle) = prepare(vertices, &ring, tol) {
-            cycles.push(cycle);
-        } else if ring.len() == 4 {
-            let index = component_of[&ring[0]];
-            // Shipped one-diagonal rule first; the CDT2 phase
-            // (`cdt2.rs`) decides loops both diagonals pass. A CDT2
-            // failure is where upstream's dynamic program follows.
-            let patch = super::quad::quad_patch(vertices, cleaned, &ring)
-                .or_else(|| super::cdt2::quad_patch_cdt2(vertices, cleaned, &ring));
-            patches[index].extend(patch?);
-        } else {
-            return None;
-        }
-    }
+    let cycles: Vec<_> = rings
+        .iter()
+        .filter_map(|ring| prepare(vertices, ring, tol))
+        .collect();
     for (i, a) in cycles.iter().enumerate() {
         for b in &cycles[i + 1..] {
             if nested(a, b, tol) || nested(b, a, tol) {
@@ -113,16 +87,9 @@ fn plan_fill(
             }
         }
     }
-    for cycle in &cycles {
-        let index = component_of[&cycle.verts[0]];
-        let mut patch = ear_clip(cycle)?;
-        // CGAL's tracer emits the triangle away from the loop
-        // start first; ear clipping clips the start ear first.
-        // Only observable on routes that write the mesh.
-        if cycle.verts.len() == 4 {
-            patch.reverse();
-        }
-        patches[index].extend(patch);
+    for ring in rings {
+        let index = component_of[&ring[0]];
+        patches[index].extend(super::cdt2::hole_patch(vertices, cleaned, &ring)?);
     }
     let mut filled = Vec::new();
     let mut patch_counts = Vec::new();
@@ -190,7 +157,6 @@ fn prepare(vertices: &[Vertex], ring: &[usize], tol: f64) -> Option<Cycle> {
         return None;
     }
     Some(Cycle {
-        verts: ring.to_vec(),
         anchor: pts[0],
         normal,
         offset,
@@ -269,64 +235,6 @@ fn nested(outer: &Cycle, inner: &Cycle, tol: f64) -> bool {
         }
     }
     inside
-}
-
-fn ear_clip(cycle: &Cycle) -> Option<Vec<Face>> {
-    let flat = &cycle.flat;
-    let mut ring: Vec<usize> = (0..flat.len()).collect();
-    let area2: f64 = (0..flat.len())
-        .map(|i| {
-            let a = flat[i];
-            let b = flat[(i + 1) % flat.len()];
-            a.0 * b.1 - b.0 * a.1
-        })
-        .sum();
-    if area2 == 0.0 {
-        return None;
-    }
-    let flipped = area2 < 0.0;
-    if flipped {
-        ring.reverse();
-    }
-    let tri = |a: usize, b: usize, c: usize| {
-        let face = [cycle.verts[a], cycle.verts[b], cycle.verts[c]];
-        if flipped {
-            [face[0], face[2], face[1]]
-        } else {
-            face
-        }
-    };
-    let mut patch = Vec::new();
-    while ring.len() > 3 {
-        let m = ring.len();
-        let mut clipped = false;
-        for i in 0..m {
-            let (ia, ib, ic) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
-            let (a, b, c) = (flat[ia], flat[ib], flat[ic]);
-            if orient(a, b, c) <= 0.0 {
-                continue;
-            }
-            let contains = ring.iter().any(|&p| {
-                p != ia
-                    && p != ib
-                    && p != ic
-                    && orient(a, b, flat[p]) > 0.0
-                    && orient(b, c, flat[p]) > 0.0
-                    && orient(c, a, flat[p]) > 0.0
-            });
-            if !contains {
-                patch.push(tri(ia, ib, ic));
-                ring.remove(i);
-                clipped = true;
-                break;
-            }
-        }
-        if !clipped {
-            return None;
-        }
-    }
-    patch.push(tri(ring[0], ring[1], ring[2]));
-    Some(patch)
 }
 
 fn cross(a: Point, b: Point) -> Point {
