@@ -15,11 +15,7 @@ pub(super) fn plan_project(
     scale: CoordinateScale,
     mut inspect_profile: impl FnMut(&ResolvedProjectObject, &parameters::SlicingParameters, &[f64]),
 ) -> Result<Vec<layers::PlannedPrintObject>, SliceError> {
-    capabilities::validate(
-        project.objects(),
-        &resolved.objects,
-        resolved.views.full.printer.remaining.belt_printer.0,
-    )?;
+    capabilities::validate(project.objects(), &resolved.objects)?;
     let object_extruders = extruders::collect_project_object_extruders(
         project.objects(),
         &resolved.objects,
