@@ -139,6 +139,9 @@ pub(super) fn resolve(
     // Overrides win over document values (`apply_only`, `Config.cpp:461`),
     // applied inside `materialize_with_overrides` after the clone completes
     // its defaults (upstream order, `OrcaSlicer.cpp:4168`).
+    // Direct-load route: grow the returned raw the writers read (OrcaSlicer.cpp:3855-3862),
+    // before the materialize clone completes its defaults (old-flow order).
+    project_settings_raw.grow_filament_colour_palette()?;
     let materialized_settings_raw =
         project_settings_raw.materialize_with_overrides(overrides, |raw| {
             // Same upstream deserializer semantics as preset documents: JSON

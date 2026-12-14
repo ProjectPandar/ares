@@ -1,7 +1,7 @@
 use crate::{
     ProjectMesh, SliceError,
     geometry::{
-        convex_hull_3d,
+        ConvexHull3d, convex_hull_3d,
         mesh_normals::{face_normal, facet_area},
     },
 };
@@ -23,11 +23,15 @@ impl Mesh {
             .iter()
             .map(|p| [p.x as f32, p.y as f32, p.z as f32])
             .collect();
-        let hull = convex_hull_3d(&points).ok_or_else(|| {
-            SliceError::InvalidInput(
-                "automatic orientation requires a three-dimensional mesh".into(),
-            )
-        })?;
+        // Upstream Qhull failure returns an empty hull and scoring
+        // continues (`TriangleMesh.cpp:1381-1384` catch in
+        // `its_convex_hull`); a missing three-dimensional hull here
+        // likewise contributes no hull facets.
+        let hull = convex_hull_3d(&points).unwrap_or(ConvexHull3d {
+            vertices: Vec::new(),
+            facets: Vec::new(),
+            normals: Vec::new(),
+        });
         let facets = mesh
             .triangles()
             .iter()
