@@ -12,6 +12,7 @@ mod merge_vertices;
 mod multi;
 mod orient;
 mod planar;
+mod points;
 mod quad;
 mod resolve;
 mod self_intersection;
@@ -20,26 +21,19 @@ mod weld_border;
 pub(super) const OPEN_SHELL: &str =
     "STL repair requires one closed consistently wound shell after exact cleanup";
 
-pub(super) fn exact_cleanup(
+pub(super) use points::exact_cleanup_sliced;
+
+fn exact_cleanup(
     vertices: &[Vertex],
     faces: &mut Vec<Face>,
+    order: &mut points::Order,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let components = multi::partition(vertices.len(), faces);
     if components.len() > 1 {
         return multi::admit_unchanged(vertices, faces, &components)
             .map(|()| (0..faces.len()).map(|i| vec![i]).collect());
     }
-    exact_single(vertices, faces)
-}
-
-/// The sliced caller preserves its original refusal for both outcomes.
-pub(super) fn exact_cleanup_sliced(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-) -> Result<Vec<Vec<usize>>, SliceError> {
-    repair_volume(vertices, faces).map_err(|failure| match failure {
-        Failure::NoVolume(error) | Failure::Unsupported(error) => error,
-    })
+    exact_single(vertices, faces, order)
 }
 
 pub(super) enum Failure {
@@ -54,15 +48,25 @@ pub(super) fn repair_volume(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, Failure> {
+    repair(vertices, faces, &mut points::Order(None))
+}
+
+fn repair(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+    order: &mut points::Order,
+) -> Result<Vec<Vec<usize>>, Failure> {
     let original = faces.clone();
     let vertex_count = vertices.len();
-    let error = match exact_cleanup(vertices, faces) {
+    let error = match exact_cleanup(vertices, faces, order) {
         Ok(provenance) => return Ok(provenance),
         Err(error) => error,
     };
     faces.clone_from(&original);
-    let result =
-        front::take_closed_repair(vertices, faces).or_else(|_| repair_remainder(vertices, faces));
+    let result = front::take_closed_repair(vertices, faces, order).or_else(|_| {
+        order.clear();
+        repair_remainder(vertices, faces, order)
+    });
     let failure = match result {
         Ok(provenance) if !faces.is_empty() => return Ok(provenance),
         Ok(_) => Failure::NoVolume(error),
@@ -78,9 +82,11 @@ pub(super) fn repair_volume(
 fn repair_remainder(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
+    order: &mut points::Order,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let mut soup = weld_border::clean(vertices, faces)?;
     let vertex_count = vertices.len();
+    order.cleaned(&soup.faces, vertex_count);
     if orient::orient_faces(vertices, faces, &mut soup).is_ok() {
         return Ok(soup.provenance);
     }
@@ -90,7 +96,11 @@ fn repair_remainder(
     planar::fill_planar_holes(vertices, faces, soup)
 }
 
-fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<usize>>, SliceError> {
+fn exact_single(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+    order: &mut points::Order,
+) -> Result<Vec<Vec<usize>>, SliceError> {
     if !one_soup(vertices.len(), faces) {
         return Err(unsupported(
             "STL repair requires one vertex-connected input shell",
@@ -132,6 +142,7 @@ fn exact_single(vertices: &[Vertex], faces: &mut Vec<Face>) -> Result<Vec<Vec<us
                 "STL repair cannot weld an already closed indexed shell",
             ));
         }
+        order.cleaned(&cleaned, vertices.len());
         // CGAL's add_face records the closing halfedge. MeshRepair.cpp:1175–1177
         // exports its source, its target, then the next halfedge's target.
         for face in &mut cleaned {
