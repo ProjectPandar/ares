@@ -32,6 +32,8 @@ mod plain_build_transform;
 mod plain_components;
 #[path = "export_3mf/plain_defaults.rs"]
 mod plain_defaults;
+#[path = "export_3mf/plain_face.rs"]
+mod plain_face;
 #[path = "export_3mf/plain_item_path.rs"]
 mod plain_item_path;
 #[path = "export_3mf/plain_malformed_settings.rs"]
