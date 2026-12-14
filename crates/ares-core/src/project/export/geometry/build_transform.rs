@@ -11,13 +11,7 @@ impl BuildTransform for PlainBuildTransform {
 }
 
 impl PlainBuildTransform {
-    pub(super) fn place(&self, mesh: &Mesh, ground: bool) -> Transform3d {
-        // bbs_3mf.cpp:2337–2358 transfers the centered volume offset to the instance.
-        let [x, y, z] = mesh.source_offset;
-        let instance = self.0.translated(Point3d::new(x, y, z));
-        if !ground {
-            return instance;
-        }
+    pub(super) fn ground(instance: Transform3d, mesh: &Mesh) -> Transform3d {
         let [a, b, c, shift] = instance.as_matrix()[2];
         // Model.cpp:1644–1672 scans the transformed vertex Z coordinates before adding the offset.
         let min_z = mesh
