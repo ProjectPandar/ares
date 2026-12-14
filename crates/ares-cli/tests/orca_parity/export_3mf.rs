@@ -33,6 +33,9 @@ mod retained_refresh;
 #[path = "export_3mf/saved_affine.rs"]
 mod saved_affine;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_arrange.rs"]
+mod saved_arrange;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_fuzzy_painted.rs"]
 mod saved_fuzzy_painted;
 #[cfg(target_os = "linux")]
