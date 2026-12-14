@@ -1,4 +1,4 @@
-use super::{box_mesh, compare_resaved, joined_mesh};
+use super::{box_mesh, compare_input, compare_resaved, joined_mesh, materialize, mesh_fixture};
 
 /// Cube at +/-5 with the top face (z = 5) removed: one horizontal
 /// planar boundary cycle.
@@ -133,4 +133,27 @@ fn two_open_top_cubes() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
 #[test]
 fn cli_repair_planar_two_shells_saved_volume_matches_native() {
     compare_resaved("open-two-shells.3mf", two_open_top_cubes());
+}
+
+/// Open pyramid wound inward: apex above a planar square loop,
+/// every face written apex-first, so the planar fill closes the
+/// shell inward and shell resolution after filling must reverse
+/// it (the sparse-runtime corpus predicate; apex-first faces keep
+/// the loader's signed volume at zero, matching the corpus file).
+fn inward_open_pyramid() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [0.0, 0.0, 5.0],
+        [-5.0, -5.0, -5.0],
+        [5.0, -5.0, -5.0],
+        [5.0, 5.0, -5.0],
+        [-5.0, 5.0, -5.0],
+    ];
+    let triangles = vec![[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4]];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_filled_inward_pyramid_saved_volume_matches_native() {
+    let fixture = materialize("inward-pyramid.3mf", &mesh_fixture(inward_open_pyramid()));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }
