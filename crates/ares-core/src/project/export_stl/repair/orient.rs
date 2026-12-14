@@ -37,6 +37,9 @@ pub(super) fn orient_faces(
             .map(|component| component.iter().map(|&index| oriented[index]).collect())
             .collect();
         let classification = super::multi::classify_shells(vertices, &shells)?;
+        if unmodified(vertices, faces, &oriented, &classification) {
+            return Ok(provenance);
+        }
         let (classified, kept_provenance) = classified_faces(
             &cleaned,
             &oriented,
@@ -90,6 +93,35 @@ pub(super) fn orient_faces(
         *faces = oriented;
     }
     Ok(provenance)
+}
+
+/// The unmodified-volume case (spec): orientation flipped nothing,
+/// the classification removes and reverses nothing, and every
+/// component is already closed and consistent over the original
+/// indices, so the input faces stand exactly as loaded.
+fn unmodified(
+    vertices: &[Vertex],
+    faces: &[Face],
+    oriented: &[Face],
+    classification: &super::multi::Classification,
+) -> bool {
+    oriented == faces
+        && !classification.remove.iter().any(|&remove| remove)
+        && !classification.reverse.iter().any(|&reverse| reverse)
+        && all_taken_closed(vertices.len(), faces)
+}
+
+/// Every vertex-connected part of the original indexed faces is
+/// closed, consistently wound, and unpinched (the
+/// `take_closed_shells` part criteria, `MeshRepair.cpp:340-366`).
+fn all_taken_closed(vertex_count: usize, faces: &[Face]) -> bool {
+    !faces.is_empty()
+        && super::multi::partition(vertex_count, faces)
+            .iter()
+            .all(|component| {
+                let shell: Vec<Face> = component.iter().map(|&index| faces[index]).collect();
+                closed_shell(&shell).is_some()
+            })
 }
 
 /// Rebuild the oriented faces in export order with provenance:

@@ -1,7 +1,12 @@
-use std::path::PathBuf;
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
+use super::super::cli_no_check::{gcode, inventory, run};
 use super::{box_mesh, compare_input, compare_resaved, joined_mesh, resaved_by_native};
-use crate::{artifacts, runner::OrcaRunner};
+use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 /// Closed cube whose top patch (both faces) and one side face are
 /// wound backwards: every edge is still used exactly twice, but the
@@ -97,6 +102,14 @@ fn cli_repair_winding_multipart_multisland_saved_volume_matches_native() {
 }
 
 #[test]
+fn cli_repair_multipart_skirt_flush_saved_volume_matches_native() {
+    compare_tracked_resaved_gcode(
+        "cli-repair-multipart-skirt-",
+        "../../tests/parity/validation/skirt_wipe_tower_flush/skirt-flush-support.3mf",
+    );
+}
+
+#[test]
 fn cli_repair_winding_multipart_two_box_flipped_patch_matches_native() {
     compare_resaved(
         "winding-multipart-two-box.3mf",
@@ -116,6 +129,56 @@ fn cli_repair_winding_multipart_three_box_flipped_patches_match_native() {
             box_mesh([-1.0, -3.0, -5.0], [1.0, 3.0, 5.0]),
             flipped_patch_box([3.0, -1.5, -5.0], [6.0, 1.5, 5.0]),
         ]),
+    );
+}
+
+/// G-code witness for the skirt-flush input: Native prints tree-support
+/// placeable-area warnings on stdout for it that the sliced route does
+/// not reproduce (a separate pre-existing stdout gap), so this helper
+/// asserts exit, inventory, report and whole G-code without stdout or
+/// stderr equality.
+fn compare_tracked_resaved_gcode(prefix: &str, relative: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let tracked = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative);
+    let resaved = resaved_by_native(&runner, &root, &tracked);
+    let argv: Vec<OsString> = [
+        "--debug",
+        "0",
+        "--repair",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .chain(std::iter::once(resaved.clone().into_os_string()))
+    .collect();
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let native = run(runner.bin(), &root, "native", &argv);
+    let native_cwd = root.join("native/cwd");
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert!(native_cwd.join("out/plate_1.gcode").exists(), "{root:?}");
+    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    let actual = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    assert!(
+        result_comparison_bytes(&actual) == result_comparison_bytes(&native_report),
+        "complete report differs: {root:?}"
+    );
+    assert!(
+        gcode(&ares_cwd) == gcode(&native_cwd),
+        "G-code differs: {root:?}"
     );
 }
 
