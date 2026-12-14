@@ -159,10 +159,8 @@ fn plain(
                 "Application" | "OrcaSlicer" | "slic3rpe:Version3mf"
             )
         })
-        || !doc.resources.color_groups.is_empty()
         || pairs.iter().any(|(object, item)| {
-            object.pid != 0
-                || object.object_type != super::super::super::model_xml::ModelObjectType::Model
+            object.object_type != super::super::super::model_xml::ModelObjectType::Model
                 || item.path.is_some()
                 || !item.printable
                 || object.mesh.as_ref().is_some_and(|geometry| {
@@ -328,6 +326,12 @@ fn plain(
             .unwrap_or(i32::MAX);
         let identify = instance.labeled_id();
         let mut object = Object::unsliced(mesh, Instance::from_transform(transform), filename);
+        if let Some(extruder) = loaded_object.region_overrides().extruder {
+            object.metadata = vec![Metadata {
+                key: "extruder".into(),
+                value: extruder.0.to_string(),
+            }];
+        }
         object.parts[0].transform = volume.transform();
         object.parts[0].matrix = volume.transform();
         object.parts[0].source_object = position as i32;
