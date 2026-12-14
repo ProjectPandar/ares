@@ -101,7 +101,92 @@ fn compare_plain(orient: &str) {
     );
     let exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &args);
     assert_eq!(exit, Some(0), "Ares at {root:?}");
-    compare_outputs(root, &native, &ares, true, true);
+    compare_outputs(root, &native, &ares, (true, true), 0);
+}
+
+#[test]
+fn saved_sliced_outputdir_publishes_the_saved_pose() {
+    compare_saved("0", true, true);
+}
+
+#[test]
+fn saved_sliced_outputdir_publishes_the_reoriented_pose() {
+    compare_saved("1", true, true);
+}
+
+#[test]
+fn saved_sliced_outputdir_omitted_keeps_gcode_in_the_archive() {
+    compare_saved("0", false, true);
+}
+
+#[test]
+fn saved_sliced_outputdir_without_export_publishes_only_loose_gcode() {
+    compare_saved("1", true, false);
+}
+
+fn compare_saved(orient: &str, outputdir: bool, archive: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let create = root.join("create/cwd");
+    let resave = root.join("resave/cwd");
+    fs::create_dir_all(&create).unwrap();
+    fs::create_dir_all(&resave).unwrap();
+    fs::write(
+        create.join("model.3mf"),
+        super::super::cli_orient_3mf_slice::prism_3mf(),
+    )
+    .unwrap();
+    super::super::export_stl::write_native_presets(&create);
+    let mut save = vec!["--orient", orient];
+    save.extend(SETTINGS);
+    save.extend(["--export-3mf", "saved.3mf", "model.3mf"]);
+    assert_eq!(invoke(runner.bin(), &create, &save), Some(0), "{root:?}");
+    fs::copy(create.join("saved.3mf"), resave.join("saved.3mf")).unwrap();
+    let save_again = ["--export-3mf", "resaved.3mf", "saved.3mf"];
+    assert_eq!(
+        invoke(runner.bin(), &resave, &save_again),
+        Some(0),
+        "{root:?}"
+    );
+
+    let native = root.join("native/cwd");
+    let ares = root.join("ares/cwd");
+    let mut args = vec!["--slice", "1"];
+    if outputdir {
+        args.extend(["--outputdir", "out"]);
+    }
+    if archive {
+        args.extend(["--export-3mf", ARCHIVE]);
+    }
+    args.push("resaved.3mf");
+    for (bin, dir) in [
+        (runner.bin().as_path(), &native),
+        (Path::new(env!("CARGO_BIN_EXE_ares")), &ares),
+    ] {
+        fs::create_dir_all(dir.join("out")).unwrap();
+        fs::copy(resave.join("resaved.3mf"), dir.join("resaved.3mf")).unwrap();
+        assert_eq!(invoke(bin, dir, &args), Some(0), "{dir:?}");
+        for stream in ["stdout.log", "stderr.log"] {
+            assert!(
+                fs::read(dir.parent().unwrap().join(stream))
+                    .unwrap()
+                    .is_empty(),
+                "{dir:?} {stream}"
+            );
+        }
+        let expected: &[&str] = if outputdir {
+            &["out", "resaved.3mf"]
+        } else {
+            &[ARCHIVE, "out", "resaved.3mf", "result.json"]
+        };
+        // Native may open its diagnostic log in the working directory.
+        let mut files = inventory(dir);
+        files.retain(|file| file != "00000.log");
+        assert_eq!(files, expected, "{dir:?}");
+    }
+    compare_outputs(root, &native, &ares, (outputdir, archive), 1);
 }
 
 fn compare(actions: &[&str], outputdir: bool, archive: bool) {
@@ -133,10 +218,16 @@ fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     let ares_exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
     assert_eq!(ares_exit, native_exit, "Ares at {}", root.display());
 
-    compare_outputs(root, &native, &ares, outputdir, archive);
+    compare_outputs(root, &native, &ares, (outputdir, archive), 0);
 }
 
-fn compare_outputs(root: &Path, native: &Path, ares: &Path, outputdir: bool, archive: bool) {
+fn compare_outputs(
+    root: &Path,
+    native: &Path,
+    ares: &Path,
+    (outputdir, archive): (bool, bool),
+    selector: u32,
+) {
     let native_out = native.join(if outputdir { "out" } else { "" });
     let ares_out = ares.join(if outputdir { "out" } else { "" });
     for cwd in [native, ares] {
@@ -161,7 +252,7 @@ fn compare_outputs(root: &Path, native: &Path, ares: &Path, outputdir: bool, arc
         );
     }
     let report = normalized_report(&native_out);
-    assert_eq!(report["plate_index"], 0);
+    assert_eq!(report["plate_index"], selector);
     assert_eq!(report["sliced_plates"][0]["id"], 1);
     assert_eq!(normalized_report(&ares_out), report, "{}", root.display());
     if archive {
