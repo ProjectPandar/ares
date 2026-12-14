@@ -20,7 +20,11 @@ itself already formats the name into the member path verbatim).
 ## Contract
 
 Object names containing `/` or `\\` are admitted and used verbatim
-in split member paths; a NUL byte in a name stays refused.
+in split member paths. XML 1.0 and XML 1.1 §2.2 both exclude U+0000
+from `Char`. `project/xml.rs::validate_attributes` checks literal and
+decoded attribute values with `project/xml_characters.rs::is_legal_character`,
+so neither a literal NUL nor a numeric reference to it can reach the
+plain name conversion.
 
 ## Included and deferred behavior
 
