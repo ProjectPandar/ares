@@ -126,7 +126,14 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<us
     }
     for cycle in &cycles {
         let index = component_of[&cycle.verts[0]];
-        patches[index].extend(ear_clip(cycle)?);
+        let mut patch = ear_clip(cycle)?;
+        // CGAL's tracer emits the triangle away from the loop
+        // start first; ear clipping clips the start ear first.
+        // Only observable on routes that write the mesh.
+        if cycle.verts.len() == 4 {
+            patch.reverse();
+        }
+        patches[index].extend(patch);
     }
     let mut filled = Vec::new();
     let mut patch_counts = Vec::new();
