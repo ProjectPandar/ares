@@ -34,6 +34,11 @@ fn unsliced_saved_multi_part_export_matches_native_x1c_stack_painted() {
     check("tests/parity/seam-paint-volumes/x1c-stack-painted.3mf");
 }
 
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_local_id_bfs() {
+    check("tests/parity/shared-mesh-centering/local-id-bfs.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
