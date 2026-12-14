@@ -184,3 +184,43 @@ Witnesses: six two-object single-filament inputs (the tracked corpus has no
 single-part-per-object multi-object inputs with more than two objects at one
 filament), run with `--orient 1` in both lanes against live Native with
 ordered archive-member compare.
+
+## Arrange for multi-object/multi-instance saved projects (B1)
+
+Premise (Native, official lane, `--arrange 1 --export-3mf export.3mf <input>`,
+two runs each): ordered members identical on three representatives
+(1 object/2 instances, 1 object/2 parts, 2 objects). Against plain, arrange
+changes only build-item transforms in `3D/3dmodel.model` (instance positions
+and axis rotations on the single bed; plate records in
+`model_settings.config` follow the new instance order on the two-object
+input). Settings are unchanged: one filament means no wipe-tower polygon
+(`OrcaSlicer.cpp:5739-5748`).
+
+Support `--arrange 1` for saved projects with one plate, any number of
+objects (each with at least one instance and exactly one normal model
+part), and one filament, where every object's volume and source transforms
+are identity. The identity condition is the writer's single-part admission
+for emitting a rotated instance transform
+(`project/export/saved/transform.rs`, `supports_build_transform`); the two
+resource fixtures above carry a Z-offset volume transform, so arrange keeps
+the named refusal for them while orient (which rotates volumes, leaving
+instances translation-only) still admits them; when the writer's
+single-part transform fold for such volumes lands, these shapes may become
+admissible here without further route changes. Multi-part objects keep the
+named refusal until the unsliced writer seeds `source_offset_*` for second
+and later parts (it currently writes zeros where Native writes the loaded
+offsets), so no multi-part input is byte-clean on this route yet. The existing saved-project arrange
+core (`plater::arrange_cli_saved_project`, the same core the STL route and
+the single-object arrange use) packs every instance on the one bed
+(`OrcaSlicer.cpp:5698-5760`, `:6011`) and rebuilds plate membership
+(`:6093`); orient, if also requested, still runs first. Non-normal parts
+(B2), multi-plate projects (C), and multi-filament projects keep the named
+`--arrange` refusal.
+
+Witnesses: six inputs spanning object/instance counts — 1 object with
+2 instances (`belt-contoured-toolpaths/control`, `belt-placement/across`,
+`belt-placement/staggered`), 2 objects (`belt-placement/by-object`,
+`crosshatch-ordering/target`, `crosshatch-ordering/target-decim`) — run with
+`--arrange 1` in both lanes against live Native, ordered archive-member
+compare, plus the plain control. Multi-part objects keep the named
+refusal until the source-offset seeding gap above is fixed.
