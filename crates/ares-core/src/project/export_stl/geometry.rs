@@ -59,11 +59,28 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
             .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
             .collect());
     }
-    Ok(vec![crate::stl::load_closed(input)?.1])
+    // Unit conversion decides from the repaired solid volume
+    // (`Model.cpp:978,1016` thresholds over mesh stats); retained open
+    // meshes have none and stay refused on this route.
+    let (_, volume) = crate::stl::load(input)?;
+    let Some(volume) = volume else {
+        return Err(unsupported(
+            "STL unit conversion requires a closed import mesh",
+        ));
+    };
+    Ok(vec![volume])
 }
 
-pub(super) fn load_closed_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
-    crate::stl::load_closed(input)
+/// Orientation scoring is only ported over closed shells; retained open
+/// meshes (no repaired solid volume) stay refused on orient routes.
+pub(super) fn load_orient_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
+    let (model, volume) = crate::stl::load(input)?;
+    let Some(volume) = volume else {
+        return Err(unsupported(
+            "STL export orientation requires a closed import mesh",
+        ));
+    };
+    Ok((model, volume))
 }
 
 /// Orientation model for one plain mesh, with the plain
@@ -100,7 +117,7 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = load_closed_model(input)?;
+    let (model, _solid_volume) = crate::stl::load(input)?;
     mesh_from_model(&model, filename, unit)
 }
 
