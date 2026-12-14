@@ -177,8 +177,10 @@ recreate them after every restart or context reset.
    - every changed `.rs`/`.ts`/`.tsx` file is at most 400 lines at every commit;
    - when a `web/packages` module is added or renamed, `web/e2e/package.spec.ts` has been run and
      `PACKED_FILES` in it lists only real public exports;
-   - `cargo fmt --check`, native and wasm32 Clippy with `--all-targets`, and MSVC Clippy for
-     `ares-cli` changes all pass at the tip;
+   - `cargo fmt --check`, native Clippy and wasm32 Clippy pass at the tip. Both Clippy runs use
+     `--all-targets`.
+   - MSVC Clippy passes at the tip for all `ares-cli` targets, including tests. Run
+     `cargo clippy --locked -p ares-cli --all-targets --target x86_64-pc-windows-msvc -- -D warnings`.
    - the diff and every commit message are free of internal labels and local paths, carry no
      `Co-Authored-By:` trailer, add no allow or expect attributes, and leave the frozen
      `orca_parity.rs` root unchanged.
