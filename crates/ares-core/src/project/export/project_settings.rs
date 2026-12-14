@@ -152,12 +152,40 @@ pub(super) fn require_complete_selection(
     Ok(())
 }
 
-pub(super) fn require_single_nozzle(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
-    if raw
-        .get("printer_technology")
+pub(super) fn saved_settings(
+    project: &crate::Project,
+    preparation: &flush_matrix::PreparationContext,
+    overrides: &crate::ConfigOverrides,
+) -> Result<ProjectSettingsRaw, SliceError> {
+    let mut raw = project.documents().project_settings_raw.clone();
+    if !is_fff(&raw) {
+        return Err(deferred("expected an FFF machine"));
+    }
+    // OrcaSlicer.cpp:1824-1836 captures the original nozzle layout before
+    // preset selection. Prepare the composed config (:3849-4023) before
+    // normalizing it as a whole (:4226).
+    let count = project.cli_filament_count();
+    crate::project::settings_export::prepare_flush(
+        project,
+        &mut raw,
+        preparation,
+        overrides,
+        count,
+    )?;
+    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
+    complete_preset_groups(&mut raw, count);
+    Ok(raw)
+}
+
+fn is_fff(raw: &ProjectSettingsRaw) -> bool {
+    raw.get("printer_technology")
         .and_then(RawConfigValue::token)
         .as_deref()
-        != Some("FFF")
+        == Some("FFF")
+}
+
+fn require_single_nozzle(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
+    if !is_fff(raw)
         || raw
             .get("nozzle_diameter")
             .is_some_and(|nozzles| nozzles.len() > 1)
