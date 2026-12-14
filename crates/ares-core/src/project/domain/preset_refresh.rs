@@ -1,6 +1,6 @@
 use super::Project;
 use crate::{
-    ConfigOverrides, PresetCatalogHandle, SliceError,
+    ConfigOverrides, SliceError,
     options::json_deserialize::{deserialize_config_values, deserialize_refreshed_config},
     project::raw_settings::ProjectSettingsRaw,
 };
@@ -37,27 +37,6 @@ impl Project {
     ) -> Result<(), SliceError> {
         self.apply_project_config(raw, overrides, retained_thumbnails)?;
         self.initialize_cli_loaded_project_config(self.cli_filament_count(), true);
-        Ok(())
-    }
-
-    pub(crate) fn apply_retained_filament_catalog(
-        &mut self,
-        catalog: &PresetCatalogHandle,
-    ) -> Result<(), SliceError> {
-        let embedded = &self.documents.project_settings_raw;
-        let raw = catalog.refresh_direct_filaments(embedded)?;
-        if raw != *embedded {
-            // CLI:3736-3772 copies bound options without rebinding the saved
-            // dirty columns: no override apply and no legacy pass on this
-            // route, only the wire-shape normalization below.
-            let mut raw = raw;
-            let materialized =
-                raw.materialize_with_overrides(&ConfigOverrides::empty(), |raw| {
-                    raw.normalize_wire_vector_shapes()
-                        .map_err(SliceError::InvalidInput)
-                })?;
-            self.store_bound_project_config(raw, materialized, false)?;
-        }
         Ok(())
     }
 

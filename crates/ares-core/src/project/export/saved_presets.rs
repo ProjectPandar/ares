@@ -52,15 +52,6 @@ impl<'a> CliUnsliced3mf<'a> {
             .map_or(&[], |(_, loaded)| loaded.substitutions())
     }
 
-    pub fn uses_retained_filament_catalog(&self, presets: &LoadSettingsRequest<'_>) -> bool {
-        presets.settings.is_empty()
-            && presets.filaments.is_empty()
-            && self
-                .saved
-                .as_ref()
-                .is_some_and(|(_, loaded)| loaded.is_bbl_family_3mf())
-    }
-
     pub fn upward_source(&self) -> Result<Option<&UpwardMachineSource>, SliceError> {
         match &self.saved {
             Some((_, loaded)) => loaded.upward_source(),
@@ -105,8 +96,9 @@ impl<'a> CliUnsliced3mf<'a> {
             (bool, bool, bool, Option<bool>),
         ),
     ) -> Result<Vec<u8>, SliceError> {
-        let catalog =
-            catalog.filter(|_| refresh.is_none() && self.uses_retained_filament_catalog(&presets));
+        let catalog = catalog.filter(|_| {
+            refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
+        });
         if let Some((archive, loaded)) = self.saved {
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
@@ -223,7 +215,11 @@ fn export_saved(
         return Err(deferred("additional saved archive members"));
     }
     project_settings::require_single_nozzle(raw)?;
-    let settings = project_settings::write_raw(raw, false)?;
+    let mut raw = raw.clone();
+    // `OrcaSlicer.cpp:4226`: the composed config is normalized whole, at
+    // zero slice-time filaments, before the full-default completion.
+    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
+    let settings = project_settings::write_raw(&raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
     // assigns in build order (ObjectIdCounter::model_read starts at 4, each
@@ -240,8 +236,8 @@ fn export_saved(
     let custom_gcodes = crate::project::plate_custom_gcodes::save::write(
         project.plates_custom_gcodes(),
         &crate::project::plate_custom_gcodes::save::TickGCodes {
-            pause: super::scene::text(raw, "machine_pause_gcode"),
-            template: super::scene::text(raw, "template_custom_gcode"),
+            pause: super::scene::text(&raw, "machine_pause_gcode"),
+            template: super::scene::text(&raw, "template_custom_gcode"),
         },
     );
     write_package(

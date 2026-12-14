@@ -20,6 +20,9 @@ pub(crate) fn project_for_3mf_export(
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Project, SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
+    // Exact upstream `is_bbl_3mf` (`bbs_3mf.cpp:4171-4186`): system names are
+    // captured only under it, so every retained-preset fill gates on it.
+    let root_tagged = loaded.project().documents().bbl_family_3mf;
     super::validate_stl_export_presets(request)?;
     let (composed, names) = if request.settings.is_empty() && request.filaments.is_empty() {
         (
@@ -41,6 +44,18 @@ pub(crate) fn project_for_3mf_export(
         let (composed, names) =
             super::compose_project_load_settings((input, embedded_raw.as_ref()), request, false)?;
         (Some(composed), names)
+    };
+    // Plain tagged saved route: complement-fill machine/process/filaments
+    // from the installed catalog at the merge base
+    // (`OrcaSlicer.cpp:2793-2818,3167-3200`), unless a retained refresh
+    // already runs.
+    let catalog_refresh;
+    let retained_refresh = if composed.is_none() && retained_refresh.is_none() && root_tagged {
+        catalog_refresh =
+            catalog.map(|handle| ProjectPresetRefresh::catalog_retained(handle.catalog()));
+        catalog_refresh
+    } else {
+        retained_refresh
     };
     let mut default_settings = crate::ProjectSettings::default();
     default_settings
@@ -80,16 +95,13 @@ pub(crate) fn project_for_3mf_export(
             full_fff_config: None,
         },
     };
-    let (mut project, _) = Project::from_3mf_with_profiles(
+    let (project, _) = Project::from_3mf_with_profiles(
         (input, Some(loaded)),
         profile,
         overrides,
         (None, &crate::plater::NO_EDITS),
         None,
     )?;
-    if let Some(catalog) = catalog {
-        project.apply_retained_filament_catalog(catalog)?;
-    }
     if names.machine.is_some() && names.process.is_none() && project.documents().bbl_family_3mf {
         let embedded = match names.embedded.or(embedded_raw) {
             Some(config) => config,

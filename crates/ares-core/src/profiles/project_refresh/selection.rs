@@ -1,3 +1,6 @@
+use super::super::PresetSelection;
+use crate::{ConfigOverrides, Project, project::raw_settings::ProjectSettingsRaw};
+
 use super::{ProjectPresetPolicy, SliceError};
 
 pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, SliceError> {
@@ -41,4 +44,51 @@ pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
         }
     };
     Ok(Some(policy))
+}
+
+/// The presets the plater selected when it opened a project: `PresetBundle`'s state after
+/// `load_config_model`, which every later slice reads (`full_config`, Plater.cpp:11438-11442).
+pub(crate) struct OpenedSelection {
+    raw: ProjectSettingsRaw,
+    selection: PresetSelection,
+    retained_thumbnails: bool,
+}
+
+/// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
+pub(crate) fn select_imported_project_presets(
+    project: &mut Project,
+    filename: &str,
+    catalog_json: &str,
+    file_version: &str,
+) -> Result<OpenedSelection, SliceError> {
+    let catalog = super::super::project_selection::loaded_catalog(catalog_json)?;
+    let (raw, selection, retained_thumbnails) = super::super::project_selection::refresh(
+        &catalog,
+        project,
+        &project.documents().project_settings_raw,
+        filename,
+        Some(file_version),
+    )?;
+    let opened = OpenedSelection {
+        raw,
+        selection,
+        retained_thumbnails,
+    };
+    opened.apply(project, &ConfigOverrides::default())?;
+    Ok(opened)
+}
+
+impl OpenedSelection {
+    pub(super) fn apply(
+        &self,
+        project: &mut Project,
+        overrides: &ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        project.apply_project_preset_selection(
+            self.raw.clone(),
+            self.selection.clone(),
+            overrides,
+            self.retained_thumbnails,
+        )
+    }
 }

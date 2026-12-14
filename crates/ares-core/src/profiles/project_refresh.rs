@@ -25,48 +25,7 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
-/// The presets the plater selected when it opened a project: `PresetBundle`'s state after
-/// `load_config_model`, which every later slice reads (`full_config`, Plater.cpp:11438-11442).
-pub(crate) struct OpenedSelection {
-    raw: ProjectSettingsRaw,
-    selection: super::PresetSelection,
-    retained_thumbnails: bool,
-}
-
-/// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
-pub(crate) fn select_imported_project_presets(
-    project: &mut Project,
-    filename: &str,
-    catalog_json: &str,
-    file_version: &str,
-) -> Result<OpenedSelection, SliceError> {
-    let catalog = super::project_selection::loaded_catalog(catalog_json)?;
-    let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-        &catalog,
-        project,
-        &project.documents().project_settings_raw,
-        filename,
-        Some(file_version),
-    )?;
-    let opened = OpenedSelection {
-        raw,
-        selection,
-        retained_thumbnails,
-    };
-    opened.apply(project, &ConfigOverrides::default())?;
-    Ok(opened)
-}
-
-impl OpenedSelection {
-    fn apply(&self, project: &mut Project, overrides: &ConfigOverrides) -> Result<(), SliceError> {
-        project.apply_project_preset_selection(
-            self.raw.clone(),
-            self.selection.clone(),
-            overrides,
-            self.retained_thumbnails,
-        )
-    }
-}
+pub(crate) use selection::{OpenedSelection, select_imported_project_presets};
 
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectPresetPolicy {
@@ -78,6 +37,10 @@ pub(crate) enum ProjectPresetPolicy {
 pub(super) enum RefreshSource<'a> {
     Catalog {
         catalog: &'a LoadedCatalog,
+        skip_modified_gcodes: bool,
+    },
+    Direct {
+        catalog: &'a Catalog,
         skip_modified_gcodes: bool,
     },
     Native {
@@ -98,37 +61,7 @@ pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) opened: Option<&'a OpenedSelection>,
 }
 
-pub(super) fn direct_refresh(
-    catalog: &Catalog,
-    raw: &ProjectSettingsRaw,
-    skip_modified_gcodes: bool,
-) -> Result<(ProjectSettingsRaw, bool), SliceError> {
-    preset::refresh(
-        PresetLookup::Catalog {
-            catalog,
-            skip_modified_gcodes,
-        },
-        raw,
-        false,
-        preset::RefreshScope::Project(None),
-    )
-}
-
-pub(super) fn direct_refresh_filaments(
-    catalog: &Catalog,
-    raw: &ProjectSettingsRaw,
-) -> Result<ProjectSettingsRaw, SliceError> {
-    preset::refresh(
-        PresetLookup::Catalog {
-            catalog,
-            skip_modified_gcodes: false,
-        },
-        raw,
-        false,
-        preset::RefreshScope::Filaments(None),
-    )
-    .map(|(raw, _)| raw)
-}
+pub(in crate::profiles) use preset::{direct_refresh, direct_refresh_filaments};
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn with_opened(self, opened: Option<&'a OpenedSelection>) -> Self {
@@ -173,10 +106,28 @@ impl<'a> ProjectPresetRefresh<'a> {
         }
     }
 
+    /// Plain saved-route complement fill from an installed catalog.
+    pub(in crate::profiles) fn catalog_retained(catalog: &'a Catalog) -> Self {
+        Self {
+            source: RefreshSource::Direct {
+                catalog,
+                skip_modified_gcodes: false,
+            },
+            policy: ProjectPresetPolicy::Cli { uptodate: false },
+            filename: "",
+            placement: Placement::None,
+            opened: None,
+        }
+    }
+
     pub(crate) fn with_skip_modified_gcodes(mut self, enabled: bool) -> Self {
         if matches!(self.policy, ProjectPresetPolicy::Cli { .. }) {
             match &mut self.source {
                 RefreshSource::Catalog {
+                    skip_modified_gcodes,
+                    ..
+                }
+                | RefreshSource::Direct {
                     skip_modified_gcodes,
                     ..
                 }
@@ -200,6 +151,13 @@ impl<'a> ProjectPresetRefresh<'a> {
                 skip_modified_gcodes,
             } => PresetLookup::Catalog {
                 catalog: &catalog.catalog,
+                skip_modified_gcodes,
+            },
+            RefreshSource::Direct {
+                catalog,
+                skip_modified_gcodes,
+            } => PresetLookup::Catalog {
+                catalog,
                 skip_modified_gcodes,
             },
             RefreshSource::Native {
