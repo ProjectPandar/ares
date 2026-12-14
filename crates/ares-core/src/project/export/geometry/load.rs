@@ -95,14 +95,13 @@ fn plain(
     let relationships: super::super::super::relationships::Relationships =
         quick_xml::de::from_reader(relationships.as_slice())
             .map_err(|err| invalid(err.to_string()))?;
-    if relationships.relationships.len() != 1
-        || relationships
-            .resolve_required(
-                &PackagePath::root(),
-                super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
-            )?
-            .as_str()
-            != MODEL
+    if relationships
+        .resolve_required(
+            &PackagePath::root(),
+            super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
+        )?
+        .as_str()
+        != MODEL
     {
         return Err(deferred("expected one root model relationship"));
     }
