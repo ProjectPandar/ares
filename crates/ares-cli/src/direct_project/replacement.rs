@@ -43,7 +43,7 @@ pub(super) fn slice(
             )
         })
         .transpose()?;
-    let refresh = native_refresh::load_for_replacement(
+    let (refresh, uptodate) = native_refresh::load_for_replacement(
         native_refresh::RefreshInputs {
             datadir: options.datadir,
             resources_dir: None,
@@ -52,10 +52,10 @@ pub(super) fn slice(
             #[cfg(target_os = "linux")]
             output,
         },
-        &admitted,
+        &mut admitted,
+        &settings,
         &filaments,
     )?;
-    crate::compatible_machine::prepare_replacement_upward(&mut admitted, None, refresh.as_ref())?;
     let filename = input
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?
@@ -65,7 +65,7 @@ pub(super) fn slice(
             filename: &filename,
             catalog_json: None,
             loaded_sources: loaded_sources.as_ref(),
-            uptodate: refresh.is_some(),
+            uptodate,
             settings: &settings,
             filaments: &filaments,
             plate: Some(plate),
