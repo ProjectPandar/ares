@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, Transform3d, indexed_winding,
+    ArchiveLimits, PackagePath, ProjectArchive, Transform3d,
     model_settings::Metadata,
     model_xml::{Build, ModelDocument},
 };
