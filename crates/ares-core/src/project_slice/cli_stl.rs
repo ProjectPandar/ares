@@ -1,11 +1,9 @@
 //! Native CLI's apply and process passes for arranged STL inputs.
 
-use std::collections::HashSet;
-
 use crate::{
     GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
-    ProjectVolumeType, SliceError, SlicedPlate, SlicerContext, profiles::Placement,
-    profiles::entry::load_settings::with_load_settings_source,
+    ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
+    profiles::Placement, profiles::entry::load_settings::with_load_settings_source,
 };
 
 use super::{
@@ -227,70 +225,29 @@ pub fn arranged_instance_placements(
                 None,
                 (arrange_options.0, arrange_options.1, false),
             )?;
-            let project = &loaded.project;
+            // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
             let mut placements = Vec::new();
-            let mut covered = HashSet::new();
-            for plate in project.plates() {
-                for identity in plate.instances() {
-                    covered.insert((identity[0], identity[1]));
-                    placements.push(placed_instance(project, identity)?);
+            for object in loaded.project.objects() {
+                for instance in object.instances() {
+                    placements.push(placed_instance(object, instance)?);
                 }
             }
-            // Instances the arrangement left off every plate still export
-            // (`export_models` writes every object, `OrcaSlicer.cpp:8332`)
-            // at the transform the arrange left them with: the setter
-            // applies only arranged items (`ModelArrange.cpp:105-118`), so
-            // unplaced instances keep their loaded transform.
-            placements.extend(missing_placements(project, &covered)?);
             Ok(placements)
         },
     )
 }
 
-fn missing_placements(
-    project: &Project,
-    covered: &HashSet<(u32, u32)>,
-) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
-    let mut placements = Vec::new();
-    for object in project.objects() {
-        for instance in object.instances() {
-            let key = (object.id(), instance.instance_id());
-            if covered.contains(&key) {
-                continue;
-            }
-            let identity = [
-                object.id(),
-                instance.instance_id(),
-                instance
-                    .saved_identify_id()
-                    .unwrap_or_else(|| instance.labeled_id()),
-            ];
-            placements.push(placed_instance(project, &identity)?);
-        }
-    }
-    Ok(placements)
-}
-
 fn placed_instance(
-    project: &Project,
-    identity: &[u32; 3],
+    object: &ProjectObject,
+    instance: &ProjectInstance,
 ) -> Result<ArrangedInstancePlacement, SliceError> {
-    let refuse = |reason: &str| SliceError::UnsupportedProjectFeature(reason.to_owned());
-    let object = project
-        .objects()
-        .iter()
-        .find(|object| object.id() == identity[0])
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
-    let instance = object
-        .instances()
-        .iter()
-        .find(|instance| instance.instance_id() == identity[1])
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
     let volume = object
         .volumes()
         .iter()
         .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-        .ok_or_else(|| refuse("arranged STL export placement"))?;
+        .ok_or_else(|| {
+            SliceError::UnsupportedProjectFeature("arranged STL export placement".to_owned())
+        })?;
     Ok(ArrangedInstancePlacement {
         name: object.name().to_owned(),
         instance: instance.transform().to_column_major(),
