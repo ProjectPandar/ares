@@ -131,6 +131,12 @@ mod seam_paint_split;
 #[path = "seam_paint_volumes.rs"]
 mod seam_paint_volumes;
 
+#[path = "precise_seam_strong.rs"]
+mod precise_seam_strong;
+
+#[path = "precise_seam_weak.rs"]
+mod precise_seam_weak;
+
 #[path = "absolute_e_reset_comment.rs"]
 mod absolute_e_reset_comment;
 

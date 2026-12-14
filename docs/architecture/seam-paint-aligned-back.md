@@ -42,6 +42,8 @@ both annotations and side paint. Use strict complete G-code comparisons
 Native producers. Compare Native wall approaches to the plain control per
 printer; distinguish active paint from annotations that leave a seam unchanged.
 
-Continue rejecting Random, spiral, Precise Seam, extended palette values and
-full-green normalization. No 3MF format, geometry, or normalization change is
-part of painted AlignedBack.
+Continue rejecting Random, spiral, Precise Seam and extended palette
+values. Full-green normalization is specified separately in
+`docs/architecture/seam-paint-full-coverage-normalization.md`. No 3MF
+format, geometry, or normalization change is part of painted
+AlignedBack.

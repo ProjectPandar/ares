@@ -1,4 +1,7 @@
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
+use super::seam_placement::precise_seam::{
+    StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones, prepare_precise_polygon,
+};
 use crate::{
     SliceError,
     geometry::{CoordinateScale, Point},
@@ -24,6 +27,15 @@ pub(in crate::project_slice) struct SeamPerimeter {
     pub(in crate::project_slice) is_hole: bool,
     pub(in crate::project_slice) contour_reliable: bool,
     pub(in crate::project_slice) exact_paint_ends: Option<ExactPaintEnds>,
+    /// Strong precise-seam point on this perimeter, if a modifier placed
+    /// one (`SeamPlacer.hpp:65-66` `precise_seam_point/index`).
+    pub(in crate::project_slice) precise_seam: Option<PreciseSeamPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::project_slice) struct PreciseSeamPoint {
+    pub(in crate::project_slice) index: usize,
+    pub(in crate::project_slice) position: SeamCandidatePosition,
 }
 
 #[derive(Debug, PartialEq)]
@@ -60,17 +72,24 @@ pub(in crate::project_slice) struct RegionPerimeters<'a> {
     pub(in crate::project_slice) external_flow_width: f32,
 }
 
+pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
+    pub(in crate::project_slice) angle_arm_mm: f32,
+    pub(in crate::project_slice) paint: Option<&'a SeamPaint>,
+    pub(in crate::project_slice) strong: &'a [StrongModifier],
+    pub(in crate::project_slice) weak: &'a [WeakModifier],
+    pub(in crate::project_slice) layer_id: usize,
+}
+
 pub(in crate::project_slice) fn generate_regions(
     regions: &[RegionPerimeters<'_>],
     z: f32,
     scale: CoordinateScale,
-    angle_arm_mm: f32,
-    paint: Option<&SeamPaint>,
+    input: SeamCandidatesInput<'_>,
 ) -> Result<LayerSeamCandidates, SliceError> {
     let polygons = extract_perimeter_polygons(regions);
     let mut output = LayerSeamCandidates::default();
     for polygon in polygons {
-        process_polygon(polygon, z, scale, (angle_arm_mm, paint), &mut output)?;
+        process_polygon(polygon, z, scale, &input, &mut output)?;
     }
     Ok(output)
 }
@@ -184,16 +203,31 @@ fn process_polygon(
     source: SourcePerimeterPolygon,
     z: f32,
     scale: CoordinateScale,
-    (angle_arm_mm, paint): (f32, Option<&SeamPaint>),
+    input: &SeamCandidatesInput<'_>,
     output: &mut LayerSeamCandidates,
 ) -> Result<(), SliceError> {
     if source.points.is_empty() {
         return Ok(());
     }
+    let SeamCandidatesInput {
+        angle_arm_mm,
+        paint,
+        strong,
+        weak,
+        layer_id,
+    } = *input;
     let mut points = source.points;
     let was_clockwise = signed_area(&points) < 0.0;
     if was_clockwise {
         points.reverse();
+    }
+    // Precise seam (`SeamPlacer.cpp:687-710`): strong insertion first,
+    // weak zones only when it yields no point (strong short-circuit).
+    let mut precise_point: Option<Point> = None;
+    let mut weak_segments: Vec<WeakModifierSegment> = Vec::new();
+    if !strong.is_empty() || !weak.is_empty() {
+        (precise_point, weak_segments) =
+            prepare_precise_polygon(strong, weak, &mut points, layer_id, scale)?;
     }
     let lengths = edge_lengths(&points, scale);
     let angles = vertex_angles(&points, &lengths, angle_arm_mm);
@@ -212,20 +246,61 @@ fn process_polygon(
             local_ccw_angle: if was_clockwise { -angle } else { angle },
             paint: PaintState::Neutral,
             central_enforcer: false,
-        });
-    let exact_paint_ends = if let Some(paint) = paint {
+        })
+        .collect::<Vec<_>>();
+    // Precise seam is authoritative over facet paint for this perimeter
+    // (`SeamPlacer.cpp:965-980`): a strong hit skips paint sampling and
+    // retypes every candidate below.
+    let exact_paint_ends = if precise_point.is_none()
+        && let Some(paint) = paint
+    {
         let xy = points
             .iter()
             .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
             .collect::<Vec<_>>();
-        let (samples, exact) =
-            paint_candidates(paint, candidates.collect(), &xy, source.flow_width)?;
+        // `ignore_full_paint` eligibility (`SeamPlacer.cpp:754-755`):
+        // full-paint normalization requires !inserted_seam_position
+        // && weak_segments.empty().
+        let (samples, exact) = paint_candidates(
+            paint,
+            candidates,
+            &xy,
+            source.flow_width,
+            precise_point.is_none() && weak_segments.is_empty(),
+        )?;
         output.points.extend(samples);
         Some(exact)
     } else {
         output.points.extend(candidates);
         None
     };
+    // Weak zones retype candidates after paint sampling
+    // (`SeamPlacer.cpp:882-962`).
+    if precise_point.is_none() && !weak_segments.is_empty() {
+        apply_weak_zones(&weak_segments, &mut output.points[start_index..], scale);
+    }
+    let precise_seam = precise_point.map(|point| {
+        let position = SeamCandidatePosition {
+            x: scale.unscale(point.x()) as f32,
+            y: scale.unscale(point.y()) as f32,
+            z,
+        };
+        let index = start_index
+            + output.points[start_index..]
+                .iter()
+                .position(|candidate| candidate.position == position)
+                .expect("precise seam point is a candidate");
+        for (offset, candidate) in output.points[start_index..].iter_mut().enumerate() {
+            if start_index + offset == index {
+                candidate.paint = PaintState::Enforced;
+                candidate.central_enforcer = true;
+            } else {
+                candidate.paint = PaintState::Blocked;
+                candidate.central_enforcer = false;
+            }
+        }
+        PreciseSeamPoint { index, position }
+    });
     output.perimeters.push(SeamPerimeter {
         start_index,
         end_index: output.points.len(),
@@ -234,6 +309,7 @@ fn process_polygon(
         is_hole: source.boundary_hole.unwrap_or(was_clockwise),
         contour_reliable: source.boundary_hole.is_some(),
         exact_paint_ends,
+        precise_seam,
     });
     Ok(())
 }
