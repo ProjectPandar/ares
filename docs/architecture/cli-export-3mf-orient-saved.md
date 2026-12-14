@@ -273,6 +273,9 @@ Match part settings by occurrence among equal ids (the n-th volume with a
 given id takes the n-th settings part with that id), preserving the
 positional pairing the importer used. Corpus scan: three inputs carry
 duplicate part ids with differing `source_file` (`local-id-bfs`,
-`nested-bfs`, `same-path-repeat`); the latter two are refused earlier by
-the additional-members check on this route, so `local-id-bfs` on the plain
-route is the witness.
+`nested-bfs`, `same-path-repeat`). The plain route exports all three:
+unreachable split members are dropped and each object's component model
+files are resolved transitively, so the additional-members check no longer
+refuses the latter two. `local-id-bfs` and `same-path-repeat` on the plain
+route are the witnesses. `nested-bfs` matches Native on the plain route
+without the occurrence lookup, so it is a control, not a witness.
