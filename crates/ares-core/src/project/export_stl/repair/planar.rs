@@ -14,10 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_edges, merged_indices, outward_convex,
-    self_intersection, unsupported,
-};
+use super::{Face, OPEN_SHELL, Vertex, cleaned_faces, merged_indices, unsupported};
 
 type Point = [f64; 3];
 
@@ -36,47 +33,31 @@ pub(super) fn fill_planar_holes(
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
     let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some((mut filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
+    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
         return Err(unsupported(OPEN_SHELL));
     };
-    // Each shell is filled by `plan_fill` and must then close by
-    // edge pairing and pass the flat-shell and self-intersection
-    // checks of the single-shell path, per shell.
-    for component in super::multi::partition(vertices.len(), &filled) {
-        let shell: Vec<Face> = component.iter().map(|&index| filled[index]).collect();
-        let Some(used) = closed_edges(&shell) else {
-            return Err(unsupported(OPEN_SHELL));
-        };
-        let (convex, flat) = outward_convex(vertices, &shell, used);
-        if flat {
-            return Err(unsupported(
-                "STL repair requires an outward convex shell enclosing volume",
-            ));
-        }
-        if !convex {
-            let distinct = self_intersection::proper_intersecting_faces(vertices, &shell);
-            if distinct > 0 && 20 * distinct <= shell.len() {
-                return Err(unsupported(
-                    "STL repair requires a self-intersection-free shell",
-                ));
-            }
-        }
-    }
-    for face in &mut filled {
-        face.rotate_right(1);
-    }
+    // Shell resolution after filling (`MeshRepair.cpp:952-971`):
+    // each filled shell must close by edge pairing, then the
+    // classification drops or reverses shells by winding.
+    let (filled, kept) = super::resolve::resolve_filled(vertices, &filled)?;
     // `plan_fill` groups faces per shell (cleaned faces of the shell,
     // then its patch faces) to match upstream's per-shell export
     // order. Patch faces have no source face; they carry an empty
     // provenance group, so the paint remap leaves them at the
-    // default state (see `domain/repair.rs`).
+    // default state (see `domain/repair.rs`). Removed shells drop
+    // out with their group.
+    let cleaned_components = super::multi::partition(vertices.len(), &cleaned);
+    if kept.len() > cleaned_components.len() || kept.len() > patch_counts.len() {
+        return Err(unsupported(OPEN_SHELL));
+    }
     let mut grouped = Vec::with_capacity(filled.len());
-    for (component, count) in super::multi::partition(vertices.len(), &cleaned)
-        .iter()
-        .zip(&patch_counts)
-    {
-        grouped.extend(component.iter().map(|&index| provenance[index].clone()));
-        grouped.resize(grouped.len() + count, Vec::new());
+    for &index in &kept {
+        grouped.extend(
+            cleaned_components[index]
+                .iter()
+                .map(|&face_index| provenance[face_index].clone()),
+        );
+        grouped.resize(grouped.len() + patch_counts[index], Vec::new());
     }
     *faces = filled;
     Ok(grouped)
