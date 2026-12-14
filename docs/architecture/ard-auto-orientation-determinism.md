@@ -14,6 +14,8 @@ ranking, selected rotation or input/result association. Symmetric and tied
 meshes verify only Ares reproducibility and worker-count invariance; no test
 asserts their equality or inequality against Native. Native complete-output
 comparisons use asymmetric meshes without candidate-ranking or selection ties.
+Documented tie cases: `prepare-object-support/two-overhangs` and
+`organic-branch-circle/ramp` (equal-area `±Y` facet groups on a symmetric mesh).
 
 The three-dimensional hull is dependency-free deterministic Quickhull under
 `ares-core::geometry`, with triangulated facets and outward normals, usable on
