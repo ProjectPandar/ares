@@ -41,11 +41,10 @@ pair (`volume.transform()`, then `source_transform()`). The admission helper
 demands exact identity of both transforms for single-volume objects, which
 is precisely the pre-fold state the upstream importer never writes.
 
-Included, on the unsliced route only: for single-volume objects, apply the
-`bbs_3mf.cpp:2337-2358` fold in the saved writer loop — when the first
-instance's composed offset differs, fold every instance offset and zero the
-part's component offset (recomputing `Part.matrix` from the folded
-transform) — and drop the transform/source identity demands for that case.
+Included, on the unsliced route only: for single-volume objects, drop the
+transform/source identity demands. The `bbs_3mf.cpp:2337-2358` fold itself
+happens at load (`project/domain/volume_offsets.rs`); the writer writes the
+loaded decomposition (`saved-export-single-volume-fold-at-load.md`).
 All other admission checks stay: printable instances, safe names, object
 `auto_drop`, empty `module`, part identity and provenance, and invertible
 affine matrices (`project/export/saved/transform.rs`). The sliced route
@@ -59,13 +58,6 @@ handling, and `Instance::at` cannot represent them,
 `project/export/geometry.rs:43-56`); singular or non-finite build matrices
 keep their refusal (upstream leaves such instances at identity on load,
 `bbs_3mf.cpp:4464-4472`, while the saved load parses the string verbatim).
-
-The plain-decomposition fold used for imported STL models
-(`project/domain/stl_units.rs`, `with_plain_instance_offset` and the
-`from_plain_model` helper) is a construction-side equivalent for freshly
-built objects, not a load-time transform over `ProjectObject` instances, so
-the saved route cannot reuse it directly; the fold here is the writer-side
-projection of the same upstream lines onto the loaded saved model.
 
 ## Public regression
 
