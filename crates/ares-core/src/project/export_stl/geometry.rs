@@ -65,25 +65,36 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
     // volume; retained open meshes use the signed volume of the
     // repaired triangles (`TriangleMesh.cpp:1479`).
     let (model, volume) = crate::stl::load(input)?;
-    let volume = match volume {
-        Some(volume) => volume,
-        None => {
-            let mesh = mesh_from_model(&model, filename, None)?;
-            its_volume(&mesh.vertices, &mesh.faces)
-        }
-    };
-    Ok(vec![volume])
+    Ok(vec![repaired_volume(&model, volume, filename)?])
 }
 
-/// Orientation scoring is only ported over closed shells; retained open
-/// meshes (no repaired solid volume) stay refused on orient routes.
-pub(super) fn load_orient_model(input: &[u8]) -> Result<(crate::Model, f32), SliceError> {
+/// Solid volume for routes that read repaired mesh stats: the
+/// closed-shell repair volume when present, else the signed
+/// `its_volume` of the retained (open) repaired triangles
+/// (`TriangleMesh.cpp:1479`).
+fn repaired_volume(
+    model: &crate::Model,
+    volume: Option<f32>,
+    filename: &str,
+) -> Result<f32, SliceError> {
+    match volume {
+        Some(volume) => Ok(volume),
+        None => {
+            let mesh = mesh_from_model(model, filename, None)?;
+            Ok(its_volume(&mesh.vertices, &mesh.faces))
+        }
+    }
+}
+
+/// Orientation scoring runs on the repaired mesh whatever its
+/// topology (`Orient.cpp:625-636` has no closedness gate); the
+/// returned volume is the repaired mesh's signed stats volume.
+pub(super) fn load_orient_model(
+    input: &[u8],
+    filename: &str,
+) -> Result<(crate::Model, f32), SliceError> {
     let (model, volume) = crate::stl::load(input)?;
-    let Some(volume) = volume else {
-        return Err(unsupported(
-            "STL export orientation requires a closed import mesh",
-        ));
-    };
+    let volume = repaired_volume(&model, volume, filename)?;
     Ok((model, volume))
 }
 
