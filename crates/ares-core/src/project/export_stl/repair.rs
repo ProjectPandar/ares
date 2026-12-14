@@ -51,7 +51,9 @@ pub(super) fn exact_cleanup_sliced(
             if let Ok(provenance) = front::take_closed_repair(vertices, faces) {
                 return Ok(provenance);
             }
-            if let Ok(provenance) = orient::orient_faces(vertices, faces) {
+            if let Ok(provenance) = orient::orient_faces(vertices, faces)
+                && !provenance.is_empty()
+            {
                 return Ok(provenance);
             }
             // A failed orientation may have appended duplicated

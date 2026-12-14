@@ -12,22 +12,23 @@ pub(super) fn prepare_open(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Option<Vec<Vec<usize>>> {
-    if let Some(rings) = boundary_cycles(faces) {
+    if let Some(rings) = boundary(faces).and_then(|border| border.cycles()) {
         return Some(rings);
     }
-    let original_count = vertices.len();
     *faces = orient::orient_cleaned(vertices, faces, true)?;
-    let rings = boundary_cycles(faces)?;
-    if vertices.len() == original_count {
-        return Some(rings);
-    }
-    Some(merge_duplicates(vertices, faces, rings))
+    prepare_split(vertices, faces)
 }
 
-/// Walk opposite the face direction, starting at the target of the first
-/// border halfedge in mesh order. Equal coordinates alone never connect
-/// two separate cycles.
-fn boundary_cycles(faces: &[Face]) -> Option<Vec<Vec<usize>>> {
+/// Each border halfedge has a unique target after fan splitting. Keep
+/// that index as its identity until all successor swaps are complete.
+struct Boundary {
+    order: Vec<usize>,
+    next: HashMap<usize, usize>,
+}
+
+/// Single-use edges in first-use order represent CGAL's border halfedges
+/// in mesh order, directed opposite their incident face.
+fn boundary(faces: &[Face]) -> Option<Boundary> {
     let mut uses = HashMap::new();
     let mut edges = Vec::new();
     let directed = faces.iter().flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)]);
@@ -45,100 +46,85 @@ fn boundary_cycles(faces: &[Face]) -> Option<Vec<Vec<usize>>> {
         }
     }
     let mut next = HashMap::new();
-    let mut starts = Vec::new();
+    let mut order = Vec::new();
     for (from, to) in edges.into_iter().flatten() {
         if next.insert(to, from).is_some() {
             return None;
         }
-        starts.push(from);
+        order.push(from);
     }
-    let mut rings = Vec::new();
-    for start in starts {
-        if !next.contains_key(&start) {
-            continue;
-        }
-        let mut ring = Vec::new();
-        let mut current = start;
-        loop {
-            ring.push(current);
-            current = next.remove(&current)?;
-            if current == start {
-                break;
-            }
-        }
-        if ring.len() < 3 {
-            return None;
-        }
-        rings.push(ring);
-    }
-    next.is_empty().then_some(rings)
+    Some(Boundary { order, next })
 }
 
-fn merge_duplicates(
-    vertices: &[Vertex],
-    faces: &mut [Face],
-    rings: Vec<Vec<usize>>,
-) -> Vec<Vec<usize>> {
+impl Boundary {
+    /// Re-scan the mesh after a rejoin. The next unvisited halfedge in
+    /// mesh order starts each loop (CGAL `border.h:247–262`).
+    fn cycles(&self) -> Option<Vec<Vec<usize>>> {
+        let mut visited = HashSet::new();
+        let mut rings = Vec::new();
+        for &start in &self.order {
+            if visited.contains(&start) {
+                continue;
+            }
+            let mut ring = Vec::new();
+            let mut current = start;
+            while visited.insert(current) {
+                ring.push(current);
+                current = *self.next.get(&current)?;
+            }
+            if current != start || ring.len() < 3 {
+                return None;
+            }
+            rings.push(ring);
+        }
+        (visited.len() == self.order.len()).then_some(rings)
+    }
+}
+
+pub(super) fn prepare_split(vertices: &[Vertex], faces: &mut [Face]) -> Option<Vec<Vec<usize>>> {
+    let mut border = boundary(faces)?;
+    let rings = border.cycles()?;
     let mut neighbours = None;
     let mut remap = HashMap::new();
-    let mut result = Vec::new();
-    for mut ring in rings {
-        let groups = candidates(vertices, &ring);
-        if groups.is_empty() {
-            result.push(ring);
-            continue;
-        }
-        let adjacency = neighbours.get_or_insert_with(|| neighbours_of(faces));
-        let mut next: Vec<_> = (1..ring.len()).chain([0]).collect();
-        for group in groups {
-            merge_group(&mut ring, &mut next, &group, adjacency, &mut remap);
-        }
-        collect_rings(&ring, &next, &mut result);
-    }
-    if !remap.is_empty() {
-        for vertex in faces.iter_mut().flatten() {
-            if let Some(&kept) = remap.get(vertex) {
-                *vertex = kept;
-            }
+    for ring in &rings {
+        for group in candidates(vertices, ring) {
+            let adjacency = neighbours.get_or_insert_with(|| neighbours_of(faces));
+            merge_group(ring, &group, &mut border, adjacency, &mut remap);
         }
     }
-    result
+    if remap.is_empty() {
+        return Some(rings);
+    }
+    let mut rejoined = border.cycles()?;
+    for vertex in faces
+        .iter_mut()
+        .flatten()
+        .chain(rejoined.iter_mut().flatten())
+    {
+        if let Some(&kept) = remap.get(vertex) {
+            *vertex = kept;
+        }
+    }
+    Some(rejoined)
 }
 
 fn merge_group(
-    ring: &mut [usize],
-    next: &mut [usize],
+    ring: &[usize],
     group: &[usize],
+    border: &mut Boundary,
     neighbours: &mut HashMap<usize, HashSet<usize>>,
     remap: &mut HashMap<usize, usize>,
 ) {
-    let first = group[0];
-    let kept = ring[first];
+    let kept = ring[group[0]];
     for &position in &group[1..] {
         let other = ring[position];
         if merge_into(neighbours, kept, other) {
             remap.insert(other, kept);
-            ring[position] = kept;
-            // CGAL swaps the outgoing halfedges at the two targets.
-            next.swap(first, position);
+            let [Some(left), Some(right)] = border.next.get_disjoint_mut([&kept, &other]) else {
+                unreachable!("distinct targets in a boundary cycle");
+            };
+            std::mem::swap(left, right);
         }
-    }
-}
-
-fn collect_rings(ring: &[usize], next: &[usize], result: &mut Vec<Vec<usize>>) {
-    let mut visited = vec![false; ring.len()];
-    for start in 0..ring.len() {
-        if visited[start] {
-            continue;
-        }
-        let mut cycle = Vec::new();
-        let mut position = start;
-        while !visited[position] {
-            visited[position] = true;
-            cycle.push(ring[position]);
-            position = next[position];
-        }
-        result.push(cycle);
     }
 }
 
