@@ -54,7 +54,7 @@ impl PositionalWarnings {
 
 // resolve_cli_input_path (libslic3r/utils.cpp:1577–1588): never canonicalize an
 // absolute argument or consult the filesystem when collapsing relative components.
-fn resolve_input(input: &Path) -> PathBuf {
+pub(super) fn resolve_input(input: &Path) -> PathBuf {
     if input.is_absolute() {
         return input.to_owned();
     }
