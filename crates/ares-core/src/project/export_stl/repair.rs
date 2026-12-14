@@ -5,6 +5,7 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod cdt;
 mod cdt2;
+mod cubic;
 mod front;
 mod merge_vertices;
 mod multi;
