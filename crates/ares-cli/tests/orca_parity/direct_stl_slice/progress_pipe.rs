@@ -7,7 +7,7 @@ use std::{
 use serde_json::Value;
 
 use super::{inventory, normalized_gcode, normalized_report, square_stl};
-use crate::{artifacts, runner::OrcaRunner};
+use crate::{artifacts, case_support::fifo_case, runner::OrcaRunner};
 
 #[test]
 fn cli_direct_stl_streams_slice_progress_to_fifo() {
@@ -110,7 +110,7 @@ fn cli_direct_stl_streams_slice_progress_to_fifo() {
         let mut remaining = ares.iter();
         for record in records {
             assert!(
-                remaining.any(|candidate| *candidate == record),
+                remaining.any(|candidate| fifo_case::record_matches(&record, candidate)),
                 "missing ordered record {record} from Native run at {out:?}"
             );
         }
