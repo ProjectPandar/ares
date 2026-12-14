@@ -250,3 +250,47 @@ fn unsliced_plain_components_nested_matches_native() {
 fn unsliced_plain_unreferenced_object_matches_native() {
     check("gen-unreferenced-object.3mf", false);
 }
+
+#[test]
+fn unsliced_plain_multi_arrange_disabled_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let dir = runner.work_dir();
+    fs::copy(
+        repo_root().join("tests/parity/export-stl-plain-raw/multi.3mf"),
+        dir.join("multi.3mf"),
+    )
+    .unwrap();
+    let path = dir.join("export.3mf");
+    let invoke = |bin: &Path| {
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "export.3mf", "multi.3mf"])
+            .output()
+            .unwrap()
+    };
+    let native = invoke(runner.bin());
+    assert!(
+        native.status.success(),
+        "Native export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let expected = sorted_object_block(archive_members(&path));
+    fs::remove_file(&path).unwrap();
+    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert!(
+        ares.status.success(),
+        "export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_archive_members(
+        &expected,
+        &sorted_object_block(archive_members(&path)),
+        &path,
+    );
+}
