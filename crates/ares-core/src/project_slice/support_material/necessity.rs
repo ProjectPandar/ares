@@ -55,19 +55,13 @@ pub(in crate::project_slice) fn check(
             FloatOrPercent::Float(width) => width,
             FloatOrPercent::Percent(percent) => first_nozzle * percent.0 / 100.0,
         };
+        let floor = super::global_belt_floor(plan, &settings.printer.remaining);
+        let name = traversal.project.objects()[plan.source_object_index].name();
         if let Some(warning) = tree::is_support_necessary(
-            object,
+            (object, name),
             &layers,
-            (
-                width,
-                traversal.scale,
-                if plan.belt_slice.is_some() {
-                    [0.0; 2]
-                } else {
-                    tilt_slope
-                },
-            ),
-            traversal.project.objects()[plan.source_object_index].name(),
+            (width, traversal.scale, tilt_slope),
+            |index| floor.map(|floor| (floor, plan.layers[index].print_z)),
             context.cancel_ref(),
         )? {
             context.report_object_warning(&warning);
