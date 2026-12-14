@@ -22,6 +22,7 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
         if PREVIEW_REFERENCES.iter().any(|(_, entry)| *entry == name)
             || name == crate::project::cut_information::PATH
             || name == "Metadata/custom_gcode_per_layer.xml"
+            || name == "Metadata/layer_config_ranges.xml"
         {
             admitted.push(path.clone());
         } else {

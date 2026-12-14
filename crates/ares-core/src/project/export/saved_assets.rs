@@ -124,6 +124,9 @@ pub(super) fn load(
             images[index] = Some(read_nonempty(archive, &path)?);
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
             custom_gcodes = true;
+        } else if name == "Metadata/layer_config_ranges.xml" {
+            // Already loaded into the objects (`layer_config_ranges::load`);
+            // regenerated from them on export.
         } else if name == cut_information::PATH {
             validate_inert_cut(&archive.read(&path)?, project.objects().len())?;
         } else if let Some(group) = auxiliary_group(&name) {
