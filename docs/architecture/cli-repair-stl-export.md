@@ -49,10 +49,10 @@ cyclic step before the closing-halfedge rotation the sliced entry applied.
   ported repair itself returns the closed=false outcome
   (`MeshRepair.cpp:1106-1108`). Until then `duplicate-minimal` stays refused
   by name; deciding from mesh shape that upstream would fail is not a port.
-- Boundary-plus-winding and branching-boundary inputs upstream repairs
-  through that same stitch/fill path (`contradiction-rollback`,
-  `excluded-high-valence`, `sparse-runtime`): stay refused by name until the
-  combined orient-then-fill slice.
+- Boundary and winding repairs include `excluded-high-valence` and
+  `sparse-runtime`. For `contradiction-rollback`, orientation creates
+  a boundary in a previously closed unit. The repaired faces follow
+  the loop order in `cli-repair-orient-open-merge-boundary.md`.
 - Loader-scope gates are not part of this slice; the base carries the SG
   loaders (merged `9930075522`), and the branch rebases onto the W8
   integration tip when it has both stacks.
