@@ -219,3 +219,11 @@ fn compare_tracked_resaved(prefix: &str, relative: &str) {
     let resaved = resaved_by_native(&runner, &root, &tracked);
     compare_input(&resaved, &["--repair", "--slice", "1"], None);
 }
+
+#[test]
+fn cli_repair_winding_decimated_cube_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-winding-decimated-cube-",
+        "../../tests/parity/crosshatch-ordering/target-decim.3mf",
+    );
+}
