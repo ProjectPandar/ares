@@ -3,6 +3,7 @@
 
 mod cli_bookkeeping;
 mod device;
+mod filament_slot;
 mod identity_slots;
 mod variant;
 
@@ -12,6 +13,7 @@ use crate::{
 };
 
 use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
+use filament_slot::filament_slot;
 use identity_slots::{inherits_group, name_slot};
 use variant::{SparseVariants, filament_self_index, variant_values};
 
@@ -244,6 +246,10 @@ pub(super) fn merged_profile_raw(
     ] {
         let embedded_len = embedded_raw.get(key).map_or(0, RawConfigValue::len);
         let len = embedded_len.max(embedded_count);
+        // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only.
+        if len == 0 && !embedded_raw.contains_key(key) {
+            continue;
+        }
         let values = (0..len)
             .map(|index| {
                 let name = slots.source(index).and_then(|source| loaded.get(source));
@@ -356,45 +362,4 @@ pub(super) fn merged_profile_raw(
         selected > 0 && selected == embedded_count,
     )?;
     Ok(merged)
-}
-
-/// Keys upstream skips at the per-filament merge (`OrcaSlicer.cpp:3293`);
-/// their emptiness is legal — the compatibility gate treats an empty
-/// `compatible_printers` as unrestricted, so they never reach `set_at`.
-const SKIPPED_BY_SET_AT: [&str; 5] = [
-    "compatible_printers",
-    "compatible_prints",
-    "model_id",
-    "dev_model_name",
-    "filament_settings_id",
-];
-
-/// One slot of a non-variant filament-vector overlay (`OrcaSlicer.cpp:3293–3301` `set_at`).
-fn filament_slot(
-    embedded_raw: &ProjectSettingsRaw,
-    loaded: Option<&ProjectSettingsRaw>,
-    key: &str,
-    index: usize,
-) -> Result<RawConfigValue, SliceError> {
-    if let Some(value) = loaded.and_then(|raw| raw.get(key)) {
-        // `set_at(src, index - 1, 0)` throws when the source vector is
-        // empty (`Config.hpp:432-441`); upstream aborts on the uncaught
-        // exception while Ares returns the same message as `InvalidInput`
-        // (accepted deviation, see the O8 ARD).
-        if matches!(value, RawConfigValue::List(values) if values.is_empty())
-            && !SKIPPED_BY_SET_AT.contains(&key)
-        {
-            return Err(SliceError::InvalidInput(
-                "ConfigOptionVector::set_at(): Assigning from an empty vector".to_owned(),
-            ));
-        }
-        if let Some(element) = value.element(0) {
-            return Ok(element.clone());
-        }
-    }
-    Ok(embedded_raw
-        .get(key)
-        .and_then(|value| value.element(index).or_else(|| value.element(0)))
-        .cloned()
-        .unwrap_or(RawConfigValue::Null))
 }
