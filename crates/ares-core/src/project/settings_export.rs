@@ -172,6 +172,38 @@ pub(crate) fn export_loaded_settings(
 // DynamicPrintConfig::normalize_fdm (PrintConfig.cpp:10348–10422),
 // called before action dispatch with no slice-time used-filament count.
 fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
+    // PrintConfig.cpp:10350–10374: the legacy global extruder spreads to feature
+    // selectors still at the default 0, and never reaches the exported document.
+    let extruder = raw.get("extruder").and_then(|value| {
+        let token = value.token()?;
+        let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
+        token.parse::<i32>().ok()
+    });
+    if raw.contains_key("extruder") {
+        raw.remove("extruder");
+    }
+    if let Some(extruder) = extruder.filter(|value| *value != 0) {
+        for key in [
+            "sparse_infill_filament_id",
+            "outer_wall_filament_id",
+            "inner_wall_filament_id",
+            "internal_solid_filament_id",
+            "top_surface_filament_id",
+            "bottom_surface_filament_id",
+        ] {
+            let current = raw
+                .get(key)
+                .and_then(|value| {
+                    let token = value.token()?;
+                    let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
+                    token.parse::<i32>().ok()
+                })
+                .unwrap_or(0);
+            if current == 0 {
+                raw.insert(key.to_owned(), RawConfigValue::Text(extruder.to_string()));
+            }
+        }
+    }
     let resolution = raw
         .get("resolution")
         .and_then(RawConfigValue::token)
