@@ -10,6 +10,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use super::default_placement::{inventory, report};
 use crate::OrcaRunner;
 
+#[path = "saved_project/general_transforms.rs"]
+mod general_transforms;
 #[path = "saved_project/multi_instance.rs"]
 mod multi_instance;
 #[path = "saved_project/multi_object.rs"]
