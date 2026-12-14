@@ -1,7 +1,23 @@
 use super::super::{Nullable, OrcaBool, OrcaFloat, OrcaInt, Percent};
 use super::ProjectSettings;
 
-pub(super) fn normalize(settings: &mut ProjectSettings) {
+pub(super) fn normalize(settings: &mut ProjectSettings, extruder: Option<i32>) {
+    if let Some(extruder) = extruder {
+        let region = &mut settings.process.region;
+        for selector in [
+            &mut region.sparse_infill_filament_id,
+            &mut region.outer_wall_filament_id,
+            &mut region.inner_wall_filament_id,
+            &mut region.internal_solid_filament_id,
+            &mut region.top_surface_filament_id,
+            &mut region.bottom_surface_filament_id,
+        ] {
+            if selector.0 == 0 {
+                *selector = OrcaInt(extruder);
+            }
+        }
+    }
+
     if settings.process.print.spiral_mode.0 {
         settings
             .project
