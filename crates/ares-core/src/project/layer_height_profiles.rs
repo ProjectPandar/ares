@@ -26,12 +26,15 @@ pub(super) fn write(objects: &[ProjectObject]) -> Option<(String, Vec<u8>)> {
 }
 
 /// The stored text members written before the project settings
-/// (`bbs_3mf.cpp:6690,6716`): layer-height profiles, then brim ear points.
-pub(super) fn stored_members(objects: &[ProjectObject]) -> Vec<(String, Vec<u8>)> {
-    write(objects)
-        .into_iter()
-        .chain(super::brim_ear_points::write(objects))
-        .collect()
+/// (`bbs_3mf.cpp:6690,6711,6716`): layer-height profiles, layer config
+/// ranges, then brim ear points, as on the sliced route.
+pub(super) fn stored_members(
+    objects: &[ProjectObject],
+) -> Result<Vec<(String, Vec<u8>)>, SliceError> {
+    let mut members = write(objects).into_iter().collect::<Vec<_>>();
+    members.extend(super::layer_config_ranges::write(objects)?);
+    members.extend(super::brim_ear_points::write(objects));
+    Ok(members)
 }
 
 pub(super) fn load(

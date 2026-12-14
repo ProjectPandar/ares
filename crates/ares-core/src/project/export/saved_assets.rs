@@ -15,7 +15,7 @@ use crate::{Project, SliceError};
 
 mod preview;
 mod unsliced;
-pub(super) use unsliced::{drop_explained_empty_splits, unsliced_admitted};
+pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
 pub(super) const PREVIEW_REFERENCES: [(&str, &str); 4] = [
     ("thumbnail_file", "Metadata/plate_1.png"),
@@ -124,6 +124,9 @@ pub(super) fn load(
             images[index] = Some(read_nonempty(archive, &path)?);
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
             custom_gcodes = true;
+        } else if name == "Metadata/layer_config_ranges.xml" {
+            // Already loaded into the objects (`layer_config_ranges::load`);
+            // regenerated from them on export.
         } else if name == cut_information::PATH {
             validate_inert_cut(&archive.read(&path)?, project.objects().len())?;
         } else if let Some(group) = auxiliary_group(&name) {

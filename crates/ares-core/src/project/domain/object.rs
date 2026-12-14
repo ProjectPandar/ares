@@ -13,6 +13,7 @@ impl ProjectObject {
     ) -> Self {
         Self {
             source_model_path,
+            component_model_files: Default::default(),
             id,
             backup_id: None,
             cut_identity: None,
@@ -37,6 +38,10 @@ impl ProjectObject {
 
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
+    }
+
+    pub(crate) fn component_model_files(&self) -> &std::collections::BTreeSet<String> {
+        &self.component_model_files
     }
 
     pub fn name(&self) -> &str {
