@@ -24,6 +24,8 @@ mod legacy_recursive_bookkeeping;
 mod loaded_config;
 #[path = "export_3mf/plain_build_transform.rs"]
 mod plain_build_transform;
+#[path = "export_3mf/plain_defaults.rs"]
+mod plain_defaults;
 #[path = "export_3mf/plain_metadata.rs"]
 mod plain_metadata;
 #[path = "export_3mf/plain_negative_winding.rs"]
