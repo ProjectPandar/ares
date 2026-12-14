@@ -1,4 +1,6 @@
 use super::super::{Face, SliceError, Vertex, invalid, unsupported};
+use crate::Point3d;
+use crate::project::Transform3d;
 
 pub(crate) struct Mesh {
     pub name: String,
@@ -7,7 +9,8 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
-    pub(crate) from_plain_3mf: bool,
+    /// The build item matrix of a plain 3MF object (`bbs_3mf.cpp:4464-4472`).
+    pub(crate) plain_item: Option<Transform3d>,
     pub(crate) from_saved_project: bool,
 }
 
@@ -44,13 +47,55 @@ impl Mesh {
             center,
             offset,
             unit_converted: false,
-            from_plain_3mf: false,
+            plain_item: None,
             from_saved_project: false,
         })
     }
 
-    pub(crate) fn placed_vertices(&self) -> Result<Vec<Vertex>, SliceError> {
-        self.vertices.iter().map(|p| self.place_vertex(p)).collect()
+    pub(crate) fn placed_vertices(&self) -> Vec<Vertex> {
+        match self.plain_item {
+            Some(item) if !self.unit_converted => self.plain_vertices(item),
+            _ => self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
+        }
+    }
+
+    /// The plain fold (`bbs_3mf.cpp:2337-2358`) leaves one instance
+    /// matrix, `item * translate(center)`, over an identity volume.
+    /// `ensure_on_bed` (`OrcaSlicer.cpp:1978`, `Model.cpp:1644-1667,1896-1921`)
+    /// grounds it and `ModelInstance::transform_mesh` (`Model.cpp:3184`)
+    /// applies it with one binary32 cast.
+    fn plain_vertices(&self, item: Transform3d) -> Vec<Vertex> {
+        let [x, y, z] = self.center;
+        let mut m = item
+            .then(Transform3d::IDENTITY.translated(Point3d::new(x, y, z)))
+            .to_column_major();
+        let min_z = self
+            .vertices
+            .iter()
+            .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
+            .fold(f64::MAX, f64::min)
+            + m[14];
+        if min_z != 0.0 {
+            m[14] += -min_z;
+        }
+        self.vertices
+            .iter()
+            .map(|p| apply_column_major(&p.map(f64::from), &m))
+            .collect()
+    }
+
+    /// The orient and arranged routes place through `center`/`offset`,
+    /// which cannot carry a build item's linear part.
+    pub(crate) fn require_translation_only(&self) -> Result<(), SliceError> {
+        if self
+            .plain_item
+            .is_some_and(|item| item.without_translation() != Transform3d::default())
+        {
+            return Err(unsupported(
+                "STL export requires a printable mesh with translation only and automatic bed placement",
+            ));
+        }
+        Ok(())
     }
 
     /// Vertices under an arranged instance matrix. Mirrors upstream
@@ -86,21 +131,13 @@ impl Mesh {
             .collect()
     }
 
-    fn place_vertex(&self, p: &Vertex) -> Result<Vertex, SliceError> {
-        let mut out = [0.0; 3];
-        for (i, component) in out.iter_mut().enumerate() {
-            let restored = f64::from(p[i]) + self.center[i];
-            let raw = restored as f32;
-            // Unit conversion uses Native's two binary32 rounds (Model.cpp:1675–1703).
-            // Keep the existing exact-restoration restriction for unconverted meshes.
-            if !self.unit_converted && self.offset[i] != 0.0 && f64::from(raw) != restored {
-                return Err(unsupported(
-                    "STL export placement requires exact volume restoration",
-                ));
-            }
-            *component = (f64::from(raw) + self.offset[i]) as f32;
-        }
-        Ok(out)
+    /// The volume matrix `translate(center)` and the grounded instance each
+    /// cast once (`Model.cpp:1675-1703`, `stl.h:362-366`).
+    fn place_vertex(&self, p: &Vertex) -> Vertex {
+        std::array::from_fn(|i| {
+            let raw = (f64::from(p[i]) + self.center[i]) as f32;
+            (f64::from(raw) + self.offset[i]) as f32
+        })
     }
 }
 
