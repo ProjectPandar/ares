@@ -16,6 +16,9 @@ asserts their equality or inequality against Native. Native complete-output
 comparisons use asymmetric meshes without candidate-ranking or selection ties.
 Documented tie cases: `prepare-object-support/two-overhangs` and
 `organic-branch-circle/ramp` (equal-area `±Y` facet groups on a symmetric mesh).
+The bottom-area sums use a sequential fold where upstream uses the Eigen
+blocked sum; a corpus sweep found 0 of 946 orient selections differ, so this
+is kept until a witness appears.
 
 The three-dimensional hull is dependency-free deterministic Quickhull under
 `ares-core::geometry`, with triangulated facets and outward normals, usable on
