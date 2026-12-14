@@ -176,8 +176,8 @@ fn apply_objects(
         )?;
         // Precise seam modifier slices (`SeamPlacer.cpp:2138-2141`): sliced
         // once per object in the same centered frame as the occlusion mesh
-        // above (belt transforms included; belt + precise is refused at
-        // admission, so the centered frame is the operative one here).
+        // above (belt transforms included, so precise helpers slice in
+        // the belt frame on belt printers).
         let precise_transform = traversal.objects[object_index]
             .belt_slice_transform()
             .unwrap_or_else(|| {
