@@ -3,29 +3,22 @@
 use std::collections::HashMap;
 
 use super::self_intersection::exact::{exact_incircle_f64, exact_orient2d_f64};
-use super::{Face, Vertex, cdt, cross, dot, minus, quad};
+use super::{Face, Vertex, cdt, cross, cubic, dot, minus, quad};
 
 pub(super) fn hole_patch(vertices: &[Vertex], faces: &[Face], ring: &[usize]) -> Option<Vec<Face>> {
     let points: Vec<_> = ring.iter().map(|&v| vertices[v].map(f64::from)).collect();
     let existing = quad::existing_edges(faces, ring);
     let valid = |&[i, j, k]: &Face| quad::triangle_valid_sorted(&points, &existing, (i, j, k));
-    let patch = projected_patch(&points)
-        .filter(|patch| patch.iter().all(valid))
-        .or_else(|| {
-            // When only one quadrilateral diagonal is valid, every
-            // subsequent successful search has the same two triangles.
-            if ring.len() != 4 {
-                return None;
-            }
-            let ac = [[0, 1, 2], [0, 2, 3]];
-            let bd = [[0, 1, 3], [1, 2, 3]];
-            match (ac.iter().all(valid), bd.iter().all(valid)) {
-                (true, false) => Some(ac.to_vec()),
-                (false, true) => Some(bd.to_vec()),
-                _ => None,
-            }
-        })?;
-    trace(ring, patch)
+    if let Some(patch) = projected_patch(&points).filter(|patch| patch.iter().all(valid)) {
+        let mut apex: HashMap<_, _> = patch.into_iter().map(|[i, j, k]| ((i, k), j)).collect();
+        let faces = trace(ring, |i, k| apex.remove(&(i, k)))?;
+        return apex.is_empty().then_some(faces);
+    }
+    // Larger holes first require the 3D Delaunay search (MeshRepair.cpp:825–833).
+    if ring.len() > 100 {
+        return None;
+    }
+    cubic::fill(vertices, faces, ring, &points, &existing)
 }
 
 fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {
@@ -54,8 +47,10 @@ fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {
 /// Tracer_polyhedron (Triangulate_hole_polygon_mesh.h:46-85) visits
 /// left child, right child, then their parent. Store the vertices one
 /// step before the closing-edge rotation performed by resolve_admitted.
-fn trace(ring: &[usize], patch: Vec<Face>) -> Option<Vec<Face>> {
-    let mut apex: HashMap<_, _> = patch.into_iter().map(|[i, j, k]| ((i, k), j)).collect();
+pub(super) fn trace(
+    ring: &[usize],
+    mut apex: impl FnMut(usize, usize) -> Option<usize>,
+) -> Option<Vec<Face>> {
     let last = ring.len() - 1;
     let mut stack = vec![(0, last, None)];
     let mut out = Vec::with_capacity(last - 1);
@@ -70,11 +65,11 @@ fn trace(ring: &[usize], patch: Vec<Face>) -> Option<Vec<Face>> {
             };
             out.push(face.map(|v| ring[v]));
         } else if i + 1 < k {
-            let j = apex.remove(&(i, k))?;
+            let j = apex(i, k)?;
             stack.extend([(i, k, Some(j)), (j, k, None), (i, j, None)]);
         }
     }
-    apex.is_empty().then_some(out)
+    Some(out)
 }
 
 /// Fan average normal from the cycle start point: unnormalized
