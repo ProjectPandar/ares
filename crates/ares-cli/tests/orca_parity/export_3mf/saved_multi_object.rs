@@ -170,7 +170,7 @@ pub(super) fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
 /// Split object members are written by a parallel loop upstream
 /// (`bbs_3mf.cpp:7472`), so their relative order varies between runs;
 /// sort only that block and keep every other member position strict.
-fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+pub(super) fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     let mut block: Vec<(String, Vec<u8>)> = members
         .iter()
         .filter(|(name, _)| name.starts_with("3D/Objects/"))
