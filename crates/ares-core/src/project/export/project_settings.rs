@@ -126,7 +126,7 @@ pub(super) fn unsliced_stl_settings(
     Ok(raw)
 }
 
-fn complete_preset_groups(
+pub(super) fn complete_preset_groups(
     raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
     filament_count: usize,
 ) {
