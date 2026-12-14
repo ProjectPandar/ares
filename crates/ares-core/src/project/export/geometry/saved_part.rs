@@ -4,14 +4,10 @@ use crate::SliceError;
 
 pub(in crate::project::export) fn saved_part(
     volume: &crate::ProjectVolume,
-    settings: &[PartSettings],
+    part: &PartSettings,
     full_cli_slice: bool,
     seed_source_offsets: bool,
 ) -> Result<Part, SliceError> {
-    let part = settings
-        .iter()
-        .find(|entry| entry.id == volume.id())
-        .ok_or_else(|| deferred("expected saved part settings"))?;
     // bbs_3mf.cpp:8343-8344 writes every volume's own type on the unsliced
     // route; the sliced route admits the same volumes, support blockers
     // included (saved-sliced support-blocker slice).
