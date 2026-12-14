@@ -227,10 +227,6 @@ pub(super) fn admit(
         return Err(unsupported("belt_slice_rotation"));
     }
 
-    let [x, y, z] = remap_axes(printer).map(|(index, _)| index);
-    if x == y || x == z || y == z {
-        return Err(unsupported("gcode_remap"));
-    }
     Ok(())
 }
 
