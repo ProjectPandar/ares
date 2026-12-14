@@ -22,7 +22,11 @@ use serde::Deserialize;
 /// key known (`nil`, `null`, and object placeholders) without an export value.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, serde::Serialize)]
 #[serde(transparent)]
-pub(crate) struct ProjectSettingsRaw(BTreeMap<String, RawConfigValue>);
+pub(crate) struct ProjectSettingsRaw(
+    BTreeMap<String, RawConfigValue>,
+    // Last bound option if the embedded JSON reader stopped mid-document.
+    #[serde(skip)] Option<&'static str>,
+);
 type RawEntry = (String, RawConfigValue);
 
 fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
@@ -111,8 +115,7 @@ impl ProjectSettingsRaw {
     /// through `json_deserialize::deserialize_preset_config`.
     pub(crate) fn normalize_option_scalars(&mut self) -> Result<(), String> {
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut self.0);
-        crate::options::json_deserialize::normalize_empty_vector_strings(&mut self.0);
-        crate::options::json_deserialize::normalize_scalar_vector_strings(&mut self.0)
+        self.normalize_wire_vector_shapes()
     }
 
     /// The 3MF load's wire substitutions alone (`Config.cpp:654-676`) for
@@ -173,7 +176,7 @@ impl ProjectSettingsRaw {
     /// normalized embedded config.
     pub(crate) fn normalize_wire_vector_shapes(&mut self) -> Result<(), String> {
         crate::options::json_deserialize::normalize_empty_vector_strings(&mut self.0);
-        crate::options::json_deserialize::normalize_scalar_vector_strings(&mut self.0)
+        crate::options::json_deserialize::normalize_scalar_vector_strings(&mut self.0, self.1)
     }
 
     /// `Config.cpp:945-1001` binds homogeneous string arrays on scalar options.
@@ -202,7 +205,8 @@ impl ProjectSettingsRaw {
         let mut normalized = BTreeMap::new();
         let mut derived = Vec::new();
         for (key, value) in std::mem::take(&mut self.0) {
-            if let RawConfigValue::Text(token) = &value
+            if !self.load_interrupted()
+                && let RawConfigValue::Text(token) = &value
                 && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
             {
                 derived.push(assignment);
@@ -212,7 +216,8 @@ impl ProjectSettingsRaw {
                     Some((key, value))
                 }
                 RawConfigValue::List(values)
-                    if crate::options::json_deserialize::is_string_array(&values) =>
+                    if !(values.is_empty() && self.1 == Some(&key))
+                        && crate::options::json_deserialize::is_string_array(&values) =>
                 {
                     normalize_legacy_array(key, values)
                 }

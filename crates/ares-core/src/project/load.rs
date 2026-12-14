@@ -215,11 +215,13 @@ fn load_project_from_archive(
             .map_err(|error| error.to_string())
     };
     settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
-    // `handle_legacy_composite` (`PrintConfig.cpp:10094-10096`) ends the same `load_from_json`.
-    project_settings_raw.normalize_filament_values_to_variants();
-    project_settings_raw
-        .normalize_loaded_composites()
-        .map_err(SliceError::InvalidInput)?;
+    // Config.cpp:1151–1171 reaches the composite conversions only on success.
+    if !project_settings_raw.load_interrupted() {
+        project_settings_raw.normalize_filament_values_to_variants();
+        project_settings_raw
+            .normalize_loaded_composites()
+            .map_err(SliceError::InvalidInput)?;
+    }
     // Capture the embedded gate verdict before `resolve` merges overrides
     // into the raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
     let embedded_post_process_nonempty =

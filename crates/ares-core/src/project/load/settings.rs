@@ -50,6 +50,9 @@ pub(super) fn normalize_embedded(
     raw.handle_legacy();
     substitutions.extend(raw.normalize_embedded_wire_substitutions());
     substitutions.sort_by(|left, right| left.key.cmp(&right.key));
+    if raw.load_interrupted() {
+        return;
+    }
 
     // Config.cpp:989–995,1066–1070: the derived style overrides the loaded
     // value even when the document is not named project_settings.
@@ -133,7 +136,11 @@ pub(super) fn resolve(
     overrides: &ConfigOverrides,
     retained_defaults: Option<crate::profiles::RetainedConnectionFields>,
 ) -> Result<(ProjectSettingsRaw, ProjectSettings), SliceError> {
-    if let Some(connection_fields) = retained_defaults {
+    // The retained preset lookup needs the actual key set (OrcaSlicer.cpp:2787–2792).
+    // Completing an interrupted load here would hide the unvisited suffix.
+    if let Some(connection_fields) = retained_defaults
+        && !project_settings_raw.load_interrupted()
+    {
         connection_fields.apply_defaults(&mut project_settings_raw)?;
     }
     // Overrides win over document values (`apply_only`, `Config.cpp:461`),

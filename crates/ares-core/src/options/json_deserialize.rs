@@ -4,7 +4,7 @@ mod scalar;
 mod substitutions;
 
 pub(crate) use substitutions::{
-    normalize_unknown_wire_substitutions, reset_malformed_embedded_values, substitute_bool_wire,
+    load_embedded_values, normalize_unknown_wire_substitutions, substitute_bool_wire,
 };
 
 use std::{borrow::Cow, collections::BTreeMap};
@@ -233,12 +233,16 @@ pub(crate) fn normalize_authored_preset_vectors(
 /// use their element decoders before validation and export (`Config.hpp:932–958,1116–1136`).
 pub(crate) fn normalize_scalar_vector_strings(
     values: &mut BTreeMap<String, RawConfigValue>,
+    interrupted_at: Option<&str>,
 ) -> Result<(), String> {
     for (key, value) in values {
         let Some(definition) = option_definition(key) else {
             continue;
         };
         let decoded = match value {
+            // A vector cleared before an exception has no elements. Feeding it
+            // back through the empty JSON wire would append zero (Config.hpp:937).
+            RawConfigValue::List(items) if items.is_empty() && interrupted_at == Some(key) => None,
             RawConfigValue::Text(text) if !text.is_empty() && is_vector(definition.kind) => {
                 Some(decode(definition.kind, text))
             }
