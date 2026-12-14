@@ -152,26 +152,23 @@ fn plain(
             }
         }
     }
-    if !doc.required_extensions.is_empty()
-        || doc.metadata.iter().any(|entry| {
-            !matches!(
-                entry.name.as_str(),
-                "Application" | "OrcaSlicer" | "slic3rpe:Version3mf"
-            )
-        })
-        || pairs.iter().any(|(object, item)| {
-            item.path.is_some()
-                || !item.printable
-                || object.mesh.as_ref().is_some_and(|geometry| {
-                    geometry.triangles.triangles.iter().any(|tri| {
-                        tri.paint_supports != Default::default()
-                            || tri.paint_color != Default::default()
-                            || tri.paint_fuzzy_skin != Default::default()
-                            || !tri.face_property.is_empty()
-                    })
+    if doc.metadata.iter().any(|entry| {
+        !matches!(
+            entry.name.as_str(),
+            "Application" | "OrcaSlicer" | "slic3rpe:Version3mf"
+        )
+    }) || pairs.iter().any(|(object, item)| {
+        item.path.is_some()
+            || !item.printable
+            || object.mesh.as_ref().is_some_and(|geometry| {
+                geometry.triangles.triangles.iter().any(|tri| {
+                    tri.paint_supports != Default::default()
+                        || tri.paint_color != Default::default()
+                        || tri.paint_fuzzy_skin != Default::default()
+                        || !tri.face_property.is_empty()
                 })
-        })
-    {
+            })
+    }) {
         return Err(deferred("advanced model metadata or facet properties"));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
