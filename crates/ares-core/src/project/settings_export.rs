@@ -133,7 +133,7 @@ pub(crate) fn export_loaded_settings(
             raw.insert(definition.key.to_owned(), value);
         }
     }
-    normalize_fdm(&mut raw);
+    normalize_fdm(&mut raw, 0);
     raw.normalize_filament_values_to_variants();
     for key in ["different_settings_to_system", "inherits_group"] {
         if !raw.contains_key(key) {
@@ -169,11 +169,89 @@ pub(crate) fn export_loaded_settings(
     Ok(output)
 }
 
-// DynamicPrintConfig::normalize_fdm (PrintConfig.cpp:10348–10422),
-// called before action dispatch with no slice-time used-filament count.
-fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
-    // PrintConfig.cpp:10350–10374: the legacy global extruder spreads to feature
-    // selectors still at the default 0, and never reaches the exported document.
+/// `DynamicPrintConfig::normalize_fdm` (`PrintConfig.cpp:10348-10423`) over
+/// the raw map both export routes serialize. The saved-export call site
+/// (`OrcaSlicer.cpp:4226`) passes no count, so `used_filaments` is zero there
+/// and the prime-tower block stays inert; the slicing routes keep their own
+/// typed ports.
+pub(crate) fn normalize_fdm(raw: &mut ProjectSettingsRaw, used_filaments: usize) {
+    propagate_extruder(raw);
+    let resolution = raw
+        .get("resolution")
+        .and_then(RawConfigValue::token)
+        .and_then(|token| {
+            json_deserialize::scalar_token(Kind::Float, &token)
+                .ok()?
+                .parse::<f64>()
+                .ok()
+        });
+    if resolution.is_some_and(|value| value < 0.001) {
+        raw.insert(
+            "resolution".to_owned(),
+            RawConfigValue::Text("0.001".to_owned()),
+        );
+    }
+    if raw
+        .get("spiral_mode")
+        .and_then(RawConfigValue::token)
+        .is_some_and(|value| value == "1")
+    {
+        for key in [
+            "retract_when_changing_layer",
+            "filament_retract_when_changing_layer",
+        ] {
+            let count = raw.get(key).map_or(1, RawConfigValue::len).max(1);
+            raw.insert(
+                key.to_owned(),
+                RawConfigValue::List(vec![RawConfigValue::Flag(false); count]),
+            );
+        }
+        for (key, token) in [
+            ("wall_loops", "1"),
+            ("alternate_extra_wall", "0"),
+            ("top_shell_layers", "0"),
+            ("sparse_infill_density", "0%"),
+        ] {
+            raw.insert(key.to_owned(), RawConfigValue::Text(token.to_owned()));
+        }
+    }
+    if used_filaments == 0 || !raw.contains_key("enable_prime_tower") {
+        return;
+    }
+    if !raw.contains_key("independent_support_layer_height") {
+        raw.insert(
+            "independent_support_layer_height".to_owned(),
+            RawConfigValue::Text("1".to_owned()),
+        );
+    }
+    let smooth = raw.get("timelapse_type").and_then(RawConfigValue::token);
+    let by_object = raw
+        .get("print_sequence")
+        .and_then(RawConfigValue::token)
+        .is_some_and(|token| token == "by object");
+    let mut prime_tower = raw
+        .get("enable_prime_tower")
+        .and_then(RawConfigValue::token)
+        .is_some_and(|token| token == "1" || token == "true");
+    if smooth.as_deref() != Some("1") && (used_filaments == 1 || by_object) {
+        prime_tower = false;
+        raw.insert(
+            "enable_prime_tower".to_owned(),
+            RawConfigValue::Text("0".to_owned()),
+        );
+    }
+    if prime_tower {
+        raw.insert(
+            "independent_support_layer_height".to_owned(),
+            RawConfigValue::Text("0".to_owned()),
+        );
+    }
+}
+
+fn propagate_extruder(raw: &mut ProjectSettingsRaw) {
+    // PrintConfig.cpp:10350-10374: the legacy global extruder spreads to
+    // feature selectors still at the default 0, and never reaches the
+    // exported document.
     let extruder = raw.get("extruder").and_then(|value| {
         let token = value.token()?;
         let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
@@ -203,46 +281,6 @@ fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
                 raw.insert(key.to_owned(), RawConfigValue::Text(extruder.to_string()));
             }
         }
-    }
-    let resolution = raw
-        .get("resolution")
-        .and_then(RawConfigValue::token)
-        .and_then(|token| {
-            json_deserialize::scalar_token(Kind::Float, &token)
-                .ok()?
-                .parse::<f64>()
-                .ok()
-        });
-    if resolution.is_some_and(|value| value < 0.001) {
-        raw.insert(
-            "resolution".to_owned(),
-            RawConfigValue::Text("0.001".to_owned()),
-        );
-    }
-    if !raw
-        .get("spiral_mode")
-        .and_then(RawConfigValue::token)
-        .is_some_and(|value| value == "1")
-    {
-        return;
-    }
-    for key in [
-        "retract_when_changing_layer",
-        "filament_retract_when_changing_layer",
-    ] {
-        let count = raw.get(key).map_or(0, RawConfigValue::len);
-        raw.insert(
-            key.to_owned(),
-            RawConfigValue::List(vec![RawConfigValue::Flag(false); count]),
-        );
-    }
-    for (key, token) in [
-        ("wall_loops", "1"),
-        ("alternate_extra_wall", "0"),
-        ("top_shell_layers", "0"),
-        ("sparse_infill_density", "0%"),
-    ] {
-        raw.insert(key.to_owned(), RawConfigValue::Text(token.to_owned()));
     }
 }
 
