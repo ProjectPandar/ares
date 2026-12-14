@@ -21,7 +21,7 @@ pub(super) struct Options<'a> {
 }
 
 pub(super) fn slice(
-    (input, admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
+    (input, mut admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
     options: Options<'_>,
     context: SlicerContext<'_>,
     sliced_plate: &mut SlicedPlate,
@@ -55,6 +55,7 @@ pub(super) fn slice(
         &admitted,
         &filaments,
     )?;
+    crate::compatible_machine::prepare_replacement_upward(&mut admitted, None, refresh.as_ref())?;
     let filename = input
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?
