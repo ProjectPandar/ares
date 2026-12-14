@@ -3,12 +3,14 @@ use serde::{Deserialize, Deserializer};
 use crate::SliceError;
 
 use super::transform::Transform3d;
+use build_transform::BuildTransform;
 
 pub(crate) const PRODUCTION_NAMESPACE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
 pub(crate) const MATERIAL_NAMESPACE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
 
+pub(super) mod build_transform;
 mod document;
 
 #[derive(Debug, PartialEq)]
@@ -225,7 +227,7 @@ pub(crate) struct Component {
     #[serde(
         rename = "@transform",
         default,
-        deserialize_with = "deserialize_optional_transform"
+        deserialize_with = "deserialize_optional_component_transform"
     )]
     pub transform: Transform3d,
 }
@@ -247,7 +249,7 @@ pub(crate) struct BuildItem<T> {
     #[serde(
         rename = "@transform",
         default,
-        deserialize_with = "deserialize_optional_transform"
+        deserialize_with = "deserialize_optional_build_transform"
     )]
     pub transform: T,
     #[serde(
@@ -286,26 +288,36 @@ where
     Ok(value[..sign_len + digit_count].parse().unwrap_or(0))
 }
 
-pub(super) trait BuildTransform: Default {
-    fn parse(value: &str) -> Result<Self, SliceError>;
+fn deserialize_optional_component_transform<'de, D>(
+    deserializer: D,
+) -> Result<Transform3d, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserialize_optional(deserializer, Transform3d::parse_3mf)
 }
 
-impl BuildTransform for Transform3d {
-    fn parse(value: &str) -> Result<Self, SliceError> {
-        Self::parse_3mf(value)
-    }
-}
-
-fn deserialize_optional_transform<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+fn deserialize_optional_build_transform<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: BuildTransform,
+{
+    deserialize_optional(deserializer, T::parse)
+}
+
+fn deserialize_optional<'de, D, T>(
+    deserializer: D,
+    parse: impl FnOnce(&str) -> Result<T, SliceError>,
+) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default,
 {
     let value = String::deserialize(deserializer)?;
     if value.is_empty() {
         Ok(T::default())
     } else {
-        T::parse(&value).map_err(serde::de::Error::custom)
+        parse(&value).map_err(serde::de::Error::custom)
     }
 }
 
