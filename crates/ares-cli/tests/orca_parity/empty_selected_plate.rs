@@ -13,6 +13,102 @@ const INPUT: &[u8] =
 const ORIGINAL: &[u8] =
     include_bytes!("../../../../tests/parity/validation/print-bed-two-plates.3mf");
 
+#[cfg(target_os = "linux")]
+pub(crate) mod cli {
+    use super::{INPUT, MESSAGE, ORIGINAL, OrcaRunner, fs, stages};
+    use std::path::Path;
+
+    #[test]
+    fn empty_first_plate_of_a_native_save_reports_a_model_read_error() {
+        let Some(runner) = OrcaRunner::from_env().unwrap() else {
+            return;
+        };
+        let root = runner.work_dir();
+        fs::write(
+            root.join("plain.3mf"),
+            include_bytes!("../../../../tests/parity/export-stl-plain-raw/plain.3mf"),
+        )
+        .unwrap();
+        stages::run_exact_with_env(
+            runner.bin(),
+            ["--arrange", "0", "--export-3mf", "saved.3mf", "plain.3mf"].map(str::to_owned),
+            &[],
+            stages::Stage::Export,
+            root,
+        )
+        .unwrap();
+        compare_rejection(&runner, &fs::read(root.join("saved.3mf")).unwrap(), "1", -6);
+    }
+
+    #[test]
+    fn empty_first_plate_of_a_two_plate_project_fails_before_slicing() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, INPUT, "1", -6);
+        }
+    }
+
+    #[test]
+    fn empty_import_fails_before_reporting_compatible_machines() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, ORIGINAL, "1", -6);
+        }
+    }
+
+    pub(crate) fn compare_rejection(runner: &OrcaRunner, input: &[u8], plate: &str, code: i32) {
+        let root = runner.work_dir();
+        let path = root.join("input.3mf");
+        fs::write(&path, input).unwrap();
+        let run = |bin: &Path, side: &str| {
+            let out = root.join(side);
+            fs::create_dir(&out).unwrap();
+            let error = stages::run_exact_with_env(
+                bin,
+                ["--slice", plate, "--outputdir", side, "input.3mf"].map(str::to_owned),
+                &[],
+                stages::Stage::Slice,
+                root,
+            )
+            .unwrap_err();
+            let captured = error.captured.unwrap();
+            let files: Vec<_> = fs::read_dir(&out)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            assert_eq!(files, ["result.json"], "{out:?}");
+            let mut report: serde_json::Value =
+                serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
+            // OrcaSlicer.cpp:6294,8127 assigns these times after import.
+            let fields = report.as_object_mut().unwrap();
+            fields.remove("prepare_time");
+            fields.remove("export_time");
+            (captured, report)
+        };
+        let (native, expected) = run(runner.bin(), "native");
+        let (ares, actual) = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+        assert_eq!(native.code, Some(code.rem_euclid(256)));
+        assert_eq!(expected["return_code"], code);
+        if code == -6 {
+            let absolute = std::path::absolute(&path).unwrap();
+            assert_eq!(
+                native.stderr,
+                format!("{}: {MESSAGE}\n", absolute.display()).as_bytes()
+            );
+            assert_eq!(expected["plate_index"], 0);
+            assert_eq!(
+                expected["error_string"],
+                "The input model file to the slicer can not be parsed."
+            );
+        } else {
+            assert!(native.stderr.is_empty());
+            assert_eq!(expected["plate_index"], 1);
+        }
+        assert_eq!(ares.code, native.code, "{root:?}");
+        assert_eq!(ares.stdout, native.stdout, "{root:?}");
+        assert_eq!(ares.stderr, native.stderr, "{root:?}");
+        assert_eq!(actual, expected, "{root:?}");
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Entry {
     Validate,

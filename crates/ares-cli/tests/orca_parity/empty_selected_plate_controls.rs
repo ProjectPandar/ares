@@ -9,6 +9,76 @@ use std::fs;
 
 const OUTSIDE: &str = "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.";
 
+#[cfg(target_os = "linux")]
+mod cli {
+    use super::OrcaRunner;
+    use crate::empty_selected_plate::cli::compare_rejection;
+    use std::io::{Cursor, Read, Write};
+    use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    const OFF_BED: &[u8] = include_bytes!(
+        "../../../../.generated-fixtures/tests/parity/validation/print-volume-kobra3-off-bed.3mf"
+    );
+
+    #[test]
+    fn unlisted_off_bed_object_fails_during_selected_import() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, OFF_BED, "1", -6);
+        }
+    }
+
+    #[test]
+    fn all_plates_import_reaches_the_print_volume_check() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, OFF_BED, "0", -50);
+        }
+    }
+
+    #[test]
+    fn listed_off_bed_object_reaches_the_print_volume_check() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, &listed(2, 0), "1", -50);
+        }
+    }
+
+    #[test]
+    fn stale_instance_index_still_imports_the_listed_object() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, &listed(2, 1), "1", -50);
+        }
+    }
+
+    #[test]
+    fn plate_listing_only_an_unknown_object_fails_during_import() {
+        if let Some(runner) = OrcaRunner::from_env().unwrap() {
+            compare_rejection(&runner, &listed(99, 0), "1", -6);
+        }
+    }
+
+    fn listed(object: u32, instance: u32) -> Vec<u8> {
+        let mut source = ZipArchive::new(Cursor::new(OFF_BED)).unwrap();
+        let mut output = ZipWriter::new(Cursor::new(Vec::new()));
+        for index in 0..source.len() {
+            let mut entry = source.by_index(index).unwrap();
+            if entry.name() != "Metadata/model_settings.config" {
+                output.raw_copy_file(entry).unwrap();
+                continue;
+            }
+            let mut xml = String::new();
+            entry.read_to_string(&mut xml).unwrap();
+            let record = format!(
+                r#"<model_instance><metadata key="object_id" value="{object}"/><metadata key="instance_id" value="{instance}"/><metadata key="identify_id" value="133"/></model_instance>"#
+            );
+            xml.insert_str(xml.find("</plate>").unwrap(), &record);
+            output
+                .start_file(entry.name(), SimpleFileOptions::default())
+                .unwrap();
+            output.write_all(xml.as_bytes()).unwrap();
+        }
+        output.finish().unwrap().into_inner()
+    }
+}
+
 #[test]
 fn empty_selected_plate_control_populated_plate_two_preserves_native_stream() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -41,6 +111,21 @@ fn empty_selected_plate_control_populated_plate_two_preserves_native_stream() {
     )
     .unwrap();
     let native = fs::read(output.join("plate_2.gcode")).unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        let cli = directory.join("cli");
+        fs::create_dir(&cli).unwrap();
+        stages::run_exact_with_env(
+            std::path::Path::new(env!("CARGO_BIN_EXE_ares")),
+            ["--slice", "2", "--outputdir", "cli", "input.3mf"].map(str::to_owned),
+            &[],
+            stages::Stage::Slice,
+            &directory,
+        )
+        .unwrap();
+        let stream = fs::read(cli.join("plate_2.gcode")).unwrap();
+        crate::golden::compare_ordered_bytes_generator_only(&native, &stream).unwrap();
+    }
     let actual = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
