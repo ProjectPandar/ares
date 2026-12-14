@@ -297,6 +297,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
+  | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
   | {
       id: number;
       kind: "platerSetPlateFilamentGrouping";
