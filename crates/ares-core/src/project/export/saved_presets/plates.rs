@@ -35,12 +35,13 @@ pub(super) fn plate_maps(project: &crate::Project) -> (Option<String>, Option<St
     (maps.map(join), volumes.map(join))
 }
 
-/// Group the loaded instance records by their plate, in plate order,
-/// paired with the plate's name, locked state and bed type as written by
-/// the per-plate store (`PartPlate.cpp:8428-8441`, `bbs_3mf.cpp:8438-8449`).
-/// Objects the plate records do not list are placed geometrically (see
-/// `assign_unlisted`). A tuple naming an unknown or repeated instance is
-/// refused.
+/// The plate records as written by the per-plate store
+/// (`PartPlate.cpp:8428-8441`, `bbs_3mf.cpp:8438-8449`): plate order,
+/// paired with each plate's name, locked state and bed type.
+/// Membership itself is rebuilt geometrically for every instance
+/// (see `assign_geometric`), as the CLI load rebuilds it; the records
+/// only supply the plates and validate instance tuples. A tuple
+/// naming an unknown or repeated instance is refused.
 pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
     let objects = project.objects();
     let mut by_identity: BTreeMap<(u32, u32), (usize, usize)> = BTreeMap::new();
@@ -69,22 +70,15 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
                 item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate.id())
             })
         });
-        let mut instances = Vec::with_capacity(plate.instances().len());
         for [object_id, instance_id, _identify_id] in plate.instances() {
             let (index, instance_index) = *by_identity.get(&(*object_id, *instance_id))?;
             if seen[index][instance_index] {
                 return None;
             }
             seen[index][instance_index] = true;
-            let instance = &objects[index].instances()[instance_index];
-            let id = instance
-                .loaded_label_id()
-                .filter(|&id| id > 0)
-                .unwrap_or_else(|| instance.labeled_id());
-            instances.push((index, *instance_id, id));
         }
         plates.push(SavedPlate {
-            instances,
+            instances: Vec::new(),
             bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
             name: metadata
                 .and_then(|plate| {
@@ -100,30 +94,27 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
                 .is_some_and(|plate| crate::project::plate_config::own_locked(&plate.metadata)),
         });
     }
-    assign_unlisted(project, &mut plates, &seen);
+    assign_geometric(project, &mut plates);
     Some(plates)
 }
 
-/// Place objects no plate record lists as the CLI load places them:
+/// Assign every instance to a plate as the CLI load places them:
 /// `load_from_3mf_structure` creates the plates and rebuilds membership
 /// geometrically (`PartPlate.cpp:8537-8690` at `:8690`,
 /// `OrcaSlicer.cpp:4701`), assigning each instance to the first plate
 /// whose build volume intersects its convex-hull box
 /// (`reload_all_objects`, `PartPlate.cpp:7490-7544`;
-/// `PartPlate::intersect_instance`, `:4619-4638`). An instance outside
-/// every plate stays unassigned, as on the unprintable plate.
-fn assign_unlisted(project: &crate::Project, plates: &mut [SavedPlate], seen: &[Vec<bool>]) {
+/// `PartPlate::intersect_instance`, `:4619-4638`). Instances are
+/// visited in model order, so each plate's list is in the sorted
+/// (object, instance) order upstream's set iterates. An instance
+/// outside every plate stays unassigned, as on the unprintable plate.
+fn assign_geometric(project: &crate::Project, plates: &mut [SavedPlate]) {
     let settings = project.settings();
     let (width, depth) = plate_dimensions(settings);
     let cols = compute_colum_count(plates.len());
     let height = settings.printer.remaining.printable_height.0;
-    for (index, object_seen) in seen.iter().enumerate() {
-        let object = &project.objects()[index];
-        for (instance_index, placed) in object_seen.iter().enumerate() {
-            if *placed {
-                continue;
-            }
-            let instance = &object.instances()[instance_index];
+    for (index, object) in project.objects().iter().enumerate() {
+        for instance in object.instances() {
             let Some((min, max)) = instance_bbox(object, instance) else {
                 continue;
             };
