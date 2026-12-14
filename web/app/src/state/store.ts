@@ -7,6 +7,7 @@ import type {
   ConfigOverrides,
   FilamentSlotState,
   InstalledPrinters,
+  NozzleCountState,
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
@@ -173,6 +174,8 @@ export interface AppState {
   compatible: CompatibleState | null;
   /** The printer panel of the selected or project printer. */
   printerPanel: PrinterPanel | null;
+  /** The extruder cards' nozzle count (updateNozzleCountDisplay), null before a printer load. */
+  nozzleCount: NozzleCountState | null;
   /** Installed system filaments, the visible ones of the filament combos (`Preset::is_visible`). */
   installedFilaments: ReadonlySet<string>;
   preview: PreviewView;
@@ -249,6 +252,7 @@ export const useApp = create<AppState>(() => ({
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
   plateTicks: null,
+  nozzleCount: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,
   cloud:
