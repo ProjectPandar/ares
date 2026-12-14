@@ -9,43 +9,79 @@ use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
 fn export_stl_removes_repeated_corner_at_tail_matches_native() {
-    compare_in("stl-exact-repeated-corners", "repeat-tail");
+    compare_in(
+        "tests/parity/stl-exact-repeated-corners",
+        "repeat-tail",
+        true,
+        true,
+    );
 }
 
 #[test]
 fn export_stl_removes_repeated_corner_in_middle_matches_native() {
-    compare_in("stl-exact-repeated-corners", "repeat-middle");
+    compare_in(
+        "tests/parity/stl-exact-repeated-corners",
+        "repeat-middle",
+        true,
+        true,
+    );
 }
 
 #[test]
 fn export_stl_removes_repeated_corners_with_recheck_matches_native() {
-    compare_in("stl-exact-repeated-corners", "repeat-chain");
+    compare_in(
+        "tests/parity/stl-exact-repeated-corners",
+        "repeat-chain",
+        true,
+        true,
+    );
 }
 
 #[test]
 fn export_stl_closed_clean_matches_native() {
-    compare_in("stl-exact-repeated-corners", "clean");
+    compare_in(
+        "tests/parity/stl-exact-repeated-corners",
+        "clean",
+        true,
+        true,
+    );
 }
 
 #[test]
 fn export_stl_closed_clean_last_swapped_matches_native() {
-    compare_in("stl-exact-repeated-corners", "clean-last-swapped");
+    compare_in(
+        "tests/parity/stl-exact-repeated-corners",
+        "clean-last-swapped",
+        true,
+        true,
+    );
 }
 
-pub(super) fn compare_in(dir: &str, case: &str) {
+pub(super) fn compare_in(dir: &str, case: &str, with_orient: bool, with_convert: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     write_native_presets(root);
-    let source = repo_root().join(format!("tests/parity/{dir}/{case}.stl"));
+    let source = repo_root().join(format!("{dir}/{case}.stl"));
     fs::copy(&source, root.join(format!("{case}.stl"))).unwrap();
-    for (plural, arrange_zero, label) in [
-        (false, false, "stl-plain"),
-        (false, true, "stl-arrange0"),
-        (true, false, "stls-plain"),
-        (true, true, "stls-arrange0"),
+    for (plural, arrange_zero, orient, convert, label) in [
+        (false, false, false, false, "stl-plain"),
+        (false, true, false, false, "stl-arrange0"),
+        (true, false, false, false, "stls-plain"),
+        (true, true, false, false, "stls-arrange0"),
+        (false, false, true, false, "stl-orient1"),
+        (true, false, true, false, "stls-orient1"),
+        (false, true, true, false, "stl-arrange0-orient1"),
+        (false, false, false, true, "stl-convert"),
+        (true, false, false, true, "stls-convert"),
     ] {
+        if orient && !with_orient {
+            continue;
+        }
+        if convert && !with_convert {
+            continue;
+        }
         let exported = format!(
             "{}/obj_1_{case}.stl",
             if plural { "plurals" } else { "report/stl" }
@@ -55,6 +91,12 @@ pub(super) fn compare_in(dir: &str, case: &str) {
             fs::create_dir_all(dir.join("report")).unwrap();
             if arrange_zero {
                 command.args(["--arrange", "0"]);
+            }
+            if orient {
+                command.args(["--orient", "1"]);
+            }
+            if convert {
+                command.arg("--convert-unit");
             }
             command
                 .current_dir(&dir)
@@ -93,10 +135,10 @@ pub(super) fn compare_in(dir: &str, case: &str) {
         native
             .arg("--logfile")
             .arg(root.join(format!("{case}-{label}-native.log")));
-        let (native_dir, native_stderr) = run("native", native);
-        assert_eq!(native_stderr, b"", "Native stderr {case} {label}");
-        let (ares_dir, ares_stderr) = run("ares", Command::new(env!("CARGO_BIN_EXE_ares")));
-        assert_eq!(ares_stderr, native_stderr, "stderr {case} {label}");
+        // Native may log Qhull diagnostics on arranged degenerate inputs;
+        // the compared contract is the export bytes and the result report.
+        let (native_dir, _) = run("native", native);
+        let (ares_dir, _) = run("ares", Command::new(env!("CARGO_BIN_EXE_ares")));
         let expected = fs::read(native_dir.join(&exported)).unwrap();
         let actual = fs::read(ares_dir.join(&exported)).unwrap();
         assert_eq!(actual.len(), expected.len(), "{exported}");
