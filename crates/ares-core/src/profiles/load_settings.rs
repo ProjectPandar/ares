@@ -34,6 +34,14 @@ pub struct LoadSettingsFile<'a> {
     pub source_identity: Option<&'a SourceIdentity>,
 }
 
+impl LoadSettingsFile<'_> {
+    /// Classify a replacement before loading the installation catalog. The
+    /// normal settings loop still reports invalid files in argument order.
+    pub fn is_process(&self) -> bool {
+        parse_file(self).is_ok_and(|(kind, _)| kind == "process")
+    }
+}
+
 /// The parsed halves of one list, preserving upstream ordering
 /// (`OrcaSlicer.cpp:1344,:1352` read each list once, `;`-separated).
 pub struct LoadSettingsRequest<'a> {
