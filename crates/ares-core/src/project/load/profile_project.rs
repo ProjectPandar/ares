@@ -50,6 +50,7 @@ pub(crate) struct LoadedProfileProject {
     sparse_settings: ProjectSettingsRaw,
     embedded_raw: Option<ProjectSettingsRaw>,
     upward_source: Result<Option<UpwardMachineSource>, String>,
+    pub(crate) replacement_upward: Option<Vec<String>>,
     preparation: crate::options::flush_matrix::PreparationContext,
     connection_fields: RetainedConnectionFields,
 }
@@ -141,6 +142,7 @@ impl LoadedProfileProject {
             sparse_settings: data.sparse_settings,
             embedded_raw: data.embedded_raw,
             upward_source: data.upward_source,
+            replacement_upward: None,
             preparation: data.preparation,
             connection_fields,
         }
