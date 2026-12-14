@@ -145,7 +145,7 @@ pub(super) async fn run_direct(
                 ))
                 .map_err(|error| failed(error.to_string()))?;
         }
-        Some(project)
+        Some(project.with_volume_repair(args.repair == Some(true)))
     } else {
         None
     };

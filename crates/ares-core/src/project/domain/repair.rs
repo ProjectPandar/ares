@@ -3,10 +3,8 @@
 //!
 //! Every volume is offered to the existing single-shell exact cleanup
 //! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export),
-//! plus the exact-planar hole fill that only this sliced route admits
+//! plus exact-planar hole fill for slicing and saved project export
 //! (`docs/architecture/cli-repair-planar-hole-fill.md`).
-//! Branches that port does not cover refuse loudly here instead of
-//! silently slicing the unrepaired mesh.
 
 use std::{collections::HashMap, sync::Arc};
 
