@@ -48,14 +48,18 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
             .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
             .collect());
     }
-    // Unit conversion decides from the repaired solid volume
-    // (`Model.cpp:978,1016` thresholds over mesh stats); retained open
-    // meshes have none and stay refused on this route.
-    let (_, volume) = crate::stl::load(input)?;
-    let Some(volume) = volume else {
-        return Err(unsupported(
-            "STL unit conversion requires a closed import mesh",
-        ));
+    // Unit conversion decides from the repaired mesh volume over the
+    // `Model.cpp:978,1016` thresholds (signed `its_volume` stats,
+    // `TriangleMesh.cpp:61-64`): closed repairs return their solid
+    // volume; retained open meshes use the signed volume of the
+    // repaired triangles (`TriangleMesh.cpp:1479`).
+    let (model, volume) = crate::stl::load(input)?;
+    let volume = match volume {
+        Some(volume) => volume,
+        None => {
+            let mesh = mesh_from_model(&model, filename, None)?;
+            its_volume(&mesh.vertices, &mesh.faces)
+        }
     };
     Ok(vec![volume])
 }
