@@ -35,14 +35,23 @@ mod retained_refresh;
 #[path = "export_3mf/saved_affine.rs"]
 mod saved_affine;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_affine_single_volume.rs"]
+mod saved_affine_single_volume;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_fuzzy_painted.rs"]
 mod saved_fuzzy_painted;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_multi_object.rs"]
 mod saved_multi_object;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_multivolume_affine.rs"]
+mod saved_multivolume_affine;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_nonordinary.rs"]
 mod saved_nonordinary;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_nonprintable_instances.rs"]
+mod saved_nonprintable_instances;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_painted.rs"]
 mod saved_painted;
@@ -55,6 +64,9 @@ mod saved_precise_seam;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_seam_painted.rs"]
 mod saved_seam_painted;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_supports_painted.rs"]
+mod saved_supports_painted;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
