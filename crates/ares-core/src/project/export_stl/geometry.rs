@@ -180,17 +180,6 @@ fn saved(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
         ));
     }
     let mesh_data = volume.mesh();
-    let painted = [
-        &mesh_data.supported_facets,
-        &mesh_data.seam_facets,
-        &mesh_data.mmu_segmentation_facets,
-        &mesh_data.fuzzy_skin_facets,
-    ]
-    .iter()
-    .any(|facets| !facets.mapping.is_empty() || !facets.codes.is_empty());
-    if painted {
-        return Err(unsupported("saved STL export requires an unpainted volume"));
-    }
     if project.unsupported_cut_information || volume.cut_connector.is_some() {
         return Err(unsupported(
             "saved STL export does not support cut information",
