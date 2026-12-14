@@ -14,7 +14,36 @@ use crate::{
 
 mod custom_gcodes;
 
+pub(super) type PlateWriter<'a> = &'a dyn Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>;
+
 impl CliSavedSlicedProject<'_> {
+    pub fn has_single_saved_plate(&self) -> bool {
+        self.loaded.embedded_raw().is_some() && self.loaded.project().plates().len() == 1
+    }
+
+    /// Publish the one saved plate's print before packaging it (OrcaSlicer.cpp:7184–7193).
+    pub fn export_single_plate_with_gcode(
+        self,
+        filename: &str,
+        (catalog, upward): (Option<&PresetCatalogHandle>, CliUpwardMachine<'_>),
+        (context, completed, overrides): (
+            SlicerContext<'_>,
+            &mut Vec<(u32, SlicedPlate)>,
+            &ConfigOverrides,
+        ),
+        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let mut plate = SlicedPlate::default();
+        let result = self.export_inner(
+            filename,
+            false,
+            (catalog, None, None, Some(upward)),
+            (context, Some(&mut plate), None, overrides, Some(&publish)),
+        )?;
+        completed.push((1, plate));
+        Ok(result)
+    }
+
     pub(super) fn export_selection(
         mut self,
         filename: &str,
