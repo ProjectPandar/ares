@@ -18,6 +18,8 @@ mod custom_gcodes;
 mod empty_plugins_manifest;
 #[path = "export_3mf/layer_ranges.rs"]
 mod layer_ranges;
+#[path = "export_3mf/filament_layout.rs"]
+mod filament_layout;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
 mod legacy_array_dispatch;
 #[path = "export_3mf/legacy_feature_filament.rs"]
