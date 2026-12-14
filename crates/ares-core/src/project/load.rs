@@ -288,28 +288,6 @@ fn load_project_from_archive(
         },
     );
     project.plates_custom_gcodes = plates_custom_gcodes;
-    // Plate records naming unknown instances are skipped, as the
-    // importer does (`bbs_3mf.cpp:2466-2499`); the records only supply
-    // the plates themselves.
-    let known: std::collections::BTreeSet<(u32, u32)> = project
-        .objects()
-        .iter()
-        .flat_map(|object| {
-            object
-                .instances()
-                .iter()
-                .map(|instance| (instance.object_id(), instance.instance_id()))
-        })
-        .collect();
-    for index in 0..project.plates().len() {
-        let filtered = project.plates()[index]
-            .instances()
-            .iter()
-            .copied()
-            .filter(|tuple| known.contains(&(tuple[0], tuple[1])))
-            .collect();
-        project.replace_plate_instances(index, filtered);
-    }
     project.unsupported_cut_information = unsupported_cut_information;
     Ok(profile_project::LoadedProjectData {
         project,
