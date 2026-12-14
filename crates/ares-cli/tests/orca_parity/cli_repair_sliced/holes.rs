@@ -213,6 +213,13 @@ fn cli_repair_excluded_high_valence_direct_stl_matches_native() {
     compare_direct_stl(&input);
 }
 
+#[test]
+fn cli_repair_contradiction_rollback_direct_stl_matches_native() {
+    let input = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/stl-closed-import-repair/contradiction-rollback.stl");
+    compare_direct_stl(&input);
+}
+
 fn compare_direct_stl(input: &Path) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
