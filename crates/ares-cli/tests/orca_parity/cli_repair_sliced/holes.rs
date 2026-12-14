@@ -150,6 +150,23 @@ fn duplicate_box(extra: &[[usize; 3]]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
     (vertices, triangles)
 }
 
+/// Open pyramid wound inward: apex above a planar square loop,
+/// every face written apex-first, so the planar fill closes the
+/// shell inward and shell resolution after filling must reverse
+/// it (the sparse-runtime corpus predicate; apex-first faces keep
+/// the loader's signed volume at zero, matching the corpus file).
+fn inward_open_pyramid() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [0.0, 0.0, 5.0],
+        [-5.0, -5.0, -5.0],
+        [5.0, -5.0, -5.0],
+        [5.0, 5.0, -5.0],
+        [-5.0, 5.0, -5.0],
+    ];
+    let triangles = vec![[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4]];
+    (vertices, triangles)
+}
+
 #[test]
 fn cli_repair_majority_opposite_duplicate_saved_volume_matches_native() {
     let fixture = materialize(
@@ -238,4 +255,31 @@ fn compare_direct_stl(input: &Path) {
         !gcode(&native_cwd).is_empty() && gcode(&ares_cwd) == gcode(&native_cwd),
         "G-code differs: {root:?}"
     );
+}
+
+#[test]
+fn cli_repair_filled_inward_pyramid_saved_volume_matches_native() {
+    let fixture = materialize("inward-pyramid.3mf", &mesh_fixture(inward_open_pyramid()));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+/// Fan shell under a bent quadrilateral loop: corners C and D
+/// lifted unevenly so both diagonals pass validity and the loop
+/// is not exact-planar. The CDT2 phase decides the diagonal.
+fn bent_quad_fan_shell() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [-5.0, -5.0, 0.0],
+        [5.0, -5.0, 0.0],
+        [5.0, 5.0, 2.0],
+        [-5.0, 5.0, 0.5],
+        [0.0, 0.0, -10.0],
+    ];
+    let triangles = vec![[4, 0, 1], [4, 1, 2], [4, 2, 3], [4, 3, 0]];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_bent_quad_cdt2_saved_volume_matches_native() {
+    let fixture = materialize("bent-quad-cdt2.3mf", &mesh_fixture(bent_quad_fan_shell()));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }

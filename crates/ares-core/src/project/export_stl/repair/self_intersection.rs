@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-mod exact;
+pub(super) mod exact;
 
 type Point = [f32; 3];
 type Face = [usize; 3];

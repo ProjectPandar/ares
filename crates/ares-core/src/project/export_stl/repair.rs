@@ -3,11 +3,13 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod cdt2;
 mod front;
 mod multi;
 mod orient;
 mod planar;
 mod quad;
+mod resolve;
 mod self_intersection;
 
 pub(super) const OPEN_SHELL: &str =

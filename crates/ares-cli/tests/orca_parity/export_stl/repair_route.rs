@@ -38,8 +38,8 @@ fn cli_repair_stl_route_bridge_matches_native() {
 }
 
 #[test]
-fn cli_repair_stl_route_sparse_runtime_refused() {
-    compare_refused("tests/profiles/filament-gcode-slots/sparse-runtime.stl");
+fn cli_repair_stl_route_sparse_runtime_matches_native() {
+    compare_covered("tests/profiles/filament-gcode-slots/sparse-runtime.stl");
 }
 
 #[test]
