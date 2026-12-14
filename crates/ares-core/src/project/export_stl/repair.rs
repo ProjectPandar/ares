@@ -33,10 +33,11 @@ pub(super) fn exact_cleanup(
 /// face and carry an empty group, while reoriented faces keep their
 /// cleaned-face group (flips move no face between groups).
 pub(super) fn exact_cleanup_sliced(
-    vertices: &[Vertex],
+    vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let original = faces.clone();
+    let vertex_count = vertices.len();
     match exact_cleanup(vertices, faces) {
         Ok(provenance) => Ok(provenance),
         Err(error) => {
@@ -44,6 +45,10 @@ pub(super) fn exact_cleanup_sliced(
             if let Ok(provenance) = orient::orient_faces(vertices, faces) {
                 return Ok(provenance);
             }
+            // A failed orientation may have appended duplicated
+            // vertices (fan splitting); the hole fill below works on
+            // the original vertex array.
+            vertices.truncate(vertex_count);
             *faces = original.clone();
             match planar::fill_planar_holes(vertices, faces) {
                 Ok(provenance) => Ok(provenance),

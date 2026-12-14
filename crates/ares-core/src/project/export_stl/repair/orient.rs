@@ -22,7 +22,7 @@ use super::{
 /// Reorient `faces` in place when the cleaned soup is closed, two-use
 /// and inconsistently wound; every other shape refuses.
 pub(super) fn orient_faces(
-    vertices: &[Vertex],
+    vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
@@ -183,8 +183,11 @@ pub(super) fn orient_cleaned(vertices: &[Vertex], faces: &[Face]) -> Option<Vec<
     if faces.is_empty() {
         return None;
     }
-    let twin = twin_corners(faces)?;
-    let (flip, part_of, vote) = assign_parity(vertices, faces, &twin)?;
+    let (twin, uses) = twin_corners(faces);
+    if uses.iter().any(|group| group.len() == 1 || group.len() > 2) {
+        return None;
+    }
+    let (flip, part_of, vote, _conflict) = assign_parity(vertices, faces, &twin)?;
     let mut oriented = faces.to_vec();
     for (index, face) in oriented.iter_mut().enumerate() {
         if flip[index] != (vote[part_of[index]] < 0.0) {
@@ -194,9 +197,11 @@ pub(super) fn orient_cleaned(vertices: &[Vertex], faces: &[Face]) -> Option<Vec<
     Some(oriented)
 }
 
-/// Sorted edge uses (`MeshRepair.cpp:172-184`) paired into twins.
-/// Every undirected edge must be used exactly twice.
-fn twin_corners(faces: &[Face]) -> Option<Vec<Option<usize>>> {
+/// Sorted edge uses (`MeshRepair.cpp:172-184`) grouped by undirected
+/// edge, with twins paired only for edges used exactly twice
+/// (`MeshRepair.cpp:505-514`); other edges keep `None` twins and are
+/// recorded in the groups (boundary or cut edges).
+fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, Vec<Vec<(usize, usize, usize)>>) {
     let mut uses: Vec<(usize, usize, usize)> = Vec::with_capacity(3 * faces.len());
     for (index, face) in faces.iter().enumerate() {
         for k in 0..3 {
@@ -206,29 +211,34 @@ fn twin_corners(faces: &[Face]) -> Option<Vec<Option<usize>>> {
     }
     uses.sort_unstable();
     let mut twin = vec![None; 3 * faces.len()];
+    let mut groups = Vec::new();
     let mut start = 0;
     while start < uses.len() {
         let mut end = start + 1;
         while end < uses.len() && uses[end].0 == uses[start].0 && uses[end].1 == uses[start].1 {
             end += 1;
         }
-        if end - start != 2 {
-            return None;
+        if end - start == 2 {
+            twin[uses[start].2] = Some(uses[start + 1].2);
+            twin[uses[start + 1].2] = Some(uses[start].2);
         }
-        twin[uses[start].2] = Some(uses[start + 1].2);
-        twin[uses[start + 1].2] = Some(uses[start].2);
+        groups.push(uses[start..end].to_vec());
         start = end;
     }
-    Some(twin)
+    (twin, groups)
 }
 
 /// Seed-ordered stack assignment of flip parities with per-part area
-/// votes (`MeshRepair.cpp:521-550`); `None` on conflict or zero vote.
+/// votes (`MeshRepair.cpp:521-550`); `None` on zero vote. Parity
+/// conflicts are recorded per corner (`MeshRepair.cpp:545-546`)
+/// instead of failing: the caller decides by shape whether they are
+/// cut edges (fan splitting) or a refusal.
 fn assign_parity(
     vertices: &[Vertex],
     faces: &[Face],
     twin: &[Option<usize>],
-) -> Option<(Vec<bool>, Vec<usize>, Vec<f64>)> {
+) -> Option<(Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>)> {
+    let mut conflict = vec![false; 3 * faces.len()];
     let mut flip: Vec<Option<bool>> = vec![None; faces.len()];
     let mut part_of = vec![0; faces.len()];
     let mut vote: Vec<f64> = Vec::new();
@@ -246,7 +256,7 @@ fn assign_parity(
             let area = face_area(vertices, faces[f]);
             vote[part] += if flip[f] == Some(true) { -area } else { area };
             for k in 0..3 {
-                visit_neighbour(faces, twin, (&mut flip, &mut stack), f, k)?;
+                visit_neighbour(faces, twin, (&mut flip, &mut stack, &mut conflict), f, k);
             }
         }
     }
@@ -260,30 +270,34 @@ fn assign_parity(
         flip.into_iter().map(|value| value == Some(true)).collect(),
         part_of,
         vote,
+        conflict,
     ))
 }
 
 /// One DFS step across corner `k` of face `f` (`MeshRepair.cpp:534-549`):
-/// assigns the required parity to the twin face, or reports a conflict.
+/// assigns the required parity to the twin face, or marks both corners
+/// a conflict when the assigned parities disagree.
 fn visit_neighbour(
     faces: &[Face],
     twin: &[Option<usize>],
-    flip_stack: (&mut [Option<bool>], &mut Vec<usize>),
+    flip_stack: (&mut [Option<bool>], &mut Vec<usize>, &mut [bool]),
     f: usize,
     k: usize,
-) -> Option<()> {
-    let (flip, stack) = flip_stack;
-    let n = twin[3 * f + k]?;
+) {
+    let (flip, stack, conflict) = flip_stack;
+    let Some(n) = twin[3 * f + k] else { return };
     let g = n / 3;
     let want = (flip[f] == Some(true)) ^ (faces[f][k] == faces[g][n % 3]);
     match flip[g] {
         None => {
             flip[g] = Some(want);
             stack.push(g);
-            Some(())
         }
-        Some(assigned) if assigned == want => Some(()),
-        Some(_) => None,
+        Some(assigned) if assigned == want => {}
+        Some(_) => {
+            conflict[3 * f + k] = true;
+            conflict[n] = true;
+        }
     }
 }
 
