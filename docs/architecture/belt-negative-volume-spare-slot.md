@@ -61,6 +61,6 @@ second filament is configured, even when that slot is never used.
 - Multiple used slots with negative volumes: the single-used-slot term
   of the unused-slot shape still refuses; multi-material subtraction
   ordering is unchanged.
-- Region-overridden volumes on multiple placements with spare slots:
-  the default-overrides term still refuses, matching the existing
-  model-part unused-slot boundary.
+- Copies containing a cutter still require default region settings on
+  every volume. The [per-part wall count](belt-multipart-unused-filament.md)
+  exception applies only when all volumes are model parts.
