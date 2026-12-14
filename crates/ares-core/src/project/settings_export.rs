@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize, de::value::StrDeserializer};
+use serde::Serialize;
 use serde_json::{Serializer, ser::PrettyFormatter};
 
 use super::{
@@ -10,7 +10,10 @@ use super::{
 use crate::{
     ConfigOverrides, ORCA_SLICER_COMPATIBILITY_VERSION, OptionValueKind as Kind,
     PresetCatalogHandle, SliceError, option_definitions,
-    options::{escape_scalar_string, flush_matrix, format_number, json_deserialize},
+    options::{
+        canonical_point, canonical_point_group, canonical_scalar_point, escape_scalar_string,
+        flush_matrix, format_number, json_deserialize,
+    },
     profiles::is_connection_option,
 };
 
@@ -224,23 +227,10 @@ fn element(kind: Kind, value: &RawConfigValue) -> Result<String, String> {
         Kind::Bool | Kind::Bools | Kind::BoolsNullable => {
             json_deserialize::scalar_token(Kind::Bool, &text).map(|text| text.into_owned())
         }
-        Kind::Point => {
-            let point =
-                crate::Point2d::deserialize(StrDeserializer::<serde::de::value::Error>::new(&text))
-                    .map_err(|error| error.to_string())?;
-            Ok(format!(
-                "{},{}",
-                format_number(point.x),
-                format_number(point.y)
-            ))
-        }
-        Kind::String
-        | Kind::Strings
-        | Kind::Points
-        | Kind::PointsGroups
-        | Kind::Enum
-        | Kind::Enums
-        | Kind::EnumsNullable => Ok(text),
+        Kind::Point => canonical_scalar_point(&text).map_err(str::to_owned),
+        Kind::Points => Ok(canonical_point(&text)),
+        Kind::PointsGroups => Ok(canonical_point_group(&text)),
+        Kind::String | Kind::Strings | Kind::Enum | Kind::Enums | Kind::EnumsNullable => Ok(text),
     }
 }
 
