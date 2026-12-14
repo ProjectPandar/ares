@@ -285,6 +285,7 @@ fn append_probes(settings: &mut serde_json::Value) {
 /// embedded size against the machine file just loaded at `:2545`. A bare `--uptodate` refresh runs
 /// no such check, so it slices a project whose embedded bed is larger than its system preset's.
 /// This fixture carries 340 x 300 x 300 against the preset's 255 x 300 x 300.
+#[cfg(target_os = "linux")]
 #[test]
 fn bare_uptodate_admits_a_bed_wider_than_the_system_preset() {
     if !crate::runner::seeded_reference_enabled() {

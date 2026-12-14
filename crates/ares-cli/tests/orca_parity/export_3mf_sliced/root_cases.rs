@@ -1,10 +1,12 @@
+#[cfg(target_os = "linux")]
 use std::{fs, path::Path};
 
+#[cfg(target_os = "linux")]
 use super::super::direct_stl_slice::square_stl;
-use super::{
-    SETTINGS, SavedShape, SlicedInput, compare_members, invoke, read_members,
-    sliced_archive_matches_native, write_inputs,
-};
+#[cfg(target_os = "linux")]
+use super::{SETTINGS, compare_members, invoke, read_members, write_inputs};
+use super::{SavedShape, SlicedInput, sliced_archive_matches_native};
+#[cfg(target_os = "linux")]
 use crate::OrcaRunner;
 
 #[test]
@@ -38,6 +40,7 @@ fn cli_min_save_sliced_3mf_with_two_objects_matches_native_archive() {
     sliced_archive_matches_native(SlicedInput::MinSave(SavedShape::TwoObjects));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn cli_sliced_3mf_from_arranged_stls_matches_native_archive() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

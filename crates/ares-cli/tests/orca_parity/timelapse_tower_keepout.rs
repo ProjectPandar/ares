@@ -2,6 +2,7 @@ use ares_core::GenerationMetadata;
 
 use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
 
+#[cfg(unix)]
 #[path = "timelapse_object_exclusions.rs"]
 mod object_exclusions;
 
