@@ -32,38 +32,45 @@ pub(super) fn exact_cleanup(
     exact_single(vertices, faces)
 }
 
-/// Sliced-route entry point: the exact cleanup above, plus closed-shell
-/// takes (`front.rs`, upstream's first repair step) with winding
-/// reorientation (`orient.rs`) and the exact-planar hole fill
-/// (`planar.rs`) when the only refusal is the closed-shell reason.
-/// Both the sliced route and the raw STL export route call this
-/// entry. Returns one provenance group per output face; filled
-/// faces have no source face and carry an empty group, while
-/// reoriented faces keep their cleaned-face group (flips move no
-/// face between groups).
+/// The sliced caller preserves its original refusal for both outcomes.
 pub(super) fn exact_cleanup_sliced(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
+    repair_volume(vertices, faces).map_err(|failure| match failure {
+        Failure::NoVolume(error) | Failure::Unsupported(error) => error,
+    })
+}
+
+pub(super) enum Failure {
+    NoVolume(SliceError),
+    Unsupported(SliceError),
+}
+
+/// MeshRepair.cpp:1105-1146. Only completed shell resolution can prove
+/// the whole volume empty. A remainder can be empty beside a taken shell.
+/// On failure ModelVolume::repair keeps the input mesh (Model.cpp:3029-3048).
+pub(super) fn repair_volume(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+) -> Result<Vec<Vec<usize>>, Failure> {
     let original = faces.clone();
     let vertex_count = vertices.len();
-    match exact_cleanup(vertices, faces) {
-        Ok(provenance) => Ok(provenance),
-        Err(error) => {
-            *faces = original.clone();
-            if let Ok(provenance) = front::take_closed_repair(vertices, faces) {
-                return Ok(provenance);
-            }
-            match repair_remainder(vertices, faces) {
-                Ok(provenance) if !provenance.is_empty() => Ok(provenance),
-                _ => {
-                    vertices.truncate(vertex_count);
-                    *faces = original;
-                    Err(error)
-                }
-            }
-        }
-    }
+    let error = match exact_cleanup(vertices, faces) {
+        Ok(provenance) => return Ok(provenance),
+        Err(error) => error,
+    };
+    faces.clone_from(&original);
+    let result =
+        front::take_closed_repair(vertices, faces).or_else(|_| repair_remainder(vertices, faces));
+    let failure = match result {
+        Ok(provenance) if !faces.is_empty() => return Ok(provenance),
+        Ok(_) => Failure::NoVolume(error),
+        Err(_) => Failure::Unsupported(error),
+    };
+    vertices.truncate(vertex_count);
+    *faces = original;
+    Err(failure)
 }
 
 // Both the whole-soup fallback and the remainder after closed-shell

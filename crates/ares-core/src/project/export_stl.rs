@@ -21,7 +21,7 @@ pub struct StlExport {
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
 /// `filename` is a source basename, not a path. This API performs no file I/O.
-/// Explicit repair is limited to exact cleanup of a single convex shell per object.
+/// Explicit repair keeps an original volume if no shell survives.
 /// Unsupported geometry or combinations are rejected without producing artifacts.
 pub fn export_stl(
     input: &[u8],
@@ -341,10 +341,15 @@ fn export_models<'a>(
         .collect()
 }
 
-/// Filled faces already carry the tracer's representative halfedge.
 fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
     let original_faces = faces.clone();
-    repair::exact_cleanup_sliced(vertices, faces)?;
+    match repair::repair_volume(vertices, faces) {
+        // OrcaSlicer.cpp:5246-5258 continues with the original volume.
+        // Its warning is silent at the default log level.
+        Err(repair::Failure::NoVolume(_)) => return Ok(()),
+        Err(repair::Failure::Unsupported(error)) => return Err(error),
+        Ok(_) => {}
+    }
     if let Some(cleaned) = weld_only_faces(vertices, &original_faces, faces) {
         *faces = cleaned;
     }
