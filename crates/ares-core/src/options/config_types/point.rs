@@ -162,6 +162,29 @@ fn parse_lenient_point(value: &str) -> Point2d {
     Point2d { x, y }
 }
 
+// Config.hpp:1548-1565 accepts either separator for a scalar point and
+// requires both coordinates. Its serialized separator is always a comma.
+pub(crate) fn canonical_scalar_point(value: &str) -> Result<String, &'static str> {
+    Ok(format_point(parse_point(value)?, ','))
+}
+
+/// Canonical text for a stored point vector entry: the lenient
+/// upstream read (`Config.hpp:1619` stream extraction trims and
+/// prefixes) followed by the canonical format (`:1604-1617`
+/// `vserialize`).
+pub(crate) fn canonical_point(value: &str) -> String {
+    format_point(parse_lenient_point(value), 'x')
+}
+
+/// Canonical comma-joined point-group text, one entry per point.
+pub(crate) fn canonical_point_group(value: &str) -> String {
+    value
+        .split_terminator(',')
+        .map(canonical_point)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn parse_vector_point(value: &str) -> Result<Point2d, &'static str> {
     if value.contains('|') || value.contains(';') || value.contains("..") {
         return Err("Orca point vectors cannot contain extended volume markers");
