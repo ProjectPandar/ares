@@ -11,12 +11,16 @@ use super::{Face, Vertex, orient};
 pub(super) fn prepare_open(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
+    provenance: &mut Vec<Vec<usize>>,
 ) -> Option<Vec<Vec<usize>>> {
-    if let Some(rings) = boundary(faces).and_then(|border| border.cycles()) {
-        return Some(rings);
+    if rings(faces).is_none() {
+        *faces = orient::orient_cleaned(vertices, faces, true)?;
     }
-    *faces = orient::orient_cleaned(vertices, faces, true)?;
-    prepare_split(vertices, faces)
+    prepare_split(vertices, faces, provenance)
+}
+
+pub(super) fn rings(faces: &[Face]) -> Option<Vec<Vec<usize>>> {
+    boundary(faces)?.cycles()
 }
 
 /// Each border halfedge has a unique target after fan splitting. Keep
@@ -81,7 +85,12 @@ impl Boundary {
     }
 }
 
-pub(super) fn prepare_split(vertices: &[Vertex], faces: &mut [Face]) -> Option<Vec<Vec<usize>>> {
+pub(super) fn prepare_split(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+    provenance: &mut Vec<Vec<usize>>,
+) -> Option<Vec<Vec<usize>>> {
+    super::cracks::close(vertices, faces, provenance)?;
     let mut border = boundary(faces)?;
     let rings = border.cycles()?;
     let mut neighbours = None;

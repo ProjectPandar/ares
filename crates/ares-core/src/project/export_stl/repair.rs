@@ -5,6 +5,7 @@ use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsuppo
 
 mod cdt;
 mod cdt2;
+mod cracks;
 mod cubic;
 mod front;
 mod merge_vertices;
@@ -78,6 +79,7 @@ fn repair_remainder(
     }
     // A failed fan split can append vertices. Fill the same welded soup.
     vertices.truncate(vertex_count);
+    soup.provenance.truncate(soup.faces.len());
     planar::fill_planar_holes(vertices, faces, soup)
 }
 

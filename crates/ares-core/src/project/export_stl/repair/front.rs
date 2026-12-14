@@ -130,7 +130,7 @@ pub(super) fn edge_closed(faces: &[Face]) -> bool {
         [(a, b), (b, c), (c, a)]
             .into_iter()
             .all(|(from, to)| pair_once(&mut edges, from, to))
-    })
+    }) && edges.values().all(Option::is_none)
 }
 
 fn pair_once(edges: &mut HashMap<(usize, usize), Option<bool>>, from: usize, to: usize) -> bool {

@@ -20,7 +20,7 @@ pub(super) fn fill_planar_holes(
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let mut filled = soup.faces;
     let mut provenance = soup.provenance;
-    let rings = super::merge_vertices::prepare_open(vertices, &mut filled)
+    let rings = super::merge_vertices::prepare_open(vertices, &mut filled, &mut provenance)
         .ok_or_else(|| unsupported(OPEN_SHELL))?;
     fill_rings(vertices, faces, filled, &mut provenance, rings)
 }
@@ -78,7 +78,8 @@ fn compact_largest(components: &mut [Vec<usize>]) {
 
 fn fill_holes(vertices: &[Vertex], faces: &mut Vec<Face>, rings: Vec<Vec<usize>>) -> Option<()> {
     if rings.is_empty() {
-        return None;
+        // The second stitch can close the last gap before filling.
+        return Some(());
     }
     let (lo, hi) = bounds(vertices, faces.iter().flatten().copied());
     let tolerance = 1e-4 * length(super::minus(hi, lo));
