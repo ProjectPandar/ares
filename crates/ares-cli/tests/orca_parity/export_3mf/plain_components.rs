@@ -140,12 +140,18 @@ fn check(base: &str, corpus: bool) {
     } else {
         fs::write(dir.join(base), generated_input(base)).unwrap();
     }
+    compare_export(&runner, base, &[]);
+}
+
+fn compare_export(runner: &OrcaRunner, base: &str, flags: &[&str]) {
+    let dir = runner.work_dir();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
         Command::new(bin)
             .current_dir(dir)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
+            .args(flags)
             .args(["--export-3mf", "export.3mf", base])
             .output()
             .unwrap()
@@ -251,6 +257,25 @@ fn unsliced_plain_unreferenced_object_matches_native() {
     check("gen-unreferenced-object.3mf", false);
 }
 
+fn check_single_cube(build_item: String, flags: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let input = generated_3mf(&[mesh_object(1, "cube")], &[build_item]);
+    fs::write(runner.work_dir().join("model.3mf"), input).unwrap();
+    compare_export(&runner, "model.3mf", flags);
+}
+
+#[test]
+fn unsliced_plain_nonprintable_item_matches_native() {
+    check_single_cube(r#"<item objectid="1" printable="0"/>"#.into(), &[]);
+}
+
+#[test]
+fn unsliced_plain_single_arrange_disabled_matches_native() {
+    check_single_cube(item(1, None), &["--arrange", "0"]);
+}
+
 #[test]
 fn unsliced_plain_multi_arrange_disabled_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -262,35 +287,5 @@ fn unsliced_plain_multi_arrange_disabled_matches_native() {
         dir.join("multi.3mf"),
     )
     .unwrap();
-    let path = dir.join("export.3mf");
-    let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--arrange", "0", "--export-3mf", "export.3mf", "multi.3mf"])
-            .output()
-            .unwrap()
-    };
-    let native = invoke(runner.bin());
-    assert!(
-        native.status.success(),
-        "Native export failed in {}: {}",
-        dir.display(),
-        String::from_utf8_lossy(&native.stderr)
-    );
-    let expected = sorted_object_block(archive_members(&path));
-    fs::remove_file(&path).unwrap();
-    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")));
-    assert!(
-        ares.status.success(),
-        "export failed in {}: {}",
-        dir.display(),
-        String::from_utf8_lossy(&ares.stderr)
-    );
-    compare_archive_members(
-        &expected,
-        &sorted_object_block(archive_members(&path)),
-        &path,
-    );
+    compare_export(&runner, "multi.3mf", &["--arrange", "0"]);
 }
