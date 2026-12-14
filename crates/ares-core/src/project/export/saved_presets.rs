@@ -202,7 +202,7 @@ fn export_saved(
             saved_plates,
             extras.previews,
             plate_maps,
-            crate::project::layer_height_profiles::stored_members(project.objects()),
+            crate::project::layer_height_profiles::stored_members(project.objects())?,
             MeshResources::for_project(project, true),
             None,
             custom_gcodes,
