@@ -34,6 +34,34 @@ impl Project {
         }
     }
 
+    /// Sets one instance's `printable` flag (`ModelInstance::printable`,
+    /// `Model.hpp:1432`); indices are validated by the caller.
+    pub(crate) fn set_instance_printable(
+        &mut self,
+        object: usize,
+        instance: usize,
+        printable: bool,
+    ) {
+        self.objects[object].instances[instance].printable = printable;
+    }
+
+    /// Sets every instance's `printable` flag of an object; indices are
+    /// validated by the caller.
+    pub(crate) fn set_object_printable(&mut self, object: usize, printable: bool) {
+        for instance in &mut self.objects[object].instances {
+            instance.printable = printable;
+        }
+    }
+
+    /// Sets every instance's `auto_drop` carrier of an object (the one
+    /// shared `ModelObject::auto_drop` flag, `Model.hpp:405`); indices
+    /// are validated by the caller.
+    pub(crate) fn set_object_auto_drop(&mut self, object: usize, auto_drop: bool) {
+        for instance in &mut self.objects[object].instances {
+            instance.auto_drop = auto_drop;
+        }
+    }
+
     /// Sets each listed instance's transformation and, with a plate list,
     /// replaces the plates; per-plate documents follow their source plate,
     /// while `Model::plates_custom_gcodes` stays keyed by plate index
@@ -118,6 +146,7 @@ impl Project {
         {
             self.order_objects(order);
         }
+        self.replay_printable_auto_drop(edits);
         if let Some((x, y)) = &edits.wipe_tower {
             let floats =
                 |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());
@@ -171,6 +200,40 @@ impl Project {
 }
 
 impl Project {
+    /// Replays the session's printable and auto-drop flags by id. The
+    /// import copy is swapped back in by plate selection
+    /// (`selected_import_objects`), so it takes the same flags
+    /// (`set_instance_transform` syncs the copies the same way).
+    fn replay_printable_auto_drop(&mut self, edits: &PlaterEdits) {
+        for &((object_id, instance_id), printable) in &edits.printable {
+            let Some(object) = self.objects.iter().position(|o| o.id() == object_id) else {
+                continue;
+            };
+            let object = &mut self.objects[object];
+            for instance in object
+                .instances
+                .iter_mut()
+                .chain(&mut object.import_instances)
+                .filter(|instance| instance.instance_id == instance_id)
+            {
+                instance.printable = printable;
+            }
+        }
+        for (&object_id, &auto_drop) in &edits.auto_drop {
+            let Some(object) = self.objects.iter().position(|o| o.id() == object_id) else {
+                continue;
+            };
+            let object = &mut self.objects[object];
+            for instance in object
+                .instances
+                .iter_mut()
+                .chain(&mut object.import_instances)
+            {
+                instance.auto_drop = auto_drop;
+            }
+        }
+    }
+
     /// Puts the objects in the order of their ids in `order`.
     pub(crate) fn order_objects(&mut self, order: &[u32]) {
         self.objects

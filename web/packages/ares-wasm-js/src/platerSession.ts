@@ -151,6 +151,15 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   distribute = (distributeType: "x" | "y" | "z", objects: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "distribute", distributeType, objects });
   dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
+  togglePrintable = (object: number, instance: number | undefined): Promise<PlaterLayout> =>
+    this.edit({ op: "togglePrintable", object, instance });
+  setPrintable = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>
+    this.edit({ op: "setPrintable", objects, value });
+  toggleAutoDrop = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "toggleAutoDrop", objects });
+  setAutoDrop = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>
+    this.edit({ op: "setAutoDrop", objects, value });
+  cloneObject = (object: number, count: number, arrange: boolean, settings: ArrangeSettings): Promise<PlaterLayout> =>
+    this.edit({ op: "cloneObject", object, count, arrange, settings });
 
   /** "Delete" of one instance (`Plater::remove_selected`); a lone instance deletes its object. */
   deleteInstance(object: number, instance: number): Promise<PlaterLayout> {
