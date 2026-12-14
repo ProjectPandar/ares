@@ -95,7 +95,10 @@ pub(super) fn load_for_saved_export(
     #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
     if !args.uptodate && !args.project_actions.skip_modified_gcodes {
-        let catalog = if project.uses_retained_filament_catalog(presets) {
+        // The plain saved route complement-fills machine/process from the
+        // installed catalog for every family (`OrcaSlicer.cpp:3197-3200`);
+        // the filament catalog application keeps its own gate in core.
+        let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
             let resources = crate::installed_resources::resolve(None)?;
             Some(crate::project_presets::load_resources_catalog(&resources)?)
         } else {

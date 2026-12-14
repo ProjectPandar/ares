@@ -310,6 +310,7 @@ pub(crate) fn with_edited_profile_source<T>(
                 filename,
                 placement,
                 opened: None,
+                machine_process_only: false,
             }),
             system_catalog: None,
             overrides,

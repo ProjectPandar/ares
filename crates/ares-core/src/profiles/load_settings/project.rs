@@ -42,6 +42,17 @@ pub(crate) fn project_for_3mf_export(
             super::compose_project_load_settings((input, embedded_raw.as_ref()), request, false)?;
         (Some(composed), names)
     };
+    // Plain saved route: complement-fill machine/process from the installed
+    // catalog at the merge base (`load_project_preset`,
+    // `OrcaSlicer.cpp:3167-3200`), unless a retained refresh already runs.
+    let catalog_refresh;
+    let retained_refresh = if composed.is_none() && retained_refresh.is_none() {
+        catalog_refresh =
+            catalog.map(|handle| ProjectPresetRefresh::catalog_machine_process(handle.catalog()));
+        catalog_refresh
+    } else {
+        retained_refresh
+    };
     let mut default_settings = crate::ProjectSettings::default();
     default_settings
         .project
@@ -87,7 +98,9 @@ pub(crate) fn project_for_3mf_export(
         (None, &crate::plater::NO_EDITS),
         None,
     )?;
-    if let Some(catalog) = catalog {
+    if project.documents().bbl_family_3mf
+        && let Some(catalog) = catalog
+    {
         project.apply_retained_filament_catalog(catalog)?;
     }
     if names.machine.is_some() && names.process.is_none() && project.documents().bbl_family_3mf {
