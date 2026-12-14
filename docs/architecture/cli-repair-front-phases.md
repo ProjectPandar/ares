@@ -141,8 +141,8 @@ and seeded); no expected constants are committed.
   surviving faces; a tie group forming its own two-sided region beside a
   closed shell (region restoration, then flat drop); a flat closed shell
   beside a voluminous one (drop keeps the sibling).
-- Negative controls stay refused: `arrange-hull/duplicate-minimal.stl`
-  (repair fails upstream too) and `profiles/filament-gcode-slots/sparse-runtime.stl`
-  (needs post-fill reversal from the adjacent slice).
-  `stl-closed-import-repair/contradiction-rollback.stl` takes its closed
-  part but stays refused until the orientation fallback lands.
+- `arrange-hull/duplicate-minimal.stl` still fails repair upstream.
+  `profiles/filament-gcode-slots/sparse-runtime.stl` uses post-fill reversal.
+- `stl-closed-import-repair/contradiction-rollback.stl` takes its closed
+  tetrahedron before orienting and filling the remainder. See
+  `cli-repair-orient-open-merge-boundary.md`.
