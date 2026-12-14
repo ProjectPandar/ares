@@ -189,6 +189,8 @@ impl ProjectModel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectObject {
     source_model_path: String,
+    /// Split files this object's components referenced while loading.
+    pub(in crate::project) component_model_files: std::collections::BTreeSet<String>,
     id: u32,
     pub(in crate::project) backup_id: Option<i32>,
     pub(in crate::project) cut_identity: Option<super::cut_information::CutIdentity>,

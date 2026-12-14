@@ -12,8 +12,12 @@ use super::export_3mf_model_settings::object_record_permutation;
 
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
+#[path = "export_3mf/custom_gcodes.rs"]
+mod custom_gcodes;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
+#[path = "export_3mf/layer_ranges.rs"]
+mod layer_ranges;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
 mod legacy_array_dispatch;
 #[path = "export_3mf/legacy_feature_filament.rs"]
@@ -78,6 +82,8 @@ mod saved_supports_painted;
 mod stl_orient;
 #[path = "export_3mf/stl_orient_default.rs"]
 mod stl_orient_default;
+#[path = "export_3mf/unreachable_splits.rs"]
+mod unreachable_splits;
 #[path = "export_3mf/unsliced_previews.rs"]
 mod unsliced_previews;
 
