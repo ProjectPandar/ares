@@ -133,7 +133,7 @@ pub(crate) fn export_loaded_settings(
             raw.insert(definition.key.to_owned(), value);
         }
     }
-    normalize_fdm(&mut raw);
+    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
     raw.normalize_filament_values_to_variants();
     for key in ["different_settings_to_system", "inherits_group"] {
         if !raw.contains_key(key) {
@@ -167,90 +167,6 @@ pub(crate) fn export_loaded_settings(
         .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
     output.push(b'\n');
     Ok(output)
-}
-
-// DynamicPrintConfig::normalize_fdm (PrintConfig.cpp:10348–10422),
-// called before action dispatch with no slice-time used-filament count.
-fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
-    // PrintConfig.cpp:10350–10374: the legacy global extruder spreads to feature
-    // selectors still at the default 0, and never reaches the exported document.
-    let extruder = raw.get("extruder").and_then(|value| {
-        let token = value.token()?;
-        let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
-        token.parse::<i32>().ok()
-    });
-    if raw.contains_key("extruder") {
-        raw.remove("extruder");
-    }
-    if let Some(extruder) = extruder.filter(|value| *value != 0) {
-        for key in [
-            "sparse_infill_filament_id",
-            "outer_wall_filament_id",
-            "inner_wall_filament_id",
-            "internal_solid_filament_id",
-            "top_surface_filament_id",
-            "bottom_surface_filament_id",
-        ] {
-            let current = raw
-                .get(key)
-                .and_then(|value| {
-                    let token = value.token()?;
-                    let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
-                    token.parse::<i32>().ok()
-                })
-                .unwrap_or(0);
-            if current == 0 {
-                raw.insert(key.to_owned(), RawConfigValue::Text(extruder.to_string()));
-            }
-        }
-    }
-    let resolution = raw
-        .get("resolution")
-        .and_then(RawConfigValue::token)
-        .and_then(|token| {
-            json_deserialize::scalar_token(Kind::Float, &token)
-                .ok()?
-                .parse::<f64>()
-                .ok()
-        });
-    if resolution.is_some_and(|value| value < 0.001) {
-        raw.insert(
-            "resolution".to_owned(),
-            RawConfigValue::Text("0.001".to_owned()),
-        );
-    }
-    // ConfigOptionBool::deserialize (Config.hpp:1927–1948) reads the first
-    // comma segment trimmed, so authored wire such as " 1" is still spiral
-    // mode; tokens the bool rule rejects stay non-spiral.
-    let spiral = raw
-        .get("spiral_mode")
-        .and_then(RawConfigValue::token)
-        .is_some_and(|token| {
-            json_deserialize::scalar_token(Kind::Bool, &token).is_ok_and(|token| token == "1")
-        });
-    if !spiral {
-        return;
-    }
-    for key in [
-        "retract_when_changing_layer",
-        "filament_retract_when_changing_layer",
-    ] {
-        // An absent key takes the synchronized single-value default (one
-        // `false`); a present key, even an empty one, keeps its length.
-        let count = raw.get(key).map_or(1, RawConfigValue::len);
-        raw.insert(
-            key.to_owned(),
-            RawConfigValue::List(vec![RawConfigValue::Flag(false); count]),
-        );
-    }
-    for (key, token) in [
-        ("wall_loops", "1"),
-        ("alternate_extra_wall", "0"),
-        ("top_shell_layers", "0"),
-        ("sparse_infill_density", "0%"),
-    ] {
-        raw.insert(key.to_owned(), RawConfigValue::Text(token.to_owned()));
-    }
 }
 
 #[derive(Serialize)]
