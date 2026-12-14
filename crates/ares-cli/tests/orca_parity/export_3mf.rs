@@ -14,6 +14,8 @@ use super::export_3mf_model_settings::object_record_permutation;
 mod comparison_tests;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
+#[path = "export_3mf/filament_layout.rs"]
+mod filament_layout;
 #[path = "export_3mf/legacy_array_dispatch.rs"]
 mod legacy_array_dispatch;
 #[path = "export_3mf/legacy_feature_filament.rs"]
