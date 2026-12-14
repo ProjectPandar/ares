@@ -52,15 +52,6 @@ impl<'a> CliUnsliced3mf<'a> {
             .map_or(&[], |(_, loaded)| loaded.substitutions())
     }
 
-    pub fn uses_retained_filament_catalog(&self, presets: &LoadSettingsRequest<'_>) -> bool {
-        presets.settings.is_empty()
-            && presets.filaments.is_empty()
-            && self
-                .saved
-                .as_ref()
-                .is_some_and(|(_, loaded)| loaded.is_bbl_family_3mf())
-    }
-
     pub fn upward_source(&self) -> Result<Option<&UpwardMachineSource>, SliceError> {
         match &self.saved {
             Some((_, loaded)) => loaded.upward_source(),
@@ -105,8 +96,9 @@ impl<'a> CliUnsliced3mf<'a> {
             (bool, bool, Option<bool>),
         ),
     ) -> Result<Vec<u8>, SliceError> {
-        let catalog =
-            catalog.filter(|_| refresh.is_none() && self.uses_retained_filament_catalog(&presets));
+        let catalog = catalog.filter(|_| {
+            refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
+        });
         if let Some((archive, loaded)) = self.saved {
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)

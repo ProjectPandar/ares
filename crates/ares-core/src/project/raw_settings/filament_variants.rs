@@ -58,13 +58,15 @@ impl ProjectSettingsRaw {
     }
 
     /// The completion value for an absent variant key at the
-    /// project-settings writers: its definition default repeated to the
-    /// variant length (`extend_default_config_length`,
-    /// `Preset.cpp:331-368`), for non-override variant keys with a
-    /// full-config default. Override keys keep the writers' previous
-    /// nil/absent/default handling: their absent value comes from the
-    /// composed preset layer (`PresetBundle.cpp:508-518`), not from
-    /// layout alone. `None` keeps the caller's previous behaviour.
+    /// project-settings writers: its definition default, laid out by the
+    /// `normalize_filament_values_to_variants` guard
+    /// (`PrintConfig.cpp:11407-11435`) — repeated to the self-index length
+    /// only when `0 < max(self_index) < len(self_index)`, otherwise a
+    /// singleton. For non-override variant keys with a full-config default.
+    /// Override keys keep the writers' previous nil/absent/default handling:
+    /// their absent value comes from the composed preset layer
+    /// (`PresetBundle.cpp:508-518`), not from layout alone. `None` keeps the
+    /// caller's previous behaviour.
     pub(crate) fn absent_variant_completion(&self, key: &str) -> Option<RawConfigValue> {
         let definition = crate::option_definition(key)?;
         if !definition.full_config_default
@@ -81,16 +83,29 @@ impl ProjectSettingsRaw {
         if token.is_empty() {
             return None;
         }
-        let variants = self.decoded_vector_len("filament_extruder_variant");
-        if variants == 0 {
-            return None;
-        }
+        let count = self.absent_variant_len();
         Some(RawConfigValue::List(vec![
             RawConfigValue::Text(
                 token.to_owned()
             );
-            variants
+            count
         ]))
+    }
+
+    /// Stored length an absent singleton takes under the
+    /// `normalize_filament_values_to_variants` guard: the self-index length
+    /// when layout applies, else one.
+    fn absent_variant_len(&self) -> usize {
+        let Some(value) = self.get("filament_self_index") else {
+            return 1;
+        };
+        let (max_self_index, _min_self_index, _present) = self_index_bounds(value);
+        let len = value.len();
+        if max_self_index <= 0 || max_self_index as usize >= len {
+            1
+        } else {
+            len
+        }
     }
 
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
