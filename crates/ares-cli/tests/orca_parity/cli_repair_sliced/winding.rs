@@ -110,6 +110,30 @@ fn cli_repair_multipart_skirt_flush_saved_volume_matches_native() {
 }
 
 #[test]
+fn cli_repair_winding_fansplit_shared_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-winding-fansplit-shared-",
+        "../../tests/parity/mesh-edge-pairing/shared-original.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_winding_fansplit_arachne_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-winding-fansplit-arachne-",
+        "../../tests/parity/mesh-edge-pairing/arachne-shared.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_winding_fansplit_six_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-winding-fansplit-six-",
+        "../../tests/parity/mesh-edge-pairing/six-original.3mf",
+    );
+}
+
+#[test]
 fn cli_repair_winding_multipart_two_box_flipped_patch_matches_native() {
     compare_resaved(
         "winding-multipart-two-box.3mf",
