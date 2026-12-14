@@ -34,19 +34,20 @@ Included:
   squared distance (duplicate first point included, as CGAL's
   point list does) against `(bbox_diagonal/4)^2`; covariance
   principal minors must not all vanish.
-- Simplicity and the Delaunay diagonal from certified signs:
+- Simplicity and the Delaunay diagonal from filtered signs:
   orientation/incircle determinants over the projected f64
-  points are accepted only when a Shewchuk-style permanent error
-  bound proves the sign; uncertified (near-cocircular/collinear)
-  configurations refuse, as deferred below.
+  points use an f64 filter with a permanent error bound, then
+  exact evaluation over the same points when the filter cannot
+  prove the sign (the exact determinant machinery shared with
+  the self-intersection proof, extended with a small bigint for
+  f64 inputs) — certification never decides a refusal.
 - Validity is the shipped literal predicate (existing-edge sides
   plus the reversed-pair lookup) on sorted patch triples; patch
   faces emit in cycle order for the chosen diagonal, matching
   the shipped quadrilateral emission.
 
 Deferred (stay named refusals): loops with more than four points
-(general CDT insertion/constraints), cocircular or otherwise
-uncertified projected configurations, loops where the CDT2 phase
+(general CDT insertion/constraints), loops where the CDT2 phase
 fails any step (upstream falls through to the dynamic program),
 and every export route.
 
