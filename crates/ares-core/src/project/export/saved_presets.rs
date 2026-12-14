@@ -129,7 +129,11 @@ impl<'a> CliUnsliced3mf<'a> {
         if arrange.0 {
             return Err(orient::refusal("--arrange"));
         }
-        let (mut object, embedded) = geometry::load(self.input, self.filename)?;
+        // The plain branch refuses --orient/--arrange above, so the argv
+        // rotation value reaching the loader is arrange.1; the unsliced
+        // tuple carries no y-align argv, so the arrange job default
+        // applies (`None`).
+        let (mut objects, embedded) = geometry::load(self.input, self.filename, arrange.1, None)?;
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
@@ -152,7 +156,7 @@ impl<'a> CliUnsliced3mf<'a> {
                         settings,
                         embedded.bbl_family,
                         overrides,
-                        &mut object,
+                        &mut objects,
                     )?,
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
@@ -163,7 +167,7 @@ impl<'a> CliUnsliced3mf<'a> {
                             crate::project::raw_settings::ProjectSettingsRaw::default(),
                             embedded.bbl_family,
                             overrides,
-                            &mut object,
+                            &mut objects,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -173,19 +177,27 @@ impl<'a> CliUnsliced3mf<'a> {
                 crate::project::raw_settings::ProjectSettingsRaw::default(),
                 false,
                 overrides,
-                &mut object,
+                &mut objects,
             )?,
             None => project_settings::write(&presets)?,
         };
         // The arranged single instance carries the first allocated label
-        // (see the allocation note in `export_saved`).
+        // (see the allocation note in `export_saved`); several objects
+        // carry one allocated label each, allocated in build order
+        // (`source_object`), listed in the arranged order.
         let saved_plates = if arranged {
-            vec![SavedPlate::plain(vec![(0, 0, 8)])]
+            vec![SavedPlate::plain(
+                objects
+                    .iter()
+                    .enumerate()
+                    .map(|(index, object)| (index, 0, 8 + 4 * object.parts[0].source_object as u32))
+                    .collect(),
+            )]
         } else {
             Vec::new()
         };
         write_package(
-            &[object],
+            &objects,
             settings,
             None,
             (
