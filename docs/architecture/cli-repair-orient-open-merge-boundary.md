@@ -32,11 +32,15 @@ links, separating the touching gaps into individual loops.
 
 ## Repair entry and limits
 
-Keep the closed orientation entry separate. Open repair requires at least
-one single-use edge before orientation. Loops created solely by cutting a
-closed soup, as in `contradiction-rollback.stl`, need further triangulation
-work. Preserve the existing fill path whenever the cleaned edges describe consistently
-oriented, simple boundary loops. This preserves the existing-edge constraint
+`repair_unit` tests closure after orientation (lines 1059–1066). A soup
+can have two uses of every edge and still open when the parity traversal
+cuts a conflicting twin. Pass the validated fan-split faces and their
+original source groups to hole filling when this happens. Failed cut
+validation still refuses repair. A surface that stays closed goes through
+the existing closed-shell classification.
+
+Keep the existing fill path for consistently oriented, simple boundary
+loops in the cleaned soup. This preserves the existing-edge constraint
 on bent quadrilaterals. On the stacked boxes the column endpoint has a
 closed fan and an open fan. Splitting it before the existing quadrilateral
 check hides the column edge and changes the patch diagonal. Native fills
@@ -49,8 +53,17 @@ the resulting rings. Only facing loops (normal dot product at most −0.99,
 lines 785–797) can form a nested planar region. Perpendicular gaps can
 share a point and still fill independently.
 
-Use this path for the remainder of a closed-shell take
-as well. Original faces retain their source groups through flips and vertex
+After rejoining, extract the cycles again as `fill_holes` does (lines
+761–766). `CGAL/boost/graph/border.h` lines 247–262 scan all halfedges
+in mesh order. Each unvisited border halfedge starts a cycle at its target.
+In a triangle soup, first use of an edge in face and corner order fixes its
+halfedge order. A rejoin changes successors and targets but preserves that
+order. Scan all surviving border halfedges in this order, following the
+updated successors to enumerate each ring. The start determines the
+triangulation tracer's root and the order and rotation of exported faces.
+
+Apply this to the remainder of a closed-shell take as well.
+Original faces retain their source groups through flips and vertex
 changes. Patches get empty groups. Drop flat shells and resolve winding as
 before. A remainder can disappear alongside a surviving closed shell. A
 whole repair must leave at least one face (`repair_soup`, 1117–1147).
@@ -61,6 +74,13 @@ remain outside this change.
 
 ## Observable cases
 
+- `stl-closed-import-repair/contradiction-rollback.stl` has a closed
+  tetrahedron and a ten-face unit. The latter gains four vertex copies
+  and one eight-edge border. Rejoining separates two quadrilaterals.
+  Their first border halfedges are 7 and 21 in the unit mesh. Walking
+  leftover positions in the old loop would instead start the second
+  ring at 23. Compare all 18 triangles byte for byte on `--export-stl`
+  and `--export-stls`, and compare the sliced G-code with Native.
 - Slice an open cube with one reversed face, and one with an equal-area
   orientation vote. Both require consistent sides before the top can fill.
 - Remove another triangle beside the reversed face so two holes touch at a
