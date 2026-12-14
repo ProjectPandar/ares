@@ -42,68 +42,21 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
     }
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
-        let [instance] = object.instances() else {
-            return Err(unsupported(
-                "saved STL export requires one instance per object",
-            ));
-        };
-        if instance.transform().without_translation() != Transform3d::IDENTITY {
-            return Err(unsupported(
-                "saved STL export requires translation-only transforms",
-            ));
-        }
         let name = object.name().to_owned();
         if !leaf_name(&name) {
             return Err(unsupported("saved STL export requires a named object"));
         }
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut faces: Vec<Face> = Vec::new();
-        for volume in object.volumes() {
-            if volume.volume_type() != ProjectVolumeType::ModelPart
-                || volume.precise_seam().is_some()
-            {
-                continue;
-            }
-            if volume.transform().without_translation() != Transform3d::IDENTITY {
+        for instance in object.instances() {
+            if instance.transform().without_translation() != Transform3d::IDENTITY {
                 return Err(unsupported(
                     "saved STL export requires translation-only transforms",
                 ));
             }
-            if volume.cut_connector.is_some() {
-                return Err(unsupported(
-                    "saved STL export does not support cut information",
-                ));
+            for volume in object.volumes() {
+                append_volume(&mut vertices, &mut faces, instance, volume)?;
             }
-            let mesh_data = volume.mesh();
-            let part_vertices: Vec<Vertex> = mesh_data
-                .vertices()
-                .iter()
-                .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-                .collect();
-            let part_faces: Vec<Face> = mesh_data
-                .triangles()
-                .iter()
-                .map(|triangle| triangle.map(|index| index as usize))
-                .collect();
-            if part_vertices.is_empty() || part_faces.is_empty() {
-                return Err(invalid("empty saved STL export mesh"));
-            }
-            let part = Mesh {
-                name: String::new(),
-                vertices: part_vertices,
-                faces: part_faces,
-                center: [0.0; 3],
-                offset: [0.0; 3],
-                unit_converted: false,
-                from_plain_3mf: false,
-                from_saved_project: true,
-            };
-            let base = vertices.len();
-            vertices.extend(part.oriented_vertices(
-                instance.transform().to_column_major(),
-                volume.transform().to_column_major(),
-            ));
-            faces.extend(part.faces.iter().map(|face| face.map(|index| index + base)));
         }
         if vertices.is_empty() || faces.is_empty() {
             return Err(invalid("empty saved STL export mesh"));
@@ -120,4 +73,56 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
         });
     }
     Ok(meshes)
+}
+
+fn append_volume(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+    instance: &crate::project::ProjectInstance,
+    volume: &crate::project::ProjectVolume,
+) -> Result<(), SliceError> {
+    if volume.volume_type() != ProjectVolumeType::ModelPart || volume.precise_seam().is_some() {
+        return Ok(());
+    }
+    if volume.transform().without_translation() != Transform3d::IDENTITY {
+        return Err(unsupported(
+            "saved STL export requires translation-only transforms",
+        ));
+    }
+    if volume.cut_connector.is_some() {
+        return Err(unsupported(
+            "saved STL export does not support cut information",
+        ));
+    }
+    let mesh_data = volume.mesh();
+    let part_vertices: Vec<Vertex> = mesh_data
+        .vertices()
+        .iter()
+        .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+        .collect();
+    let part_faces: Vec<Face> = mesh_data
+        .triangles()
+        .iter()
+        .map(|triangle| triangle.map(|index| index as usize))
+        .collect();
+    if part_vertices.is_empty() || part_faces.is_empty() {
+        return Err(invalid("empty saved STL export mesh"));
+    }
+    let part = Mesh {
+        name: String::new(),
+        vertices: part_vertices,
+        faces: part_faces,
+        center: [0.0; 3],
+        offset: [0.0; 3],
+        unit_converted: false,
+        from_plain_3mf: false,
+        from_saved_project: true,
+    };
+    let base = vertices.len();
+    vertices.extend(part.oriented_vertices(
+        instance.transform().to_column_major(),
+        volume.transform().to_column_major(),
+    ));
+    faces.extend(part.faces.iter().map(|face| face.map(|index| index + base)));
+    Ok(())
 }
