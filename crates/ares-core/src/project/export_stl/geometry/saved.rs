@@ -29,9 +29,6 @@ pub(super) fn saved_project(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<M
         ));
     }
     let project = crate::load_project(input)?;
-    if project.plates().len() > 1 {
-        return Err(unsupported("saved STL export requires at most one plate"));
-    }
     if project.objects().is_empty() {
         return Err(unsupported("saved STL export requires at least one object"));
     }
