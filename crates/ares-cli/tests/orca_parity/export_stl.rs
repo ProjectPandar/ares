@@ -38,6 +38,8 @@ mod plain_raw_orient_convert;
 mod raw_convert_unit;
 #[path = "export_stl/raw_orient.rs"]
 mod raw_orient;
+#[path = "export_stl/raw_single_matrix.rs"]
+mod raw_single_matrix;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
 #[path = "export_stl/repeated_corner_closed.rs"]
