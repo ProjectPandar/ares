@@ -121,6 +121,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 Vec::new(),
                 None,
                 None,
+                None,
             ),
             None,
         )
@@ -162,6 +163,16 @@ fn export_saved(
     // emit their allocated label here too, not the saved identify ID.
     let saved_plates = saved_plates(project).ok_or_else(refuse)?;
     let plate_maps = plate_maps(project);
+    // Regenerated from the loaded entries, as on the scene route
+    // (`bbs_3mf.cpp:9079-9126`): pause/template strings come from the
+    // composed raw config.
+    let custom_gcodes = crate::project::plate_custom_gcodes::save::write(
+        project.plates_custom_gcodes(),
+        &crate::project::plate_custom_gcodes::save::TickGCodes {
+            pause: super::scene::text(raw, "machine_pause_gcode"),
+            template: super::scene::text(raw, "template_custom_gcode"),
+        },
+    );
     write_package(
         &saved.objects,
         settings,
@@ -174,6 +185,7 @@ fn export_saved(
             crate::project::layer_height_profiles::stored_members(project.objects()),
             MeshResources::for_project(project, true),
             None,
+            custom_gcodes,
         ),
         None,
     )

@@ -119,6 +119,7 @@ type PackageMetadata<'a> = (
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
     Option<String>,
+    Option<(String, Vec<u8>)>,
 );
 
 fn write_package(
@@ -133,6 +134,7 @@ fn write_package(
         stored_members,
         saved_sharing,
         plate_bed_type,
+        custom_member,
     ): PackageMetadata<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -249,6 +251,7 @@ fn write_package(
     }
     // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
     entries.extend(stored_members);
+    entries.extend(custom_member);
     // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
     entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
