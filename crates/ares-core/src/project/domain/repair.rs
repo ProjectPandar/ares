@@ -36,7 +36,7 @@ impl ImportedStl {
     }
 }
 
-type CleanedGeometry = (Vec<[u32; 3]>, Vec<Vec<usize>>);
+type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
 
 type FaceCache = HashMap<usize, CleanedGeometry>;
 
@@ -44,7 +44,7 @@ impl ProjectVolume {
     fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<(), SliceError> {
         let geometry = self.mesh.geometry.clone();
         let key = std::ptr::from_ref(geometry.as_ref()) as usize;
-        let (faces, provenance) = match cache.get(&key) {
+        let (vertices, faces, provenance) = match cache.get(&key) {
             Some(cached) => cached.clone(),
             None => {
                 let cleaned = repair_geometry(&geometry)?;
@@ -52,7 +52,7 @@ impl ProjectVolume {
                 cleaned
             }
         };
-        if faces == geometry.triangles {
+        if faces == geometry.triangles && vertices.len() <= geometry.vertices.len() {
             return Ok(());
         }
         // Cleanup dropped faces. Leaf facet paint transplants by face
@@ -63,7 +63,7 @@ impl ProjectVolume {
         let fuzzy = remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance)?;
         let seam = remap_annotation(&self.mesh.seam_facets, &provenance)?;
         let face_properties = remap_face_properties(&geometry.face_properties, &provenance);
-        let replacement = Arc::new(geometry.with_triangles(faces, face_properties));
+        let replacement = Arc::new(geometry.with_triangles(vertices, faces, face_properties));
         self.mesh.supported_facets = supported;
         self.mesh.mmu_segmentation_facets = mmu;
         self.mesh.fuzzy_skin_facets = fuzzy;
@@ -107,7 +107,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
     {
         return Err(unsupported("mesh repair refuses non-finite vertices"));
     }
-    let vertices: Vec<[f32; 3]> = geometry
+    let mut vertices: Vec<[f32; 3]> = geometry
         .vertices
         .iter()
         .map(|point: &Point3d| [point.x as f32, point.y as f32, point.z as f32])
@@ -117,7 +117,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    let provenance = exact_cleanup_indexed_sliced(&vertices, &mut faces)?;
+    let provenance = exact_cleanup_indexed_sliced(&mut vertices, &mut faces)?;
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
         .map(|face| {
@@ -131,7 +131,11 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
                 .map(|indices| [indices[0], indices[1], indices[2]])
         })
         .collect();
-    Ok((faces?, provenance))
+    let vertices: Vec<Point3d> = vertices
+        .into_iter()
+        .map(|[x, y, z]| Point3d::new(f64::from(x), f64::from(y), f64::from(z)))
+        .collect();
+    Ok((vertices, faces?, provenance))
 }
 
 fn unsupported(reason: &str) -> SliceError {
