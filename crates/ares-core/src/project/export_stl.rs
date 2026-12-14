@@ -341,25 +341,10 @@ fn export_models<'a>(
         .collect()
 }
 
-/// Raw-route repair: the sliced entry (`exact_cleanup_sliced`), then
-/// the two byte rules from the export path (see `weld_only_faces` and
-/// the lone-patch `fill_hole` case below).
+/// Filled faces already carry the tracer's representative halfedge.
 fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
     let original_faces = faces.clone();
-    let provenance = repair::exact_cleanup_sliced(vertices, faces)?;
-    // A lone patch face is upstream's `fill_hole` case: its
-    // representative is the border halfedge itself
-    // (`Euler_operations.h` fill_hole), one cyclic step
-    // before the closing-halfedge rotation the sliced
-    // entry applied. Multi-face patches keep that rotation.
-    let mut patch = provenance.iter().filter(|group| group.is_empty());
-    if patch.next().is_some() && patch.next().is_none() {
-        let index = provenance
-            .iter()
-            .position(|group| group.is_empty())
-            .expect("one empty provenance group");
-        faces[index].rotate_left(1);
-    }
+    repair::exact_cleanup_sliced(vertices, faces)?;
     if let Some(cleaned) = weld_only_faces(vertices, &original_faces, faces) {
         *faces = cleaned;
     }
