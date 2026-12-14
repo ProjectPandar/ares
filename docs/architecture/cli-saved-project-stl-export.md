@@ -79,7 +79,12 @@ exactly this loaded shape exports on the plain `--export-stl` and
   their own `PRECISE_SEAM_*` types upstream, `Model.cpp:2924-2935`,
   assigned by the loader at `bbs_3mf.cpp:5464-5465`, so they are not
   model parts either and drop the same way);
-- every instance and volume transform translation-only (identity linear part);
+- every instance and volume transform may be a general affine (rotation,
+  scaling, shear, or mirroring in its linear part, not only translation);
+  transforms apply without winding correction (`fix_left_handed` defaults
+  to false, `TriangleMesh.hpp:121-122`; both the volume transform in
+  `raw_mesh` and `transform_mesh` use that default, `Model.cpp:3184`), so
+  a mirrored placement keeps its facet order;
 - no cut connector, no unsupported cut information on the project.
   Objects spread over any number of plates are included: plates are
   ignored at export (`CLI::export_models` iterates every object,
@@ -136,9 +141,6 @@ each with its upstream reason:
   saved-project census inputs.);
 - objects spread over multiple plates with a `--plate` selection (plate
   filtering at load, `bbs_3mf.cpp:2203-2223`, is a separate route);
-- general (non-translation) build, component, or part transforms, applied
-  upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
-  `TriangleMesh.cpp:353-363`);
 - cut-information inputs
   (`Metadata/cut_information.xml`, `bbs_3mf.cpp:250`, applied `:2321-2334`);
 - a saved object whose `model_settings.config` name is present but empty:
@@ -175,8 +177,10 @@ different translation offsets and shared-mesh parts, and non-model-part
 volumes (modifier, negative, support blocker/enforcer, precise-seam, and
 mixed) dropped from the merge, and several instances of one object merged
 (instance copies in instance order, alone and combined with several
-volumes, painted parts, and further objects), and objects spread over
-multiple plates emitted in build order across plates.
+volumes, painted parts, and further objects), objects spread over
+multiple plates emitted in build order across plates, and general affine
+transforms from the build item, component, and part matrix, including
+mirroring (negative determinant).
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
