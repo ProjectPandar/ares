@@ -97,13 +97,19 @@ pub(in crate::profiles) fn apply(
         groups[slot].1 = variants.len();
         start += variants.len();
     }
-    let self_index = groups
+    let mut self_index: Vec<RawConfigValue> = groups
         .iter()
         .enumerate()
         .flat_map(|(slot, (_, length))| {
             std::iter::repeat_n(RawConfigValue::Text((slot + 1).to_string()), *length)
         })
         .collect();
+    // `OrcaSlicer.cpp:3839`: the index is sized to the variant list, tail
+    // entries defaulting to filament one.
+    let variant_len = result
+        .get("filament_extruder_variant")
+        .map_or(0, RawConfigValue::len);
+    self_index.resize(variant_len, RawConfigValue::Text("1".to_owned()));
     result.insert(
         "filament_self_index".to_owned(),
         RawConfigValue::List(self_index),

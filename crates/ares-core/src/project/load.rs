@@ -234,11 +234,7 @@ fn load_project_from_archive(
     } else {
         ProjectSettingsRaw::default()
     };
-    let bbl_family_3mf = root_is_bbl_family
-        || graph
-            .models
-            .iter()
-            .any(|model| model.document.metadata.iter().any(is_bbl_application));
+    let bbl_family_3mf = root_is_bbl_family;
     let saved_filament_limit =
         bbl_family_3mf.then(|| settings::saved_filament_limit(&project_settings_raw));
     let (project_settings_raw, settings) =
