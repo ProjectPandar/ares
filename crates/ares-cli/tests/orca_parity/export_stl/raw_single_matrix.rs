@@ -3,7 +3,7 @@ use std::io::{Cursor, Write};
 
 use super::plain_raw::compare_plain_raw;
 
-type Shape = (Vec<[f64; 3]>, Vec<[usize; 3]>);
+pub(super) type Shape = (Vec<[f64; 3]>, Vec<[usize; 3]>);
 
 // ModelInstance::transform_mesh (Model.cpp:3184) casts `item * translate(center)`
 // once per vertex after ensure_on_bed grounds it (OrcaSlicer.cpp:1978).
@@ -90,11 +90,11 @@ fn compare_plain(label: &str, shape: &Shape, transform: &str) {
     );
 }
 
-fn inexact_box() -> Shape {
+pub(super) fn inexact_box() -> Shape {
     cuboid([0.1, 0.2, 0.3], [100.3, 50.7, 20.9])
 }
 
-fn cuboid(min: [f64; 3], max: [f64; 3]) -> Shape {
+pub(super) fn cuboid(min: [f64; 3], max: [f64; 3]) -> Shape {
     let [x0, y0, z0] = min;
     let [x1, y1, z1] = max;
     let vertices = vec![
@@ -134,7 +134,7 @@ fn tetra([x, y, z]: [f64; 3], size: f64) -> Shape {
     (vertices, vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]])
 }
 
-fn cylinder() -> Shape {
+pub(super) fn cylinder() -> Shape {
     const SEGMENTS: usize = 64;
     let ([cx, cy], [z0, z1], radius) = ([17.3, -4.1], [0.37, 13.91], 9.87);
     let mut vertices = Vec::with_capacity(2 * SEGMENTS + 2);
@@ -159,7 +159,7 @@ fn cylinder() -> Shape {
     (vertices, faces)
 }
 
-fn plain_3mf(objects: &[(&str, &Shape, Option<&str>)]) -> Vec<u8> {
+pub(super) fn plain_3mf(objects: &[(&str, &Shape, Option<&str>)]) -> Vec<u8> {
     let mut resources = String::new();
     let mut build = String::new();
     for (index, (name, (vertices, faces), transform)) in objects.iter().enumerate() {
