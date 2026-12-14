@@ -126,14 +126,13 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         let selected_printer = source_input
             .profile
             .map(super::source::ProfileInput::printer_name);
-        let (project, preparation) = if let Some(profile) = source_input.profile {
-            let loaded = profile_entry::load_profile_slice(
+        let mut loaded = if let Some(profile) = source_input.profile {
+            profile_entry::load_profile_slice(
                 &mut source_input,
                 profile,
                 Some(upward_report),
                 (false, None, false),
-            )?;
-            (loaded.project, loaded.preparation)
+            )?
         } else {
             state::load_project_source(ProjectSource {
                 max_triangle_count: 0,
@@ -145,13 +144,14 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 ..source_input
             })?
         };
-        crate::downward::check_project(&project, selected, downward);
-        let project = crate::plater::initialize_slice_plates(project);
-        let plates = project
+        crate::downward::check_project(&loaded.project, loaded.plate, downward);
+        loaded.project = crate::plater::initialize_slice_plates(loaded.project);
+        let plates = loaded
+            .project
             .plates()
             .iter()
             .map(|plate| plate.id())
-            .filter(|id| selected.is_none_or(|selected| selected == *id))
+            .filter(|id| loaded.plate.is_none_or(|selected| selected == *id))
             .collect::<Vec<_>>();
         let plate_count = plates.len();
         if selection < 0 || plates.is_empty() {
@@ -161,9 +161,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             ));
         }
         let applied = prepare_plates(
-            project,
-            (plates, selected.is_some(), selected_printer),
-            (&preparation, overrides),
+            loaded,
+            (plates, selected_printer),
+            overrides,
             &context,
             |plate, report| {
                 current = plate;
@@ -199,7 +199,11 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
-                    arrange: (selection == 0 && arrange.forced()).into(),
+                    arrange: if selection != 0 && arrange.forced() {
+                        crate::CliArrangeMode::Auto
+                    } else {
+                        arrange
+                    },
                     allow_rotations,
                     allow_multicolor_oneplate,
                     align_to_y_axis: None,
@@ -300,15 +304,13 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
 }
 
 fn prepare_plates(
-    mut project: crate::Project,
-    (plates, selected_import, selected_printer): (Vec<u32>, bool, Option<&str>),
-    preparation: (
-        &crate::options::flush_matrix::PreparationContext,
-        &ConfigOverrides,
-    ),
+    loaded: state::LoadedSlice,
+    (plates, selected_printer): (Vec<u32>, Option<&str>),
+    overrides: &ConfigOverrides,
     context: &SlicerContext<'_>,
     mut progress: impl FnMut(u32, Option<&SlicedPlate>),
 ) -> Result<Vec<(u32, state::AppliedPlate, SlicedPlate)>, SliceError> {
+    let mut project = loaded.project;
     for &plate in &plates {
         progress(plate, None);
         project = crate::plater::fit_slice_wipe_tower(project, Some(plate))?;
@@ -318,15 +320,16 @@ fn prepare_plates(
         .map(|plate| {
             progress(plate, None);
             let state = state::apply_plate(
-                project.plate_view(plate, selected_import)?,
+                project.plate_view(plate, loaded.plate.is_some())?,
                 selected_printer,
                 state::PlateValidation {
                     print: true,
                     max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
+                    arranged_without_rotations: loaded.arranged_without_rotations,
                     ..Default::default()
                 },
-                Some(preparation),
+                Some((&loaded.preparation, overrides)),
                 |_| {},
             )?;
             let mut report = SlicedPlate::default();

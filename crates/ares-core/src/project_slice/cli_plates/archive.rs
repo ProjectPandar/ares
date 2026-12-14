@@ -9,13 +9,14 @@ pub(crate) fn slice_saved_archive_plates(
     mut context: SlicerContext<'_>,
     mut complete: impl FnMut(u32, ProcessedGCode, SlicedPlate) -> Result<(), SliceError>,
 ) -> Result<(), SliceError> {
-    let selected = source.plate;
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
     source.custom_gcodes = context.custom_gcodes.take();
-    let (project, preparation) = state::load_project_source(source)?;
-    let project = crate::plater::initialize_slice_plates(project);
-    let plates: Vec<_> = project
+    let mut loaded = state::load_project_source(source)?;
+    let selected = loaded.plate;
+    loaded.project = crate::plater::initialize_slice_plates(loaded.project);
+    let plates: Vec<_> = loaded
+        .project
         .plates()
         .iter()
         .map(|plate| plate.id())
@@ -24,13 +25,7 @@ pub(crate) fn slice_saved_archive_plates(
     if plates.is_empty() {
         return Err(SliceError::MissingProjectPlate(selected.unwrap_or(1)));
     }
-    let applied = prepare_plates(
-        project,
-        (plates, selected.is_some(), None),
-        (&preparation, overrides),
-        &context,
-        |_, _| {},
-    )?;
+    let applied = prepare_plates(loaded, (plates, None), overrides, &context, |_, _| {})?;
     for (id, state, mut report) in applied {
         let processed = slice_plate(
             (GenerationMetadata::default(), false),
