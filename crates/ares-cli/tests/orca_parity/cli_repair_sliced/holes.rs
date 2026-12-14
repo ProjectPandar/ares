@@ -262,3 +262,24 @@ fn cli_repair_filled_inward_pyramid_saved_volume_matches_native() {
     let fixture = materialize("inward-pyramid.3mf", &mesh_fixture(inward_open_pyramid()));
     compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }
+
+/// Fan shell under a bent quadrilateral loop: corners C and D
+/// lifted unevenly so both diagonals pass validity and the loop
+/// is not exact-planar. The CDT2 phase decides the diagonal.
+fn bent_quad_fan_shell() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [-5.0, -5.0, 0.0],
+        [5.0, -5.0, 0.0],
+        [5.0, 5.0, 2.0],
+        [-5.0, 5.0, 0.5],
+        [0.0, 0.0, -10.0],
+    ];
+    let triangles = vec![[4, 0, 1], [4, 1, 2], [4, 2, 3], [4, 3, 0]];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_bent_quad_cdt2_saved_volume_matches_native() {
+    let fixture = materialize("bent-quad-cdt2.3mf", &mesh_fixture(bent_quad_fan_shell()));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
