@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_saved_load_settings_remap/upward.rs"]
+mod upward;
+
 use std::{
     ffi::OsString,
     fs,
