@@ -3,21 +3,23 @@ use super::overhangs::SmartOverhangs;
 use crate::{
     CancelToken, ObjectOptions, PrintWarning, SliceError, SlicingNotificationType, WarningLevel,
     geometry::{ClipperError, CoordinateScale},
-    project_slice::support_material::layer_input::LayerInput,
+    project_slice::{
+        belt::floor_context::BeltFloorContext, support_material::layer_input::LayerInput,
+    },
 };
 
 pub(in crate::project_slice::support_material) fn is_support_necessary(
-    object: &ObjectOptions,
+    (object, name): (&ObjectOptions, &str),
     layers: &[LayerInput<'_>],
     (extrusion_width, scale, tilt_slope): (f64, CoordinateScale, [f64; 2]),
-    name: &str,
+    floor_at: impl Fn(usize) -> Option<(BeltFloorContext, f64)>,
     cancel: &CancelToken,
 ) -> Result<Option<PrintWarning>, SliceError> {
     let mut overhangs =
         SmartOverhangs::new(object, layers, (extrusion_width, scale), cancel, error)?;
     // The effective TreeAuto override is invocation-local, not a config mutation.
     overhangs.automatic = true;
-    overhangs.detect_first_pass(|_| None, tilt_slope, cancel, error)?;
+    overhangs.detect_first_pass(floor_at, tilt_slope, cancel, error)?;
     let feature = if overhangs.has_sharp_tails {
         "floating regions"
     } else if overhangs.has_cantilever

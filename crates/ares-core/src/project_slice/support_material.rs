@@ -1,6 +1,7 @@
 //! Ordinary support rewrite of `Support/SupportMaterial.cpp`.
 //! Geometry and toolpath generation; G-code integration remains open.
 
+use super::belt::floor_context::BeltFloorContext;
 pub(super) use extrusion_path::{SupportExtrusionEntity, SupportExtrusionPath};
 pub(super) use install_layers::InstalledSupportLayer;
 pub(super) use necessity::check as check_necessity;
@@ -49,6 +50,16 @@ mod top_contacts;
 mod tree;
 mod trim_object;
 mod trim_top_contacts;
+
+// PrintObjectSlice.cpp:1034–1041 shifts the floor with the global layer Z.
+fn global_belt_floor(
+    plan: &super::layers::PlannedPrintObject,
+    printer: &crate::options::PrinterRemainingOptions,
+) -> Option<BeltFloorContext> {
+    plan.belt_slice
+        .and_then(|slice| slice.floor)
+        .map(|floor| BeltFloorContext::new(floor, printer.belt_support_floor_offset.0))
+}
 
 /// `SupportCommon.cpp:2195–2198` maps each tilt angle to the other axis's slope.
 fn build_plate_tilt_slope(printer: &crate::options::PrinterRemainingOptions) -> [f64; 2] {
