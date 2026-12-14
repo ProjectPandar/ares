@@ -44,6 +44,9 @@ mod saved_fuzzy_painted;
 #[path = "export_3mf/saved_multi_object.rs"]
 mod saved_multi_object;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_multivolume_affine.rs"]
+mod saved_multivolume_affine;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_nonordinary.rs"]
 mod saved_nonordinary;
 #[cfg(target_os = "linux")]
