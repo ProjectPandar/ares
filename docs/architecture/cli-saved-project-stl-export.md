@@ -80,8 +80,13 @@ exactly this loaded shape exports on the plain `--export-stl` and
   assigned by the loader at `bbs_3mf.cpp:5464-5465`, so they are not
   model parts either and drop the same way);
 - every instance and volume transform translation-only (identity linear part);
-- at most one plate, and no cut connector, no unsupported cut information
-  on the project.
+- no cut connector, no unsupported cut information on the project.
+  Objects spread over any number of plates are included: plates are
+  ignored at export (`CLI::export_models` iterates every object,
+  `OrcaSlicer.cpp:8351-8358`; plate filtering at load applies only when a
+  specific plate was requested, `bbs_3mf.cpp:2203-2223`, which the plain
+  STL routes do not do), so every plate's objects emit files in the
+  loader's build order across plates.
 
 Painted facets may be present on the volume (support, seam, colour, or
 fuzzy-skin painting). The loader recreates them as facet annotations on the
@@ -129,8 +134,8 @@ each with its upstream reason:
   state (`STL.cpp:43-50`), and the Ares route refuses the empty mesh
   instead. No counted corpus input has such an object, verified over the
   saved-project census inputs.);
-- objects spread over multiple plates (upstream ignores plates at export,
-  `OrcaSlicer.cpp:8351-8358`, but plate admission stays a separate slice);
+- objects spread over multiple plates with a `--plate` selection (plate
+  filtering at load, `bbs_3mf.cpp:2203-2223`, is a separate route);
 - general (non-translation) build, component, or part transforms, applied
   upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
   `TriangleMesh.cpp:353-363`);
@@ -170,7 +175,8 @@ different translation offsets and shared-mesh parts, and non-model-part
 volumes (modifier, negative, support blocker/enforcer, precise-seam, and
 mixed) dropped from the merge, and several instances of one object merged
 (instance copies in instance order, alone and combined with several
-volumes, painted parts, and further objects).
+volumes, painted parts, and further objects), and objects spread over
+multiple plates emitted in build order across plates.
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
