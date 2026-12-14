@@ -160,8 +160,7 @@ fn plain(
             )
         })
         || pairs.iter().any(|(object, item)| {
-            object.object_type != super::super::super::model_xml::ModelObjectType::Model
-                || item.path.is_some()
+            item.path.is_some()
                 || !item.printable
                 || object.mesh.as_ref().is_some_and(|geometry| {
                     geometry.triangles.triangles.iter().any(|tri| {
