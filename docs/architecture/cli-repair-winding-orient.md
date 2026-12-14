@@ -67,17 +67,23 @@ dropped — the existing `cleaned_faces` semantics):
   below, and the per-component classification checks further down
   decide admission (multi-part volumes no longer keep the refusal
   outright);
-- every undirected edge is used exactly twice: no boundary edge, no
-  non-manifold edge (any other use count refuses, keeping today's
-  closed-shell error);
-- the parity assignment (`orient_soup` steps below) produces no
-  conflict corner: every edge's two faces agree on the required flip
-  parity (a conflict refuses, keeping today's error — the CGAL
-  fallback is not ported in this slice);
+- closed soup: no boundary edge (every undirected edge is used at
+  least twice). Edges used more than twice are cut edges
+  (`MeshRepair.cpp:505-514`): they get no twin, and the fan-splitting
+  steps below separate pinched fans around them by duplicating
+  vertices into the grown vertex array. Boundary edges keep today's
+  refusal in this slice.
+- the parity assignment (`orient_soup` steps below) records conflict
+  corners instead of failing on them (`MeshRepair.cpp:545-546`);
+  conflicts become cut edges for validation (for a two-use soup with
+  no cut edges a conflict still refuses through validation), and the
+  CGAL fallback is not ported in this slice;
 - no part's area vote is zero (a tie would make the kept orientation
   seed-dependent; refuse instead);
-- after swapping, `closed_shell` accepts the result (this also rejects
-  pinched-vertex soups upstream's fan splitting would duplicate);
+- after swapping and fan splitting, every resulting shell is
+  closed and unpinched (`closed_shell` accepts it; pinched vertices
+  upstream's fan splitting would duplicate are separated by the
+  duplication instead);
 - for a multi-component result, each component independently passes
   the per-shell checks of the single-shell path (closed and
   unpinched, enclosing volume, self-intersection bail allowance),
@@ -110,7 +116,12 @@ dropped — the existing `cleaned_faces` semantics):
   When the volume is modified, every rebuilt face passes through
   `Euler::add_face`, which sets the face halfedge to the last edge
   (`CGAL/boost/graph/Euler_operations.h:843`) — the rotation rule
-  above.
+  above. The unmodified predicate is only reached after the
+  per-shell checks in classification, which refuse the
+  self-intersecting shells upstream would remesh (and thereby mark
+  modified, `MeshRepair.cpp:1144`); non-finite vertices refuse in
+  `repair_geometry` before cleanup, so upstream's dropped-triangle
+  modification (`MeshRepair.cpp:1158`) cannot arise here.
 
 Ported steps, named after the upstream function so a later combined
 "orient before hole fill" slice can reuse them (`repair/orient.rs`):
@@ -119,8 +130,8 @@ Ported steps, named after the upstream function so a later combined
    edge `(min, max)` with its corner index; sorted by
    `(a, b, corner)` (`MeshRepair.cpp:172-184`). The corner tiebreak
    makes the order total and deterministic.
-2. `twin`: edges used exactly twice pair their corners; any other count
-   is recorded but, under the admission above, cannot occur
+2. `twin`: edges used exactly twice pair their corners; edges used
+   more than twice are recorded as cut-edge groups and keep no twin
    (`MeshRepair.cpp:505-514`).
 3. `assign_parity`: seeds in ascending face order get flip 0; a LIFO
    stack walks twins, requiring `flip[g] = flip[f]` when the two faces
@@ -135,6 +146,17 @@ Ported steps, named after the upstream function so a later combined
 5. `apply_flips`: in ascending face order, swap corners `[1]` and `[2]`
    of every face whose flip disagrees with the part vote
    (`MeshRepair.cpp:551-558`).
+6. `fan_split`: corners keep their post-flip vertex; fans are the
+   union-find classes joining corners across non-conflict twins
+   (`MeshRepair.cpp:560-570`); the first fan touching a vertex keeps
+   it, later fans receive appended copies in corner order
+   (`MeshRepair.cpp:571-585`), and output faces take their fan's
+   vertex per corner. Cut groups (edges used more than twice, plus
+   conflicted twin pairs) are then validated on the copied endpoints
+   (`MeshRepair.cpp:586-600`): a group whose copies still share an
+   edge in the same direction (or in the recorded three-copy pattern)
+   refuses, keeping today's closed-shell error instead of upstream's
+   CGAL fallback (`MeshRepair.cpp:1051-1055`).
 
 The result then flows through the existing gates unchanged (flat-shell
 refusal, overly self-intersecting refusal, weld detection with the
@@ -146,12 +168,14 @@ restore does; only split or conflicting provenance groups refuse).
 
 ## Deferred
 
-- Multi-component soups needing fan splitting or the CGAL
-  orientation fallback before classification: kept refused below.
 - The CGAL `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`,
-  `:1051-1057`) and upstream's fan-splitting vertex duplication for
-  pinched vertices (`MeshRepair.cpp:560-585`): inputs needing either
-  keep today's refusal.
+  `:1051-1057`): inputs whose cut validation fails keep today's
+  refusal.
+- Boundary soups needing fan splitting before hole filling
+  (boundary-plus-inconsistent and boundary non-manifold inputs):
+  pinched fans at the boundary stay refused until the combined
+  orient-then-fill slice (upstream rejoins them at
+  `MeshRepair.cpp:1064` before `fill_holes` at `:1065`).
 - Export routes: STL export keeps refusing (shared `exact_cleanup`
   untouched); export-3MF keeps applying no transform (existing spec).
 - Boundary-plus-inconsistent soups (16 files): orientation runs before
@@ -175,4 +199,8 @@ closed and consistent, so Native slices the original faces; it fails
 at the base commit with rotated taken shells (G-code differs) and
 passes once the unmodified case assigns no faces. The earlier
 witnesses fail at their base commits with the closed-shell refusal
-on the Ares side.
+on the Ares side. Fan-split witnesses (`cli_repair_winding_fansplit_*`)
+cover tracked closed non-manifold inputs whose pinched fans Native
+separates by vertex duplication (volumes unchanged in undirected
+faces, plus a coincident-duplicate case the classification drops);
+they fail at the base commit with the closed-shell refusal.
