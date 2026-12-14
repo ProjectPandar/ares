@@ -85,13 +85,12 @@ impl Project {
         }
 
         let selected = settings.project.preset.filament_settings_id.0.len();
+        // OrcaSlicer.cpp:1736,1823: the archive config carries no definition
+        // defaults, so an absent `filament_settings_id` counts zero filaments.
         let project_embedded_count = project
-            .settings()
-            .project
-            .preset
-            .filament_settings_id
-            .0
-            .len();
+            .documents
+            .project_settings_raw
+            .decoded_vector_len("filament_settings_id");
         // OrcaSlicer.cpp:1759,1893,2528-2529: only BBL-family 3MFs initialize
         // filament_count from the archive; unmarked archives start at 0 and take
         // load_filament_count when filaments are supplied. The plater's selection
@@ -111,7 +110,11 @@ impl Project {
             && !project.documents.bbl_family_3mf
             && selected == 0
             && project_embedded_count > 0;
-        if filament_count == 0 && !non_bbl_retained_filaments {
+        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
+        // count stays zero and the CLI run continues.
+        let bare_cli_load = selected == 0
+            && load_names.is_some_and(|names| names.machine.is_none() && names.process.is_none());
+        if filament_count == 0 && !non_bbl_retained_filaments && !bare_cli_load {
             return Err(SliceError::InvalidInput(
                 "project embeds no filament selection".to_owned(),
             ));
