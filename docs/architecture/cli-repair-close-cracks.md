@@ -1,6 +1,21 @@
-# Spec — `close_cracks` phase (stitch + snap) on the sliced repair route
+# Spec — weld-border ladder and `close_cracks` phases on the sliced repair route
 
 ## Upstream boundary
+
+Before units are formed, `repair_soup` runs the weld-border ladder
+(`MeshRepair.cpp:455-497`, loop at `:1089-1100`): for tolerance
+`t = 1e-4 * bbox_diagonal`, then `10t`, then `100t` while
+`t <= 100 * tolerance`, weld border vertices (single-use-edge
+endpoints) whose squared distance is at most the square of the
+smaller per-vertex radius, where `radius[v]` starts at `t` and is
+minimized with a quarter of every incident edge length
+(`:461-467`); union-find roots at the smaller index (`:95-100`), so
+coordinates never move. After every rung that welds anything,
+`clean_soup` and `analyze_topology` re-run (`:1091-1095`); the loop
+breaks when `open_fraction < 0.5` (`:1096-1097`, defined at `:239` as
+integer-divided border-vertex count over unique edges). The welded
+count feeds `stats.welded_vertices` (`:1094`); the sliced entry has
+no stats consumer, so only the count's loop/gating effect is ported.
 
 `repair_unit` (`MeshRepair.cpp:1028-1076`) orients the unit soup, then,
 while the mesh is not closed, runs `close_cracks` (`MeshRepair.cpp:634-643`):
@@ -13,9 +28,10 @@ while the mesh is not closed, runs `close_cracks` (`MeshRepair.cpp:634-643`):
 Only if the mesh is still not closed does upstream merge duplicated
 vertices in boundary cycles and fill holes (:1062-1065). The tolerance
 is the soup-wide `1e-4 * bbox_diagonal(points)` computed at
-`MeshRepair.cpp:1080`. This slice ports steps 2-3 (exact stitch, then
-snap + stitch) for the sliced route; step 1 (reversible-component
-merging) is a separate combinatorial phase and stays refused here.
+`MeshRepair.cpp:1080`. This slice ports the weld-border ladder only (below); steps 2-3
+(exact stitch, then snap + stitch) stay deferred — no measured
+witness reaches `close_cracks` at the loader precision (see the
+witness section) — as does step 1 (reversible-component merging).
 All CGAL line references are to the 6.2 store headers the oracle
 builds with (`stitch_borders.h`, `internal/Snapping/snap.h`,
 `internal/Snapping/snap_vertices.h` under
@@ -117,36 +133,45 @@ four-point loops whose points are collinear on y=15 (z=+/-0.5,
 x in {-0.417..., -1.8e-15, +1.8e-15, +0.417...}), plus 572
 inconsistently wound edge pairs (measured in the triangulate-hole
 premise, evidence `worker4/meshrepair-triangulate-hole-premise-1214/`).
-After orient-on-open: stitch pairs 0 (the +/-1.8e-15 endpoints are
-distinct doubles, so no two border halfedges are geometrically
-equal and equal in reverse); snap tolerance `1e-4 * diag ~= 2e-3`
-dwarfs the 3.6e-15 separation, so vertex-vertex snapping merges the
-epsilon vertex pairs; the second stitch closes both slits. Native
-repairs this input with **zero added or removed triangles and zero
-new vertices** (f32-exact triangle-set diff), the six faces incident
-to the moved vertices carrying the surviving endpoint coordinate —
-no edge splits, so the vertex-edge phase leaves this witness
-untouched. The sliced `--repair` G-code differs from control
-(orientation flips), which is the parity observable.
+Attribution (corrected during implementation): the slits are closed
+by the weld-border ladder before orienting, not by snap. The ladder
+radius at the epsilon vertices is `min(1e-4 * diag ~= 2e-3, 0.25 *
+shortest incident edge ~= 0.417) ~= 2e-3`, dwarfing the 3.6e-15
+separation; the union-find root is the smaller ITS index, which for
+both loops is the -1.8e-15 vertex, and no coordinates move. Native's
+repaired mesh accordingly contains only the -1.8e-15 endpoints at
+y=15 (no 0.0 midpoint vertices, which vertex-vertex snapping with
+its lambda=1/2 move (`snap_vertices.h:969-975`) would have produced,
+and no +1.8e-15 vertices), with **zero added or removed triangles
+and zero new vertices** (f32-exact triangle-set diff; the six faces
+incident to the merged vertices carry the surviving -1.8e-15
+coordinate in the decimal 3MF diff). After the ladder the mesh is
+closed, orienting only flips the 572 inconsistent pairs, and
+`close_cracks` is never entered. The sliced `--repair` G-code
+differs from control (orientation flips), which is the parity
+observable.
 
 ## Included and deferred behaviour
 
 Included (this slice, stacked on orient-on-open):
 
-- exact `stitch_borders` (zip + collect + manifold filter + stitch,
-  steps above) over the oriented, fan-split face set including
-  vertex-copy endpoints;
-- `snap_borders` steps 1-2 only in effect: constant tolerance map,
-  vertex-vertex snapping within tolerance, then the second stitch;
-- admission only when the mesh is closed after the second stitch,
-  through the existing per-shell checks; otherwise the existing
-  refusal is unchanged.
+- the weld-border ladder as written above, at the soup level: after
+  the exact clean and before every orient/fill attempt (front takes
+  included — closed parts have no border vertices, so the ladder's
+  effective set is the remainder, matching upstream's
+  take-closed-then-ladder order), with the ported clean re-run after
+  every welding rung and provenance groups merged/dropped through
+  each clean exactly as face groups merge there;
+- `close_cracks` steps 2-3 are traced above but not ported: no
+  witness reaches them yet (post-orient exact-coordinate border
+  pairs across fan-split copies would be the first such case).
 
 Deferred:
 
-- vertex-edge snapping (step 3) where it would split a target edge:
-  inputs needing a projection split stay refused until a witness
-  requires it;
+- `close_cracks` entirely (exact stitch, vertex-vertex snapping,
+  vertex-edge snapping with edge splits): inputs whose cracks
+  survive the ladder and orienting stay refused until a witness
+  reaches the phase;
 - `merge_reversible_connected_components` (`MeshRepair.cpp:636`);
 - the `weld_border_vertices` tolerance ladder (`MeshRepair.cpp:455-497`,
   `:1089-1100`) — a soup-level phase before units, not part of
