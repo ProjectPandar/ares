@@ -87,6 +87,83 @@ fn cli_repair_stl_route_excluded_degenerate_matches_native() {
     compare_covered("tests/parity/stl-closed-import-repair/excluded-degenerate.stl");
 }
 
+/// Open-top cube with the front face `[0, 5, 4]` wound backwards:
+/// orienting flips it back and fan-splitting duplicates the
+/// top-loop corners it touches, so only merging duplicated
+/// vertices in the boundary cycle rejoins the loop the fill closes.
+fn open_flipped_cube_mesh() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [-5.0, -5.0, -5.0],
+        [5.0, -5.0, -5.0],
+        [5.0, 5.0, -5.0],
+        [-5.0, 5.0, -5.0],
+        [-5.0, -5.0, 5.0],
+        [5.0, -5.0, 5.0],
+        [5.0, 5.0, 5.0],
+        [-5.0, 5.0, 5.0],
+    ];
+    let triangles = vec![
+        [0, 2, 1],
+        [0, 3, 2],
+        [0, 1, 5],
+        [0, 4, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_stl_route_open_flipped_face_matches_native() {
+    let (vertices, triangles) = open_flipped_cube_mesh();
+    compare_synthetic_covered("open-flipped-face.stl", &vertices, &triangles);
+}
+
+/// The `mesh-edge-pairing/crossing-gaps.3mf` mesh as a synthetic STL:
+/// Native cannot slice it (exit 155 either way) but its raw repair
+/// export completes (13→12 triangles), so the raw route is its
+/// parity witness. The corpus `.3mf` itself cannot ride the raw
+/// route (auxiliary archive members), hence the synthetic copy.
+fn crossing_gaps_mesh() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let vertices = vec![
+        [0.0, 0.0, 0.0],
+        [10.0, 0.0, 0.0],
+        [0.0, 10.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [0.0, 0.0, 2.0],
+        [10.0, 0.0, 2.0],
+        [0.0, 10.0, 2.0],
+        [10.0, 10.0, 2.0],
+        [20.0, 15.0, 0.0],
+    ];
+    let triangles = vec![
+        [3, 6, 7],
+        [0, 4, 2],
+        [2, 4, 6],
+        [1, 3, 5],
+        [3, 7, 5],
+        [3, 7, 8],
+        [0, 2, 1],
+        [1, 2, 3],
+        [4, 5, 6],
+        [5, 7, 6],
+        [0, 1, 4],
+        [1, 5, 4],
+        [2, 6, 3],
+    ];
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_stl_route_open_crossing_gaps_matches_native() {
+    let (vertices, triangles) = crossing_gaps_mesh();
+    compare_synthetic_covered("open-crossing-gaps.stl", &vertices, &triangles);
+}
+
 #[test]
 fn cli_repair_stl_route_majority_opposite_duplicate_matches_native() {
     let (vertices, mut triangles) = tetra_mesh([0.0, 0.0, 0.0]);

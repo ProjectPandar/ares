@@ -5,7 +5,10 @@ use std::{
 };
 
 use super::super::cli_no_check::{gcode, inventory, run};
-use super::{box_mesh, compare_input, compare_resaved, joined_mesh, resaved_by_native};
+use super::{
+    box_mesh, compare_input, compare_resaved, joined_mesh, materialize, mesh_fixture,
+    resaved_by_native,
+};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 /// Closed cube whose top patch (both faces) and one side face are
@@ -218,6 +221,54 @@ fn compare_tracked_resaved(prefix: &str, relative: &str) {
     let tracked = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative);
     let resaved = resaved_by_native(&runner, &root, &tracked);
     compare_input(&resaved, &["--repair", "--slice", "1"], None);
+}
+
+/// Open-top cube with one front face flipped: orienting flips it
+/// back but fan-splitting duplicates the top-loop corners it
+/// touches, branching the boundary cycle until duplicated
+/// vertices in the cycle are merged.
+fn flipped_face_open_cube() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, mut triangles) = box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]);
+    triangles.retain(|face| *face != [4, 5, 6] && *face != [4, 6, 7]);
+    for face in &mut triangles {
+        if *face == [0, 5, 4] {
+            *face = [0, 4, 5];
+        }
+    }
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_open_flipped_face_saved_volume_matches_native() {
+    let fixture = materialize(
+        "flipped-face-cube.3mf",
+        &mesh_fixture(flipped_face_open_cube()),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_odd_original_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-original-",
+        "../../tests/parity/mesh-edge-pairing/odd-original.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_reverse_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-reverse-",
+        "../../tests/parity/mesh-edge-pairing/odd-reverse.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_rotated_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-rotated-",
+        "../../tests/parity/mesh-edge-pairing/odd-rotated.3mf",
+    );
 }
 
 #[test]
