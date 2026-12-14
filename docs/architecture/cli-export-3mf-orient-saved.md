@@ -153,3 +153,34 @@ Witnesses: six tracked STL inputs (`tests/parity/arachne/hole.stl`,
 `tests/parity/non-symmetric-wedge.stl`), run as
 `--orient 1 --export-3mf export.3mf <input>` in both lanes against live
 Native with ordered archive-member compare, plus the plain control.
+
+## Multi-object saved projects with `--orient 1` (B1)
+
+Upstream orients each object independently: the loop at
+`OrcaSlicer.cpp:5270-5283` calls `orientation::orient(o)` per `ModelObject`.
+Per object, scoring uses the merged mesh over all of that object's instances
+(`Model.cpp:1675-1685`), `rotate` rotates that object's volumes and
+recentres over its raw (model-part) bounds (`Model.cpp:1692-1701`,
+`:1967-1976`), and `ensure_on_bed` shifts that object's instances by the
+object-wide `-min_z` (`Model.cpp:1896-1921`). The Ares port mirrors this per
+object (`plater/auto_orient/project.rs:49-62`, object-wide min over model-part
+volumes and instances in `project/domain/auto_orient.rs:13-37`). Versus the
+single-object shape above, the only differences are that the loop body runs
+once per object and `ensure_on_bed` is computed per object, never across
+objects.
+
+Support `--orient 1` for saved projects with one plate, at least one object
+(each with at least one instance and exactly one normal model part), and one
+filament — the multi-object extension of the shape above; arrange admission
+is unchanged. Objects with more than one part, or with modifier, negative, or
+support parts, keep the named refusal: scoring excludes non-model parts
+(`Model.cpp:1692-1701`) while rotation rotates every volume
+(`Model.cpp:1967-1976`), and the Ares recentring bounds currently span all
+volumes (`project/domain/placement.rs:186-194`) rather than only model parts,
+so that semantics is not yet covered. Multi-plate projects keep their
+deferral above.
+
+Witnesses: six two-object single-filament inputs (the tracked corpus has no
+single-part-per-object multi-object inputs with more than two objects at one
+filament), run with `--orient 1` in both lanes against live Native with
+ordered archive-member compare.
