@@ -25,48 +25,7 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
-/// The presets the plater selected when it opened a project: `PresetBundle`'s state after
-/// `load_config_model`, which every later slice reads (`full_config`, Plater.cpp:11438-11442).
-pub(crate) struct OpenedSelection {
-    raw: ProjectSettingsRaw,
-    selection: super::PresetSelection,
-    retained_thumbnails: bool,
-}
-
-/// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
-pub(crate) fn select_imported_project_presets(
-    project: &mut Project,
-    filename: &str,
-    catalog_json: &str,
-    file_version: &str,
-) -> Result<OpenedSelection, SliceError> {
-    let catalog = super::project_selection::loaded_catalog(catalog_json)?;
-    let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-        &catalog,
-        project,
-        &project.documents().project_settings_raw,
-        filename,
-        Some(file_version),
-    )?;
-    let opened = OpenedSelection {
-        raw,
-        selection,
-        retained_thumbnails,
-    };
-    opened.apply(project, &ConfigOverrides::default())?;
-    Ok(opened)
-}
-
-impl OpenedSelection {
-    fn apply(&self, project: &mut Project, overrides: &ConfigOverrides) -> Result<(), SliceError> {
-        project.apply_project_preset_selection(
-            self.raw.clone(),
-            self.selection.clone(),
-            overrides,
-            self.retained_thumbnails,
-        )
-    }
-}
+pub(crate) use selection::{OpenedSelection, select_imported_project_presets};
 
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectPresetPolicy {
@@ -100,8 +59,6 @@ pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) placement: Placement,
     /// The plater's selection at open, which an `Always` slice applies instead of selecting.
     pub(super) opened: Option<&'a OpenedSelection>,
-    /// Machine/process complement fill only (`OrcaSlicer.cpp:3167-3200`).
-    pub(super) machine_process_only: bool,
 }
 
 pub(in crate::profiles) use preset::{direct_refresh, direct_refresh_filaments};
@@ -146,12 +103,11 @@ impl<'a> ProjectPresetRefresh<'a> {
             filename: "",
             placement: Placement::None,
             opened: None,
-            machine_process_only: false,
         }
     }
 
     /// Plain saved-route complement fill from an installed catalog.
-    pub(in crate::profiles) fn catalog_machine_process(catalog: &'a Catalog) -> Self {
+    pub(in crate::profiles) fn catalog_retained(catalog: &'a Catalog) -> Self {
         Self {
             source: RefreshSource::Direct {
                 catalog,
@@ -161,7 +117,6 @@ impl<'a> ProjectPresetRefresh<'a> {
             filename: "",
             placement: Placement::None,
             opened: None,
-            machine_process_only: true,
         }
     }
 
@@ -234,11 +189,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             self.lookup(),
             raw,
             uptodate,
-            if self.machine_process_only {
-                preset::RefreshScope::MachineProcess(Some(selected))
-            } else {
-                preset::RefreshScope::Project(Some(selected))
-            },
+            preset::RefreshScope::Project(Some(selected)),
         )
         .map(|(raw, _)| raw)
     }

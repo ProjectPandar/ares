@@ -349,7 +349,6 @@ pub(crate) fn with_load_settings_source<T>(
                         filename,
                         placement,
                         opened: None,
-                        machine_process_only: false,
                     })
             }),
             placement,
