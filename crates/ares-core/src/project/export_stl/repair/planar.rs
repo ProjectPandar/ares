@@ -21,9 +21,21 @@ pub(super) fn fill_planar_holes(
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
-    let (mut filled, mut provenance) = cleaned_faces(faces, &merged)?;
+    let (mut filled, provenance) = cleaned_faces(faces, &merged)?;
     let rings = super::merge_vertices::prepare_open(vertices, &mut filled)
         .ok_or_else(|| unsupported(OPEN_SHELL))?;
+    fill_rings(vertices, faces, filled, provenance, rings)
+}
+
+/// Both open inputs and validated fan cuts reach this point. Cleaning
+/// again would weld the copies whose indices distinguish the two fans.
+pub(super) fn fill_rings(
+    vertices: &[Vertex],
+    faces: &mut Vec<Face>,
+    mut filled: Vec<Face>,
+    mut provenance: Vec<Vec<usize>>,
+    rings: Vec<Vec<usize>>,
+) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
     // A planar patch may join walls that were separate when we entered
     // fill_holes. Split only now and carry the face indices through both

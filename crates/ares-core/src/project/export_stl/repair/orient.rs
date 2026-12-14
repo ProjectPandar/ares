@@ -20,17 +20,25 @@ use super::{
     union, unsupported,
 };
 
-/// Reorient `faces` in place when the cleaned soup is closed, two-use
-/// and inconsistently wound; every other shape refuses.
+/// Reorient an initially closed soup and fill boundaries opened by fan cuts.
 pub(super) fn orient_faces(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let merged = merged_indices(vertices);
     let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
+    let vertex_count = vertices.len();
     let Some(mut oriented) = orient_cleaned(vertices, &cleaned, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
+    // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
+    if vertices.len() > vertex_count {
+        let rings = super::merge_vertices::prepare_split(vertices, &mut oriented)
+            .ok_or_else(|| unsupported(OPEN_SHELL))?;
+        if !rings.is_empty() {
+            return super::planar::fill_rings(vertices, faces, oriented, provenance, rings);
+        }
+    }
     let components = super::multi::partition(vertices.len(), &oriented);
     let reversed;
     if components.len() > 1 {
@@ -171,9 +179,8 @@ fn classified_faces(
     (faces, kept)
 }
 
-/// Orient each twin-connected part by its own vote. Only the open entry
-/// fills holes. A cut in an initially closed soup may itself create new
-/// boundaries, whose triangulation is outside that entry.
+/// Orient each twin-connected part by its own vote. The open flag selects
+/// the input topology, before splitting any fans.
 pub(super) fn orient_cleaned(
     vertices: &mut Vec<Vertex>,
     faces: &[Face],
