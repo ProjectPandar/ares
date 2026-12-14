@@ -188,9 +188,11 @@ pub(super) fn shell_is_flat(vertices: &[Vertex], faces: &[Face]) -> bool {
 /// Per-shell admission for filled shells: edge-closed shells that
 /// are flat by the cutoff above are dropped (their component
 /// positions are absent from the result) while siblings are kept;
-/// every kept shell must also pass the closed-edge, outward and
-/// self-intersection checks of the single-shell path. An empty
-/// result means every shell was dropped.
+/// every kept shell must also pass the closed-edge and
+/// self-intersection checks of the single-shell path. Sign is
+/// not judged here: inward shells pass on to the resolution
+/// step that follows (`MeshRepair.cpp:952-971`). An empty result
+/// means every shell was dropped.
 pub(super) fn admitted_shells(
     vertices: &[Vertex],
     filled: &[Face],
@@ -208,12 +210,7 @@ pub(super) fn admitted_shells(
         let Some(used) = closed_edges(&shell) else {
             return Err(unsupported(OPEN_SHELL));
         };
-        let (convex, flat) = outward_convex(vertices, &shell, used);
-        if flat {
-            return Err(unsupported(
-                "STL repair requires an outward convex shell enclosing volume",
-            ));
-        }
+        let (convex, _) = outward_convex(vertices, &shell, used);
         if !convex {
             let distinct = self_intersection::proper_intersecting_faces(vertices, &shell);
             if distinct > 0 && 20 * distinct <= shell.len() {

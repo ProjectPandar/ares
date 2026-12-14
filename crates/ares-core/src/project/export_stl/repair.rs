@@ -8,6 +8,7 @@ mod multi;
 mod orient;
 mod planar;
 mod quad;
+mod resolve;
 mod self_intersection;
 
 pub(super) const OPEN_SHELL: &str =
