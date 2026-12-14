@@ -35,6 +35,36 @@ fn unsliced_saved_single_object_export_orient_matches_native_item_ignore_positiv
 }
 
 #[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_crossing_gaps() {
+    check("tests/parity/mesh-edge-pairing/crossing-gaps.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_two_objects_absent() {
+    check("tests/parity/object-layer-profiles/two-objects-absent.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_explicit_shared() {
+    check("tests/parity/shared-mesh-centering/explicit-shared.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_belt_by_object() {
+    check("tests/parity/belt-placement/by-object.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_belt_distinct() {
+    check("tests/parity/belt-placement/distinct.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_orient_matches_native_crosshatch_control() {
+    check("tests/parity/crosshatch-ordering/control.3mf");
+}
+
+#[test]
 fn unsliced_saved_single_object_export_without_orient_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
