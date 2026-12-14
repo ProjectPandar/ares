@@ -169,7 +169,7 @@ pub async fn export_saved_sliced_3mf_with_gcode(
         filename,
         min_save,
         (None, None, None, None),
-        (context, None, gcode, &ConfigOverrides::default()),
+        (context, None, gcode, &ConfigOverrides::default(), None),
     )
 }
 
@@ -244,7 +244,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, None, None, Some(upward)),
-            (context, None, None, &ConfigOverrides::default()),
+            (context, None, None, &ConfigOverrides::default(), None),
         )
     }
 
@@ -281,7 +281,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
-            (context, Some(&mut plate), None, overrides),
+            (context, Some(&mut plate), None, overrides, None),
         )?;
         completed.push((1, plate));
         Ok(result)
@@ -297,11 +297,12 @@ impl<'a> CliSavedSlicedProject<'a> {
             Option<SavedSlicedReplacement<'_>>,
             Option<CliUpwardMachine<'_>>,
         ),
-        (context, plate, gcode, overrides): (
+        (context, mut plate, gcode, overrides, publish): (
             SlicerContext<'_>,
             Option<&mut SlicedPlate>,
             Option<&[u8]>,
             &ConfigOverrides,
+            Option<selection::PlateWriter<'_>>,
         ),
     ) -> Result<Vec<u8>, SliceError> {
         let Self {
@@ -367,7 +368,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 refresh,
                 replacement.map(|replacement| (filename, replacement)),
             ),
-            (context, plate),
+            (context, plate.as_deref_mut()),
         )?;
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
             return Err(invalid(
@@ -382,6 +383,9 @@ impl<'a> CliSavedSlicedProject<'a> {
         let (model, extras) = saved_model?;
         if let Some(gcode) = gcode {
             processed.gcode = gcode.to_vec();
+        }
+        if let (Some(publish), Some(plate)) = (publish, plate) {
+            publish(&processed.gcode, plate)?;
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }

@@ -81,7 +81,11 @@ pub(super) async fn run_direct(
             "--slice",
         ),
         (
-            sliced && args.outputdir.is_some() && !publish_stl_gcode && !plain_input,
+            sliced
+                && args.outputdir.is_some()
+                && !publish_stl_gcode
+                && !plain_input
+                && !saved::can_publish(args, basename),
             "--outputdir",
         ),
         (
