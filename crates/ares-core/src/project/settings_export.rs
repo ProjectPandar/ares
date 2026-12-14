@@ -235,7 +235,9 @@ fn normalize_fdm(raw: &mut super::raw_settings::ProjectSettingsRaw) {
         "retract_when_changing_layer",
         "filament_retract_when_changing_layer",
     ] {
-        let count = raw.get(key).map_or(0, RawConfigValue::len);
+        // An absent key takes the synchronized single-value default (one
+        // `false`); a present key, even an empty one, keeps its length.
+        let count = raw.get(key).map_or(1, RawConfigValue::len);
         raw.insert(
             key.to_owned(),
             RawConfigValue::List(vec![RawConfigValue::Flag(false); count]),
