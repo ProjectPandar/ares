@@ -39,17 +39,19 @@ pub(super) fn place_on_loop(layer: &LayerSeamCandidates, index: usize, target: V
     let Some(mut result) = best else {
         return Vec3::new(position.x, position.y, position.z);
     };
-    let Some(ends) = &perimeter.exact_paint_ends else {
-        return Vec3::new(result[0] as f32, result[1] as f32, position.z);
-    };
+    // Weak modifiers can block candidates even without painted facets.
+    let exact_enforced_ends = perimeter
+        .exact_paint_ends
+        .as_ref()
+        .is_some_and(|ends| ends.enforced);
     let length = arc[0] + arc[1];
     let ahead = if best_forward {
         best_arc
     } else {
         length - best_arc
     };
-    let (ahead_limit, ahead_end) = allowed_arc(points, index, true, ends.enforced);
-    let (behind_limit, behind_end) = allowed_arc(points, index, false, ends.enforced);
+    let (ahead_limit, ahead_end) = allowed_arc(points, index, true, exact_enforced_ends);
+    let (behind_limit, behind_end) = allowed_arc(points, index, false, exact_enforced_ends);
     if ahead > ahead_limit && length - ahead > behind_limit {
         let to_result = |[x, y]: [f64; 2]| norm_squared([x - result[0], y - result[1]]);
         result = if to_result(ahead_end) <= to_result(behind_end) {
