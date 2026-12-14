@@ -56,6 +56,8 @@ mod plain_pid;
 mod plain_project_settings;
 #[path = "export_3mf/plain_reqext.rs"]
 mod plain_reqext;
+#[path = "export_3mf/plain_slash.rs"]
+mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
 #[path = "export_3mf/plain_type.rs"]
