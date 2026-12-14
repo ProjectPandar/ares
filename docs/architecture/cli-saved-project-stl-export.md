@@ -1,4 +1,4 @@
-# Export STL from a saved project: single object, single part volume
+# Export STL from a saved project: one file per object
 
 ## Upstream boundary
 
@@ -69,10 +69,12 @@ exactly this loaded shape exports on the plain `--export-stl` and
 `--export-stls` routes (no `--orient`, `--arrange`, `--repair`, or
 `--convert-unit`):
 
-- one project object, one volume, that volume a plain model part
-  (`ProjectVolumeType::ModelPart` with no precise-seam marker), one instance;
-- instance and volume transforms translation-only (identity linear part);
-- no cut connector, no unsupported cut information on the project.
+- one or more project objects, each with exactly one volume, that volume a
+  plain model part (`ProjectVolumeType::ModelPart` with no precise-seam
+  marker) and exactly one instance;
+- every instance and volume transform translation-only (identity linear part);
+- at most one plate, and no cut connector, no unsupported cut information
+  on the project.
 
 Painted facets may be present on the volume (support, seam, colour, or
 fuzzy-skin painting). The loader recreates them as facet annotations on the
@@ -81,15 +83,22 @@ STL writer performs copies vertices and indices only (`TriangleMesh::merge`
 → `its_merge`, `TriangleMesh.cpp:422`), so paint never reaches the emitted
 file and the bytes match the same volume unpainted.
 
-The single emitted file is named `obj_1_<object name>.stl` (`.stl` appended
-unless the name already ends with it), matching `output_filepath` above.
-Object names come from the loaded project: `model_settings.config` supplies
-the name for saved objects (the root model XML objects are unnamed), and
-when no saved metadata entry exists for the object the loader's fallback
-applies at load (`bbs_3mf.cpp:2301-2304`: the XML name, else
-`Object_<index+1>` in build order; `project/load/assemble.rs` object
-metadata). Export uses the loaded name directly; it assigns no fallback of
-its own.
+One file is emitted per object, in the loaded project's object order — the
+loader's build-item creation order (`bbs_3mf.cpp:4361-4448`; Ares
+`project/load/assemble.rs` preserves first-encounter build order), never
+sorted by name or grouped by plate, and never merged into a whole-model
+mesh (the `Model::mesh()` overload, `Model.cpp:872`, is not this route).
+Each file is named `obj_<index>_<object name>.stl` (`.stl` appended
+unless the name already ends with it), with the one-based index in that
+order, matching `output_filepath` above; two objects sharing a name are
+distinguished by their indexes alone. Object names come from the loaded
+project: `model_settings.config` supplies the name for saved objects (the
+root model XML objects are unnamed), and when no saved metadata entry
+exists for an object the loader's fallback applies at load
+(`bbs_3mf.cpp:2301-2304`: the XML name, else `Object_<index+1>` in build
+order; `project/load/assemble.rs` object metadata), so a later object can
+legitimately fall back to e.g. `Object_2`. Export uses each loaded name
+directly; it assigns no fallback of its own.
 
 ## Deferred behaviour
 
@@ -102,9 +111,10 @@ each with its upstream reason:
   which upstream drops instead of merging (`Model.cpp:1694`), and
   multi-volume objects, whose parts merge in volume order
   (`Model.cpp:1690-1702`);
-- multiple instances (one merged copy per instance, `Model.cpp:1675-1685`),
-  multiple objects or plates (per-object files in build order,
-  `OrcaSlicer.cpp:8351-8358` with plates ignored at export);
+- multiple instances of an object (one merged copy per instance,
+  `Model.cpp:1675-1685`) and objects spread over multiple plates (upstream
+  ignores plates at export, `OrcaSlicer.cpp:8351-8358`, but plate admission
+  stays a separate slice);
 - general (non-translation) build, component, or part transforms, applied
   upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
   `TriangleMesh.cpp:353-363`);
@@ -135,8 +145,10 @@ Native outputs). The witnesses cover the included shape's variation: a
 non-zero instance translation, a non-zero component (volume) translation, an
 object name ending in `.stl` from `model_settings.config`, a name that
 falls back to the saved settings / loader fallback with `.stl` appended,
-and each painted facet kind (support, seam, colour, fuzzy-skin) on the
-included shape.
+each painted facet kind (support, seam, colour, fuzzy-skin) on the
+included shape, several objects with distinct and with duplicated names,
+build order differing from name order, object counts from two to many,
+and a later object whose name falls back at load (`Object_2`).
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
