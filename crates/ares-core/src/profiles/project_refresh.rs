@@ -80,6 +80,10 @@ pub(super) enum RefreshSource<'a> {
         catalog: &'a LoadedCatalog,
         skip_modified_gcodes: bool,
     },
+    Direct {
+        catalog: &'a Catalog,
+        skip_modified_gcodes: bool,
+    },
     Native {
         presets: &'a NativeRefreshPresets,
         skip_modified_gcodes: bool,
@@ -180,6 +184,10 @@ impl<'a> ProjectPresetRefresh<'a> {
                     skip_modified_gcodes,
                     ..
                 }
+                | RefreshSource::Direct {
+                    skip_modified_gcodes,
+                    ..
+                }
                 | RefreshSource::Native {
                     skip_modified_gcodes,
                     ..
@@ -200,6 +208,13 @@ impl<'a> ProjectPresetRefresh<'a> {
                 skip_modified_gcodes,
             } => PresetLookup::Catalog {
                 catalog: &catalog.catalog,
+                skip_modified_gcodes,
+            },
+            RefreshSource::Direct {
+                catalog,
+                skip_modified_gcodes,
+            } => PresetLookup::Catalog {
+                catalog,
                 skip_modified_gcodes,
             },
             RefreshSource::Native {
