@@ -176,6 +176,8 @@ mod cli_no_check_support_warning;
 mod cli_non_bbl_3mf;
 #[path = "cli_ordered_slicing_warnings.rs"]
 mod cli_ordered_slicing_warnings;
+#[path = "cli_orient_3mf_slice.rs"]
+mod cli_orient_3mf_slice;
 #[path = "cli_path_conflict.rs"]
 mod cli_path_conflict;
 #[path = "cli_repair_sliced.rs"]
