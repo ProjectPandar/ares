@@ -223,7 +223,10 @@ pub(in crate::project::export) fn from_saved_selection(
                     .into_iter()
                     .map(|(key, value)| Metadata { key, value })
                     .collect(),
-                auto_drop: true,
+                // bbs_3mf.cpp:4502 reads the object flag and :8313 writes it back.
+                auto_drop: instances
+                    .first()
+                    .is_none_or(crate::ProjectInstance::auto_drop),
                 parts,
             })
         })
