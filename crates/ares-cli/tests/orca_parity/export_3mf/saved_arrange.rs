@@ -35,6 +35,36 @@ fn unsliced_saved_single_object_export_arrange_matches_native_three_holes() {
 }
 
 #[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_contoured_control() {
+    check("tests/parity/belt-contoured-toolpaths/control.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_staggered() {
+    check("tests/parity/belt-placement/staggered.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_by_object() {
+    check("tests/parity/belt-placement/by-object.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_belt_across() {
+    check("tests/parity/belt-placement/across.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_crosshatch_target() {
+    check("tests/parity/crosshatch-ordering/target.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_crosshatch_decim() {
+    check("tests/parity/crosshatch-ordering/target-decim.3mf");
+}
+
+#[test]
 fn unsliced_saved_single_object_export_without_arrange_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
