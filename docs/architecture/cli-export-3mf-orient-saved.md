@@ -184,3 +184,98 @@ Witnesses: six two-object single-filament inputs (the tracked corpus has no
 single-part-per-object multi-object inputs with more than two objects at one
 filament), run with `--orient 1` in both lanes against live Native with
 ordered archive-member compare.
+
+## Arrange for multi-object/multi-instance saved projects (B1)
+
+Premise (Native, official lane, `--arrange 1 --export-3mf export.3mf <input>`,
+two runs each): ordered members identical on three representatives
+(1 object/2 instances, 1 object/2 parts, 2 objects). Against plain, arrange
+changes only build-item transforms in `3D/3dmodel.model` (instance positions
+and axis rotations on the single bed; plate records in
+`model_settings.config` follow the new instance order on the two-object
+input). Settings are unchanged: one filament means no wipe-tower polygon
+(`OrcaSlicer.cpp:5739-5748`).
+
+Support `--arrange 1` for saved projects with one plate, any number of
+objects (each with at least one instance and only normal model parts),
+and one filament, where every object's volumes satisfy the writer's
+identity condition for emitting rotated instance transforms (exact
+identity volume and source transforms for single-volume objects, identity
+linear parts for multi-volume objects;
+`project/export/saved/transform.rs`, `supports_build_transform`). The two
+resource fixtures above carry a Z-offset volume transform, so arrange keeps
+the named refusal for them while orient (which rotates volumes, leaving
+instances translation-only) still admits them; when the writer's
+single-part transform fold for such volumes lands, these shapes may become
+admissible here without further route changes. Multi-part objects are
+admitted now that the unsliced writer seeds `source_offset_*` for second
+and later parts (previous section). The existing saved-project arrange
+core (`plater::arrange_cli_saved_project`, the same core the STL route and
+the single-object arrange use) packs every instance on the one bed
+(`OrcaSlicer.cpp:5698-5760`, `:6011`) and rebuilds plate membership
+(`:6093`); orient, if also requested, still runs first. Non-normal parts
+(B2), multi-plate projects (C), and multi-filament projects keep the named
+`--arrange` refusal.
+
+Witnesses: six inputs spanning object/instance counts — 1 object with
+2 instances (`belt-contoured-toolpaths/control`, `belt-placement/across`,
+`belt-placement/staggered`), 2 objects (`belt-placement/by-object`,
+`crosshatch-ordering/target`, `crosshatch-ordering/target-decim`) — run with
+`--arrange 1` in both lanes against live Native, ordered archive-member
+compare, plus the plain control, and the multi-part
+`auto-brim-exact-group-assignment/overlap-auto` input under `--arrange 1`.
+
+## Source offsets for multi-part objects on the plain unsliced route
+
+Upstream, loading a saved volume centres its mesh and records the shift in
+`source.mesh_offset` (`ModelVolume::center_geometry_after_creation`,
+`src/libslic3r/Model.cpp:2793-2808`, reached from the 3MF importer via
+`object.add_volume(...)` at `src/libslic3r/Format/bbs_3mf.cpp:5346`); saved
+`source_offset_*` metadata then overwrites it where present
+(`bbs_3mf.cpp:5446-5451`). The writer emits `source.mesh_offset` whenever the
+volume has source provenance (`bbs_3mf.cpp:8384-8386`). Ares already mirrors
+this precedence (centring shift seeded first, loaded provenance overwriting
+in `saved_part.rs`), but its seeding decision
+(`project/export/source_offsets.rs::seeds`) returns no seeds for a
+multi-volume object on the unsliced route, so second and later parts write
+`source_offset_*` as `0` where Native writes the centring shift (e.g.
+`overlap-auto` part 2: Native `(5,5,1)`, Ares `(0,0,0)`; the input carries no
+source metadata for that part).
+
+Drop the unsliced multi-volume early return so the existing fresh-split
+seeding rule (`bbs_3mf.cpp:5346-5374`: shared-mesh volumes do not seed) also
+runs on the unsliced route. Single-volume and sliced behaviour are unchanged.
+Multi-object projects keep their current seeding (seeds are single-object
+only) — a separate gap.
+
+Witnesses: six single-object multi-part inputs from the tracked corpus
+(`auto-brim-exact-group-assignment/overlap-auto`,
+`seam-paint-volumes/k1-stack-plain`, `mk4-stack-plain`, `x1c-stack-plain`,
+`k1-stack-painted`, and `x1c-stack-painted` in the same directory), plain
+`--export-3mf` in both lanes against live Native, ordered archive-member
+compare. (Two further candidates were excluded: they differ from Native in
+`retract_when_changing_layer` serialization, an unrelated plain-route gap.)
+
+## Per-part source provenance for duplicate part ids
+
+Upstream applies each volume's saved metadata positionally: the importer
+assigns `source_*` fields from that volume's own metadata block
+(`src/libslic3r/Format/bbs_3mf.cpp:5428-5455`), and the writer emits each
+volume's own source block in volume order (`bbs_3mf.cpp:8376-8387`), even
+when two parts of one object carry the same local part `id` (as in
+`shared-mesh-centering/local-id-bfs`, whose two parts are both id `1` with
+different `source_file` values). Ares's saved-part writer instead looks the
+part settings up by volume id (`project/export/geometry/saved_part.rs`),
+so the second duplicate-id part inherits the first part's provenance
+(`source_file` written as `current-box` instead of `owner-box`).
+
+Match part settings by occurrence among equal ids (the n-th volume with a
+given id takes the n-th settings part with that id), preserving the
+positional pairing the importer used. Corpus scan: three inputs carry
+duplicate part ids with differing `source_file` (`local-id-bfs`,
+`nested-bfs`, `same-path-repeat`). The plain route exports all three:
+unreachable split members are dropped and each object's component model
+files are resolved transitively, so the additional-members check no longer
+refuses the latter two. `local-id-bfs` and `same-path-repeat` on the plain
+route are the witnesses. `nested-bfs` matches Native on the plain route
+without the occurrence lookup, so it is a control, not a witness.
