@@ -65,6 +65,11 @@ fn unsliced_saved_multi_object_export_arrange_matches_native_crosshatch_decim() 
 }
 
 #[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_overlap_auto() {
+    check("tests/parity/auto-brim-exact-group-assignment/overlap-auto.3mf");
+}
+
+#[test]
 fn unsliced_saved_single_object_export_without_arrange_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
