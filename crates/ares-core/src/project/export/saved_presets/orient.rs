@@ -1,7 +1,7 @@
-use crate::SliceError;
+use crate::{SliceError, Transform3d};
 
-pub(super) fn refusal() -> SliceError {
-    SliceError::InvalidInput("unsupported 3MF export option --orient".to_owned())
+pub(super) fn refusal(option: &str) -> SliceError {
+    SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
 }
 
 /// The supported orient shape: the upstream orient loop
@@ -29,4 +29,41 @@ pub(super) fn supported(project: &crate::Project) -> bool {
         .get("filament_settings_id")
         .map(|value| value.len());
     filaments == Some(1)
+}
+
+/// Arrange additionally needs the writer to emit the arranged (rotated)
+/// instance transform, which its single-part admission requires identity
+/// volume transforms for (`saved/transform.rs`).
+pub(super) fn arrange_supported(project: &crate::Project) -> bool {
+    if !supported(project) {
+        return false;
+    }
+    let [object] = project.objects() else {
+        return false;
+    };
+    let [volume] = object.volumes() else {
+        return false;
+    };
+    volume.transform() == Transform3d::IDENTITY
+        && volume.source_transform() == Transform3d::IDENTITY
+}
+
+pub(super) fn apply(
+    mut project: crate::Project,
+    orient: bool,
+    arrange: (bool, bool, Option<bool>),
+) -> Result<crate::Project, SliceError> {
+    if orient && !supported(&project) {
+        return Err(refusal("--orient"));
+    }
+    if arrange.0 && !arrange_supported(&project) {
+        return Err(refusal("--arrange"));
+    }
+    if orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+    }
+    if arrange.0 {
+        project = crate::plater::arrange_cli_saved_project(project, arrange.1, arrange.2)?;
+    }
+    Ok(project)
 }
