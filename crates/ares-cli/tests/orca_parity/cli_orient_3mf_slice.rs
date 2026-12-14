@@ -126,7 +126,7 @@ fn slice(bin: &Path, cwd: &Path, args: &[String]) -> (Option<i32>, Vec<u8>, Vec<
 /// A plain 3MF holding a right triangular prism (legs 30 x 10, 20 tall) that
 /// stands on a triangular end. Its largest face, the hypotenuse face, is the
 /// only best orientation.
-fn prism_3mf() -> Vec<u8> {
+pub(super) fn prism_3mf() -> Vec<u8> {
     const VERTICES: [[u32; 3]; 6] = [
         [0, 0, 0],
         [30, 0, 0],

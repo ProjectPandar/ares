@@ -57,6 +57,53 @@ fn slice_without_archive_publishes_loose_gcode() {
     compare(&["--slice", "0"], true, false);
 }
 
+#[test]
+fn plain_sliced_project_with_orientation_matches_native() {
+    compare_plain("1");
+}
+
+#[test]
+fn plain_sliced_project_without_orientation_matches_native() {
+    compare_plain("0");
+}
+
+fn compare_plain(orient: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let native = root.join("native/cwd");
+    let ares = root.join("ares/cwd");
+    let prism = super::super::cli_orient_3mf_slice::prism_3mf();
+    for dir in [&native, &ares] {
+        fs::create_dir_all(dir.join("out")).unwrap();
+        fs::write(dir.join("model.3mf"), &prism).unwrap();
+    }
+    super::super::export_stl::write_native_presets(&native);
+    for name in ["machine.json", "process.json", "filament.json"] {
+        fs::copy(native.join(name), ares.join(name)).unwrap();
+    }
+    let mut args = vec!["--orient", orient];
+    args.extend(SETTINGS);
+    args.extend([
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "--export-3mf",
+        ARCHIVE,
+        "model.3mf",
+    ]);
+    assert_eq!(
+        invoke(runner.bin(), &native, &args),
+        Some(0),
+        "Native at {root:?}"
+    );
+    let exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &args);
+    assert_eq!(exit, Some(0), "Ares at {root:?}");
+    compare_outputs(root, &native, &ares, true, true);
+}
+
 fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -86,9 +133,13 @@ fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     let ares_exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
     assert_eq!(ares_exit, native_exit, "Ares at {}", root.display());
 
+    compare_outputs(root, &native, &ares, outputdir, archive);
+}
+
+fn compare_outputs(root: &Path, native: &Path, ares: &Path, outputdir: bool, archive: bool) {
     let native_out = native.join(if outputdir { "out" } else { "" });
     let ares_out = ares.join(if outputdir { "out" } else { "" });
-    for cwd in [&native, &ares] {
+    for cwd in [native, ares] {
         assert!(!cwd.join(LOOSE_GCODE).exists());
         if !outputdir {
             assert!(inventory(&cwd.join("out")).is_empty());
