@@ -69,8 +69,8 @@ exactly this loaded shape exports on the plain `--export-stl` and
 `--export-stls` routes (no `--orient`, `--arrange`, `--repair`, or
 `--convert-unit`):
 
-- one or more project objects, each with one or more volumes and exactly
-  one instance, where every volume that merges is a plain model part
+- one or more project objects, each with one or more volumes and one or
+  more instances, where every volume that merges is a plain model part
   (`ProjectVolumeType::ModelPart` with no precise-seam marker); volumes
   that are not model parts (negative, parameter modifier, support
   enforcer/blocker, and precise-seam volumes) may also be present and are
@@ -97,10 +97,13 @@ sorted by name or grouped by plate, and never merged into a whole-model
 mesh (the `Model::mesh()` overload, `Model.cpp:872`, is not this route).
 Within an object, its model-part volumes merge in `volumes` order, each
 under its own volume matrix, into the one per-object mesh
-(`ModelObject::raw_mesh`, `Model.cpp:1690-1702`), before the instance
-matrix applies; parts with different translation offsets therefore land at
-their own placements in the single file, and shared-mesh volumes repeat
-their shared geometry under each volume's transform.
+(`ModelObject::raw_mesh`, `Model.cpp:1690-1702`), and that merged mesh is
+then copied once per instance in instance order, each copy under its
+instance matrix, all copies merged into the same per-object file
+(`ModelObject::mesh`, `Model.cpp:1675-1685`). Parts with different
+translation offsets therefore land at their own placements in every copy,
+and shared-mesh volumes repeat their shared geometry under each volume's
+transform in each copy.
 Each file is named `obj_<index>_<object name>.stl` (`.stl` appended
 unless the name already ends with it), with the one-based index in that
 order, matching `output_filepath` above; two objects sharing a name are
@@ -121,12 +124,13 @@ each with its upstream reason:
 - saved inputs without `model_settings.config` (fallback volume generation
   and the non-BBL multi-instance object split, `bbs_3mf.cpp:2140-2190`);
 - objects with no model-part volume at all (the merged mesh would be
-  empty; upstream writes an empty STL via the always-true `store_stl`,
-  `STL.cpp:43-50`, and the Ares route refuses the empty mesh instead);
-- multiple instances of an object (one merged copy per instance,
-  `Model.cpp:1675-1685`) and objects spread over multiple plates (upstream
-  ignores plates at export, `OrcaSlicer.cpp:8351-8358`, but plate admission
-  stays a separate slice);
+  empty; upstream still writes it via `store_stl(model_object)`
+  (`OrcaSlicer.cpp:8358`, `STL.cpp:53-56`), which cannot refuse on mesh
+  state (`STL.cpp:43-50`), and the Ares route refuses the empty mesh
+  instead. No counted corpus input has such an object, verified over the
+  saved-project census inputs.);
+- objects spread over multiple plates (upstream ignores plates at export,
+  `OrcaSlicer.cpp:8351-8358`, but plate admission stays a separate slice);
 - general (non-translation) build, component, or part transforms, applied
   upstream by `transform_mesh` with a handedness flip (`Model.cpp:3184`,
   `TriangleMesh.cpp:353-363`);
@@ -164,7 +168,9 @@ a later object whose name falls back at load (`Object_2`), and several
 model-part volumes in one object across part counts, including parts with
 different translation offsets and shared-mesh parts, and non-model-part
 volumes (modifier, negative, support blocker/enforcer, precise-seam, and
-mixed) dropped from the merge.
+mixed) dropped from the merge, and several instances of one object merged
+(instance copies in instance order, alone and combined with several
+volumes, painted parts, and further objects).
 For each witness and each of `--export-stl` / `--export-stls`, the whole
 emitted `.stl` file (name and bytes) is compared against live Native output
 in both the official and seeded parity lanes. Native output on this route
