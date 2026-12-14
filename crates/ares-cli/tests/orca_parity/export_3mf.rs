@@ -109,6 +109,8 @@ mod saved_source_offsets;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_supports_painted.rs"]
 mod saved_supports_painted;
+#[path = "export_3mf/spiral_normalize.rs"]
+mod spiral_normalize;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/stl_orient.rs"]
 mod stl_orient;
