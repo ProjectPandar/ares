@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::{Cursor, Read, Write};
+use std::ops::Range;
 use std::path::Path;
 use std::process::Command;
 
@@ -235,11 +236,22 @@ pub(super) fn compare_archive_members(
     actual: &[(String, Vec<u8>)],
     path: &Path,
 ) {
+    // bbs_3mf.cpp:7472 writes the object models from a parallel loop, so only
+    // their order within the span is free.
+    let [expected, actual] = [expected, actual].map(|members| {
+        let mut members = members.to_vec();
+        let span = parallel_span(
+            members.iter().map(|(name, _)| name.as_str()),
+            is_object_model,
+        );
+        members[span].sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        members
+    });
     assert_eq!(
         expected.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         actual.iter().map(|(name, _)| name).collect::<Vec<_>>()
     );
-    for ((name, expected), (_, actual)) in expected.iter().zip(actual) {
+    for ((name, expected), (_, actual)) in expected.iter().zip(&actual) {
         if expected == actual || object_record_permutation(name, expected, actual) {
             continue;
         }
@@ -254,6 +266,28 @@ pub(super) fn compare_archive_members(
             actual.len()
         );
     }
+}
+
+pub(super) fn is_object_model(name: &str) -> bool {
+    name.strip_prefix("3D/Objects/")
+        .and_then(|file| file.strip_suffix(".model"))
+        .is_some_and(|stem| !stem.is_empty() && !stem.contains('/'))
+}
+
+/// The positions of one parallel-written member group, which must be contiguous.
+pub(super) fn parallel_span<'a>(
+    mut names: impl Iterator<Item = &'a str>,
+    belongs: fn(&str) -> bool,
+) -> Range<usize> {
+    let Some(start) = names.position(belongs) else {
+        return 0..0;
+    };
+    let len = 1 + names.by_ref().take_while(|name| belongs(name)).count();
+    assert!(
+        names.all(|name| !belongs(name)),
+        "split ZIP member span at index {start}"
+    );
+    start..start + len
 }
 
 pub(super) fn archive_members(path: &Path) -> Vec<(String, Vec<u8>)> {

@@ -63,6 +63,56 @@ fn keeps_model_settings_structure_and_other_members_ordered() {
     ));
 }
 
+const MODEL: &str = "3D/3dmodel.model";
+const OBJECT_A: &str = "3D/Objects/a_1.model";
+const OBJECT_B: &str = "3D/Objects/b_2.model";
+
+#[test]
+fn compares_object_models_as_one_unordered_span() {
+    let reference = [
+        (MODEL, "m"),
+        (OBJECT_A, "a"),
+        (OBJECT_B, "b"),
+        (SETTINGS, ""),
+    ];
+    let swapped = [
+        (MODEL, "m"),
+        (OBJECT_B, "b"),
+        (OBJECT_A, "a"),
+        (SETTINGS, ""),
+    ];
+    let temp = temp_dir();
+    assert!(compare_archives(temp.path(), [&reference, &swapped]));
+    for changed in [
+        [
+            (MODEL, "m"),
+            (OBJECT_B, "b"),
+            (SETTINGS, ""),
+            (OBJECT_A, "a"),
+        ],
+        [
+            (OBJECT_B, "b"),
+            (OBJECT_A, "a"),
+            (MODEL, "m"),
+            (SETTINGS, ""),
+        ],
+        [
+            (MODEL, "m"),
+            (OBJECT_A, "a"),
+            ("3D/Objects/c_2.model", "b"),
+            (SETTINGS, ""),
+        ],
+        [
+            (MODEL, "m"),
+            (OBJECT_B, "a"),
+            (OBJECT_A, "b"),
+            (SETTINGS, ""),
+        ],
+    ] {
+        assert!(!compare_archives(temp.path(), [&reference, &changed]));
+    }
+}
+
 fn assemble(first: &str, second: &str) -> String {
     format!("  <assemble>\n{first}{second}  </assemble>\n")
 }
@@ -76,11 +126,16 @@ fn temp_dir() -> tempfile::TempDir {
 }
 
 fn compare(root: &Path, archives: &[(&str, &str); 2]) -> bool {
+    let [native, ares] = archives.map(|(settings, other)| [(SETTINGS, settings), (OTHER, other)]);
+    compare_archives(root, [&native, &ares])
+}
+
+fn compare_archives(root: &Path, archives: [&[(&str, &str)]; 2]) -> bool {
     let [reference, actual] = ["native.3mf", "ares.3mf"].map(|name| root.join(name));
-    for (path, (settings, other)) in [&reference, &actual].into_iter().zip(archives) {
+    for (path, members) in [&reference, &actual].into_iter().zip(archives) {
         let mut zip = ZipWriter::new(File::create(path).unwrap());
-        for (name, bytes) in [(SETTINGS, settings), (OTHER, other)] {
-            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        for (name, bytes) in members {
+            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
             zip.write_all(bytes.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
