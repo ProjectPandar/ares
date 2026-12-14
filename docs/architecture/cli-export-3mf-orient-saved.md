@@ -255,3 +255,24 @@ Witnesses: six single-object multi-part inputs from the tracked corpus
 `--export-3mf` in both lanes against live Native, ordered archive-member
 compare. (Two further candidates were excluded: they differ from Native in
 `retract_when_changing_layer` serialization, an unrelated plain-route gap.)
+
+## Per-part source provenance for duplicate part ids
+
+Upstream applies each volume's saved metadata positionally: the importer
+assigns `source_*` fields from that volume's own metadata block
+(`src/libslic3r/Format/bbs_3mf.cpp:5428-5455`), and the writer emits each
+volume's own source block in volume order (`bbs_3mf.cpp:8376-8387`), even
+when two parts of one object carry the same local part `id` (as in
+`shared-mesh-centering/local-id-bfs`, whose two parts are both id `1` with
+different `source_file` values). Ares's saved-part writer instead looks the
+part settings up by volume id (`project/export/geometry/saved_part.rs`),
+so the second duplicate-id part inherits the first part's provenance
+(`source_file` written as `current-box` instead of `owner-box`).
+
+Match part settings by occurrence among equal ids (the n-th volume with a
+given id takes the n-th settings part with that id), preserving the
+positional pairing the importer used. Corpus scan: three inputs carry
+duplicate part ids with differing `source_file` (`local-id-bfs`,
+`nested-bfs`, `same-path-repeat`); the latter two are refused earlier by
+the additional-members check on this route, so `local-id-bfs` on the plain
+route is the witness.
