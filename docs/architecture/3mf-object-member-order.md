@@ -8,8 +8,8 @@ not fixed. On the same input, Native has been observed writing both
 `3D/Objects/cube10.stl_1.model`, `3D/Objects/cube10.stl_3.model` and
 `3D/Objects/cube10.stl_3.model`, `3D/Objects/cube10.stl_1.model`.
 
-The sliced-3MF comparator therefore treats the object model members as an
-unordered set: same names, same bytes, same count, and the same ZIP metadata
+The sliced-3MF comparator and the unsliced one (`compare_archive_members`)
+therefore treat the object model members as an unordered set: same names, same bytes, same count, and the same ZIP metadata
 per member. Every other member keeps its strict position, and the comparator
 asserts that the object span and the remaining members stay aligned before
 comparing them pairwise. A test must not add a strict name-order loop over
