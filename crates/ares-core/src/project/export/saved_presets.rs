@@ -130,9 +130,19 @@ impl<'a> CliUnsliced3mf<'a> {
             return Err(orient::refusal("--arrange"));
         }
         let (mut object, embedded) = geometry::load(self.input, self.filename)?;
-        let arranged = embedded
-            .as_ref()
-            .is_some_and(|embedded| !embedded.bbl_family);
+        // A plain `.3mf` with no embedded record (no settings member and
+        // no root metadata) and no preset files completes an empty config
+        // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
+        // branch is skipped); supplied presets and STL inputs keep the
+        // CLI-preset path below.
+        let defaults = embedded.is_none()
+            && presets.settings.is_empty()
+            && presets.filaments.is_empty()
+            && self.filename.to_ascii_lowercase().ends_with(".3mf");
+        let arranged = defaults
+            || embedded
+                .as_ref()
+                .is_some_and(|embedded| !embedded.bbl_family);
         let mut loaded_metadata = BTreeMap::new();
         let settings = match embedded {
             Some(embedded) => {
@@ -159,6 +169,12 @@ impl<'a> CliUnsliced3mf<'a> {
                     None => project_settings::write(&presets)?,
                 }
             }
+            None if defaults => project_settings::write_embedded(
+                crate::project::raw_settings::ProjectSettingsRaw::default(),
+                false,
+                overrides,
+                &mut object,
+            )?,
             None => project_settings::write(&presets)?,
         };
         // The arranged single instance carries the first allocated label
