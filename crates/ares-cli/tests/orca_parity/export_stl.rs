@@ -26,6 +26,8 @@ mod plain_arranged_orient_convert_unit;
 mod plain_arranged_orient_submm;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_loader_routes.rs"]
+mod plain_loader_routes;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
 mod plain_multi_convert_unit;
 #[path = "export_stl/plain_raw.rs"]

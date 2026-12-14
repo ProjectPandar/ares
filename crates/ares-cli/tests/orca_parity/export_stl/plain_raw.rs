@@ -83,6 +83,16 @@ pub(super) fn compare_plain_raw(
     plural: bool,
     expected_names: &[&str],
 ) {
+    compare_plain_route(label, inputs, (plural, &["--arrange", "0"]), expected_names);
+}
+
+/// `route` is the plural flag and the placement arguments.
+pub(super) fn compare_plain_route(
+    label: &str,
+    inputs: &[(&str, Vec<u8>)],
+    (plural, route_args): (bool, &[&str]),
+    expected_names: &[&str],
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -108,8 +118,7 @@ pub(super) fn compare_plain_raw(
             .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .arg("--arrange")
-            .arg("0");
+            .args(route_args);
         if plural {
             command.args(["--outputdir", "report", "--export-stls", "plurals"]);
         } else {
