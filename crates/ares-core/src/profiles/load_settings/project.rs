@@ -4,7 +4,7 @@
 use super::{LoadSettingsRequest, invalid};
 use crate::{
     ConfigOverrides, InputFormat, OptionValueKind, PresetCatalogHandle, Project, SliceError,
-    options::{json_deserialize, registry::option_definition},
+    options::{flush_matrix::PreparationContext, json_deserialize, registry::option_definition},
     profiles::ProjectPresetRefresh,
     project::{
         ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive, SelectedProfile,
@@ -18,7 +18,7 @@ pub(crate) fn project_for_3mf_export(
     mut loaded: Box<LoadedProfileProject>,
     retained_refresh: Option<ProjectPresetRefresh<'_>>,
     catalog: Option<&PresetCatalogHandle>,
-) -> Result<Project, SliceError> {
+) -> Result<(Project, PreparationContext), SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
     // Exact upstream `is_bbl_3mf` (`bbs_3mf.cpp:4171-4186`): system names are
     // captured only under it, so every retained-preset fill gates on it.
@@ -95,7 +95,7 @@ pub(crate) fn project_for_3mf_export(
             full_fff_config: None,
         },
     };
-    let (project, _) = Project::from_3mf_with_profiles(
+    let (project, preparation) = Project::from_3mf_with_profiles(
         (input, Some(loaded)),
         profile,
         overrides,
@@ -119,7 +119,7 @@ pub(crate) fn project_for_3mf_export(
             ));
         }
     }
-    Ok(project)
+    Ok((project, preparation))
 }
 
 pub(super) fn retained_config(
