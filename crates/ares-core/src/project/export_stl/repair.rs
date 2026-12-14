@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod front;
 mod multi;
 mod orient;
 mod planar;
@@ -24,14 +25,15 @@ pub(super) fn exact_cleanup(
     exact_single(vertices, faces)
 }
 
-/// Sliced-route entry point: the exact cleanup above, plus winding
-/// reorientation (`orient.rs`, upstream's first repair step) and the
-/// exact-planar hole fill (`planar.rs`) when the only refusal is the
-/// closed-shell reason. The STL export route keeps calling
-/// `exact_cleanup` directly and never reaches either. Returns one
-/// provenance group per output face; filled faces have no source
-/// face and carry an empty group, while reoriented faces keep their
-/// cleaned-face group (flips move no face between groups).
+/// Sliced-route entry point: the exact cleanup above, plus closed-shell
+/// takes (`front.rs`, upstream's first repair step) with winding
+/// reorientation (`orient.rs`) and the exact-planar hole fill
+/// (`planar.rs`) when the only refusal is the closed-shell reason.
+/// Both the sliced route and the raw STL export route call this
+/// entry. Returns one provenance group per output face; filled
+/// faces have no source face and carry an empty group, while
+/// reoriented faces keep their cleaned-face group (flips move no
+/// face between groups).
 pub(super) fn exact_cleanup_sliced(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
@@ -42,6 +44,9 @@ pub(super) fn exact_cleanup_sliced(
         Ok(provenance) => Ok(provenance),
         Err(error) => {
             *faces = original.clone();
+            if let Ok(provenance) = front::take_closed_repair(vertices, faces) {
+                return Ok(provenance);
+            }
             if let Ok(provenance) = orient::orient_faces(vertices, faces) {
                 return Ok(provenance);
             }
