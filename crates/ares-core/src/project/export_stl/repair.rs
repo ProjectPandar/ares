@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod cdt;
 mod cdt2;
 mod front;
 mod merge_vertices;
