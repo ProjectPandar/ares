@@ -1,0 +1,70 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use super::{archive_members, compare_archive_members};
+use crate::{OrcaRunner, runner::repo_root};
+
+#[test]
+fn unsliced_plain_multi_mesh_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let dir = runner.work_dir();
+    fs::copy(
+        repo_root().join("tests/parity/export-stl-plain-raw/multi.3mf"),
+        dir.join("multi.3mf"),
+    )
+    .unwrap();
+    let path = dir.join("export.3mf");
+    let invoke = |bin: &Path| {
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--export-3mf", "export.3mf", "multi.3mf"])
+            .output()
+            .unwrap()
+    };
+    let native = invoke(runner.bin());
+    assert!(
+        native.status.success(),
+        "Native export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let expected = sorted_object_block(archive_members(&path));
+    fs::remove_file(&path).unwrap();
+    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert!(
+        ares.status.success(),
+        "export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_archive_members(
+        &expected,
+        &sorted_object_block(archive_members(&path)),
+        &path,
+    );
+}
+
+/// Split object members are written by a parallel loop upstream
+/// (`bbs_3mf.cpp:7472`), so sort only that block; the model-settings
+/// object records are compared unordered by `object_record_permutation`
+/// inside `compare_archive_members`, and everything else stays strict.
+fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    let mut block: Vec<(String, Vec<u8>)> = members
+        .iter()
+        .filter(|(name, _)| name.starts_with("3D/Objects/"))
+        .cloned()
+        .collect();
+    block.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut block = block.into_iter();
+    for member in &mut members {
+        if member.0.starts_with("3D/Objects/") {
+            *member = block.next().expect("object member count");
+        }
+    }
+    members
+}
