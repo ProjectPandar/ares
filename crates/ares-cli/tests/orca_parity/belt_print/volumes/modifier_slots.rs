@@ -45,3 +45,24 @@ fn avoids_the_blocked_zone_for_nearest_seams_with_an_unused_first_slot() {
         "../../../../../../tests/parity/belt-placement/precise-blocked-nearest-two-slots-slot2.3mf"
     ));
 }
+
+#[test]
+fn copies_keep_parent_settings_with_an_unused_first_slot() {
+    compare(include_bytes!(
+        "../../../../../../tests/parity/belt-placement/ir3-v2-modifier-copies-slot2.3mf"
+    ));
+}
+
+#[test]
+fn copies_apply_the_modifier_wall_count_with_an_unused_first_slot() {
+    compare(include_bytes!(
+        "../../../../../../tests/parity/belt-placement/ir3-v2-wall-modifier-copies-slot2.3mf"
+    ));
+}
+
+#[test]
+fn copies_center_the_seam_with_an_unused_first_slot() {
+    compare(include_bytes!(
+        "../../../../../../tests/parity/belt-placement/ir3-v2-precise-center-copies-slot2.3mf"
+    ));
+}
