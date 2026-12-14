@@ -185,6 +185,10 @@ fn compare(expected: &Artifacts, actual: &Artifacts) {
 }
 
 fn native(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artifacts {
+    native_inputs(runner, &[input], plural, repair)
+}
+
+fn native_inputs(runner: &OrcaRunner, inputs: &[&str], plural: bool, repair: bool) -> Artifacts {
     let mut cmd = Command::new(runner.bin());
     cmd.current_dir(runner.work_dir())
         .env_remove("DISPLAY")
@@ -195,14 +199,14 @@ fn native(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artif
             "--load-filaments",
             "filament.json",
         ]);
-    export(runner.work_dir(), cmd, input, plural, ("native", repair))
+    export(runner.work_dir(), cmd, inputs, plural, ("native", repair))
 }
 
 fn ares(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artifacts {
     export(
         runner.work_dir(),
         ares_command(runner.work_dir()),
-        input,
+        &[input],
         plural,
         ("ares", repair),
     )
@@ -211,7 +215,7 @@ fn ares(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artifac
 fn export(
     dir: &Path,
     mut cmd: Command,
-    input: &str,
+    inputs: &[&str],
     plural: bool,
     (kind, repair): (&str, bool),
 ) -> Artifacts {
@@ -238,7 +242,7 @@ fn export(
         status,
         stdout,
         stderr,
-    } = cmd.arg(input).output().unwrap();
+    } = cmd.args(inputs).output().unwrap();
     fs::write(root.join("stdout.log"), &stdout).unwrap();
     fs::write(root.join("stderr.log"), &stderr).unwrap();
     assert!(
