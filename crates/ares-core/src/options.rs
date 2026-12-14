@@ -63,7 +63,10 @@ mod update_single_to_multi;
 mod validation;
 mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
-pub(crate) use config_types::{format_number, format_number_precision};
+pub(crate) use config_types::{
+    canonical_point, canonical_point_group, canonical_scalar_point, format_number,
+    format_number_precision,
+};
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
 pub use decode::{
