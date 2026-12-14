@@ -107,7 +107,12 @@ fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<us
             cycles.push(cycle);
         } else if ring.len() == 4 {
             let index = component_of[&ring[0]];
-            patches[index].extend(super::quad::quad_patch(vertices, cleaned, &ring)?);
+            // Shipped one-diagonal rule first; the CDT2 phase
+            // (`cdt2.rs`) decides loops both diagonals pass. A CDT2
+            // failure is where upstream's dynamic program follows.
+            let patch = super::quad::quad_patch(vertices, cleaned, &ring)
+                .or_else(|| super::cdt2::quad_patch_cdt2(vertices, cleaned, &ring));
+            patches[index].extend(patch?);
         } else {
             return None;
         }
