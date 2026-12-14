@@ -146,10 +146,11 @@ impl Project {
             plates: vec![self.plates[index].clone()],
             settings,
             documents,
-            import_scope: if selected_import {
-                ImportScope::Plate(plate_id)
-            } else {
-                self.import_scope
+            import_scope: match self.import_scope {
+                ImportScope::All | ImportScope::Plate(_) if selected_import => {
+                    ImportScope::Plate(plate_id)
+                }
+                scope => scope,
             },
             plate_view: true,
             unsupported_cut_information: self.unsupported_cut_information,
