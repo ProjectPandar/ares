@@ -191,7 +191,11 @@ impl<'a> CliUnsliced3mf<'a> {
         let mesh_sharing = sharing
             .as_ref()
             .and_then(|sharing| MeshResources::for_plain(&objects, &sharing.keys));
-        let saved_plates = if arranged {
+        // Plate instances come from the arrange rebuild
+        // (`PartPlate.cpp:8374`, `store_to_3mf_structure` at `:8450-8455`);
+        // with `--arrange 0` that rebuild never runs and the plate
+        // record stays instance-free.
+        let saved_plates = if arranged && !arrange.1 {
             vec![SavedPlate::plain(
                 objects
                     .iter()
