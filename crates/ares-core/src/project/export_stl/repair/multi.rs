@@ -6,8 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    Face, OPEN_SHELL, SliceError, Vertex, cleaned_faces, closed_shell, cross, dot, merged_indices,
-    minus, self_intersection, unsupported,
+    Face, OPEN_SHELL, SliceError, Vertex, cleaned_faces, closed_edges, closed_shell, cross, dot,
+    merged_indices, minus, self_intersection, unsupported,
 };
 
 struct Component {
@@ -47,7 +47,7 @@ pub(super) fn admit_unchanged(
     for component in components {
         let original: Vec<Face> = component.iter().map(|&index| faces[index]).collect();
         let (cleaned, _) = cleaned_faces(&original, &merged)?;
-        let shell = build_shell(vertices, &cleaned)?;
+        let shell = build_shell(vertices, &cleaned, false)?;
         if cleaned != original {
             if closed_shell(&original).is_some() {
                 return Err(unsupported(
@@ -77,11 +77,14 @@ pub(super) fn admit_unchanged(
     Ok(())
 }
 
-/// One shell's checks (closed and unpinched, flat test,
-/// self-intersection bail allowance) over `faces`, as a `Component`
-/// for classification.
-fn build_shell(vertices: &[Vertex], faces: &[Face]) -> Result<Component, SliceError> {
-    let Some(used) = closed_shell(faces) else {
+/// One shell's checks as a `Component`: closed proof (unpinched or edge-paired), flat test.
+fn build_shell(vertices: &[Vertex], faces: &[Face], filled: bool) -> Result<Component, SliceError> {
+    let used = if filled {
+        closed_edges(faces)
+    } else {
+        closed_shell(faces)
+    };
+    let Some(used) = used else {
         return Err(unsupported(OPEN_SHELL));
     };
     let (convex, flat, volume) = shell_measure(vertices, faces, &used);
@@ -111,16 +114,35 @@ pub(super) struct Classification {
     pub(super) reverse: Vec<bool>,
 }
 
-/// Per-shell checks plus the applied `resolve_shells` classification
-/// for reoriented shells (`orient.rs`); see `Classification`.
+/// Per-shell checks plus classification (`classify_filled` for filled shells).
 pub(super) fn classify_shells(
     vertices: &[Vertex],
     shells_faces: &[Vec<Face>],
 ) -> Result<Classification, SliceError> {
+    classify_with(vertices, shells_faces, false)
+}
+
+pub(super) fn classify_filled(
+    vertices: &[Vertex],
+    shells_faces: &[Vec<Face>],
+) -> Result<Classification, SliceError> {
+    classify_with(vertices, shells_faces, true)
+}
+
+fn classify_with(
+    vertices: &[Vertex],
+    shells_faces: &[Vec<Face>],
+    filled: bool,
+) -> Result<Classification, SliceError> {
     let mut shells = Vec::with_capacity(shells_faces.len());
     for faces in shells_faces {
-        shells.push(build_shell(vertices, faces)?);
+        shells.push(build_shell(vertices, faces, filled)?);
     }
+    classify(vertices, &shells, &crossing_of(vertices, &shells))
+}
+
+/// Crossing pairs are solids (`MeshRepair.cpp:938-948`).
+fn crossing_of(vertices: &[Vertex], shells: &[Component]) -> Vec<bool> {
     let mut crossing = vec![false; shells.len()];
     for (index, a) in shells.iter().enumerate() {
         for (other_index, b) in shells.iter().enumerate().skip(index + 1) {
@@ -130,12 +152,10 @@ pub(super) fn classify_shells(
             }
         }
     }
-    classify(vertices, &shells, &crossing)
+    crossing
 }
 
-/// The `resolve_shells` classification (`MeshRepair.cpp:952-971`) as
-/// remove/reverse vectors: crossing shells target positive sign,
-/// other shells must separate zero from nonzero winding.
+/// Remove/reverse vectors of the `resolve_shells` classification (:952-971).
 fn classify(
     vertices: &[Vertex],
     shells: &[Component],
