@@ -5,6 +5,8 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[path = "volumes/copy_wall_slots.rs"]
+mod copy_wall_slots;
 #[path = "volumes/modifier_slots.rs"]
 mod modifier_slots;
 #[path = "volumes/stock_multipart_copies.rs"]
@@ -240,20 +242,6 @@ fn placement_single_part_control_keeps_unmodified_walls() {
             assert!(!has_x(&left, 56.082) && !has_x(&right, 146.082));
         },
     );
-}
-
-#[test]
-fn placement_volumes_reject_second_configured_slot() {
-    let input =
-        super::rewrite_project(&with_volumes(ACROSS, &[PLACEMENT_VOLUME]), |name, bytes| {
-            if name != "Metadata/project_settings.config" {
-                return bytes;
-            }
-            let mut config = serde_json::from_slice(&bytes).unwrap();
-            super::multi_filament::configure_filaments(&mut config, 2);
-            serde_json::to_vec(&config).unwrap()
-        });
-    super::rejects_project(Some("volumes"), input);
 }
 
 #[test]
