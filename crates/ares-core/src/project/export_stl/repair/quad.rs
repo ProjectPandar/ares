@@ -17,33 +17,7 @@ use super::{Face, Vertex, cross, minus};
 /// The two patch triangles for a four-point loop (in cycle order)
 /// when exactly one diagonal passes validity against `faces`.
 pub(super) fn quad_patch(vertices: &[Vertex], faces: &[Face], ring: &[usize]) -> Option<Vec<Face>> {
-    // Rotate the cycle to the loop start upstream walks from: the
-    // target of the first border halfedge in mesh halfedge order,
-    // which is the source of the first boundary edge in cleaned
-    // face order for this loop. Face emission order and vertex
-    // rotation then match the upstream tracer instead of depending
-    // on cycle enumeration order.
-    let ring: Vec<usize> = {
-        let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
-        for &[a, b, c] in faces {
-            for (from, to) in [(a, b), (b, c), (c, a)] {
-                *counts.entry((from.min(to), from.max(to))).or_default() += 1;
-            }
-        }
-        let start = faces
-            .iter()
-            .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
-            .find(|&(from, to)| ring.contains(&from) && counts[&(from.min(to), from.max(to))] == 1)
-            .map(|(from, _)| from)
-            .expect("a hole loop always has a border edge");
-        let at = ring.iter().position(|&vertex| vertex == start)?;
-        ring.iter()
-            .cycle()
-            .skip(at)
-            .take(ring.len())
-            .copied()
-            .collect()
-    };
+    let ring = upstream_start(faces, ring)?;
     let ring = ring.as_slice();
     let position: HashMap<usize, usize> = ring
         .iter()
@@ -77,6 +51,36 @@ pub(super) fn quad_patch(vertices: &[Vertex], faces: &[Face], ring: &[usize]) ->
         (false, true) => Some(vec![face(1, 2, 3), face(3, 0, 1)]),
         _ => None,
     }
+}
+
+/// Rotate the cycle to the loop start upstream walks from: the
+/// target of the first border halfedge in mesh halfedge order,
+/// which is the source of the first boundary edge in cleaned
+/// face order for this loop. Face emission order and vertex
+/// rotation then match the upstream tracer instead of depending
+/// on cycle enumeration order.
+pub(super) fn upstream_start(faces: &[Face], ring: &[usize]) -> Option<Vec<usize>> {
+    let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
+    for &[a, b, c] in faces {
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            *counts.entry((from.min(to), from.max(to))).or_default() += 1;
+        }
+    }
+    let start = faces
+        .iter()
+        .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
+        .find(|&(from, to)| ring.contains(&from) && counts[&(from.min(to), from.max(to))] == 1)
+        .map(|(from, _)| from)
+        .expect("a hole loop always has a border edge");
+    let at = ring.iter().position(|&vertex| vertex == start)?;
+    Some(
+        ring.iter()
+            .cycle()
+            .skip(at)
+            .take(ring.len())
+            .copied()
+            .collect(),
+    )
 }
 
 fn consecutive(i: usize, j: usize) -> bool {
