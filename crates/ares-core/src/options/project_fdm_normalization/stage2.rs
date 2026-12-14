@@ -1,30 +1,29 @@
-use super::{ProjectFdmNormalizationKey, ProjectSettings};
-use crate::options::{OrcaBool, ProcessPrintSequence, ProcessTimelapseType};
+use super::{FdmStore, ProjectFdmNormalizationKey};
 
-pub(super) fn normalize(
-    settings: &mut ProjectSettings,
+/// `DynamicPrintConfig::normalize_fdm_2` (`PrintConfig.cpp:10478–10539`): the
+/// prime-tower block. With no used filaments the whole block is inert, which is
+/// how the export route's monolith call reaches it.
+pub(super) fn normalize<S: FdmStore>(
+    store: &mut S,
     num_objects: usize,
     used_filaments: usize,
-    has_mixed_filament: bool,
 ) -> Vec<ProjectFdmNormalizationKey> {
     if used_filaments == 0 {
         return Vec::new();
     }
 
-    let wrapping_enabled = settings.process.gcode.enable_wrapping_detection.0;
-    let print = &mut settings.process.print;
-    let disable_tower = print.timelapse_type != ProcessTimelapseType::Smooth
-        && !wrapping_enabled
-        && ((used_filaments == 1 && !has_mixed_filament)
-            || (print.print_sequence == ProcessPrintSequence::ByObject && num_objects > 1));
+    let disable_tower = !store.timelapse_is_smooth()
+        && !store.wrapping_detection_enabled()
+        && ((used_filaments == 1 && !store.has_mixed_filament())
+            || (store.print_sequence_is_by_object() && num_objects > 1));
 
-    if disable_tower && print.enable_prime_tower.0 {
-        print.enable_prime_tower = OrcaBool(false);
+    if disable_tower && store.enable_prime_tower() {
+        store.set_enable_prime_tower(false);
         return vec![ProjectFdmNormalizationKey::EnablePrimeTower];
     }
 
-    if print.enable_prime_tower.0 && print.independent_support_layer_height.0 {
-        print.independent_support_layer_height = OrcaBool(false);
+    if store.enable_prime_tower() && store.independent_support_layer_height() {
+        store.set_independent_support_layer_height(false);
         return vec![ProjectFdmNormalizationKey::IndependentSupportLayerHeight];
     }
 

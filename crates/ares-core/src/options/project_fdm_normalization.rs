@@ -1,5 +1,7 @@
+mod raw_store;
 mod stage1;
 mod stage2;
+mod typed_store;
 
 use std::fmt;
 
@@ -27,8 +29,60 @@ impl fmt::Display for ProjectFdmNormalizationKey {
     }
 }
 
+/// One feature filament selector, in the order `normalize_fdm` spreads to them
+/// (`PrintConfig.cpp:10354–10362`).
+#[derive(Clone, Copy)]
+pub(super) enum FeatureFilamentSelector {
+    SparseInfill,
+    OuterWall,
+    InnerWall,
+    InternalSolid,
+    TopSurface,
+    BottomSurface,
+}
+
+impl FeatureFilamentSelector {
+    pub(super) const ALL: [Self; 6] = [
+        Self::SparseInfill,
+        Self::OuterWall,
+        Self::InnerWall,
+        Self::InternalSolid,
+        Self::TopSurface,
+        Self::BottomSurface,
+    ];
+}
+
+/// Storage access for the single `normalize_fdm` port. Upstream runs one function on
+/// one string-keyed config type; Ares keeps the typed slice config and the raw
+/// document map, so the adapters project each onto the keys the algorithm touches.
+/// Generic over the adapter, so both routes reach the same branches with no
+/// conversion round-trip.
+pub(super) trait FdmStore {
+    fn take_legacy_extruder(&mut self) -> Option<i32>;
+    fn selector_is_default(&self, selector: FeatureFilamentSelector) -> bool;
+    fn set_selector(&mut self, selector: FeatureFilamentSelector, extruder: i32);
+    fn spiral_mode(&self) -> bool;
+    fn clear_retract_when_changing_layer(&mut self);
+    fn clear_filament_retract_when_changing_layer(&mut self);
+    fn set_wall_loops(&mut self, loops: i32);
+    fn set_alternate_extra_wall(&mut self, value: bool);
+    fn set_top_shell_layers(&mut self, layers: i32);
+    fn set_sparse_infill_density(&mut self, percent: f64);
+    fn resolution(&self) -> Option<f64>;
+    fn set_resolution(&mut self, value: f64);
+    fn enable_prime_tower(&self) -> bool;
+    fn set_enable_prime_tower(&mut self, value: bool);
+    fn independent_support_layer_height(&self) -> bool;
+    fn set_independent_support_layer_height(&mut self, value: bool);
+    fn timelapse_is_smooth(&self) -> bool;
+    fn wrapping_detection_enabled(&self) -> bool;
+    fn print_sequence_is_by_object(&self) -> bool;
+    fn has_mixed_filament(&self) -> bool;
+}
+
 pub(crate) fn normalize_fdm_1(settings: &mut ProjectSettings, raw: &ProjectSettingsRaw) {
-    stage1::normalize(settings, global_extruder(raw));
+    let mut store = typed_store::TypedStore::new(settings, global_extruder(raw), false);
+    stage1::normalize(&mut store);
 }
 
 /// The legacy global `extruder` key has no typed field; it is read from the
@@ -46,5 +100,16 @@ pub(crate) fn normalize_fdm_2(
     used_filaments: usize,
     has_mixed_filament: bool,
 ) -> Vec<ProjectFdmNormalizationKey> {
-    stage2::normalize(settings, num_objects, used_filaments, has_mixed_filament)
+    let mut store = typed_store::TypedStore::new(settings, None, has_mixed_filament);
+    stage2::normalize(&mut store, num_objects, used_filaments)
+}
+
+/// The monolith `DynamicPrintConfig::normalize_fdm` (`PrintConfig.cpp:10348–10423`)
+/// bound the way the load/export route calls it: the header default
+/// `used_filaments = 0` (`PrintConfig.hpp:933`), which leaves the prime-tower
+/// block inert while the shared first-stage branches run.
+pub(crate) fn normalize_fdm(raw: &mut ProjectSettingsRaw) {
+    let mut store = raw_store::RawStore::new(raw);
+    stage1::normalize(&mut store);
+    let _ = stage2::normalize(&mut store, 0, 0);
 }
