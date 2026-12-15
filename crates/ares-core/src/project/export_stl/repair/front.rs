@@ -23,7 +23,7 @@ pub(super) fn take_closed_repair(
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let original_faces = faces.clone();
     let vertex_count = vertices.len();
-    match take_closed_inner(vertices, faces, vertex_count) {
+    match take_closed_inner(vertices, faces) {
         Ok(provenance) => Ok(provenance),
         Err(error) => {
             *faces = original_faces;
@@ -36,7 +36,6 @@ pub(super) fn take_closed_repair(
 fn take_closed_inner(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
-    vertex_count: usize,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     // A soup already closed over its own indices is left to the
     // existing paths, which refuse to weld it.
@@ -94,25 +93,16 @@ fn take_closed_inner(
         // With nothing dropped the existing paths keep ownership of
         // all-closed soups (their shell classification decides
         // reversals); a drop is what makes this take the repair.
-        if dropped_any && !taken_faces.is_empty() {
+        if dropped_any {
             *faces = taken_faces;
             return Ok(taken_provenance);
         }
         return Err(unsupported(OPEN_SHELL));
     }
-    let remainder_faces: Vec<Face> = remainder_sources
-        .iter()
-        .map(|&index| faces[index])
-        .collect();
-    let mut rem = remainder_faces.clone();
-    let rem_provenance = match super::orient::orient_faces(vertices, &mut rem) {
-        Ok(provenance) => provenance,
-        Err(_) => {
-            vertices.truncate(vertex_count);
-            rem = remainder_faces;
-            super::planar::fill_planar_holes(vertices, &mut rem)?
-        }
-    };
+    // take_closed_shells erases faces without regrouping the survivors.
+    remainder_sources.sort_unstable();
+    let mut rem: Vec<Face> = remainder_sources.iter().map(|&i| faces[i]).collect();
+    let rem_provenance = super::repair_remainder(vertices, &mut rem)?;
     let mapped: Vec<Vec<usize>> = rem_provenance
         .iter()
         .map(|group| {
@@ -137,7 +127,7 @@ pub(super) fn edge_closed(faces: &[Face]) -> bool {
         [(a, b), (b, c), (c, a)]
             .into_iter()
             .all(|(from, to)| pair_once(&mut edges, from, to))
-    })
+    }) && edges.values().all(Option::is_none)
 }
 
 fn pair_once(edges: &mut HashMap<(usize, usize), Option<bool>>, from: usize, to: usize) -> bool {
@@ -173,6 +163,10 @@ pub(super) fn shell_is_flat(vertices: &[Vertex], faces: &[Face]) -> bool {
         area += dot(normal, normal).sqrt() * 0.5;
         volume += dot(normal, minus(a, origin)) / 6.0;
     }
+    volume.abs() <= 0.1 * soup_tolerance(vertices) * area
+}
+
+pub(super) fn soup_tolerance(vertices: &[Vertex]) -> f64 {
     let diagonal = std::array::from_fn(|i| {
         let (min, max) = vertices
             .iter()
@@ -181,8 +175,7 @@ pub(super) fn shell_is_flat(vertices: &[Vertex], faces: &[Face]) -> bool {
             });
         f64::from(max) - f64::from(min)
     });
-    let cutoff = 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area;
-    volume.abs() <= cutoff
+    1e-4 * dot(diagonal, diagonal).sqrt()
 }
 
 /// Per-shell admission for filled shells: edge-closed shells that

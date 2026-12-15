@@ -21,7 +21,7 @@ pub struct StlExport {
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
 /// `filename` is a source basename, not a path. This API performs no file I/O.
-/// Explicit repair is limited to exact cleanup of a single convex shell per object.
+/// Explicit repair keeps an original volume if no shell survives.
 /// Unsupported geometry or combinations are rejected without producing artifacts.
 pub fn export_stl(
     input: &[u8],
@@ -341,24 +341,14 @@ fn export_models<'a>(
         .collect()
 }
 
-/// Raw-route repair: the sliced entry (`exact_cleanup_sliced`), then
-/// the two byte rules from the export path (see `weld_only_faces` and
-/// the lone-patch `fill_hole` case below).
 fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
     let original_faces = faces.clone();
-    let provenance = repair::exact_cleanup_sliced(vertices, faces)?;
-    // A lone patch face is upstream's `fill_hole` case: its
-    // representative is the border halfedge itself
-    // (`Euler_operations.h` fill_hole), one cyclic step
-    // before the closing-halfedge rotation the sliced
-    // entry applied. Multi-face patches keep that rotation.
-    let mut patch = provenance.iter().filter(|group| group.is_empty());
-    if patch.next().is_some() && patch.next().is_none() {
-        let index = provenance
-            .iter()
-            .position(|group| group.is_empty())
-            .expect("one empty provenance group");
-        faces[index].rotate_left(1);
+    match repair::repair_volume(vertices, faces) {
+        // OrcaSlicer.cpp:5246-5258 continues with the original volume.
+        // Its warning is silent at the default log level.
+        Err(repair::Failure::NoVolume(_)) => return Ok(()),
+        Err(repair::Failure::Unsupported(error)) => return Err(error),
+        Ok(_) => {}
     }
     if let Some(cleaned) = weld_only_faces(vertices, &original_faces, faces) {
         *faces = cleaned;

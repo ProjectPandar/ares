@@ -1,51 +1,51 @@
 //! Winding reorientation for the sliced repair route
 //! (`MeshRepair.cpp:499-601` `orient_soup`).
 //!
-//! A closed soup whose faces run inconsistently is given the one
-//! consistent orientation each connected part's area majority already
-//! had: a parity assignment over twin edges decides which faces must
-//! flip relative to their neighbours, and a per-part area vote decides
-//! the global sign. Pinched fans are separated by duplicating
-//! vertices (`fan_split` below); soups whose cut edges still share
-//! wrongly after splitting keep the refusal instead of the CGAL
-//! `orient_polygon_soup` fallback (`MeshRepair.cpp:255-263`). This
-//! path is wired only into the sliced routes (see `exact_cleanup_sliced`);
-//! every check failure returns the closed-shell refusal unchanged.
-//! Returns the `cleaned_faces` provenance unchanged: a flip swaps two
-//! corners of one face and the export rotation is cyclic, so every
-//! output face still descends from exactly its cleaned-face sources.
+//! Twin parity fixes relative winding. An area vote per part then
+//! chooses its global sign. Fan splitting duplicates pinched vertices.
+//! Invalid cuts still refuse pending the CGAL polygon-soup fallback
+//! (MeshRepair.cpp:255-263).
+//! Flips preserve face provenance. Shell removal and reordering move
+//! the provenance groups with the corresponding faces.
 
-use super::{
-    Face, OPEN_SHELL, Vertex, cleaned_faces, closed_shell, cross, dot, find, merged_indices, minus,
-    union, unsupported,
-};
+use super::{Face, OPEN_SHELL, Vertex, closed_shell, cross, dot, find, minus, union, unsupported};
 
-/// Reorient `faces` in place when the cleaned soup is closed, two-use
-/// and inconsistently wound; every other shape refuses.
+/// Reorient an initially closed soup and fill boundaries opened by fan cuts.
 pub(super) fn orient_faces(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
-) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    let merged = merged_indices(vertices);
-    let (cleaned, mut provenance) = cleaned_faces(faces, &merged)?;
-    let Some(mut oriented) = orient_cleaned(vertices, &cleaned) else {
+    soup: &mut super::weld_border::Soup,
+) -> Result<(), crate::SliceError> {
+    let vertex_count = vertices.len();
+    let Some(mut oriented) = orient_cleaned(vertices, &soup.faces, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
+    // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
+    if vertices.len() > vertex_count && !super::front::edge_closed(&oriented) {
+        let rings =
+            super::merge_vertices::prepare_split(vertices, &mut oriented, &mut soup.provenance)
+                .ok_or_else(|| unsupported(OPEN_SHELL))?;
+        soup.provenance =
+            super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
+        return Ok(());
+    }
     let components = super::multi::partition(vertices.len(), &oriented);
     let reversed;
-    if components.len() > 1 {
+    // A weld may leave a single inward shell. Resolve it by winding
+    // like every shell in resolve_shells (MeshRepair.cpp:952-971).
+    if components.len() > 1 || soup.welded_vertices > 0 {
         let shells: Vec<Vec<Face>> = components
             .iter()
             .map(|component| component.iter().map(|&index| oriented[index]).collect())
             .collect();
         let classification = super::multi::classify_shells(vertices, &shells)?;
-        if unmodified(vertices, faces, &oriented, &classification) {
-            return Ok(provenance);
+        if soup.welded_vertices == 0 && unmodified(vertices, faces, &oriented, &classification) {
+            return Ok(());
         }
         let (classified, kept_provenance) = classified_faces(
-            &cleaned,
+            &soup.faces,
             &oriented,
-            &provenance,
+            &soup.provenance,
             &components,
             &classification,
         );
@@ -59,9 +59,9 @@ pub(super) fn orient_faces(
                 ));
             }
             *faces = classified;
-            provenance = kept_provenance;
+            soup.provenance = kept_provenance;
         }
-        return Ok(provenance);
+        return Ok(());
     } else {
         // A single shell takes the same classification as every
         // multi-component shell (`MeshRepair.cpp:946-971`).
@@ -92,7 +92,7 @@ pub(super) fn orient_faces(
         }
         *faces = oriented;
     }
-    Ok(provenance)
+    Ok(())
 }
 
 /// The unmodified-volume case (spec): orientation flipped nothing,
@@ -171,24 +171,21 @@ fn classified_faces(
     (faces, kept)
 }
 
-/// The `orient_soup` core over already cleaned faces: returns the
-/// reoriented, fan-split faces, or `None` when the soup has a
-/// boundary edge, names no non-zero area vote per part, or a cut
-/// edge still shares wrongly after splitting. Parts are the
-/// twin-edge-connected groups the upstream assignment seeds
-/// (`MeshRepair.cpp:521-550`), so a multi-component soup orients each
-/// component by its own vote. Duplicated fan vertices are appended
-/// to `vertices`. A later combined orient-then-fill slice calls this
-/// before hole filling.
-pub(super) fn orient_cleaned(vertices: &mut Vec<Vertex>, faces: &[Face]) -> Option<Vec<Face>> {
+/// Orient each twin-connected part by its own vote. The open flag selects
+/// the input topology, before splitting any fans.
+pub(super) fn orient_cleaned(
+    vertices: &mut Vec<Vertex>,
+    faces: &[Face],
+    open: bool,
+) -> Option<Vec<Face>> {
     if faces.is_empty() {
         return None;
     }
     let (twin, groups) = twin_corners(faces);
-    if groups.iter().any(|group| group.len() == 1) {
+    if groups.iter().any(|group| group.len() == 1) != open {
         return None;
     }
-    let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin)?;
+    let (flip, part_of, vote, conflict) = assign_parity(vertices, faces, &twin);
     let mut oriented = faces.to_vec();
     for (index, face) in oriented.iter_mut().enumerate() {
         if flip[index] != (vote[part_of[index]] < 0.0) {
@@ -320,15 +317,11 @@ fn twin_corners(faces: &[Face]) -> (Vec<Option<usize>>, EdgeGroups) {
 type ParityAssignment = (Vec<bool>, Vec<usize>, Vec<f64>, Vec<bool>);
 
 /// Seed-ordered stack assignment of flip parities with per-part area
-/// votes (`MeshRepair.cpp:521-550`); `None` on zero vote. Parity
+/// votes (`MeshRepair.cpp:521-550`). A tie keeps the seed sign. Parity
 /// conflicts are recorded per corner (`MeshRepair.cpp:545-546`)
 /// instead of failing: the caller decides by shape whether they are
 /// cut edges (fan splitting) or a refusal.
-fn assign_parity(
-    vertices: &[Vertex],
-    faces: &[Face],
-    twin: &[Option<usize>],
-) -> Option<ParityAssignment> {
+fn assign_parity(vertices: &[Vertex], faces: &[Face], twin: &[Option<usize>]) -> ParityAssignment {
     let mut conflict = vec![false; 3 * faces.len()];
     let mut flip: Vec<Option<bool>> = vec![None; faces.len()];
     let mut part_of = vec![0; faces.len()];
@@ -351,18 +344,12 @@ fn assign_parity(
             }
         }
     }
-    if vote.iter().any(|value| {
-        value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
-            && value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Less)
-    }) {
-        return None;
-    }
-    Some((
+    (
         flip.into_iter().map(|value| value == Some(true)).collect(),
         part_of,
         vote,
         conflict,
-    ))
+    )
 }
 
 /// One DFS step across corner `k` of face `f` (`MeshRepair.cpp:534-549`):
