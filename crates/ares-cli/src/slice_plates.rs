@@ -78,7 +78,8 @@ pub(super) fn run(
             args.uptodate
                 .then_some(args.uptodate_settings.unwrap_or_default())
         });
-        replacement_refresh = native_refresh::load_for_replacement(
+        let uptodate;
+        (replacement_refresh, uptodate) = native_refresh::load_for_replacement(
             native_refresh::RefreshInputs {
                 datadir: args.datadir,
                 resources_dir: args.resources_dir,
@@ -87,13 +88,9 @@ pub(super) fn run(
                 #[cfg(target_os = "linux")]
                 output: &result_path,
             },
-            &admitted,
-            &filaments,
-        )?;
-        crate::compatible_machine::prepare_replacement_upward(
             &mut admitted,
-            args.resources_dir,
-            replacement_refresh.as_ref(),
+            if catalog.is_none() { &settings } else { &[] },
+            &filaments,
         )?;
         (
             CliPlatesSettings::Files {
@@ -102,7 +99,7 @@ pub(super) fn run(
                 catalog_json: catalog.as_deref(),
                 loaded_sources: Some(&loaded_sources),
                 retained_refresh: replacement_refresh.as_ref(),
-                uptodate: args.uptodate || replacement_refresh.is_some(),
+                uptodate: args.uptodate || uptodate,
             },
             None,
             None,

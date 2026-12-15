@@ -321,6 +321,8 @@ pub(crate) fn with_load_settings_source<T>(
     let overlay = stl_slice && !uptodate && overrides.is_empty();
     let (composed, load_names) =
         compose_project_load_settings((bytes, embedded_raw), &request, overlay)?;
+    // A retained system catalog can supply missing options without --uptodate.
+    let refresh = refresh.map(|refresh| refresh.with_cli_uptodate(uptodate));
     let catalog = catalog_json
         .map(crate::profiles::project_selection::loaded_catalog)
         .transpose()?;
