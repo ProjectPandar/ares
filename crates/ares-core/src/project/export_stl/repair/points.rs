@@ -1,6 +1,6 @@
 //! The point order of the indexed mesh precedes orientation and hole filling.
 
-use super::{Face, Failure, SliceError, Vertex};
+use super::{Face, Failure, Vertex};
 
 /// Both border union roots and the cleaned point table follow the first
 /// surviving corner of each selected vertex (MeshRepair.cpp:441-451).
@@ -39,15 +39,12 @@ impl Order {
     }
 }
 
-pub(in crate::project::export_stl) fn exact_cleanup_sliced(
+pub(in crate::project) fn exact_cleanup_sliced(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
-) -> Result<Vec<Vec<usize>>, SliceError> {
+) -> Result<Vec<Vec<usize>>, Failure> {
     let mut order = Order(Some(Vec::new()));
-    let provenance =
-        super::repair(vertices, faces, &mut order).map_err(|failure| match failure {
-            Failure::NoVolume(error) | Failure::Unsupported(error) => error,
-        })?;
+    let provenance = super::repair(vertices, faces, &mut order)?;
     // Discard points orphaned by shell removal. Vertices appended during
     // fan splitting follow the original points in allocation order.
     let mut used = vec![false; vertices.len()];

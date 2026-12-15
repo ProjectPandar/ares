@@ -56,7 +56,7 @@ impl<'a> CliPresetProject<'a> {
     /// volumes here; the direct STL route repairs its own imports.
     pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
         match self.loaded.as_deref_mut() {
-            Some(loaded) => loaded.project_mut().repair_volumes(),
+            Some(loaded) => loaded.project_mut().repair_volumes_for_slicing(),
             None => Ok(()),
         }
     }
