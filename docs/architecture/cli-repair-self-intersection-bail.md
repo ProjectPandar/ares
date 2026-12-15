@@ -64,10 +64,6 @@ cube continues to exercise genuine widespread intersections.
 
 ## Deferred
 
-- Sliced repair still reports an error when no shell survives. Continuing
-  with the original volume after `NoVolume` on this route remains a
-  separate change (`OrcaSlicer.cpp:5246–5258`, `Model.cpp:3029–3048`).
-
 - Intersections at or below 5%: upstream attempts CGAL
   `experimental::remove_self_intersections` (`MeshRepair.cpp:866`,
   hole-filling after deleting the expanded intersecting region) and
