@@ -7,7 +7,10 @@ pub(crate) mod saved_transform;
 mod slice_args;
 mod strings;
 
-use clap::{ArgGroup, FromArgMatches, Parser, Subcommand};
+use clap::{
+    ArgGroup, FromArgMatches, Parser, Subcommand,
+    builder::{OsStringValueParser, TypedValueParser},
+};
 use std::path::PathBuf;
 
 pub(crate) use booleans::action_bool;
@@ -19,6 +22,30 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
     let matches = print_options::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if cli.command.is_none() {
+        let args = &cli.direct;
+        if args.selection.is_some()
+            && args
+                .datadir
+                .as_ref()
+                .is_some_and(|path| path.as_os_str().is_empty())
+        {
+            print_options::command()
+                .mut_arg("datadir", |arg| {
+                    arg.value_parser(clap::value_parser!(PathBuf))
+                })
+                .get_matches();
+        }
+        if args.datadir.is_some()
+            && args.selection.is_none()
+            && !args.export_stl
+            && args.export_stls.is_none()
+            && !args.standalone_export()
+        {
+            // Keep the slice requirement where an export can consult the preset bundle.
+            print_options::command()
+                .mut_arg("datadir", |arg| arg.requires("selection"))
+                .get_matches();
+        }
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
@@ -131,8 +158,8 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) clone_objects: Vec<i32>,
-    /// Data directory for saved 3MF project slicing.
-    #[arg(long, requires = "selection")]
+    /// Data directory for slicing and standalone exports.
+    #[arg(long, value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) datadir: Option<PathBuf>,
     /// Export effective settings to FILE, or to stdout with '-'.
     #[arg(long, value_name = "FILE")]
@@ -265,4 +292,37 @@ pub(crate) struct DirectSliceArgs {
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls"])]
     #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls"])]
     pub(crate) inputs: Vec<PathBuf>,
+}
+
+impl DirectSliceArgs {
+    fn standalone_export(&self) -> bool {
+        !self.inspect_mesh
+            && self.inspect_paint.is_none()
+            && !self.uptodate
+            && self.uptodate_settings.is_none()
+            && self.uptodate_filaments.is_none()
+            && !self.project_actions.skip_modified_gcodes
+            && !self.inputs.is_empty()
+            && self
+                .inputs
+                .iter()
+                .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+            && self
+                .load_settings
+                .iter()
+                .chain(&self.load_filaments)
+                .flatten()
+                .all(|label| {
+                    // OrcaSlicer.cpp:2118–2123 bypasses lookup for typed files without a parent.
+                    std::fs::read(label)
+                        .ok()
+                        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                        .is_some_and(|preset| {
+                            matches!(
+                                preset["type"].as_str(),
+                                Some("machine" | "process" | "filament")
+                            ) && preset.get("inherits").is_none_or(|parent| parent == "")
+                        })
+                })
+    }
 }
