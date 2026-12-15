@@ -136,6 +136,7 @@ pub(super) fn admits_volumes(
         && (volumes.len() <= 1
             || slots == 1
             || admits_unused_slot
+            || (placements == 1 && admits_independent_parts(source, resolved, object))
             || (placements == 1 && admits_two_part_filaments(source, resolved, object)))
 }
 
@@ -172,6 +173,43 @@ fn admits_spare_slot_annotation(
             || (placements == 2
                 && annotation == ProjectVolumeType::SupportBlocker
                 && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()))
+}
+
+fn admits_independent_parts(
+    source: &ProjectObject,
+    resolved: &BoundedResolvedProjectConfig,
+    object: &ResolvedProjectObject,
+) -> bool {
+    let settings = &resolved.views.full;
+    let printer = &settings.printer.remaining;
+    let region = &settings.process.region;
+    // PrintObject.cpp:4378–4417 preserves explicit feature selectors over the part's extruder.
+    let only_selector = |overrides: &RegionOptionOverrides| {
+        *overrides
+            == RegionOptionOverrides {
+                extruder: overrides.extruder,
+                ..Default::default()
+            }
+    };
+    resolved.logical_filament_count == 2
+        && settings.project.print.nozzle_diameter.0.len() == 2
+        && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
+        && printer.belt_slice_rotation == crate::BeltRotationAxis::X
+        && !printer.enable_belt_purge_tower.0
+        && !object.object.belt_purge_tower_object.0
+        && source.volumes().len() == 2
+        && model_parts(source).count() == 2
+        && only_selector(source.region_overrides())
+        && source
+            .volumes()
+            .iter()
+            .all(|part| part.precise_seam().is_none() && only_selector(part.region_overrides()))
+        && region.outer_wall_filament_id.0 == 0
+        && region.inner_wall_filament_id.0 == 0
+        && region.sparse_infill_filament_id.0 == 0
+        && region.internal_solid_filament_id.0 == 0
+        && region.top_surface_filament_id.0 == 0
+        && region.bottom_surface_filament_id.0 == 0
 }
 
 fn admits_two_part_filaments(
