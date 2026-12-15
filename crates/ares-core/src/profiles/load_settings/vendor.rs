@@ -1,0 +1,124 @@
+use serde_json::Value;
+
+use super::{LoadSettingsFile, parse_file};
+use crate::{
+    NativeRefreshPresets, UpwardMachineSource,
+    profiles::project_selection::filament_name_conversion,
+};
+
+/// A resource vendor search exhausted during saved project refresh, before any
+/// preset collection or rename lookup (PresetBundle.cpp:403–481,724–751).
+#[derive(Clone, Copy, Debug)]
+pub enum PresetVendorMiss<'a> {
+    Filament { slot: usize, name: &'a str },
+    Machine(&'a str),
+    Process(&'a str),
+}
+
+impl<'a> PresetVendorMiss<'a> {
+    pub fn name(self) -> &'a str {
+        match self {
+            Self::Filament { name, .. } | Self::Machine(name) | Self::Process(name) => name,
+        }
+    }
+
+    fn listed_in(self, manifest: &Value) -> bool {
+        let key = match self {
+            Self::Filament { .. } => "filament_list",
+            Self::Machine(_) => "machine_list",
+            Self::Process(_) => "process_list",
+        };
+        manifest
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(|list| {
+                list.iter()
+                    .any(|row| row.get("name").and_then(Value::as_str) == Some(self.name()))
+            })
+    }
+}
+
+impl UpwardMachineSource {
+    /// Visit retained CLI lookups in Native order. Each manifest is read once
+    /// for all pending slots. An unreadable index interrupts discovery.
+    pub fn report_vendor_misses<'a>(
+        &'a self,
+        (settings, filaments): (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
+        refresh: Option<&NativeRefreshPresets>,
+        manifests: impl IntoIterator<Item = Option<Vec<u8>>>,
+        report: impl FnMut(PresetVendorMiss<'a>),
+    ) {
+        let mut machine = false;
+        let mut process = false;
+        for file in settings {
+            let Ok((kind, document)) = parse_file(file) else {
+                return;
+            };
+            match kind.as_str() {
+                "machine" if !machine => machine = !document.name.is_empty(),
+                "process" if !process => process = !document.name.is_empty(),
+                _ => return,
+            }
+        }
+        // OrcaSlicer.cpp:2793–2817. Preserve duplicate names and slot numbers
+        // before any filament overlay, even with no dirty settings.
+        let mut pending = Vec::new();
+        if !machine {
+            self.retained_filaments(filaments, refresh, &mut pending);
+        }
+        // OrcaSlicer.cpp:3000–3004,3167–3200: a rejected project stops
+        // after the filament lookups and before printer/process discovery.
+        let compatible = machine || process || self.process_compatible;
+        if compatible
+            && !machine
+            && !self.system_printer().is_empty()
+            && refresh.is_none_or(|r| r.machine.is_none())
+        {
+            pending.push(PresetVendorMiss::Machine(self.system_printer()));
+        }
+        if compatible
+            && !process
+            && !self.system_process().is_empty()
+            && refresh.is_none_or(|r| r.process.is_none())
+        {
+            pending.push(PresetVendorMiss::Process(self.system_process()));
+        }
+        let mut manifests = manifests.into_iter();
+        while !pending.is_empty() {
+            let Some(bytes) = manifests.next() else { break };
+            let Some(bytes) = bytes else { return };
+            let Ok(manifest) = serde_json::from_slice(crate::profiles::without_utf8_bom(&bytes))
+            else {
+                return;
+            };
+            pending.retain(|lookup| !lookup.listed_in(&manifest));
+        }
+        pending.into_iter().for_each(report);
+    }
+
+    fn retained_filaments<'a>(
+        &'a self,
+        filaments: &[LoadSettingsFile<'_>],
+        refresh: Option<&NativeRefreshPresets>,
+        pending: &mut Vec<PresetVendorMiss<'a>>,
+    ) {
+        for (index, name) in self.system_filaments().iter().enumerate() {
+            if name.is_empty()
+                || filaments
+                    .get(index)
+                    .is_some_and(|file| !file.label.is_empty())
+                || refresh.is_some_and(|r| {
+                    r.filaments.get(index).is_some_and(Option::is_some)
+                        || r.replaced_filaments.get(index) == Some(&true)
+                })
+            {
+                continue;
+            }
+            let name = filament_name_conversion(&self.printer_id, name).unwrap_or(name);
+            pending.push(PresetVendorMiss::Filament {
+                slot: index + 1,
+                name,
+            });
+        }
+    }
+}

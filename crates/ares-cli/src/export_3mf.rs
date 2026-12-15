@@ -63,9 +63,7 @@ pub(super) async fn run_direct(
     let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
-    if stl {
-        args.diagnostics.startup_version();
-    }
+    args.diagnostics.startup_version();
     let unsupported = [
         (
             args.selection.is_some_and(|plate| {
@@ -236,6 +234,12 @@ pub(super) async fn run_direct(
             #[cfg(target_os = "linux")]
             &version_report,
         )?;
+        args.diagnostics.project_vendors(
+            project.upward_source().ok().flatten(),
+            (presets.settings, presets.filaments),
+            refresh.as_ref(),
+            None,
+        );
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
@@ -253,9 +257,11 @@ pub(super) async fn run_direct(
             ),
         )
     } else {
+        let (bytes, filename) = models.into_iter().next().unwrap();
+        let filename = filename.to_owned();
         saved::export(
             args,
-            (&models[0].0, models[0].1),
+            (&bytes, &filename),
             presets,
             (warnings, &version_report),
             (&mut upward_report, &mut completed, &overrides),
