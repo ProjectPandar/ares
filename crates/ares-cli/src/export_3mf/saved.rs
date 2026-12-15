@@ -96,7 +96,11 @@ pub(super) fn export(
         .transpose()?;
     let catalog_source = source.as_ref().filter(|_| refresh.is_none());
     let original = crate::compatible_machine::read_machine_full(catalog_source, &resources)?;
-    let mut catalog = crate::project_presets::sliced_export_catalog(&resources, catalog_source)?;
+    let mut catalog = crate::project_presets::sliced_export_catalog(
+        &resources,
+        args.datadir.as_deref(),
+        catalog_source,
+    )?;
     // Without --uptodate, retained replacement kinds use the catalog and the saved dirty columns.
     let catalog_refresh =
         (replacements && catalog_source.is_some()).then(|| NativeRefreshPresets {

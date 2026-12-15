@@ -1,18 +1,31 @@
 use std::{fs, io, path::Path};
 
+use ares_core::{PresetCatalogHandle, UpwardMachineSource, VendorManifest};
+
 use crate::{
     SliceArgs,
     failure::{CliFailure, slice_error_to_failure},
 };
 
+const LIBRARY: &str = "OrcaFilamentLibrary";
+
 pub(super) fn load_resources_catalog(
     resources_dir: &Path,
-) -> Result<ares_core::PresetCatalogHandle, CliFailure> {
+) -> Result<PresetCatalogHandle, CliFailure> {
+    load_system_catalog(resources_dir, None, None)
+}
+
+pub(super) fn load_system_catalog(
+    resources_dir: &Path,
+    datadir: Option<&Path>,
+    source: Option<&UpwardMachineSource>,
+) -> Result<PresetCatalogHandle, CliFailure> {
+    let system = datadir.map(|path| path.join("system"));
     let profiles_dir = resources_dir.join("profiles");
     let entries = match fs::read_dir(&profiles_dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(ares_core::PresetCatalogHandle::new());
+            return Ok(PresetCatalogHandle::new());
         }
         Err(error) => return Err(error.into()),
     };
@@ -23,58 +36,94 @@ pub(super) fn load_resources_catalog(
         .collect::<Vec<_>>();
     vendor_paths.sort();
     // PresetBundle.cpp:3450–3474 installs the base bundle before dependent vendors.
-    if let Some(index) = vendor_paths.iter().position(|path| {
-        path.file_stem()
-            .is_some_and(|stem| stem == "OrcaFilamentLibrary")
-    }) {
+    if let Some(index) = vendor_paths
+        .iter()
+        .position(|path| path.file_stem().is_some_and(|stem| stem == LIBRARY))
+    {
         vendor_paths[..=index].rotate_right(1);
     }
-    let mut catalog = ares_core::PresetCatalogHandle::new();
+    let mut catalog = PresetCatalogHandle::new();
     for index_path in vendor_paths {
         let id = index_path
             .file_stem()
             .and_then(|name| name.to_str())
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid vendor filename"))?;
         let index_bytes = fs::read(&index_path)?;
-        let Some(manifest) = ares_core::VendorManifest::parse_optional(id, &index_bytes)
+        let Some(manifest) = VendorManifest::parse_optional(id, &index_bytes)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
         else {
             continue;
         };
-        let files = crate::preset_sources::read_vendor_files(&profiles_dir, &manifest)?;
-        catalog
-            .add_vendor_manifest(
-                manifest,
-                files
-                    .iter()
-                    .map(|(sub_path, bytes)| (sub_path.as_str(), bytes.as_slice())),
-            )
-            .map_err(|error| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("invalid vendor {id} profile JSON: {error}"),
-                )
-            })?;
+        if let (Some(root), Some(source)) = (&system, source)
+            && installed(root, id)
+        {
+            catalog.select_system_vendor(&manifest, source, || load_local_vendor(root, id).ok());
+        }
+        add_manifest(&mut catalog, &profiles_dir, manifest)?;
     }
     Ok(catalog)
 }
 
+fn installed(root: &Path, id: &str) -> bool {
+    root.join(format!("{id}.json")).is_file() || root.join(format!("{id}.opc")).is_file()
+}
+
+// PresetBundle.cpp:654–688,724–758 loads the optional base from the same
+// root. A present but unreadable bundle leaves the embedded values intact.
+fn load_local_vendor(root: &Path, id: &str) -> io::Result<PresetCatalogHandle> {
+    let mut catalog = PresetCatalogHandle::new();
+    let mut load = |name: &str| {
+        let bytes = fs::read(root.join(format!("{name}.json")))?;
+        let manifest = VendorManifest::parse(name, &bytes).map_err(io::Error::other)?;
+        add_manifest(&mut catalog, root, manifest)
+    };
+    if id != LIBRARY && installed(root, LIBRARY) {
+        load(LIBRARY)?;
+    }
+    load(id)?;
+    Ok(catalog)
+}
+
+fn add_manifest(
+    catalog: &mut PresetCatalogHandle,
+    root: &Path,
+    manifest: VendorManifest,
+) -> io::Result<()> {
+    let files = crate::preset_sources::read_vendor_files(root, &manifest)?;
+    let id = manifest.id().to_owned();
+    catalog
+        .add_vendor_manifest(
+            manifest,
+            files
+                .iter()
+                .map(|(sub_path, bytes)| (sub_path.as_str(), bytes.as_slice())),
+        )
+        .map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid vendor {id} profile JSON: {error}"),
+            )
+        })
+}
+
 pub(super) fn retained_printer_catalog(
     resources: &Path,
-    source: Option<&ares_core::UpwardMachineSource>,
+    datadir: Option<&Path>,
+    source: Option<&UpwardMachineSource>,
     explicit: bool,
-) -> Result<Option<ares_core::PresetCatalogHandle>, CliFailure> {
+) -> Result<Option<PresetCatalogHandle>, CliFailure> {
     if explicit || (source.is_some() && resources.join("profiles").try_exists()?) {
-        return load_resources_catalog(resources).map(Some);
+        return load_system_catalog(resources, datadir, source).map(Some);
     }
     Ok(None)
 }
 
 pub(super) fn sliced_export_catalog(
     resources: &Path,
-    source: Option<&ares_core::UpwardMachineSource>,
-) -> Result<Option<ares_core::PresetCatalogHandle>, CliFailure> {
-    let mut catalog = retained_printer_catalog(resources, source, false)?;
+    datadir: Option<&Path>,
+    source: Option<&UpwardMachineSource>,
+) -> Result<Option<PresetCatalogHandle>, CliFailure> {
+    let mut catalog = retained_printer_catalog(resources, datadir, source, false)?;
     // BBLPrinterAgent.cpp:46–62 leaves IDs untranslated when the map cannot be read.
     if let Ok(bytes) = fs::read(resources.join("printers/bambu_filament_ids.json")) {
         catalog
@@ -241,8 +290,12 @@ pub(super) fn slice_embedded(
         .take_upward_source()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
     let machine_full = crate::compatible_machine::read_machine_full(source.as_ref(), resources)?;
-    let system_catalog =
-        retained_printer_catalog(resources, source.as_ref(), args.resources_dir.is_some())?;
+    let system_catalog = retained_printer_catalog(
+        resources,
+        args.datadir.as_deref(),
+        source.as_ref(),
+        args.resources_dir.is_some(),
+    )?;
     let mut upward_report = Vec::new();
     let mut sliced_plate =
         ares_core::SlicedPlate::with_size(args.project_actions.has_downward_targets());

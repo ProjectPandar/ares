@@ -150,18 +150,6 @@ pub(super) async fn run_direct(
         let project = ares_core::CliUnsliced3mf::admit(input, filename)
             .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
-        if let Some(source) = project
-            .upward_source()
-            .map_err(|error| failed(error.to_string()))?
-        {
-            let resources = crate::installed_resources::resolve(None)?;
-            let machine = crate::compatible_machine::read_machine_full(Some(source), &resources)?;
-            upward_report = source
-                .select(ares_core::UpwardMachineInput::FetchOriginal(
-                    machine.as_deref(),
-                ))
-                .map_err(|error| failed(error.to_string()))?;
-        }
         Some(project.with_volume_repair(args.repair == Some(true)))
     } else {
         None
@@ -183,7 +171,7 @@ pub(super) async fn run_direct(
     } else if stl {
         let catalog = if sliced {
             let resources = crate::installed_resources::resolve(None)?;
-            crate::project_presets::sliced_export_catalog(&resources, None)?
+            crate::project_presets::sliced_export_catalog(&resources, None, None)?
         } else {
             None
         };
@@ -229,15 +217,19 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
+        let source = project
+            .upward_source()
+            .map_err(|error| failed(error.to_string()))?;
         let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
             args,
-            &project,
+            source,
             &presets,
             #[cfg(target_os = "linux")]
             &version_report,
         )?;
+        upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
-            project.upward_source().ok().flatten(),
+            source,
             (presets.settings, presets.filaments),
             (refresh.as_ref(), catalog.as_ref()),
             None,

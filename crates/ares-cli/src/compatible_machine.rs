@@ -27,6 +27,25 @@ pub(super) fn prepare_replacement_upward(
     Ok(())
 }
 
+// OrcaSlicer.cpp:2557,2643,2820–2842 takes the upward list from the
+// refresh file when supplied, otherwise from the original saved printer.
+pub(super) fn export_upward(
+    source: Option<&UpwardMachineSource>,
+    refresh: Option<&ares_core::NativeRefreshPresets>,
+) -> Result<Vec<String>, CliFailure> {
+    let Some(source) = source else {
+        return Ok(Vec::new());
+    };
+    let machine;
+    let input = if let Some(refresh) = refresh {
+        ares_core::UpwardMachineInput::RetainedRefresh(refresh)
+    } else {
+        machine = read_machine_full(Some(source), &crate::installed_resources::resolve(None)?)?;
+        ares_core::UpwardMachineInput::FetchOriginal(machine.as_deref())
+    };
+    Ok(source.select(input).map_err(io::Error::other)?)
+}
+
 pub(super) fn read_machine_full(
     source: Option<&UpwardMachineSource>,
     resources: &Path,

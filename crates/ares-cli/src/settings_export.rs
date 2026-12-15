@@ -1,6 +1,6 @@
 use std::{fs, io, io::Write, path::Path};
 
-use ares_core::{CliPresetProject, ConfigOverrides, SliceError};
+use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
 use crate::{
     args::DirectSliceArgs,
@@ -50,19 +50,45 @@ pub(super) fn run(
     if explicit {
         post_process?;
     }
+    let source = opened.upward_source().map_err(io::Error::other)?;
+    let _upward;
     let json = if explicit && opened.is_bbl_family_3mf() {
+        _upward = crate::compatible_machine::export_upward(source, None)?;
         export_explicit(opened, args, overrides, &report)?
-    } else {
+    } else if !opened.is_bbl_family_3mf() {
+        _upward = Vec::new();
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
-        args.diagnostics.project_vendors(
-            opened.upward_source().ok().flatten(),
-            (&[], &[]),
-            (None, Some(&catalog)),
-            Some(&resources),
-        );
         opened
             .export_settings_with_catalog(&catalog, overrides)
+            .map_err(io::Error::other)?
+    } else {
+        let request = LoadSettingsRequest {
+            settings: &[],
+            filaments: &[],
+            loaded_sources: None,
+        };
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            args,
+            source,
+            &request,
+            #[cfg(target_os = "linux")]
+            &report,
+        )?;
+        _upward = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
+        args.diagnostics.project_vendors(
+            source,
+            (&[], &[]),
+            (refresh.as_ref(), catalog.as_ref()),
+            None,
+        );
+        opened
+            .export_settings_with_refresh(
+                (&request, overrides),
+                refresh.as_ref(),
+                catalog.as_ref(),
+                (args.uptodate, args.project_actions.skip_modified_gcodes),
+            )
             .map_err(io::Error::other)?
     };
     write(destination, &json)?;
@@ -71,7 +97,7 @@ pub(super) fn run(
         &report,
         (0, "Success."),
         (0, args.strict),
-        &[],
+        &_upward,
         &warnings.take(),
     );
     Ok(())
