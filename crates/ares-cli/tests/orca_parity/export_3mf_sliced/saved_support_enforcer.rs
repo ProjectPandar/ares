@@ -45,7 +45,7 @@ fn write_resaved_input(runner: &OrcaRunner, root: &Path, label: &str, fixture: &
 // Add one support enforcer volume (component, split mesh, part record) —
 // the archive-level image of "Add support enforcer" in the GUI. The
 // result is re-saved through Native before it is measured.
-fn add_support_enforcer(fixture: &[u8]) -> Vec<u8> {
+pub(super) fn add_support_enforcer(fixture: &[u8]) -> Vec<u8> {
     let mut reader = ZipArchive::new(Cursor::new(fixture)).unwrap();
     let mut members = Vec::new();
     for index in 0..reader.len() {
