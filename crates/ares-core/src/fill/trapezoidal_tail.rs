@@ -2,6 +2,7 @@
 use super::{
     checked_rotate::checked_point,
     connect::{FillBoundary, FillConnectionParams, connect_infill_polygons},
+    corner_smoothing,
     multiline::MultilineFillParams,
 };
 use crate::geometry::{
@@ -12,12 +13,16 @@ use crate::geometry::{
 pub(super) fn finish(
     rotated: ExPolygon,
     mut lines: Vec<Polyline>,
-    params: MultilineFillParams,
+    (params, smooth_factor, resolution): (MultilineFillParams, f64, f64),
     (angle, row_direction, center): (f64, [f64; 2], Point),
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
-    // The scoped zero-factor smoothing path returns before touching points
-    // (FillCornerSmoothing.cpp:296-302), before this centerline crop.
+    if corner_smoothing::sanitize_factor(smooth_factor) > 0.0 {
+        let tolerance = resolution / scale.factor();
+        for line in &mut lines {
+            corner_smoothing::smooth(line, smooth_factor, tolerance);
+        }
+    }
     let d1 = (params.spacing / scale.factor()) as i64 * i64::from(params.multiline);
     let expanded = offset_expolygon(&rotated, (d1 / 2) as f32, JoinType::Miter, 3.0)?;
     let mut centerline_bounds = Vec::new();

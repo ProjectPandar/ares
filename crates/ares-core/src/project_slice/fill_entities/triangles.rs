@@ -64,6 +64,8 @@ pub(in crate::project_slice) fn polylines(
                 crate::fill::triangles_trapezoidal::SurfaceGeometry {
                     layer_id: geometry.layer_id,
                     thickness_layers: fill.representative.thickness_layers,
+                    smooth_factor: fill.params.smooth_factor,
+                    resolution: fill.params.resolution,
                 },
                 scale,
             )
