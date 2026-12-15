@@ -40,7 +40,6 @@ pub(super) fn admits_independent_heads(
     // Validate the source columns used by CLI matrix preparation, before the
     // materialized printer view can expand or substitute any missing columns.
     if resolved.logical_filament_count != 2
-        || resolved.usage.supported_used_filaments != [0, 1]
         || settings.project.gcode.filament_map_mode != ProjectFilamentMapMode::AutoForFlush
         || settings.filament.gcode.filament_type.0 != ["PLA", "PLA"]
         || settings.filament.gcode.filament_colour.0.len() != 2
@@ -68,17 +67,14 @@ pub(super) fn admits_independent_heads(
         return Ok(false);
     }
 
-    let mut assigned = [false; 2];
-    for object in resolved
+    let objects = resolved
         .objects
         .iter()
-        .filter(|o| !o.print_objects.is_empty())
-    {
+        .filter(|o| !o.print_objects.is_empty());
+    let single_object = objects.clone().nth(1).is_none();
+    let mut assigned = [false; 2];
+    for object in objects {
         let source = &project.objects()[object.source_object_index];
-        let [part] = source.volumes() else {
-            return Ok(false);
-        };
-        let mesh = part.mesh();
         let options = &object.object;
         if object.print_objects.len() != 1
             || options.enable_support.0
@@ -87,11 +83,22 @@ pub(super) fn admits_independent_heads(
             || super::brim::enabled(settings, options)
             || !source.layer_config_ranges().is_empty()
             || !source.layer_height_profile().is_empty()
-            || !mesh.mmu_segmentation_facets.mapping.is_empty()
-            || !mesh.supported_facets.mapping.is_empty()
-            || !mesh.seam_facets.mapping.is_empty()
-            || !mesh.fuzzy_skin_facets.mapping.is_empty()
+            || source.volumes().iter().any(|part| {
+                let mesh = part.mesh();
+                !mesh.mmu_segmentation_facets.mapping.is_empty()
+                    || !mesh.supported_facets.mapping.is_empty()
+                    || !mesh.seam_facets.mapping.is_empty()
+                    || !mesh.fuzzy_skin_facets.mapping.is_empty()
+            })
         {
+            return Ok(false);
+        }
+        // ToolOrdering.cpp:3063–3090 updates only used slots for a single multipart placement.
+        let used = resolved.usage.supported_used_filaments.as_slice();
+        if single_object && source.volumes().len() == 2 {
+            return Ok(matches!(used, [0] | [1] | [0, 1]));
+        }
+        if source.volumes().len() != 1 || used != [0, 1] {
             return Ok(false);
         }
         let mut demand = Vec::new();
