@@ -22,6 +22,8 @@ mod exclusion_collision;
 mod filament_slots;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
+#[path = "cli_slice_plates/partial_volume.rs"]
+mod partial_volume;
 #[path = "cli_slice_plates/plain_slice.rs"]
 mod plain_slice;
 #[path = "cli_slice_plates/plain_volume.rs"]
