@@ -1,8 +1,4 @@
-use std::{
-    fs::{self, File},
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{fs, path::Path, process::Command};
 
 use serde_json::Value;
 
@@ -40,7 +36,7 @@ fn cli_direct_stl_streams_slice_progress_to_fifo() {
             .arg("--load-filaments")
             .arg(&filament);
         let progress = cwd.join("progress.ndjson");
-        let reader = pipe.then(|| {
+        let finish = pipe.then(|| {
             let fifo = cwd.join("progress.fifo");
             assert!(
                 Command::new("mkfifo")
@@ -50,18 +46,16 @@ fn cli_direct_stl_streams_slice_progress_to_fifo() {
                     .success()
             );
             command.arg("--pipe").arg(&fifo);
-            Command::new("timeout")
-                .args(["30s", "cat"])
-                .arg(fifo)
-                .stdout(Stdio::from(File::create(&progress).unwrap()))
-                .spawn()
-                .unwrap()
+            fifo_case::start_progress_capture(fifo)
         });
-        let output = command.arg(&input).output().unwrap();
+        let output = command.arg(&input).output();
+        if let Some(finish) = finish {
+            fs::write(&progress, finish()).unwrap();
+        }
+        let output = output.unwrap();
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
         fs::write(cwd.join("stdout"), &output.stdout).unwrap();
         fs::write(cwd.join("stderr"), &output.stderr).unwrap();
-        let reader_status = reader.map(|mut reader| reader.wait().unwrap());
         assert_eq!(
             output.status.code(),
             Some(0),
@@ -69,8 +63,7 @@ fn cli_direct_stl_streams_slice_progress_to_fifo() {
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(inventory(&out), ["plate_1.gcode", "result.json"], "{cwd:?}");
-        let events = if let Some(status) = reader_status {
-            assert!(status.success(), "FIFO reader at {cwd:?}: {status}");
+        let events = if pipe {
             fs::read_to_string(progress)
                 .unwrap()
                 .lines()
