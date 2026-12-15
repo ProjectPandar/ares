@@ -151,16 +151,7 @@ pub(super) async fn run(
         && let Some(loaded) = project.project()
         && let Err(error) = loaded.check_selected_import(selected_plate)
     {
-        let path = crate::positional_warnings::resolve_input(input);
-        return Err(CliFailure::admission_error(
-            #[cfg(target_os = "linux")]
-            &output,
-            format!("{}: {error}\n", path.display()),
-            -6,
-            #[cfg(target_os = "linux")]
-            0,
-            "The input model file to the slicer can not be parsed.",
-        ));
+        return Err(CliFailure::empty_selected_import(input, &output, error));
     }
     #[cfg(target_os = "linux")]
     pipe.require_saved_project(&project)?;
@@ -318,37 +309,15 @@ pub(super) async fn run(
         .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
     }
     let outcome = outcome.map_err(|error| {
-        let mut diagnostics = diagnostics.borrow_mut();
-        if matches!(&error, SliceError::CustomGCode { .. }) {
-            diagnostics.template_error(directory, plate);
-        }
-        if let Some(failure) = crate::failure::slicing::path_conflict(
-            &error,
-            &mut diagnostics,
-            #[cfg(target_os = "linux")]
+        crate::failure::slicing::selected_failure(
+            error,
             &output,
-            plate,
-            #[cfg(target_os = "linux")]
-            &sliced_plate,
-        ) {
-            return failure
-                .with_upward_report(upward_machines.clone())
-                .with_downward_report(downward_machines.clone());
-        }
-        #[cfg(target_os = "linux")]
-        let detail = match &error {
-            ares_core::SliceError::Validate { message, .. } if args.no_check => {
-                Some(message.clone())
-            }
-            _ => None,
-        };
-        let failure =
-            CliFailure::selected_project_error(error, &output, (plate, files == (None, None)))
-                .with_upward_report(upward_machines.clone())
-                .with_downward_report(downward_machines.clone());
-        #[cfg(target_os = "linux")]
-        let failure = failure.with_validation_detail(detail);
-        failure
+            (plate, &sliced_plate),
+            (&mut diagnostics.borrow_mut(), directory, args.no_check),
+            files == (None, None),
+        )
+        .with_upward_report(upward_machines.clone())
+        .with_downward_report(downward_machines.clone())
     })?;
     match outcome {
         DirectOutcome::Buffered(processed) => {
