@@ -25,6 +25,8 @@ pub(super) fn expolygon_polylines(
         angle: params.angle,
         density: (0.01_f64 * f64::from(params.density)) as f32,
         multiline: params.multiline,
+        smooth_factor: params.smooth_factor,
+        resolution: params.resolution,
         anchor_length: params.anchor_length,
         anchor_length_max: params.anchor_length_max,
         dont_sort: false,
