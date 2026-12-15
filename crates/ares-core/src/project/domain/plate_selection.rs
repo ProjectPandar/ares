@@ -134,7 +134,9 @@ impl Project {
             }
         };
         objects.retain(|object| !object.instances.is_empty());
-        if objects.is_empty() {
+        // Model.cpp:500–501 rejects an empty imported model. A globally loaded
+        // model can have an empty plate, checked later at OrcaSlicer.cpp:6562.
+        if objects.is_empty() && (selected_import || self.objects.is_empty()) {
             return Err(empty_import_error());
         }
         let mut documents = self.documents.clone_shallow();

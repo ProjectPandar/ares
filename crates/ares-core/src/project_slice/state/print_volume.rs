@@ -258,21 +258,27 @@ pub(crate) fn update_print_volume_state(project: &mut Project) -> Result<usize, 
     Ok(count)
 }
 
-/// `OrcaSlicer.cpp:6576–6641`: count model-part facets for each inside instance.
-pub(crate) fn inside_triangle_count(project: &Project, limit: i32) -> Result<usize, SliceError> {
+/// OrcaSlicer.cpp:6580–6641 checks each crossing and triangle limit in model order.
+pub(super) fn check_instances(project: &Project, limit: i32) -> Result<usize, SliceError> {
     let mut count = 0;
-    let inside_objects = project.objects().iter().flat_map(|object| {
+    let instances = project.objects().iter().flat_map(|object| {
         object
             .instances()
             .iter()
-            .filter(|instance| instance.is_inside_print_volume())
-            .map(move |_| object)
+            .map(move |instance| (object, instance))
     });
-    for object in inside_objects {
+    for (object, instance) in instances {
+        match instance.print_volume_state() {
+            InstancePvs::PartlyOutside => {
+                return Err(SliceError::PartlyOutside(object.name().to_owned()));
+            }
+            InstancePvs::FullyOutside => continue,
+            InstancePvs::Inside => {}
+        }
         let parts = object
             .volumes()
             .iter()
-            .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart);
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
         for volume in parts {
             count += volume.mesh().triangles().len();
             if limit != 0 && (limit < 0 || count > limit as usize) {

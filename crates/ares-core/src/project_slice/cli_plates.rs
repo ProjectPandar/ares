@@ -335,7 +335,7 @@ fn prepare_plates(
                 |_| {},
             )?;
             let mut report = SlicedPlate::default();
-            state.report(&mut report)?;
+            state.report(&mut report);
             progress(plate, Some(&report));
             Ok((plate, state, report))
         })

@@ -168,9 +168,7 @@ pub(crate) fn selected_failure(
     ),
     saved: bool,
 ) -> CliFailure {
-    if matches!(&error, SliceError::CustomGCode { .. }) {
-        diagnostics.template_error(directory, plate);
-    }
+    diagnostics.project_slice_error(directory, plate, &error);
     if let Some(failure) = path_conflict(
         &error,
         diagnostics,
