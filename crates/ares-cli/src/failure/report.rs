@@ -170,7 +170,28 @@ impl CliFailure {
         }))
     }
 
-    pub(crate) fn invalid_stl_input(
+    pub(crate) fn positional_project_load_error(
+        error: ares_core::SliceError,
+        input: &Path,
+        output: &Path,
+        #[cfg(target_os = "linux")] plate: u32,
+    ) -> Self {
+        match error {
+            ares_core::SliceError::ModelRead(_) => Self::invalid_model_input(
+                input,
+                #[cfg(target_os = "linux")]
+                output,
+            ),
+            error => slice_error_to_failure(
+                error,
+                output,
+                #[cfg(target_os = "linux")]
+                plate,
+            ),
+        }
+    }
+
+    pub(crate) fn invalid_model_input(
         input: &Path,
         #[cfg(target_os = "linux")] output: &Path,
     ) -> Self {

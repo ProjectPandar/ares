@@ -1,4 +1,4 @@
-use super::{super::model_settings::MeshStatistics, Point3d};
+use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +35,19 @@ pub struct ProjectMesh {
     pub(crate) mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) seam_facets: crate::project::facets_annotation::FacetsAnnotation,
+}
+
+impl ProjectVolume {
+    pub(crate) fn on_bed_transform(&self) -> Transform3d {
+        let min_z = self
+            .mesh
+            .vertices()
+            .iter()
+            .map(|vertex| vertex.z)
+            .fold(f64::INFINITY, f64::min);
+        let ground_z = -(min_z + self.transform.to_column_major()[14]);
+        Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z))
+    }
 }
 
 impl ProjectMesh {

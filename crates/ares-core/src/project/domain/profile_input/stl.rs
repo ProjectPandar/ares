@@ -35,8 +35,7 @@ impl Project {
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
-        let imported = crate::ImportedStl::read(input, filename)
-            .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+        let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw),
             preparation,
@@ -61,9 +60,42 @@ impl Project {
         raw: crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Self {
         let transform = imported.ground_transform();
-        let volume = imported.volume;
+        Self::from_model_part(
+            imported.volume,
+            transform,
+            imported.cli_filament_slot,
+            settings,
+            raw,
+        )
+    }
+
+    pub(crate) fn from_obj_with_profiles(
+        volume: &crate::ProjectVolume,
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        Ok((
+            Self::from_model_part(
+                volume.clone(),
+                volume.on_bed_transform(),
+                None,
+                settings,
+                raw,
+            ),
+            preparation,
+        ))
+    }
+
+    fn from_model_part(
+        volume: crate::ProjectVolume,
+        transform: crate::Transform3d,
+        filament_slot: Option<crate::OrcaInt>,
+        settings: crate::ProjectSettings,
+        raw: crate::project::raw_settings::ProjectSettingsRaw,
+    ) -> Self {
         let filename = volume.source_model_path().to_owned();
-        // STL.cpp creates the volume before the default instance, unlike 3MF build import.
+        // Model.cpp:501–508,631–645 creates a fresh mesh volume before its default instance.
         let mut object_ids = ObjectIdCounter::model_read();
         object_ids.add_object();
         object_ids.add_volume();
@@ -77,7 +109,7 @@ impl Project {
                 String::new(),
                 Default::default(),
                 crate::RegionOptionOverrides {
-                    extruder: imported.cli_filament_slot,
+                    extruder: filament_slot,
                     ..Default::default()
                 },
             ),

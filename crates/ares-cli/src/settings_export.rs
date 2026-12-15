@@ -21,10 +21,14 @@ pub(super) fn run(
         .unwrap_or_else(|| Path::new("."))
         .join("result.json");
     let project = fs::read(input)?;
-    let opened = CliPresetProject::open(&project, args.allow_newer_file).map_err(|error| {
-        if matches!(error, SliceError::FileVersionNotSupported) {
-            slice_error_to_failure(
+    let opened = CliPresetProject::open_3mf(&project, args.allow_newer_file).map_err(|error| {
+        if matches!(
+            error,
+            SliceError::FileVersionNotSupported | SliceError::ModelRead(_)
+        ) {
+            CliFailure::positional_project_load_error(
                 error,
+                input,
                 &report,
                 #[cfg(target_os = "linux")]
                 0,

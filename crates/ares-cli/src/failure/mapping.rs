@@ -381,7 +381,7 @@ pub(crate) fn slice_error_to_failure(
         | SliceError::InvalidInput(_)
         | SliceError::GcodePathConflict(_)
         | SliceError::SlicingWarningsRejected
-        | SliceError::StlModelRead(_)
+        | SliceError::ModelRead(_)
         | SliceError::Plugin { .. }
         | SliceError::ProjectSlicingIncomplete
         | SliceError::Canceled

@@ -32,7 +32,8 @@ impl<'a> CliUnsliced3mf<'a> {
         }
         let mut saved = None;
         if filename.to_ascii_lowercase().ends_with(".3mf") {
-            let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+            let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)
+                .map_err(SliceError::model_read)?;
             if archive
                 .paths()
                 .any(|path| path.as_str() == "Metadata/model_settings.config")
