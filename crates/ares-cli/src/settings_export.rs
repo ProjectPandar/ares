@@ -73,7 +73,7 @@ pub(super) fn run(
         args.diagnostics.project_vendors(
             opened.upward_source().ok().flatten(),
             (&[], &[]),
-            None,
+            (None, Some(&catalog)),
             Some(&resources),
         );
         opened

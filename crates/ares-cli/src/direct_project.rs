@@ -259,7 +259,7 @@ pub(super) async fn run(
             diagnostics.borrow_mut().project_vendors(
                 source.as_ref(),
                 (&[], &[]),
-                refresh.as_deref(),
+                (refresh.as_deref(), catalog.as_deref()),
                 None,
             );
             let mut sink = directory.map_or(PlateSink::Discard, |_| {

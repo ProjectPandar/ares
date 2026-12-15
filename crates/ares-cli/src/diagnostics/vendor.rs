@@ -1,6 +1,9 @@
 use std::{fs, path::Path};
 
-use ares_core::{LoadSettingsFile, NativeRefreshPresets, PresetVendorMiss, UpwardMachineSource};
+use ares_core::{
+    LoadSettingsFile, NativeRefreshPresets, PresetCatalogHandle, PresetVendorMiss,
+    ProjectPresetLookup, UpwardMachineSource,
+};
 
 use super::DiagnosticLog;
 
@@ -18,12 +21,17 @@ impl DiagnosticLog {
                 filaments,
                 retained_refresh,
                 ..
-            } => self.project_vendors(source, (settings, filaments), *retained_refresh, resources),
+            } => self.project_vendors(
+                source,
+                (settings, filaments),
+                (*retained_refresh, None),
+                resources,
+            ),
             CliPlatesSettings::RetainedRefresh(refresh) => {
-                self.project_vendors(source, (&[], &[]), Some(refresh), resources)
+                self.project_vendors(source, (&[], &[]), (Some(refresh), None), resources)
             }
-            CliPlatesSettings::Embedded { .. } => {
-                self.project_vendors(source, (&[], &[]), None, resources)
+            CliPlatesSettings::Embedded { system_catalog } => {
+                self.project_vendors(source, (&[], &[]), (None, *system_catalog), resources)
             }
             CliPlatesSettings::Catalog { .. } => (),
         }
@@ -33,7 +41,7 @@ impl DiagnosticLog {
         &mut self,
         source: Option<&UpwardMachineSource>,
         files: (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
-        refresh: Option<&NativeRefreshPresets>,
+        (refresh, catalog): (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
         resources: Option<&Path>,
     ) {
         let Some(source) = source.filter(|_| self.debug != 0) else {
@@ -54,12 +62,43 @@ impl DiagnosticLog {
             }
         }
         paths.sort();
-        source.report_vendor_misses(
+        source.visit_project_presets(
             files,
             refresh,
             paths.into_iter().map(|path| fs::read(path).ok()),
-            |miss| self.vendor_miss(miss),
+            |lookup| match lookup {
+                ProjectPresetLookup::VendorMiss(miss) => self.vendor_miss(miss),
+                ProjectPresetLookup::ListedPrinter => {
+                    let catalog = catalog.or_else(|| refresh?.system_catalog.as_ref());
+                    self.printer_variants(source, catalog, &resources);
+                }
+            },
         );
+    }
+
+    fn printer_variants(
+        &mut self,
+        source: &UpwardMachineSource,
+        catalog: Option<&PresetCatalogHandle>,
+        resources: &Path,
+    ) {
+        // Some replacement paths don't need a catalog to apply their overlays.
+        let loaded;
+        let catalog = match catalog {
+            Some(catalog) => catalog,
+            None => {
+                let Ok(system) = crate::project_presets::load_resources_catalog(resources) else {
+                    return;
+                };
+                loaded = system;
+                &loaded
+            }
+        };
+        if let Some((variants, ids)) = source.printer_variant_mismatch(catalog) {
+            self.error(format_args!(
+                "update_non_diff_values_to_base_config size of printer_extruder_variant = {variants}, not equal to size of printer_extruder_id = {ids}"
+            ));
+        }
     }
 
     fn vendor_miss(&mut self, miss: PresetVendorMiss<'_>) {

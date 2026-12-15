@@ -11,6 +11,7 @@ use crate::SliceError;
 /// supply optional machine_full JSON bytes; core never resolves filesystem paths.
 pub struct UpwardMachineSource {
     pub(crate) printer_id: String,
+    pub(crate) printer_variant_counts: (usize, usize),
     pub(crate) process_compatible: bool,
     system_printer: String,
     system_process: String,
@@ -97,6 +98,7 @@ impl UpwardMachineSource {
             )
             .is_ok(),
             printer_id: fields.printer_settings_id,
+            printer_variant_counts: raw.printer_variant_counts(),
             system_printer,
             system_process,
             system_filaments,

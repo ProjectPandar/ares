@@ -10,6 +10,8 @@ mod all_plates_template;
 mod parent;
 #[path = "cli_debug_logfile/saved_template.rs"]
 mod saved_template;
+#[path = "cli_debug_logfile/variant_counts.rs"]
+mod variant_counts;
 #[path = "cli_debug_logfile/vendor.rs"]
 mod vendor;
 
