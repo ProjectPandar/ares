@@ -82,7 +82,8 @@ fn plain(
     arrange_disabled: bool,
     align_to_y_axis: Option<bool>,
 ) -> Result<PlainLoad, SliceError> {
-    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let mut archive =
+        ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     // Members with no live importer branch fall into the final-else
     // skip (`bbs_3mf.cpp:2132-2134`); only sub-model parts under `3D/`
     // stay refused here (external component targets are a separate
@@ -94,27 +95,32 @@ fn plain(
     }) {
         return Err(deferred(&format!("archive member {}", part.as_str())));
     }
-    let relationships = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
+    let relationships = archive
+        .read(&PackagePath::entry(b"_rels/.rels")?)
+        .map_err(SliceError::model_read)?;
     let relationships: super::super::super::relationships::Relationships =
         quick_xml::de::from_reader(relationships.as_slice())
-            .map_err(|err| invalid(err.to_string()))?;
+            .map_err(|err| SliceError::model_read(invalid(err.to_string())))?;
     if relationships
         .resolve_required(
             &PackagePath::root(),
             super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
-        )?
+        )
+        .map_err(SliceError::model_read)?
         .as_str()
         != MODEL
     {
         return Err(deferred("expected one root model relationship"));
     }
-    let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
+    let model_bytes = archive
+        .read(&PackagePath::entry(MODEL.as_bytes())?)
+        .map_err(SliceError::model_read)?;
     // The shared model parse (`XmlRole::Model`) applies the `p:path`
     // literal-view mapping the loader reads (`bbs_3mf.cpp:327`,
     // `:4118-4134`); a bare reader parse would miss build-item paths.
     let doc: ModelDocument<Build<PlainBuildTransform>> =
-        deserialize_xml(&model_bytes, XmlRole::Model)?;
-    doc.validate()?;
+        deserialize_xml(&model_bytes, XmlRole::Model).map_err(SliceError::model_read)?;
+    doc.validate().map_err(SliceError::model_read)?;
     if doc.build.items.is_empty() {
         return Err(deferred("expected one build item"));
     }

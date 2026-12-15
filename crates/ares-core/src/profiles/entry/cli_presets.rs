@@ -22,15 +22,23 @@ impl<'a> CliPresetProject<'a> {
     /// version (`bbs_3mf.cpp:1537-1550, 1944-1947`) before reading meshes,
     /// without running the normative `post_process` check yet.
     pub fn open(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        let loaded = if InputFormat::detect(input) == InputFormat::ThreeMf {
-            Some(Box::new(LoadedProfileProject::open(
-                input,
-                !allow_newer_file,
-            )?))
+        if InputFormat::detect(input) == InputFormat::ThreeMf {
+            Self::open_3mf(input, allow_newer_file)
         } else {
-            None
-        };
-        Ok(Self { input, loaded })
+            Ok(Self {
+                input,
+                loaded: None,
+            })
+        }
+    }
+
+    /// Open a positional 3MF even if its ZIP signature is missing.
+    pub fn open_3mf(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
+        let loaded = LoadedProfileProject::open(input, !allow_newer_file)?;
+        Ok(Self {
+            input,
+            loaded: Some(Box::new(loaded)),
+        })
     }
 
     /// Import 3MF geometry and check embedded scripts before preset reads

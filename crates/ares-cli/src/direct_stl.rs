@@ -103,6 +103,7 @@ pub(super) async fn run(
         || clone_objects::active(&args);
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
+        obj,
         mut models,
         mut imported,
         laid,
@@ -250,7 +251,7 @@ pub(super) async fn run(
                         0,
                     )
                 }
-                SliceError::StlModelRead(_) => CliFailure::invalid_stl_input(
+                SliceError::ModelRead(_) => CliFailure::invalid_model_input(
                     &args.inputs[0],
                     #[cfg(target_os = "linux")]
                     &output,
@@ -293,7 +294,16 @@ pub(super) async fn run(
         };
         if models.is_empty() {
             timer = time_limit::SliceTimer::start(limit);
-            let processed = if let Some(imported) = &imported {
+            let processed = if obj {
+                ares_core::slice_obj_with_load_settings_processed(
+                    &single_input,
+                    request,
+                    GenerationMetadata::default(),
+                    context,
+                    args.export_statistics,
+                )
+                .await
+            } else if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_load_settings_processed(
                     imported,
                     request,

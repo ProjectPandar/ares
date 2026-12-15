@@ -35,8 +35,8 @@ pub fn export_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let model = crate::ImportedStl::read(input.as_ref(), filename)
-        .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+    let model =
+        crate::ImportedStl::read(input.as_ref(), filename).map_err(SliceError::model_read)?;
     let request = LoadSettingsSliceRequest {
         filename,
         catalog_json: None,
@@ -280,6 +280,25 @@ pub async fn slice_imported_stl_with_load_settings_processed(
         request,
         None,
         true,
+        |source| slice_source(source, metadata, record_moves, context),
+    )
+}
+
+/// Slice a single untextured positional OBJ with its supplied presets.
+pub async fn slice_obj_with_load_settings_processed(
+    input: &[u8],
+    request: LoadSettingsSliceRequest<'_>,
+    metadata: GenerationMetadata,
+    context: SlicerContext<'_>,
+    record_moves: bool,
+) -> Result<crate::ProcessedGCode, SliceError> {
+    let volume =
+        crate::project::obj::read(input, request.filename).map_err(SliceError::model_read)?;
+    with_load_settings_source(
+        (ProjectInput::ImportedObj(&volume), &[], None),
+        request,
+        None,
+        false,
         |source| slice_source(source, metadata, record_moves, context),
     )
 }

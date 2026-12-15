@@ -15,7 +15,7 @@ pub(super) fn import_models(
         .into_iter()
         .map(|(bytes, name)| {
             let mut model = ImportedStl::read(&bytes, name)
-                .map_err(|error| ares_core::SliceError::StlModelRead(Box::new(error)))?;
+                .map_err(|error| ares_core::SliceError::ModelRead(Box::new(error)))?;
             let source_offset = model.source_offset();
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
