@@ -1,18 +1,20 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
-use super::{decode, encode_array, is_string_array};
+use super::{decode, encode_array, is_string_array, scalar_token, wire};
 use crate::ConfigSubstitution;
 use crate::options::registry::{
     OptionDefinition, OptionValueKind, option_definition, option_metadata,
 };
 use crate::project::raw_settings::RawConfigValue;
 
-/// Unlike `Config.cpp:1052-1058`, keep loading the remaining embedded options.
-pub(crate) fn reset_malformed_embedded_values(
+/// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
+/// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
+pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
-) -> Result<Vec<ConfigSubstitution>, String> {
+) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
     let mut substitutions = Vec::new();
-    for (key, value) in values {
+    let mut interrupted_at = None;
+    for (key, value) in values.iter_mut() {
         let Some(definition) = option_definition(key) else {
             continue;
         };
@@ -26,14 +28,83 @@ pub(crate) fn reset_malformed_embedded_values(
             {
                 std::mem::take(text)
             }
-            _ => continue,
+            _ => {
+                if let Some(partial) = interrupted_numeric_value(definition, value)? {
+                    *value = partial;
+                    interrupted_at = Some(definition.key);
+                    break;
+                }
+                continue;
+            }
         };
         let default_wire = definition.default_wire_value;
         *value = decode(definition.kind, default_wire)
             .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
         substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
     }
-    Ok(substitutions)
+    if let Some(last) = interrupted_at {
+        values.retain(|key, _| key.as_str() <= last);
+    }
+    Ok((substitutions, interrupted_at))
+}
+
+fn interrupted_numeric_value(
+    definition: &OptionDefinition,
+    value: &RawConfigValue,
+) -> Result<Option<RawConfigValue>, String> {
+    use OptionValueKind as Kind;
+    let kind = definition.kind;
+    let vector = match kind {
+        Kind::Float | Kind::FloatOrPercent | Kind::Percent | Kind::Int => false,
+        Kind::Ints | Kind::Floats | Kind::Percents => true,
+        Kind::FloatsOrPercents if option_metadata(definition.key).is_some_and(|m| !m.nullable) => {
+            true
+        }
+        _ => return Ok(None),
+    };
+    let token = match value {
+        RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
+        // Only non-nullable nil interrupts the vector. Other elements are
+        // appended without checking failbit (Config.hpp:943–954,1122–1133).
+        RawConfigValue::List(items)
+            if vector
+                && items
+                    .iter()
+                    .all(|item| matches!(item, RawConfigValue::Text(s) if !s.contains("nil"))) =>
+        {
+            return Ok(None);
+        }
+        RawConfigValue::List(items) if is_string_array(items) => {
+            Cow::Owned(encode_array(kind, items)?)
+        }
+        _ => return Ok(None),
+    };
+    if token.contains('%')
+        && crate::options::legacy::erases_percentage_for_absolute_keys(definition.key)
+    {
+        return Ok(None);
+    }
+    if !vector {
+        // Config.cpp:665,1725–1745 creates the option before extraction.
+        // Its default prevents a later system preset from filling this key.
+        if scalar_token(kind, &token).is_ok_and(|s| wire::validate_lexical(kind, &s).is_ok()) {
+            return Ok(None);
+        }
+        return decode(kind, definition.default_wire_value).map(Some);
+    }
+    // Config.hpp:932–958,1116–1136 clears the vector, then appends up to nil.
+    let mut offset = 0;
+    for item in token.split_terminator(',') {
+        if item.trim() == "nil" {
+            return if offset == 0 {
+                Ok(Some(RawConfigValue::List(Vec::new())))
+            } else {
+                decode(kind, &token[..offset - 1]).map(Some)
+            };
+        }
+        offset += item.len() + 1;
+    }
+    Ok(None)
 }
 
 /// Check JSON types before the array wire encoder, which also rejects some

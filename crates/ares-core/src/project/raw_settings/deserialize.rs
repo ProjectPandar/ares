@@ -14,17 +14,26 @@ impl ProjectSettingsRaw {
         bytes: &[u8],
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
         let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        let substitutions = raw.reset_malformed_embedded_values()?;
-        if let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve") {
+        let substitutions = raw.load_embedded_values()?;
+        if !raw.load_interrupted()
+            && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
+        {
             sanitize_embedded_curves(curves);
         }
         Ok((raw, substitutions))
     }
 
-    pub(in crate::project) fn reset_malformed_embedded_values(
+    pub(in crate::project) fn load_interrupted(&self) -> bool {
+        self.2.is_some()
+    }
+
+    pub(in crate::project) fn load_embedded_values(
         &mut self,
     ) -> Result<Vec<crate::ConfigSubstitution>, String> {
-        crate::options::json_deserialize::reset_malformed_embedded_values(&mut self.0)
+        let (substitutions, interrupted_at) =
+            crate::options::json_deserialize::load_embedded_values(&mut self.0)?;
+        self.2 = interrupted_at;
+        Ok(substitutions)
     }
 }
 
