@@ -281,6 +281,14 @@ fn assignment_hash((nozzle, bits): (u64, u64)) -> u64 {
 }
 
 pub(super) fn solve(context: &Context) -> Vec<usize> {
+    // FilamentGroup.cpp:334–340,391–394: k = 1 leaves one assignment.
+    if context.nozzle_groups.len() == 1 {
+        let mut map = vec![context.master; context.total];
+        for &id in &context.used {
+            map[id] = 0;
+        }
+        return map;
+    }
     if context.use_kmedoids {
         return super::kmedoids::solve(context, &unplaceable_limits(context));
     }
