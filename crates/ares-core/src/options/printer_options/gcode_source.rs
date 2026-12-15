@@ -25,6 +25,7 @@ declare_option_group! {
     pub struct PrinterGCodeSourceOptions, PrinterGCodeSourceOptionsBuilder {
         before_layer_change_gcode => "before_layer_change_gcode": OrcaString = string(""),
         printing_by_object_gcode => "printing_by_object_gcode": OrcaString = string(""),
+        enable_pre_heating => "enable_pre_heating": OrcaBool = OrcaBool(false),
         machine_end_gcode => "machine_end_gcode": OrcaString = string("M104 S0 ; turn off temperature\nG28 X0  ; home X axis\nM84     ; disable motors\n"),
         fan_kickstart => "fan_kickstart": OrcaFloat = OrcaFloat(0.0),
         fan_speedup_overhangs => "fan_speedup_overhangs": OrcaBool = OrcaBool(true),
@@ -103,9 +104,10 @@ declare_option_group! {
 }
 
 impl PrinterGCodeSourceOptions {
-    pub const DECLARATION_ORDER: [&'static str; 73] = [
+    pub const DECLARATION_ORDER: [&'static str; 74] = [
         "before_layer_change_gcode",
         "printing_by_object_gcode",
+        "enable_pre_heating",
         "machine_end_gcode",
         "fan_kickstart",
         "fan_speedup_overhangs",

@@ -7,7 +7,7 @@ impl Serialize for PrinterGCodeSourceOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(73))?;
+        let mut map = serializer.serialize_map(Some(74))?;
         map.serialize_entry("auxiliary_fan", &self.auxiliary_fan)?;
         map.serialize_entry("bed_temperature_formula", &self.bed_temperature_formula)?;
         map.serialize_entry("before_layer_change_gcode", &self.before_layer_change_gcode)?;
@@ -28,6 +28,7 @@ impl Serialize for PrinterGCodeSourceOptions {
             "enable_power_loss_recovery",
             &self.enable_power_loss_recovery,
         )?;
+        map.serialize_entry("enable_pre_heating", &self.enable_pre_heating)?;
         map.serialize_entry("extra_loading_move", &self.extra_loading_move)?;
         map.serialize_entry("extruder_type", &self.extruder_type)?;
         map.serialize_entry("fan_kickstart", &self.fan_kickstart)?;
