@@ -99,9 +99,8 @@ fn average_normal(points: &[[f64; 3]]) -> Option<[f64; 3]> {
     Some(sum.map(|value| value / count as f64))
 }
 
-/// `is_planar_2`: covariance minors over the points with the
-/// first repeated at the end, and mean squared distance to the
-/// centroid plane against `(bbox_diagonal/4)^2`.
+/// CGAL uses box corners 0 and 5, which differ only in Z
+/// (`triangulate_hole.h:210–212`, `Cartesian/Iso_cuboid_3.h:237–247`).
 fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
     let count = points.len() as f64;
     let centroid = points.iter().fold([0.0; 3], |acc, p| {
@@ -112,7 +111,11 @@ fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
         ]
     });
     let mut cov = [[0.0; 3]; 3];
+    let mut min_z = points[0][2];
+    let mut max_z = min_z;
     for p in points.iter().chain(std::iter::once(&points[0])) {
+        min_z = min_z.min(p[2]);
+        max_z = max_z.max(p[2]);
         let d = minus(*p, centroid);
         for i in 0..3 {
             for j in 0..3 {
@@ -137,17 +140,7 @@ fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
         .map(|p| dot(minus(*p, centroid), normal).powi(2))
         .sum::<f64>()
         / count;
-    let diagonal_sq: f64 = (0..3)
-        .map(|axis| {
-            let lo = points.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
-            let hi = points
-                .iter()
-                .map(|p| p[axis])
-                .fold(f64::NEG_INFINITY, f64::max);
-            (hi - lo).powi(2)
-        })
-        .sum();
-    mean_sq <= diagonal_sq / 16.0
+    mean_sq <= (max_z - min_z).powi(2) / 16.0
 }
 
 /// Filtered orientation sign of projected points: the f64
