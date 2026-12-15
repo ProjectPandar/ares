@@ -162,6 +162,8 @@ mod cli_enable_timelapse;
 mod cli_export_datadir;
 #[path = "cli_export_settings_stl.rs"]
 mod cli_export_settings_stl;
+#[path = "cli_export_system_presets.rs"]
+mod cli_export_system_presets;
 #[path = "cli_export_user_presets.rs"]
 mod cli_export_user_presets;
 #[path = "cli_info.rs"]
