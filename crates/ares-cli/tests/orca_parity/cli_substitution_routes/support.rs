@@ -77,7 +77,7 @@ pub(super) fn check(label: &str, saved: Saved, native: &[&str], ares: &[&str], o
         .unwrap();
         let output = run(bin, root, engine, &argv);
         let saved_cwd = root.join(engine).join("cwd");
-        check_outcome(outcome, engine, &saved_cwd, &output);
+        check_outcome(outcome, &saved_cwd, &output);
         let stderr = std::str::from_utf8(&output.stderr).unwrap();
         let substitutions: Vec<_> = stderr
             .lines()
@@ -91,7 +91,7 @@ pub(super) fn check(label: &str, saved: Saved, native: &[&str], ares: &[&str], o
             substitutions, expected,
             "{label}: {engine} load stderr in {root:?}"
         );
-        if matches!(outcome, Outcome::MissingPreset) && engine == "ares" {
+        if matches!(outcome, Outcome::MissingPreset) {
             assert!(
                 stderr.starts_with(&expected_stderr) && stderr.contains("missing-machine.json"),
                 "{label}: {stderr}"
@@ -101,6 +101,9 @@ pub(super) fn check(label: &str, saved: Saved, native: &[&str], ares: &[&str], o
         let bytes = fs::read(&path)
             .unwrap_or_else(|error| panic!("{label}: missing report at {path:?}: {error}"));
         let result: Value = serde_json::from_slice(&bytes).unwrap();
+        if matches!(outcome, Outcome::MissingPreset) {
+            assert_eq!(result["return_code"], -3, "{path:?}");
+        }
         assert_eq!(
             result["warnings"], expected_records,
             "{label}: load warning records in {path:?}"
@@ -108,12 +111,11 @@ pub(super) fn check(label: &str, saved: Saved, native: &[&str], ares: &[&str], o
     }
 }
 
-fn check_outcome(outcome: Outcome, engine: &str, cwd: &Path, output: &Output) {
+fn check_outcome(outcome: Outcome, cwd: &Path, output: &Output) {
     let code = match outcome {
         Outcome::Fail(code) => code,
         Outcome::BlockedArchive => 243,
-        Outcome::MissingPreset if engine == "native" => 253,
-        Outcome::MissingPreset => 1,
+        Outcome::MissingPreset => 253,
         _ => 0,
     };
     assert_eq!(
