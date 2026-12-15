@@ -30,19 +30,39 @@ enum SinkState {
 /// create or overwrite the target path. Regular-file destinations stage to a
 /// sibling `.tmp` file (`GCode.cpp:2911-2965`) and atomically rename on
 /// [`Self::commit`]; dropping without committing removes the staged file.
-pub(crate) struct AtomicFileSink {
+pub(crate) struct AtomicFileSink<'a> {
     target: PathBuf,
-    create_parent: bool,
+    prepare_parent: Option<&'a dyn Fn() -> io::Result<()>>,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
 }
 
-impl AtomicFileSink {
+// GCode.cpp:2904–2908 checks the parent at export, after project diagnostics.
+pub(crate) fn prepare_parent(
+    directory: Option<&Path>,
+    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+) -> io::Result<()> {
+    if let Some(parent) = directory
+        && !parent.as_os_str().is_empty()
+        && !parent.exists()
+    {
+        fs::create_dir(parent)?;
+        if let Some(log) = diagnostics {
+            log.error(format_args!(
+                "[WARNING]: the parent path {} is not there, create it!",
+                parent.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl<'a> AtomicFileSink<'a> {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            create_parent: false,
+            prepare_parent: None,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
@@ -52,10 +72,11 @@ impl AtomicFileSink {
     pub(crate) fn new_with_parent(
         target: PathBuf,
         error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
+        prepare_parent: &'a dyn Fn() -> io::Result<()>,
     ) -> Self {
         Self {
             target,
-            create_parent: true,
+            prepare_parent: Some(prepare_parent),
             state: SinkState::Unopened,
             error_slot,
             last_error: None,
@@ -98,16 +119,7 @@ impl AtomicFileSink {
     }
 
     fn prepare_parent(&self) -> io::Result<()> {
-        let Some(parent) = self.target.parent() else {
-            return Ok(());
-        };
-        if parent.as_os_str().is_empty() {
-            return Ok(());
-        }
-        if self.create_parent && !parent.exists() {
-            fs::create_dir(parent)?;
-        }
-        Ok(())
+        self.prepare_parent.map_or(Ok(()), |prepare| prepare())
     }
 
     fn open_if_needed(&mut self) -> io::Result<()> {
@@ -158,7 +170,7 @@ impl AtomicFileSink {
     }
 }
 
-impl GCodeSink for AtomicFileSink {
+impl GCodeSink for AtomicFileSink<'_> {
     fn write_chunk(&mut self, chunk: &[u8]) -> Result<(), SliceError> {
         if chunk.is_empty() {
             return Ok(());
@@ -190,19 +202,19 @@ impl GCodeSink for AtomicFileSink {
     }
 }
 
-impl Drop for AtomicFileSink {
+impl Drop for AtomicFileSink<'_> {
     fn drop(&mut self) {
         self.cleanup();
     }
 }
 
 /// Plate output sink for runs where `--outputdir` is optional.
-pub(crate) enum PlateSink {
-    File(AtomicFileSink),
+pub(crate) enum PlateSink<'a> {
+    File(AtomicFileSink<'a>),
     Discard,
 }
 
-impl PlateSink {
+impl PlateSink<'_> {
     pub(crate) fn take_error(&mut self) -> Option<io::Error> {
         match self {
             Self::File(sink) => sink.take_error(),
@@ -218,7 +230,7 @@ impl PlateSink {
     }
 }
 
-impl GCodeSink for PlateSink {
+impl GCodeSink for PlateSink<'_> {
     fn write_chunk(&mut self, chunk: &[u8]) -> Result<(), SliceError> {
         match self {
             Self::File(sink) => sink.write_chunk(chunk),

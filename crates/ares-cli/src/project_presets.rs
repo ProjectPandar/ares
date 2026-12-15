@@ -125,7 +125,7 @@ pub(super) fn slice(
         Buffered(ares_core::ProcessedGCode),
         Streamed(
             ares_core::StreamedGCode,
-            crate::gcode_file_sink::AtomicFileSink,
+            crate::gcode_file_sink::AtomicFileSink<'static>,
         ),
     }
     let result = match entry {

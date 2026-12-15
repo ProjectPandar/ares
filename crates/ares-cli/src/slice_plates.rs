@@ -215,6 +215,9 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
+    let prepare_parent = || {
+        crate::gcode_file_sink::prepare_parent(directory, diagnostics.borrow_mut().as_deref_mut())
+    };
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
         #[cfg(target_os = "linux")]
         pipe.select_saved_plate(plate, _count);
@@ -223,6 +226,7 @@ pub(super) fn run(
                 crate::gcode_file_sink::AtomicFileSink::new_with_parent(
                     directory.join(format!("plate_{plate}.gcode")),
                     Some(Rc::clone(&sink_error)),
+                    &prepare_parent,
                 ),
             ),
             None => crate::gcode_file_sink::PlateSink::Discard,
@@ -350,9 +354,7 @@ pub(super) fn run(
                     if matches!(reason.as_ref(), SliceError::CustomGCode { .. })
                         && let Some(diagnostics) = diagnostics
                     {
-                        diagnostics.error(format_args!(
-                            "found slicing or export error for partplate {plate}"
-                        ));
+                        diagnostics.template_error(directory, plate);
                     }
                     slice_error_to_failure(
                         *reason,
