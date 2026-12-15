@@ -184,3 +184,6 @@ mod global_extruder_normalization;
 mod height_range_extruder_above_count;
 #[path = "scarf_min_length_zero.rs"]
 mod scarf_min_length_zero;
+
+#[path = "curl_source_order.rs"]
+mod curl_source_order;
