@@ -1,8 +1,8 @@
 use std::{io, path::Path};
 
 use ares_core::{
-    GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError,
-    SlicedPlate, SlicedStlPlate, SlicerContext,
+    GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
+    SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
@@ -96,10 +96,9 @@ pub(super) async fn run(
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
     let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(&args);
-    let placement = args.arrange.placement(multiple || single_loaded_stl_slice);
     let plate_batch = multiple
         || selection > 1
-        || placement == Placement::Arrange
+        || (single_loaded_stl_slice && !args.arrange.disabled())
         || clone_objects::active(&args);
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
@@ -288,7 +287,9 @@ pub(super) async fn run(
             filaments: &filaments,
             plate: None,
             overrides: &args.print_overrides,
-            placement,
+            placement: args
+                .arrange
+                .placement(multiple || single_loaded_stl_slice || obj),
             orient,
             sliced_plate: &mut sliced_plate,
         };
