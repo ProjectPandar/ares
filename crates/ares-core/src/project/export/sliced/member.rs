@@ -111,6 +111,7 @@ pub fn export_sliced_3mf(
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),
             plate_settings: Vec::new(),
+            custom_gcodes: None,
         },
         SavedArchiveExtras::default(),
     )
