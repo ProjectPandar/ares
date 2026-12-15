@@ -12,6 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod export;
+pub(super) use export::ExportPresets;
+
 pub(crate) struct ReadPresetFile {
     pub label: String,
     pub json: String,
@@ -183,21 +186,12 @@ pub(super) fn read_preset_files(
         .iter()
         .map(|label| {
             let label = label.as_ref();
-            let (json, source_identity) = if label.is_empty() {
-                (String::new(), None)
-            } else {
-                let (json, identity) = read_preset_source(Path::new(label)).map_err(|error| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("Loading setting file \"{label}\" failed: {error}"),
-                    )
-                })?;
-                (json, Some(identity))
-            };
-            Ok(ReadPresetFile {
-                label: label.to_owned(),
-                json,
-                source_identity,
+            ReadPresetFile::read(label).map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Loading setting file \"{label}\" failed: {error}"),
+                )
+                .into()
             })
         })
         .collect()
@@ -218,7 +212,7 @@ pub(super) fn load<'a>(
             None => continue,
             Some(PresetInheritanceSource::User) => {
                 if !users_loaded && let Some(datadir) = datadir {
-                    load_user_presets(datadir, &mut sources)?;
+                    load_user_presets(datadir, file.label, &mut sources)?;
                     users_loaded = true;
                 }
                 continue;
@@ -258,10 +252,12 @@ pub(super) fn load<'a>(
 
 fn load_user_presets(
     datadir: &Path,
+    label: &str,
     sources: &mut LoadedPresetSources,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let system = datadir.join("system");
-    let mut vendors = fs::read_dir(&system)?
+    let mut vendors = fs::read_dir(&system)
+        .map_err(|error| export::directory_error(label, &system, error))?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<Result<Vec<_>, _>>()?;
     vendors.retain(|path| path.extension().and_then(|value| value.to_str()) == Some("json"));

@@ -39,15 +39,18 @@ impl Project {
 }
 
 impl ProjectObject {
-    /// `ModelObject::print_info` over the raw mesh: model-part volumes merged under
-    /// their volume transforms (`ModelObject::raw_mesh`, `Model.cpp:1690-1701`).
     pub fn print_info_text(&self) -> Result<String, SliceError> {
+        self.print_info_for_source(&self.source_model_path)
+    }
+
+    /// Use the positional model path for saved archives (Model.cpp:2564–2603).
+    pub fn print_info_for_source(&self, source: &str) -> Result<String, SliceError> {
         let volumes: Vec<&ProjectVolume> = self
             .volumes
             .iter()
             .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
             .collect();
-        raw_mesh_print_info_text(&self.source_model_path, &volumes)
+        raw_mesh_print_info_text(source, &volumes)
     }
 }
 

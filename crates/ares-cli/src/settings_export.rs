@@ -1,11 +1,11 @@
 use std::{fs, io, io::Write, path::Path};
 
-use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
+use ares_core::{CliPresetProject, ConfigOverrides, SliceError};
 
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::{self, as_load_settings_files, borrow_preset_labels},
+    preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 pub(super) fn run(
@@ -37,18 +37,7 @@ pub(super) fn run(
             io::Error::other(error).into()
         }
     })?;
-    let settings = args.load_settings.as_deref().map(borrow_preset_labels);
-    let filaments = args.load_filaments.as_deref().map(borrow_preset_labels);
-    let is_pair =
-        |labels: &[&str]| labels.len() == 2 && labels.iter().all(|label| !label.is_empty());
-    let explicit = destination != Path::new("-")
-        && match (settings.as_deref(), filaments.as_deref()) {
-            (Some(settings), filaments) => is_pair(settings) && filaments.is_none_or(is_pair),
-            (None, Some(filaments)) => {
-                is_pair(filaments) && opened.bbl_embedded_filament_count() == Some(filaments.len())
-            }
-            (None, None) => false,
-        };
+    let explicit = args.load_settings.is_some() || args.load_filaments.is_some();
     let context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0));
@@ -62,15 +51,7 @@ pub(super) fn run(
         post_process?;
     }
     let json = if explicit && opened.is_bbl_family_3mf() {
-        export_explicit(
-            opened,
-            (
-                settings.as_deref().unwrap_or_default(),
-                filaments.as_deref().unwrap_or_default(),
-            ),
-            args,
-            overrides,
-        )?
+        export_explicit(opened, args, overrides, &report)?
     } else {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
@@ -98,35 +79,24 @@ pub(super) fn run(
 
 fn export_explicit(
     project: CliPresetProject<'_>,
-    (settings, filaments): (&[&str], &[&str]),
     args: &DirectSliceArgs,
     overrides: &ConfigOverrides,
+    report: &Path,
 ) -> Result<Vec<u8>, CliFailure> {
-    let settings_files = preset_sources::read_preset_files(settings)?;
-    let filament_files = preset_sources::read_preset_files(filaments)?;
-    let settings = as_load_settings_files(&settings_files);
-    let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = preset_sources::load(
-        args.datadir.as_deref(),
-        settings.iter().chain(&filaments).copied(),
-    )
-    .map_err(|error| io::Error::other(error.to_string()))?;
+    let files = ExportPresets::read(args, report)?;
+    let settings = as_load_settings_files(&files.settings);
+    let filaments = as_load_settings_files(&files.filaments);
     project
         .export_settings_with_load_settings(
-            &LoadSettingsRequest {
-                loaded_sources: Some(&loaded_sources),
-                settings: &settings,
-                filaments: &filaments,
-            },
+            &files.request(&settings, &filaments),
             args.enable_timelapse,
             overrides,
         )
         .map_err(|error| match error {
-            SliceError::ProcessNotCompatible if settings.is_empty() => {
-                let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+            SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
                 slice_error_to_failure(
                     error,
-                    &dir.join("plate_1.gcode"),
+                    report,
                     #[cfg(target_os = "linux")]
                     0,
                 )

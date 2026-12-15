@@ -42,7 +42,17 @@ pub fn export_stls<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false, orient)
+    export_models(inputs, repair, false, orient, None)
+}
+
+/// Apply the explicit printer's bed geometry to saved projects before STL export.
+pub fn export_stls_with_presets<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    presets: &LoadSettingsRequest<'_>,
+    repair: bool,
+    orient: bool,
+) -> Result<Vec<StlExport>, SliceError> {
+    export_models(inputs, repair, false, orient, Some(presets))
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries
@@ -62,7 +72,7 @@ pub fn export_stls_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, false, true, orient)
+    export_models(inputs, false, true, orient, None)
 }
 
 /// Export STL and plain 3MF inputs with the default arranged placement
@@ -142,7 +152,7 @@ fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        let input_objects = geometry::load(input, filename, unit, false)?;
+        let input_objects = geometry::load(input, filename, unit, false, None)?;
         if input_objects.iter().any(|mesh| mesh.from_saved_project) {
             return Err(unsupported("saved STL export does not support arrangement"));
         }
@@ -216,6 +226,7 @@ fn export_models<'a>(
     repair: bool,
     convert_unit: bool,
     orient: bool,
+    presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     if orient && repair {
         return Err(unsupported("STL export orientation with repair"));
@@ -277,14 +288,14 @@ fn export_models<'a>(
             // plain-decomposition orientation models. The inferred unit
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
-            let meshes = geometry::load(input, filename, unit, false)?;
+            let meshes = geometry::load(input, filename, unit, false, None)?;
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
             }
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            objects.extend(geometry::load(input, filename, unit, repair)?);
+            objects.extend(geometry::load(input, filename, unit, repair, presets)?);
         }
     }
     // Orientation rotates volumes, then recenters and grounds

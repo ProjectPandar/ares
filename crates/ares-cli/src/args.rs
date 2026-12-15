@@ -22,26 +22,30 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
     let matches = print_options::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if cli.command.is_none() {
+        cli.direct.datadir = cli
+            .direct
+            .datadir
+            .filter(|path| !path.as_os_str().is_empty());
         let args = &cli.direct;
-        if args.selection.is_some()
-            && args
-                .datadir
-                .as_ref()
-                .is_some_and(|path| path.as_os_str().is_empty())
-        {
-            print_options::command()
-                .mut_arg("datadir", |arg| {
-                    arg.value_parser(clap::value_parser!(PathBuf))
-                })
-                .get_matches();
-        }
         if args.datadir.is_some()
             && args.selection.is_none()
             && !args.export_stl
             && args.export_stls.is_none()
-            && !args.standalone_export()
+            && (args.inspect_mesh
+                || args.inspect_paint.is_some()
+                || args.uptodate
+                || args.uptodate_settings.is_some()
+                || args.uptodate_filaments.is_some()
+                || args.project_actions.skip_modified_gcodes
+                || (!args.info
+                    && args.load_settings.is_none()
+                    && args.load_filaments.is_none()
+                    && args
+                        .inputs
+                        .iter()
+                        .any(|path| crate::input_extension(path).as_deref() == Some("3mf"))))
         {
-            // Keep the slice requirement where an export can consult the preset bundle.
+            // Retained preset refresh still needs the installed vendor lookup.
             print_options::command()
                 .mut_arg("datadir", |arg| arg.requires("selection"))
                 .get_matches();
@@ -158,7 +162,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) clone_objects: Vec<i32>,
-    /// Data directory for slicing and standalone exports.
+    /// Data directory for slicing and export preset lookup.
     #[arg(long, value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) datadir: Option<PathBuf>,
     /// Export effective settings to FILE, or to stdout with '-'.
@@ -292,37 +296,4 @@ pub(crate) struct DirectSliceArgs {
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls"])]
     #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls"])]
     pub(crate) inputs: Vec<PathBuf>,
-}
-
-impl DirectSliceArgs {
-    fn standalone_export(&self) -> bool {
-        !self.inspect_mesh
-            && self.inspect_paint.is_none()
-            && !self.uptodate
-            && self.uptodate_settings.is_none()
-            && self.uptodate_filaments.is_none()
-            && !self.project_actions.skip_modified_gcodes
-            && !self.inputs.is_empty()
-            && self
-                .inputs
-                .iter()
-                .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-            && self
-                .load_settings
-                .iter()
-                .chain(&self.load_filaments)
-                .flatten()
-                .all(|label| {
-                    // OrcaSlicer.cpp:2118–2123 bypasses lookup for typed files without a parent.
-                    std::fs::read(label)
-                        .ok()
-                        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-                        .is_some_and(|preset| {
-                            matches!(
-                                preset["type"].as_str(),
-                                Some("machine" | "process" | "filament")
-                            ) && preset.get("inherits").is_none_or(|parent| parent == "")
-                        })
-                })
-    }
 }
