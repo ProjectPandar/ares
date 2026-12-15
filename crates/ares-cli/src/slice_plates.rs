@@ -25,9 +25,7 @@ pub(super) fn run(
     (context, warnings): (SlicerContext<'_>, &mut crate::PositionalWarnings),
 ) -> Result<(), CliFailure> {
     let directory = args.directory;
-    let result_path = directory
-        .unwrap_or_else(|| Path::new("."))
-        .join("plate_1.gcode");
+    let result_path = directory.unwrap_or(Path::new(".")).join("plate_1.gcode");
     let filename = args
         .input
         .file_name()
@@ -190,8 +188,11 @@ pub(super) fn run(
             log.warning(format_args!("got warnings: {warning}"));
         }
     };
-    let no_check = args.no_check;
-    let strict = args.strict;
+    let log_tool = |command: &str| {
+        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
+            log.invalid_tool(directory, command);
+        }
+    };
     let request = CliPlatesRequest {
         selection,
         filename,
@@ -204,9 +205,9 @@ pub(super) fn run(
             report: &mut upward_report,
         },
     };
-    let metadata = GenerationMetadata::default();
     let context = context
         .with_downward_check(&targets, &mut downward_report)
+        .with_invalid_tool(&log_tool)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -249,7 +250,7 @@ pub(super) fn run(
                 },
                 |diagnostics| {
                     crate::failure::slicing::check_direct(
-                        (diagnostics, no_check, strict),
+                        (diagnostics, args.no_check, args.strict),
                         #[cfg(target_os = "linux")]
                         &result_path,
                         (plate, report),
@@ -290,7 +291,7 @@ pub(super) fn run(
         };
     let result = admitted.slice_plates_to_sink_with_count(
         request,
-        metadata,
+        GenerationMetadata::default(),
         context,
         (make_sink, on_complete),
     );
@@ -315,7 +316,7 @@ pub(super) fn run(
             && let Some(diagnostics) = diagnostics.as_deref_mut()
         {
             publish_failure = crate::failure::slicing::check_direct(
-                (diagnostics, no_check, strict),
+                (diagnostics, args.no_check, args.strict),
                 &result_path,
                 (error.plate, &error.report),
                 &[],
