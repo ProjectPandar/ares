@@ -269,10 +269,18 @@ pub(crate) struct FilamentInfo {
     pub(crate) filament_type: String,
     pub(crate) color: String,
     pub(crate) filament_id: String,
+    pub(crate) nozzle: FilamentNozzles,
     pub(crate) used_m: f64,
     pub(crate) used_g: f64,
     pub(crate) used_for_object: bool,
     pub(crate) used_for_support: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct FilamentNozzles {
+    pub(crate) group_ids: Vec<usize>,
+    pub(crate) diameter: f64,
+    pub(crate) volume: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -287,7 +295,8 @@ pub(crate) struct MixedFilamentInfo {
 pub(crate) struct SliceInfoVectors {
     pub(crate) extruder_types: Vec<i32>,
     pub(crate) nozzle_volume_types: Vec<i32>,
-    pub(crate) nozzle_diameters: String,
+    pub(crate) nozzle_diameters: Vec<f64>,
+    pub(crate) has_multi_nozzle_extruder: bool,
     pub(crate) limit_filament_maps: Vec<u64>,
 }
 

@@ -35,6 +35,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) slice_info_vectors: crate::gcode_processor::SliceInfoVectors,
+    pub(crate) filament_nozzles: Vec<crate::gcode_processor::FilamentNozzles>,
     pub(crate) resolved_filament_map: Vec<i32>,
     pub(crate) resolved_volume_map: Vec<i32>,
     pub(crate) filament_sequence: Vec<u32>,
