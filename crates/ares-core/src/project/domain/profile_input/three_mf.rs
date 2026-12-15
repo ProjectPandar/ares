@@ -23,11 +23,20 @@ impl Project {
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
         upward_report: Option<&mut Vec<String>>,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let project = match loaded {
-            Some(project) => project.into_profile_project()?,
-            None => crate::project::load_project_for_profiles(input)?,
+        let (project, original) = match loaded {
+            Some(mut loaded) => {
+                let original = loaded.replacement_upward.take();
+                (loaded.into_profile_project()?, original)
+            }
+            None => (crate::project::load_project_for_profiles(input)?, None),
         };
-        Self::with_3mf_profiles(project, profile, overrides, (plate, edits), upward_report)
+        Self::with_3mf_profiles(
+            project,
+            profile,
+            overrides,
+            (plate, edits),
+            (upward_report, original),
+        )
     }
 
     pub(crate) fn with_3mf_profiles(
@@ -35,7 +44,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
-        upward_report: Option<&mut Vec<String>>,
+        (upward_report, original): (Option<&mut Vec<String>>, Option<Vec<String>>),
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let SelectedProfile {
             settings,
@@ -62,19 +71,17 @@ impl Project {
                 project.documents.bbl_family_3mf,
             )?;
         }
-        let retained_names = load_names.filter(|names| names.embedded.is_some());
-        // OrcaSlicer.cpp:3005 precedes retained preset refresh at :3164–3200.
-        if retained_names.is_some()
+        // OrcaSlicer.cpp:3005 captures the original list even when every
+        // filament is replaced. Retained preset refresh follows later.
+        if project.documents.bbl_family_3mf
+            && load_names.is_some()
             && let Some(report) = upward_report
         {
-            *report = embedded_raw
-                .get("upward_compatible_machine")
-                .map(|values| {
-                    (0..values.len())
-                        .map(|index| values.element(index).unwrap().token().unwrap())
-                        .collect()
-                })
-                .unwrap_or_default();
+            *report = match original {
+                Some(values) => values,
+                None => crate::UpwardMachineSource::from_raw_settings(&embedded_raw)?
+                    .select(crate::UpwardMachineInput::Embedded)?,
+            };
         }
 
         let selected = settings.project.preset.filament_settings_id.0.len();
