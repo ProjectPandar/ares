@@ -21,7 +21,7 @@ mod weld_border;
 pub(super) const OPEN_SHELL: &str =
     "STL repair requires one closed consistently wound shell after exact cleanup";
 
-pub(super) use points::exact_cleanup_sliced;
+pub(in crate::project) use points::exact_cleanup_sliced;
 
 fn exact_cleanup(
     vertices: &[Vertex],
@@ -36,7 +36,7 @@ fn exact_cleanup(
     exact_single(vertices, faces, order)
 }
 
-pub(super) enum Failure {
+pub(in crate::project) enum Failure {
     NoVolume(SliceError),
     Unsupported(SliceError),
 }

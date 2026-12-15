@@ -17,6 +17,8 @@ mod meshes;
 mod contacts;
 #[path = "cli_repair_sliced/cubic.rs"]
 mod cubic;
+#[path = "cli_repair_sliced/empty.rs"]
+mod empty;
 #[path = "cli_repair_sliced/facet_meshes.rs"]
 mod facet_meshes;
 #[path = "cli_repair_sliced/holes.rs"]
@@ -261,6 +263,20 @@ fn cli_repair_flipped_saved_volume_matches_native() {
 #[path = "cli_repair_sliced/facet_paint.rs"]
 mod facet_paint;
 
+fn stock_presets() -> [OsString; 4] {
+    let profiles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OrcaSlicer/resources/profiles");
+    let machine = profiles.join("Snapmaker/machine/Snapmaker U1 (0.4 nozzle).json");
+    let process = profiles.join("Snapmaker/process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
+    let filament = profiles.join("Snapmaker/filament/Generic PETG @U1 0.4 nozzle.json");
+    [
+        "--load-settings".into(),
+        format!("{};{}", machine.display(), process.display()).into(),
+        "--load-filaments".into(),
+        filament.into_os_string(),
+    ]
+}
+
 #[test]
 fn cli_repair_direct_stl_with_stock_presets_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -271,27 +287,10 @@ fn cli_repair_direct_stl_with_stock_presets_matches_native() {
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let profiles =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OrcaSlicer/resources/profiles");
-    let machine = profiles.join("Snapmaker/machine/Snapmaker U1 (0.4 nozzle).json");
-    let process = profiles.join("Snapmaker/process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
-    let filament = profiles.join("Snapmaker/filament/Generic PETG @U1 0.4 nozzle.json");
-    let mut argv: Vec<OsString> = [
-        "--debug".into(),
-        "0".into(),
-        "--load-settings".into(),
-        format!("{};{}", machine.display(), process.display()).into(),
-        "--load-filaments".into(),
-        filament.into_os_string(),
-        "--repair".into(),
-        "--arrange".into(),
-        "1".into(),
-        "--slice".into(),
-        "0".into(),
-        "--outputdir".into(),
-        "out".into(),
-    ]
-    .to_vec();
+    let mut argv: Vec<OsString> = vec!["--debug".into(), "0".into()];
+    argv.extend(stock_presets());
+    argv.extend(["--repair", "--arrange", "1"].map(OsString::from));
+    argv.extend(["--slice", "0", "--outputdir", "out"].map(OsString::from));
     argv.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/parity/cube10.stl")
