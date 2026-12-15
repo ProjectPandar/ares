@@ -118,6 +118,11 @@ pub(in crate::project::export) fn slice_info(
             "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n",
         );
     }
+    // GCodeProcessor.cpp:8310–8320 emits the compatibility warning second.
+    if processed.result.traditional_timelapse_unsupported {
+        warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"2\" error_code =\"10018003\"  />\n");
+        warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"3\" error_code =\"1000C003\"  />\n");
+    }
     if timelapse_code & 1 != 0 {
         warning.push_str(
             "    <warning msg=\"not_generate_timelapse\" level=\"1\" error_code =\"10014001\"  />\n",
