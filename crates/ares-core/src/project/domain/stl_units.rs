@@ -122,20 +122,14 @@ impl ImportedStl {
     fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
         // CLI::run puts the imported instance on the bed before it scales the
         // volume (OrcaSlicer.cpp:1978,4961–4972).
-        let min_z = volume
-            .mesh
-            .vertices()
-            .iter()
-            .map(|vertex| vertex.z)
-            .fold(f64::INFINITY, f64::min);
-        let ground_z = -(min_z + volume.transform.to_column_major()[14]);
+        let instance_transform = volume.on_bed_transform();
         Self {
             volume,
             cli_clone_count: 1,
             cli_filament_slot: None,
             solid_volume,
             cli_source_offset: None,
-            instance_transform: Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z)),
+            instance_transform,
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
         }
