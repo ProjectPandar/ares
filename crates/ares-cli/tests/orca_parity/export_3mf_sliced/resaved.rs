@@ -10,6 +10,17 @@ pub(super) fn compare(
     member: &str,
     check: impl FnOnce(&[u8], &[u8]),
 ) {
+    let mut args = vec!["--slice", selector];
+    args.extend_from_slice(options);
+    compare_member(fixture, &args, member, check);
+}
+
+pub(super) fn compare_member(
+    fixture: &str,
+    options: &[&str],
+    member: &str,
+    check: impl FnOnce(&[u8], &[u8]),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -27,8 +38,7 @@ pub(super) fn compare(
         "Native resave of {fixture} in {root:?}"
     );
     let saved = save.join("saved.3mf");
-    let mut args = vec!["--slice", selector];
-    args.extend_from_slice(options);
+    let mut args = options.to_vec();
     args.extend(["--export-3mf", "out.3mf", saved.to_str().unwrap()]);
     let export = |bin: &Path, engine: &str| {
         let cwd = root.join(engine).join("cwd");
