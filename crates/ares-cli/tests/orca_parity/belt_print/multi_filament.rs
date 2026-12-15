@@ -167,6 +167,9 @@ fn compare(
 
 #[path = "multi_filament/independent_heads.rs"]
 mod independent_heads;
+#[cfg(target_os = "linux")]
+#[path = "multi_filament/multipart_heads.rs"]
+mod multipart_heads;
 #[path = "multi_filament/placements.rs"]
 mod placements;
 
