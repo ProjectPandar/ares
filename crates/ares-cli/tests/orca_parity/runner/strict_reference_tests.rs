@@ -1,4 +1,4 @@
-//! Exercise the real reference retry entrypoint without a live Orca dependency.
+//! Check the first reference verdict and saved streams without a live Orca dependency.
 #![cfg(unix)]
 
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
@@ -16,7 +16,7 @@ fn exact_reference_passes_without_retry() {
 }
 
 #[test]
-fn exact_reference_on_retry_passes() {
+fn a_later_exact_reference_cannot_rescue_reordered_moves() {
     run_case("eventual");
 }
 
@@ -32,7 +32,6 @@ fn run_case(mode: &str) {
         .env("ARES_STRICT_REFERENCE_CHILD", temp.path())
         .env("ARES_STRICT_REFERENCE_MODE", mode)
         .env("ARES_PARITY_ARTIFACT_ROOT", temp.path())
-        .env("ARES_ORCA_RUNS", "2")
         .env("ARES_ORCA_NATIVE_BIN", temp.path().join("oracle.sh"))
         .env("ARES_ORCA_RESOURCES_DIR", temp.path().join("resources"))
         .output()
@@ -98,21 +97,31 @@ fn reordered_reference_child() {
     original_lines.sort_unstable();
     assert_eq!(lines, original_lines);
     let mode = std::env::var("ARES_STRICT_REFERENCE_MODE").unwrap();
-    let final_reference = if mode == "reordered" {
-        &reordered
-    } else {
-        &text
+    let (first_reference, later_reference, expected_status) = match mode.as_str() {
+        "exact" => (&text, &text, "PASS"),
+        "reordered" => (&reordered, &reordered, "DIVERGENT"),
+        "eventual" => (&reordered, &text, "DIVERGENT"),
+        _ => panic!("unknown reference mode {mode}"),
     };
-    fs::write(
-        root.join("first.gcode"),
-        if mode == "exact" { &text } else { &reordered },
-    )
-    .unwrap();
-    fs::write(root.join("reference.gcode"), final_reference).unwrap();
+    fs::write(root.join("first.gcode"), first_reference).unwrap();
+    fs::write(root.join("later.gcode"), later_reference).unwrap();
     let bin = root.join("oracle.sh");
     fs::write(
         &bin,
-        "#!/bin/sh\nset -e\nwhile [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    --outputdir) output=$2; shift 2 ;;\n    *) shift ;;\n  esac\ndone\nif [ -f calls ]; then cp reference.gcode \"$output/plate_1.gcode\"; else cp first.gcode \"$output/plate_1.gcode\"; fi\nprintf x >> calls\n",
+        r#"#!/bin/sh
+set -e
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --outputdir) output=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -f first.gcode ]; then
+  mv first.gcode "$output/plate_1.gcode"
+else
+  cp later.gcode "$output/plate_1.gcode"
+fi
+"#,
     )
     .unwrap();
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
@@ -133,28 +142,11 @@ fn reordered_reference_child() {
         producer: Default::default(),
     };
     let outcome = crate::compare_exported_for(&runner, &exported, None);
-    assert_eq!(
-        outcome.status,
-        if mode == "reordered" {
-            "DIVERGENT"
-        } else {
-            "PASS"
-        },
-        "{}",
-        outcome.detail
-    );
-    assert_eq!(
-        fs::read(root.join("calls")).unwrap(),
-        if mode == "exact" {
-            b"x".as_slice()
-        } else {
-            b"xx".as_slice()
-        }
-    );
+    assert_eq!(outcome.status, expected_status, "{}", outcome.detail);
     let artifacts = outcome.artifacts.unwrap();
     assert_eq!(
         fs::read(artifacts.join("orca.gcode")).unwrap(),
-        final_reference.as_bytes()
+        first_reference.as_bytes()
     );
     assert_eq!(fs::read(artifacts.join("ares.gcode")).unwrap(), ares);
 }
