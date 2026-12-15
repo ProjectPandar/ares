@@ -1,7 +1,5 @@
 use super::geometry::SavedModel;
-use super::{
-    DEFAULT_SLICED_FILAMENT_MAP, Sliced, SlicedMembers, invalid, orca_tag, write_package, xml,
-};
+use super::{Sliced, SlicedMembers, invalid, orca_tag, write_package, xml};
 use crate::{PresetCatalogHandle, SliceError};
 
 pub fn export_arranged_sliced_3mf(
@@ -87,14 +85,8 @@ pub fn export_arranged_sliced_3mf(
                 })
                 .collect(),
             plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, None),
-            slice_info: xml::slice_info(
-                archive,
-                &source.processed,
-                *plate,
-                DEFAULT_SLICED_FILAMENT_MAP,
-                catalog,
-            )
-            .into_bytes(),
+            slice_info: xml::slice_info(archive, &source.processed, *plate, None, catalog)
+                .into_bytes(),
             filament_map: archive
                 .sequence_map
                 .as_ref()
