@@ -30,6 +30,8 @@ mod process_replacement;
 mod saved_time_limit;
 #[path = "cli_slice_plates/saved_transforms.rs"]
 mod saved_transforms;
+#[path = "cli_slice_plates/sequential_arrange.rs"]
+mod sequential_arrange;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[cfg(target_os = "linux")]
