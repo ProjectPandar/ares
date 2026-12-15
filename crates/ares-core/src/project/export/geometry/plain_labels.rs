@@ -1,11 +1,11 @@
-use super::super::SavedPlate;
+use super::super::{MeshResources, SavedPlate};
 use super::load::PlainEmbedded;
 use super::{Build, ModelDocument, Object, build_transform::PlainBuildTransform};
 
 pub(crate) struct PlainLoad {
     pub objects: Vec<Object>,
     pub embedded: Option<PlainEmbedded>,
-    pub sharing_keys: Option<Vec<u32>>,
+    pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
 }
 
@@ -32,25 +32,26 @@ pub(super) fn arranged_plates(
 
 pub(super) type InstanceLabels = std::collections::BTreeMap<(u32, usize), u32>;
 
-/// Fresh/reuse per final object id in upstream generation order
+/// Fresh volumes by object and volume index in upstream generation order
 /// (`bbs_3mf.cpp:2140-2185` split copies first, then originals at
 /// `:2257-2317`): the first volume per sharing key is fresh
 /// (`center_geometry_after_creation`, `Model.cpp:2793-2808`); later
 /// volumes reuse the shared mesh (`:5346-5374`) and keep zero offset.
 pub(super) fn fresh_volumes(
-    root_keys: &std::collections::BTreeMap<u32, u32>,
-    root_ids: &[u32],
-    copies: &[(u32, u32)],
-) -> std::collections::BTreeMap<u32, bool> {
+    objects: &[crate::ProjectObject],
+    copy_count: usize,
+) -> std::collections::BTreeSet<(u32, usize)> {
+    let (originals, copies) = objects.split_at(objects.len() - copy_count);
+    let mut roots: Vec<_> = originals.iter().collect();
+    roots.sort_by_key(|object| object.id());
     let mut seen = std::collections::HashSet::new();
-    let mut fresh: std::collections::BTreeMap<u32, bool> = std::collections::BTreeMap::new();
-    for (copy_id, source_id) in copies {
-        let is_fresh = seen.insert(root_keys[source_id]);
-        fresh.insert(*copy_id, is_fresh);
-    }
-    for root_id in root_ids {
-        let is_fresh = seen.insert(root_keys[root_id]);
-        fresh.insert(*root_id, is_fresh);
+    let mut fresh = std::collections::BTreeSet::new();
+    for object in copies.iter().chain(roots) {
+        for (index, volume) in object.volumes().iter().enumerate() {
+            if seen.insert(volume.mesh_sharing_key()) {
+                fresh.insert((object.id(), index));
+            }
+        }
     }
     fresh
 }
