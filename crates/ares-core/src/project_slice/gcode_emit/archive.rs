@@ -9,7 +9,7 @@ pub(super) fn facts(
     schedule: &layers::Schedule,
     brim: &[Option<brim::BrimPlan>],
     support_spacing: &[Vec<crate::geometry::Point>],
-    source: ArchiveSource,
+    (source, tower_corners): (ArchiveSource, &[crate::geometry::Point]),
 ) -> Result<ArchivePlate, SliceError> {
     let settings = &traversal.resolved.views.full;
     let bbl = super::tags::Tags::of(traversal).is_bbl();
@@ -142,6 +142,21 @@ pub(super) fn facts(
             .first_extruder
             .map_or(-1, |id| id as i32)
     };
+    // OrcaSlicer.cpp:8027–8040 takes two opposite corners before the cone.
+    let wipe_tower = tower_corners.first().map(|min| {
+        let max = tower_corners[2];
+        let origin = traversal.project.plate_origin();
+        let bounds = [
+            traversal.scale.unscale(min.x()) - origin.0,
+            traversal.scale.unscale(min.y()) - origin.1,
+            traversal.scale.unscale(max.x()) - origin.0,
+            traversal.scale.unscale(max.y()) - origin.1,
+        ];
+        (
+            1000 + traversal.project.current_plate_index() as u32,
+            bounds,
+        )
+    });
     let (project_settings, stl_model) = match source {
         // Native refresh already determines which sparse options are present.
         ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
@@ -202,6 +217,7 @@ pub(super) fn facts(
         filament_map_mode,
         extruder_count,
         first_extruder,
+        wipe_tower,
         layer_filaments,
         project_settings,
         stl_model,
@@ -326,6 +342,7 @@ pub(super) fn sliced_archive(
         filament_map_mode: facts.filament_map_mode,
         extruder_count: facts.extruder_count,
         first_extruder: facts.first_extruder,
+        wipe_tower: facts.wipe_tower,
         layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings),
         project_settings: write_project_settings_raw(
