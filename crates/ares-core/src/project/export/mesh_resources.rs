@@ -45,33 +45,18 @@ enum Route {
 }
 
 impl MeshResources {
-    /// The project-wide sharing plan of bbs_3mf.cpp:7365-7400: a volume whose
-    /// imported sharing key was already seen with the same geometry and equal
-    /// facet annotations reuses the owner's resource; otherwise it allocates
-    /// a fresh one and becomes the key's owner (:7392). The sliced route
-    /// admits one object of at least two split parts over any number of
-    /// printable instances; the saved route admits any number of ordinary
-    /// parts per object over any number of objects on any number of plates;
-    /// the map has no plate barrier (`bbs_3mf.cpp:7371-7392`). Painted
-    /// ordinary volumes participate on both routes: reuse still requires
-    /// equal facet annotations (`:7377-7382`); the gate refuses kinds that
-    /// are not admitted on the route before the writer runs.
+    /// The first owner of a mesh spans objects on both saved routes.
+    /// Different facet annotations allocate a fresh resource without
+    /// replacing that owner (bbs_3mf.cpp:7365-7401).
     pub(super) fn for_project(project: &Project, saved_route: bool) -> Option<Self> {
         let objects = project.objects();
         if objects.is_empty() || (!saved_route && project.plates().len() != 1) {
             return None;
         }
-        if !saved_route && objects.len() != 1 {
-            return None;
-        }
-        if saved_route
-            && objects
-                .iter()
-                .any(|object| object.instances().is_empty() || object.volumes().is_empty())
+        if objects
+            .iter()
+            .any(|object| object.instances().is_empty() || object.volumes().is_empty())
         {
-            return None;
-        }
-        if !saved_route && !sliced_admits(&objects[0]) {
             return None;
         }
         let route = if saved_route {
@@ -118,13 +103,6 @@ impl MeshResources {
         let any_reuse = plan.iter().flatten().any(|slot| !slot.fresh);
         any_reuse.then_some(Self { objects: plan })
     }
-}
-
-fn sliced_admits(object: &crate::ProjectObject) -> bool {
-    let instances = object.instances();
-    !instances.is_empty()
-        && instances.iter().all(|instance| instance.printable())
-        && object.volumes().len() >= 2
 }
 
 fn slot_for<'a>(
