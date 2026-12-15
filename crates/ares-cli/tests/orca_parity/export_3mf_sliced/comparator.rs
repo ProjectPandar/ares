@@ -6,6 +6,7 @@ use md5::{Digest, Md5};
 use regex::bytes::Regex;
 use zip::{CompressionMethod, ZipArchive};
 
+use super::super::export_3mf::parallel_members::{is_object_model, parallel_span};
 use super::super::export_3mf_model_settings::object_record_permutation;
 
 pub(super) struct Member {
@@ -63,12 +64,6 @@ pub(super) fn read_members(path: &Path) -> Vec<Member> {
     members
 }
 
-fn is_object_model(name: &str) -> bool {
-    name.strip_prefix("3D/Objects/")
-        .and_then(|file| file.strip_suffix(".model"))
-        .is_some_and(|stem| !stem.is_empty() && !stem.contains('/'))
-}
-
 fn is_plate_gcode(name: &str) -> bool {
     name.strip_prefix("Metadata/plate_")
         .and_then(|file| file.strip_suffix(".gcode"))
@@ -84,20 +79,8 @@ pub(super) fn sort_object_models(members: &mut [Member]) {
 }
 
 fn sort_parallel_span(members: &mut [Member], belongs: fn(&str) -> bool) {
-    let Some(start) = members.iter().position(|member| belongs(&member.name)) else {
-        return;
-    };
-    let len = members[start..]
-        .iter()
-        .take_while(|member| belongs(&member.name))
-        .count();
-    let (span, rest) = members[start..].split_at_mut(len);
-    assert!(
-        rest.iter().all(|member| !belongs(&member.name)),
-        "split ZIP member span at {}",
-        span[0].name
-    );
-    span.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    let span = parallel_span(members.iter().map(|member| member.name.as_str()), belongs);
+    members[span].sort_unstable_by(|a, b| a.name.cmp(&b.name));
 }
 
 fn normalize_plate_gcodes(members: &mut [Member], banner: &Regex) {
