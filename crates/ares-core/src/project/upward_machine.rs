@@ -10,6 +10,8 @@ use crate::SliceError;
 /// Original BBL machine identity and its embedded upward vector. Adapters
 /// supply optional machine_full JSON bytes; core never resolves filesystem paths.
 pub struct UpwardMachineSource {
+    pub(crate) printer_id: String,
+    pub(crate) process_compatible: bool,
     system_printer: String,
     system_process: String,
     system_filaments: Vec<String>,
@@ -62,10 +64,7 @@ impl UpwardMachineSource {
     }
 
     pub(super) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
-        Ok(Self::from_fields(fields_from_raw(raw)?))
-    }
-
-    fn from_fields(fields: MachineFields) -> Self {
+        let fields = fields_from_raw(raw)?;
         let group = fields
             .inherits_group
             .as_deref()
@@ -77,7 +76,7 @@ impl UpwardMachineSource {
                 .cloned()
                 .unwrap_or(identity)
         };
-        let system_printer = system_name(fields.printer_settings_id, group.last());
+        let system_printer = system_name(fields.printer_settings_id.clone(), group.last());
         let system_process = system_name(fields.print_settings_id, group.first());
         let system_filaments = fields
             .filament_settings_id
@@ -92,12 +91,17 @@ impl UpwardMachineSource {
                 )
             })
             .collect();
-        Self {
+        Ok(Self {
+            process_compatible: crate::project_slice::compatibility::reject_incompatible_process(
+                raw,
+            )
+            .is_ok(),
+            printer_id: fields.printer_settings_id,
             system_printer,
             system_process,
             system_filaments,
             embedded: fields.upward_compatible_machine,
-        }
+        })
     }
 
     pub fn system_printer(&self) -> &str {

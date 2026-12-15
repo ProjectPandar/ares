@@ -30,7 +30,7 @@ pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
 }
 
 pub(super) fn export(
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (warnings, version_report): (&mut PositionalWarnings, &Path),
@@ -97,6 +97,12 @@ pub(super) fn export(
     let catalog = catalog
         .as_ref()
         .or_else(|| catalog_refresh.as_ref()?.system_catalog.as_ref());
+    args.diagnostics.project_vendors(
+        source.as_ref(),
+        (presets.settings, presets.filaments),
+        refresh.as_ref(),
+        Some(&resources),
+    );
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,

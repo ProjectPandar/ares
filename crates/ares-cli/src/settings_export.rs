@@ -11,7 +11,7 @@ use crate::{
 pub(super) fn run(
     input: &Path,
     destination: &Path,
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     overrides: &ConfigOverrides,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
@@ -70,6 +70,12 @@ pub(super) fn run(
     } else {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
+        args.diagnostics.project_vendors(
+            opened.upward_source().ok().flatten(),
+            (&[], &[]),
+            None,
+            Some(&resources),
+        );
         opened
             .export_settings_with_catalog(&catalog, overrides)
             .map_err(io::Error::other)?
