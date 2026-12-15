@@ -25,10 +25,11 @@ pub(super) fn sanitize_factor(factor: f64) -> f64 {
     }
 }
 
-/// `FillCornerSmoothing.hpp::CornerSmoother`, uncapped and without a filter.
+/// `FillCornerSmoothing.hpp::CornerSmoother`. A zero cap leaves reach unlimited.
 pub(super) struct CornerSmoother {
     ratio: f64,
     tolerance: f64,
+    max_distance: f64,
     window: [V; 3],
     held: usize,
     corner_points: Vec<V>,
@@ -39,6 +40,7 @@ impl CornerSmoother {
         Self {
             ratio: 0.5 * sanitize_factor(smoothing.factor),
             tolerance: smoothing.tolerance,
+            max_distance: 0.0,
             window: [V(0.0, 0.0); 3],
             held: 0,
             corner_points: Vec::new(),
@@ -99,6 +101,7 @@ impl CornerSmoother {
             self.window,
             self.ratio,
             self.tolerance,
+            self.max_distance,
             &mut self.corner_points,
         );
         for &V(x, y) in &self.corner_points {
@@ -109,11 +112,29 @@ impl CornerSmoother {
 }
 
 pub(super) fn smooth(polyline: &mut Polyline, factor: f64, tolerance: f64) {
-    let factor = sanitize_factor(factor);
-    if 0.5 * factor <= 0.0 || polyline.points().len() < 3 {
+    smooth_polylines(std::slice::from_mut(polyline), factor, tolerance, 0.0);
+}
+
+pub(crate) fn smooth_polylines(
+    lines: &mut [Polyline],
+    factor: f64,
+    tolerance: f64,
+    max_distance: f64,
+) {
+    let mut smoother = CornerSmoother::new(CornerSmoothing { factor, tolerance });
+    if smoother.ratio <= 0.0 {
         return;
     }
-    let mut output = Vec::with_capacity(2 * polyline.points().len());
+    smoother.max_distance = max_distance;
+    for line in lines {
+        if line.points().len() >= 3 {
+            *line = Polyline::new(smooth_corners(line.points(), &mut smoother));
+        }
+    }
+}
+
+fn smooth_corners(points: &[Point], smoother: &mut CornerSmoother) -> Vec<Point> {
+    let mut output = Vec::with_capacity(2 * points.len());
     let mut emit = |[x, y]: [f64; 2]| -> Result<(), Infallible> {
         output.push(Point::new(
             (x + 0.5).floor() as i64,
@@ -121,13 +142,12 @@ pub(super) fn smooth(polyline: &mut Polyline, factor: f64, tolerance: f64) {
         ));
         Ok(())
     };
-    let mut smoother = CornerSmoother::new(CornerSmoothing { factor, tolerance });
-    for point in polyline.points() {
+    for point in points {
         let Ok(()) = smoother.push([point.x() as f64, point.y() as f64], &mut emit);
     }
     let Ok(()) = smoother.flush(&mut emit);
     output.dedup();
-    *polyline = Polyline::new(output);
+    output
 }
 
 fn straight(previous: V, vertex: V, next: V) -> bool {
@@ -143,7 +163,13 @@ fn straight(previous: V, vertex: V, next: V) -> bool {
     incoming.dot(outgoing) > 0.0 && incoming.cross(outgoing).abs() < EPSILON
 }
 
-fn round_corner(window: [V; 3], ratio: f64, tolerance: f64, output: &mut Vec<V>) {
+fn round_corner(
+    window: [V; 3],
+    ratio: f64,
+    tolerance: f64,
+    max_distance: f64,
+    output: &mut Vec<V>,
+) {
     let [previous, corner, next] = window;
     let incoming = corner - previous;
     let outgoing = next - corner;
@@ -161,7 +187,10 @@ fn round_corner(window: [V; 3], ratio: f64, tolerance: f64, output: &mut Vec<V>)
         output.push(corner);
         return;
     }
-    let reach = ratio * incoming_length.min(outgoing_length);
+    let mut reach = ratio * incoming_length.min(outgoing_length);
+    if max_distance > 0.0 {
+        reach = reach.min(max_distance);
+    }
     if !shapes::vertices(reach, cosine, tolerance, |vertex| {
         output.push(corner + (incoming * vertex.0 + outgoing * vertex.1) * reach);
     }) {
