@@ -26,6 +26,7 @@ All ranges below refer to `bbs_3mf.cpp` unless otherwise specified.
 | Selected plate's `Metadata/plate_<n>_small.png` | Admit it and do not read it. The importer extracts it with every `Metadata/*.png` (`:2124–2126,2966–2992`), but no plate field refers to it (`:2452–2456,4714–4728`). The output small is the companion derived from the decoded primary preview, as in the row above (`:6534–6543,6976–7012`); do not copy the input bytes. |
 | Selected plate's referenced `Metadata/plate_no_light_<n>.png`, `Metadata/top_<n>.png`, and `Metadata/pick_<n>.png` | Keep the three PNG payloads unchanged, written with the selected plate's output names and ZIP Store (`:6595–6627,6912–6919`). The primary and small preview precede those three; the preview block precedes the first-layer plate JSON (`:6485–6667`). |
 | `Auxiliaries/.thumbnails/thumbnail_3mf.png`, `thumbnail_middle.png`, and `thumbnail_small.png`; `Auxiliaries/Model Pictures/<file>.webp` and `Auxiliaries/Profile Pictures/<file>.webp` | Keep nonempty files by validated relative name and payload. `_extract_auxiliary_file_from_archive` checks the destination stays within the auxiliary root (`:2115–2119,2921–2964`). `_add_auxiliary_dir_to_archive` walks regular files, writing their relative paths before root relationships (`:6864–6893,9136–9189`). PNG uses ZIP Store and WebP uses Deflate (`:6912–6919`). Preview folder names are defined by `src/slic3r/GUI/Project.cpp:448–453`, and the cover names by `bbs_3mf.cpp:224–226`. |
+| `Metadata/custom_gcode_per_layer.xml` | Load the per-plate entries into the model (`:2083–2085,3414–3470`) and write them back after the stored members, before `project_settings.config`, whenever the loaded map is non-empty (`:6749,9079–9127`). The single-plate route and the plate-selection route share one writer, `project/export/sliced/custom_gcodes.rs`; do not drop the admitted member on either route. |
 | `Metadata/cut_information.xml` with only nil cut identities, zero connector counts and no connector records | Admit a well-formed inert document but omit the member from output. Load parses records indexed by the one-based object ordinal and applies their cut IDs and connectors (`:2062–2065,2321–2335,2718–2775`). An ID of zero does not make an object cut (`src/libslic3r/Model.hpp:577`, `ObjectID.hpp:36–37`). `_add_cut_information_file_to_archive` only writes a member when a cut object contributed to the tree (`:7883–7943`). Do not apply this omission to active or unrecognized cut data. |
 
 The small preview is `128 × 128` (`bbs_3mf.hpp:33–34`). The native loop averages
@@ -104,6 +105,13 @@ companion, then run `--slice 1 --export-3mf` with both executables. Require
 successful exits and compare the five preview members, `[Content_Types].xml`
 and `_rels/.rels`; the other plate members of that fixture are outside this
 slice.
+
+Saved per-plate custom G-codes are verified the same way: resave
+`tests/parity/session-tool-change-remap-once/x1c-cube-tool-change-to-3.3mf`
+with live Native `--export-3mf`, then run `--slice 1 --export-3mf` with both
+executables. Require successful exits and the custom G-code member in the
+Native archive, and compare every member except `filament_sequence.json`,
+whose full plate sequence is outside this slice.
 
 Run committed test-only and final focused cases in the Official and Seeded
 v2.5.0 lanes; pair the adjacent saved/sliced export cohort against the parent
